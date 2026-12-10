@@ -31,7 +31,7 @@ public class CoreLoadWorldsTests
 
     // A tick of the load cuts each world's ten visit passes over its 100,000 entities and its one pass over
     // its 65,536-row field store into chunks of 1,024, eight worlds over: 10 x 98 + 64 chunks a world.
-    private const int ChunksATick = 8 * ((10 * 98) + 64);
+    private const int ChunksATick = 8 * ((10 * 98) + (2 * 64));
 
     // The ticks one pass of a variant runs: its worlds' fill ticks, then its warm-up and measured ticks.
     private const int FillTicks = 100;

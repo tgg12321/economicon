@@ -161,7 +161,7 @@ public class EngineSuiteTests
 
     // The chunks one tick cuts its work into at that size: each of the ten visit systems splits the 100,000
     // entities into 98 chunks of 1,024 and the fold splits the 65,536-row field store into 64.
-    private const int CoreLoadChunkCount = (10 * 98) + 64;
+    private const int CoreLoadChunkCount = (10 * 98) + (2 * 64);
 
     [Test]
     public void Scenarios_TheEnginesSuite_HoldDiagLoadAtItsM0SizeAndBudget()

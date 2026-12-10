@@ -122,7 +122,7 @@ internal sealed class CoreLoadWorlds : IDisposable
     /// <summary>
     /// The parallel work one tick of the eight worlds does on a pool of <paramref name="threadCount"/>
     /// threads: the chunk size every world is handed and the chunks a tick cuts its work into, which is each
-    /// world's ten visit passes over its entities and its one pass over its field store, eight times over.
+    /// world's ten visit passes over its entities and its two passes over its field store, eight times over.
     /// </summary>
     public static ParallelWork WorkOn(int threadCount)
     {

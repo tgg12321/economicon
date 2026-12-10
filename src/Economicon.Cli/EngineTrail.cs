@@ -14,9 +14,9 @@ public static class EngineTrail
     /// <summary>The trail's name, the word the verb is given and the pack its sections are named in.</summary>
     public const string Name = "engine";
 
-    // 250,000 inputs a row folds in about 2.3 s for the whole trail on the owner's PC, 25 times inside the
-    // 60 s a CI runner is given, and 128 sample lines a row leave the file at about 0.4 MB of the 1 MB bound
-    // - room for the section a later goal adds (progress.md, T1).
+    // 250,000 inputs a row folds in about 3.5 s for the whole trail on the owner's PC, 17 times inside the
+    // 60 s a CI runner is given, and 128 sample lines a row leave the file at about 0.44 MB of the 1 MB bound
+    // with the core-load section in it (progress.md, m1-acceptance T6).
     private const int InputsPerRow = 250_000;
 
     private const int SampleLines = 128;

@@ -37,6 +37,10 @@ public sealed class CoreLoadModule : IModule
     /// <summary>The systems that each visit every entity once in parallel chunks.</summary>
     public const int VisitSystems = 10;
 
+    // The fold cuts the field store twice in a tick: once to advance every row and once to reduce the rows
+    // into the total. Both passes are chunked, so both count towards a tick's chunks.
+    private const int FieldPasses = 2;
+
     /// <summary>
     /// The pack the scenario, this module, its systems, components and stores are all named in: the engine's
     /// own reserved pack, which is what <c>econ bench</c> names its scenarios in too
@@ -130,15 +134,16 @@ public sealed class CoreLoadModule : IModule
 
     /// <summary>
     /// The chunks one tick of a world of this load cuts its parallel work into at a chunk size of
-    /// <paramref name="chunkSize"/>: each visit system splits the load's entities and the fold splits its
-    /// field store, with the last chunk of each holding the remainder.
+    /// <paramref name="chunkSize"/>: each visit system splits the load's entities, and the fold splits its
+    /// field store twice - once to advance the rows and once to reduce them - with the last chunk of each
+    /// holding the remainder.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">A chunk of no elements.</exception>
     public int ChunksPerTick(int chunkSize)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(chunkSize, 1);
 
-        return (VisitSystems * ChunksOf(Entities, chunkSize)) + ChunksOf(FieldRows, chunkSize);
+        return (VisitSystems * ChunksOf(Entities, chunkSize)) + (FieldPasses * ChunksOf(FieldRows, chunkSize));
     }
 
     /// <summary>The ID of the <paramref name="visit"/>th system that visits every entity, from 0.</summary>

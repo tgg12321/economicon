@@ -1258,3 +1258,105 @@ proving: a mod can put its system where it wants in another module's schedule, b
   a mod must. Nothing in the engine pins those IDs as a published contract, so a later goal that renames a
   `core-load` system would break a mod silently at world load rather than at build. One line of thought for
   whoever writes the mod-loader goal; the test here catches the drift inside this repo.
+
+## 2026-12-10 - Adversary round 1
+
+**Verdict: SHIP.** No findings: no *Done when* item broken, no two runs made to diverge, no input the goal's
+own use reaches handled wrongly, no guardrail crossed. The review ran targeted slow tiers rather than a second
+full gate (33 `~CoreLoad` Sim tests at full size in 35 s, 17 Cli tests over the night-shift, bench-report,
+trail and eight-world fixtures in 31 s) because this session was running `check.ps1 -Full` at the time.
+
+**What it proved independently** (the probes that held, kept short):
+- `econ hash-trail engine` in Release wrote 458,945 bytes with sha256 `d7589b6f…f43e6ef4`, byte-for-byte the
+  hash this file records from Windows x64, Linux x64, macOS ARM64 and the NativeAOT producer; written twice in
+  two processes, identical; 768 `engine:core-load` lines, ticks 10-137, 6 stores.
+- Scaling and allocation at four times the measured size (Release, busy PC, 8 threads, 200 ticks after
+  warm-up): 100,000 entities -> median 1.734 ms / p99 2.862 / max 6.844, 0 B on the tick thread and 0 B on the
+  workers; 400,000 -> 7.580 / 8.820 / 8.946, again 0 B and 0 B. Cost grows about linearly (4.4x for 4x the
+  world) and there is no steady-state allocation at either size.
+- Mutations that must bite, bit: weakening `WorkerBytes.Reading`'s barrier to one arrival failed 4-5 of the 9
+  `WorkerBytesTests` on each of three runs; planting `Waste = new byte[64]` in `CoreLoadVisit` turned the
+  8-thread allocation test red with 8,957,256 B on the workers; `double x = 1.5;` in `CoreLoad.Visited` fails
+  the build with `error ECON0100`. All reverted.
+- Boundary and host independence: the smallest load the module accepts (8 entities, 4 churn, 1 field row,
+  chunk size 1) churns five ticks without losing an entity; a ragged chunk size of 7 leaves the identical
+  trail on 1, 3 and 8 threads; `StartingEntityRows` 100 vs 1,000 and `MaximumLiveEntityIds` 400 vs 40,000
+  reach the identical final state hash, so no host number leaks into the hashes CI compares.
+- The CI size path: `ECONOMICON_CI_ENTITIES=10000` makes the sweep and the eight-worlds proof pass, the floor
+  refuses 9,000 and a non-number by name, and nothing else reads the variable - a developer machine cannot
+  silently shrink. `JobScheduler(32)` really starts 31 worker threads, so the 32-thread sweep is not the
+  machine's count in disguise, and neither comparison is vacuous or self-comparing.
+- `git grep -in testmod -- src/` prints nothing (exit 1); TestMod's csproj has only `ProjectReference`s to
+  Core and Sim with no `InternalsVisibleTo`, so its module, store, component, system-by-ID placement and
+  measurement go through the public API alone.
+- Every guard-scan note has its reason here, no note hides a failure, and `Economicon.Sim` and
+  `testmods/TestMod` carry no suppression, `NoWarn`, lowered severity or approved exception for any of the six
+  rules. `quality/`, `.editorconfig`, `Directory.Build.*`, `global.json` and `scripts/` are untouched; one
+  baseline line was added and none re-recorded.
+
+### The two notes fixed in this session
+
+- **`CoreLoadModule.ChunksPerTick` understated a tick's chunks.** The fold cuts its field store twice - once
+  to advance every row (`Jobs.Run`) and once to reduce them into the total (`Jobs.Reduce`) - and the formula
+  counted one pass, so a full-size tick reported 1,044 chunks where it cuts 1,108. The count is informational
+  JSON that no judgement reads, but the member is public and its own summary claimed to be the tick's chunk
+  count. Fixed by naming the two passes (`FieldPasses = 2`) and counting both, with the two chunk-count
+  expectations (`EngineSuiteTests.CoreLoadChunkCount`, `CoreLoadWorldsTests.ChunksATick`) and the
+  eight-worlds summary corrected with it. The stored `--json` report in T2's entry above predates the fix and
+  still shows `"chunkCount": 1044` for that run; every other number in it stands.
+- **`EngineTrail`'s header comment was stale**, still promising "room for the section a later goal adds" at
+  2.3 s and 0.4 MB. The section is now in it: about 3.5 s for the whole trail, 17 times inside the 60 s a
+  runner is given, and about 0.44 MB of the 1 MB bound.
+
+### Follow-ups the round opened (not tasks: nothing the goal's own use reaches gets them wrong)
+
+- `CoreLoadShapeTests` asserts the per-tick hash count as `HashTrail.Count == ticks * StoreCount`, which
+  `HashTrail.Record` makes true by construction; the store-level `HashCount` is never read. The real counts
+  were probed and hold (every one of the six stores rehashes and changes every tick over five churned ticks at
+  400 entities), but a store that stopped being written would not move this test. In the shipped engine
+  `SystemStoreAccess.Revoke` marks every *declared* write store written, so "written" is by declaration: a
+  fold that wrote its total only on even ticks survived all 445 fast Sim tests. Worth a test that reads each
+  store's own `HashCount`, and a look at whether declaration should count as a write.
+- `CoreLoadAllocationTests` does not assert that a worker actually ran a core-load chunk, unlike the two tests
+  T4 hardened, so the 8-thread "0 bytes on every worker" could in principle become vacuous. It is not today
+  (the planted allocation turned it red on the workers).
+- `WorkerBytes.Reading` throws after a bounded 3,000,000-yield spin if a pool thread never takes a chunk; on a
+  hard-oversubscribed machine that would fail an `econ bench` pass rather than report a number.
+- `ScenarioMeasurement` reports pass 1's times beside pass 2's systems and state hashes when a byte count is
+  confirmed by a second pass. Harmless for every scenario today (`core-load` counts 0 bytes, so no second
+  pass runs, and the two passes are deterministic), but the report mixes two passes if one ever does.
+- `testmod:night-shift` has no baseline in `benchmarks/baselines.jsonl`. Nothing reaches it: `econ bench
+  testmod` exits 2 until the mod loader arrives, and every TestMod bench test writes its own temporary
+  baseline file.
+- `CoreLoadExtent` stays internal, so a mod sees the extent store's hash but not its values. The decision
+  record's reason stands (no public engine type that exists only for a benchmark); recorded, not changed.
+
+## 2026-12-10 - Finish: the gates
+
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` here, on `22c2b97`: **GREEN in 326.6s** (build 44.7 s, tests
+  (all) 279.5 s, guard scan 2.3 s), with the owner's games and the other lanes on the PC.
+- `../tradegame-game` built against this worktree: `EngineRoot` set to
+  `C:/Users/Trenton/source/repos/economicon--m1-acceptance/` (`dotnet msbuild -getProperty:EngineRoot` answers
+  that path), `git status --porcelain` empty before and after, so no file of that repo changed:
+  `pwsh scripts/check.ps1 -Full` -> **GREEN in 10.4s** (build 7.8 s, tests (all) 2.3 s, guard scan 0.2 s).
+- CI on the goal branch, run 48556395880 on `22c2b97`: **success in 14m26s**, all five jobs green -
+  `check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)`, `native-aot`, and
+  `compare-trails` with the `core-load` trail in it.
+
+**Notes for review from that run**, each with its reason (the reasons are in the task entries above):
+- `.github/workflows/ci.yml:120-121`, two lines removed from the native job: the single-tier `grep` for
+  `Economicon.Core` became a two-`grep` step that checks `Economicon.Core` *and* `Economicon.Sim` (T5).
+  Nothing is checked less.
+- `tests`, test renamed: `Scenarios_TheDiagnosticsVariantsBeforeAPass_CountNothingAndFoldNoState` - the fold it
+  read is no longer a scenario field, and the new behaviour (no systems and a refusal) is what it now asserts
+  (T5).
+- `.github/workflows/ci.yml` changed (CI): the `core-load` trail fed to the comparison (T6), the
+  `Economicon.Sim` tier check in the native job (T5), and `ECONOMICON_CI_ENTITIES` for the equality proofs
+  (T3).
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`, `src/Economicon.Sim/PublicAPI.Unshipped.txt`,
+  `src/Economicon.Testing/PublicAPI.Unshipped.txt` changed (the declared public API): `core-load`'s surface
+  for the bench, the tests and TestMod (T1), the worker-thread byte reading (T4) and the `Allocation`
+  extension (T4).
+
+**Still to re-run:** the full gate and CI cover `22c2b97`. The two one-minute note fixes above land on top of
+it, and the gate and CI runs on that head are recorded in the summary.
