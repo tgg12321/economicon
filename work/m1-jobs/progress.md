@@ -1983,6 +1983,9 @@ was not blocked and nothing had to be merged.
   answers this worktree's path) with no file of that repo changed (`git status --porcelain` empty):
   `pwsh scripts/check.ps1 -Full` → `GREEN in 4.4s` (build 1.9 s, tests (all) 2.4 s, guard scan 0.2 s).
 
+- `pwsh scripts/check.ps1 -Full` on the owner's PC: `GREEN in 225.1s` (build 21.9 s, tests (all) 199.8 s,
+  guard scan 3.3 s), against 211.5 s with 191.8 s of tests before this task (T9): the three variants and the
+  whole-suite pass that now runs them cost about 8 s of the slow tier.
 - The whole suite after the task, Release, on the owner's PC: `16 scenarios: 16 passed, 0 failed.`, exit 0.
   Each of the three variants reads `ok` against the baseline it recorded (-2.1 % to -3.4 % on the median),
   adds 298,800 ns (capture off) and 632,600 ns (capture on) over the variant with no diagnostics, and leaves
@@ -2074,6 +2077,11 @@ every reader of the report - text or JSON - sees the same three numbers.
   takes its list of counting scenarios from a named array: three of the suite's scenarios now count, so a
   name with "nine" in it would be wrong at every future scenario. Its body and expectation are otherwise
   unchanged, and no test was removed.
+- `EngineSuiteTests.Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated` records a
+  baseline for the three new scenarios too. It is the one test that hands the whole suite to the verb, and a
+  scenario with no baseline on its machine is a failure, so without those three lines the pass exits 1: CI run
+  48465796952 failed on all three runners with exactly that, and the fix is three lines beside the thirteen
+  already there. Nothing else of the test changed.
 - `benchmarks/baselines.jsonl` gains three entries, recorded from 5 `econ bench engine --record` passes on
   the owner's PC, as the task asks. No stored baseline was written over.
 
