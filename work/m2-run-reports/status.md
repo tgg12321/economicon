@@ -1,3 +1,3 @@
-**Now:** Waiting on another piece of engine work to be merged before the next step can start
-**Health:** stuck
-**Updated:** 2026-12-09T17:25:54Z
+**Now:** A run now leaves a full report you can read; 2 of 10 steps done
+**Health:** on-track
+**Updated:** 2026-12-10T16:48:27Z
