@@ -46,10 +46,6 @@ public sealed partial class EngineSuite : IDisposable
     private MetricSampler? _diagLoadMetrics;
     private JsonLinesLog? _diagLoadLog;
     private World? _diagLoadWorld;
-    private Profiler? _scheduleLoadProfiler;
-    private MetricSampler? _scheduleLoadMetrics;
-    private JsonLinesLog? _scheduleLoadLog;
-    private World? _scheduleLoadWorld;
     private FixedMathLoad? _fixedMath;
     private DMathLoad? _dmath;
     private RngDrawsLoad? _rngDraws;
@@ -64,23 +60,10 @@ public sealed partial class EngineSuite : IDisposable
     public long DiagLoadTicksRun => (_diagLoadProfiler?.ZonesClosed ?? 0) / DiagModule.ZonesPerTick;
 
     /// <summary>
-    /// The ticks the latest pass of <c>schedule-load</c> ran, warm-up and measured, counted by the zone its
-    /// world opens around each of its systems; none until it has run.
-    /// </summary>
-    public long ScheduleLoadTicksRun =>
-        (_scheduleLoadProfiler?.ZonesClosed ?? 0) / ScheduleLoadModule.Systems;
-
-    /// <summary>
     /// Whether the world of the latest pass of <c>diag-load</c> checks its systems' store access; nothing
     /// until it has started. It does not: a pass measures the tick players get.
     /// </summary>
     public bool? DiagLoadChecksStoreAccess => _diagLoadWorld?.ChecksStoreAccess;
-
-    /// <summary>
-    /// Whether the world of the latest pass of <c>schedule-load</c> checks its systems' store access;
-    /// nothing until it has started. It does not, as <c>diag-load</c>'s does not.
-    /// </summary>
-    public bool? ScheduleLoadChecksStoreAccess => _scheduleLoadWorld?.ChecksStoreAccess;
 
     /// <summary>The log lines the latest pass of <c>diag-load</c> wrote; none until it has run.</summary>
     public long DiagLoadLinesWritten => _diagLoadLog?.LinesWritten ?? 0;
@@ -147,7 +130,10 @@ public sealed partial class EngineSuite : IDisposable
 
     /// <summary>The suite's scenarios, in the order one pass of the suite runs them (questions.md, A8).</summary>
     public BenchmarkScenario[] Scenarios() =>
-        [.. ScenariosOnTheTickThread(), .. JobsLoadOnOneThreadAndOnEight(), .. CoreLoadWorldsVariants()];
+    [
+        .. ScenariosOnTheTickThread(), .. JobsLoadOnOneThreadAndOnEight(), CoreLoadScenario(),
+        .. CoreLoadWorldsVariants(),
+    ];
 
     // The scenarios whose tick runs on the thread that calls it and no other. Apart from the two that hand
     // their tick to a job scheduler (EngineSuite.JobsLoad.cs), so neither list outgrows the length the build
@@ -183,14 +169,7 @@ public sealed partial class EngineSuite : IDisposable
             // ticks really ran (goal.md, *Agents decide*, on whether a scenario reports extra numbers).
             Produced = () => FormattableString.Invariant($"0x{EntityIdsAccumulated:X16}"),
         },
-        new($"{Name}:schedule-load", ScheduleLoadWarmUpTicks, ScheduleLoadMeasuredTicks, ScheduleLoadBudget,
-            StartScheduleLoad)
-        {
-            // What each of the two hundred systems took: this scenario is the world's per-system cost and
-            // nothing else, so the systems are the whole of what it has to say.
-            Systems = () => SystemTimesOf(_scheduleLoadWorld),
-            StateHashes = () => StateHashesOf(_scheduleLoadWorld),
-        },
+        ScheduleLoadScenario(),
         HashLoadScenario(),
         FieldImageScenario(),
         SerializeLoadScenario(),
@@ -209,6 +188,8 @@ public sealed partial class EngineSuite : IDisposable
         _scheduleLoadLog?.Dispose();
         _entityLoadMetrics?.Dispose();
         _entityLoadLog?.Dispose();
+        _coreLoadMetrics?.Dispose();
+        _coreLoadLog?.Dispose();
         _fieldImage?.Dispose();
         DisposeJobsLoad();
         DisposeCoreLoadWorlds();
@@ -297,42 +278,6 @@ public sealed partial class EngineSuite : IDisposable
         _diagLoadWorld = world;
 
         // The world numbers its own ticks from 0, as the pass does, so the tick it is handed is its own.
-        return _ => world.Advance();
-    }
-
-    // A world of the engine's schedule-load module alone: two hundred systems that do nothing, so the pass
-    // measures what the world costs per system - the log context, a zone, a clock reading and the tick's
-    // metric sample - and nothing of a system's own work. It keeps the measured ticks' times, as diag-load's
-    // does, so once the warm-up has rolled through the ring holds exactly the ticks the report judges. Its
-    // zones are captured, as diag-load's are: the zone around each system is part of what it measures.
-    private Action<long> StartScheduleLoad(TimeProvider time)
-    {
-        var profiler = new Profiler(time, RingCapacity) { Capturing = true };
-        var metrics = new MetricSampler(RingCapacity);
-        var log = new JsonLinesLog(Stream.Null, WorldId, LogLevel.Information);
-        var world = new WorldBuilder([new ScheduleLoadModule()])
-        {
-            Seed = new WorldSeed(Seed),
-            Time = time,
-            Log = log,
-            Metrics = metrics,
-            Profiler = profiler,
-            Jobs = _worldJobs,
-            ChunkSize = JobsLoad.ScenarioChunkSize,
-            MaximumLiveEntityIds = MaximumLiveEntityIds,
-            TimedTickCapacity = ScheduleLoadMeasuredTicks,
-            ChecksStoreAccess = ChecksStoreAccess,
-        }.Build();
-
-        // A pass of its own for every start, as diag-load has: the sampler holds its meters and the log its
-        // thread until they are disposed, so the pass before this one goes now and the last one on dispose.
-        _scheduleLoadMetrics?.Dispose();
-        _scheduleLoadLog?.Dispose();
-        _scheduleLoadProfiler = profiler;
-        _scheduleLoadMetrics = metrics;
-        _scheduleLoadLog = log;
-        _scheduleLoadWorld = world;
-
         return _ => world.Advance();
     }
 

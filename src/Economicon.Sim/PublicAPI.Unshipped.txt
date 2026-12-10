@@ -214,3 +214,32 @@ static Economicon.Sim.GridShape.operator ==(Economicon.Sim.GridShape left, Econo
 ~override Economicon.Sim.GridShape.ToString() -> string
 Economicon.Sim.GridStoreImage
 static Economicon.Sim.GridStoreImage.Of(Economicon.Core.FieldRasterizer! rasterizer, Economicon.Sim.World! world, Economicon.Core.NamespacedId store, int column) -> Economicon.Core.FieldImage
+Economicon.Sim.CoreLoadModule
+Economicon.Sim.CoreLoadModule.ChunksPerTick(int chunkSize) -> int
+Economicon.Sim.CoreLoadModule.ChurnPerTick.get -> int
+Economicon.Sim.CoreLoadModule.CoreLoadModule() -> void
+Economicon.Sim.CoreLoadModule.CoreLoadModule(int entities, int churnPerTick, int fieldRows) -> void
+Economicon.Sim.CoreLoadModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.CoreLoadModule.Entities.get -> int
+Economicon.Sim.CoreLoadModule.EntitiesPerArchetype.get -> int
+Economicon.Sim.CoreLoadModule.FieldRows.get -> int
+Economicon.Sim.CoreLoadModule.FillTicks.get -> int
+Economicon.Sim.CoreLoadModule.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.CoreLoadModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
+Economicon.Sim.CoreLoadModule.Version.get -> Economicon.Sim.ModuleVersion
+const Economicon.Sim.CoreLoadModule.Archetypes = 4 -> int
+const Economicon.Sim.CoreLoadModule.ScenarioChunkSize = 1024 -> int
+const Economicon.Sim.CoreLoadModule.ScenarioChurnPerTick = 1000 -> int
+const Economicon.Sim.CoreLoadModule.ScenarioEntities = 100000 -> int
+const Economicon.Sim.CoreLoadModule.ScenarioFieldRows = 65536 -> int
+const Economicon.Sim.CoreLoadModule.VisitSystems = 10 -> int
+static Economicon.Sim.CoreLoadModule.ChurnId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.CoreLoadModule.ExtentId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.CoreLoadModule.FieldId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.CoreLoadModule.FoldSystemId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.CoreLoadModule.LevelId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.CoreLoadModule.TotalId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.CoreLoadModule.VisitId(int visit) -> Economicon.Core.NamespacedId
+static Economicon.Sim.CoreLoadModule.WeightId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.WorldStateHashes.Over(System.Collections.Generic.IReadOnlyList<Economicon.Sim.World!>! worlds) -> Economicon.Core.ScenarioStateHashes!
+static Economicon.Sim.WorldSystemTimes.Over(System.Collections.Generic.IReadOnlyList<Economicon.Sim.World!>! worlds) -> Economicon.Core.ScenarioSystemTimes![]!

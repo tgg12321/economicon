@@ -15,8 +15,12 @@ namespace Economicon.Cli;
 /// </summary>
 public sealed partial class EngineSuite
 {
-    /// <summary>The threads the pool the eight worlds share has (goal.md, *Done when*).</summary>
-    public const int CoreLoadWorldsThreads = 8;
+    /// <summary>
+    /// The threads of the pool every <c>core-load</c> scenario of the suite runs on: the one world and the
+    /// eight share it (goal.md, *Performance*, the eight worker threads <c>core-load</c> is measured on;
+    /// work/m1-jobs/goal.md, *Done when*, "one shared pool of 8 threads").
+    /// </summary>
+    public const int CoreLoadThreads = 8;
 
     /// <summary>The scenario that makes no zone, metric or log call: what the other two are read against.</summary>
     public const string CoreLoadWorldsWithNoDiagnostics = $"{Name}:core-load-8-worlds-no-diagnostics";
@@ -42,10 +46,10 @@ public sealed partial class EngineSuite
     private const int CoreLoadWorldsWarmUpTicks = 5;
     private const int CoreLoadWorldsMeasuredTicks = 21;
 
-    // The pool all three variants' worlds share: one pool of eight threads for the whole suite, so a pass
-    // makes its workers once (goal.md, *Done when*, "one shared pool of 8 threads"). Its workers end with
-    // the suite.
-    private readonly JobScheduler _coreLoadWorldsJobs = new(CoreLoadWorldsThreads);
+    // The pool the one world and all three variants' worlds share: one pool of eight threads for the whole
+    // suite, so a pass makes its workers once (goal.md, *Done when*, "one shared pool of 8 threads"). Its
+    // workers end with the suite.
+    private readonly JobScheduler _coreLoadJobs = new(CoreLoadThreads);
 
     private CoreLoadWorlds? _withNoDiagnostics;
     private CoreLoadWorlds? _withCaptureOff;
@@ -66,8 +70,9 @@ public sealed partial class EngineSuite
 
     // One variant. It has no tick budget: the owner set none for this row, and what he set from these
     // numbers instead is an allowance on what the diagnostics add (goal.md, *Performance*, the diagnostics
-    // row, 2026-12-06; questions.md, Q1). The report carries the pool it ran on, the eight worlds' folded
-    // state hash, which every variant leaves at the same number, and what its worlds' diagnostics did.
+    // row, 2026-12-06; questions.md, Q1). The report carries the pool it ran on, what each system of the
+    // eight worlds cost the process's tick, the eight worlds' folded state hash, which every variant leaves
+    // at the same number, and what its worlds' diagnostics did.
     private static BenchmarkScenario Variant(
         string name, Func<TimeProvider, Action<long>> start, Func<CoreLoadWorlds?> latestPass,
         AddedCostLimit? addedCostLimit = null) =>
@@ -75,9 +80,17 @@ public sealed partial class EngineSuite
         {
             ParallelWork = CoreLoadWorldsWork,
             AddedCostLimit = addedCostLimit,
-            Produced = () => FormattableString.Invariant($"0x{latestPass()?.FoldedStateHash() ?? 0:X16}"),
+            Systems = () => latestPass()?.SystemTimes() ?? [],
+            StateHashes = () => StateHashesOf(latestPass()),
             Counts = () => WhatItsDiagnosticsDid(latestPass()),
         };
+
+    // What a variant's latest pass left its eight worlds at, which every scenario that runs a world says
+    // (work/m1-table-stores-hashing/goal.md, *Done when*, item 6). A report reads it after a pass; before one
+    // there are no worlds, as there is no world for the suite's one-world scenarios.
+    private static ScenarioStateHashes StateHashesOf(CoreLoadWorlds? latestPass) =>
+        (latestPass ?? throw new InvalidOperationException(
+            "The scenario has not run, so its worlds have no hashes.")).StateHashes();
 
     private Action<long> StartWithNoDiagnostics(TimeProvider time) =>
         ANewPassOf(ref _withNoDiagnostics, time, withDiagnostics: false, capturing: false);
@@ -96,7 +109,8 @@ public sealed partial class EngineSuite
     {
         latestPass?.Dispose();
         var pass = new CoreLoadWorlds(
-            _coreLoadWorldsJobs, CoreLoadWorldsThreads, time, withDiagnostics, capturing, SampleCapacity);
+            _coreLoadJobs, CoreLoadThreads, time, withDiagnostics, capturing, SampleCapacity,
+            CoreLoadWorldsMeasuredTicks);
         latestPass = pass;
         pass.Filled();
 
@@ -109,7 +123,7 @@ public sealed partial class EngineSuite
         _withNoDiagnostics?.Dispose();
         _withCaptureOff?.Dispose();
         _withCaptureOn?.Dispose();
-        _coreLoadWorldsJobs.Dispose();
+        _coreLoadJobs.Dispose();
     }
 
     private static Dictionary<string, long> WhatItsDiagnosticsDid(CoreLoadWorlds? latestPass) =>

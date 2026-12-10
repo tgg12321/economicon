@@ -2,9 +2,8 @@
 
 using Economicon.Core;
 using Economicon.Core.Jobs;
-using Economicon.Sim;
 
-namespace Economicon.Cli;
+namespace Economicon.Sim;
 
 /// <summary>
 /// The field pass of <c>core-load</c>: the system that writes every row of the world's table store from
@@ -18,7 +17,10 @@ internal sealed class CoreLoadFold : ISystem
     /// <summary>The one column of each of the pass's two stores.</summary>
     internal const int Column = 0;
 
-    private static readonly Fixed64 Half = Fixed64.FromRaw(Fixed64.One.Raw / 2);
+    // Worked out where it is read and never held in a static field, as Fixed64.One itself is: a simulation
+    // assembly keeps all state in a World (the determinism rule, pinned by SimStaticStateTests). The whole
+    // expression is constants, so it costs the field pass nothing.
+    private static Fixed64 Half => Fixed64.FromRaw(Fixed64.One.Raw / 2);
 
     private readonly TableStore _field;
     private readonly TableStore _total;
@@ -65,7 +67,7 @@ internal sealed class CoreLoadFold : ISystem
         // other way round give another one. Growing and not shrinking: a combine that halved would forget all
         // but its last thirty-odd chunks, and a fold that misplaced an early one would pass. A row stays under
         // two, so the scenario's 64 chunks of 1,024 rows fold to under 10,000.
-        private static readonly Fixed64 Growth = Fixed64.One + Fixed64.FromRaw(Fixed64.One.Raw / 64);
+        private static Fixed64 Growth => Fixed64.One + Fixed64.FromRaw(Fixed64.One.Raw / 64);
 
         protected override Fixed64 ReduceChunk(in Chunk chunk)
         {

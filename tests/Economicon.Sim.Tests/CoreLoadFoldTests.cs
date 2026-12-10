@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
-using Economicon.Sim;
+
 using NUnit.Framework;
 
-namespace Economicon.Cli.Tests;
+namespace Economicon.Sim.Tests;
 
 /// <summary>
 /// The field pass of <c>core-load</c>: the table store it writes row by row from parallel chunks, and the

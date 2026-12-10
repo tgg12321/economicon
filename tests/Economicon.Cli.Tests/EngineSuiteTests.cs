@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using Economicon.Core;
+using Economicon.Sim;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -54,9 +55,18 @@ public class EngineSuiteTests
     private const double ContentReadPercentile99BudgetMilliseconds = 900;
     private const double ContentReadMaximumBudgetMilliseconds = 900;
 
+    private const string CoreLoad = "engine:core-load";
+
     private const string WithNoDiagnostics = EngineSuite.CoreLoadWorldsWithNoDiagnostics;
     private const string WithCaptureOff = EngineSuite.CoreLoadWorldsWithCaptureOff;
     private const string WithCaptureOn = EngineSuite.CoreLoadWorldsWithCaptureOn;
+
+    // The scenarios of the suite whose tick advances a world, in the order one pass runs them: every one of
+    // them reports the order its systems ran in, their times and its state, and no other scenario does.
+    private static readonly string[] WorldScenarios =
+    [
+        DiagLoad, ScheduleLoad, EntityLoad, CoreLoad, WithNoDiagnostics, WithCaptureOff, WithCaptureOn,
+    ];
 
     // Design section 9: 2 a usage error.
     private const int UsageError = 2;
@@ -152,6 +162,21 @@ public class EngineSuiteTests
     // The report's name for the entities the pass left alive (progress.md, T9).
     private const string LiveEntityCount = "liveEntityCount";
 
+    // core-load's definition at the size the epic names (goal.md, *Performance*): 100,000 entities in four
+    // archetypes, 1,000 removed and 1,000 spawned a tick, a field store of 65,536 rows, hash interval 1, on
+    // eight worker threads. Its churn ratio is entity-load's, so its warm-up is that scenario's 300 ticks -
+    // three turnovers of the thousand a tick churns, where the free list and the tables reach the shape a
+    // long run holds them in - and the goal asks for at least a thousand measured ticks; an odd count puts
+    // the median on the middle tick rather than the lower of two.
+    private const int CoreLoadWarmUpTicks = 300;
+    private const int CoreLoadMeasuredTicks = 1_001;
+    private const int CoreLoadThreads = 8;
+    private const int CoreLoadChunkSize = 1_024;
+
+    // The chunks one tick cuts its work into at that size: each of the ten visit systems splits the 100,000
+    // entities into 98 chunks of 1,024 and the fold splits the 65,536-row field store into 64.
+    private const int CoreLoadChunkCount = (10 * 98) + (2 * 64);
+
     // rules-load's definition (work/m3-rules-compile/goal.md, *Performance*). The tick counts are fixed-math's
     // and for its reasons: a tick is milliseconds, an odd count of measured ticks puts the median on the
     // middle tick, and 101 is the first odd count whose 99th percentile is not the slowest tick.
@@ -177,7 +202,7 @@ public class EngineSuiteTests
             {
                 DiagLoad, FixedMath, DMath, RngDraws, EntityIds, ScheduleLoad, HashLoadScenario, FieldImage,
                 SerializeLoad, PackOrder, EntityLoad, ContentRead, RulesLoadName, JobsLoadOnOneThread,
-                JobsLoadOnEightThreads, WithNoDiagnostics, WithCaptureOff, WithCaptureOn,
+                JobsLoadOnEightThreads, CoreLoad, WithNoDiagnostics, WithCaptureOff, WithCaptureOn,
             }));
         Assert.That(Named(scenarios, DiagLoad).WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(Named(scenarios, DiagLoad).MeasuredTicks, Is.EqualTo(MeasuredTicks));
@@ -382,6 +407,7 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, SerializeLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, PackOrder, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, EntityLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, WithNoDiagnostics, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, WithCaptureOff, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, WithCaptureOn, new ScenarioBaseline(0, 0, 0));
@@ -775,14 +801,15 @@ public class EngineSuiteTests
         Assert.That(counts, Is.EqualTo(new Dictionary<string, long>(StringComparer.Ordinal) { [UnwrittenStoreHashCount] = 0 }));
     }
 
-    // Nothing but hash-load and entity-load counts anything beside its times.
+    // Nothing but hash-load and the three scenarios that churn entities counts anything beside its times.
     [Test]
     public void Scenarios_TheOthers_CountNothing()
     {
         using var engine = new EngineSuite();
 
         var scenarios = engine.Scenarios();
-        string[] thatCount = [HashLoadScenario, EntityLoad, WithNoDiagnostics, WithCaptureOff, WithCaptureOn];
+        string[] thatCount =
+            [HashLoadScenario, EntityLoad, CoreLoad, WithNoDiagnostics, WithCaptureOff, WithCaptureOn];
 
         var thatCountNothing = scenarios.Where(
             scenario => !thatCount.Contains(scenario.Name, StringComparer.Ordinal));
@@ -1403,6 +1430,207 @@ public class EngineSuiteTests
             Is.EqualTo(EntityLoadModule.ScenarioEntities));
         Assert.That(scenario.GetProperty("allocatedBytes").GetInt64(), Is.Zero);
         Assert.That(exitCode, Is.Zero);
+    }
+
+    // The verb handed this scenario alone, as the passes above are: the twelve systems of the full-size
+    // world in the order they ran with each one's times, the state its last tick left, the entities it left
+    // alive and not one byte allocated on its own thread (goal.md, *Done when*, "`core-load` exists at full
+    // size" and "Speed").
+    [Test]
+    [Category("Slow")]
+    public void BenchJson_TheEnginesSuite_RunsEveryTickOfCoreLoad_AndCarriesItsSystemsHashesAndLiveCount()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--json", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [Named(engine.Scenarios(), CoreLoad)]);
+
+        using var report = JsonDocument.Parse(output.ToString());
+        var scenario = report.RootElement.GetProperty("scenarios")[0];
+        var systems = scenario.GetProperty("systems");
+        var stores = scenario.GetProperty("storeHashes");
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(scenario.GetProperty("scenario").GetString(), Is.EqualTo(CoreLoad));
+
+        // The fold first, then the ten visits in order, then the churn: the schedule the module declared.
+        Assert.That(
+            systems.EnumerateArray().Select(system => system.GetProperty("system").GetString()),
+            Is.EqualTo(new[]
+            {
+                CoreLoadModule.FoldSystemId.ToString(),
+                CoreLoadModule.VisitId(0).ToString(), CoreLoadModule.VisitId(1).ToString(),
+                CoreLoadModule.VisitId(2).ToString(), CoreLoadModule.VisitId(3).ToString(),
+                CoreLoadModule.VisitId(4).ToString(), CoreLoadModule.VisitId(5).ToString(),
+                CoreLoadModule.VisitId(6).ToString(), CoreLoadModule.VisitId(7).ToString(),
+                CoreLoadModule.VisitId(8).ToString(), CoreLoadModule.VisitId(9).ToString(),
+                CoreLoadModule.ChurnId.ToString(),
+            }));
+
+        // Every store of the world is in the trail of its last tick, since every one of them was written in
+        // that tick and the world hashes them all every tick.
+        Assert.That(
+            stores.EnumerateArray().Select(store => store.GetProperty("store").GetString()),
+            Is.EquivalentTo(new[]
+            {
+                CoreLoadModule.LevelId.ToString(), CoreLoadModule.ExtentId.ToString(),
+                CoreLoadModule.WeightId.ToString(), CoreLoadModule.FieldId.ToString(),
+                CoreLoadModule.TotalId.ToString(), NoEntities.StoreId.ToString(),
+            }));
+        Assert.That(scenario.GetProperty("finalStateHash").GetString(), Is.Not.Empty);
+        Assert.That(engine.CoreLoadHashInterval, Is.EqualTo(1));
+
+        // Every tick removed as many entities as it spawned, so the pass ends at the size it churns at: a
+        // lost spawn or removal shows here.
+        Assert.That(engine.CoreLoadLiveCount, Is.EqualTo(CoreLoadModule.ScenarioEntities));
+        Assert.That(
+            scenario.GetProperty("counts").GetProperty(LiveEntityCount).GetInt64(),
+            Is.EqualTo(CoreLoadModule.ScenarioEntities));
+
+        // The bytes of every thread that ran the tick: the tick thread's, read by the verb, and the eight
+        // pool threads', read by the scenario (goal.md, *Done when*, "Allocation").
+        Assert.That(scenario.GetProperty("allocatedBytes").GetInt64(), Is.Zero);
+        Assert.That(
+            scenario.GetProperty("parallelWork").GetProperty("threadCount").GetInt32(),
+            Is.EqualTo(CoreLoadThreads));
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    // Every scenario of the suite that ticks a world answers for its systems and for its state, and no other
+    // one does: a world scenario added without those two would be missing from one of the lists below
+    // (goal.md, *Done when*, "Visibility"). What the two fields hold for one scenario is in the passes above.
+    [Test]
+    public void Scenarios_OfTheEnginesSuiteThatTickAWorld_AllReportTheirSystemsAndTheirStateHashes()
+    {
+        using var engine = new EngineSuite();
+
+        var scenarios = engine.Scenarios();
+
+        Assert.That(
+            scenarios.Where(scenario => scenario.Systems is not null).Select(scenario => scenario.Name),
+            Is.EqualTo(WorldScenarios));
+        Assert.That(
+            scenarios.Where(scenario => scenario.StateHashes is not null).Select(scenario => scenario.Name),
+            Is.EqualTo(WorldScenarios));
+    }
+
+    // The three world scenarios the other children added, handed to the verb together and asked for JSON:
+    // each one's report carries the order its systems ran in, each system's three times and the final state
+    // hash of the world it ran (goal.md, *Done when*, "Visibility"). core-load's own pass is the test above.
+    // Slow: between them these three run over 20,000 ticks, one of a world of 100,000 entities.
+    [Test]
+    [Category("Slow")]
+    public void BenchJson_TheOtherWorldScenariosOfTheSuite_EachCarryTheirSystemsAndTheirFinalStateHash()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+        var baselines = BaselineFile.ReadFrom(path);
+        baselines.Record(TestBench.Machine, DiagLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, ScheduleLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, EntityLoad, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var scenarios = engine.Scenarios();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--json", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [Named(scenarios, DiagLoad), Named(scenarios, ScheduleLoad), Named(scenarios, EntityLoad)]);
+
+        Assert.That(error.ToString(), Is.Empty);
+        using var report = JsonDocument.Parse(output.ToString());
+        var reported = report.RootElement.GetProperty("scenarios");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                reported.EnumerateArray().Select(scenario => scenario.GetProperty("scenario").GetString()),
+                Is.EqualTo(new[] { DiagLoad, ScheduleLoad, EntityLoad }));
+            foreach (var scenario in reported.EnumerateArray())
+            {
+                AssertCarriesItsWorldsThreeFields(scenario);
+            }
+
+            Assert.That(exitCode, Is.Zero);
+        });
+    }
+
+    // The three fields a scenario that ticked a world carries: its systems in run order, each with the three
+    // numbers every time in a report is given in, and the world's final state hash with the store hashes it
+    // was folded from. On a standing clock every time is 0 ns, so what is held here is that the fields are
+    // there for every system; what the numbers mean is held by the passes above and by WorldSystemTimesTests.
+    private static void AssertCarriesItsWorldsThreeFields(JsonElement scenario)
+    {
+        var systems = scenario.GetProperty("systems");
+        var name = scenario.GetProperty("scenario").GetString();
+        Assert.That(systems.GetArrayLength(), Is.GreaterThan(0), name);
+        foreach (var system in systems.EnumerateArray())
+        {
+            Assert.That(system.GetProperty("system").GetString(), Is.Not.Empty, name);
+            Assert.That(system.GetProperty("medianNanoseconds").GetInt64(), Is.Zero, name);
+            Assert.That(system.GetProperty("percentile99Nanoseconds").GetInt64(), Is.Zero, name);
+            Assert.That(system.GetProperty("maximumNanoseconds").GetInt64(), Is.Zero, name);
+        }
+
+        Assert.That(scenario.GetProperty("finalStateHash").GetString(), Is.Not.Empty, name);
+        Assert.That(scenario.GetProperty("storeHashes").GetArrayLength(), Is.GreaterThan(0), name);
+    }
+
+    // Every number of the scenario is one the suite passes in and none is read off the machine: the size,
+    // the churn and the field store are the module's own constants, and the threads and the chunk size the
+    // scenario hands its world are in the parallel work it reports (goal.md, *Done when*, "`core-load`
+    // exists at full size").
+    [Test]
+    public void Scenarios_TheEnginesSuite_HoldCoreLoadAtItsFullSizeOnEightThreadsAndTheEpicsBudget()
+    {
+        using var engine = new EngineSuite();
+
+        var scenario = Named(engine.Scenarios(), CoreLoad);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenario.Name, Is.EqualTo(CoreLoad));
+            Assert.That(
+                (scenario.WarmUpTicks, scenario.MeasuredTicks),
+                Is.EqualTo((CoreLoadWarmUpTicks, CoreLoadMeasuredTicks)));
+            Assert.That(scenario.MeasuredTicks, Is.GreaterThanOrEqualTo(1_000));
+            Assert.That(CoreLoadModule.ScenarioEntities, Is.EqualTo(100_000));
+            Assert.That(CoreLoadModule.ScenarioChurnPerTick, Is.EqualTo(1_000));
+            Assert.That(CoreLoadModule.ScenarioFieldRows, Is.EqualTo(65_536));
+            Assert.That(CoreLoadModule.Archetypes, Is.EqualTo(4));
+            Assert.That(CoreLoadModule.VisitSystems, Is.EqualTo(10));
+            Assert.That(CoreLoadModule.ScenarioChunkSize, Is.EqualTo(CoreLoadChunkSize));
+            Assert.That(
+                scenario.ParallelWork,
+                Is.EqualTo(new ParallelWork(CoreLoadThreads, CoreLoadChunkSize, CoreLoadChunkCount)));
+
+            // The eight pool threads' bytes are counted by the scenario itself, since no thread can read
+            // another's count: the report's bytes then cover every thread that ran the tick. Before a pass
+            // the workers have run nothing of it.
+            Assert.That(scenario.AllocatedOnOtherThreads?.Invoke(), Is.Zero);
+
+            // The epic's provisional budget, left where the owner set it: the measurement that could tighten
+            // it was taken while the owner's games and other lanes ran on this PC (progress.md, T2).
+            Assert.That(scenario.Budget, Is.EqualTo(new TickBudget(
+                Median: TimeSpan.FromMilliseconds(4),
+                Percentile99: TimeSpan.FromMilliseconds(6.9),
+                Maximum: TimeSpan.FromMilliseconds(13.9))));
+        });
     }
 
     // By its name and not its place in the suite, as the two scenarios above are: the suite's order is

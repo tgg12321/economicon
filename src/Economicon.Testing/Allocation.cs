@@ -20,13 +20,31 @@ public static class Allocation
     /// NUnit did not start is not checked for the second: keep other threads from running beside it yourself.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The host or the fixture cannot give an exact count.</exception>
-    public static long Measure(int warmUpRuns, int measuredRuns, Action<int> run)
+    public static long Measure(int warmUpRuns, int measuredRuns, Action<int> run) =>
+        MeasureEveryThread(warmUpRuns, measuredRuns, run, NoOtherThreads).OnTheCallingThread;
+
+    /// <summary>
+    /// The same measurement for code that hands work to other threads: the bytes the calling thread
+    /// allocated over the measured runs, and the bytes <paramref name="onOtherThreads"/> counted on the
+    /// threads it handed work to. A thread's count can be read by that thread alone, so the caller hands in
+    /// the reading of the others - <c>Economicon.Core.Jobs.WorkerBytes</c> for a job pool - which is read
+    /// once before the measured runs and once after, outside the calling thread's own two readings.
+    /// </summary>
+    /// <remarks>
+    /// The reading must count only the threads the runs use, and nothing it does between the two readings
+    /// may allocate on them, or the answer holds bytes the runs did not allocate. Both readings happen
+    /// where no run is in flight, so the threads are between calls when each is taken.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The host or the fixture cannot give an exact count.</exception>
+    public static AllocatedBytes MeasureEveryThread(
+        int warmUpRuns, int measuredRuns, Action<int> run, Func<long> onOtherThreads)
     {
         // A first run's one-off work (a type's static fields, say) would read as an allocation of the code,
         // and with no measured run the answer would be 0 for code that never ran.
         ArgumentOutOfRangeException.ThrowIfLessThan(warmUpRuns, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(measuredRuns, 1);
         ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(onOtherThreads);
         RefuseAHostThatCollectsInTheBackground();
         RefuseAWorkerThatRunsFixturesInParallel();
 
@@ -35,6 +53,10 @@ public static class Allocation
             run(number);
         }
 
+        // The other threads are read first, so what reading them costs this thread is outside its own two
+        // readings, as econ bench reads a scenario's other threads (ScenarioMeasurement).
+        var otherThreadsBefore = onOtherThreads();
+
         // Nothing but the measured runs may stand between the two readings: whatever does is on the count.
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var number = warmUpRuns; number < warmUpRuns + measuredRuns; number++)
@@ -42,8 +64,12 @@ public static class Allocation
             run(number);
         }
 
-        return GC.GetAllocatedBytesForCurrentThread() - before;
+        var onTheCallingThread = GC.GetAllocatedBytesForCurrentThread() - before;
+        return new AllocatedBytes(onTheCallingThread, onOtherThreads() - otherThreadsBefore);
     }
+
+    // Code that hands work to no other thread: the same measurement, with nothing to add to it.
+    private static long NoOtherThreads() => 0;
 
     // When a background collection ends its mark phase the runtime drops the thread's allocation buffer without
     // taking the unused part off the thread's count. The latency mode is the fact the collector itself asks
