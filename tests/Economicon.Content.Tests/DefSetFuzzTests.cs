@@ -53,12 +53,16 @@ public class DefSetFuzzTests
         using var folder = TestFolder.Create();
         using var pack = OpenedOverACaseFile(folder, out var write);
 
+        // Registered once: the registration is not what a case is timed on, and a registry is a load's
+        // input and not part of it.
+        var defTypes = Things.Registered();
+
         Check.Sample(
             Files(),
             bytes =>
             {
                 write(bytes);
-                var defs = Load(pack, bytes);
+                var defs = Load(pack, defTypes, bytes);
                 foreach (var fault in defs.Errors)
                 {
                     Assert.Multiple(() =>
@@ -98,6 +102,10 @@ public class DefSetFuzzTests
         using var folder = TestFolder.Create();
         using var pack = OpenedOverACaseFile(folder, out var write);
 
+        // Registered once: the registration is not what a case is timed on, and a registry is a load's
+        // input and not part of it.
+        var defTypes = Things.Registered();
+
         Check.Sample(
             PastALimit(),
             beyond =>
@@ -105,7 +113,7 @@ public class DefSetFuzzTests
                 var bytes = Encoding.UTF8.GetBytes(beyond.Text);
                 write(bytes);
 
-                var faults = Load(pack, bytes).Errors;
+                var faults = Load(pack, defTypes, bytes).Errors;
 
                 Assert.That(faults.Select(fault => fault.Kind), Is.EqualTo(new[] { beyond.Kind }), beyond.Shape);
                 Assert.That(
@@ -135,11 +143,11 @@ public class DefSetFuzzTests
         return packs;
     }
 
-    private static DefSet Load(PackSet packs, byte[] bytes)
+    private static DefSet Load(PackSet packs, DefTypeRegistry defTypes, byte[] bytes)
     {
         _casesRun++;
         var started = Stopwatch.GetTimestamp();
-        var defs = DefSet.Of(packs.Lookup, Things.Registered());
+        var defs = DefSet.Of(packs.Lookup, defTypes);
         var took = Stopwatch.GetElapsedTime(started);
 
         Assert.That(took, Is.LessThan(PerCase), $"the load took {took} on {Shown(bytes)}");
