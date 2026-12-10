@@ -2338,7 +2338,10 @@ adversary's probe, and the acceptance names it as the test. The only judgement w
 existing helpers rather than the probe's own row struct, and to leave row 0's *result* unasserted - a row
 that failed holds nothing meaningful, as `RuleBatch`'s summary says, so asserting it would pin down
 behaviour the evaluator does not promise. The three-deep variant the acceptance allows was not written: the
-two-deep case already distinguishes the mutation, and a second shape would test the same line.
+two-deep case distinguishes round 1's mutation. (Corrected at round 2: the claim here first said a second
+shape "would test the same line". Round 2 showed it would not - the two-deep case pins *whether* rows are
+handed back, not *which* enclosing guard they go back to, so a `Guard(0)` mutation survives it. That is
+follow-up 29.)
 
 **Evidence.**
 - `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 28.4s` (build 6.8s, tests (fast) 15.4s, guard scan
@@ -2371,3 +2374,65 @@ owner's call, so it is a follow-up for `finish-goal` to carry to him rather than
 **Follow-up.** 28. `Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(Record)`'s
 allocation bound (4,948 B) is tight enough that a rare CsCheck seed overshoots it by ~1 % on macOS. Either
 the bound wants a margin or the reader wants the 52 bytes back; only the owner may widen a budget.
+
+## Adversary round 2 (finish, 2026-12-10)
+
+**Verdict: SHIP.** No findings. Round 2 re-checked round 1's one blocking finding and nothing else, as the
+finish-goal skill prescribes for a second round. Branch head at review `162e852`.
+
+**Round 1 finding 1 is closed.** The adversary re-ran the mutation in its own detached worktree:
+`src/Economicon.Content/Rules/RuleBatch.cs:60` changed from `Guard(guards - 1)` to `Guard(guards)` makes
+`Economicon.Content.Tests` go `Failed: 1, Passed: 901, Total: 902`, the single failure being T10's
+`Evaluate_ADivideAfterABracketThatClosedInsideAnother_FailsEveryRowThatReachesIt`; on the shipped code that
+test passes in 69 ms. It is the only test in the suite that catches the mutation, exactly as T10 claimed.
+
+**Not a tautology.** A second, independent mutation of the same line - `reached = default;`, dropping the
+hand-back altogether - is also caught by that test alone (`Failed: 1, Passed: 901`): without the hand-back
+the last divide's failure would be counted for row 3, which the outer bracket stops early on. Using the test
+file's own helpers (`Compiled.Rule`, `Compiled.Run`, `SampleRows`) instead of the probe's hand-rolled
+`IRuleValues` weakened nothing: `SampleRows.Column` is the same contiguous-span read, the columns are passed
+in catalogue order, and the asserted rows and values are the probe's.
+
+**T10 is test-only, as claimed.** `git diff --stat 803b43e..162e852` shows only
+`tests/Economicon.Content.Tests/CompiledRuleFailureTests.cs` (+33) and this goal's four work files. No file
+under `src/` has changed since round 1's review head; `RuleBatch.cs`'s last touch is still T6 (`b8c6486`).
+
+**Gates at round 2.**
+- Full check in the adversary's own clean detached worktree at `162e852`: `GREEN in 318.7s` (build 25.7s,
+  tests (all) 284.8s, guard scan 8.1s).
+- Full check in this worktree at `162e852`: `[ok] build 29.9s`, `[ok] tests (all) 290.0s`,
+  `[ok] guard scan 4.3s`, **GREEN in 324.2s**, exit 0.
+- Both list the same three notes for review (`.github/workflows/ci.yml`,
+  `src/Economicon.Content/PublicAPI.Unshipped.txt`, `src/Economicon.Core/PublicAPI.Unshipped.txt`), each
+  already given its reason under T3 to T8 and each named in goal.md's *Owner files this goal may change*.
+- CI at the branch head `162e852`, run **48540858409**, every job success: `check (windows-latest)`,
+  `check (ubuntu-latest)`, `check (macos-latest)`, `native-aot` and `compare-trails`. Round 1's macOS
+  allocation flake (follow-up 28) did not recur.
+- `econ rules samples --json` still prints
+  `{"samples":10000,"rows":82800,"rowsThatFail":23676,"fingerprint":"0x6B7EAA2172098DAB"}`, the recorded
+  constant, so T10 changed no bits.
+- `status.md` reads as the owner layer requires: three lines, no paths, ids, code identifiers or test jargon.
+
+**Nothing disagreed with, nothing parked.** No finding was for the owner to settle.
+
+**Round 2's non-blocking notes.** Both are test gaps over shapes nothing in the repo produces, so neither is
+a task (workflow doc, *Keep the goal the size it was approved at*); they go to the owner as follow-ups 29 and
+30. The third note needed no action: A13's reworded heading is 81 characters, inside the owner layer's 90.
+
+**Follow-ups this round adds (not tasks)**
+29. A third mutation of `RuleBatch.cs:60`, `Guard(0)` instead of `Guard(guards - 1)`, survives the whole
+    suite (`Economicon.Content.Tests` 902/902, `Economicon.Cli.Tests` 675/675, the 10,000-sample fold
+    included), because the two-deep case pins *whether* rows are handed back, not *which* enclosing guard
+    they go back to. The shipped code is right and nothing in the repo - the samples generator included -
+    writes the shape that tells them apart. The three-deep probe that would close it, from the adversary:
+    rule `pa or (pb and ((pc or 10 / wa > 0) or 10 / wb > 0))`, catalogue `pa, pb, pc, wa, wb` all readable,
+    columns `pa=[0,0,0] pb=[0,1,1] pc=[0,0,1] wa=[-1,-1,1] wb=[0,0,5]`; shipped code gives `results=0,0,1`
+    and `failures=0,38,0`, while `Guard(0)` gives `failures=38,38,0` - row 0 spuriously abandoned with a
+    divide by zero it never reaches.
+30. Dropping the other arm of the same line (`reached = Guard(guards - 1);`, so a close at the top level
+    reads `Guard(-1)`, an aliased result column) is caught, but only by the generated-samples tests in
+    `Economicon.Cli.Tests`; `Economicon.Content.Tests` stays 902/902 green. The depth-0 reset has no named
+    test of its own, although a rule as ordinary as `(pa or 10 / wa > 0) and 10 / wb > 0` loses every failure
+    of its right side under that mutation.
+
+**Next:** step 5 of finish-goal - the summary for the owner, then the pull request.
