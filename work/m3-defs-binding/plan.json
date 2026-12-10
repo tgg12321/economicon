@@ -92,7 +92,7 @@
         "T4"
       ],
       "passes": false,
-      "blocked_by": "waits on `m3-content-packs` reaching main",
+      "blocked_by": null,
       "notes": "Outcome 3 (*Binding keeps positions*) and the rest of outcome 7 (*Sample base pack*); goal.md *Approach* step 5 and the risk \"The tree is not on `main` yet\". Blocked until `m3-content-packs` is on `main`: follow what it ships, not the names guessed in goal.md. A reference field holds the target's `NamespacedId` and its position, unresolved; resolving is `m3-defs-database`'s (goal.md *Out*)."
     },
     {
@@ -109,7 +109,7 @@
         "T5"
       ],
       "passes": false,
-      "blocked_by": "waits on `m3-content-packs` reaching main",
+      "blocked_by": null,
       "notes": "Outcome 4 (*Precise field errors*), outcome 5 (*Stages*) and outcome 10's visibility; goal.md *Approach* step 6. Blocked with T5. The boundary errors and the limits are T7's, so this task carries only the epic's five stage-(b) kinds and the pipeline. Whether a column is reported besides the line is this task's to decide (goal.md *Agents decide*). If the sample types cannot reach the command line without an engine file naming a sample assembly, keep the in-process tests, record it as an assumption and say in progress.md which command shows the owner the verb's output (goal.md *Risks*, \"Def types the CLI knows\")."
     },
     {
@@ -125,7 +125,7 @@
         "T6"
       ],
       "passes": false,
-      "blocked_by": "waits on `m3-content-packs` reaching main",
+      "blocked_by": null,
       "notes": "The boundary half of outcome 4 (*Precise field errors*) and the def-file half of outcome 6 (*Untrusted files*); goal.md *Approach* step 7 and the risk \"Untrusted files\". Blocked with T5. The limits land with the fuzz tests that prove them, as the workflow doc's boundary rule asks: handle what the repo uses and fail with a clear message naming the limit on anything else."
     },
     {
@@ -142,7 +142,7 @@
         "T7"
       ],
       "passes": false,
-      "blocked_by": "waits on `m3-content-packs` reaching main",
+      "blocked_by": null,
       "notes": "Outcome 8 (*A mod can use it*) and goal.md *Moddability*; *Approach* step 8. Blocked with T5. This is the proof of the moddability ethos for the whole goal: anything TestMod needs beyond what an engine type writes is a failure of the item, not a note (goal.md *Risks*, \"What a mod writes\"). Registering a def type through `IModule` is `m3-world-content`'s (goal.md *Out*)."
     },
     {
@@ -158,7 +158,7 @@
         "T8"
       ],
       "passes": false,
-      "blocked_by": "waits on `m3-content-packs` reaching main",
+      "blocked_by": null,
       "notes": "Outcome 9 (*Benchmark*) and outcome 10 (*Gates*); goal.md *Approach* step 8 and the risk \"Busy PC\". Blocked with T5. The scenario name follows the engine suite's convention (`EngineSuite.Name` is the pack part of every scenario name). `finish-goal` confirms `-Full` and CI once more at the end, so this task does not re-run them for their own sake; the `../tradegame-game` check is here because no later step runs it. Loosening the budget and re-recording a baseline are the owner's (goal.md *Owner decides*)."
     }
   ]
