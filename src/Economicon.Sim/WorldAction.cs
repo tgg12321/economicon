@@ -23,12 +23,18 @@ public sealed class WorldAction<TInput>
     /// <summary>The action's stable identity, <c>pack:name</c>.</summary>
     public NamespacedId Id { get; }
 
-    /// <summary>Applies the action when its own validation accepts the input, and changes nothing otherwise.</summary>
-    internal void Run(in SystemContext context, in TInput input)
+    /// <summary>
+    /// Applies the action when its own validation accepts the input, changes nothing otherwise, and hands
+    /// back the verdict either way.
+    /// </summary>
+    internal ActionVerdict Run(in SystemContext context, in TInput input)
     {
-        if (_action.Validate(in context, in input))
+        var verdict = _action.Validate(in context, in input);
+        if (verdict.IsAccepted)
         {
             _action.Apply(in context, in input);
         }
+
+        return verdict;
     }
 }

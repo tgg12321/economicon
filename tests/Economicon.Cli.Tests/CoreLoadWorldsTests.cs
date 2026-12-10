@@ -47,7 +47,8 @@ public class CoreLoadWorldsTests
 
     private const int WorldsOfTheLoad = 8;
     private const int LogLinesATickOfAWorld = 100;
-    private const int MetricSeriesOfAWorld = 100;
+    // The diagnostics load's hundred, and the two the engine registers for its commands in every world.
+    private const int MetricSeriesOfAWorld = 100 + 2;
 
     [Test]
     public void Scenarios_TheEnginesSuite_HoldTheThreeDiagnosticsVariantsOnEightWorldsWithNoTickBudget()

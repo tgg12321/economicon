@@ -8,10 +8,16 @@ namespace Economicon.Sim;
 /// A command type as the world holds it, whatever its action's input is: the one thing the command step
 /// needs of it is to apply a payload.
 /// </summary>
-internal abstract class CommandType(NamespacedId id)
+internal abstract class CommandType(NamespacedId id, NamespacedId module)
 {
     internal NamespacedId Id { get; } = id;
 
-    /// <summary>Runs the command type's action on what <paramref name="payload"/> holds.</summary>
-    internal abstract void Apply(in SystemContext context, ReadOnlySpan<byte> payload);
+    /// <summary>The module that registered the type, which is what a load error about a shared ID names.</summary>
+    internal NamespacedId Module { get; } = module;
+
+    /// <summary>
+    /// Runs the command type's action on what <paramref name="payload"/> holds, and says whether the
+    /// action's own validation accepted it.
+    /// </summary>
+    internal abstract ActionVerdict Apply(in SystemContext context, ReadOnlySpan<byte> payload);
 }

@@ -233,7 +233,6 @@ Economicon.Sim.Command.Type.get -> Economicon.Core.NamespacedId
 Economicon.Sim.CommandPayloadReader<TInput>
 Economicon.Sim.IAction<TInput>
 Economicon.Sim.IAction<TInput>.Apply(in Economicon.Sim.SystemContext context, in TInput input) -> void
-Economicon.Sim.IAction<TInput>.Validate(in Economicon.Sim.SystemContext context, in TInput input) -> bool
 Economicon.Sim.ModuleBuilder.AddAction<TInput>(Economicon.Sim.ActionDeclaration<TInput>! action) -> Economicon.Sim.WorldAction<TInput>!
 Economicon.Sim.ModuleBuilder.AddCommandType<TInput>(Economicon.Core.NamespacedId id, Economicon.Sim.WorldAction<TInput>! action, Economicon.Sim.CommandPayloadReader<TInput>! read) -> void
 Economicon.Sim.World.GetQueuedCommand(int index) -> Economicon.Sim.Command
@@ -248,3 +247,13 @@ Economicon.Sim.WorldBuilder.CommandPayloadByteCapacity.init -> void
 Economicon.Sim.WorldBuilder.CommandPayloadByteLimit.get -> int
 Economicon.Sim.WorldBuilder.CommandPayloadByteLimit.init -> void
 virtual Economicon.Sim.CommandPayloadReader<TInput>.Invoke(System.ReadOnlySpan<byte> payload, out TInput input) -> bool
+Economicon.Sim.ActionVerdict
+Economicon.Sim.ActionVerdict.ActionVerdict() -> void
+Economicon.Sim.ActionVerdict.IsAccepted.get -> bool
+Economicon.Sim.ActionVerdict.Reason.get -> Economicon.Core.NamespacedId
+Economicon.Sim.CommandRejections
+const Economicon.Sim.CommandRejections.NoSuchCommandType = "engine:no-such-command-type" -> string!
+const Economicon.Sim.CommandRejections.UnreadablePayload = "engine:unreadable-payload" -> string!
+Economicon.Sim.IAction<TInput>.Validate(in Economicon.Sim.SystemContext context, in TInput input) -> Economicon.Sim.ActionVerdict
+static Economicon.Sim.ActionVerdict.Accepted.get -> Economicon.Sim.ActionVerdict
+static Economicon.Sim.ActionVerdict.RejectedBecause(Economicon.Core.NamespacedId reason) -> Economicon.Sim.ActionVerdict

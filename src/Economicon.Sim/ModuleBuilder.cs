@@ -179,6 +179,7 @@ public sealed class ModuleBuilder
         where TInput : unmanaged
     {
         ArgumentNullException.ThrowIfNull(action);
+        _commands.Actions.Add(new CommandRegistration(action.Id, Module));
         _commands.ActionReads.AddRange(action.Reads);
         _commands.ActionWrites.AddRange(action.Writes);
         return new WorldAction<TInput>(action.Id, action.Action);
@@ -187,7 +188,8 @@ public sealed class ModuleBuilder
     /// <summary>
     /// Adds a command type: a command of type <paramref name="id"/> runs <paramref name="action"/> on the
     /// input <paramref name="read"/> finds in its payload, in the tick the command targets. A payload that
-    /// does not read applies nothing.
+    /// does not read is rejected for the engine's own reason
+    /// (<see cref="CommandRejections.UnreadablePayload"/>) and changes nothing.
     /// </summary>
     public void AddCommandType<TInput>(
         NamespacedId id, WorldAction<TInput> action, CommandPayloadReader<TInput> read)
@@ -195,6 +197,7 @@ public sealed class ModuleBuilder
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(read);
-        _commands.Types.Add(new CommandType<TInput>(id, action, read));
+        _commands.Types.Add(
+            new CommandType<TInput>(id, Module, action, read, _commands.UnreadablePayload));
     }
 }

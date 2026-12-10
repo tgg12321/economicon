@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics.Metrics;
 using Economicon.Core;
+using Microsoft.Extensions.Logging;
 
 namespace Economicon.Sim;
 
@@ -8,24 +10,47 @@ namespace Economicon.Sim;
 /// The engine's step that applies a tick's commands: the front of the queue, in apply order, each through
 /// the command type a module registered under its type ID. Every world has it, and it runs before any
 /// module's system of the ApplyCommands phase, so those systems see the tick's commands already applied.
+/// A command a validation refuses, or one the engine itself refuses, changes nothing and leaves one line in
+/// the world's log with its reason; how many of each the tick had is on the world's metrics.
 /// </summary>
-internal sealed class CommandStep : ISystem
+internal sealed partial class CommandStep : ISystem
 {
     private const string StepId = "engine:apply-commands";
     private const string EngineModule = "engine:commands";
+    private const string EnginePack = "engine";
+
+    /// <summary>How many of a tick's commands were applied, and how many were rejected.</summary>
+    private const string AppliedSeries = "engine:commands.applied";
+    private const string RejectedSeries = "engine:commands.rejected";
 
     private readonly CommandQueue _queue;
+    private readonly NamespacedId _noSuchCommandType;
+    private readonly JsonLinesLogger _logger;
+    private readonly Counter<long> _applied;
+    private readonly Counter<long> _rejected;
 
     // The registered command types and their IDs side by side, in ID order: a command's type is found by a
     // binary search and no dictionary is asked.
     private readonly NamespacedId[] _typeIds;
     private readonly CommandType[] _types;
 
-    private CommandStep(CommandQueue queue, NamespacedId[] typeIds, CommandType[] types)
+    private CommandStep(
+        CommandQueue queue,
+        RegisteredCommands registered,
+        NamespacedId[] typeIds,
+        CommandType[] types,
+        JsonLinesLog log,
+        MetricSampler metrics)
     {
         _queue = queue;
+        _noSuchCommandType = registered.NoSuchCommandType;
         _typeIds = typeIds;
         _types = types;
+        _logger = log.CreateLogger(EngineModule);
+
+        var meter = metrics.CreateMeter(EnginePack);
+        _applied = meter.CreateCounter<long>(AppliedSeries);
+        _rejected = meter.CreateCounter<long>(RejectedSeries);
     }
 
     /// <summary>
@@ -36,7 +61,11 @@ internal sealed class CommandStep : ISystem
     /// declared, because the actions run inside it.
     /// </summary>
     internal static SystemRegistration For(
-        CommandQueue queue, RegisteredCommands registered, List<SystemRegistration> moduleSystems)
+        CommandQueue queue,
+        RegisteredCommands registered,
+        List<SystemRegistration> moduleSystems,
+        JsonLinesLog log,
+        MetricSampler metrics)
     {
         var types = registered.Types.ToArray();
         var typeIds = new NamespacedId[types.Length];
@@ -57,7 +86,9 @@ internal sealed class CommandStep : ISystem
         }
 
         var step = new SystemDeclaration(
-            new NamespacedId(StepId), SystemPhase.ApplyCommands, new CommandStep(queue, typeIds, types))
+            new NamespacedId(StepId),
+            SystemPhase.ApplyCommands,
+            new CommandStep(queue, registered, typeIds, types, log, metrics))
         {
             Before = before,
             Reads = registered.ActionReads,
@@ -69,24 +100,51 @@ internal sealed class CommandStep : ISystem
     public void Run(in SystemContext context)
     {
         var applied = 0;
-        while (applied < _queue.Count)
+        var rejected = 0;
+        while (applied + rejected < _queue.Count)
         {
-            var command = _queue[applied];
+            var command = _queue[applied + rejected];
             if (command.TargetTick != context.Tick)
             {
                 break;
             }
 
-            // A command of a type no module registered applies nothing.
-            var type = Array.BinarySearch(_typeIds, command.Type);
-            if (type >= 0)
+            var verdict = VerdictOn(in context, in command);
+            if (verdict.IsAccepted)
             {
-                _types[type].Apply(in context, command.Payload);
+                applied++;
             }
-
-            applied++;
+            else
+            {
+                rejected++;
+                Report(in command, verdict.Reason);
+            }
         }
 
-        _queue.RemoveFirst(applied);
+        // Once a tick with the tick's counts: a counter's sample is what the ticks it covers added, so a
+        // tick that had no command still costs a count and nothing is recorded per command.
+        _applied.Add(applied);
+        _rejected.Add(rejected);
+        _queue.RemoveFirst(applied + rejected);
     }
+
+    // The reason an agent reads for every refused command: the tick and this step come from the log itself,
+    // which the world sets around each system's run.
+    [LogMessage(
+        LogLevel.Information,
+        "Rejected command '{CommandType}' from player slot {PlayerSlot} with sequence {Sequence}: {Reason}")]
+    private static partial void CommandRejected(
+        JsonLinesLogger logger, string commandType, long playerSlot, long sequence, string reason);
+
+    private ActionVerdict VerdictOn(in SystemContext context, in Command command)
+    {
+        var type = Array.BinarySearch(_typeIds, command.Type);
+        return type < 0
+            ? ActionVerdict.RejectedBecause(_noSuchCommandType)
+            : _types[type].Apply(in context, command.Payload);
+    }
+
+    // ToString hands back the ID's own text, so a line costs no allocation on the tick path.
+    private void Report(in Command command, NamespacedId reason) =>
+        CommandRejected(_logger, command.Type.ToString(), command.PlayerSlot, command.Sequence, reason.ToString());
 }

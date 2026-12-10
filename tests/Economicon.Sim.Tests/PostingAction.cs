@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
+
 namespace Economicon.Sim.Tests;
 
 /// <summary>
@@ -8,12 +10,20 @@ namespace Economicon.Sim.Tests;
 /// </summary>
 internal sealed class PostingAction(TableStore ledger) : IAction<Posting>
 {
+    /// <summary>Why the action refuses an amount that is not a digit of its own.</summary>
+    internal const string AmountNotPositive = "a:amount-not-positive";
+
     private const int DigitBase = 10;
 
     // A row keeps its latest twelve digits, so a run of any length never overflows it.
     private const long DigitsKept = 1_000_000_000_000;
 
-    public bool Validate(in SystemContext context, in Posting input) => input.Amount > 0;
+    // Read once, as a module reads every ID it names: a rejection on the tick path builds no text.
+    private readonly ActionVerdict _notPositive =
+        ActionVerdict.RejectedBecause(new NamespacedId(AmountNotPositive));
+
+    public ActionVerdict Validate(in SystemContext context, in Posting input) =>
+        input.Amount > 0 ? ActionVerdict.Accepted : _notPositive;
 
     public void Apply(in SystemContext context, in Posting input)
     {

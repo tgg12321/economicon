@@ -9,14 +9,15 @@ namespace Economicon.Sim;
 /// alone: nothing else in the engine looks inside a payload.
 /// </summary>
 internal sealed class CommandType<TInput>(
-    NamespacedId id, WorldAction<TInput> action, CommandPayloadReader<TInput> read) : CommandType(id)
+    NamespacedId id,
+    NamespacedId module,
+    WorldAction<TInput> action,
+    CommandPayloadReader<TInput> read,
+    NamespacedId unreadablePayload) : CommandType(id, module)
     where TInput : unmanaged
 {
-    internal override void Apply(in SystemContext context, ReadOnlySpan<byte> payload)
-    {
-        if (read(payload, out var input))
-        {
-            action.Run(in context, in input);
-        }
-    }
+    internal override ActionVerdict Apply(in SystemContext context, ReadOnlySpan<byte> payload) =>
+        read(payload, out var input)
+            ? action.Run(in context, in input)
+            : ActionVerdict.RejectedBecause(unreadablePayload);
 }

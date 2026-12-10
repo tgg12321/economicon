@@ -31,6 +31,12 @@ internal static class DiagWorld
     /// <summary>The steps of one system, each of which is one zone of the load's own.</summary>
     internal const int StepsPerSystem = 100;
 
+    /// <summary>
+    /// The metric series every world's engine registers for its commands, last because the command step is
+    /// made once every module has registered its own.
+    /// </summary>
+    internal static readonly string[] EngineSeries = ["engine:commands.applied", "engine:commands.rejected"];
+
     // Nothing in the load draws, so any seed does; a fixed one keeps two runs of the verb byte for byte equal.
     private const ulong Seed = 1;
 

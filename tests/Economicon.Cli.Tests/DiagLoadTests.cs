@@ -82,7 +82,11 @@ public class DiagLoadTests
         Assert.That(metrics.GetTick(0), Is.Zero);
         Assert.That(metrics.GetSeriesName(0), Is.EqualTo("diag:system0.series0"));
         Assert.That(metrics.GetSeriesName(99), Is.EqualTo("diag:system9.series9"));
-        Assert.That(LatestValues(metrics), Is.EqualTo(Enumerable.Repeat(oneSystem, 10).SelectMany(values => values)));
+        Assert.That(
+            LatestValues(metrics),
+            Is.EqualTo(Enumerable.Repeat(oneSystem, 10)
+                .SelectMany(values => values)
+                .Concat(DiagWorld.EngineSeries.Select(_ => 0L))));
     }
 
     [Test]

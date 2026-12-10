@@ -12,10 +12,10 @@ public interface IAction<TInput>
     where TInput : unmanaged
 {
     /// <summary>
-    /// Whether the action may be applied to <paramref name="input"/> as the world is right now. It reads the
-    /// world and changes nothing.
+    /// Whether the action may be applied to <paramref name="input"/> as the world is right now, and the
+    /// reason of the pack's own when it may not. It reads the world and changes nothing.
     /// </summary>
-    public bool Validate(in SystemContext context, in TInput input);
+    public ActionVerdict Validate(in SystemContext context, in TInput input);
 
     /// <summary>Changes the world. Called only for an input <see cref="Validate"/> has just accepted.</summary>
     public void Apply(in SystemContext context, in TInput input);

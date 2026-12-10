@@ -81,15 +81,21 @@ public class DiagCommandTests
             Assert.That(
                 metrics.RootElement.GetProperty("ticks").EnumerateArray().Select(tick => tick.GetInt64()),
                 Is.EqualTo(Enumerable.Range(0, Ticks)));
-            Assert.That(series, Has.Length.EqualTo(100));
+            Assert.That(series, Has.Length.EqualTo(100 + DiagWorld.EngineSeries.Length));
             Assert.That(series[0].GetProperty("name").GetString(), Is.EqualTo("diag:system0.series0"));
             Assert.That(
                 series[0].GetProperty("values").EnumerateArray().Select(value => value.GetInt64()),
                 Is.EqualTo(Enumerable.Repeat(10, Ticks)));
-            Assert.That(series[^1].GetProperty("name").GetString(), Is.EqualTo("diag:system9.series9"));
+            var last = series[^(DiagWorld.EngineSeries.Length + 1)];
+            Assert.That(last.GetProperty("name").GetString(), Is.EqualTo("diag:system9.series9"));
             Assert.That(
-                series[^1].GetProperty("values").EnumerateArray().Select(value => value.GetInt64()),
+                last.GetProperty("values").EnumerateArray().Select(value => value.GetInt64()),
                 Is.EqualTo(Enumerable.Repeat(99, Ticks)));
+
+            // The engine's own two, which the load gives nothing: no world of the load takes a command.
+            Assert.That(
+                series[^DiagWorld.EngineSeries.Length..].Select(each => each.GetProperty("name").GetString()),
+                Is.EqualTo(DiagWorld.EngineSeries));
         });
     }
 

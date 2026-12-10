@@ -137,7 +137,7 @@ public sealed class WorldBuilder
     /// Registers every module in dependency order and returns the world they built.
     /// </summary>
     /// <exception cref="WorldLoadException">
-    /// Two modules, two systems or two stores share an ID, a system declares a store no module registered, a
+    /// Two modules, two systems, two stores, two actions or two command types share an ID, a system declares a store no module registered, a
     /// module depends on one that was not handed in, the
     /// dependencies or a phase's before/after constraints form a cycle, a constraint names a system no module
     /// registered or the phase order contradicts it, a module's system takes the engine's own phase, or a
@@ -182,9 +182,11 @@ public sealed class WorldBuilder
         entities.Build();
         RefuseAHashTrailTheWorldCannotHold(worldStores.All.Length);
 
+        commands.RefuseAnIdTwoRegistrationsHave();
+
         // Before the parts, so a part sees the command step among the systems and can order its own against it.
         var queue = new CommandQueue(CommandCapacity, CommandPayloadByteCapacity, CommandPayloadByteLimit);
-        systems.Add(CommandStep.For(queue, commands, systems));
+        systems.Add(CommandStep.For(queue, commands, systems, Log, Metrics));
         BuildEveryPart(parts, systems);
         var schedule = Schedule.Of(systems);
         RefuseATimeRingTheWorldCannotHold(schedule.Count);
