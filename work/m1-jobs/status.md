@@ -1,3 +1,3 @@
-**Now:** In final review before it comes to you; one choice still waits on you
+**Now:** Finished and with you; one missing check and one choice need you
 **Health:** slowed
-**Updated:** 2026-12-10T06:00:00Z
+**Updated:** 2026-12-10T06:35:00Z
