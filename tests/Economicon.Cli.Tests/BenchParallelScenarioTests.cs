@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using Economicon.Core;
+using Economicon.Core.Jobs;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -31,6 +32,14 @@ public class BenchParallelScenarioTests
     private const int HalfOfIt = 50;
 
     private static readonly ParallelWork EightThreadsOfWork = new(ThreadCount: 8, ChunkSize: 1_024, ChunkCount: 977);
+
+    // A pool of two threads and sixteen chunks a tick, so the one worker takes chunks of every tick while
+    // the thread that made the call takes the rest.
+    private const int WorkerThreads = 2;
+    private const int ChunksOfATick = 16;
+
+    // Bytes enough that a chunk's array is no rounding of the runtime's allocation: the count is in bytes.
+    private const int ChunkBytes = 1_024;
 
     [Test]
     public void BenchJson_AScenarioThatSaysItsParallelWork_CarriesItsThreadsChunkSizeAndChunkCount()
@@ -186,6 +195,52 @@ public class BenchParallelScenarioTests
         });
     }
 
+    // The bytes of a parallel tick are not all on the thread that runs it: a chunk that allocates does it on
+    // whichever of the pool's threads took the chunk, and no other thread can read that thread's count. This
+    // scenario allocates on the workers alone, so every byte the verb reports is one a worker allocated, and
+    // the count above zero is confirmed by a second pass as any is (goal.md, *Done when*, "Allocation").
+    [Test]
+    public void Bench_AScenarioWhoseChunksAllocateOnItsWorkers_FailsOnThoseBytes_AndExitsOne()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = BaselinesOfBoth(folder);
+        using var jobs = new JobScheduler(WorkerThreads);
+        var workers = new WorkerBytes(jobs, WorkerThreads);
+        var job = new AllocatingOnTheWorkers();
+
+        BenchmarkScenario[] AllocatingOnItsWorkers(FakeClock clock) =>
+        [
+            new BenchmarkScenario(
+                OneThread, TestBench.WarmUpTicks, TestBench.MeasuredTicks, TestBench.Budget,
+                _ => _ =>
+                {
+                    jobs.Run(job, ChunksOfATick, chunkSize: 1);
+                    clock.Advance(OneThreadMicroseconds - 1);
+                })
+            {
+                AllocatedOnOtherThreads = workers.Read,
+            },
+        ];
+
+        var run = TestBench.Run(["bench", "test", "--baselines", path], AllocatingOnItsWorkers);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(ScenarioFailed));
+
+            // Bytes the tick thread never allocated: it only hands the chunks over.
+            Assert.That(run.Output, Does.Match(@"allocated [1-9][0-9]* bytes on the tick's thread and"));
+            Assert.That(
+                run.Output,
+                Does.Contain("the threads the scenario counts itself, where the budget is zero."));
+
+            // The workers really ran the chunks that allocated, and the count over zero was read twice: the
+            // verb ran the whole scenario a second time to tell a race from ticks that really allocate.
+            Assert.That(job.ChunksRunOnAWorker, Is.Positive);
+            Assert.That(job.Chunks, Is.EqualTo(2 * (TestBench.WarmUpTicks + TestBench.MeasuredTicks) * ChunksOfATick));
+        });
+    }
+
     private static string BaselinesOfBoth(BaselinesFolder folder)
     {
         var path = folder.FilePath(FileName);
@@ -193,6 +248,33 @@ public class BenchParallelScenarioTests
         baselines.Record(TestBench.Machine, OneThread, new ScenarioBaseline(50_000, 50_000, 50_000));
         baselines.Record(TestBench.Machine, EightThreads, new ScenarioBaseline(20_000, 20_000, 20_000));
         return path;
+    }
+
+    // An array for each chunk a worker runs, kept in the job so no allocation is elided. The calling
+    // thread's chunks allocate nothing, so every byte of a tick is a byte of a worker.
+    private sealed class AllocatingOnTheWorkers : ChunkJob
+    {
+        private readonly byte[]?[] _kept = new byte[ChunksOfATick][];
+        private int _chunks;
+        private int _chunksOnAWorker;
+
+        /// <summary>The chunks of every tick of every pass, which says the ticks really ran.</summary>
+        public int Chunks => Volatile.Read(ref _chunks);
+
+        /// <summary>The chunks a worker took, which says the bytes were allocated where no caller sees them.</summary>
+        public int ChunksRunOnAWorker => Volatile.Read(ref _chunksOnAWorker);
+
+        public override void RunChunk(in Chunk chunk)
+        {
+            Interlocked.Increment(ref _chunks);
+            if (chunk.ThreadNumber == 0)
+            {
+                return;
+            }
+
+            Interlocked.Increment(ref _chunksOnAWorker);
+            _kept[chunk.Index] = new byte[ChunkBytes];
+        }
     }
 
     // The one-thread scenario first, as a limit needs: the eight-thread one is read against its median.

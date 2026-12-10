@@ -18,13 +18,14 @@ namespace Economicon.Sim.Tests;
 public class CoreLoadAllocationTests
 {
     // 1,000 measured ticks after warm-up, as the goal asks, at a size and churn that keep both thread
-    // counts inside the fast tier's second: 400 entities over the four archetypes, 40 removed and 40
-    // spawned a tick in each, a field store of 64 rows, and chunks of 16, so a visit cuts its pass into 25
-    // chunks for the workers to share.
+    // counts well inside the fast tier's second even while the machine is busy: 160 entities over the four
+    // archetypes, 16 removed and 16 spawned a tick in each, a field store of 64 rows, and chunks of 16, so
+    // a visit cuts its pass into ten chunks for the workers to share. At 400 entities the one-thread run
+    // reached the gate's second on a loaded PC (progress.md, T4).
     private const int WarmUpTicks = 100;
     private const int MeasuredTicks = 1_000;
-    private const int Entities = 400;
-    private const int ChurnPerTick = 40;
+    private const int Entities = 160;
+    private const int ChurnPerTick = 16;
     private const int FieldRows = 64;
     private const int ChunkSize = 16;
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Core.Jobs;
 using Economicon.Sim;
 using Microsoft.Extensions.Logging;
 
@@ -18,6 +19,7 @@ public sealed partial class EngineSuite
     private MetricSampler? _coreLoadMetrics;
     private JsonLinesLog? _coreLoadLog;
     private World? _coreLoadWorld;
+    private WorkerBytes? _coreLoadWorkers;
 
     /// <summary>
     /// The entities the world of the latest pass of <c>core-load</c> holds; none until it has run. A pass
@@ -40,6 +42,11 @@ public sealed partial class EngineSuite
         {
             ParallelWork = CoreLoadWork,
             Systems = () => SystemTimesOf(_coreLoadWorld),
+
+            // The tick hands its chunks to the suite's pool, whose threads no other thread can read the
+            // count of: the pass reads them itself, and the verb holds their bytes to the zero-byte rule
+            // with the tick thread's own (goal.md, *Done when*, "Allocation").
+            AllocatedOnOtherThreads = () => _coreLoadWorkers?.Read() ?? 0,
             StateHashes = () => StateHashesOf(_coreLoadWorld),
             Counts = CoreLoadCounts,
         };
@@ -91,6 +98,10 @@ public sealed partial class EngineSuite
         _coreLoadMetrics = metrics;
         _coreLoadLog = log;
         _coreLoadWorld = world;
+
+        // One reading of the pool for every pass, as everything else of a pass is made here. Made after the
+        // fill ticks, so the threads it meets are the threads that will run the measured ticks.
+        _coreLoadWorkers = new WorkerBytes(_coreLoadJobs, CoreLoadThreads);
 
         return _ => world.Advance();
     }

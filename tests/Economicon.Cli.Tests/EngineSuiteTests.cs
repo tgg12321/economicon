@@ -1332,7 +1332,8 @@ public class EngineSuiteTests
             scenario.GetProperty("counts").GetProperty(LiveEntityCount).GetInt64(),
             Is.EqualTo(CoreLoadModule.ScenarioEntities));
 
-        // The tick thread's own bytes. Its workers' are counted in T4, which extends the bench to them.
+        // The bytes of every thread that ran the tick: the tick thread's, read by the verb, and the eight
+        // pool threads', read by the scenario (goal.md, *Done when*, "Allocation").
         Assert.That(scenario.GetProperty("allocatedBytes").GetInt64(), Is.Zero);
         Assert.That(
             scenario.GetProperty("parallelWork").GetProperty("threadCount").GetInt32(),
@@ -1367,6 +1368,11 @@ public class EngineSuiteTests
             Assert.That(
                 scenario.ParallelWork,
                 Is.EqualTo(new ParallelWork(CoreLoadThreads, CoreLoadChunkSize, CoreLoadChunkCount)));
+
+            // The eight pool threads' bytes are counted by the scenario itself, since no thread can read
+            // another's count: the report's bytes then cover every thread that ran the tick. Before a pass
+            // the workers have run nothing of it.
+            Assert.That(scenario.AllocatedOnOtherThreads?.Invoke(), Is.Zero);
 
             // The epic's provisional budget, left where the owner set it: the measurement that could tighten
             // it was taken while the owner's games and other lanes ran on this PC (progress.md, T2).
