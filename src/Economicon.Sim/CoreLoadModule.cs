@@ -37,6 +37,12 @@ public sealed class CoreLoadModule : IModule
     /// <summary>The systems that each visit every entity once in parallel chunks.</summary>
     public const int VisitSystems = 10;
 
+    /// <summary>
+    /// The invariants over the field store that the goal's speed scenario registers: ten rules, each reading
+    /// every row of the store's one column (work/m2-invariants-bundles/goal.md, <c>Performance</c>).
+    /// </summary>
+    public const int ScenarioFieldBoundInvariants = 10;
+
     // The fold cuts the field store twice in a tick: once to advance every row and once to reduce the rows
     // into the total. Both passes are chunked, so both count towards a tick's chunks.
     private const int FieldPasses = 2;
@@ -47,6 +53,8 @@ public sealed class CoreLoadModule : IModule
     /// (<see cref="PackManifest.ReservedId"/>).
     /// </summary>
     private const string Pack = PackManifest.ReservedId;
+
+    private readonly int _fieldBoundInvariants;
 
     /// <summary>The scenario's own size.</summary>
     public CoreLoadModule()
@@ -121,6 +129,24 @@ public sealed class CoreLoadModule : IModule
     public int FieldRows { get; }
 
     /// <summary>
+    /// How many invariants the module registers over the field store, each reading every row of its one
+    /// column and checking the bound every row keeps. None unless whoever builds the world asks for them:
+    /// plain <c>core-load</c> states no rule, and the scenario that measures what a check costs asks for
+    /// <see cref="ScenarioFieldBoundInvariants"/> of them.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Fewer invariants than none.</exception>
+    public int FieldBoundInvariants
+    {
+        get => _fieldBoundInvariants;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+
+            _fieldBoundInvariants = value;
+        }
+    }
+
+    /// <summary>
     /// The entities of each archetype, which is the rows of each of the world's tables: a world built with
     /// this many starting rows never grows a table.
     /// </summary>
@@ -144,6 +170,17 @@ public sealed class CoreLoadModule : IModule
         ArgumentOutOfRangeException.ThrowIfLessThan(chunkSize, 1);
 
         return (VisitSystems * ChunksOf(Entities, chunkSize)) + (FieldPasses * ChunksOf(FieldRows, chunkSize));
+    }
+
+    /// <summary>
+    /// The ID of the <paramref name="bound"/>th invariant over the field store, from 0: the IDs a world
+    /// built with <see cref="FieldBoundInvariants"/> checks its rows under.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">There is no such invariant.</exception>
+    public static NamespacedId FieldBoundId(int bound)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(bound);
+        return new NamespacedId(FormattableString.Invariant($"{Pack}:core-load-field-bound-{bound}"));
     }
 
     /// <summary>The ID of the <paramref name="visit"/>th system that visits every entity, from 0.</summary>
@@ -187,6 +224,24 @@ public sealed class CoreLoadModule : IModule
             {
                 Writes = [LevelId, ExtentId, WeightId],
             });
+        AddFieldBounds(builder, fold);
+    }
+
+    // The invariants over the field store, as many as the module was built with. All of them read the same
+    // rule over the same rows, so they share one check: an invariant holds no state, and what a failure is
+    // reported under is the ID in the context and not the object that checked.
+    private void AddFieldBounds(ModuleBuilder builder, CoreLoadFold fold)
+    {
+        if (FieldBoundInvariants == 0)
+        {
+            return;
+        }
+
+        var bounds = new CoreLoadFieldBound(fold.Field);
+        for (var bound = 0; bound < FieldBoundInvariants; bound++)
+        {
+            builder.AddInvariant(new InvariantDeclaration(FieldBoundId(bound), bounds) { Reads = [FieldId] });
+        }
     }
 
     private static int ChunksOf(int elements, int chunkSize) => ((elements - 1) / chunkSize) + 1;

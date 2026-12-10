@@ -483,3 +483,7 @@ static Economicon.Sim.CommandLoadOrder.operator ==(Economicon.Sim.CommandLoadOrd
 ~override Economicon.Sim.CommandLoadEvent.ToString() -> string
 ~override Economicon.Sim.CommandLoadOrder.Equals(object obj) -> bool
 ~override Economicon.Sim.CommandLoadOrder.ToString() -> string
+Economicon.Sim.CoreLoadModule.FieldBoundInvariants.get -> int
+Economicon.Sim.CoreLoadModule.FieldBoundInvariants.init -> void
+const Economicon.Sim.CoreLoadModule.ScenarioFieldBoundInvariants = 10 -> int
+static Economicon.Sim.CoreLoadModule.FieldBoundId(int bound) -> Economicon.Core.NamespacedId
