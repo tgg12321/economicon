@@ -558,3 +558,7 @@ proof it runs them.
   there is no device, rather than through the public `GpuBackend`, which is nullable. Nothing else in the
   engine reads it.
 - A second window would need the pump to filter window events by window id; `InjectedInput` already fills it.
+
+## Merge hygiene (orchestrator note, 2026-12-10T12:56Z)
+
+Three lanes merge into main in parallel. Put any new benchmark scenario in its own `src/Economicon.Cli/EngineSuite.<Scenario>.cs` partial, and keep edits to shared lists (engine suite scenario list, PublicAPI files, baselines.jsonl, .github/macos-gate.slnf) to appended lines.
