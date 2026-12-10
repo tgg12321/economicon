@@ -510,3 +510,16 @@ assembly that settled the size-limit question.
   "FullyQualifiedName~Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating"` passes on this PC. The
   nested gate runs a full build and suite inside a job that is already loaded, which is the same busy-machine
   effect recorded at planning, but here it lands on an allocation assertion rather than a time limit.
+- **The gate's busy-PC flake hit this task too, and is worth the exact numbers.** After T2 was committed the
+  fast check went red twice in a row on time alone: 19 fast tests over the 1 s limit on one run, then 22 on
+  the next, a different set each time, no assertion failed anywhere, and `build` taking 37 to 146 s where a
+  settled run takes 6 to 13 s. A measurement found the cause: 6 `vstest` hosts and 75 idle MSBuild worker
+  nodes alive at once (other lanes running their own gates, plus node reuse accumulating across runs), with
+  the CPU at 50 to 54 % sustained over three 2-second samples. Two further runs were **GREEN**, the second
+  `GREEN in 30.0s` (`[ok] build 13.1s`, `[ok] tests (fast) 14.9s`, `[ok] guard scan 1.9s`). Nothing was
+  skipped, marked slow or loosened. Only two of the tests that tipped were this task's
+  (`Economicon.RenderSmoke.Tests.On_ASmallTarget_ReportsEveryPixelOfEachCheckRightAndNoBytesAllocatedPerFrame`
+  at 1.2 s then 3.9 s, and `On_ASmallTarget_ReportsNoFrameShorterThanItsOwnSubmitTime` at 1.1 s); both are
+  `m4-gpu-spike`'s, both passed their assertions, and both are well under 1 s on a settled machine. The rest
+  were Sim, Core, Jobs and Cli tests this task does not touch. The follow-up recorded at planning stands, and
+  this is the second goal to pay for it.
