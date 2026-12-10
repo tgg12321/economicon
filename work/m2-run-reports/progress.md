@@ -297,3 +297,5 @@ Per *Approach* step 0 the orchestrating session restarts the autopilot when `m1-
 - `NamespacedId.ReasonItIsNotAnId`: main's form (public, takes `ReadOnlySpan<char>`) kept with this branch's
   summary; the branch's `string` entry in `PublicAPI.Unshipped.txt` is dropped, since a string converts to
   the span and every caller (scenario file, defs, hash trail sections) compiles unchanged.
+- `RunCommand`: main's `WorldBuilder` now requires `Jobs` and `ChunkSize`; `run` hands its world a scheduler
+  of the default job threads (profiler sized to match) and the jobs-load chunk size, as `diag` does.

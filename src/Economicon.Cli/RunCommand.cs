@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Core.Jobs;
 using Economicon.Sim;
 using Microsoft.Extensions.Logging;
 
@@ -19,6 +20,10 @@ internal static class RunCommand
     // No scenario spawns entities yet, which needs m1-entities; the world holds the fewest IDs an allocator
     // is built with until a scenario can ask for more.
     private const int MaximumLiveEntityIds = 1;
+
+    // What a system that splits its work is handed for a chunk: the size the jobs-load scenario measured as
+    // the fastest (work/m1-jobs/progress.md, T1), as diag hands its world. It is part of what a run computes.
+    private const int ChunkSize = JobsLoad.ScenarioChunkSize;
 
     internal static int Run(
         string[] options, TextWriter output, TextWriter error, TimeProvider time, ModuleCatalog catalog)
@@ -48,6 +53,7 @@ internal static class RunCommand
     private static int RunTheScenario(
         ScenarioFile scenario, IModule[] modules, TextWriter output, TextWriter error, TimeProvider time)
     {
+        using var jobs = new JobScheduler(JobThreads.Default);
         using var metrics = new MetricSampler(InstrumentCapacity);
         var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         World world;
@@ -62,7 +68,9 @@ internal static class RunCommand
                 Time = time,
                 Log = log,
                 Metrics = metrics,
-                Profiler = new Profiler(time, InstrumentCapacity),
+                Profiler = new Profiler(time, InstrumentCapacity, JobThreads.Default),
+                Jobs = jobs,
+                ChunkSize = ChunkSize,
                 MaximumLiveEntityIds = MaximumLiveEntityIds,
                 TimedTickCapacity = InstrumentCapacity,
             }.Build();
