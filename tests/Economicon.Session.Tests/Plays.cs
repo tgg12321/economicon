@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+using Economicon.Core;
+using Economicon.Net;
+using Economicon.Sim;
+using NUnit.Framework;
+
+namespace Economicon.Session.Tests;
+
+/// <summary>
+/// What the session tests share: building a session over a loopback network, posting to it, running ticks,
+/// reading a world's hash trail back, and writing the messages a peer sends by hand.
+/// </summary>
+internal static class Plays
+{
+    /// <summary>The kind byte of a command message (work/m2-play-sessions/progress.md, T1).</summary>
+    internal const byte CommandKind = 1;
+
+    /// <summary>The kind byte of a turn message.</summary>
+    internal const byte TurnKind = 2;
+
+    /// <summary>The command type of <see cref="OrdersModule"/>, read once as a host reads it.</summary>
+    internal static readonly NamespacedId PostType = new(OrdersModule.Post);
+
+    /// <summary>A loopback network of <paramref name="peerCount"/> peers with the transport's own defaults.</summary>
+    internal static LoopbackNetwork Network(int peerCount = 1) =>
+        new(peerCount, LoopbackNetwork.DefaultMessageByteLimit, LoopbackNetwork.DefaultInboxByteCapacity);
+
+    /// <summary>
+    /// A builder of a session over <paramref name="transport"/> carrying the orders module's command type,
+    /// with everything a test does not name set to what a one-player session uses.
+    /// </summary>
+    internal static PlaySessionBuilder Builder(
+        World world,
+        ITransport transport,
+        int slotCount = 1,
+        int turnDelay = 1,
+        int orderingPeer = 0,
+        IReadOnlyList<NamespacedId>? commandTypes = null,
+        int payloadByteLimit = PlaySessionBuilder.DefaultCommandPayloadByteLimit) =>
+        new(world, transport)
+        {
+            SlotCount = slotCount,
+            TurnDelay = turnDelay,
+            OrderingPeer = orderingPeer,
+            CommandTypes = commandTypes ?? [PostType],
+            CommandPayloadByteLimit = payloadByteLimit,
+        };
+
+    /// <summary>A session whose own peer gathers the turns, over a loopback network of its own.</summary>
+    internal static PlaySession Loopback(World world, int slotCount = 1, int turnDelay = 1) =>
+        Builder(world, Network().PeerAt(0), slotCount, turnDelay).Build();
+
+    /// <summary>Submits an order of the orders module's command type from <paramref name="slot"/>.</summary>
+    internal static void Post(PlaySession session, int slot, int row, long amount) =>
+        session.Submit(slot, PostType, PayloadOf(new Order(row, amount)));
+
+    /// <summary>The payload bytes of <paramref name="order"/>, the form a command crosses the transport in.</summary>
+    internal static byte[] PayloadOf(in Order order)
+    {
+        var writer = new ByteWriter(Order.ByteCount);
+        Order.Write(writer, in order);
+        return writer.Written.ToArray();
+    }
+
+    /// <summary>
+    /// A command message as a peer sends one, written by hand so a test can send one the session must
+    /// refuse. The layout is the documented one, so a change to it fails these tests rather than hiding.
+    /// </summary>
+    internal static byte[] CommandMessage(ulong typeKey, int playerSlot, long targetTick, long sequence)
+    {
+        var writer = new ByteWriter(64);
+        writer.WriteByte(CommandKind);
+        writer.WriteUInt64(typeKey);
+        writer.WriteInt32(playerSlot);
+        writer.WriteInt64(targetTick);
+        writer.WriteInt64(sequence);
+        writer.WriteBlock(PayloadOf(new Order(Row: 0, Amount: 1)));
+        return writer.Written.ToArray();
+    }
+
+    /// <summary>
+    /// The command messages waiting for <paramref name="peer"/>, each read back as one line of text: its
+    /// player slot, the tick it targets and its sequence, which is what a session puts on the wire.
+    /// </summary>
+    internal static string[] CommandsSentTo(ITransport peer)
+    {
+        var read = new List<string>();
+        var into = new byte[peer.MessageByteLimit];
+        while (peer.TryReceive(into, out _, out var byteCount))
+        {
+            var reader = new ByteReader(into.AsSpan(0, byteCount));
+            Assert.That(reader.ReadByte("message kind"), Is.EqualTo(CommandKind));
+            Assert.That(reader.ReadUInt64("command type"), Is.EqualTo(PostType.Key));
+            var playerSlot = reader.ReadInt32("player slot");
+            var targetTick = reader.ReadInt64("target tick");
+            var sequence = reader.ReadInt64("sequence");
+            read.Add(string.Create(
+                CultureInfo.InvariantCulture,
+                $"slot {playerSlot} tick {targetTick} sequence {sequence}"));
+        }
+
+        return [.. read];
+    }
+
+    /// <summary>Runs <paramref name="ticks"/> ticks, each of which must have its turn.</summary>
+    internal static void Run(PlaySession session, int ticks)
+    {
+        for (var i = 0; i < ticks; i++)
+        {
+            if (!session.TryAdvance())
+            {
+                throw new InvalidOperationException(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The session waited on the turn for tick {session.Tick}, which it gathers itself."));
+            }
+        }
+    }
+
+    /// <summary>The world's hash trail as one line of text per entry: its tick, its store and its hash.</summary>
+    internal static string[] TrailOf(World world)
+    {
+        var trail = new string[world.HashTrail.Count];
+        for (var i = 0; i < trail.Length; i++)
+        {
+            var (tick, store, hash) = world.HashTrail[i];
+            trail[i] = string.Create(CultureInfo.InvariantCulture, $"tick {tick} {store} {hash:x16}");
+        }
+
+        return trail;
+    }
+}

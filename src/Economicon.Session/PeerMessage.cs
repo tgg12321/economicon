@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Economicon.Session;
+
+/// <summary>
+/// What a peer sends: the kind byte that tells a command from a turn on one transport, and the sizes a
+/// bounds-checked read needs. The layouts are in work/m2-play-sessions/progress.md (T1):
+/// <code>
+/// command (a peer -> the ordering peer)   turn (the ordering peer -> every peer)
+///   u8     kind = 1                         u8     kind = 2
+///   u64    command type key                 i64    tick
+///   i32    player slot                      u32    command count, then that many records of
+///   i64    target tick                        u64  command type key
+///   i64    sequence                           i32  player slot
+///   u32    payload length                     i64  sequence
+///   bytes  payload                            u32  payload length
+///                                             bytes payload
+/// </code>
+/// A record inside a turn does not repeat the target tick: the turn's own tick is it, so no message can
+/// contradict itself.
+/// </summary>
+internal static class PeerMessage
+{
+    internal const byte CommandKind = 1;
+    internal const byte TurnKind = 2;
+
+    /// <summary>The bytes a command message takes before its payload.</summary>
+    internal const int CommandHeaderBytes =
+        sizeof(byte) + sizeof(ulong) + sizeof(int) + sizeof(long) + sizeof(long) + sizeof(uint);
+
+    /// <summary>The bytes a turn message takes before its records.</summary>
+    internal const int TurnHeaderBytes = sizeof(byte) + sizeof(long) + sizeof(uint);
+
+    /// <summary>The fewest bytes one record of a turn can take: its header with an empty payload.</summary>
+    internal const int SmallestRecordBytes = sizeof(ulong) + sizeof(int) + sizeof(long) + sizeof(uint);
+}

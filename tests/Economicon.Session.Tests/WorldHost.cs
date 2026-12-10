@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+using Economicon.Core.Jobs;
+using Economicon.Sim;
+using Microsoft.Extensions.Logging;
+
+namespace Economicon.Session.Tests;
+
+/// <summary>
+/// What a host hands a world, made once for a test: its seed, a clock that stands still, a log nothing reads,
+/// a metric sampler, a profiler, and the job scheduler and chunk size its systems split their work with.
+/// Tests build their worlds through this, so what every world is given is stated in one place, and two worlds
+/// built from one host are the same world twice.
+/// </summary>
+internal sealed class WorldHost : IDisposable
+{
+    private readonly JobScheduler _jobs = new(1);
+    private readonly JsonLinesLog _log = new(Stream.Null, world: 1, LogLevel.Information);
+    private readonly MetricSampler _metrics = new(capacity: 8);
+    private readonly Profiler _profiler;
+
+    internal WorldHost() => _profiler = new Profiler(new StillClock(), capacity: 8);
+
+    /// <summary>A world of <paramref name="modules"/> with everything this host hands one.</summary>
+    internal World Build(params IReadOnlyList<IModule> modules) =>
+        new WorldBuilder(modules)
+        {
+            Seed = new WorldSeed(20_261_210),
+            Time = new StillClock(),
+            Log = _log,
+            Metrics = _metrics,
+            Profiler = _profiler,
+            Jobs = _jobs,
+            ChunkSize = 16,
+            MaximumLiveEntityIds = 16,
+            TimedTickCapacity = 1,
+            HashInterval = 1,
+            HashTickCapacity = 64,
+        }.Build();
+
+    public void Dispose()
+    {
+        _metrics.Dispose();
+        _log.Dispose();
+        _jobs.Dispose();
+    }
+
+    // A clock that never moves: a world's own timings are not what these tests measure.
+    private sealed class StillClock : TimeProvider
+    {
+        public override long GetTimestamp() => 0;
+    }
+}

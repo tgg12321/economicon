@@ -339,3 +339,140 @@ PC was busy (goal.md, *Performance*), not as a finding.
 ### Follow-ups noticed
 - Those timing-sensitive fast tests sit close to the 1 s limit when the PC is busy. If they go red again on an idle PC or
   on CI, they belong in the slow tier; that is their own goal's call, not this one's.
+
+## 2026-12-10 — T3: the one-player session, its slots, sequences and turns
+
+`src/Economicon.Session/` now holds the public `PlaySession` and `PlaySessionBuilder`, and the internal
+`OrderingPeer` and `PeerMessage`. The shapes are T1's, unchanged by the build but for the two points below.
+
+**The type names, and where the ordering peer lives.**
+
+- `PlaySession` (public): `SlotCount`, `TurnDelay`, `Tick` (the tick the world runs next),
+  `LastGatheredTurnTick`, `NextSequenceFor(int playerSlot)`,
+  `Submit(int playerSlot, NamespacedId type, ReadOnlySpan<byte> payload)` and `TryAdvance()`.
+  `TryAdvance` is the whole tick: take what the transport has, gather and send this tick's turn if this peer
+  is the one that gathers, then run the tick if its turn is here. False means the turn is not here — nothing
+  ran, nothing waited (T4 adds the property that says which tick is waited on).
+- `PlaySessionBuilder` (public), the shape `WorldBuilder` uses: `new PlaySessionBuilder(world, transport)`
+  with required `SlotCount`, `TurnDelay` and `CommandTypes`, and `OrderingPeer` (0 by default, the one peer
+  of a one-player session), `GatheredCommandCapacity` (4,096), `GatheredPayloadByteCapacity` (65,536 bytes)
+  and `CommandPayloadByteLimit` (1,024 bytes) beside their `Default...` constants. A builder rather than a
+  constructor of eight arguments: it is the engine's own shape for a thing a host hands many numbers, every
+  one is named at the call site, and T5's command log and T8's rejected-command limit are added without
+  changing a call. The three capacities are `WorldBuilder`'s own defaults for a world's command queue
+  (`src/Economicon.Sim/WorldBuilder.cs:25-27`), so the ordering peer holds what a world's queue holds and no
+  more; a host passes in its own.
+- `OrderingPeer` (internal), T1's choice (a): the session owns one only when its own peer is the one that
+  gathers, and drives it from `TryAdvance`. It keeps the commands sent for ticks that have not come in one
+  `Gathered[]` with one `byte[]` of payloads packed to the front as commands leave, the way
+  `Economicon.Sim`'s `CommandQueue` packs its own. It stays internal: the session is the public surface, and
+  a host picks the peer that gathers by the number it passes in.
+
+**The message layouts, as built,** are T1's to the byte (`src/Economicon.Session/PeerMessage.cs` holds the
+layout and the kind bytes). A command is 33 bytes and its payload, an empty turn 13 bytes, and a record
+inside a turn 24 bytes and its payload. The command type travels as `NamespacedId.Key` and resolves by a
+binary search over the sorted keys the session was built with, as T1 decided.
+
+**What the build added to T1's shapes** (each driven by a test first):
+
+- **A command's target tick is `world.Tick - 1 + k`, not `world.Tick + k`.** goal.md's *Done when* says a
+  command submitted after tick 10 is applied in tick 11 at k = 1, and `World.Tick` is the tick the world runs
+  *next* (`src/Economicon.Sim/World.Commands.cs`: "a command for Tick applies on the next Advance"), so the
+  last tick run is `Tick - 1`. T1's prototype used `Tick + k`, which would have applied a k = 1 command in
+  tick 12. Caught by `Submit_AfterATickHasRun_HasTheCommandAppliedTheTurnDelayAhead`, whose two cases are the
+  goal's own: k = 1 applies in tick 11, k = 2 in tick 12.
+- **A tick's turn takes every command kept for that tick, wherever it sits in the pile**, not a prefix of it.
+  The prototype assumed the pile was in target-tick order, which holds only while one peer submits at one k;
+  a peer joining at another k, or `m2-multi-peer-checks` with several senders, would have left a command
+  behind forever.
+- **The receive loop stops at a turn** rather than draining the inbox: whatever a sender put behind the turn
+  stays queued and keeps its order, which is what makes the exactly-once, in-order claim of T2 worth
+  anything on the session's side. A session that is behind by several ticks takes one turn a tick.
+- **Three more format refusals**, because a command message is untrusted input (design section 8) and T4
+  fuzzes it: a type key no command type of the session has, a player slot the session does not hold, and a
+  target tick whose turn was gathered already are each a `ByteFormatException` naming the number and what the
+  session holds. A command sent to a peer that does not gather says which peer does. The same two checks
+  (type key, player slot) run again on a turn's records: the turn is as untrusted as the command.
+- **Four refusals of numbers no session can have**: no player slot, a turn delay under 1 tick, an ordering
+  peer the network does not have, and a payload limit over what one message of the transport carries (so
+  `Submit` cannot fail for every command a host sends). `Economicon.Session` is tier L, so each message is
+  built with `CultureInfo.InvariantCulture` and each refusal names a parameter of its own method, the shape
+  `WorldBuilder.RefuseSettingsNoWorldCanHave` uses.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 22.5s** (build 9.6s, fast tests 11.0s,
+guard scan 1.8s). 33 tests in `tests/Economicon.Session.Tests`, all passing, over a test-only orders module
+whose action posts an amount as its row's next decimal digit, so a row reads back as the order its commands
+applied in (questions.md, A4):
+
+- the turn delay: `Submit_AfterATickHasRun_HasTheCommandAppliedTheTurnDelayAhead(1, 11)` and `(2, 12)`;
+- what a command carries: `Submit_OfCommandsFromTwoSlots_PutsEachSlotsOwnSequenceAndTheTargetTickOnTheWire`,
+  which reads the command messages off a second peer's transport and asserts the slot, the target tick and
+  the sequence of each - the only test that sees what `Submit` puts on the wire;
+- the order: `TryAdvance_WithATicksCommandsSubmittedOutOfOrder_AppliesThemInPlayerSlotThenSequenceOrder`
+  submits (2,0), (0,0), (1,0), (0,1) in that order with the amounts 1, 2, 3, 4, and the row reads 2341, the
+  (player slot, sequence) order, not the 1234 they were submitted in;
+- the same run either way: `TryAdvance_OfAWorldWithNoCommands_LeavesTheTrailThatWorldLeavesAdvancedDirectly`
+  compares the whole hash trail of 11 ticks, entry by entry, against the same world advanced with
+  `World.Advance`;
+- the state: `NextSequenceFor_AfterTwoCommandsOfOneSlot_IsTwoForThatSlotAndZeroForTheOthers`,
+  `LastGatheredTurnTick_BeforeAnyTickHasRun_IsMinusOne`,
+  `LastGatheredTurnTick_AfterSomeTicksHaveRun_IsTheLastOfThem`;
+- the refusals: five of the builder's numbers, four of `Submit` and `NextSequenceFor`, and five of what a
+  peer sent (`PlaySessionRefusalTests`).
+
+**Proof the tests can fail** (each mutation made, run, and undone):
+
+| Mutation | What went red |
+|---|---|
+| `Tick + k` for a command's target tick (T1's prototype) | the turn-delay test: `Expected: 11, But was: 12` and `Expected: 12, But was: 13` |
+| one sequence counter for every slot (`_nextSequence[0]`) | the wire test: `slot 1 ... sequence 2` where `sequence 1` was due |
+| a turn that mangles a command's sequence (`-sequence`) | the order test: `Expected: 2431, But was: 4231` |
+
+The second mutation is why the wire test exists: the order test alone passed it, because a shared counter
+still gives each slot increasing numbers, so the applied order came out the same.
+
+**Looked at it, not only the tests.** No `econ run` yet (`m2-run-reports`), so a throwaway console program
+outside the repo's build settings, on the public API alone (git-ignored `tmp/t3-look/`, questions.md A2),
+drove a four-slot session over a one-peer loopback network, which is what T7's `econ run` will build
+(goal.md, "One loopback peer drives every scripted slot"):
+
+```
+slots=4 turn delay=1 tick=0 last gathered turn=-1
+  ran tick 0: ledger=0,0,0,0 posted-in=0,0,0,0 last gathered turn=0
+  ran tick 1: ledger=0,0,0,0 posted-in=0,0,0,0 last gathered turn=1
+submitted 4 commands for tick 2: next sequences 2,1,1,0
+  ran tick 2: ledger=2341,0,0,0 posted-in=2,0,0,0 last gathered turn=2
+  (slot 0 applied first, so row 0 reads 2341 and not the 1234 they were submitted in)
+  ran tick 3: ledger=2341,0,0,0 posted-in=2,0,0,0 last gathered turn=3
+  rejections last tick: slot 3 sequence 0 reason key 12217849625834288180
+refused: playerSlot ('4') must be less than '4'. (Parameter 'playerSlot') Actual value was 4.
+refused: This session carries no command type 'look:absent': it carries look:post.
+refused: A turn delay of 0 ticks would have a command apply in a tick already run: the least is 1, the next
+         tick.
+8 ticks with no commands: the trail inside the session is the trail of a direct advance: True (16 entries)
+```
+
+A command the module's own validation rejects (the amount 99, which is not a digit) left the run going and
+came back as the rejection event of its tick, which is what T8's `report.json` will list.
+
+**Notes for review (the reason for each).** The task added one:
+- `src/Economicon.Session/PublicAPI.Unshipped.txt`: declares `PlaySession`, `PlaySessionBuilder` and their
+  members - the public API this task's acceptance asks for.
+
+The other two lines of the check's notes (`Economicon.Net` and `Economicon.Testing`) are T2's, with their
+reasons in T2's entry.
+
+`src/Economicon.Session/Economicon.Session.csproj` gained a project reference to `Economicon.Sim`: the
+session holds a world. Sim is below Net and Session in design section 3, and
+`LayerDependencyTests` is green, so the dependency rule holds.
+
+### Follow-ups noticed
+- **A turn with two records of one (player slot, sequence) is an `ArgumentException` from `World.Submit`, not
+  a `ByteFormatException`.** No peer this goal builds sends one, but T4's fuzz of mutated turn bytes can, and
+  its acceptance says only `ByteFormatException` may come out. T4 decides whether to check it as it reads the
+  turn, or to fuzz only what a well-formed turn can hold.
+- **A tick whose turn is larger than one message of the transport** is refused by the transport mid-tick
+  (`ArgumentException` from `Send`), which is correct but is a refusal a host meets in the middle of a run
+  rather than when it builds the session. It cannot be checked at build time, because it depends on how many
+  commands a tick really carries. Worth a thought in T9, whose multi-slot scenario is the first that sends
+  several commands a tick.
