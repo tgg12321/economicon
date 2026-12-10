@@ -356,6 +356,9 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, SerializeLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, PackOrder, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, EntityLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, WithNoDiagnostics, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, WithCaptureOff, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, WithCaptureOn, new ScenarioBaseline(0, 0, 0));
 
         // One picture of the scenario's own grid, so the pass's whole output can be checked below without a
         // size written down here: a picture's compressed length is not promised between .NET versions or
