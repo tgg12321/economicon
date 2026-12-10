@@ -902,3 +902,186 @@ no target size and no matrix, so a depth range or a rotation can be added to it 
 - The sprite shader's compiled blobs were built from HLSL whose comments and two identifiers have since been
   reworded. A build with `-p:Shadercross=<tool>` on a machine that has the tool regenerates them; whoever does
   it next should commit the result so source and blobs are byte-for-byte in step again.
+
+## T5: frame time where the GPU finishes the frame, and the frame report (2026-12-10)
+
+### Decision: how frame time is measured (T5, 2026-12-10)
+**Question:** The epic defines frame time as the interval between consecutive frames, taken where the GPU
+finishes each frame. Which of the methods SDL_gpu allows gives that number, without counting the latency of
+frames in flight and without letting a GPU-bound frame hide behind a short CPU frame?
+
+**Options:**
+- **(a) The interval between consecutive GPU-finish stamps.** Each frame is submitted with a fence; the clock
+  is read on the frame thread right after the wait on that fence returns, and the frame's time is that
+  reading minus the previous frame's. This is `m4-gpu-spike` A10 option (a), carried into the public surface.
+  It is a *period*, not a duration: queueing latency cannot inflate it, because the latency a frame waits in
+  the queue is time the frame before it was already finishing, and the two cancel in the subtraction. A
+  GPU-bound frame cannot hide: the stamp is not taken until the GPU says it is done, so a frame whose CPU
+  work is 0.02 ms and whose GPU work is 1.4 ms reports 1.4 ms.
+- **(b) The duration from submit to fence signal, per frame.** Measures one frame's GPU span, which is what
+  PresentMon calls GPU Time, not what the epic calls frame time. With frames in flight it counts the time the
+  submission sat in the queue behind its predecessors, so it over-reports under load; with nothing in flight
+  it under-reports, because the frame's own CPU work is left out. Rejected, and the test
+  `EndFrame_WhenTheFrameBeforeItWasLongAgo_CountsTheWholeIntervalBetweenThemAsTheFrameTime` is red under it
+  (proved: two of the fixture's tests fail when the renderer is changed to `GetElapsedTime(submitted,
+  finished)`).
+- **(c) GPU timestamp queries.** Both native APIs have them, and both need per-queue support and a
+  calibration against the CPU clock. SDL_gpu exposes neither a timestamp query nor the native queue handle to
+  take one with: the header's only synchronization surface is fences
+  (`SDL_SubmitGPUCommandBufferAndAcquireFence`, `SDL_WaitForGPUFences`, `SDL_QueryGPUFence`,
+  `SDL_WaitForGPUIdle`), and a grep of `SDL_gpu.h` for `timestamp` and `query pool` finds nothing. Not
+  available, so not an option here; it would need a change to SDL itself.
+
+**Sources (opened in this session):**
+- `SDL_gpu.h` at the bound version (`tmp/t3/sdl/SDL_gpu.h`, 5,167 lines; the engine runs SDL 3.5.0, reported
+  by the smoke run below). Lines 100-103: "`SDL_SubmitGPUCommandBufferAndAcquireFence()` will return a fence
+  handle that the app can poll or wait on in a thread. Once the fence indicates that the command buffer is
+  done processing, it is safe to read the downloaded data." Lines 4982-4989: `SDL_WaitForGPUFences` "Blocks
+  the thread until the given fences are signaled." Lines 5004-5008: `SDL_QueryGPUFence` "Checks the status of
+  a fence... returns true if the fence is signaled". Lines 4915-4925: a fence is per submission, and "All
+  commands in the submission are guaranteed to begin executing before any command in a subsequent submission
+  begins executing". No timestamp or query-pool symbol exists in the header.
+- Intel PresentMon, `README-CaptureApplication.md`
+  (https://raw.githubusercontent.com/GameTechDev/PresentMon/main/README-CaptureApplication.md): Frame Time is
+  "The total amount of time in between frames on the CPU"; Between Presents is "The time between this
+  Present() call and the previous one, in milliseconds"; GPU Time is "Total amount of time between when GPU
+  started frame and when it finished in milliseconds". So the industry's "frame time" is a period between
+  consecutive frames (option a), and the submit-to-finish span is a separate, differently named number
+  (option b).
+- Vulkan `vkCmdWriteTimestamp`
+  (https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdWriteTimestamp.html): "Timestamps written by
+  this command must be in the `VK_TIME_DOMAIN_DEVICE_KHR` time domain", and valid usage
+  VUID-vkCmdWriteTimestamp-timestampValidBits-00829 "The command pool's queue family must support a non-zero
+  `timestampValidBits`". Direct3D 12 `Timing`
+  (https://learn.microsoft.com/en-us/windows/win32/direct3d12/timing): "D3D12 enables applications to
+  correlate results obtained from timestamp queries with results obtained from calling
+  QueryPerformanceCounter", with the caveat "GPU timestamp clocks can stop ticking on some hardware when the
+  GPU is idle, so the correlation can drift". Both confirm option (c) is a calibrated, per-queue mechanism —
+  and neither is reachable through SDL_gpu.
+- `m4-gpu-spike` A10 (`work/m4-gpu-spike/questions.md:115-127`) and this goal's T1 frames-in-flight record.
+
+**Chosen: (a).** It is the epic's definition read literally, it needs nothing SDL does not offer, it costs one
+`Stopwatch.GetTimestamp()` a frame and no allocation, and it is the number the budget in goal.md
+*Performance* is stated in. Measured on this PC: a frame of 300 full-target sprites over a 1024x1024 target
+reports 2.557 ms of frame time against 0.139 ms of CPU time to submit, a factor of 18; the slow test
+`EndFrame_OfAFrameWhoseGpuWorkIsHeavy_ReportsAFrameTimeFarAboveItsCpuTime` states a factor of 8, which leaves
+more than twice the margin and still cannot be met by any method that stops at the submit.
+
+**Frames in flight, and why the number stays exact.** The renderer still waits for the frame's own fence
+inside `EndFrame` (one frame pending at a time), which is what makes the report of frame *n* able to carry
+frame *n*'s own time. T1 chose two frames in flight as the default a creator passes in, and measured 1.043 ms
+against 1.402 ms at 100,000 sprites with a polled ring; taking that 26 % would mean the stamp for frame *n*
+arrives while frame *n+1* is being built, so `EndFrame` could only hand back the *previous* frame's time. That
+is a change to who reports what, not to how the interval is defined, and it is T8's to make if the budget
+needs it (T1 measured 1.40 ms at one frame in flight, well inside the 3 ms median budget, so it likely does
+not). The frames-in-flight error T1 warned about (a stamp taken slightly after the GPU finished, the error
+landing on the neighbouring interval) is zero here: nothing is pending when the stamp is read.
+
+**The first frame.** A renderer's first frame has no previous finish, so its own start stands in and its frame
+time is the whole call. Tested
+(`EndFrame_OfTheFirstFrameARendererRuns_CountsThatFramesOwnSpanAsTheFrameTime`); after that every frame is a
+true interval. The bench's warm-up frames mean the number judged against a budget is never this one.
+
+### Decision: the frame report's shape and its JSON (T5, 2026-12-10)
+**Question:** goal.md requires a frame to report the passes in the order they ran, draw calls, batches,
+sprites drawn, sprites skipped, the target's pixel size, the frame time and the CPU time to submit, with the
+JSON written only when asked and 0 bytes allocated a frame. What shape gives that?
+
+**Options:**
+- **(a) One `FrameReport` object per renderer, filled by every frame and handed back from `EndFrame`.** Zero
+  allocation by construction: the object and its four-entry pass array are made once with the renderer. The
+  passes are a real `ReadOnlySpan<PassReport>` in run order, so "the passes in the order they ran" is
+  something a caller reads rather than infers. The cost is that the object is the renderer's, not the
+  caller's: it holds the frame that has just ended until the next one ends, which the type says in its first
+  sentence.
+- **(b) A `readonly record struct` returned by value, with the four passes as four named members.** No
+  aliasing to document, but then there is no ordered sequence to read: a caller wanting the run order has
+  only the enum's declaration order, and the JSON writer is the only thing that knows it. An ordered span
+  inside a struct needs `[InlineArray]` and `[UnscopedRef]`, which is more machinery than this earns.
+- **(c) The renderer exposing counters (`DrawCalls`, `Batches`, ...) directly.** Rejected: nothing then marks
+  which frame the numbers belong to, and the JSON would have to be assembled by the caller.
+
+**Sources:** the repository's own two patterns, read in this session — `Economicon.Core.MetricJson.Write`
+(`src/Economicon.Core/MetricJson.cs:15-32`) and `ChromeTrace`/`FieldImageJson` write with `Utf8JsonWriter` by
+hand, which is what principle 8 (no reflection-based serializer) asks for, and `src/Economicon.Cli/
+EconJsonContext.cs` shows the source-generated path the CLI uses for its own shapes. `Economicon.Render` has
+no `JsonSerializerContext`, so `FrameReport.ToJson` writes with `Utf8JsonWriter` over an
+`ArrayBufferWriter<byte>`, the same hand-written way.
+
+**Chosen: (a).** goal.md's own words are "each frame fills a report", and that is what the type does. Times
+are `TimeSpan` in memory and milliseconds in the JSON, because milliseconds are what the budget is stated in
+and what a reader of the JSON compares against it. The JSON's shape is the eight frame fields plus a `passes`
+array of `{pass, drawCalls, batches, spritesDrawn}`, each pass's name written out by hand so a reader does
+not depend on how the engine spells its enum members. Nothing builds the JSON unless `ToJson` is called,
+which the allocation test proves: 16 frames that read the report and never ask for JSON allocate 0 bytes.
+
+**Draw calls and batches are two numbers** even though the sprite path makes exactly one draw call per batch,
+because `m4-meshes-materials` and `m4-text` will draw in a pass without that being true. `SpritesSkipped` is 0
+until T7 stages uploads off the frame thread; it is in the report now because goal.md's outcome 6 names it,
+and T7 is what gives it a source.
+
+### What changed
+- `FrameReport` (the frame's times, its totals, its target's size and its passes in run order, plus
+  `ToJson`) and `PassReport` (one pass's draw calls, batches and sprites). `IRenderer.EndFrame` returns the
+  report; `FrameStamps` is gone, since the report carries the two times it stood for.
+- `SpriteQueue.Draw` now returns the `PassReport` of the pass it drew, counting batches as it cuts them.
+- `Renderer` keeps the one report, the previous frame's finish stamp and a `Span<PassReport>` on the stack
+  for the frame's four passes, so a frame allocates nothing on the way to the report.
+- `Economicon.RenderSmoke` reads the two times from the report instead of computing them from stamps; its
+  per-frame arrays are milliseconds now, and `InMilliseconds` is gone with them.
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 21.0s** (`[ok] tests (fast) 9.2s`, `[ok] guard scan
+  3.8s`). `dotnet test tests/Economicon.Render.Tests`: **96 passed, 0 failed**, 2 s.
+- The report's fields, each read by a test: `EndFrame_AfterAFrameOfSprites_ReportsThePassesInTheOrderTheyRan`,
+  `..._ReportsEachPassesDrawCallsBatchesAndSprites`, `..._ReportsTheFramesTotalsAndItsTargetsPixelSize`,
+  `..._ReportsACpuTimeToSubmitInsideTheFrameTime`. The frame they read draws a different number of sprites in
+  a different number of batches in each of the three drawing passes (scene 1 sprite in 1 batch, overlays 2 in
+  1, interface 3 in 3, shadows none), so a report that confused batches with sprites, or one pass with
+  another, cannot pass.
+- The interval: `EndFrame_WhenTheFrameBeforeItWasLongAgo_CountsTheWholeIntervalBetweenThemAsTheFrameTime`
+  (the frame thread spins 30 ms between two frames; the next frame's time is at least 30 ms, the frames
+  either side are under it) and `EndFrame_OfTheFirstFrameARendererRuns_CountsThatFramesOwnSpanAsTheFrameTime`.
+- The JSON: `ToJson_OfAFrameReport_IsOneObjectThatParsesBackIntoEveryField` parses it with `JsonDocument` and
+  reads all eight frame fields and all four passes' names and three numbers. The object, printed by the test
+  so a run's log shows it:
+  `{"frameTimeMilliseconds":5.6266,"cpuTimeToSubmitMilliseconds":5.2585,"targetWidth":64,"targetHeight":32,"drawCalls":5,"batches":5,"spritesDrawn":6,"spritesSkipped":0,"passes":[{"pass":"shadows","drawCalls":0,"batches":0,"spritesDrawn":0},{"pass":"scene","drawCalls":1,"batches":1,"spritesDrawn":1},{"pass":"overlays","drawCalls":1,"batches":1,"spritesDrawn":2},{"pass":"ui","drawCalls":3,"batches":3,"spritesDrawn":3}]}`
+- Zero allocation: `EndFrame_FrameAfterFrameWithTheReportReadAndNoJsonAsked_AllocatesNothing` — **0 bytes**
+  over 16 measured frames after 4 warm-up frames, with every frame's report read (`Allocation.Measure`).
+- The heavy-GPU slow test: `EndFrame_OfAFrameWhoseGpuWorkIsHeavy_ReportsAFrameTimeFarAboveItsCpuTime`,
+  300 full-target sprites over a 1024x1024 target, **frame 2.557 ms against 0.139 ms of CPU to submit** on
+  this PC (direct3d12, NVIDIA GeForce RTX 3090), a factor of 18 against the 8 the test states. Earlier shapes
+  measured on the way: 600 sprites over 512x512 gave 1.747 ms against 0.169 ms (10.3x, too close to the
+  factor) and 300 over 1024x1024 was taken instead, because the CPU's part is mostly the fixed cost of a
+  frame and only a bigger target raises the ratio.
+- **The tests were proved to bite** (each fault reverted): frame time taken from the submit instead of the
+  previous finish failed 2 of the fixture's tests; a pass reporting one draw call and one batch whatever it
+  drew failed 3; the four passes written into the report in reverse order failed 3.
+- **Looked at, not only tested:** `dotnet run --project src/Economicon.RenderSmoke -c Release -- --report
+  runs/render-smoke/t5.json`, **exit 0**, SDL 3.5.0 (SDL-3.5.0-ea7a2da), `direct3d12`, NVIDIA GeForce RTX
+  3090, target 2560x1440, **0 bytes allocated per frame** in both loops, and **all five checksums are the
+  ones T2, T3 and T4 recorded** (clear `9437243a01183508`, second clear `b5845963fc7702be`, last frame of the
+  loop `4b1bc4064c03acde`, under the sprite `45fe6c2f61cdc529`, around it `45fe6c2f61cdc529`), each with 0
+  wrong pixels. Its frame times now come from the report: 1.433 to 1.609 ms a frame against 0.014 to 0.060 ms
+  of CPU to submit, which is the same finding as the heavy test at the size the budget is stated at.
+
+### Notes for review
+- `src/Economicon.Render/PublicAPI.Unshipped.txt` changed: `FrameReport` and `PassReport` added, both
+  `EndFrame` lines retyped to `FrameReport!`, and the 13 `FrameStamps` lines removed. **Reason:** the report
+  carries the frame time and the CPU time to submit that `FrameStamps`' three raw clock readings stood for,
+  so keeping both would be two surfaces for one thing (goal.md: the spike's provisional surface is replaced,
+  not kept beside the renderer's).
+- Two tests renamed because the behaviour they test moved from stamps to the report, each asserting the same
+  thing through it: `RendererTests.EndFrame_OfAFrameThatOnlyClears_StampsItsStartThenItsSubmitThenTheGpuFinishing`
+  became `..._CountsItsCpuTimeToSubmitInsideTheCallItself`, and
+  `SpriteTests.DrawSprite_InAFrame_StampsItsStartThenItsSubmitThenTheGpuFinishing` became
+  `..._CountsTheFramesCpuTimeToSubmitInsideTheCallItself`. Both still bound the frame's CPU time by the wall
+  time of the calls themselves; neither was dropped.
+
+### Follow-ups
+- T8 may want the ring of two frames in flight for the 26 % T1 measured. If it takes it, `EndFrame` hands
+  back the previous frame's time and `FrameReport` needs a word about which frame it describes; T1's number
+  (1.40 ms at one frame in flight) says the budget does not require it.
+- `FrameReport.ToJson` returns a string. T8 has to put the last frame's report inside `econ bench --json`,
+  whose other shapes are source-generated; it will need either a writer that takes a `Utf8JsonWriter` or a
+  DTO of its own. Nothing is built for that here.

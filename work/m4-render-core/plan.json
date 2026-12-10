@@ -91,7 +91,7 @@
       "depends": [
         "T4"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 6; goal.md *Approach* 2 and *Visibility*; the epic's *Performance* fixes what frame time means. goal.md *Risks*: fences show when the GPU finished, not when it started, so the method must not count queueing latency as frame time nor hide a GPU-bound frame. The draw-call and batch fields get their real values in T6."
     },
