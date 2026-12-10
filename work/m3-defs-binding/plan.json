@@ -207,7 +207,7 @@
       "depends": [
         "T7"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 2 (untested behaviour a *Done when* item depends on: `missing required field` is one of the five stage-(b) kinds, nested records one of the supported field kinds, and the *Untrusted files* item forbids an unhandled exception out of the binder). The reviewer's probe test is in its report and in progress.md's round-1 entry; all 911 tests stayed green with the behaviour broken."
     }

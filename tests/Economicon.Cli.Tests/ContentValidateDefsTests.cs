@@ -88,6 +88,7 @@ public class ContentValidateDefsTests
     [TestCase("a reference that is not a name", "wrong-field-type", 9, "needs")]
     [TestCase("a def id that is not a name", "wrong-field-type", 4, "id")]
     [TestCase("a required field left out", "missing-field", 2, "enabled")]
+    [TestCase("a required field left out of a nested record", "missing-field", 11, "measure.limit")]
     [TestCase("a count with a fraction", "malformed-number", 5, "count")]
     [TestCase("a rate past what a number holds", "malformed-number", 6, "rate")]
     public void ContentValidate_ADefSeededWithOneFault_ExitsOne_AndReportsItOnceAtItsLineWithWhatItIsAbout(
@@ -372,6 +373,11 @@ public class ContentValidateDefsTests
         "a reference that is not a name" => Instead("\"needs\": \"sample:thing-002\"", "\"needs\": \"Not A Name\""),
         "a def id that is not a name" => Instead("\"id\": \"sample:thing-001\"", "\"id\": \"Not A Name\""),
         "a required field left out" => Instead("\"enabled\": true,", string.Empty),
+
+        // Reported at the line of the record that lacks it rather than the line the def opens on: the record
+        // is what is a field short, and a def may hold more than one of them.
+        "a required field left out of a nested record" =>
+            Instead("{ \"weight\": 0.25, \"limit\": 4 }", "{ \"weight\": 0.25 }"),
         "a count with a fraction" => Instead("\"count\": 1", "\"count\": 1.5"),
         "a rate past what a number holds" => Instead("\"rate\": 0.5", "\"rate\": 99999999999"),
         "two faults at once" => Instead("\"count\": 1", "\"count\": 1.5")

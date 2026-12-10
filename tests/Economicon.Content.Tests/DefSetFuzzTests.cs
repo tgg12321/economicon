@@ -32,6 +32,9 @@ public class DefSetFuzzTests
 
     private const string CaseFile = "defs/case.json";
 
+    // What follows the last character of a number or a truth value in a def file.
+    private static readonly char[] WhatAValueEndsBefore = [',', '}', ']', '\n', '\r'];
+
     // The bytes a def file is actually written from, so a random draw reaches real structure far more often
     // than random noise does.
     private static readonly byte[] DefAlphabet =
@@ -42,15 +45,35 @@ public class DefSetFuzzTests
     // the well-formed and mutated generators are drawn at, and far over nothing.
     private const long LeastThatMustBind = FilesToTry / 10;
 
+    // The fields a well-formed def writes, its nested record's two last: one of them is taken out of a file
+    // to reach a required field left out, which replacing a few bytes reaches only by accident.
+    private static readonly string[] FieldsADefWrites =
+        ["count", "rate", "enabled", "label", "needs", "steps", "part", "weight", "limit"];
+
+    // Generators that had stopped reaching a required field left out would still pass every assertion below,
+    // so the share of cases that report one is asserted too: a twentieth of the cases is well under the tenth
+    // the generator below leaves a field out at, and well over nothing. A field of a nested record is two of
+    // the nine a file can lose, and it is the one a def's own fields cannot stand in for, because a record's
+    // fields are judged against that record's own run (DefBinding.WasWritten), so it has a floor of its own.
+    private const long LeastThatMustMissAField = FilesToTry / 20;
+
+    private const long LeastThatMustMissANestedField = FilesToTry / 100;
+
     private static int _casesRun;
 
     private static int _casesBound;
+
+    private static int _casesMissingAField;
+
+    private static int _casesMissingANestedField;
 
     [Test]
     public void Of_AnyDefFileAtAll_BindsItOrReportsEveryFaultWithPackFileAndLine()
     {
         _casesRun = 0;
         _casesBound = 0;
+        _casesMissingAField = 0;
+        _casesMissingANestedField = 0;
         using var folder = TestFolder.Create();
         using var pack = OpenedOverACaseFile(folder, out var write);
 
@@ -82,6 +105,17 @@ public class DefSetFuzzTests
                 {
                     _casesBound++;
                 }
+
+                if (defs.Errors.Any(fault => fault.Kind == ContentErrorKind.MissingField))
+                {
+                    _casesMissingAField++;
+                }
+
+                // A field path with a dot in it is a field of a nested record and not of the def itself.
+                if (defs.Errors.Any(IsANestedFieldLeftOut))
+                {
+                    _casesMissingANestedField++;
+                }
             },
             writeLine: TestContext.Out.WriteLine,
             iter: FilesToTry,
@@ -90,10 +124,23 @@ public class DefSetFuzzTests
             // file every case writes, and a seed replays the run it came from.
             threads: 1);
 
+        TestContext.Out.WriteLine(FormattableString.Invariant(
+            $"{_casesRun} cases: {_casesBound} bound, {_casesMissingAField} reported a required field left out"));
+        TestContext.Out.WriteLine(FormattableString.Invariant(
+            $"{_casesMissingANestedField} of those reported it of a nested record"));
+
         Assert.Multiple(() =>
         {
             Assert.That(_casesRun, Is.AtLeast(FilesToTry), "the fuzz target must drive the load with every case asked for");
             Assert.That(_casesBound, Is.AtLeast(LeastThatMustBind), "the generators must still produce def files the load binds");
+            Assert.That(
+                _casesMissingAField,
+                Is.AtLeast(LeastThatMustMissAField),
+                "the generators must still reach a required field left out");
+            Assert.That(
+                _casesMissingANestedField,
+                Is.AtLeast(LeastThatMustMissANestedField),
+                "the generators must still reach a required field left out of a nested record");
         });
     }
 
@@ -194,9 +241,13 @@ public class DefSetFuzzTests
         return DefSet.Of(ContentLookup.Of([]), Things.Registered());
     }
 
+    private static bool IsANestedFieldLeftOut(ContentError fault)
+        => fault.Kind == ContentErrorKind.MissingField && fault.Ids[^1].Contains('.', StringComparison.Ordinal);
+
     private static Gen<byte[]> Files() => Gen.OneOf(
         WellFormed().Select(Encoding.UTF8.GetBytes),
         Mutated(),
+        SomethingLeftOut(),
         Gen.Byte.Array[1, 200].Select(DrawnFromTheDefAlphabet),
         Gen.Byte.Array[0, 60]);
 
@@ -239,6 +290,87 @@ public class DefSetFuzzTests
 
             return mutated;
         });
+
+    // A well-formed file with one field taken out of it, or with only that field's value taken out: the shape
+    // an omission takes rather than a typo, and the one that reaches a required field left out - of a def or
+    // of the nested record inside it, where a field's presence is judged against that record's own fields.
+    private static Gen<byte[]> SomethingLeftOut() =>
+        Gen.Select(WellFormed(), Gen.Int[0, FieldsADefWrites.Length - 1], Gen.Bool, (text, field, valueOnly) =>
+            Encoding.UTF8.GetBytes(Without(text, FieldsADefWrites[field], valueOnly)));
+
+    /// <summary>
+    /// The text with the first field of this name taken out: only its value, which leaves a file the reader
+    /// cannot parse, or the field and its value together with the comma beside it, which leaves the def or
+    /// the record it was in one field short.
+    /// </summary>
+    private static string Without(string text, string field, bool valueOnly)
+    {
+        var name = text.IndexOf($"\"{field}\":", StringComparison.Ordinal);
+        Assert.That(name, Is.GreaterThanOrEqualTo(0), $"a well-formed def must write '{field}' for it to be left out");
+
+        var value = text.IndexOf(':', name) + 1;
+        var ends = EndOfValue(text, value);
+        if (valueOnly)
+        {
+            return text.Remove(value, ends - value);
+        }
+
+        var next = SkipSpace(text, ends);
+        if (next < text.Length && text[next] == ',')
+        {
+            return text.Remove(name, next + 1 - name);
+        }
+
+        // The last field of its def or record, so the comma that separated it from the field before goes
+        // with it instead; otherwise what is left ends on a comma and is a syntax error rather than a def
+        // missing a field.
+        var before = text.LastIndexOf(',', name);
+        Assert.That(before, Is.GreaterThanOrEqualTo(0), $"a well-formed def must write a field before '{field}'");
+
+        return text.Remove(before, ends - before);
+    }
+
+    // Where the value written at this point ends, by the shapes a well-formed def writes: a record, a list,
+    // text, or a number or truth value up to whatever follows it.
+    private static int EndOfValue(string text, int from)
+    {
+        var at = SkipSpace(text, from);
+        var ends = text[at] switch
+        {
+            '{' => AfterTheMatchOf(text, at, '{', '}'),
+            '[' => AfterTheMatchOf(text, at, '[', ']'),
+            '"' => text.IndexOf('"', at + 1) + 1,
+            _ => text.IndexOfAny(WhatAValueEndsBefore, at),
+        };
+
+        return ends > at ? ends : text.Length;
+    }
+
+    private static int AfterTheMatchOf(string text, int from, char opens, char closes)
+    {
+        var depth = 0;
+        for (var at = from; at < text.Length; at++)
+        {
+            depth += text[at] == opens ? 1 : text[at] == closes ? -1 : 0;
+            if (depth == 0)
+            {
+                return at + 1;
+            }
+        }
+
+        return text.Length;
+    }
+
+    private static int SkipSpace(string text, int from)
+    {
+        var at = from;
+        while (at < text.Length && char.IsWhiteSpace(text[at]))
+        {
+            at++;
+        }
+
+        return at;
+    }
 
     /// <summary>The four limits a def file can pass, each as a file that passes it by a drawn amount.</summary>
     private static Gen<(string Shape, string Text, ContentErrorKind Kind, int Limit)> PastALimit() => Gen.OneOf(

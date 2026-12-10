@@ -2168,3 +2168,108 @@ That belongs with the existing follow-up about the 900 ms tail; both are for who
   a form that is not wall clock over 10,000 cases is settled.
 - `ZipPackFuzzTests` still times the disk and keeps the measure-twice retry, because `ZipPack.Open` takes a
   path. Giving it a stream or a byte source would let it use the same shape as this one.
+
+## 2026-12-10 - T12: a nested record that leaves out a required field, held and reachable by the fuzz run
+
+The adversary's round-1 finding 2: `missing-field` is one of the five stage-(b) kinds and a nested record is
+one of the supported field kinds, but nothing held the two together, so all 911 tests stayed green with the
+behaviour broken. The loader was right; the tests were missing. This task adds them, and makes the def-file
+fuzz run reach the class on its own.
+
+**What changed (tests only; no file under `src/` is touched).**
+- `tests/Economicon.Content.Tests/DefBinderTests.cs`:
+  `Bind_ANestedRecordWithoutARequiredField_ReportsItAtTheLineThatRecordStartsOn` binds a def whose nested
+  record lacks `limit` and asserts exactly one fault - `missing-field`, field path `part.limit`, line 9 (the
+  line the record opens on, not line 2 where the def opens) - and that nothing was bound.
+  `Bind_ANestedRecordOfAListWithoutARequiredField_ReportsItAtThatItemsOwnLine` does the same for a record
+  inside a list, through the sample pack's `sample:group` type (the test assembly's own def types have no list
+  of records, and the sample pack already has one, so nothing new was declared): field path
+  `measures[1].limit`, at line 6, the second item's own line and not the first's.
+- `tests/Economicon.Cli.Tests/ContentValidateDefsTests.cs`: one more `[TestCase]` on the existing
+  seeded-fault table, `a required field left out of a nested record`, so the same fault is held end to end
+  through `econ content validate --json` at line 11 with field path `measure.limit`.
+- `tests/Economicon.Content.Tests/DefSetFuzzTests.cs`: a fifth generator, `SomethingLeftOut`, which takes one
+  of the nine fields a well-formed def writes (its nested record's `weight` and `limit` among them) out of the
+  file - either the field and its value with the comma beside it, which leaves a def or a record one field
+  short, or only the value, which leaves a file the reader cannot parse. Two counters and two floors were
+  added beside the existing `LeastThatMustBind`, so generators that stopped reaching this class would fail
+  the run rather than pass it quietly, and the run prints its own numbers.
+
+### The mutation the tests catch
+With `DefBinding.WasWritten` judging a nested record's written fields against the whole def's run instead of
+its own - `for (var at = int.Min(mark, 0); at < _written.Count; at++)` in
+`src/Economicon.Content/DefBinding.cs:181`, which is the reviewer's own planted bug - a nested record's
+missing field is read as present, because the def's own fields sit at the same indices in `_written`. The
+walk then stays clean and writes a hand-off that the generated deserializer cannot build.
+
+The behaviour was already right, so the order here is green, then red under the mutation, then green again:
+- Both new binder tests green against the loader as it is (`Passed: 2`, 68 ms).
+- Both red under the mutation, and red the way the acceptance asks - not a silent wrong answer but the
+  unhandled `System.Text.Json.JsonException` out of `DefBinder.Bind` (`DefBinder.cs:134`),
+  "JSON deserialization for type 'Economicon.Content.Tests.PartDef' was missing required properties including:
+  'weight'" (`Failed: 2, Passed: 0`).
+- Mutation reverted (`git checkout --`), both green again, and all 33 of `DefBinderTests` green.
+
+The fuzz run catches the same mutation by itself now: with the mutation in place,
+`Of_AnyDefFileAtAll_BindsItOrReportsEveryFaultWithPackFileAndLine` fails in 15 s with that same
+`JsonException` on `PartDef` missing `weight` - which is the proof that the generators reach the class rather
+than only that they could.
+
+### What the fuzz run now reports
+10,000 cases, one thread, the four existing generators plus the new one (so each is drawn about a fifth of
+the time):
+
+| | cases | floor asserted |
+|---|---|---|
+| bound with no fault | 1,961 (19.6 %) | 1,000 |
+| reported a required field left out | 1,067 (10.7 %) | 500 |
+| ... of them inside a nested record | 247 (2.5 %) | 100 |
+
+The floors have 2x to 2.5x headroom over what the generators draw, so a seed's variation cannot make the run
+red, and a generator that stopped producing the shape would. Everything the *Untrusted files* item asks still
+holds unchanged: no unhandled exception, no stack overflow, every fault with pack `fuzz`, file
+`defs/case.json`, a line over zero and a message, and the per-case watchdog is still outside the file system
+(T11). `FilesToTry` is still 10,000, `LimitsToTry` 400, and the fixture runs in 42 s against 37 to 48 s before,
+so it stays in the slow tier it was already in.
+
+**Looked at, not only tested.** The verb's own JSON for the new fault, from the in-process run (A8: the
+command line has no def types for an arbitrary pack):
+
+```json
+{"ok":false,"defsChecked":true,"errors":{"total":1,"skipped":0,"limit":50,"shown":[
+  {"stage":"binding","kind":"missing-field","pack":"base","path":"defs/things.json","line":11,"column":16,
+   "message":"a def of 'sample:thing' needs a field 'measure.limit' and this one has none",
+   "ids":["sample:thing","sample:thing-001","measure.limit"]}]}}
+```
+
+One error, at the line of the record that lacks the field, with the pack, the file, the stage, the kind, the
+def type, the def's ID and the field path. (Trimmed here of the pack listing and the version fields; the
+`LOOKEDAT` print that produced it was temporary and is not in the commit.)
+
+### Decision: which line a nested record's missing field is reported at (T12, 2026-12-10)
+**Options:**
+- *The line the record that lacks the field opens on* (chosen, and what the loader already does:
+  `ReportMissing` takes `written.Where`, and `written` for a nested record is that record's own value,
+  `DefBinding.Values.cs:58`). A def may hold several records and a list of them, so this points the modder at
+  the one that is short; `measures[1].limit` at line 6 is the second item and not the first.
+- *The line the def opens on*, which is what a field the def itself lacks is reported at. One rule to state,
+  but for a def whose list holds twenty records it names a line that is nowhere near the mistake, and the two
+  faults of two different items of one list would land on the same line.
+**Sources:** goal.md, *Precise field errors*: "for a missing field, the line where the def that lacks it
+starts" - for a nested record the thing that lacks the field is the record. The acceptance's phrase "the line
+the nested record's def starts at" reads either way; this reading is the one that matches both the item above
+and the loader as it stands, and the task's own fourth acceptance point says no production behaviour changes.
+**Chosen:** the record's own line, asserted in all three new tests (9, 6 and 11) so the rule is now pinned
+rather than incidental.
+
+**The gates.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 20.4 s. Both projects in full:
+`tests/Economicon.Content.Tests` `Passed: 374` in 40 s, `tests/Economicon.Cli.Tests` `Passed: 543` in 2 m 8 s.
+The guard scan adds no note for any of the three files; the notes the gate lists are the same pre-existing
+ones from T8 to T11.
+
+**Follow-ups noticed.**
+- The message for a nested record's missing field reads "a def of 'sample:thing' needs a field
+  'measure.limit' and this one has none", which says "a def" where the thing short of the field is a record
+  inside it. The field path is right and the line is right; only the wording is loose.
+- `SomethingLeftOut` takes out the *first* field of the drawn name, so in a file of two or three defs it is
+  always the first def that loses it. A drawn def would widen the shape slightly.
