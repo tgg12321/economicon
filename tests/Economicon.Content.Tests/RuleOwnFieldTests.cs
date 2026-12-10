@@ -111,7 +111,7 @@ public class RuleOwnFieldTests
         Assert.Multiple(() =>
         {
             Assert.That(errors, Has.Length.EqualTo(1));
-            Assert.That(errors[0].Kind, Is.EqualTo(RuleTypeErrorKind.FieldNotAValue));
+            Assert.That(errors[0].Kind, Is.EqualTo(RuleTypeErrorKind.UnknownName));
             Assert.That(errors[0].Message, Does.Contain("this rule is in no def"));
         });
     }

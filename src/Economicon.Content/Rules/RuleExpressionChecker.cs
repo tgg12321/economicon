@@ -113,7 +113,7 @@ internal sealed class RuleExpressionChecker
         if (_catalogue.DefFields is not { } def)
         {
             return Fault(
-                RuleTypeErrorKind.FieldNotAValue,
+                RuleTypeErrorKind.UnknownName,
                 reference.Position,
                 $"'{reference.Name}' names a field of the def that carries the rule, and this rule is in no def");
         }

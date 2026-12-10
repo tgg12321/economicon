@@ -113,7 +113,7 @@ public class RuleCheckerErrorTests
                 "abs, sign, min, max, clamp, floor, ceiling, round, truncate, sqrt, exp, log, pow"));
     }
 
-    // A field of the carrying def is unknown too until rules live in def files.
+    // A rule reached through this API carries no def, so a field of one resolves to nothing either.
     [TestCase("sample.stok + 1", 0, "'sample.stok'")]
     [TestCase("1 + stock", 4, "'stock'")]
     [TestCase("sample.Stock", 0, "'sample.Stock'")]
