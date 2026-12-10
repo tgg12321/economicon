@@ -244,3 +244,5 @@ static Economicon.Sim.CoreLoadModule.VisitId(int visit) -> Economicon.Core.Names
 static Economicon.Sim.CoreLoadModule.WeightId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.WorldStateHashes.Over(System.Collections.Generic.IReadOnlyList<Economicon.Sim.World!>! worlds) -> Economicon.Core.ScenarioStateHashes!
 static Economicon.Sim.WorldSystemTimes.Over(System.Collections.Generic.IReadOnlyList<Economicon.Sim.World!>! worlds) -> Economicon.Core.ScenarioSystemTimes![]!
+Economicon.Sim.World.GetModule(int order) -> Economicon.Core.NamespacedId
+Economicon.Sim.World.StateHashNow() -> ulong

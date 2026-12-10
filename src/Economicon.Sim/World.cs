@@ -99,6 +99,16 @@ public sealed class World
     /// </exception>
     public SystemPhase GetPhase(int order) => _schedule.PhaseAt(InRunOrder(order));
 
+    /// <summary>
+    /// The ID of the module that brought the system a tick runs <paramref name="order"/>th, or that added
+    /// the part whose step it is: what a report attributes that system's time to, so a run says which
+    /// module, engine or mod, spent the tick.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="order"/> is negative or is not under <see cref="SystemCount"/>.
+    /// </exception>
+    public NamespacedId GetModule(int order) => _schedule.RegistrationAt(InRunOrder(order)).Module;
+
     /// <summary>The store a module registered under <paramref name="id"/>.</summary>
     /// <exception cref="ArgumentException">No module registered a store under <paramref name="id"/>.</exception>
     public IStateStore GetStore(NamespacedId id) =>
@@ -127,6 +137,15 @@ public sealed class World
     /// </summary>
     /// <exception cref="InvalidOperationException">The world has closed no hash tick yet.</exception>
     public ulong FinalStateHash() => HashTrail.HashOfTheLatestTick();
+
+    /// <summary>
+    /// The world's state as one number as it stands now: every store's hash combined in the
+    /// <see cref="HashTrail"/>'s order, which is the number <see cref="FinalStateHash"/> gives when the
+    /// latest hash tick is the tick that just closed. A host that has to name the state of a tick its
+    /// <see cref="HashInterval"/> does not hash - the last tick of a run, or a tick a scenario asserts on -
+    /// takes it with this. The trail is left exactly as it was, and nothing is allocated.
+    /// </summary>
+    public ulong StateHashNow() => HashTrail.HashOfTheStoresNow();
 
     /// <summary>
     /// How many elements a chunk of a system's parallel work holds: what its host built it with

@@ -180,6 +180,32 @@ public class WorldScheduleTests
         Assert.Throws<ArgumentOutOfRangeException>(() => world.GetSystem(0));
     }
 
+    // Which module brought a system is what a report attributes its time to, so a run says where the tick
+    // went by module and not only by system.
+    [Test]
+    public void GetModule_OfEverySystem_NamesTheModuleThatRegisteredIt()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([
+            new SystemsModule("a:mod", [new SystemDeclaration(new NamespacedId("a:one"), SystemPhase.Update, new RecordingSystem([]))]),
+            new SystemsModule("b:mod", [new SystemDeclaration(new NamespacedId("b:two"), SystemPhase.Update, new RecordingSystem([]))]),
+        ]);
+
+        var modules = Enumerable.Range(0, world.SystemCount)
+            .Select(order => (world.GetSystem(order).ToString(), world.GetModule(order).ToString()));
+
+        Assert.That(modules, Is.EqualTo(new[] { ("a:one", "a:mod"), ("b:two", "b:mod") }));
+    }
+
+    [Test]
+    public void GetModule_PastTheLastSystem_Throws()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new SystemsModule("a:mod", [])]);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => world.GetModule(0));
+    }
+
     private static SystemsModule ModuleOfOneRecordingSystem(RecordingSystem system) =>
         new SystemsModule("a:mod", [new SystemDeclaration(new NamespacedId("a:one"), SystemPhase.Update, system)]);
 
