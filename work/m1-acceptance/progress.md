@@ -582,6 +582,33 @@ failed with `System.TimeoutException : dotnet build ... Game.slnx ... -c Release
 00:01:00`: `FixtureGame.BuildTimeout` is a flat one minute for a build of a whole game solution against a
 full copy of the engine, and `m1-jobs` measured the hosted runners' whole-solution build at 64.9 s and 67.2 s
 with nothing else running (work/m1-jobs/progress.md, T11), listing that shape of flat limit as a follow-up.
-The same test was green on the Windows runner of the run before this one and on `main`. It is a stuck
-detector a minute wide over work the runners measure at over a minute, so it is the next commit's second data
-point that decides whether this goal fixes it; nothing was loosened here.
+The same test was green on the Windows runner of the run before this one and on `main`, and green again on
+the very next commit (CI 48521982406, nothing touched but this file), so it is not systematic and nothing was
+loosened for it. It stays what `m1-jobs` already listed: a flat stuck detector a minute wide over work the
+runners themselves measure at over a minute, which this goal's added slow-tier load now tips over now and
+then. **Follow-up for the owner's list:** derive `FixtureGame.BuildTimeout` and `FixtureProject.BuildTimeout`
+from the machine, as `PassTimeLimit` already is, or raise them past the runners' measured whole-solution
+build.
+
+**The green run.** CI 48521982406 (`d5bda40`): all four jobs green - the three OS gates, the NativeAOT job and
+the trail comparison.
+
+| Runner | Size both proofs ran at | `tests (all)` | Gate |
+|---|---|---|---|
+| Windows x64 | 10,000 | 473.9 s | `GREEN in 532.8s` |
+| Linux x64 | 10,000 | 390.8 s | `GREEN in 440.3s` |
+| macOS ARM64 | 10,000 | 548.3 s | `GREEN in 600.1s` |
+| This PC (`check.ps1 -Full`) | 100,000 | 282.6 s | `GREEN in 306.4s` |
+
+**What was looked at, beyond the tests.** `dotnet run --project src/Economicon.Cli -- info --json` ->
+`{"engine":"Economicon","contractVersion":0,"assemblies":[...{"name":"Economicon.Sim","tier":"L"}...],"jobThreads":15}`,
+so the worlds both proofs build come from the assembly `econ` itself reports at tier `L`; and the trails the
+proofs compare are the world's own `HashTrail`, the same one `econ hash-trail` writes (T6's work).
+
+**Follow-ups noticed in T3** (neither is a task here):
+- `FixtureGame.BuildTimeout` and `FixtureProject.BuildTimeout` are flat one-minute stuck detectors over
+  builds the hosted runners measure at over a minute; one of them turned a Windows job red once under this
+  task's load and was green on the next commit. Derive them from the machine as `PassTimeLimit` is.
+- `WorldThreadSweepTests`, the stores sweep `m1-jobs` shipped, runs a fixed 10,000 rows everywhere and does
+  not read the new variable. It needs no size from the machine today; if it ever grows, it reads
+  `CoreLoadSize` rather than a flag of its own.
