@@ -34,4 +34,11 @@ public enum ContentStage
     /// every pack bound, because a rule reads the fields of its own def and a def that did not bind has none.
     /// </summary>
     Rules = 4,
+
+    /// <summary>
+    /// The checks the caller attached to the load, which run after the rules: resolving the references a def
+    /// holds, the checks across defs, and what a feature of the engine's own makes of the defs it owns - the
+    /// input bindings a pack declared, for one. Each runs only when every stage before it found nothing.
+    /// </summary>
+    Checks = 5,
 }

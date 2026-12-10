@@ -329,3 +329,32 @@ Economicon.Platform.InputState.Frame.get -> long
 Economicon.Platform.InjectedInput.ChangeDisplayScale() -> void
 Economicon.Platform.InputStateJson
 static Economicon.Platform.InputStateJson.Write(Economicon.Platform.InputState! state, System.IO.Stream! output) -> void
+Economicon.Platform.ActionState
+Economicon.Platform.ActionState.ActionState() -> void
+Economicon.Platform.ActionState.IsHeld.get -> bool
+Economicon.Platform.ActionState.Value.get -> float
+Economicon.Platform.ActionState.WasPressed.get -> bool
+Economicon.Platform.ActionState.WasReleased.get -> bool
+Economicon.Platform.InputBindingDef
+Economicon.Platform.InputBindingDef.<Clone>$() -> Economicon.Platform.InputBindingDef!
+Economicon.Platform.InputBindingDef.Action.get -> Economicon.Core.NamespacedId
+Economicon.Platform.InputBindingDef.Action.init -> void
+Economicon.Platform.InputBindingDef.Device.get -> string!
+Economicon.Platform.InputBindingDef.Device.init -> void
+Economicon.Platform.InputBindingDef.Equals(Economicon.Platform.InputBindingDef? other) -> bool
+Economicon.Platform.InputBindingDef.Input.get -> string!
+Economicon.Platform.InputBindingDef.Input.init -> void
+Economicon.Platform.InputBindingDef.InputBindingDef() -> void
+Economicon.Platform.InputBindings
+Economicon.Platform.InputBindings.Action(Economicon.Core.NamespacedId action) -> Economicon.Platform.ActionState
+Economicon.Platform.InputBindings.ActionAt(int index) -> Economicon.Core.NamespacedId
+Economicon.Platform.InputBindings.ActionCount.get -> int
+Economicon.Platform.InputBindings.InputBindings() -> void
+Economicon.Platform.InputBindings.Load(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
+Economicon.Platform.InputBindings.Resolve(Economicon.Platform.InputState! input) -> void
+override Economicon.Platform.InputBindingDef.Equals(object? obj) -> bool
+override Economicon.Platform.InputBindingDef.GetHashCode() -> int
+override Economicon.Platform.InputBindingDef.ToString() -> string!
+static Economicon.Platform.InputBindingDef.operator !=(Economicon.Platform.InputBindingDef? left, Economicon.Platform.InputBindingDef? right) -> bool
+static Economicon.Platform.InputBindingDef.operator ==(Economicon.Platform.InputBindingDef? left, Economicon.Platform.InputBindingDef? right) -> bool
+static Economicon.Platform.InputBindings.DefType.get -> Economicon.Core.NamespacedId

@@ -648,6 +648,7 @@ Economicon.Content.ContentErrorKind.RuleSyntax = 48 -> Economicon.Content.Conten
 Economicon.Content.ContentErrorKind.RuleType = 49 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentLoad.Rules.get -> Economicon.Content.CompiledRules!
 Economicon.Content.ContentStage.Rules = 4 -> Economicon.Content.ContentStage
+Economicon.Content.ContentStage.Checks = 5 -> Economicon.Content.ContentStage
 Economicon.Content.DefEffect
 Economicon.Content.DefEffect.<Clone>$() -> Economicon.Content.DefEffect!
 Economicon.Content.DefEffect.Deconstruct(out Economicon.Core.NamespacedId Def, out string! Field, out Economicon.Content.RulePosition Where, out Economicon.Content.CompiledEffect! Effect) -> void

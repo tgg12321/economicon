@@ -71,7 +71,7 @@ public sealed record ContentError
 
     // Indexed by ContentStage, for the same reason.
     private static readonly ImmutableArray<string> StageNames =
-        ["none", "reading", "ordering", "binding", "rules"];
+        ["none", "reading", "ordering", "binding", "rules", "checks"];
 
     /// <summary>Reports a fault.</summary>
     /// <param name="kind">What is wrong.</param>
