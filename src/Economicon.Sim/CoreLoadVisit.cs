@@ -2,9 +2,8 @@
 
 using Economicon.Core;
 using Economicon.Core.Jobs;
-using Economicon.Sim;
 
-namespace Economicon.Cli;
+namespace Economicon.Sim;
 
 /// <summary>
 /// One of the ten systems of <c>core-load</c> that each visit every entity once a tick, in parallel chunks of

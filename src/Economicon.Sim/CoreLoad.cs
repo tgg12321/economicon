@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
-using Economicon.Sim;
 
-namespace Economicon.Cli;
+namespace Economicon.Sim;
 
 /// <summary>
 /// The entity side of the <c>core-load</c> scenario: three components in four archetypes, the pass that ten
@@ -17,10 +16,13 @@ internal sealed class CoreLoad
     // walk over a table rather than removing the rows the tick before them did.
     private const long RemovalStartStride = 7_919;
 
-    private static readonly Fixed64 Half = Fixed64.FromRaw(Fixed64.One.Raw / 2);
+    // Worked out where it is read and never held in a static field, as Fixed64.One itself is: a simulation
+    // assembly keeps all state in a World (the determinism rule, pinned by SimStaticStateTests). The whole
+    // expression is constants, so it costs the visit loop nothing.
+    private static Fixed64 Half => Fixed64.FromRaw(Fixed64.One.Raw / 2);
 
     private readonly Component<Fixed64> _level;
-    private readonly Component<Extent> _extent;
+    private readonly Component<CoreLoadExtent> _extent;
     private readonly Component<long> _weight;
 
     // One archetype per set of the three components, each wider than the last but for the last two, which
@@ -43,7 +45,7 @@ internal sealed class CoreLoad
     internal CoreLoad(ModuleBuilder builder, int churnPerTable, int fillTicks)
     {
         _level = builder.AddComponent<Fixed64>(CoreLoadModule.LevelId);
-        _extent = builder.AddComponent<Extent>(CoreLoadModule.ExtentId);
+        _extent = builder.AddComponent<CoreLoadExtent>(CoreLoadModule.ExtentId);
         _weight = builder.AddComponent<long>(CoreLoadModule.WeightId);
         _levelled = builder.AddArchetype(_level);
         _extended = builder.AddArchetype(_level, _extent);
@@ -136,7 +138,7 @@ internal sealed class CoreLoad
             spawned.Set(_level, Fixed64.FromRaw(tick + spawn));
             if (extent)
             {
-                spawned.Set(_extent, new Extent(tick, spawn));
+                spawned.Set(_extent, new CoreLoadExtent(tick, spawn));
             }
 
             if (weight)

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
-using Economicon.Sim;
 
-namespace Economicon.Cli;
+namespace Economicon.Sim;
 
 /// <summary>
 /// The engine module that runs the <c>core-load</c> world: 100,000 entities in four archetypes, ten systems
@@ -37,8 +37,12 @@ public sealed class CoreLoadModule : IModule
     /// <summary>The systems that each visit every entity once in parallel chunks.</summary>
     public const int VisitSystems = 10;
 
-    /// <summary>The pack the scenario, this module, its systems, components and stores are all named in.</summary>
-    private const string Pack = EngineSuite.Name;
+    /// <summary>
+    /// The pack the scenario, this module, its systems, components and stores are all named in: the engine's
+    /// own reserved pack, which is what <c>econ bench</c> names its scenarios in too
+    /// (<see cref="PackManifest.ReservedId"/>).
+    /// </summary>
+    private const string Pack = PackManifest.ReservedId;
 
     /// <summary>The scenario's own size.</summary>
     public CoreLoadModule()
@@ -71,26 +75,29 @@ public sealed class CoreLoadModule : IModule
         FieldRows = fieldRows;
     }
 
+    // Made where they are asked for and never held in a static field: this is a simulation assembly, where
+    // all state belongs to a World (the determinism rule, pinned by SimStaticStateTests). An ID is made at
+    // world build and in tests, never in a tick.
     /// <summary>The ID of the fixed-point level every visit pass reads and writes: the one component every archetype has.</summary>
-    public static NamespacedId LevelId { get; } = new($"{Pack}:core-load-level");
+    public static NamespacedId LevelId => new($"{Pack}:core-load-level");
 
     /// <summary>The ID of the sixteen-byte component two of the archetypes have.</summary>
-    public static NamespacedId ExtentId { get; } = new($"{Pack}:core-load-extent");
+    public static NamespacedId ExtentId => new($"{Pack}:core-load-extent");
 
     /// <summary>The ID of the second eight-byte component two of the archetypes have.</summary>
-    public static NamespacedId WeightId { get; } = new($"{Pack}:core-load-weight");
+    public static NamespacedId WeightId => new($"{Pack}:core-load-weight");
 
     /// <summary>The ID of the table store the field pass writes in parallel chunks.</summary>
-    public static NamespacedId FieldId { get; } = new($"{Pack}:core-load-field");
+    public static NamespacedId FieldId => new($"{Pack}:core-load-field");
 
     /// <summary>The ID of the one-row store the field pass's ordered reduction folds the field into.</summary>
-    public static NamespacedId TotalId { get; } = new($"{Pack}:core-load-total");
+    public static NamespacedId TotalId => new($"{Pack}:core-load-total");
 
     /// <summary>The ID of the system that writes the field store and folds it in chunk order.</summary>
-    public static NamespacedId FoldSystemId { get; } = new($"{Pack}:core-load-fold");
+    public static NamespacedId FoldSystemId => new($"{Pack}:core-load-fold");
 
     /// <summary>The ID of the system that records the tick's removals and spawns.</summary>
-    public static NamespacedId ChurnId { get; } = new($"{Pack}:core-load-churn");
+    public static NamespacedId ChurnId => new($"{Pack}:core-load-churn");
 
     /// <summary>The module's ID: what a mod names to depend on it.</summary>
     public NamespacedId Id { get; } = new($"{Pack}:core-load");
@@ -127,7 +134,7 @@ public sealed class CoreLoadModule : IModule
     {
         ArgumentOutOfRangeException.ThrowIfNegative(visit);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(visit, VisitSystems);
-        return new NamespacedId($"{Pack}:core-load-visit-{visit}");
+        return new NamespacedId(FormattableString.Invariant($"{Pack}:core-load-visit-{visit}"));
     }
 
     /// <summary>
@@ -169,9 +176,8 @@ public sealed class CoreLoadModule : IModule
         if (entities % Archetypes != 0 || churnPerTick % Archetypes != 0 || entities % churnPerTick != 0)
         {
             throw new ArgumentException(
-                $"A load of {entities} entities churning {churnPerTick} of them a tick does not spread: the "
-                + $"entities and the churn must both be a multiple of {Archetypes} archetypes, and the "
-                + "entities a whole number of ticks of the churn.",
+                FormattableString.Invariant(
+                    $"A load of {entities} entities churning {churnPerTick} of them a tick does not spread: the entities and the churn must both be a multiple of {Archetypes} archetypes, and the entities a whole number of ticks of the churn."),
                 nameof(entities));
         }
     }

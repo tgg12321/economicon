@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
-using Economicon.Sim;
+
 using Economicon.Testing;
 using NUnit.Framework;
 
-namespace Economicon.Cli.Tests;
+namespace Economicon.Sim.Tests;
 
 /// <summary>
 /// The <c>core-load</c> world at a size a fast test can run: the entities it holds, the churn that keeps it
@@ -31,7 +31,7 @@ public class CoreLoadTests
     private const int WarmUpTicks = 2;
     private const int MeasuredTicks = 4;
 
-    private static readonly NamespacedId EntityIds = new(NoEntities.StoreId);
+    private static readonly NamespacedId EntityIds = NoEntities.StoreId;
 
     private static CoreLoadModule TheModule() => new(Entities, ChurnPerTick, FieldRows);
 

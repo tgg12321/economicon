@@ -2,10 +2,10 @@
 
 using Economicon.Core;
 using Economicon.Core.Jobs;
-using Economicon.Sim;
+
 using Microsoft.Extensions.Logging;
 
-namespace Economicon.Cli.Tests;
+namespace Economicon.Sim.Tests;
 
 /// <summary>
 /// A world of the <c>core-load</c> module alone, built the way the benchmark suite builds one: its tables

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
-using Economicon.Sim;
+
 using NUnit.Framework;
 
-namespace Economicon.Cli.Tests;
+namespace Economicon.Sim.Tests;
 
 /// <summary>
 /// The ten systems of <c>core-load</c> that each visit every entity once in parallel chunks: every entity is

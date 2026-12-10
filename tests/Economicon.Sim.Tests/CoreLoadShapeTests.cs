@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Sim;
 using NUnit.Framework;
 
-namespace Economicon.Cli.Tests;
+namespace Economicon.Sim.Tests;
 
 /// <summary>
 /// The <c>core-load</c> world at the shape the epic's <c>Performance</c> section names: 100,000 entities in
