@@ -154,8 +154,10 @@ public class WorkerBytesTests
             MeasuredRuns,
             run =>
             {
-                // Only the measured runs' chunks are counted, as only their bytes are on the answer.
+                // Only the measured runs' chunks are counted, as only their bytes are on the answer, and
+                // every call meets again, so no call is drained by the calling thread alone.
                 job.Counting = run >= WarmUpRuns;
+                job.NextCall();
                 jobs.Run(job, ChunksOfACall, chunkSize: 1);
             },
             workers.Read);
@@ -163,7 +165,10 @@ public class WorkerBytesTests
         Assert.Multiple(() =>
         {
             Assert.That(allocated.OnOtherThreads, Is.EqualTo(job.ChunksCounted * ArrayAndItsHeader));
-            Assert.That(job.ChunksCounted, Is.Positive);
+
+            // Every worker of the pool ran a chunk of every measured call, so none of the answer rests on
+            // which thread happened to take a chunk.
+            Assert.That(job.ChunksCounted, Is.AtLeast(MeasuredRuns * (Threads - 1)));
             Assert.That(allocated.OnTheCallingThread, Is.Zero);
         });
     }
@@ -192,14 +197,17 @@ public class WorkerBytesTests
         /// <summary>Whether the chunks from here on are counted: the measured runs' are.</summary>
         public bool Counting { get; set; }
 
+        /// <summary>Called between two calls: the next call's chunks wait for each other again.</summary>
+        public void NextCall() => _meeting.Reset();
+
         /// <summary>The chunks a worker ran while they were counted, one array each.</summary>
         public int ChunksCounted => Volatile.Read(ref _chunksCounted);
 
         public override void RunChunk(in Chunk chunk)
         {
-            // The first call's chunks wait for each other, so every thread of the pool runs some of the
-            // work; later calls find every thread arrived and wait for nothing. Which thread then takes
-            // which chunk is chance, which is why the answer is read against the chunks counted here.
+            // Every call's chunks wait for each other, so every thread of the pool runs a chunk of every
+            // call. Which thread takes which of the rest is chance, which is why the answer is read against
+            // the chunks counted here.
             _meeting.Arrive(chunk.ThreadNumber);
             if (chunk.ThreadNumber == 0)
             {

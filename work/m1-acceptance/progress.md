@@ -753,7 +753,26 @@ other test of the reading is fast.
 line read back from the JSON, with its bytes at 0, its twelve systems' times and the live entity count, which
 is how an agent sees that the counting is on and what it says.
 
+**Two races the first version of the new tests had, and what makes them deterministic.** Nothing makes a
+worker take a chunk of any particular call: with sixteen tiny chunks the calling thread can drain a whole
+call before a sleeping worker wakes. The bench test passed four runs and then failed a fifth inside
+`check.ps1`, with the verb reporting 0 bytes because every measured tick had run on the calling thread alone
+(the workers had only taken chunks of the warm-up ticks). Both tests now force the split: the bench
+scenario's calling-thread chunks wait for a worker to run one (`TimeoutException` after 30 s, as
+`CallerThreads` does), and the `MeasureEveryThread` test resets the chunks' meeting before every call, so
+every thread of the pool runs a chunk of every call. Each test then asserts the chunks a worker really ran -
+at least one for every tick of both passes, and at least one per worker per measured call - so a tick that
+quietly ran on one thread fails the test instead of passing it. Both run green on three runs in a row, and
+the whole gate on four of five (see the follow-up below for the fifth).
+
 **Follow-ups noticed in T4** (none is a task here):
+- The gate's flat one-second limit on a fast test tripped once in five `check.ps1` runs on two of
+  `m1-jobs`' scheduler tests, `Run_WithTwoCallsInProgress_DealsTheWorkersChunksToBothInTurn` (1.1 s) and
+  `Run_WithWorkForEveryThread_RunsChunksOnThatManyThreadsEachWithItsOwnNumber(8)` (1.4 s), in a run whose
+  whole fast tier took 18.6 s instead of its usual 8.2 s. Both take 50 ms and under a millisecond when run
+  on their own here, so what the run measured was the PC, not the tests. Nothing in this task touches them.
+  It is the same shape of finding T3 recorded for `FixtureGame.BuildTimeout`: a flat limit over work whose
+  time is the machine's.
 - `JobScheduler` does not say how many threads it was made with, so `WorkerBytes` is handed the count, as
   `Profiler` is. A reading made for the wrong count is refused rather than wrong, but a thread count on the
   scheduler would make the mismatch impossible. It is the scheduler's own public surface, so it is the

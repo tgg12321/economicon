@@ -214,6 +214,7 @@ public class BenchParallelScenarioTests
                 OneThread, TestBench.WarmUpTicks, TestBench.MeasuredTicks, TestBench.Budget,
                 _ => _ =>
                 {
+                    job.NextTick();
                     jobs.Run(job, ChunksOfATick, chunkSize: 1);
                     clock.Advance(OneThreadMicroseconds - 1);
                 })
@@ -234,9 +235,10 @@ public class BenchParallelScenarioTests
                 run.Output,
                 Does.Contain("the threads the scenario counts itself, where the budget is zero."));
 
-            // The workers really ran the chunks that allocated, and the count over zero was read twice: the
-            // verb ran the whole scenario a second time to tell a race from ticks that really allocate.
-            Assert.That(job.ChunksRunOnAWorker, Is.Positive);
+            // A worker ran a chunk of every tick, so every measured tick allocated on one, and the count
+            // over zero was read twice: the verb ran the whole scenario a second time to tell a race from
+            // ticks that really allocate.
+            Assert.That(job.ChunksRunOnAWorker, Is.AtLeast(2 * (TestBench.WarmUpTicks + TestBench.MeasuredTicks)));
             Assert.That(job.Chunks, Is.EqualTo(2 * (TestBench.WarmUpTicks + TestBench.MeasuredTicks) * ChunksOfATick));
         });
     }
@@ -251,12 +253,19 @@ public class BenchParallelScenarioTests
     }
 
     // An array for each chunk a worker runs, kept in the job so no allocation is elided. The calling
-    // thread's chunks allocate nothing, so every byte of a tick is a byte of a worker.
+    // thread's chunks allocate nothing, so every byte of a tick is a byte of a worker - and its chunks wait
+    // for a worker to run one, so a tick the caller drained alone, which would allocate nothing and leave
+    // the verb nothing to count, cannot happen.
     private sealed class AllocatingOnTheWorkers : ChunkJob
     {
+        // Far longer than a worker takes to wake on the busiest machine, and only ever reached by a pool
+        // that runs nothing on its worker: a passing test never waits on it (CallerThreads does the same).
+        private const long GiveUpAfterMilliseconds = 30_000;
+
         private readonly byte[]?[] _kept = new byte[ChunksOfATick][];
         private int _chunks;
         private int _chunksOnAWorker;
+        private bool _aWorkerRanAChunk;
 
         /// <summary>The chunks of every tick of every pass, which says the ticks really ran.</summary>
         public int Chunks => Volatile.Read(ref _chunks);
@@ -264,16 +273,36 @@ public class BenchParallelScenarioTests
         /// <summary>The chunks a worker took, which says the bytes were allocated where no caller sees them.</summary>
         public int ChunksRunOnAWorker => Volatile.Read(ref _chunksOnAWorker);
 
+        /// <summary>Called between two calls: the next tick waits for a worker of its own again.</summary>
+        public void NextTick() => Volatile.Write(ref _aWorkerRanAChunk, false);
+
         public override void RunChunk(in Chunk chunk)
         {
             Interlocked.Increment(ref _chunks);
             if (chunk.ThreadNumber == 0)
             {
+                WaitForAWorkerToRunAChunk();
                 return;
             }
 
             Interlocked.Increment(ref _chunksOnAWorker);
             _kept[chunk.Index] = new byte[ChunkBytes];
+            Volatile.Write(ref _aWorkerRanAChunk, true);
+        }
+
+        // Throws a TimeoutException when no worker of the pool ran a chunk of this tick.
+        private void WaitForAWorkerToRunAChunk()
+        {
+            var giveUpAt = Environment.TickCount64 + GiveUpAfterMilliseconds;
+            while (!Volatile.Read(ref _aWorkerRanAChunk))
+            {
+                if (Environment.TickCount64 > giveUpAt)
+                {
+                    throw new TimeoutException("No worker of the pool ran a chunk of the tick.");
+                }
+
+                Thread.Yield();
+            }
         }
     }
 
