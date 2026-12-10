@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Text.Json;
 using Economicon.Core;
 using Economicon.Sim;
@@ -27,6 +28,9 @@ internal sealed record ScenarioFile(
     /// file written for a later one is refused as a later format and not as a file with strange fields.
     /// </summary>
     public const int Format = 1;
+
+    // A world hash is 64 bits, which is sixteen hexadecimal digits, as report.json and econ hash-trail write it.
+    private const int HexDigitsOfAHash = 16;
 
     private static ReadOnlySpan<byte> Utf8ByteOrderMark => [0xEF, 0xBB, 0xBF];
 
@@ -127,14 +131,16 @@ internal sealed record ScenarioFile(
 
     // Field by field in the order the format is written, so a file with more than one thing wrong is refused
     // for the first of them, whichever machine reads it.
-    private static ScenarioFile Of(string path, ScenarioJson read) => new(
-        path,
-        AnId(path, "name", read.Name),
-        ModulesOf(path, read.Modules),
-        new WorldSeed(read.Seed ?? throw Missing(path, "seed")),
-        AtLeast(path, "ticks", read.Ticks, least: 1),
-        SettingsOf(path, read.Settings),
-        AssertionsOf(path, read.Assertions));
+    private static ScenarioFile Of(string path, ScenarioJson read)
+    {
+        var name = AnId(path, "name", read.Name);
+        var modules = ModulesOf(path, read.Modules);
+        var seed = new WorldSeed(read.Seed ?? throw Missing(path, "seed"));
+        var ticks = AtLeast(path, "ticks", read.Ticks, least: 1);
+        return new ScenarioFile(
+            path, name, modules, seed, ticks, SettingsOf(path, read.Settings),
+            AssertionsOf(path, read.Assertions, ticks));
+    }
 
     private static ScenarioModule[] ModulesOf(string path, ScenarioModuleJson[]? read)
     {
@@ -172,7 +178,7 @@ internal sealed record ScenarioFile(
                 AtLeast(path, "settings.hitchLimit", read.HitchLimit, 0, ScenarioSettings.DefaultHitchLimit),
                 AtLeast(path, "settings.pageSize", read.PageSize, 1, ScenarioSettings.DefaultPageSize));
 
-    private static ScenarioAssertion[] AssertionsOf(string path, ScenarioAssertionJson[]? read)
+    private static ScenarioAssertion[] AssertionsOf(string path, ScenarioAssertionJson[]? read, int ticks)
     {
         if (read is null)
         {
@@ -182,7 +188,7 @@ internal sealed record ScenarioFile(
         var assertions = new ScenarioAssertion[read.Length];
         for (var i = 0; i < read.Length; i++)
         {
-            assertions[i] = AnAssertion(path, FormattableString.Invariant($"assertions[{i}]"), read[i]);
+            assertions[i] = AnAssertion(path, FormattableString.Invariant($"assertions[{i}]"), read[i], ticks);
         }
 
         return assertions;
@@ -190,7 +196,8 @@ internal sealed record ScenarioFile(
 
     // One assertion is one claim: the world hash at a tick, or the value a selector names at a tick. Which of
     // the two it is has to be plain from the file, so neither and both are refused.
-    private static ScenarioAssertion AnAssertion(string path, string field, ScenarioAssertionJson read)
+    private static ScenarioAssertion AnAssertion(
+        string path, string field, ScenarioAssertionJson read, int ticks)
     {
         var selects = read.Select is not null;
         var hashes = read.Hash is not null;
@@ -213,8 +220,45 @@ internal sealed record ScenarioFile(
                 path, $"'{field}' asserts a hash, which is the value itself, and also has an 'expected' value.");
         }
 
-        return new ScenarioAssertion(read.Hash, read.Select, read.Expected, read.Tick);
+        return new ScenarioAssertion(
+            hashes ? AHash(path, $"{field}.hash", read.Hash!) : null,
+            selects ? ASelector(path, $"{field}.select", read.Select!) : null,
+            read.Expected,
+            ATickOfTheRun(path, $"{field}.tick", read.Tick, ticks));
     }
+
+    // The tick a claim is about: one the run reaches, and the last of them where the file is silent. A claim
+    // about a tick the run never gets to could never be judged, so it is refused with the rest of the file.
+    private static int ATickOfTheRun(string path, string field, int? tick, int ticks)
+    {
+        if (tick is null)
+        {
+            return ticks - 1;
+        }
+
+        return tick.Value >= 0 && tick.Value < ticks
+            ? tick.Value
+            : throw CannotRead(
+                path,
+                FormattableString.Invariant(
+                    $"'{field}' is {tick.Value}, and the run's ticks are 0 to {ticks - 1}."));
+    }
+
+    // A hash is written as the sixteen hexadecimal digits report.json writes it as, and nothing else: a
+    // shorter or prefixed text would make two spellings of one hash and so two scenarios of one claim.
+    private static ulong AHash(string path, string field, string text) =>
+        text.Length == HexDigitsOfAHash
+            && ulong.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var hash)
+            ? hash
+            : throw CannotRead(
+                path,
+                FormattableString.Invariant(
+                    $"'{field}' is '{text}', which must be the {HexDigitsOfAHash} hexadecimal digits a world hash is written as, as report.json writes it."));
+
+    private static StateSelector ASelector(string path, string field, string text) =>
+        StateSelector.ReasonItIsNotASelector(text, out var selector) is { } reason
+            ? throw CannotRead(path, $"'{field}' is '{text}', which must be '{StateSelector.Form}': {reason}.")
+            : selector;
 
     private static NamespacedId AnId(string path, string field, string? text)
     {
