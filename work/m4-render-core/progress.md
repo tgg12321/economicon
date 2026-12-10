@@ -301,3 +301,202 @@ covers the target; the GPU and CPU usage snapshot taken right after the runs.
 - T5: with two frames in flight, a finish stamp can be taken slightly after the GPU finished; the error lands
   on the neighbouring interval. Measured at two slots it is small (99th percentile 1.077 ms against a median
   of 1.043 ms), at three it is not. T5's record should say this is why the ring is two deep.
+
+## 2026-12-10: T2, `IRenderer` on `App`, offscreen targets of any size, their limit, the frame and readback
+
+`Economicon.Render` gains the public surface a game or a mod draws through: `IRenderer` with `Renderer`
+behind it, created from the platform's `App`, which makes offscreen targets, judges their size against its
+limit, runs one frame at a time and writes to the engine's structured log. `Economicon.RenderSmoke` was moved
+onto it, and the spike's provisional clear-and-readback and quad-frame surface is gone.
+
+### Decision: the render target size limit (T2, 2026-12-10)
+**Question:** How large may a render target be, given SDL_gpu may not report a device's maximum texture size?
+
+**Options:**
+- **(a) Ask SDL for the device's maximum.** Not available. Every GPU symbol the bound binding carries was
+  listed from the package's own assembly in this session (`ppy.SDL3-CS` 2026.1002.1,
+  `lib/net8.0/SDL3-CS.dll`): the only device queries are `SDL_GetGPUDeviceProperties`,
+  `SDL_GPUTextureSupportsFormat` and `SDL_GPUTextureSupportsSampleCount`, and the only device properties are
+  `SDL_PROP_GPU_DEVICE_NAME_STRING`, `_DRIVER_NAME_STRING`, `_DRIVER_INFO_STRING` and `_DRIVER_VERSION_STRING`.
+  **No maximum-texture-size query exists at the bound version**, so goal.md's first branch does not apply.
+- **(b) Probe the device at creation**: create ever larger textures until one fails. Rejected: a probe costs
+  GPU memory and time at start-up on the frame path's own device, a creation that succeeds does not prove a
+  draw at that size is correct (Vulkan's `maxFramebufferWidth` is a separate limit from
+  `maxImageDimension2D`), and the number would differ per machine, which the same-result-everywhere rule
+  makes a liability rather than a feature.
+- **(c) The largest size all three backends guarantee**, which is goal.md's own second branch.
+
+**Sources (opened in this session):**
+- **Vulkan: 4096.** `chapters/limits.adoc` of the Vulkan specification's own source, downloaded in this
+  session to `tmp/t2/limits.adoc`
+  (https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/main/chapters/limits.adoc, HTTP 200,
+  440,064 bytes). Line 6844 defines `:core: Vulkan Core`; the table `[[limits-required]] .Required Limits`
+  begins at line 6851 and gives, verbatim: `| pname:maxImageDimension2D | - | 4096 ({core}) + 8192
+  ({limit2022}, {limit1_4}) | min` (line 6857) and `| pname:maxFramebufferWidth | - | 4096 ({core}) + 7680
+  ({limit1_4}) + 8192 ({limit2026}) | min` (line 7014), with `maxFramebufferHeight` the same. So a plain
+  Vulkan 1.0 implementation need only offer 4096 for both the texture and the framebuffer; 8192 is a Roadmap
+  2022 / Vulkan 1.4 milestone, not a base requirement.
+- **SDL asks only for Vulkan 1.0.** `SDL_gpu.h` (`tmp/t1/sdl/SDL_gpu.h`, downloaded in the T1 session),
+  "System Requirements", line 225: "Requires Vulkan 1.0 with the following extensions and device features",
+  listing `VK_KHR_swapchain`, `VK_KHR_maintenance1`, `independentBlend`, `imageCubeArray`, `depthClamp`,
+  `shaderClipDistance`, `drawIndirectFirstInstance` and `sampleRateShading`. None of those raises a limit.
+- **Direct3D 12: 16384.** https://learn.microsoft.com/en-us/windows/win32/direct3d12/hardware-feature-levels,
+  read in this session, feature-level table: "Max Texture Dimension | 16384 | 16384 | 16384 | 16384" across
+  12_1, 12_0, 11_1 and 11_0, and
+  https://learn.microsoft.com/en-us/windows/win32/direct3d12/constants:
+  "D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION | 16384". `SDL_gpu.h` line 2384 requires "DirectX 12 Feature Level
+  11_0 and Resource Binding Tier 2 or above", so 16384 is guaranteed.
+- **Metal: 8192 at the oldest family Apple still tabulates, 16,384 at every family SDL requires.** Apple's
+  Metal Feature Set Tables PDF (https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf, fetched in
+  this session and read with its text extracted locally), page 8, row "Maximum 2D texture width and height":
+  the column positions line the values up as Apple2 8192 px, Apple3 to Apple9 16,384 px, Apple10 and Apple11
+  32,768 px (the table's columns start at Apple2). Page 1 maps "A9-series | Metal | Apple3". `SDL_gpu.h`
+  lines 2399-2404 require "an Apple Silicon or Intel Mac2 family GPU" on macOS and "an A9 GPU or newer" on
+  iOS/tvOS, so every family SDL supports is at Apple3 or above: 16,384 px.
+
+**Chosen: (c), 4096 pixels on a side**, Vulkan Core's required minimum, which is the smallest of the three and
+so the largest size all three guarantee. It leaves room for 2560x1440 (a test asserts the limit is at least
+the width the frame budget is stated at) and for the 4096x4096 texture T7 splits across frames, and it is the
+same number on every machine, so a target size that works here works on the owner's PC and on all three CI
+runners. The limit is not passed in by whoever creates the renderer: goal.md's *Moddability* list of tunable
+engine numbers is frames in flight, the per-frame upload limit and batch buffer sizes, and a limit a game
+could raise past what a backend guarantees would be a promise the engine cannot keep. Raising it later means
+either a device query SDL does not yet have, or a per-backend number, which is one constant and its record.
+
+### Decision: the public render surface's names and shape (T2, 2026-12-10)
+**Question:** What does the public surface look like, within design section 10, so that meshes, a depth buffer
+and a perspective camera still fit and the engine numbers a game tunes come from its creator?
+
+**Options:**
+- **(a) `IRenderer` with a concrete `Renderer`, targets made by the renderer, and a frame between
+  `BeginFrame` and `EndFrame`.** A frame is an explicit span, so T3 hangs the four passes and their sprite
+  submissions inside it and T5 returns the frame report from `EndFrame` where `FrameStamps` is returned now.
+  Targets come from the renderer, which is the one place that knows the size limit and the log.
+- **(b) Keep the spike's shape: a public `OffscreenTarget` constructor and one call per frame
+  (`ClearAndReadFrame`, `DrawQuadAndReadFrame`).** Rejected: every drawable kind needs its own whole-frame
+  method, so the surface grows with the number of things that can be drawn rather than staying one frame;
+  the size limit and the log would have to live in the target, which has no device-wide knowledge; and
+  readback is baked into a frame, which the bench (T8) must not pay for over 1,000 frames.
+- **(c) A render-graph or pass-builder surface.** Rejected by goal.md and design section 10: the pass
+  sequence is fixed, not a graph.
+
+**Chosen: (a).** The surface is:
+
+| Member | What it is |
+|--------|------------|
+| `IRenderer.MaxTargetSize` | the limit above, so a caller can ask before it creates |
+| `IRenderer.CreateOffscreenTarget(width, height)` | the only way to a target; judges the size and logs a refusal |
+| `IRenderer.BeginFrame(target, clearColour, clears)` | starts the frame and clears the target; each clear past the first is GPU work with next to no CPU work, which is what the smoke program's `--clears` and T5's heavy-GPU test need |
+| `IRenderer.DrawQuad(quad)` | provisional, the one drawable there is until T3's sprites replace it |
+| `IRenderer.EndFrame()` | submits with a fence, waits for the GPU and gives `FrameStamps`; T5 returns the frame report from here |
+| `OffscreenTarget.Width`, `.Height`, `.ReadPixels`, `.Dispose` | the target itself; readback is its own call, so a frame that is only measured never pays for it |
+| `Rgba` | a colour as four bytes, the order pixels read back in; T3's sprite tints take the same value |
+| `RendererSettings(FramesInFlight)` with `DefaultFramesInFlight` = 2 | the engine numbers the creator passes in (goal.md *Moddability*); T6 and T7 add the batch buffer sizes and the per-frame upload limit beside it |
+
+**What it leaves room for.** A target is a parameter of `BeginFrame`, not a property of the renderer, so
+T10's swapchain target is a second kind of target rather than a second renderer; `CreateOffscreenTarget` is
+named for what it makes, so `CreateWindowTarget` sits beside it. Nothing in `BeginFrame` or `EndFrame` names
+an orthographic camera, a sprite or a 2D anything: T4's cameras are per-pass arguments, T3's passes are
+drawn inside the frame, and a depth buffer is a target the frame is given. `Renderer` is not `IDisposable`
+yet because it owns no GPU resource of its own; T6's batch buffers and T7's staging are what make it own one,
+and that is where the interface gains disposal.
+
+**`IRenderer` with one implementation** is against the usual rule (no interface without two callers), but
+goal.md and design section 10 both name it, and T9's `TestMod.Presentation` is the caller that proves a mod
+reaches the renderer through the same type the engine's own code does. `Economicon.RenderSmoke` and the tests
+hold `Renderer` concretely, because CA1859 fails the build on an interface-typed local where one concrete
+type flows.
+
+### What was removed from `src/Economicon.Render/PublicAPI.Unshipped.txt`, and why
+- `OffscreenTarget.OffscreenTarget(App, int, int)` — a target now comes from `IRenderer.CreateOffscreenTarget`,
+  which is the one place that knows the size limit and the log; the constructor is `internal`.
+- `OffscreenTarget.Clear(byte, byte, byte, byte)` — a clear is what a frame's pass does when it begins, so it
+  is `BeginFrame`'s clear colour.
+- `OffscreenTarget.ClearAndReadFrame(byte, byte, byte, byte, int, Span<byte>)` — replaced by `BeginFrame`,
+  `EndFrame` and `ReadPixels`; this is goal.md's "the spike's provisional clear-and-readback surface is
+  replaced, not kept beside the renderer's".
+- `OffscreenTarget.DrawQuadAndReadFrame(byte, byte, byte, byte, TexturedQuad, Span<byte>)` — replaced by
+  `BeginFrame`, `DrawQuad`, `EndFrame` and `ReadPixels`, so there is one frame path and not two. T3 replaces
+  `DrawQuad` itself with the sprite path and removes `TexturedQuad`.
+
+### Settings and test changes, each with its reason
+- **`src/Economicon.Render/Economicon.Render.csproj` references `Economicon.Core`**: the structured log
+  goal.md *Visibility* asks for (`JsonLinesLog`, `[LogMessage]`) lives there. Design section 3's dependency
+  rule allows it — Presentation is above Foundation — and the headless rule runs the other way, so
+  `PresentationArchitectureTests.HeadlessProject_ReferencesNoPresentationProject_...` is untouched.
+- **`src/Economicon.Render/PublicAPI.Unshipped.txt`** holds the new surface; the four removals are listed
+  above.
+- **`tests/Economicon.Render.Tests/RenderReferencesTests.cs`**: renamed
+  `EconomiconRender_DeclaresAReferenceToEconomiconPlatformAlone` to
+  `...ToEconomiconPlatformAndEconomiconCore` and its expectation widened to `Economicon.Core,
+  Economicon.Platform`, because that is the reference the task adds.
+- **`tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs`**:
+  `ProjectReferences_ReachedFromATestProject_...` gains `Economicon.Core` for the same reason. The test's own
+  point — that the helper follows references through — still holds.
+- **Tests renamed because the behaviour they test moved** (the gate lists each under "Notes for review"):
+  every `ClearAndReadFrame_*` and `DrawQuadAndReadFrame_*` test, `ReadPixels_AfterAClear_*`,
+  `ReadPixels_OfA2560By1440TargetAfterAClear_*`, `ClearAndReadPixels_FrameAfterFrame_AllocatesNothing`,
+  `Clear_OfADisposedTarget_*` and `Create_WithASizeOfZero_*`. Each is the same assertion through the
+  renderer's frame instead of the removed method: for example `ReadPixels_AfterAClear_...` became
+  `RendererTests.EndFrame_AfterAFrameThatOnlyClears_ReadsBackTheClearColourInEveryPixel` at 1x1, 1001x37 and
+  256x256; `Create_WithASizeOfZero_...` became
+  `CreateOffscreenTarget_WithASideOfZeroOrBelow_ThrowsNamingTheSizeAndTheLimit`;
+  `DrawQuadAndReadFrame_UnderEachTexel_...` became `DrawQuad_UnderEachTexel_...` over a frame helper. None
+  was dropped without a replacement; two were dropped as duplicates and say so here:
+  `ClearAndReadFrame_IntoABufferOfAnotherSize_...` and `DrawQuadAndReadFrame_IntoABufferOfAnotherSize_...`,
+  both of which asserted the same `ReadPixels` buffer-size message that
+  `OffscreenTargetTests.ReadPixels_IntoABufferOfAnotherSize_ThrowsNamingTheSizeItNeeds` still asserts.
+
+### Evidence
+- Fast check: `GREEN in 15.3s` (`[ok] build 6.1s`, `[ok] tests (fast) 7.9s`, `[ok] guard scan 1.3s`).
+  `Economicon.Render.Tests` alone: 54 passed, 0 failed, 1 s.
+- The slow full-size target test: `dotnet test tests/Economicon.Render.Tests --filter
+  "FullyQualifiedName~EndFrame_OfA2560By1440Target"` — 1 passed.
+- Key tests: `RendererTests.EndFrame_AfterAFrameThatOnlyClears_ReadsBackTheClearColourInEveryPixel`
+  (1x1, 1001x37, 256x256; one clear and three),
+  `EndFrame_OfA2560By1440TargetThatOnlyClears_...` (`[Category("Slow")]`),
+  `CreateOffscreenTarget_WithASideOfZeroOrBelow_ThrowsNamingTheSizeAndTheLimit`,
+  `CreateOffscreenTarget_OverTheSizeLimit_ThrowsNamingTheSizeAndTheLimit`,
+  `Create_OfARenderer_LogsTheBackendAndTheGpuItChose`,
+  `CreateOffscreenTarget_OverTheSizeLimit_LogsTheSizeAndTheLimit`,
+  `Create_WithFramesInFlightOutsideWhatSdlAllows_ThrowsNamingTheNumberAndTheRange`,
+  `Frame_AfterFrameOnTheSameTarget_AllocatesNothing`, and the unchanged
+  `PresentationArchitectureTests.PresentationAssembly_NamesNoSdlTypeInItsDeclaredPublicApi` and
+  `...HasNoStaticFieldOfItsOwn` for `Economicon.Render`.
+- **`Economicon.RenderSmoke` through the public render API alone**, on this PC:
+  `dotnet run --project src/Economicon.RenderSmoke -c Release -- --report runs/render-smoke/t2.json`,
+  **exit 0**. SDL 3.5.0 (SDL-3.5.0-ea7a2da), backend `direct3d12`, device NVIDIA GeForce RTX 3090, target
+  2560x1440. Every pixel check passed with 0 wrong pixels and 0 bytes allocated per frame:
+
+  | Check | Pixels | Wrong | SHA-256 (first 16) |
+  |-------|--------|-------|--------------------|
+  | clear to 32, 64, 128, 255 | 3,686,400 | 0 | `9437243a01183508` |
+  | clear to 200, 100, 50, 25 | 3,686,400 | 0 | `b5845963fc7702be` |
+  | last frame of the loop, cleared to 32, 64, 19, 255 | 3,686,400 | 0 | `4b1bc4064c03acde` |
+  | under the quad, each pixel the colour of its texel | 921,600 | 0 | `45fe6c2f61cdc529` |
+  | around the quad, each pixel the clear colour 32, 64, 19, 255 | 2,764,800 | 0 | `45fe6c2f61cdc529` |
+
+  Frame time median 1.476 ms for both loops, method `fence-wait`, 1 clear per frame. Its report fields,
+  pixel-check names and checksums are the same shape as before the change; the frame's own stamps now cover
+  the drawing alone, because the readback is a call after `EndFrame` rather than part of the frame's
+  submission.
+- **The log lines an agent reads**, taken from the test run:
+  `Renderer on GPU backend direct3d12 and device NVIDIA GeForce RTX 3090, with 2 frames in flight and a
+  render target limit of 4096 pixels on a side` and
+  `Refused a render target of 4097 by 37 pixels: this renderer's limit is 4096 pixels on a side`, both under
+  the category `engine:render`.
+
+**Looked at:** the smoke program's whole JSON report (the table above, plus its frame and submit times), the
+two log lines above as they came out of `JsonLinesLog`, and the GPU symbol list of the bound `ppy.SDL3-CS`
+assembly that settled the size-limit question.
+
+**Follow-ups noticed:**
+- `Economicon.RenderSmoke` sends the renderer's log to `Stream.Null`: its findings are its JSON report, which
+  already names the backend, the GPU and the target size. T8 is where `econ` creates a renderer with the
+  host's real log, and that is the first place the lines go somewhere a person or an agent reads.
+- `SDL_BeginGPURenderPass` can return null and neither the spike's code nor this one checks it (the pass
+  pointer goes straight to `SDL_EndGPURenderPass`), and the command buffer acquired in `BeginFrame` would
+  leak if a later call in it threw. T3 rewrites this path for the four passes and is where both belong.
+- `GpuCommands` (new, internal) holds the command-buffer calls `Renderer`, `OffscreenTarget` and
+  `TexturedQuad` all made their own copies of: acquire, submit with a fence, wait and release, and SDL's
+  error text. T7 adds the staging thread's submissions and should use it too.

@@ -40,7 +40,7 @@
       "depends": [
         "T1"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 1; goal.md *Approach* 2. The moddability rule's tunable numbers enter the creation surface here (goal.md *Moddability*). Removing shipped public API entries and updating `Economicon.RenderSmoke` are changes an agent makes with a reason (workflow doc, *Settings and test changes are yours*); the spike keeps `Economicon.RenderSmoke` because on macOS it is the only thing that can draw (`m4-gpu-spike` A9), so it must stay green."
     },
