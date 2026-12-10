@@ -212,8 +212,8 @@ public class WorldCommandRejectionTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(SamplesOf(host, "engine:commands.applied"), Is.EqualTo(new long[] { 2, 0, 0 }));
-            Assert.That(SamplesOf(host, "engine:commands.rejected"), Is.EqualTo(new long[] { 1, 0, 1 }));
+            Assert.That(Commands.SamplesOf(host, Commands.AppliedSeries), Is.EqualTo(new long[] { 2, 0, 0 }));
+            Assert.That(Commands.SamplesOf(host, Commands.RejectedSeries), Is.EqualTo(new long[] { 1, 0, 1 }));
         });
     }
 
@@ -230,28 +230,5 @@ public class WorldCommandRejectionTests
         }
 
         return reasons;
-    }
-
-    // Every tick's value of one series, found by name: which series the engine's are depends on how many the
-    // world's modules registered first.
-    private static long[] SamplesOf(WorldHost host, string series)
-    {
-        var at = -1;
-        for (var i = 0; i < host.Metrics.SeriesCount; i++)
-        {
-            if (string.Equals(host.Metrics.GetSeriesName(i), series, StringComparison.Ordinal))
-            {
-                at = i;
-            }
-        }
-
-        Assert.That(at, Is.Not.Negative, $"The world has no metric series '{series}'.");
-        var values = new long[host.Metrics.SampleCount];
-        for (var sample = 0; sample < values.Length; sample++)
-        {
-            values[sample] = host.Metrics.GetValue(at, sample);
-        }
-
-        return values;
     }
 }

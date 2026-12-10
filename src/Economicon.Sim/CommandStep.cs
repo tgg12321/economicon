@@ -85,14 +85,18 @@ internal sealed partial class CommandStep : ISystem
             }
         }
 
+        var reads = new List<NamespacedId>();
+        var writes = new List<NamespacedId>();
+        registered.CollectActionStores(reads, writes);
+
         var step = new SystemDeclaration(
             new NamespacedId(StepId),
             SystemPhase.ApplyCommands,
             new CommandStep(queue, registered, typeIds, types, log, metrics))
         {
             Before = before,
-            Reads = registered.ActionReads,
-            Writes = registered.ActionWrites,
+            Reads = reads,
+            Writes = writes,
         };
         return new SystemRegistration(step, new NamespacedId(EngineModule), isEngineStep: true);
     }

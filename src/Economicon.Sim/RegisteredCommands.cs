@@ -21,12 +21,25 @@ internal sealed class RegisteredCommands
 
     internal List<CommandType> Types { get; } = [];
 
-    /// <summary>Which module registered each action, in registration order: what a shared-ID error names.</summary>
+    /// <summary>
+    /// Each action in registration order, with the module that registered it and the stores it declared:
+    /// what a shared-ID error names, and what the world's store check holds each action to.
+    /// </summary>
     internal List<CommandRegistration> Actions { get; } = [];
 
-    internal List<NamespacedId> ActionReads { get; } = [];
-
-    internal List<NamespacedId> ActionWrites { get; } = [];
+    /// <summary>
+    /// Adds every store the world's actions declared to <paramref name="reads"/> and
+    /// <paramref name="writes"/>: what the engine's command step declares, because it is the step that runs
+    /// them. A store two actions named is in there twice, which grants and marks it the same way once.
+    /// </summary>
+    internal void CollectActionStores(List<NamespacedId> reads, List<NamespacedId> writes)
+    {
+        foreach (var action in Actions)
+        {
+            reads.AddRange(action.Reads);
+            writes.AddRange(action.Writes);
+        }
+    }
 
     /// <summary>
     /// Refuses an ID two actions or two command types were registered under. The two kinds are counted

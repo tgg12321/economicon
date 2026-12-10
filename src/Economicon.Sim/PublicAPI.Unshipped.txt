@@ -257,3 +257,4 @@ const Economicon.Sim.CommandRejections.UnreadablePayload = "engine:unreadable-pa
 Economicon.Sim.IAction<TInput>.Validate(in Economicon.Sim.SystemContext context, in TInput input) -> Economicon.Sim.ActionVerdict
 static Economicon.Sim.ActionVerdict.Accepted.get -> Economicon.Sim.ActionVerdict
 static Economicon.Sim.ActionVerdict.RejectedBecause(Economicon.Core.NamespacedId reason) -> Economicon.Sim.ActionVerdict
+Economicon.Sim.WorldAction<TInput>.Run(in Economicon.Sim.SystemContext context, in TInput input) -> Economicon.Sim.ActionVerdict

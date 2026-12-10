@@ -85,7 +85,7 @@ public class WorldCommandTests
     {
         using var host = new WorldHost();
         var seen = new List<long>();
-        var postings = new PostingsModule(ledger =>
+        var postings = new PostingsModule((ledger, _) =>
         [
             Commands.Reader("a:early", ledger, seen),
             Commands.Reader("a:first", ledger, seen),

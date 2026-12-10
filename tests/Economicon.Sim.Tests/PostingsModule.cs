@@ -8,7 +8,8 @@ namespace Economicon.Sim.Tests;
 /// A module with one ledger, an action that posts to it and a command type that runs the action: the smallest
 /// pack a command can change the world through. It registers them through the calls a mod uses.
 /// </summary>
-internal sealed class PostingsModule(Func<TableStore, SystemDeclaration[]>? systems = null) : IModule
+internal sealed class PostingsModule(
+    Func<TableStore, WorldAction<Posting>, SystemDeclaration[]>? systems = null) : IModule
 {
     internal const string Ledger = "a:ledger";
 
@@ -35,6 +36,9 @@ internal sealed class PostingsModule(Func<TableStore, SystemDeclaration[]>? syst
     /// <summary>The ledger made for the world built last.</summary>
     internal TableStore? Made { get; private set; }
 
+    /// <summary>The posting action made for the world built last, for a test that runs it itself.</summary>
+    internal WorldAction<Posting>? Action { get; private set; }
+
     /// <summary>The rows of the ledger made for the world built last.</summary>
     internal long[] Values => Made!.Read<long>(Column).ToArray();
 
@@ -48,6 +52,7 @@ internal sealed class PostingsModule(Func<TableStore, SystemDeclaration[]>? syst
             {
                 Writes = [new NamespacedId(Ledger)],
             });
+        Action = post;
         builder.AddCommandType(new NamespacedId(Post), post, Posting.TryRead);
 
         var postToAnEmptyRow = builder.AddAction(
@@ -58,7 +63,7 @@ internal sealed class PostingsModule(Func<TableStore, SystemDeclaration[]>? syst
             });
         builder.AddCommandType(new NamespacedId(PostToAnEmptyRow), postToAnEmptyRow, Posting.TryRead);
 
-        foreach (var system in systems?.Invoke(ledger) ?? [])
+        foreach (var system in systems?.Invoke(ledger, post) ?? [])
         {
             builder.AddSystem(system);
         }

@@ -179,10 +179,10 @@ public sealed class ModuleBuilder
         where TInput : unmanaged
     {
         ArgumentNullException.ThrowIfNull(action);
-        _commands.Actions.Add(new CommandRegistration(action.Id, Module));
-        _commands.ActionReads.AddRange(action.Reads);
-        _commands.ActionWrites.AddRange(action.Writes);
-        return new WorldAction<TInput>(action.Id, action.Action);
+        var index = _commands.Actions.Count;
+        _commands.Actions.Add(
+            new CommandRegistration(action.Id, Module) { Reads = action.Reads, Writes = action.Writes });
+        return new WorldAction<TInput>(action.Id, index, action.Action);
     }
 
     /// <summary>

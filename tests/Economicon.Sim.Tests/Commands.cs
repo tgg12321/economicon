@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using Economicon.Core;
+using NUnit.Framework;
 
 namespace Economicon.Sim.Tests;
 
@@ -11,6 +12,15 @@ namespace Economicon.Sim.Tests;
 /// </summary>
 internal static class Commands
 {
+    /// <summary>The engine's series of how many commands a tick applied.</summary>
+    internal const string AppliedSeries = "engine:commands.applied";
+
+    /// <summary>The engine's series of how many commands a tick rejected.</summary>
+    internal const string RejectedSeries = "engine:commands.rejected";
+
+    /// <summary>The ID of the system that runs the posting action directly.</summary>
+    internal const string Caller = "a:caller";
+
     /// <summary>Submits a command of the test module's posting type.</summary>
     internal static void Post(World world, long tick, int slot, long sequence, int row, long amount) =>
         world.Submit(
@@ -69,4 +79,54 @@ internal static class Commands
         {
             Reads = [new NamespacedId(PostingsModule.Ledger)],
         };
+
+    /// <summary>
+    /// A world whose own system runs the posting action directly every tick, and that system. The system
+    /// declares the write the action makes, which is what a system that calls an action has to declare,
+    /// unless <paramref name="writes"/> says otherwise.
+    /// </summary>
+    internal static (World World, CallingSystem Caller) CallingWorld(
+        WorldHost host, Posting input, string[]? writes = null)
+    {
+        CallingSystem? caller = null;
+        var world = host.Build([new PostingsModule((_, post) =>
+        {
+            caller = new CallingSystem(post, input);
+            return
+            [
+                new SystemDeclaration(new NamespacedId(Caller), SystemPhase.Update, caller)
+                {
+                    Writes = Array.ConvertAll(
+                        writes ?? [PostingsModule.Ledger], static id => new NamespacedId(id)),
+                },
+            ];
+        })]);
+
+        return (world, caller!);
+    }
+
+    /// <summary>
+    /// Every tick's value of one of the world's metric series, found by name: which series the engine's are
+    /// depends on how many the world's modules registered first.
+    /// </summary>
+    internal static long[] SamplesOf(WorldHost host, string series)
+    {
+        var at = -1;
+        for (var i = 0; i < host.Metrics.SeriesCount; i++)
+        {
+            if (string.Equals(host.Metrics.GetSeriesName(i), series, StringComparison.Ordinal))
+            {
+                at = i;
+            }
+        }
+
+        Assert.That(at, Is.Not.Negative, $"The world has no metric series '{series}'.");
+        var values = new long[host.Metrics.SampleCount];
+        for (var sample = 0; sample < values.Length; sample++)
+        {
+            values[sample] = host.Metrics.GetValue(at, sample);
+        }
+
+        return values;
+    }
 }

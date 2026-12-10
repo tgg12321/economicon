@@ -132,7 +132,7 @@ public class WorldCommandRefusalTests
     {
         using var host = new WorldHost();
         World? world = null;
-        var postings = new PostingsModule(_ =>
+        var postings = new PostingsModule((_, _) =>
         [
             new SystemDeclaration(
                 new NamespacedId(Meddler),
@@ -159,7 +159,7 @@ public class WorldCommandRefusalTests
     public void Submit_BetweenTicksAfterASystemThrew_IsTaken()
     {
         using var host = new WorldHost();
-        var world = host.Build([new PostingsModule(_ =>
+        var world = host.Build([new PostingsModule((_, _) =>
         [
             new SystemDeclaration(
                 new NamespacedId(Meddler),
