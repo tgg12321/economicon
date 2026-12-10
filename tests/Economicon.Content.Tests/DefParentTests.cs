@@ -348,6 +348,29 @@ public class DefParentTests
         });
     }
 
+    // The chain a pack of 20,000 defs could write, walked without a stack frame per link: a recursion over
+    // this would overflow long before the limit refused it, and an overflow cannot be caught (design
+    // section 8).
+    [Test]
+    public void Of_AChainLongerThanAStackCouldWalk_SaysSoNamingTheLimitAndNothingElse()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = TestPacks.Opened(folder, "base", (Defs, AChainOf(2000)));
+
+        var defs = DefSet.Of(packs.Lookup, BothSampleTypes());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(defs.Errors.Select(fault => (fault.Kind, fault.Ids[^1])),
+                Is.EqualTo(new[]
+                {
+                    (ContentErrorKind.ParentChainTooLong, $"sample:link-{DefParents.MaxDepth + 1}"),
+                }));
+            Assert.That(defs.Defs, Has.Length.EqualTo(DefParents.MaxDepth + 1),
+                "every def down to the limit resolves, and nothing below it");
+        });
+    }
+
     // The moddability proof: a mod's def inherits from a def of the pack it depends on, through the same
     // call and with no code of its own (design principle 3).
     [Test]

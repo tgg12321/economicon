@@ -202,3 +202,122 @@ report no fault, so a busy or slow machine cannot turn it red.
   the warning about what the finer version costs.
 - A merged record's own position is the one the overriding tree wrote it at, while its fields each keep their
   own. T5 is where that is pinned down by a test rather than left to this task's choice.
+
+## 2026-12-10: T2 parent resolution, the chain limit, cycles and where the required check runs
+
+A def that names another def of its own type in `parent` now resolves to its parent's resolved fields with its
+own written over them, through up to sixteen levels, and binds through the same binder a def of one file binds
+through. `src/Economicon.Content/DefParents.cs` holds the resolving, `DeclaredDef.cs` and `DefParent.cs` hold
+what a pack declared until every pack has been read, and `DefSet.cs` now reads every pack's defs first and
+resolves after; the loader's own three fields moved to `DefSet.Entries.cs` (the file passed the 400-line
+guard). `DefBinder` gained two ways into the walk it already had - `CheckOwnFields` for a def whose parent is
+still to resolve, and `BindResolved` for its resolved form - and no new binding code: a def type is declared
+exactly as before.
+
+The five names this goal owns stopped being `m3-defs-binding`'s boundary error. The loader now reads all seven
+reserved names off the entry itself (`ReservedFieldNames.AreTheLoaders`), so `parent` is read here and the four
+operation names are read in T3; inside a nested record a reserved name is still a stray field, which has a
+test of its own now.
+
+Evidence: `pwsh -NoProfile -File scripts/check.ps1` GREEN in 15.3s (build 5.6s, fast tests 8.2s, guard scan
+1.5s). Tests: `DefParentTests`, 22 tests over `DefSet.Of`, the public loading call, in 238 ms all told - a
+field the child sets and one it leaves out, three levels, a nested record merged and a list replaced, a
+required field left to the parent, the resolved form still a field short, a parent nothing declares, a parent
+of another def type, a parent field that is not a name, a circle of two and a def naming itself, a def below a
+circle, a def whose own field is wrong, the chain at the limit and one past it, a chain of 2,000, a parent in
+an earlier pack, and a child written before its parent. `DefBinderTests` gained the two rewritten
+reserved-name tests, and `ContentValidateDefsTests` a resolving-stage case through the verb.
+
+Looked at, not only the tests: the verb's own JSON for a seeded missing parent, read out of
+`ContentValidate_ADefNamingAParentNoPackDeclares_ExitsOne_AndReportsItAtTheResolvingStage` (the def types
+reach `econ content validate` in-process until the mod loader exists, so the test's helper prints what the
+verb wrote):
+
+```json
+{"stage":"resolving","kind":"missing-parent","pack":"base","path":"defs/things.json","line":5,"column":15,
+ "message":"'sample:thing-001' names 'sample:nobody' as its parent, and no pack of this set declares a def called that",
+ "ids":["sample:thing","sample:thing-001","sample:nobody"]}
+```
+
+Exit code 1, one error, with the pack, file, line, column, stage, kind, the IDs involved and a sentence a
+modder can act on.
+
+### Decision: where resolving sits among the loading stages, and where a required field is judged (T2, 2026-12-10)
+
+**Options:** (a) Resolve inside the binding stage, reporting what cannot be resolved as stage (b) faults -
+nothing new in the public `ContentStage`, but a fault of resolving would be told as a fault of binding, and
+the goal's *Precise errors* item asks for these kinds in stage (c). (b) Resolve as a stage of its own between
+binding and rules, which is where the work actually sits: every def's own fields are checked first, so a def
+whose own fields are wrong never lends them to another def, and a def that could not be resolved is never
+judged on fields it never had the chance to inherit. (c) Resolve in a `ContentCheck` the caller attaches
+after binding, as `m3-defs-database` will attach reference resolution - but a resolved def has to *bind*, and
+a `ContentCheck` is handed bound defs, so the records would have to be built twice.
+
+**Sources:** the engine's own shape - `ContentLoad.Of` runs `DefSet` and then the stages a caller attaches
+(`src/Economicon.Content/ContentLoad.cs`), and `DefBinder.Bind` is what turns a position tree into a record,
+so nothing downstream of `DefSet` can produce a def the binder has not seen. Design section 7's rule that a
+stage runs only when the stages before it found nothing is what decides between (a) and (b).
+
+**Chosen:** (b). `ContentStage.Resolving` is a new value between `Binding` and `Rules`, numbered in the order
+the stages run (`Rules` moved from 4 to 5; nothing persists a stage number and the whole enum is unshipped).
+Resolving runs inside `DefSet.Of` once every def file has been read, and only when the read and the own-field
+checks found nothing. With it, a def that names a parent has its own fields checked in the binding stage with
+no required field judged, and every required field judged on its resolved form in the resolving stage - once,
+never twice - while a def with no parent keeps the stage-(b) check exactly as `m3-defs-binding` shipped it
+(a test asserts that stage by name). A def whose resolved form is still a field short is reachable through a
+list, which is replaced whole: `Of_ADefWhoseResolvedFormIsStillAFieldShort_ReportsItOnceInTheResolvingStage`
+writes a child whose own list holds a record a field short, and it is reported at that record's line with
+`missing-field` in the resolving stage.
+
+### Decision: how deep a parent chain may be, and how it is walked (T2, 2026-12-10)
+
+**Options:** (a) No limit, with an iterative walk - a pack could then write a chain as long as it has defs
+(20,000 of them, `ContentLimits.MaxEntries`), and the deepest def's resolved form would be 20,000 merged
+field lists deep, so one def could cost the whole load's time and memory. (b) A limit, with the walk still
+iterative, so a pack past it is told the number at the def that is one too deep and nothing below it is
+reported. A recursive walk was ruled out by the goal itself (*Rejected*): a stack overflow cannot be caught,
+and an untrusted pack decides the depth.
+
+**Sources and measurement:** the deepest chain anything in this repo writes is three levels (the *Performance*
+shape, goal.md) and the sample packs write none; T1's measurement of the merge is 3.2 ms median for 5,750
+merges, so a level of inheritance costs about 0.6 microseconds of merging and the limit is not about speed but
+about bounding one def. The experiment that settles the walk: `Of_AChainLongerThanAStackCouldWalk_SaysSoNaming
+TheLimitAndNothingElse` loads a chain of 2,000 defs and gets exactly one fault, with the whole 22-test file
+finishing in 238 ms - a recursion would have overflowed at that depth and could not have been caught.
+
+**Chosen:** `DefParents.MaxDepth = 16`, which is five times the deepest shape in the repo and leaves a modder
+room no content here needs, with the chain walked up into a list and merged back down - one list for the whole
+load, and each def merged once over its parent's already-resolved form, so a chain of ten costs ten merges and
+not fifty. A def one deeper than the limit is told the number at its own line; every def above it resolves and
+every def below it is left unresolved with no fault of its own. Raising the limit later is a constant and a
+test; lowering it would refuse packs that load today.
+
+### Notes for review this task added
+
+- `tests : test removed or renamed: Bind_ADefWithAFieldUnderAReservedName_SaysSoNamingTheName` - rewritten as
+  `Bind_ADefWithAFieldUnderANameTheLoaderReads_PassesOverItAndBindsTheDef`, which is the new behavior this
+  task's first *Done when* item asks for: the five names are read by the loader rather than refused. Its five
+  cases are the same five names, and the fault it used to assert is now impossible on a def, so a second test
+  was added for where that fault's sense survives - a reserved name inside a nested record is still a stray
+  field. The verb's `[TestCase("a field under a reserved name", ...)]` went the same way: its seed now writes
+  a parent nothing declares and has a test of its own at the resolving stage.
+- `src/Economicon.Content/PublicAPI.Unshipped.txt : changed` - declares `ContentStage.Resolving` and the three
+  fault kinds this task reports (`MissingParent`, `ParentCycle`, `ParentChainTooLong`), and renumbers
+  `ContentStage.Rules` from 4 to 5 so the enum reads in the order the stages run.
+- `tests : test removed or renamed: Bind_ADefAssembledFromTwoFiles_GivesEachFieldTheFileItCameFrom` - T1's
+  note, reason above in T1's entry.
+
+### Follow-ups noticed
+
+- `ContentErrorKind.ReservedFieldName` has no reporter any more, and will have none once T3 gives the four
+  operation names their meaning: a def type cannot declare a reserved name (the registry throws when it is
+  registered, which is not a content fault), and a def file writing one is now read rather than refused.
+  Removing a value from a public enum is the owner's call, so it stays, with this line as its reason.
+- Only one limit is this task's: the chain depth. Wide inheritance - thousands of children of one def - is
+  bounded already by how many defs a pack may hold, and every child costs one merge, so nothing here grows
+  worse than linearly; whether width wants a limit of its own is T7's to settle with the fuzz runs.
+- The four operation names (`add`, `replace`, `patch`, `remove`) are read off an entry and passed over until
+  T3 gives them meaning, so a def that writes one today is bound as though it had not. T3 is the next task
+  and closes that window; nothing between the two is released.
+- `DefSet.Read` and `DefSet.Bind` now take the four collections one load fills as four parameters. If T3 adds
+  a fifth, they want a small type of their own holding what a load collects.

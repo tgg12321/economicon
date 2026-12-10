@@ -94,3 +94,52 @@ member name written twice in one record, so neither tree can hold one by the tim
 
 **To change it later:** One branch of the merge and its two tests. Anything that relied on being refused would
 start loading instead, which is why it is refused rather than guessed at.
+
+## A6 (T2, 2026-12-10): A def inherits only from a def of its own type
+
+**Question:** May a def name a def of another def type as its parent?
+
+**Options:** Same type only, so what is inherited is always a field the child could have written itself;
+any type, with the fields that happen to match taken over and the rest ignored; any type, with a mismatch
+reported field by field as the child is bound.
+
+**Chosen:** Same type only, refused at the line the child names it on and naming the line of the def it
+named, so a modder who mistyped an ID sees both places. The fields of another def type mean nothing in this
+one, and the other two options would either swallow a mistyped ID silently or report one mistake as half a
+dozen field faults. It is a boundary error under the existing `wrong-field-type` kind, so this adds no fault
+kind.
+
+**To change it later:** The one check and its test. Packs written against it would keep loading, since
+everything it allows stays allowed.
+
+## A7 (T2, 2026-12-10): A def with a parent is judged complete on its resolved form, a def without one on its own
+
+**Question:** Where is a missing required field judged for a def that names a parent?
+
+**Options:** On its resolved form, after what it inherits is written under it; on its own fields, as a def
+with no parent is judged; on both, and reported once by remembering which fields the ancestors gave.
+
+**Chosen:** On its resolved form, in the resolving stage. The second option would make inheritance useless -
+a child would have to write every required field its parent already gives, which is the whole point of
+naming a parent - and the third says one thing twice. A def with no parent keeps the check exactly where
+`m3-defs-binding` put it, on its own fields in the binding stage, and a test asserts that stage by name so
+the two cannot drift. A def that could not be resolved at all is not judged on fields it never had the
+chance to inherit.
+
+**To change it later:** Where the check runs is one flag on one walk, but every pack whose children leave
+required fields to their parents - which is every pack that uses inheritance - would stop loading.
+
+## A8 (T2, 2026-12-10): There are no template-only defs; a parent is a def like any other
+
+**Question:** May a def be a parent without being content of its own - an abstract def that exists only to
+be inherited from?
+
+**Options:** No abstract defs, so every parent is a def the game loads like any other; an eighth reserved
+field marking a def abstract; a naming convention for abstract defs.
+
+**Chosen:** No abstract defs. A new reserved field name is the owner's call (goal.md, *Owner decides*), and a
+naming convention is a rule a modder cannot see in a file. A pack that wants a parent to carry no meaning of
+its own gives it values nothing uses, which costs one def in the loaded set.
+
+**To change it later:** A reserved name the owner approves, the resolving stage leaving such defs out of the
+loaded set, and every reference check learning that a def can be inherited from and not referred to.

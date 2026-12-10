@@ -43,7 +43,7 @@
       "depends": [
         "T1"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 1 and 2, and the parent half of outcome 4. It answers the risks 'Binding moves after resolution' and 'Where the required-field check runs': the stage-(b) required check lives in DefBinding.ReportMissing, so a def with a parent has to skip it there and meet it on its resolved form instead, without moving it for a def that has none."
     },
