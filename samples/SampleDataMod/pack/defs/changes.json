@@ -19,18 +19,17 @@
     }
   },
   {
-    // Whole: every field of the def becomes this one's, and a field the other pack wrote is not kept.
+    // Whole: every field of the def becomes this one's, and the note the other pack wrote is not kept.
     "type": "sample:thing",
-    "id": "sample:thing-002",
+    "id": "sample:thing-swap",
     "replace": {
       "count": 5,
       "rate": 1.75,
       "enabled": true,
-      "label": "the def this mod replaces whole",
+      "label": "the def this mod brings whole instead",
       "needs": "sample:thing-001",
       "steps": [5],
-      "measure": { "weight": 1.0, "limit": 5 },
-      "note": "written here, where the def it replaces left this field out"
+      "measure": { "weight": 1.0, "limit": 5 }
     }
   },
   {

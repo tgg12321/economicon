@@ -31,6 +31,19 @@
     "label": "a def that writes a rate of its own"
   },
   {
+    // Writes a note, which a later pack that brings this def whole need not write at all.
+    "type": "sample:thing",
+    "id": "sample:thing-swap",
+    "count": 3,
+    "rate": 1.5,
+    "enabled": true,
+    "label": "a def another pack may bring whole instead",
+    "needs": "sample:thing-001",
+    "steps": [2],
+    "measure": { "weight": 0.5, "limit": 7 },
+    "note": "written where this def was declared"
+  },
+  {
     // No def of this pack names this one, in a reference or as a parent.
     "type": "sample:thing",
     "id": "sample:thing-spare",

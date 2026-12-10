@@ -18,4 +18,14 @@
          same public registry a mod's def type goes through. No engine project names it. -->
     <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!--
+      Every sample pack that brings no def types of its own - a data mod is files alone - copied beside the
+      tests so a run reads the same bytes from a path no checkout layout decides. The base pack is excluded
+      because it arrives through its project reference, which is how its def types get here; this line names
+      no mod, so nothing in the build says which mod's files it carries.
+    -->
+    <Content Include="../../samples/*/pack/**/*.json" Exclude="../../samples/SampleBasePack/pack/**/*.json"
+             LinkBase="samplepacks" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

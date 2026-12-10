@@ -38,7 +38,7 @@ public class SampleBasePackTests
         Assert.Multiple(() =>
         {
             Assert.That(defs.Ok, Is.True);
-            Assert.That(defs.Defs, Has.Length.EqualTo(7), "six things and one group");
+            Assert.That(defs.Defs, Has.Length.EqualTo(8), "seven things and one group");
             Assert.That(defs.Defs.Select(def => def.Where.Pack), Is.All.EqualTo("sample"));
         });
     }

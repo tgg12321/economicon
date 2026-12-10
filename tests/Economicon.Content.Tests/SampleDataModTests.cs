@@ -30,8 +30,8 @@ public class SampleDataModTests
 
     private static readonly string[] WhatTheSetLeaves =
     [
-        "sample:group-001", "sample:thing-001", "sample:thing-parent", "sample:thing-heir", "sample:thing-own",
-        "sample.mod:thing-added", "sample:thing-002",
+        "sample:group-001", "sample:thing-001", "sample:thing-002", "sample:thing-parent", "sample:thing-heir",
+        "sample:thing-own", "sample.mod:thing-added", "sample:thing-swap",
     ];
 
     [Test]
@@ -86,15 +86,15 @@ public class SampleDataModTests
     [Test]
     public void Of_TheDefTheModReplaces_HasTheModsFieldsAndNoneOfThoseItReplaced()
     {
-        var replaced = Named("sample:thing-002");
+        var replaced = Named("sample:thing-swap");
 
         var thing = (SampleThing)replaced.Value;
         Assert.Multiple(() =>
         {
-            Assert.That(thing.Count, Is.EqualTo(5), "the mod's, where the base pack wrote two");
-            Assert.That(thing.Enabled, Is.True, "the mod's, where the base pack wrote false");
+            Assert.That(thing.Count, Is.EqualTo(5), "the mod's, where the base pack wrote three");
             Assert.That(thing.Steps, Is.EqualTo(TheStepsOfTheReplacedDef));
-            Assert.That(thing.Note, Is.Not.Null, "the mod writes one where the base pack left it out");
+            Assert.That(thing.Note, Is.Null, "the note the base pack wrote is not kept");
+            Assert.That(replaced.Where.Pack, Is.EqualTo(ModPack));
             Assert.That(replaced.WhereOf("count")?.Pack, Is.EqualTo(ModPack));
             Assert.That(replaced.WhereOf("measure.limit")?.Path, Is.EqualTo(Changes));
         });
