@@ -1841,3 +1841,134 @@ so nothing says whether it got slower" - which is T9's to record.
   small object would be as well served by a scan over the names already held.
 - A read file keeps up to a quarter more table than it holds. Worth nothing while a tree is dropped as soon as
   its defs are bound; worth looking at if something ever holds many trees at once.
+
+## 2026-12-10 - T9 finished: the `content-read` baseline and the gates
+
+The scenario, its tests and its decision records landed in T9's first session (the entry above); T10 then
+earned the headroom the budget needed. What was left here was the baseline the scenario had no way to record
+while it was over budget, and the four gates.
+
+**What changed.** One line in `benchmarks/baselines.jsonl`:
+
+```
+{"scenario":"engine:content-read","cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64",
+ "os":"windows","logicalProcessors":16,"medianNanoseconds":212250500,
+ "percentile99Nanoseconds":226076500,"maximumNanoseconds":226076500}
+```
+
+No code, no test and no `src/**/PublicAPI.*.txt` file changed. The scenario needs no engine API it did not
+already have: `ContentValue.RawText` is internal, `Economicon.Cli` declares no public API, and the four def
+types and the load are public to the tests without a declared-API entry, exactly as `PackOrderLoad` is.
+
+**How the baseline was recorded.** Five `econ bench engine --record` runs, each its own process, on the
+owner's PC (AMD Ryzen 9 9950X3D, x64, windows, 16 logical processors - the agent job's own half of the
+machine, `allowedProcessors: 16-31 (mask 0xFFFF0000)`), Release, with `engine:pack-order` (baseline median
+17.1 ms) in the same pass as the witness of how busy the machine was. The baseline is the median of the five
+(`BaselineRecording.RunsOfABaseline`), and the fifth run wrote it and dropped the recording file.
+
+| run | pack-order median | content-read median | 99th percentile | maximum | allocated a pass |
+|---|---|---|---|---|---|
+| 1 | 16.8 ms | 224.3 ms | 270.2 ms | 270.2 ms | 1,198,493,792 B |
+| 2 | 16.4 ms | 209.7 ms | 226.1 ms | 226.1 ms | 1,198,515,096 B |
+| 3 | 16.7 ms | 217.4 ms | 257.1 ms | 257.1 ms | 1,198,517,584 B |
+| 4 | 16.3 ms | 212.3 ms | 223.8 ms | 223.8 ms | 1,198,514,032 B |
+| **5, which wrote the baseline** | 16.6 ms | 205.6 ms | 225.9 ms | 225.9 ms | 1,198,506,776 B |
+| **the baseline written** | | **212.3 ms** | **226.1 ms** | **226.1 ms** | |
+
+Every one of the five has `pack-order` at or below its own baseline, so all five were measured on a quiet PC,
+which is what the recording asks for in its own words ("Record it on a quiet machine").
+
+**The scenario passing against the committed baseline.** Three `econ bench engine --json` passes after the
+baseline was written, each a fresh process:
+
+| pass | pack-order median | content-read median | 99th percentile | maximum | suite | exit |
+|---|---|---|---|---|---|---|
+| 1 | 16.5 ms | 210.0 ms | 228.3 ms | 228.3 ms | 11 passed, 0 failed | **0** |
+| 2 | 16.6 ms | 209.9 ms | 219.1 ms | 219.1 ms | 11 passed, 0 failed | **0** |
+| 3 | 19.0 ms | 231.7 ms | 311.4 ms | 311.4 ms | 11 passed, 0 failed | **0** |
+
+The third is a busy PC (`pack-order` 11 % over its baseline) and still passes. The `econ bench engine --json`
+output for the scenario in the first of them, which is the whole of what the verb says about it:
+
+```json
+{"scenario":"engine:content-read","passes":true,"medianNanoseconds":210028300,
+ "percentile99Nanoseconds":228294300,"maximumNanoseconds":228294300,"hitches":0,
+ "allocatedBytes":1198521144,"bytesAllowed":0,
+ "baseline":{"medianNanoseconds":212250500,"percentile99Nanoseconds":226076500,
+   "maximumNanoseconds":226076500},
+ "failures":[],
+ "againstTheBaseline":[
+   "engine:content-read: the median of 210028300 ns is -1.0 % against its baseline of 212250500 ns.",
+   "engine:content-read: the 99th percentile of 228294300 ns is +1.0 % against its baseline of 226076500 ns."],
+ "recorded":null,"produced":"320000 defs bound","counts":null,
+ "finalStateHash":null,"storeHashes":null}
+```
+
+With the baseline in place the scenario's two `againstTheBaseline` lines replace the one failure it reported
+through T9 and T10 ("the baseline for this machine is missing, so nothing says whether it got slower"), and
+the suite is clean for the first time since the scenario was added.
+
+**Two passes measured while the owner played, kept here as what the scenario does under real load, not as
+measurements that count.** The acceptance re-measures a miss once the PC is quieter before it counts, and the
+eight passes above are that quieter measurement; these two are the "Busy PC" risk itself.
+
+- With this branch's CI build running on the same machine: `pack-order` median 27.3 ms (+59.6 %, past its own
+  50 ms budget on the next pass at 71.0 ms), and `content-read` **still inside its budget** at a median of
+  238.3 ms, then 270.3 ms. Of the suite, 9 of 11 and then 3 of 11 passed - `content-read` was one of the ones
+  that passed in both.
+- Under the heaviest load of the night (`steamwebhelper`, `javaw`, `qemu-system-x86_64`, `Scapewatch` all
+  live; 5 of 11 scenarios passed): `content-read` missed, at a median of 434.5 ms and a 99th percentile of
+  718.9 ms, with `pack-order` at 18.7 ms and a 99th percentile 43 % over its baseline. A load that fails half
+  the suite fails this scenario too; nothing about it is particular to the content read.
+
+**The gates.**
+- `pwsh -NoProfile -File scripts/check.ps1`: `[ok] build 4.9s`, `[ok] tests (fast) 7.5s`,
+  `[ok] guard scan 2.4s`, **GREEN in 14.8s**.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `[ok] build 24.9s`, `[ok] tests (all) 196.4s`,
+  `[ok] guard scan 3.4s`, **GREEN in 224.7s**. The notes for review are the same list as T10's, and this task
+  added none: a baseline file is not a protected path (`quality/protected-paths.txt`), and `--record` is the
+  only way one is written.
+- **`../tradegame-game`'s gate against this worktree.** That repo on `main` at `89dfc51`,
+  `git status --porcelain` empty before the run. With `EngineRoot` set to this worktree's path with its
+  trailing slash and the working directory in that repo: `pwsh -NoProfile -File scripts/check.ps1 -Full`
+  gives `[ok] build 4.7s`, `[ok] tests (all) 2.4s`, `[ok] guard scan 0.2s`, **GREEN in 7.3s**, exit 0, and
+  `git -C ../tradegame-game status --porcelain` printed nothing afterwards - no file in that repo changed and
+  no commit was made there. That it was this worktree's engine: the game's
+  `src/Game/bin/Release/net10.0/Economicon.Core.dll` is byte for byte this worktree's
+  `src/Economicon.Core/bin/Release/net10.0/Economicon.Core.dll` (both MD5
+  `968CBF0FC08FA14D824D73FC38167FD6`).
+- **CI on the goal branch, green.** Run 48478413793 at `fba1a0d`, the commit that records the baseline
+  (https://github.com/tgg12321/economicon/actions/runs/48478413793): `check (windows-latest)`,
+  `check (ubuntu-latest)`, `check (macos-latest)`, `native-aot` and `compare-trails` all success.
+
+**What I looked at, beyond the tests passing.** The verb's own report for the scenario in both forms - the
+JSON above, and the human lines, which now read
+`ok      engine:content-read: median <median> ns, 99th percentile <99th> ns, maximum <max> ns, hitches 0,
+bytes <allocated>` with the two baseline lines under them ("is -1.0 % against its baseline of 212250500 ns")
+and `produced 320000 defs bound`. And
+`benchmarks/baselines.jsonl` itself: one line added, in the place the file keeps it (the engine scenarios of
+this machine in name order, so `engine:content-read` sits above `engine:diag-load`), `git diff` showing one
+`+` line and nothing else.
+
+### Decision: whether the baseline could be recorded in this task at all (T9, 2026-12-10)
+**Question:** The owner may not have a baseline invented and may not have a budget loosened (goal.md, *Owner
+decides*), and T9 parked exactly that as Q2. Does recording one here need him again?
+**Options:**
+- *Record it now.* His answer to Q2 chose "spend a round on making it faster", which keeps the 300 ms budget
+  and leaves the baseline to be recorded once the read fits under it. T10 is that round, and the scenario now
+  passes its budget on a quiet PC by 88 ms and on a moderately busy one by 68 ms. A baseline recorded from
+  five passing runs is the machine's measured history, not a number anyone chose: `--record` stores only a run
+  whose single failure is the missing baseline (`ScenarioJudgement.OnlyTheBaselineIsMissing`), so a run over
+  budget cannot reach the file.
+- *Ask again before recording.* Nothing has changed since the answer that it would ask about: the budget is
+  the one he approved, the measurement is under it, and the recording path is the one every other scenario's
+  baseline went through.
+**Sources:** the owner's answer to Q2 (`work/m3-defs-binding/questions.md`); `BaselineRecording.Store` and
+`ScenarioJudgement.OnlyTheBaselineIsMissing` in `src/Economicon.Cli`; the eight passes measured above.
+**Chosen:** record it. This is not loosening a budget and not inventing a baseline - it is the one thing his
+answer to Q2 left for this task, and the budget it is measured against is untouched at 300 ms.
+
+**Follow-ups noticed (not tasks).** None new. T9's and T10's lists stand: the reader's remaining share of a
+tick, `DefBinder.Bind` asking `GetTypeInfo` per def, `DefSet` re-reading each def file's bytes,
+`NamespacedId` building two strings per ID, the repeated-member check hashing every member name, and a read
+file keeping up to a quarter more table than it holds.
