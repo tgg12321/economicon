@@ -2014,3 +2014,85 @@ taken some IDs back and handed others out, and the loop stops partway: the recor
 dropped at the boundary, but those IDs stay taken back and handed out, and the tables never took the batch.
 Not T11's to fix - it is the same rollback question as a failed tick's writes, which is `m2-snapshots`', and
 the bound is a load-time number a host picks - but worth one line when that child looks at the entity side.
+
+## 2026-12-10 — Adversary round 2: SHIP
+
+Round 2 re-checked round 1's two findings and its five recorded follow-ups, and nothing else (finish-goal:
+"Round 2 only re-checks round 1's findings"). The `adversary` agent worked in its own worktree at `9f025b4`
+(since removed; the goal branch untouched). **Verdict: SHIP, no findings.**
+
+**Finding 1 (T11) holds.** Round 1's four probes, re-written without this repo's test helpers, now give the
+fixed answers: capacity 3 with a system publishing 4 leaves `EventQueueIsEmpty` **true** at the boundary;
+capacity 4 with counts 3 / 5 / 3 reads `[3, 3]` and reaches tick 2, so the tick after a failed one no longer
+fails on a capacity it stayed inside; three commands of amount 1 with the action throwing on the second leave
+`row 3, queued 0` after the next `Advance` (was `row 4`); a failed tick that recorded a spawn leaves one live
+entity (was two). New probes for the rest of a tick's per-tick state were clean: an exactly-at-capacity publish
+in the tick after a capacity failure (`read [4, 4]`); three failures in a row then success (empty queue at every
+boundary, only the successful attempt's events read, same hash in two runs); the host's outbound read after a
+failed tick holds the last whole tick's values, never a mix; a payload byte capacity sized to exactly four
+payloads is fully free again after a partial tick; command metrics across a mid-step and an after-step throw
+give 3 applied for 3 commands in tick 0's one sample; a set-tunable applied by a tick that then threw leaves the
+value set once and two such worlds agree bit for bit; 500 failing ticks each recording 3 spawns allocate **0
+bytes** above the same ticks with nothing to drop, so the drop does not let staging grow. Four mutations of the
+fix were all killed by the committed tests (removing the event drop → 3 failures; removing the entity-record
+drop → 1; moving `_queue.RemoveFirst` back out of `CommandStep.Run`'s `finally` → 1; letting the failed tick's
+events reach the host → 1). Pristine suite 599/599 green.
+
+**Finding 2 (A24's owner text) holds.** A24 now says the cost falls on every machine that runs the world and
+nothing on the sender, which is what the code does. Re-measured at this head: 16 truncated payloads a tick over
+500 ticks cost 10,368,000 bytes against **0** for whole payloads — **1,296 bytes** per unreadable payload,
+matching A24's quoted figure.
+
+**The five round-1 follow-ups stay follow-ups.** The adversary agreed each is outside this goal's own use and
+none blocks a *Done when* item: only two part steps exist in the whole repo and neither is in `ApplyCommands`;
+the type enumeration is `m2-control-api`'s need; the 64-bit key collision needs two engineered IDs nothing in
+the repo reaches; the `PublicAPI` pinning is a two-file edit with no behaviour; and the timing-limited tests
+reproduced as contention (1.6 s under load, 55 ms alone).
+
+### Follow-ups round 2 added (none is a task)
+
+- A command the failed attempt **rejected** is consumed with the rest and its rejection event is dropped with
+  the tick, so no system and no host reads it, while `engine:commands.rejected` counts it and the log keeps its
+  line. Deterministic and visible to an agent; the same class as the store writes and the entity IDs below, so
+  it belongs with `m2-snapshots`' rollback question, not here.
+- A system's store writes of a failed attempt stay and happen again when the tick runs over (a tunables world
+  whose rate was set to 5 for tick 0 tallied 10 across the failure and the rerun). A26 says exactly this; both
+  worlds agreed bit for bit. Stated so the owner's merge note is not a surprise.
+- A world whose action throws deterministically retries that same command on every `Advance` for ever (A26
+  option (a) keeps it at the queue front). What a host does with a world whose tick keeps failing is
+  `m2-play-sessions`' to decide.
+- Dropping the `if (Tick == tick)` guard in `World.Advance`'s `finally` leaves all 599 tests green, but it is an
+  equivalent mutant (after `CloseTick` and `ArchetypeTable.Merge` both counts are already 0), so it is not a
+  test gap.
+- The world log's per-tick line budget is keyed on the log's `Tick`, so a failed attempt's rejection lines spend
+  the retried tick's budget. That is `m1-jobs`' limit used as shipped, which this goal says it uses.
+- `econ bench engine` was not re-run at this head (round 1 reproduced the baseline and held at four times the
+  size); T11 added three field resets on the failure path, measured at 0 bytes.
+
+### Gates at this round
+
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` here at `9f025b4`: **GREEN in 364.6s** (build 16.8s, tests
+  (all) 340.6s, guard scan 7.1s), with the three review notes reasoned below.
+- The fast gate the Stop hook ran while the full gate was in its test phase went red on
+  `MeasureEveryThread_OfAJobWhoseWorkersAllocate_AnswersTheirBytesAndNoneOfItsOwn` (1.1 s against the 1 s fast
+  rule), and the adversary's own fast gate went red on `NoFileTheEngineShips_NamesATestPack` and
+  `EngineSources_NameTheStandInModNowhere` (1.6 s each, 55 ms for the pair run alone). Three test passes were on
+  the PC at once, one of them another lane's (`economicon--m2-run-reports`). Judged as contention and
+  re-measured green, as the workflow doc's *Performance* rule says.
+- CI run 48598256672 on `9f025b4`: `check (ubuntu-latest)`, `check (windows-latest)` and `native-aot` green;
+  `check (macos-latest)` **cancelled with no step run** after 15 minutes in the hosted queue (the same
+  hosted-capacity cancellation as round 1), which left `compare-trails` one trail short and so red. The three
+  trails that did arrive are byte-identical (sha256 `D7589B6F…`, 458,945 bytes each: linux-x64, linux-x64-aot,
+  windows-x64). `gh run rerun` needs the owner, so the finish commit's push starts a fresh run.
+
+### Notes for review at finish, with their reasons
+
+The `check.ps1 -Full` output carries exactly three notes:
+
+- `test removed or renamed: Build_WithNoSystems_SchedulesNone` — T2 renamed it to
+  `Build_WithNoModuleSystems_SchedulesOnlyTheEngineSStep`, because every world now carries the engine's command
+  step and "schedules none" is no longer what the world does.
+- `src/Economicon.Core/PublicAPI.Unshipped.txt : changed` — the declared public API, which this goal adds to
+  (the log level for rejection lines and the metric series names).
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt : changed` — the same, for everything this goal makes public:
+  the command, the submit call, actions, rejection reasons, sim and outbound events, and tunables.
