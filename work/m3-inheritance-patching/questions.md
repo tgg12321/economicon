@@ -3,3 +3,94 @@
 Nothing is parked. The choices this goal leaves open are the agents' under the 2026-12-09 delegation (goal.md,
 *Agents decide / owner decides*); T1 records them here as assumptions, with what it would cost to change each
 one later, and the owner reads the list at the end and may reverse any of them.
+
+## A1 (T1, 2026-12-10): A mod writes a change as a def-shaped body under the name of the change
+
+**Question:** How does a pack write a patch, a replace and a remove, with the five reserved field names this
+goal owns?
+
+**Options:** A def-shaped body named by a reserved field, as RFC 7386's JSON Merge Patch has a patch mimic the
+document it changes; a list of operations with string paths, as RFC 6902's JSON Patch does with JSON Pointer;
+element addressing over the parsed tree, as RimWorld's `PatchOperation` does with xpath. The evidence is in
+progress.md's decision record for T1, with the sources.
+
+**Chosen:** An entry of a def file carries `type` and `id` as every def does, plus one of `patch`, `replace`,
+`remove` or `add` holding a record of the fields the change is about; a patch body is the shape of the def with
+only the fields it changes in it. A string path is something no def type can check, and both RFC 6902 and
+RimWorld pay for the extra reach with mistakes a modder only meets at run time; a def-shaped body is checked
+against its def type in stage (b) exactly as a def's own fields are, which is what this goal's *Precise
+errors* item asks for, and the reader needs no new grammar for it.
+
+**To change it later:** Every def file that writes an operation, the stage that reads them (T3) and the errors
+that name them (T4). No mod exists yet, so today the cost is this goal's own test packs and the sample data
+mod; once packs exist it is every pack that changes another's content.
+
+## A2 (T1, 2026-12-10): `add` refuses an ID that is already there
+
+**Question:** Does the reserved `add` mean a strict add that is an error on an existing ID, or is the name
+released?
+
+**Options:** Strict, so `add` says "bring this in new" and fails if something already has the ID; lenient, so
+`add` and a bare repeated ID mean the same thing (RFC 6902's `add` replaces an existing member silently);
+released, so a def type could declare a field called `add`.
+
+**Chosen:** Strict. A lenient `add` would leave two spellings for one act with no way for a modder to say the
+ID is meant to be new, and RFC 6902's silent replacement is the kind of quiet the goal's *Precise errors* item
+is against. A repeated ID still replaces the earlier def whole, as the epic decided.
+
+**To change it later:** Releasing the name would be a reserved-name change, which is the owner's. Making it
+lenient is the error in T4 and its test, and any pack that relied on the refusal.
+
+## A3 (T1, 2026-12-10): A value is written over, a record merges field by field, a list is replaced whole
+
+**Question:** What are the merge rules for a value, a nested record and a list?
+
+**Options:** RFC 7386's rules (records merge recursively, arrays replace whole, `null` deletes); per-field
+strategies as Kubernetes' strategic merge patch has, where a list can merge on a key; whole-value replacement
+only, as Minecraft data packs do with files.
+
+**Chosen:** RFC 7386's rules without its `null` deletion: a value is written over, a record both trees wrote
+merges field by field, a list is replaced whole. Kubernetes is the measured warning against going finer -
+replacement is its default for a list too, and buying anything finer cost it five in-body directives,
+per-field metadata, and its own doc saying the result is obsolete and that unknown directives are silently
+ignored. Clearing a field with `null` has no spelling: a patch that writes one is refused at its own line,
+which is a located error rather than a silence, and a name for clearing would be an eighth reserved name and
+so the owner's.
+
+**To change it later:** Finer list rules are additive - a list is replaced whole today, so a rule that said
+otherwise would have to be asked for explicitly - but every pack written against whole replacement would need
+reading again if the default changed.
+
+## A4 (T1, 2026-12-10): Inheritance is resolved after every pack has had its say
+
+**Question:** Do a pack's operations apply to defs that already have their parents resolved, or does
+inheritance resolve once every pack's operations are done?
+
+**Options:** Operations first, then inheritance over the result; inheritance per pack, then the next pack's
+operations over the resolved defs.
+
+**Chosen:** Operations first, then inheritance. RimWorld does the same and its own documentation says what it
+buys: patching happens before def inheritance, so altering a parent means all of its children inherit the
+patched value - which is exactly the epic's **Data mod** item. The other order would stop a patched parent from
+reaching its children at all. The consequence accepted with it: a patch writes a field on the def it names, so
+a field a def only has through its parent is changed by patching the parent.
+
+**To change it later:** The order the stage runs in (T3) and most of this goal's tests, because almost every
+one of them turns on which of the two runs first.
+
+## A5 (T1, 2026-12-10): A record written over something that is not one is refused
+
+**Question:** What happens when one tree writes a record for a field and the other writes something else?
+
+**Options:** Refuse the pair, naming both places; let the overriding tree's value win whole; let the record
+win.
+
+**Chosen:** Refuse it, with the pack, file, line and column of both places, under the existing
+`wrong-field-type` kind so this goal adds no fault kind for it. Merging field by field is impossible, and
+replacing whole would quietly throw away everything the other tree holds inside the record - the kind of
+silence RFC 7386 leaves undefined for duplicate member names and Kubernetes leaves for unrecognised
+directives. One ambiguity those sources leave does not arise here: this engine's reader already refuses a
+member name written twice in one record, so neither tree can hold one by the time it is merged.
+
+**To change it later:** One branch of the merge and its two tests. Anything that relied on being refused would
+start loading instead, which is why it is refused rather than guessed at.

@@ -1,3 +1,3 @@
-**Now:** Planned in 9 steps; starting by choosing how a mod writes a change, with a speed check
+**Now:** Changes merge value by value and keep their source; 1 of 9 steps done
 **Health:** on-track
-**Updated:** 2026-12-10T17:35:30Z
+**Updated:** 2026-12-10T17:51:55Z

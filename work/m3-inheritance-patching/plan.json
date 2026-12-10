@@ -26,7 +26,7 @@
         "The merge alone is timed on the *Performance* shape (2,000 patches, 1,000 replaces, 500 removes and 5,000 defs inheriting 3 levels deep, generated deterministically), and its median, 99th percentile and maximum, the machine and the build are in progress.md beside the 600 ms the whole scenario is budgeted."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 3 and 5 start here; it answers the risk 'Positions through merging'. A nested record is checked today through DefBinding.Check with a WrittenFields over one value (src/Economicon.Content/DefBinding.Values.cs), so a merged nested record has to reach down the tree through the gathered-members shape m3-defs-binding left on WrittenFields for this goal. The merge timing is why this task comes first: a choice that would sink the 600 ms budget is caught before T9 can measure the scenario. Owner files: src/Economicon.Content/PublicAPI.Unshipped.txt if the merged form needs a public member, with a one-line reason in progress.md."
     },

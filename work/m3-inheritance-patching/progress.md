@@ -35,3 +35,170 @@ Order and what each task de-risks:
 
 No question is parked: everything still open is the agents' to decide under the 2026-12-09 delegation, and T1
 records those choices as assumptions in questions.md.
+
+## 2026-12-10: T1 the operation form, the merge rules, and the merge itself
+
+Merging one def tree over another now works on the position tree, with every value keeping the pack, file,
+line and column it was written at: `src/Economicon.Content/MergedFields.cs` (the merged form and the merge),
+`MergedField.cs` (one merged field), and `WrittenFields.cs`, which the binder already read a def's fields
+through and which now reads either a file's record or a merge's result. The binder itself gained no new
+binding code and a def type is declared no differently: `DefBinding.WriteRecord` takes the merged fields of a
+nested record when there are some, and nothing else changed.
+
+Evidence: `pwsh -NoProfile -File scripts/check.ps1` GREEN in 17.4s (build 5.8s, fast tests 10.2s, guard scan
+1.4s). Tests: `MergedFieldsTests` (eight tests, two of them cases of the refused pair) and the rewritten
+`DefBinderTests.Bind_ADefMergedFromTwoFiles_GivesEachFieldTheFileItCameFrom`. The merged def's per-field
+provenance was read back through the public `BoundDef.WhereOf`, which is the surface T5 formalises: a field
+only the tree underneath wrote reads back `base/defs/base.json:3:14`, the field the overriding tree wrote
+reads back `mod/defs/patch.json:3:13`, and inside the nested record `part.weight` names the mod while its
+sibling `part.limit` still names the base pack.
+
+Looked at, not only the tests: `econ content validate samples/SampleBasePack/pack --json` exits 0 with
+`"ok":true` after the binder change, and `econ content file --path defs/things.json samples/SampleBasePack/pack
+--json` still reads the file with no fault. Both report `"defsChecked":false`, because the command line
+registers no sample def types - that is how `m3-defs-binding` shipped the verb. The merge has no CLI path of
+its own yet: the verb reaches it in T4, when stage (c) resolves parents and operations, and a resolved def is
+printed field by field with its sources in T8.
+
+### Decision: how a pack writes a patch, a replace and a remove, what `add` means, how two trees merge, and whether inheritance runs before or after the operations (T1, 2026-12-10)
+
+**Options**
+
+- *A patch document that mimics the def* (RFC 7386 JSON Merge Patch). A patch is a record of the same shape as
+  the def, holding only the fields it changes; objects merge recursively, arrays are replaced whole, and a
+  `null` deletes a member. The RFC itself bounds where this works: it is "suitable for describing
+  modifications to JSON documents that primarily use objects for their structure and do not make use of
+  explicit null values", and "it is not possible to patch part of a target that is not an object". It also
+  says it "is defined to operate at the level of data items, not at the level of textual representation", so
+  white space, member order and number precision are not preserved, and duplicate member names are undefined.
+- *A list of operations with paths* (RFC 6902 JSON Patch). A patch is an array of `{"op","path","value"}`
+  objects with JSON Pointer paths; the operations are `add`, `remove`, `replace`, `move`, `copy` and `test`,
+  applied in array order. `remove`, `replace` and the `from` of `move` and `copy` require the target to exist;
+  `add` needs its containing object to exist. Far more reach, including inserting into a list at an index, at
+  the cost of a string path per change that the modder has to get exactly right and that no def type can
+  check.
+- *Merge with per-field strategies* (Kubernetes strategic merge patch). The default for a list is still
+  replacement - "Replace is the default patch strategy for list, which will replace the whole list on update
+  and it will preserve the order" - and finer list behaviour is bought with per-field metadata
+  (`patchStrategy`, `patchMergeKey`) plus in-body directives (`$patch: replace`, `$patch: delete`,
+  `$setElementOrder`, `$deleteFromPrimitiveList`, `$retainKeys`). The reason given for needing them is real:
+  "In the standard JSON merge patch, JSON objects are always merged but lists are always replaced. Often that
+  isn't what we want." The cost is also stated: the doc opens "This document is old and probably obsolete",
+  the server "silently ignores patch directives that it does not recognize", and every change must be an
+  additive directive because "there is no notion of patch versions".
+- *Whole-file override by load order* (Minecraft data packs). "If a file exists in multiple data packs only
+  the file in the last data pack is used." Only tags merge, and they do it with one flag: "[Boolean] replace:
+  Optional. Whether or not the contents of this tag should completely replace tag contents from different
+  lower priority data packs with the same identifier", defaulting to `false` so tags append. Neither page
+  describes changing a single field of an existing object at all, which is what the epic's **Data mod** item
+  requires, so this alone is too coarse.
+- *Element-addressing operations over the parsed tree* (RimWorld `PatchOperation`). A mod writes
+  `<Operation Class="PatchOperationReplace">` with an `<xpath>` such as
+  `Defs/ThingDef[defName="Wall"]/statBases`, and the page is explicit that "an XPath is targeting the
+  structure of the XML document after it's been parsed by RimWorld's parser". The page's own gotchas are the
+  warning: "It's very easy to confuse Insert vs Add", "XPath and XML nodes in general is case-sensitive and
+  must be exact", a duplicate node "will generate a red error on load and cause that Def to fail to load",
+  using a sequence "can obfuscate or hide errors, making it difficult to debug", and malformed XML "can cause
+  the XML parser to crash completely, which can result in a blank screen on startup". The page never states
+  what a plain operation does when its xpath matches nothing, which is exactly the silence this goal's
+  *Precise errors* item refuses.
+
+**Sources** (all opened in this session)
+
+- RFC 7386, JSON Merge Patch: https://datatracker.ietf.org/doc/html/rfc7386
+- RFC 6902, JSON Patch: https://datatracker.ietf.org/doc/html/rfc6902
+- Kubernetes, Update API objects in place using kubectl patch:
+  https://kubernetes.io/docs/tasks/manage-kubernetes-objects/update-api-object-kubectl-patch/
+- Kubernetes community, Strategic Merge Patch:
+  https://github.com/kubernetes/community/blob/master/contributors/devel/sig-api-machinery/strategic-merge-patch.md
+- Minecraft Wiki, Data pack: https://minecraft.wiki/w/Data_pack
+- Minecraft Wiki, Tag (Java Edition): https://minecraft.wiki/w/Tag_(Java_Edition)
+- RimWorld Wiki, Modding Tutorials/PatchOperations:
+  https://rimworldwiki.com/wiki/Modding_Tutorials/PatchOperations
+  (Modding Tutorials/XML_Inheritance returned HTTP 404 with `Retry-After: 3600` and was not read; nothing
+  below rests on it.)
+
+**Chosen**
+
+1. **The operation form is a def-shaped body named by a reserved field**, the shape of option A rather than
+   the paths of option B or the xpath of option E. An entry of a def file carries `type` and `id` as every def
+   does, and one of `patch`, `replace`, `remove` or `add` holding the fields the operation is about. A patch
+   body is a record of the same shape as the def, holding only the fields it changes. Why: a path is a string
+   no def type can check, and both RFC 6902 and RimWorld pay for the reach with errors a modder only finds at
+   run time ("case-sensitive and must be exact"); a def-shaped body is checked against the def type in stage
+   (b) like any def's fields, which is what the goal's *Precise errors* item already asks for, and it needs no
+   new grammar in the reader. The forms ruled out, which T4 reports as boundary errors: an operation with no
+   `type` or no `id`, more than one operation field in one entry, and an operation field holding anything but
+   a record (for `remove`, anything but an empty record).
+2. **`add` is strict**: it is an error when a def of that ID already exists. Why: a lenient `add` and a bare
+   repeated ID would mean the same thing, leaving two spellings for one act and no way for a modder to say "I
+   mean to bring this in new". RFC 6902's `add` replaces an existing member silently, and that silence is what
+   the goal's *Precise errors* item is against. A repeated ID still replaces, as the epic decided.
+3. **The merge rules**: a value is written over by the value written over it; a record both trees wrote is
+   merged field by field; a list is replaced whole. Why: this is RFC 7386's rule set minus its `null`
+   deletion, and Kubernetes is the measured warning against going finer - replacement is its default for a
+   list too, and buying anything finer cost it five directives, per-field metadata and an admission that the
+   result is obsolete. Finer list operations stay out of this goal (goal.md, *Out*) and are a follow-up.
+4. **Inheritance resolves after every pack's operations.** RimWorld does the same and says why it matters:
+   "Patching is done before Def inheritance takes place. This means that you cannot target tags that are
+   inherited from a parent, but also that if you alter a parent, all of its children will inherit the patched
+   value." The second half is the epic's **Data mod** item exactly. (The first half is a consequence this
+   engine accepts: a patch writes a field on the def it names, and a child that leaves the field out reads it
+   from its resolved parent, so patching a field "a def only has through its parent" is done by patching the
+   parent.)
+5. **A record in one tree and not in the other is refused**, with the pack, file, line and column of both
+   places. Why: field by field is impossible and replacing whole would quietly drop everything the other tree
+   holds inside it, which is the kind of silence RFC 7386 leaves undefined for duplicate names and Kubernetes
+   leaves for unknown directives. It is a boundary error under the existing `wrong-field-type` kind, so this
+   goal adds no fault kind for it.
+
+Two merge cases the rules deliberately do not handle, each already a located error and each a follow-up line
+below: clearing a field by writing `null` (the reader and the binder refuse `null` for every field kind, so a
+patch that writes one is told so at its own line with the existing `wrong-field-type`), and anything finer
+than whole replacement for a list. One ambiguity the sources leave open does not arise here at all: RFC 7386
+says duplicate member names have "not defined" results, and this engine's reader already refuses a repeated
+member name outright (`repeated-key`), so neither tree can hold one when it reaches the merge.
+
+### The merge alone, on the shape the 600 ms budget is set on
+
+`MergedFieldsScaleTests.Of_TheShapeTheBudgetIsSetOn_MergesEveryDefAndReportsWhatItTook`, Release, .NET 10,
+the owner's PC (Ryzen 9 9950X3D), other lanes possibly running. The shape is the *Performance* one: 5,000 defs
+in 1,250 chains three levels deep and 2,000 patches over them, generated from the index alone so it is the
+same on every machine. Each def with a parent is merged once, over its parent's already-resolved form, which
+is how T2 will resolve a chain, so a run is 3,750 inheritance merges plus 2,000 patch merges = 5,750 merges.
+The 1,000 replaces and 500 removes of the shape cost the merge nothing: a replace drops the def that was there
+whole and a remove takes it out, so neither is a merge. The files are written and read before the clock
+starts, because reading them is the binding stage's work and already inside the 600 ms.
+
+| Runs | Median | 99th | Maximum |
+|------|--------|------|---------|
+| 50 | 3.2 ms | 24.3 ms | 27.6 ms |
+
+A second run of the same test gave median 3.5 ms, 99th 34.5 ms, maximum 42.9 ms. The spread between the
+median and the tail is a collection, not the merge: a merge allocates one array per merged record, so a run
+makes some 11,500 of them, and loading is a background job that may allocate (design section 4.2). Against the
+600 ms the whole `content-load`-plus-mod scenario is budgeted, the merge is about half a percent of it at the
+median and under 8 percent at its worst, so the merge is not what decides that budget and T9 can measure the
+scenario without fear. The test asserts nothing about wall-clock time, only that all 5,750 merges happen and
+report no fault, so a busy or slow machine cannot turn it red.
+
+### Notes for review this task added
+
+- `tests : test removed or renamed: Bind_ADefAssembledFromTwoFiles_GivesEachFieldTheFileItCameFrom` - renamed
+  to `Bind_ADefMergedFromTwoFiles_GivesEachFieldTheFileItCameFrom` and rewritten to merge the two trees
+  through `MergedFields.Of` instead of assembling the field list by hand. That hand-assembled shape was
+  `m3-defs-binding`'s placeholder for this task's merge; T1 gives it a real producer, so keeping both left two
+  ways to build one thing. Its assertions are unchanged except that it now also checks the merged def is
+  reported at the line of the def that was written over.
+
+### Follow-ups noticed
+
+- Clearing an optional field from a patch has no spelling of its own (goal.md, *Out*). A patch that writes
+  `null` is refused with `wrong-field-type` at its own line, which is a located error rather than a silence,
+  but a modder who wants a field back to absent cannot say so. RFC 7386 spends `null` on this and then cannot
+  store an explicit null; a reserved eighth field name would be the owner's call.
+- Finer list operations - insert one entry, remove one entry, append - are out of this goal. A list is
+  replaced whole, so a mod that wants to add one item to a list of twenty rewrites all twenty. Kubernetes is
+  the warning about what the finer version costs.
+- A merged record's own position is the one the overriding tree wrote it at, while its fields each keep their
+  own. T5 is where that is pinned down by a test rather than left to this task's choice.

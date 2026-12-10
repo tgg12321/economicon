@@ -16,6 +16,12 @@ namespace Economicon.Content;
 /// over it, a record that both trees wrote is merged field by field, and a list is replaced whole. A field
 /// that is a record in one tree and not in the other is the one pair the rules do not answer, and is
 /// refused.
+/// <para>
+/// Merging a nested record recurses, which is safe because merging never deepens a tree: both trees came
+/// through the reader, which refuses anything nested past <see cref="ContentReader.MaxDepth"/>, so the
+/// recursion is that many frames deep at the very most whatever an untrusted pack writes. The parent chain
+/// is the unbounded one, and it is walked iteratively instead (goal.md, "Rejected").
+/// </para>
 /// </remarks>
 internal sealed class MergedFields
 {
