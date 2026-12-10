@@ -25,10 +25,6 @@ public class DefReferenceTests
 
     private static readonly string[] BothPacksInLoadOrder = ["base", "amod"];
 
-    private static readonly string[] TheTopLevelOneThenTheNestedOne = ["needs", "source.from"];
-
-    private static readonly int[] TheLinesTheTwoAreWrittenOn = [9, 14];
-
     [Test]
     public void Load_ADefWhoseReferenceNamesNoLoadedDef_ReportsItOnceAtTheLineOfTheReference()
     {
@@ -168,21 +164,23 @@ public class DefReferenceTests
         });
     }
 
-    // One def with a broken reference in two places: by the line each is written on, as a def's bound fields
-    // and its rules are reported.
-    [Test]
-    public void Load_ADefWithTwoBrokenReferences_ReportsBothByTheLineEachIsWrittenOn()
+    // One def with a broken reference in two places, reported by the line each is written on and not in the
+    // order its def type happens to declare its fields in - as a def's bound fields and its rules are. A
+    // file may write its fields in any order, so the two cases are the same def written both ways round.
+    [TestCase(false, "needs", "source.from", 9, 12)]
+    [TestCase(true, "source.from", "needs", 5, 9)]
+    public void Load_ADefWithTwoBrokenReferences_ReportsBothByTheLineEachIsWrittenOn(
+        bool nestedFirst, string first, string second, int firstLine, int secondLine)
     {
         using var folder = TestFolder.Create();
-        using var packs = OnePackOf(
-            folder, ADefReferringFrom("inside a nested record").Replace($"\"needs\": \"base:thing-a\"", $"\"needs\": \"{Missing}\"", StringComparison.Ordinal));
+        using var packs = OnePackOf(folder, ADefBrokenTwice(nestedFirst));
 
         var faults = ContentLoad.Of(packs, Things.Registered(), NoValues).Errors;
 
         Assert.Multiple(() =>
         {
-            Assert.That(faults.Select(fault => fault.Ids[2]), Is.EqualTo(TheTopLevelOneThenTheNestedOne));
-            Assert.That(faults.Select(fault => fault.Where.Line), Is.EqualTo(TheLinesTheTwoAreWrittenOn));
+            Assert.That(faults.Select(fault => fault.Ids[2]), Is.EqualTo(new[] { first, second }));
+            Assert.That(faults.Select(fault => fault.Where.Line), Is.EqualTo(new[] { firstLine, secondLine }));
         });
     }
 
@@ -287,6 +285,29 @@ public class DefReferenceTests
 
     private static string Named(string here, string broken, string sound) =>
         string.Equals(here, broken, StringComparison.Ordinal) ? Missing : sound;
+
+    /// <summary>
+    /// One def whose top-level reference and whose reference inside a nested record both name nothing, with
+    /// the nested one written either after the top-level one or before it.
+    /// </summary>
+    private static string ADefBrokenTwice(bool nestedFirst)
+    {
+        var nested = $"  \"source\": {{ \"from\": \"{Missing}\" }}";
+        return $$"""
+            {
+              "type": "sample:thing",
+              "id": "base:thing-a",
+            {{(nestedFirst ? nested + "," : "  \"count\": 1,")}}
+              "rate": 0.5,
+              "enabled": true,
+              "label": "base:thing-a",
+              "needs": "{{Missing}}",
+              "steps": [1, 2],
+              "part": { "weight": 0.25, "limit": 4 },
+            {{(nestedFirst ? "  \"count\": 1" : nested)}}
+            }
+            """;
+    }
 
     /// <summary>One def of the test def type, with one reference at the top level and no other.</summary>
     private static string ADef(string id, string needs) => $$"""

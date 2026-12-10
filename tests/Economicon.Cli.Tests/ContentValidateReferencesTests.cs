@@ -93,6 +93,28 @@ public class ContentValidateReferencesTests
         });
     }
 
+    // A reference holds a def's name and says nothing about which kind of content it points at
+    // (work/m3-defs-database/questions.md, A6): pointing at a def of another def type loads, and reading that
+    // def as the wrong record type is what throws, where the slot and both types are named.
+    [Test]
+    public void ContentValidate_AReferenceNamingADefOfAnotherDefType_ExitsZeroWithNoError()
+    {
+        using var folder = PackFolder.Create();
+        var pack = folder.Pack(
+            "base", PackFolder.Manifest("base"),
+            (Things, AThing("sample:group-001", Loaded)), (Groups, AGroup(Loaded, Loaded)));
+
+        var run = Run(["content", "validate", pack, "--json"]);
+
+        using var report = JsonDocument.Parse(run.Output);
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.Zero, run.Error);
+            Assert.That(report.RootElement.GetProperty("errors").GetProperty("total").GetInt32(), Is.Zero,
+                run.Output);
+        });
+    }
+
     // One run tells a modder everything that is wrong, in the order every stage reports in: pack by pack in
     // load order - not by pack ID - then file by file.
     [Test]

@@ -441,3 +441,142 @@ on a quieter machine.
 - `ContentCheck` hands a stage the bound defs and nothing else, so T3's reference stage has no index to check
   a name against. T3 decides how it gets one - the database built before the attached stages run and handed
   to them, or the stage given the IDs - which is a change to one delegate and one call either way.
+
+## T3: the reference stage (2026-12-10)
+
+Every reference a bound def holds is now looked up among the defs the load really has, wherever in the def it
+is written, and one that names nothing is a fault at the line of the reference itself. A load with a broken
+reference returns the errors and no database, exactly as a binding fault does.
+
+**What changed.**
+- `src/Economicon.Content/DefReferences.cs` (new, 193 lines): the stage. It walks each bound def through the
+  places its def type was found to have, looks each reference up in the database's `pack:name` index, and
+  reports what it cannot find with the pack, file, line and column of the reference, the stage, the kind, the
+  referring def's type and ID, the field path and the missing ID - and nothing else (no second place). One
+  def's own faults are sorted by the line each is written on, as the binding and rules stages report a def's
+  fields, so a file that writes its fields in another order than its def type declares them still reads top to
+  bottom.
+- `src/Economicon.Content/DefReferencePlace.cs` (new, 62 lines): where a def type's references are, worked out
+  once per load from the metadata the compiler wrote - the reference itself, a list of them, a nested record
+  holding some, or a list of such records. A def type with no reference anywhere in it is known to have none.
+- `src/Economicon.Content/ContentStage.cs`, `ContentErrorKind.cs`, `ContentError.cs`: the stage `references`
+  (5) and the kind `missing-reference` (50), both appended so no shipped stage or kind value moves
+  (questions.md, A3).
+- `src/Economicon.Content/ContentLoad.cs`: the database is built from the bound defs **before** the references
+  are checked and handed to that stage, so a reference is resolved in the one index the worlds will read
+  rather than in a second index built beside it. The stage runs after the rules and before any stage a caller
+  attached; a fault in it returns the errors and no database. This settles T2's follow-up (`ContentCheck`
+  hands a stage no index): the reference stage is the engine's own and takes the database directly, so the
+  public `ContentCheck` delegate did not have to change at all.
+- `src/Economicon.Content/PublicAPI.Unshipped.txt`: the two enum members above. **Reason for the note for
+  review:** a new loading stage and a new fault kind are both public enums a tool matches on (goal.md, *Owner
+  files this goal may change*); two lines were appended and nothing was removed or changed.
+- `samples/SampleBasePack/SourceDef.cs` (new) and `ThingDef.Source` (optional): a nested record holding a
+  reference, so the sample pack has a reference reached through a record and not only at the top level and in
+  a list (`GroupDef.Members`). `pack/defs/things.json` writes one, after its last field so that every line
+  the file already had stays where it was.
+- `tests/Economicon.Content.Tests/ThingDef.cs` and `SourceDef.cs` (new): the test def type gained three
+  optional fields - a list of references, a nested record holding one, and a list of such records - which is
+  what exercises the walk's recursion.
+- Fixtures whose reference named a def their pack never declared now name one it does (mostly the def itself):
+  `ContentLoadTests`, `DefDatabaseTests`, `ContentValidateDefsTests`, `ContentValidateRulesTests`,
+  `TestModDefsTests`. **Reason:** the task makes a dangling reference a fault, so a fixture that is about
+  something else has to hold content that loads. No assertion was weakened; `TestModDefsTests` lost
+  `OtherId`, which nothing named afterwards.
+
+**Each acceptance item against the test that proves it.**
+- every position checked, and a reference into any pack whichever loads first:
+  `DefReferenceTests.Load_AReferenceNamingNoLoadedDef_IsReportedWhereverInTheDefItIsWritten` (four cases: top
+  level, in a list, in a nested record, in a nested record of a list),
+  `Load_ADefReferringToADefOfAPackThatLoadsAfterIt_Resolves`, and
+  `TestModDefsTests.Load_TheBasePacksDefAndTheModsReferringToEachOther_ResolvesBothAndBuildsTheDatabase`,
+  where the base pack's def names the mod's and the mod's names the base pack's and the verb exits 0.
+- exactly one fault, through the verb, at the line of the reference, with everything and nothing else:
+  `ContentValidateReferencesTests.ContentValidate_OneReferenceNamingNoLoadedDef_ExitsOne_AndReportsItOnceAtItsLine`
+  (top level, in a list, in a nested record), which also asserts the fault's members are exactly stage, kind,
+  pack, path, line, column, message, ids.
+- all of them in one run in the fixed order, and the same packs clean:
+  `ContentValidate_BrokenReferencesInSeveralFilesOfTwoPacks_ReportsThemAllInOneRunInLoadOrder` (pack by pack in
+  load order and not by pack ID, then file by file),
+  `ContentValidate_TheSameTwoPacksWithoutTheFaults_ExitsZeroWithNoError`,
+  `ContentValidate_ThePackWithEveryReferenceNamingALoadedDef_ExitsZeroWithNoError`,
+  `ContentValidate_UnderATurkishCulture_ReportsTheBrokenReferencesInTheSameOrder`,
+  `ContentValidate_WithoutJson_WritesOneLinePerBrokenReference`.
+- a binding fault beats a broken reference: `ContentValidate_ABindingFaultAndABrokenReference_ReportsOnlyTheBindingFault`
+  and `DefReferenceTests.Load_ABindingFaultAndABrokenReference_ReportsOnlyTheBindingFault`; and
+  `Load_ABrokenReference_RunsNoStageTheCallerAttached`.
+- a mod's fault is the engine's fault:
+  `TestModDefsTests.ContentValidate_AFaultInTheModsFile_IsReportedAsTheSameFaultInTheBasePacksFileIs`, whose
+  table gained `a reference to a def that does not exist`: the same kind, stage and line and the same shape of
+  IDs for the mod's def type as for the sample pack's, from two files written value for value alike. No engine
+  file names `TestMod` (`grep -rn TestMod src/`: nothing).
+- no target type on a reference field (A6, so no new fault kind and no boundary error):
+  `ContentValidate_AReferenceNamingADefOfAnotherDefType_ExitsZeroWithNoError`. Asking for that def as the
+  wrong record type is what throws, which `DefDatabaseTests.Get_ADefTypeOtherThanTheDefsOwn_...` already
+  holds.
+- the rest: `Load_ADefWhoseReferenceNamesNoLoadedDef_IsNoDatabaseAtAll`,
+  `Load_EveryReferenceNamingALoadedDef_LoadsWithNoFaultAndBuildsTheDatabase`,
+  `Load_AReferenceToADefIdTwoPacksDeclare_Resolves` (A8: the surviving def is what a reference finds),
+  `Load_ADefWithTwoBrokenReferences_ReportsBothByTheLineEachIsWrittenOn` (the same def written both ways
+  round).
+
+**What the new tests catch, each run red against a rejected implementation:**
+- no stage at all: 9 of the 13 first tests failed before the stage existed.
+- the per-def faults left in the order the def type declares its fields: the second case of
+  `Load_ADefWithTwoBrokenReferences_...` fails (the nested reference is written first in the file and
+  declared last in the record).
+- the walk not descending into nested records or lists: the corresponding cases of
+  `Load_AReferenceNamingNoLoadedDef_IsReportedWhereverInTheDefItIsWritten` report nothing at all.
+- the fixed order taken as file-by-file-as-written rather than the loader's own: the two-pack test caught that
+  a pack's def files are read by path, not in the order a test wrote them.
+
+### Decision: how a def's references are found (T3, 2026-12-10)
+
+**Options:**
+- **(a) The places precomputed per def type, once per load**, from the source-generated metadata, and each
+  bound def walked through them (what `DefRulePlaces` does for the rules a def carries, for the same reason
+  written in its own summary). Measured on `content-read` (20,000 defs of 4 types, 2 references each, 16
+  measured passes): median **261.1 ms** and **264.6 ms** over two runs, **1,318,592,064** and
+  **1,318,589,552** bytes allocated.
+- **(b) The def type's metadata walked again for every def** (`options.GetTypeInfo(def.Value.GetType())` per
+  def, the places built and thrown away each time): median **270.0 ms** and **289.1 ms**, **1,418,901,208**
+  and **1,418,884,168** bytes. That is 2 to 9 % slower and **100 MB more allocated per run** - about 313
+  bytes a def - for the same answer.
+- **(c) The binder recording each reference as it binds** (it already records every field's path and
+  position). Rejected without measuring: it would put the work in `DefSet`, which is the measured binding
+  path every load pays whether anything asks about references or not, and it would widen the public
+  `BoundDef`. The cost of (a) is paid once per def type, not per def.
+
+**Sources:** the two readings above, from `dotnet run -c Release --project src/Economicon.Cli -- bench engine
+--json` on the owner's PC with each implementation in turn (the rejected one kept in git-ignored
+`tmp/t3/DefReferences.perdef.cs`, nothing committed); `DefRulePlaces` and `DefTypeRegistry` in this repo,
+read this session, for how a def type's shape is already read from `JsonTypeInfo`.
+
+**Chosen:** (a). It is the cheaper of the two measured, it allocates nothing per def beyond what a fault
+costs, and it is the shape the rules stage already uses, so the two stages read a def type the same way.
+
+**The load's own speed, with the stage in it.** Judged pairwise against the commit before this task
+(`bench engine --against 4acd9b6`, 12 pairs per scenario, on the owner's PC in the agent job): **18
+scenarios, 18 passed, 0 failed**. `engine:content-read`: ratio **1.048**, interval 1.002 to 1.132 at 961 per
+mille, base median **230.2 ms** against head median **241.3 ms** - about 11 ms for 20,000 defs and 40,000
+references, inside the scenario's 300 ms budget. No budget was loosened and no baseline re-recorded;
+`content-load` gets its own scenario and first baseline in T5.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 41.0s` (build 26.3s, tests (fast) 13.0s, guard scan
+  1.6s), with the one note for review reasoned above.
+- `dotnet test tests/Economicon.Content.Tests --filter "FullyQualifiedName~DefReferenceTests"`: 14 passed in
+  195 ms. `dotnet test tests/Economicon.Cli.Tests --filter
+  "FullyQualifiedName~ContentValidateReferencesTests|FullyQualifiedName~TestModDefsTests"`: 25 passed in
+  233 ms.
+- Looked at: the verb's own JSON for all three positions, read out of the test run
+  (`--logger "console;verbosity=detailed"`), which is how the def types reach the verb until the mod loader
+  exists (M6). Each exits 1 with one fault, and the column lands on the reference's own value:
+  `{"stage":"references","kind":"missing-reference","pack":"base","path":"defs/things.json","line":9,"column":14,"message":"The field 'needs' refers to 'sample:nobody', and no pack of this load declares a def of that name.","ids":["sample:thing","sample:thing-001","needs","sample:nobody"]}`,
+  the same at `defs/groups.json:5:37` for `members[1]` and at `defs/things.json:12:25` for `source.from`.
+
+**Follow-ups noticed.**
+- A reference field cannot be optional today: `NamespacedId?` is a nullable value type, which
+  `DefFieldType.Of` does not recognise, so a def type wanting a reference it may leave out has to hold it in
+  an optional nested record (which is what the sample pack's `source` is). Nothing in the repo needs one, so
+  this is a note for whoever first does.
