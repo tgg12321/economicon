@@ -425,6 +425,18 @@ only resolution the ID table's round trip (T8) can hold under.
   assertion. Printing a def by name through `econ content` is T6, so there is no CLI view of a database yet;
   the verb reaches a database only in process (goal.md, *Done when*).
 
+**The load's own speed, checked because the database is now built inside every clean load.** A plain
+`dotnet run -c Release --project src/Economicon.Cli -- bench engine` on this PC failed every scenario of the
+suite, `content-read` at a median of 465 ms against its 300 ms budget and its 212 ms baseline - and so did
+scenarios this task does not touch (`schedule-load`'s maximum 28.7 ms against 1 ms, `rng-draws`, `hash-load`,
+`serialize-load`, `jobs-load`), which is the signature of a loaded PC and not of a change. Judged the way the
+suite is meant to judge a slowdown, pairwise against the commit before this work
+(`bench engine --against b26cdef`, 12 pairs per scenario): **18 scenarios, 18 passed, 0 failed**, so nothing
+here is slower than the build before it. Spread over `content-read`'s 20,000 defs, the build is one sort and
+one frozen index over them, which T1 measured at 1.80 ms. No budget was loosened and no baseline
+re-recorded; `content-load` and `defs-lookup` get their own measurements and first baselines in T4 and T5,
+on a quieter machine.
+
 **Follow-ups noticed.**
 - `ContentCheck` hands a stage the bound defs and nothing else, so T3's reference stage has no index to check
   a name against. T3 decides how it gets one - the database built before the attached stages run and handed
