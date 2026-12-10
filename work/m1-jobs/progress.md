@@ -2532,3 +2532,35 @@ acceptance, including its probe.
 entry rather than as its own `## A` heading. The round noted it; it stays. An `## A` entry is an assumption an
 agent made that the owner may reverse, and the owner's own answer is not one - A41 is the assumption that
 followed from it, and it is recorded there.
+
+## T13 - the comparison verb's stuck-detector is pinned (2026-12-10)
+
+Round 3's one finding, closed. `BenchComparisonTests` now asserts the fourth thing `BenchComparison.Against`
+hands over as well as the three it already did:
+`Assert.That(comparison.PassTimeout, Is.EqualTo(PassTimeLimit.OfAPassOf(TheSuite)));`, in the test whose own
+comment says it exists for exactly this link. Test-only: the diff is one file,
+`tests/Economicon.Cli.Tests/BenchComparisonTests.cs`, and no production line moved.
+
+The assertion is worth something only if it can tell the derived limit from the two minutes that broke CI, so
+the fixture's `TheSuite` got a budget of its own, `TwoSecondsATick`, in place of `TestBench.Budget`: 110 ticks
+of 2 s, three times over, plus the two minutes of cold start, is 13 minutes. `TestBench.Budget`'s 2 ms
+maximum derives 120.66 s, which an equality assertion cannot tell from 120 s in any way a reader would trust.
+Two seconds rather than one so the number is not the engine suite's own ~7.5 minutes either: a reader cannot
+mistake the fixture for the shipped suite. The suite is still never run here - no test in the fixture
+measures - so nothing else about it changed.
+
+**Evidence.**
+- Red first: reverting `src/Economicon.Cli/BenchComparison.cs:87` to `TimeSpan.FromMinutes(2)` fails
+  `Against_ACommitish_IsAComparisonOfThatCommitCarryingTheMachineAndItsProcessors` with `Expected: 00:13:00,
+  But was: 00:02:00`. With the whole Cli suite mutated in Release: 1 failed, 579 passed, so the mutation
+  changes no other test's meaning. Before this task the same mutation left all 580 green.
+- Unmutated, Release: `Passed! - Failed: 0, Passed: 580, Total: 580` for `Economicon.Cli.Tests`.
+  `PassTimeLimitTests` and `BenchComparisonTests` together: 10 passed.
+- The fast check: `GREEN in 26.0s`, with the same eight notes this branch already explains and no new one.
+- Looked at it, not only the tests: `dotnet run -c Release --project src/Economicon.Cli -- bench engine
+  --against nosuchcommit` goes through `BenchComparison.Against` - the line that derives the limit off the
+  shipped sixteen-scenario suite - and ends with the commit-ish message and exit 2, so the production path
+  the assertion pins runs clean. The limit itself is not printed anywhere (nothing but `BenchPass` reads it);
+  `PassTimeLimitTests` pins that the shipped suite derives more than two minutes.
+
+No budget, baseline or process file touched; no test removed or skipped; no new "Notes for review" line.
