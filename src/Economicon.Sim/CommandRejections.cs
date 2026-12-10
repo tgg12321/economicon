@@ -21,4 +21,10 @@ public static class CommandRejections
 
     /// <summary>The command type's reader did not find its action's input in the command's payload bytes.</summary>
     public const string UnreadablePayload = "engine:unreadable-payload";
+
+    /// <summary>
+    /// The entity the command's payload names is not alive: it was never spawned, it was removed, or its
+    /// slot has been handed out again since (design section 4.3).
+    /// </summary>
+    public const string NoSuchEntity = "engine:no-such-entity";
 }

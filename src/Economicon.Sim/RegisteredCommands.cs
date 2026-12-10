@@ -9,8 +9,14 @@ namespace Economicon.Sim;
 /// each under its own <c>pack:name</c>, and the stores their actions declared, which the engine's command
 /// step declares in turn because it is the step that runs them.
 /// </summary>
-internal sealed class RegisteredCommands
+internal sealed class RegisteredCommands(EntityIdAllocator entities)
 {
+    /// <summary>
+    /// The IDs of the world being built, which a command type that names an entity asks whether the entity
+    /// its payload named is alive.
+    /// </summary>
+    internal EntityIdAllocator Entities { get; } = entities;
+
     /// <summary>
     /// The engine's own rejection reasons, read into IDs once for the world being built: a tick never builds
     /// the text of one, and the assembly holds no static state a world could reach (the determinism rule).
@@ -18,6 +24,8 @@ internal sealed class RegisteredCommands
     internal NamespacedId NoSuchCommandType { get; } = new(CommandRejections.NoSuchCommandType);
 
     internal NamespacedId UnreadablePayload { get; } = new(CommandRejections.UnreadablePayload);
+
+    internal NamespacedId NoSuchEntity { get; } = new(CommandRejections.NoSuchEntity);
 
     internal List<CommandType> Types { get; } = [];
 

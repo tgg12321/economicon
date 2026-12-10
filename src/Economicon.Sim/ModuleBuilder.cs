@@ -271,13 +271,27 @@ public sealed class ModuleBuilder
     /// does not read is rejected for the engine's own reason
     /// (<see cref="CommandRejections.UnreadablePayload"/>) and changes nothing.
     /// </summary>
+    /// <param name="id">The command type's stable identity, <c>pack:name</c>.</param>
+    /// <param name="action">The action a command of the type runs.</param>
+    /// <param name="read">
+    /// The input's generated <c>Read</c> (<see cref="ByteFormatAttribute"/>), which the engine calls on the
+    /// command's payload bytes.
+    /// </param>
+    /// <param name="target">
+    /// Where the entity a command of the type acts on is in the input, for a type whose payload names one:
+    /// the engine rejects a command whose entity is not alive
+    /// (<see cref="CommandRejections.NoSuchEntity"/>) before the action sees it, so no pack writes that
+    /// check itself. None for a type that acts on no entity.
+    /// </param>
     public void AddCommandType<TInput>(
-        NamespacedId id, WorldAction<TInput> action, CommandPayloadReader<TInput> read)
+        NamespacedId id,
+        WorldAction<TInput> action,
+        CommandPayloadReader<TInput> read,
+        CommandEntityTarget<TInput>? target = null)
         where TInput : unmanaged
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(read);
-        _commands.Types.Add(
-            new CommandType<TInput>(id, Module, action, read, _commands.UnreadablePayload));
+        _commands.Types.Add(new CommandType<TInput>(id, Module, action, read, target, _commands));
     }
 }

@@ -234,7 +234,7 @@ Economicon.Sim.CommandPayloadReader<TInput>
 Economicon.Sim.IAction<TInput>
 Economicon.Sim.IAction<TInput>.Apply(in Economicon.Sim.SystemContext context, in TInput input) -> void
 Economicon.Sim.ModuleBuilder.AddAction<TInput>(Economicon.Sim.ActionDeclaration<TInput>! action) -> Economicon.Sim.WorldAction<TInput>!
-Economicon.Sim.ModuleBuilder.AddCommandType<TInput>(Economicon.Core.NamespacedId id, Economicon.Sim.WorldAction<TInput>! action, Economicon.Sim.CommandPayloadReader<TInput>! read) -> void
+Economicon.Sim.ModuleBuilder.AddCommandType<TInput>(Economicon.Core.NamespacedId id, Economicon.Sim.WorldAction<TInput>! action, Economicon.Sim.CommandPayloadReader<TInput>! read, Economicon.Sim.CommandEntityTarget<TInput>? target = null) -> void
 Economicon.Sim.World.GetQueuedCommand(int index) -> Economicon.Sim.Command
 Economicon.Sim.World.QueuedCommandCount.get -> int
 Economicon.Sim.World.Submit(in Economicon.Sim.Command command) -> void
@@ -354,3 +354,6 @@ virtual Economicon.Sim.CommandPayloadWriter<TInput>.Invoke(Economicon.Core.ByteW
 static Economicon.Sim.SetTunable.Write(Economicon.Core.ByteWriter! writer, in Economicon.Sim.SetTunable value) -> void
 static Economicon.Sim.SetTunable.Read(ref Economicon.Core.ByteReader reader) -> Economicon.Sim.SetTunable
 Economicon.Sim.World.Submit<TInput>(Economicon.Core.NamespacedId type, int playerSlot, long targetTick, long sequence, in TInput input, Economicon.Sim.CommandPayloadWriter<TInput>! write) -> void
+const Economicon.Sim.CommandRejections.NoSuchEntity = "engine:no-such-entity" -> string!
+Economicon.Sim.CommandEntityTarget<TInput>
+virtual Economicon.Sim.CommandEntityTarget<TInput>.Invoke(in TInput input) -> Economicon.Core.EntityId

@@ -123,8 +123,7 @@ internal sealed class WorldTunables
         });
 
         var action = new WorldAction<SetTunable>(id, index, new SetTunableAction(this));
-        commands.Types.Add(
-            new CommandType<SetTunable>(id, module, action, ReadSet, commands.UnreadablePayload));
+        commands.Types.Add(new CommandType<SetTunable>(id, module, action, ReadSet, target: null, commands));
     }
 
     // The payload reader of the engine's own command type, as a method of this world's tunables rather than

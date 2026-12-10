@@ -167,7 +167,11 @@ public sealed class WorldBuilder
         var systems = new List<SystemRegistration>();
         var parts = new List<PartRegistration>();
         var stores = new List<StoreRegistration>();
-        var commands = new RegisteredCommands();
+        var entityIds = new EntityIdStore(new EntityIdAllocator(MaximumLiveEntityIds));
+
+        // Before the modules register: a command type that names an entity asks the allocator whether the
+        // entity its payload named is alive, and it is handed that allocator when it is registered.
+        var commands = new RegisteredCommands(entityIds.Ids);
         var events = new WorldEvents(EventCapacity);
         var tunables = new WorldTunables();
 
@@ -177,7 +181,6 @@ public sealed class WorldBuilder
         var entities = new EntityTables(StartingEntityRows, MaximumLiveEntityIds);
         RegisterEveryModule(ordered, systems, parts, stores, commands, events, tunables, entities);
         tunables.AddToTheWorldBeingBuilt(stores, systems, commands);
-        var entityIds = new EntityIdStore(new EntityIdAllocator(MaximumLiveEntityIds));
         var worldStores = WorldStores.Of(stores, entities.Components, entityIds);
 
         // After the ID check: the tables are ordered by their components' IDs, which only then are known to
