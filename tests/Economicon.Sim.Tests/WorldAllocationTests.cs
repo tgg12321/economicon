@@ -387,8 +387,9 @@ public class WorldAllocationTests
     /// knobs on, and the value is found by the ID's 64-bit key in the payload: a byte here would mean the
     /// key is read through text, or the row looked up through a dictionary.
     /// </summary>
-    [Test]
-    public void AdvanceWithASetTunableCommandEveryTickAfterWarmUp_AllocatesNothing()
+    [TestCase(true)]
+    [TestCase(false)]
+    public void AdvanceWithASetTunableCommandEveryTickAfterWarmUp_AllocatesNothing(bool submittedTyped)
     {
         using var host = new WorldHost(
             timedTicks: 64,
@@ -398,16 +399,28 @@ public class WorldAllocationTests
         var module = new TunablesModule();
         var world = host.Build([module]);
         var type = new NamespacedId(Tunables.CommandType);
-        var set = Commands.PayloadOf(
-            SetTunable.Of(new NamespacedId(TunablesModule.Rate), TunablesModule.HighestRate), SetTunable.Write);
+        var set = SetTunable.Of(new NamespacedId(TunablesModule.Rate), TunablesModule.HighestRate);
+        var bytes = Commands.PayloadOf(set, SetTunable.Write);
 
-        SubmitATicksCommands(world, type, targetTick: 0, set);
-        SubmitATicksCommands(world, type, targetTick: 1, set);
-        SubmitATicksCommands(world, type, targetTick: 2, set);
+        void SubmitATicksSets(long targetTick)
+        {
+            if (submittedTyped)
+            {
+                SubmitATicksSetsTyped(world, type, targetTick, in set);
+            }
+            else
+            {
+                SubmitATicksCommands(world, type, targetTick, bytes);
+            }
+        }
+
+        SubmitATicksSets(0);
+        SubmitATicksSets(1);
+        SubmitATicksSets(2);
 
         var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ =>
         {
-            SubmitATicksCommands(world, type, world.Tick + TicksQueuedAhead - 1, set);
+            SubmitATicksSets(world.Tick + TicksQueuedAhead - 1);
             world.Advance();
         });
 
@@ -423,11 +436,67 @@ public class WorldAllocationTests
         });
     }
 
+    /// <summary>
+    /// A typed submit is what a host, a console or a mod uses when it has the action's input in hand: it
+    /// writes the payload through the input's generated writer into the world's one payload buffer, which is
+    /// kept between submits, so a byte here is a byte every submitting tick of a session allocates.
+    /// </summary>
+    [Test]
+    public void SubmitTypedAndAdvance_WithTheCommandQueueFilledToCapacityAfterWarmUp_AllocateNothing()
+    {
+        using var host = new WorldHost(
+            timedTicks: 64,
+            hashTicks: HashTicksKept,
+            commands: CommandsATick * TicksQueuedAhead,
+            commandPayloadBytes: CommandsATick * TicksQueuedAhead * Posting.ByteCount);
+        var postings = new PostingsModule();
+        var world = host.Build([postings]);
+        var post = new NamespacedId(PostingsModule.Post);
+        var posting = new Posting(Row: 0, Amount: 1);
+        SubmitATicksPostings(world, post, targetTick: 0, in posting);
+        SubmitATicksPostings(world, post, targetTick: 1, in posting);
+        SubmitATicksPostings(world, post, targetTick: 2, in posting);
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ =>
+        {
+            SubmitATicksPostings(world, post, world.Tick + TicksQueuedAhead - 1, in posting);
+            world.Advance();
+        });
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every tick applied its commands, each posting the digit 1 to a row that keeps
+        // its latest twelve, and the queue holds every tick but the one each run applied.
+        Assert.Multiple(() =>
+        {
+            Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+            Assert.That(postings.Values[0], Is.EqualTo(111_111_111_111));
+            Assert.That(world.QueuedCommandCount, Is.EqualTo(CommandsATick * (TicksQueuedAhead - 1)));
+        });
+    }
+
     private static void SubmitATicksCommands(World world, NamespacedId type, long targetTick, byte[] payload)
     {
         for (var sequence = CommandsATick - 1; sequence >= 0; sequence--)
         {
             world.Submit(new Command(type, sequence % PlayerSlots, targetTick, sequence, payload));
+        }
+    }
+
+    private static void SubmitATicksPostings(World world, NamespacedId type, long targetTick, in Posting posting)
+    {
+        for (var sequence = CommandsATick - 1; sequence >= 0; sequence--)
+        {
+            world.Submit(type, sequence % PlayerSlots, targetTick, sequence, in posting, Posting.Write);
+        }
+    }
+
+    private static void SubmitATicksSetsTyped(
+        World world, NamespacedId type, long targetTick, in SetTunable set)
+    {
+        for (var sequence = CommandsATick - 1; sequence >= 0; sequence--)
+        {
+            world.Submit(type, sequence % PlayerSlots, targetTick, sequence, in set, SetTunable.Write);
         }
     }
 }
