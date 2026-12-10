@@ -147,7 +147,10 @@ public sealed partial class EngineSuite : IDisposable
 
     /// <summary>The suite's scenarios, in the order one pass of the suite runs them (questions.md, A8).</summary>
     public BenchmarkScenario[] Scenarios() =>
-        [.. ScenariosOnTheTickThread(), .. JobsLoadOnOneThreadAndOnEight(), .. CoreLoadWorldsVariants()];
+    [
+        .. ScenariosOnTheTickThread(), .. JobsLoadOnOneThreadAndOnEight(), CoreLoadScenario(),
+        .. CoreLoadWorldsVariants(),
+    ];
 
     // The scenarios whose tick runs on the thread that calls it and no other. Apart from the two that hand
     // their tick to a job scheduler (EngineSuite.JobsLoad.cs), so neither list outgrows the length the build

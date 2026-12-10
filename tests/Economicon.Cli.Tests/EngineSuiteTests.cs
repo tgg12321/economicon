@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using Economicon.Core;
+using Economicon.Sim;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -39,6 +40,8 @@ public class EngineSuiteTests
     private const string JobsLoadOnEightThreads = "engine:jobs-load-8-threads";
     private const string FieldImage = "engine:field-image";
     private const string SerializeLoad = "engine:serialize-load";
+
+    private const string CoreLoad = "engine:core-load";
 
     private const string WithNoDiagnostics = EngineSuite.CoreLoadWorldsWithNoDiagnostics;
     private const string WithCaptureOff = EngineSuite.CoreLoadWorldsWithCaptureOff;
@@ -138,6 +141,21 @@ public class EngineSuiteTests
     // The report's name for the entities the pass left alive (progress.md, T9).
     private const string LiveEntityCount = "liveEntityCount";
 
+    // core-load's definition at the size the epic names (goal.md, *Performance*): 100,000 entities in four
+    // archetypes, 1,000 removed and 1,000 spawned a tick, a field store of 65,536 rows, hash interval 1, on
+    // eight worker threads. Its churn ratio is entity-load's, so its warm-up is that scenario's 300 ticks -
+    // three turnovers of the thousand a tick churns, where the free list and the tables reach the shape a
+    // long run holds them in - and the goal asks for at least a thousand measured ticks; an odd count puts
+    // the median on the middle tick rather than the lower of two.
+    private const int CoreLoadWarmUpTicks = 300;
+    private const int CoreLoadMeasuredTicks = 1_001;
+    private const int CoreLoadThreads = 8;
+    private const int CoreLoadChunkSize = 1_024;
+
+    // The chunks one tick cuts its work into at that size: each of the ten visit systems splits the 100,000
+    // entities into 98 chunks of 1,024 and the fold splits the 65,536-row field store into 64.
+    private const int CoreLoadChunkCount = (10 * 98) + 64;
+
     [Test]
     public void Scenarios_TheEnginesSuite_HoldDiagLoadAtItsM0SizeAndBudget()
     {
@@ -150,7 +168,7 @@ public class EngineSuiteTests
             Is.EqualTo(new[]
             {
                 DiagLoad, FixedMath, DMath, RngDraws, EntityIds, ScheduleLoad, HashLoadScenario, FieldImage,
-                SerializeLoad, PackOrder, EntityLoad, JobsLoadOnOneThread, JobsLoadOnEightThreads,
+                SerializeLoad, PackOrder, EntityLoad, JobsLoadOnOneThread, JobsLoadOnEightThreads, CoreLoad,
                 WithNoDiagnostics, WithCaptureOff, WithCaptureOn,
             }));
         Assert.That(Named(scenarios, DiagLoad).WarmUpTicks, Is.EqualTo(WarmUpTicks));
@@ -356,6 +374,7 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, SerializeLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, PackOrder, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, EntityLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, WithNoDiagnostics, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, WithCaptureOff, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, WithCaptureOn, new ScenarioBaseline(0, 0, 0));
@@ -747,14 +766,15 @@ public class EngineSuiteTests
         Assert.That(counts, Is.EqualTo(new Dictionary<string, long>(StringComparer.Ordinal) { [UnwrittenStoreHashCount] = 0 }));
     }
 
-    // Nothing but hash-load and entity-load counts anything beside its times.
+    // Nothing but hash-load and the three scenarios that churn entities counts anything beside its times.
     [Test]
     public void Scenarios_TheOthers_CountNothing()
     {
         using var engine = new EngineSuite();
 
         var scenarios = engine.Scenarios();
-        string[] thatCount = [HashLoadScenario, EntityLoad, WithNoDiagnostics, WithCaptureOff, WithCaptureOn];
+        string[] thatCount =
+            [HashLoadScenario, EntityLoad, CoreLoad, WithNoDiagnostics, WithCaptureOff, WithCaptureOn];
 
         var thatCountNothing = scenarios.Where(
             scenario => !thatCount.Contains(scenario.Name, StringComparer.Ordinal));
@@ -1244,6 +1264,43 @@ public class EngineSuiteTests
             Is.EqualTo(EntityLoadModule.ScenarioEntities));
         Assert.That(scenario.GetProperty("allocatedBytes").GetInt64(), Is.Zero);
         Assert.That(exitCode, Is.Zero);
+    }
+
+    // Every number of the scenario is one the suite passes in and none is read off the machine: the size,
+    // the churn and the field store are the module's own constants, and the threads and the chunk size the
+    // scenario hands its world are in the parallel work it reports (goal.md, *Done when*, "`core-load`
+    // exists at full size").
+    [Test]
+    public void Scenarios_TheEnginesSuite_HoldCoreLoadAtItsFullSizeOnEightThreadsAndTheEpicsBudget()
+    {
+        using var engine = new EngineSuite();
+
+        var scenario = Named(engine.Scenarios(), CoreLoad);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenario.Name, Is.EqualTo(CoreLoad));
+            Assert.That(
+                (scenario.WarmUpTicks, scenario.MeasuredTicks),
+                Is.EqualTo((CoreLoadWarmUpTicks, CoreLoadMeasuredTicks)));
+            Assert.That(scenario.MeasuredTicks, Is.GreaterThanOrEqualTo(1_000));
+            Assert.That(CoreLoadModule.ScenarioEntities, Is.EqualTo(100_000));
+            Assert.That(CoreLoadModule.ScenarioChurnPerTick, Is.EqualTo(1_000));
+            Assert.That(CoreLoadModule.ScenarioFieldRows, Is.EqualTo(65_536));
+            Assert.That(CoreLoadModule.Archetypes, Is.EqualTo(4));
+            Assert.That(CoreLoadModule.VisitSystems, Is.EqualTo(10));
+            Assert.That(CoreLoadModule.ScenarioChunkSize, Is.EqualTo(CoreLoadChunkSize));
+            Assert.That(
+                scenario.ParallelWork,
+                Is.EqualTo(new ParallelWork(CoreLoadThreads, CoreLoadChunkSize, CoreLoadChunkCount)));
+
+            // The epic's provisional budget, left where the owner set it: the measurement that could tighten
+            // it was taken while the owner's games and other lanes ran on this PC (progress.md, T2).
+            Assert.That(scenario.Budget, Is.EqualTo(new TickBudget(
+                Median: TimeSpan.FromMilliseconds(4),
+                Percentile99: TimeSpan.FromMilliseconds(6.9),
+                Maximum: TimeSpan.FromMilliseconds(13.9))));
+        });
     }
 
     // By its name and not its place in the suite, as the two scenarios above are: the suite's order is

@@ -14,8 +14,8 @@ namespace Economicon.Cli;
 /// </summary>
 public sealed partial class EngineSuite
 {
-    // The report's name for the one number entity-load counts.
-    private const string EntityLoadLiveCountName = "liveEntityCount";
+    // The report's name for the entities a pass left alive, which entity-load and core-load both count.
+    private const string LiveEntityCountName = "liveEntityCount";
 
     private MetricSampler? _entityLoadMetrics;
     private JsonLinesLog? _entityLoadLog;
@@ -47,7 +47,7 @@ public sealed partial class EngineSuite
 
     // Out of the scenario above so its list of fields stays short, as hash-load's counts are.
     private Dictionary<string, long> EntityLoadCounts() =>
-        new(StringComparer.Ordinal) { [EntityLoadLiveCountName] = EntityLoadLiveCount };
+        new(StringComparer.Ordinal) { [LiveEntityCountName] = EntityLoadLiveCount };
 
     // A pass of its own for every start, as the suite's other scenarios have: the world a pass churns is filled in its own
     // start, so the first tick of a pass costs what the last one does. Filling takes a tick of the world per

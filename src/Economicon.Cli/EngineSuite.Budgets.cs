@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Sim;
 
 namespace Economicon.Cli;
 
@@ -272,6 +273,40 @@ public sealed partial class EngineSuite
         Percentile99: TimeSpan.MaxValue,
         Maximum: TimeSpan.MaxValue);
 
+    // core-load's definition: the epic's whole-system shape at full size - 100,000 entities in four
+    // archetypes, ten visit systems over every one of them, a field store of 65,536 rows, 1,000 removals and
+    // 1,000 spawns a tick, every store hashed every tick - on eight worker threads (goal.md, *Performance*).
+    // Its churn is a thousand of a hundred thousand a tick, entity-load's ratio, so the warm-up is that
+    // scenario's 300 ticks: three turnovers of the churn, where the free list and the tables reach the shape
+    // a long run holds them in (work/m1-entities/progress.md, T1). The goal asks for at least a thousand
+    // measured ticks, and an odd count puts the median on the middle tick rather than the lower of two.
+    private const int CoreLoadWarmUpTicks = 300;
+    private const int CoreLoadMeasuredTicks = 1_001;
+
+    // How often the scenario's world hashes its stores: every tick, which is the goal's shape. Named rather
+    // than written as a bare 1, since it is the number the goal's *Done when* item names (goal.md).
+    private const int CoreLoadHashesEveryTick = 1;
+
+    // The epic's provisional budget for the scenario, the owner's (2026-12-06): a median of 4 ms, a 99th
+    // percentile of 6.9 ms - the whole frame at 144 fps - and a slowest tick of 13.9 ms, two frames and the
+    // most any frame may cost during play (docs/design, section 9). Five Release runs on the owner's PC
+    // measured it inside all three (progress.md, T2), and it is left where the owner set it rather than
+    // tightened: the owner's games and other lanes ran on this PC throughout those runs, so the numbers say
+    // the budget holds and not how fast the work is at rest. A provisional budget may be tightened and never
+    // loosened (goal.md, *Performance*).
+    private static readonly TickBudget CoreLoadBudget = new(
+        Median: TimeSpan.FromMilliseconds(4),
+        Percentile99: TimeSpan.FromMilliseconds(6.9),
+        Maximum: TimeSpan.FromMilliseconds(13.9));
+
+    // The chunks one tick of the one world cuts its work into, and the pool it cuts them for: its ten visit
+    // systems split its 100,000 entities and its fold splits its 65,536-row field store, all at the chunk
+    // size the scenario hands in (CoreLoadModule.ScenarioChunkSize).
+    private static readonly ParallelWork CoreLoadWork = new(
+        CoreLoadThreads,
+        CoreLoadModule.ScenarioChunkSize,
+        new CoreLoadModule().ChunksPerTick(CoreLoadModule.ScenarioChunkSize));
+
     // The metric samples each of the eight worlds holds: the ticks of one pass, so a pass's samples are all
     // there to be read and a long fill rolls through them as diag-load's ring does.
     private const int SampleCapacity = CoreLoadWorldsWarmUpTicks + CoreLoadWorldsMeasuredTicks;
@@ -279,7 +314,7 @@ public sealed partial class EngineSuite
     // The chunks one tick of the eight worlds cuts its work into, and the pool it cuts them for: each world's
     // ten visit systems split its 100,000 entities, and its fold splits its 65,536-row field store, all at
     // the chunk size the scenario hands in (CoreLoadModule.ScenarioChunkSize).
-    private static readonly ParallelWork CoreLoadWorldsWork = CoreLoadWorlds.WorkOn(CoreLoadWorldsThreads);
+    private static readonly ParallelWork CoreLoadWorldsWork = CoreLoadWorlds.WorkOn(CoreLoadThreads);
 
     // serialize-load's definition: a thousand command-sized records written and read back a tick
     // (work/m2-binary-format/goal.md, *Performance*). Its tick is microseconds, as entity-ids' is, so it has

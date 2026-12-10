@@ -128,6 +128,19 @@ public sealed class CoreLoadModule : IModule
     /// </summary>
     public int FillTicks => Entities / ChurnPerTick;
 
+    /// <summary>
+    /// The chunks one tick of a world of this load cuts its parallel work into at a chunk size of
+    /// <paramref name="chunkSize"/>: each visit system splits the load's entities and the fold splits its
+    /// field store, with the last chunk of each holding the remainder.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A chunk of no elements.</exception>
+    public int ChunksPerTick(int chunkSize)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(chunkSize, 1);
+
+        return (VisitSystems * ChunksOf(Entities, chunkSize)) + ChunksOf(FieldRows, chunkSize);
+    }
+
     /// <summary>The ID of the <paramref name="visit"/>th system that visits every entity, from 0.</summary>
     /// <exception cref="ArgumentOutOfRangeException">There is no such visit system.</exception>
     public static NamespacedId VisitId(int visit)
@@ -170,6 +183,8 @@ public sealed class CoreLoadModule : IModule
                 Writes = [LevelId, ExtentId, WeightId],
             });
     }
+
+    private static int ChunksOf(int elements, int chunkSize) => ((elements - 1) / chunkSize) + 1;
 
     private static void CheckTheSizeSpreads(int entities, int churnPerTick)
     {

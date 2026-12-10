@@ -15,8 +15,12 @@ namespace Economicon.Cli;
 /// </summary>
 public sealed partial class EngineSuite
 {
-    /// <summary>The threads the pool the eight worlds share has (goal.md, *Done when*).</summary>
-    public const int CoreLoadWorldsThreads = 8;
+    /// <summary>
+    /// The threads of the pool every <c>core-load</c> scenario of the suite runs on: the one world and the
+    /// eight share it (goal.md, *Performance*, the eight worker threads <c>core-load</c> is measured on;
+    /// work/m1-jobs/goal.md, *Done when*, "one shared pool of 8 threads").
+    /// </summary>
+    public const int CoreLoadThreads = 8;
 
     /// <summary>The scenario that makes no zone, metric or log call: what the other two are read against.</summary>
     public const string CoreLoadWorldsWithNoDiagnostics = $"{Name}:core-load-8-worlds-no-diagnostics";
@@ -42,10 +46,10 @@ public sealed partial class EngineSuite
     private const int CoreLoadWorldsWarmUpTicks = 5;
     private const int CoreLoadWorldsMeasuredTicks = 21;
 
-    // The pool all three variants' worlds share: one pool of eight threads for the whole suite, so a pass
-    // makes its workers once (goal.md, *Done when*, "one shared pool of 8 threads"). Its workers end with
-    // the suite.
-    private readonly JobScheduler _coreLoadWorldsJobs = new(CoreLoadWorldsThreads);
+    // The pool the one world and all three variants' worlds share: one pool of eight threads for the whole
+    // suite, so a pass makes its workers once (goal.md, *Done when*, "one shared pool of 8 threads"). Its
+    // workers end with the suite.
+    private readonly JobScheduler _coreLoadJobs = new(CoreLoadThreads);
 
     private CoreLoadWorlds? _withNoDiagnostics;
     private CoreLoadWorlds? _withCaptureOff;
@@ -96,7 +100,7 @@ public sealed partial class EngineSuite
     {
         latestPass?.Dispose();
         var pass = new CoreLoadWorlds(
-            _coreLoadWorldsJobs, CoreLoadWorldsThreads, time, withDiagnostics, capturing, SampleCapacity);
+            _coreLoadJobs, CoreLoadThreads, time, withDiagnostics, capturing, SampleCapacity);
         latestPass = pass;
         pass.Filled();
 
@@ -109,7 +113,7 @@ public sealed partial class EngineSuite
         _withNoDiagnostics?.Dispose();
         _withCaptureOff?.Dispose();
         _withCaptureOn?.Dispose();
-        _coreLoadWorldsJobs.Dispose();
+        _coreLoadJobs.Dispose();
     }
 
     private static Dictionary<string, long> WhatItsDiagnosticsDid(CoreLoadWorlds? latestPass) =>

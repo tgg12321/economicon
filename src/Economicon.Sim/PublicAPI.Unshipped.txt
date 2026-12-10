@@ -215,6 +215,7 @@ static Economicon.Sim.GridShape.operator ==(Economicon.Sim.GridShape left, Econo
 Economicon.Sim.GridStoreImage
 static Economicon.Sim.GridStoreImage.Of(Economicon.Core.FieldRasterizer! rasterizer, Economicon.Sim.World! world, Economicon.Core.NamespacedId store, int column) -> Economicon.Core.FieldImage
 Economicon.Sim.CoreLoadModule
+Economicon.Sim.CoreLoadModule.ChunksPerTick(int chunkSize) -> int
 Economicon.Sim.CoreLoadModule.ChurnPerTick.get -> int
 Economicon.Sim.CoreLoadModule.CoreLoadModule() -> void
 Economicon.Sim.CoreLoadModule.CoreLoadModule(int entities, int churnPerTick, int fieldRows) -> void

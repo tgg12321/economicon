@@ -123,9 +123,7 @@ internal sealed class CoreLoadWorlds : IDisposable
     /// </summary>
     public static ParallelWork WorkOn(int threadCount)
     {
-        var module = new CoreLoadModule();
-        var chunksOfAWorld =
-            (CoreLoadModule.VisitSystems * ChunksOf(module.Entities)) + ChunksOf(module.FieldRows);
+        var chunksOfAWorld = new CoreLoadModule().ChunksPerTick(CoreLoadModule.ScenarioChunkSize);
 
         return new ParallelWork(threadCount, CoreLoadModule.ScenarioChunkSize, Worlds * chunksOfAWorld);
     }
@@ -188,10 +186,6 @@ internal sealed class CoreLoadWorlds : IDisposable
             log.Dispose();
         }
     }
-
-    // The last chunk holds the remainder, so the chunks are the elements over the chunk size, rounded up
-    // (JobsLoad).
-    private static int ChunksOf(int elements) => ((elements - 1) / CoreLoadModule.ScenarioChunkSize) + 1;
 
     private void Build(
         int world, JobScheduler jobs, int threadCount, TimeProvider time, bool withDiagnostics, bool capturing,
