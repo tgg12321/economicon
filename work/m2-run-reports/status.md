@@ -1,3 +1,3 @@
-**Now:** Every command now tells you what it does and what it answers; 4 of 10 steps done
+**Now:** Measured what a slow moment costs to record; 5 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-10T17:49:42Z
+**Updated:** 2026-12-10T18:05:01Z

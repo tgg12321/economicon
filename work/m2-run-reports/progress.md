@@ -828,3 +828,187 @@ than one error in one report, and it will prove the bound end to end.
   Marking such a claim "not reached" rather than "did not hold" is still open.
 - `econ help` prints every verb in full; there is no `econ help <verb>` for one of them. Nothing in this goal
   needs it, and the list is 60 lines.
+
+## 2026-12-10: T5 - the spike: a busy tick's zones, the ring it needs, and where a hitch is written
+
+A throwaway prototype (`tmp/t5/Spike`, git-ignored, not committed) measured the three numbers T6 needs: how
+many zones a tick of the busiest world this branch can build closes, how many a ring of each size loses, and
+what writing one hitch costs the thread that ran the tick against handing it to a writer thread. It also
+settled the one structural question T6 would otherwise have hit on its first test: `report.json` already has
+an array open for the whole run (the hash trail), so the hitches cannot be a second one.
+
+**The machine and what it was under**
+
+AMD Ryzen 9 9950X3D, 16 cores / 32 threads, Windows 11 Pro 26200, .NET 10, Release build of the prototype.
+The agent session runs inside the job that keeps it off the game's cores
+(`scripts/agent-job.ps1`), so the prototype saw 16 logical processors, not 32. The PC was not quiet: the
+processor was about 9 % busy across all cores, with Steam, a QEMU virtual machine, Chrome and a game resident.
+Every number below is the median of 2,000 writes and was repeated three times; the medians moved by under 5 %
+between repeats, so the load did not decide anything here.
+
+**Zones a tick closes** (`Spike.dll zones`, 50 ticks of each world after warm-up, every tick the same count)
+
+| World | Systems | Zones a tick | Where they come from |
+|-------|---------|--------------|----------------------|
+| `diag:load` (the busiest world the binary's catalog can build) | 10 | **1,010** | 100 steps a system, each a zone, plus the one the world opens around each system |
+| `core-load` at the epic's size (100,000 entities, 1,108 chunks a tick, 8 worker threads) | 12 | **12** | one a system; its systems open no zone inside their chunks |
+
+So the big world is not the busy one: `core-load` spends its tick in 1,108 parallel chunks that open no zones,
+and `diag-load`, which exists to load the diagnostics, closes 84 times as many. 1,010 is the number to size
+from, and all 1,010 land on the one thread that runs the systems.
+
+**Zones one `diag:load` tick loses at a ring capacity** (`Spike.dll ring`, a fresh world per capacity)
+
+| Capacity a thread | Closed | Held | Lost | Bytes a thread | A run on this PC (31 threads) | A sweep of 32 worlds |
+|---|---|---|---|---|---|---|
+| 128 | 1,010 | 128 | 882 | 4 KiB | 124 KiB | 4 MiB |
+| 256 | 1,010 | 256 | 754 | 8 KiB | 248 KiB | 8 MiB |
+| 512 | 1,010 | 512 | 498 | 16 KiB | 496 KiB | 16 MiB |
+| 1,024 | 1,010 | 1,010 | **0** | 32 KiB | 992 KiB | 32 MiB |
+| 2,048 | 1,010 | 1,010 | **0** | 64 KiB | 1.9 MiB | 62 MiB |
+| 4,096 | 1,010 | 1,010 | 0 | 128 KiB | 3.9 MiB | 124 MiB |
+
+(`ZoneRecord` is 32 bytes: a string reference, two `long`s and the thread number. The thread count is
+`JobThreads.Default`, one fewer than the logical processors, which is 31 on the owner's PC and 15 inside the
+agent job.)
+
+**What a hitch costs to write** (`Spike.dll write` and `Spike.dll offthread`, 2,000 hitches each after 100
+warm-up writes, three repeats; both paths flush at the 4 KiB bound `RunReport` already uses)
+
+| Zones a hitch | Bytes a hitch | On the tick's thread (median / p99 / max) | Handed to a writer thread (median / p99 / max) |
+|---|---|---|---|
+| 12 (`core-load`'s tick) | 1,124 | 3.3 µs / 15.3-16.9 µs / 48.5-96.3 µs | 3.4 µs / 5.1-5.4 µs / 7.9-22.9 µs |
+| 1,136 (a `diag:load` tick, ring-sized) | 100,785 | 299-317 µs / 611-658 µs / 4,529-4,796 µs | 74-103 µs / 407-420 µs / 4,850-4,997 µs |
+
+Both paths allocate 0 bytes a hitch on the thread that writes (`GC.GetAllocatedBytesForCurrentThread` around
+the measured loop, 0.0 B and 0.2 B a hitch - the 0.2 is one 64-byte object in 2,000 hitches, the measurement's
+own). The writer thread never fell behind: 0 waits for a buffer over 2,000 hitches of either size, as
+`LogStreamWriter`'s sixteen 64 KiB buffers predict.
+
+### Decision: how big is the profiler's ring under hitch capture? (T5, 2026-12-10)
+
+**Options:** (a) 1,024 zones a thread, the smallest power of two that holds the busiest measured tick.
+(b) 2,048, twice the measured count rounded up to a power of two. (c) `TraceZonesPerThread`'s 16,384, which
+`ScenarioRun` already uses when a trace is asked for.
+**Sources:** the two tables above, measured in this session. `src/Economicon.Core/ZoneRing.cs`, read this
+session: "Once full, each closed zone overwrites the oldest record, so a long run keeps its latest zones in
+fixed memory and a zone costs the same from the first tick to the last" - a ring that overflows loses its
+*oldest* records, which for one tick means the start of the tick. `src/Economicon.Cli/ScenarioRun.cs:40`,
+`TraceZonesPerThread = 16_384`, "enough for a few hundred ticks of a world of a few dozen systems".
+**Chosen:** (b), 2,048 zones a thread. (a) holds the busiest world this branch can build with 14 records to
+spare - 1.4 % - so a world with one more system of `diag-load`'s shape would start losing zones, and what it
+loses is the beginning of the tick, where the cause of a hitch usually is. (b) costs 64 KiB a thread, 1.9 MiB
+for a run on the owner's 31 threads and 62 MiB for the 32-world sweep, which is under 0.1 % of what
+`core-load`'s 100,000 entities and 65,536-row field store take, and it keeps the measured worst case at half
+the ring. (c) was rejected: 16,384 is sized for a whole trace of hundreds of ticks, and a hitch needs one
+tick; it would cost 15 MiB a run and 496 MiB for the sweep for records nothing reads.
+**To change it later:** one constant in `ScenarioRun` and the test that holds a captured tick's zone count;
+nothing outside the run reads it, because the report says how many zones a captured tick lost.
+
+### Decision: where is a hitch written, and how does the writer flush while a world runs? (T5, 2026-12-10)
+
+**Options:** (a) On the thread that ran the tick, as the tick closes, straight onto a stream that flushes at
+the 4 KiB bound `RunReport` already holds itself to. (b) Handed to a writer thread of the hitch writer's own,
+`LogStreamWriter`'s shape: the tick's thread copies the formatted bytes into a 64 KiB buffer and swaps a full
+one for an empty one, and a thread of its own puts them on the file.
+**Sources:** the third table above. `src/Economicon.Core/LogStreamWriter.cs`, read this session, for (b)'s
+shape and its measured sizing - "M0 measured this size: a write to the stream per line or per tick costs more
+than the lines themselves" (64 KiB buffers) and sixteen of them, because "with other work on every processor,
+800,000 ticks waited for the writer 351 times with four buffers, 37 times with sixteen"
+(work/m1-jobs/progress.md, T6). goal.md, *Risks and unknowns*, for what this has to beat: M0 measured the
+log's file write on the tick's thread at 476 to 630 µs on an idle NVMe and unbounded on a slow disk.
+**Chosen:** (a), on the thread that ran the tick. The reason is what the measurement shows about *when* the
+cost lands: a hitch is by definition a tick that already passed the 13.9 ms budget, and writing its 1,136
+zones there costs 299-317 µs, 2.2 % of that budget; at `core-load`'s 12 zones it costs 3.3 µs, which is 0.02 %.
+(b) saves 225 µs of that median, but it buys nothing at the maximum - 4,850-4,997 µs against (a)'s
+4,529-4,796 µs, so the worst case is the runtime and the operating system, not the file - and it costs a
+thread and 1 MiB of buffers for every world, which is 32 threads and 32 MiB in the 32-world sweep design
+section 4.5 calls a normal workload, against a pool that exists precisely so many worlds share threads. A
+hitch is also rare by construction: the default limit keeps 64 of them in full and counts the rest, so the
+cost is bounded per run and not per tick. (b) stays available and measured if a later goal finds a run where
+hitch writing hurts: it is `LogStreamWriter`'s shape, and `m1-jobs` already moved the log's own file write
+there.
+**To change it later:** the writer the hitch goes to is one field of the capture; (b) would wrap it in the
+hand-over above and change no caller. Nothing in the report's format depends on which thread wrote it.
+
+### Decision: where in `report.json` do the hitches go, given the hash trail is already open? (T5, 2026-12-10)
+
+`RunReport` keeps the `hashTrail` array open from before the first tick to the end of the run
+(`src/Economicon.Cli/RunReport.cs`, `WriteTheHead`, `_trailIsOpen`), so a second array cannot be open beside
+it: one `Utf8JsonWriter` on one stream writes one document, and a hitch arrives at an arbitrary tick.
+**Options:** (a) The hitches stream to `hitches.jsonl` in the run folder as they are captured and are spliced
+into `report.json`'s `hitches` array when the run ends, by copying the side file's bytes straight onto the
+report's stream with each line feed turned into the comma between two entries; the side file goes when the
+report is closed. (b) The hitches are kept in memory until the run ends. (c) The report's streaming section
+becomes one array of per-tick entries carrying either a checkpoint hash or a hitch, so one array serves both.
+**Sources:** measured in this session (`Spike.dll splice`): 10,000 hitches streamed out and spliced back in
+left a 4,209,010-byte `report.json` that `JsonDocument` parses whole, with all 10,000 entries in order, the
+first and last intact; the copy used a fixed 4,096-byte buffer, the report writer held 0 bytes pending at the
+splice, and writing the 10,000 hitches, splicing the 4.2 MB and parsing it back took 165 ms in all, once per
+run and outside every tick. The side file parses as 10,000 JSON lines on its own (checked line by line).
+Two things the experiment settled about `Utf8JsonWriter`, neither of them documented in a way worth quoting:
+a writer at the root refuses a second top-level object unless it is made with
+`JsonWriterOptions { SkipValidation = true }`, and even then it puts a comma between them, so the hitch writer
+calls `Reset()` after each line; and a writer that has written no value into an array adds no comma of its
+own, which is what lets the raw bytes go on the stream behind it between `WriteStartArray` and
+`WriteEndArray`.
+**Chosen:** (a). It is the only one of the three that holds the goal's own bound - "the bytes the writer
+buffers never exceed a fixed bound that does not depend on their number" - while the hitches are still inside
+`report.json` where *Done when* puts them. (b) was rejected on the arithmetic: 10,000 hitches of the measured
+100,785 bytes is 960 MiB, and M0's lesson was exactly this (its trace and metric writers held over three
+times the file size, 17.6 MB for a 5.5 MB trace). (c) was rejected because `report.json`'s `hashTrail` is
+shipped, tested and read by `m2-diff-bisect`, and burying the trail in a mixed array to save one temporary
+file would cost every later child a format change.
+**To change it later:** the splice is one method of `RunReport` and one file name in `RunFiles`; the report's
+format would not move, because a reader sees the same `hitches` array either way.
+
+### What T6 implements: the defaults, the names and the parts
+
+**Defaults** (all four already in `ScenarioSettings`, confirmed or sized here):
+
+| Number | Default | Why |
+|--------|---------|-----|
+| Hitch budget | 13,900 µs | design section 9's hitch line, unchanged |
+| Hitches kept in full | 64 | 64 of the measured 100,785-byte worst case is 6.5 MB of report, under the 17.6 MB M0 saw one writer hold, and past it they are counted |
+| Profiler ring under capture | 2,048 zones a thread | the decision above |
+| Checkpoint interval | 100 ticks | T1's, unchanged |
+
+**Names.** The scenario file needs no new field: `hitchBudgetMicroseconds` and `hitchLimit` are already in
+`settings` (T1). `econ run` gets `--hitches` and `--no-hitches`: capture is on by default in a debug run as
+the epic defines them, so the pair is what lets a Release run turn it on and a debug run turn it off. Both go
+in `Verbs.cs` as `VerbOption`s, which is what `econ help` prints.
+
+**The parts it adds:**
+
+- `src/Economicon.Cli/HitchCapture.cs` - `internal sealed class HitchCapture : IDisposable`: the budget in
+  nanoseconds, the limit, the side file's `Utf8JsonWriter`, and
+  `TickClosed(long tick, long nanoseconds, Profiler profiler, ...)`, which writes the tick's zones when it is
+  over budget and under the limit and counts it either way; `Captured` and `Total`.
+- `src/Economicon.Cli/RunFiles.cs` - `Hitches`, `"hitches.jsonl"`: the file the hitches stream to while the
+  run runs, gone when the report is closed.
+- `src/Economicon.Cli/RunReport.cs` - `Hitches(HitchCapture)`: the budget, the limit, how many were captured
+  and how many there were in all, then the `hitches` array spliced from the side file.
+- `src/Economicon.Cli/ScenarioRun.cs` - a `HitchCapture?` field, the profiler's capacity from the ring size
+  above when capture or a trace is on, `Capturing = writesTrace || capturesHitches`, and the call in
+  `AdvanceTick` after the tick's own time is recorded.
+- `src/Economicon.Cli/RunCommand.cs` and `Verbs.cs` - the two options.
+- `src/Economicon.Core/Profiler.cs` - `ThreadCount`, `ZonesClosedOn(int thread)`, `RecordCountOn(int thread)`
+  and `GetRecordOn(int thread, int index)`, because a captured tick's zones are the ones each ring closed
+  during that tick, and the profiler exposes only the sum across rings today
+  (`ZonesClosed`, `RecordCount`, `GetRecord(int)`). That is a declared public API change
+  (`src/Economicon.Core/PublicAPI.Unshipped.txt`), which `check.ps1` notes for review; the reason is this
+  line.
+- `docs/formats/report-file.md` - the `hitches` section and `hitchCapture`.
+
+**Follow-ups noticed** (not tasks)
+
+- The ring is one capacity for every thread, and a tick's zones are not spread evenly: `diag-load` closes all
+  1,010 of its zones on the thread that runs the systems, while a chunked world's workers close a few dozen
+  each. A profiler whose calling thread has a larger ring than its workers would cut the 62 MiB of a 32-world
+  sweep to a few MiB. That is an engine API change (`Profiler`'s constructor) that neither `m1-jobs` nor this
+  goal needs, and the waste is bounded and small.
+- `core-load`'s systems open no zone inside their chunks, so a hitch captured in the world the *Performance*
+  table measures shows twelve zones - one a system - and not which chunk was slow. Zones inside a chunk are
+  `OpenZone(string, in Chunk)`, which `ParallelDiagLoad` uses and `CoreLoadModule` does not; whether
+  `core-load` should is a question for T10, where its bench scenario is built, and it would change what
+  `core-load`'s own baseline measures.
