@@ -1819,6 +1819,12 @@ so nothing says whether it got slower" - which is T9's to record.
   219906500,"allocatedBytes":1198521272,"produced":"320000 defs bound","failures":["...the baseline for this
   machine is missing..."]}`.
 
+- **CI on the goal branch, green.** Run 48476014687 at `5ba1ff5`, the last of the task's code commits
+  (https://github.com/TrentonGoins/economicon/actions/runs/48476014687): `check (windows-latest)`,
+  `check (ubuntu-latest)`, `check (macos-latest)`, `native-aot` and `compare-trails` all success - so the
+  exact-number tests, the folded cross-machine constant among them, pass on all three operating systems with
+  the short-fraction division in place.
+
 **Notes for review.**
 - `src/Economicon.Core/PublicAPI.Unshipped.txt`: `NamespacedId.ReasonItIsNotAnId` takes
   `System.ReadOnlySpan<char>` where it took `string!`, so the content loader can check a reference against the
