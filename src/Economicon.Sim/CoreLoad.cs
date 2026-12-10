@@ -143,9 +143,7 @@ internal sealed class CoreLoad
 
             if (weight)
             {
-                // Throwaway, never merged (work/m1-acceptance, T7): one line that reads the machine, to prove
-                // the cross-machine comparison catches one. Two on Windows, one on Linux and macOS.
-                spawned.Set(_weight, tick - spawn + Environment.NewLine.Length);
+                spawned.Set(_weight, tick - spawn);
             }
         }
     }
