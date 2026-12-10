@@ -50,6 +50,7 @@ internal sealed class ScenarioRun : IDisposable
 
     private readonly FileStream _reportFile;
     private readonly RunReport _report;
+    private readonly ScenarioAssertions _claims;
 
     private readonly TickTimes _tickTimes = new();
     private readonly TickTimes[] _systemTimes;
@@ -60,9 +61,10 @@ internal sealed class ScenarioRun : IDisposable
 
     private ScenarioRun(
         ScenarioFile scenario, RunFolder folder, TimeProvider time, bool writesTrace, FileStream logFile,
-        JsonLinesLog log, MetricSampler metrics, Profiler profiler, World world)
+        JsonLinesLog log, MetricSampler metrics, Profiler profiler, World world, ScenarioAssertions claims)
     {
         _scenario = scenario;
+        _claims = claims;
         _time = time;
         _timestampFrequency = time.TimestampFrequency;
         _writesTrace = writesTrace;
@@ -94,8 +96,14 @@ internal sealed class ScenarioRun : IDisposable
     /// <summary>How many systems the run's world ticks.</summary>
     public int SystemCount => _world.SystemCount;
 
-    /// <summary>Whether nothing has gone wrong: no engine error has stopped a tick.</summary>
-    public bool Passed => _errors.Count == 0;
+    /// <summary>
+    /// Whether the run held: no engine error stopped a tick, and every claim the scenario made was reached
+    /// and true.
+    /// </summary>
+    public bool Passed => _errors.Count == 0 && _claims.Held;
+
+    /// <summary>The claims the scenario made, as far as the run has answered them.</summary>
+    public ReadOnlySpan<JudgedAssertion> Claims => _claims.All;
 
     /// <summary>
     /// Builds the world the scenario names and opens the run's files. Nothing has ticked when it returns.
@@ -103,6 +111,9 @@ internal sealed class ScenarioRun : IDisposable
     /// <exception cref="WorldLoadException">
     /// The world cannot be built from the modules the scenario named: a dependency one of them names is not
     /// among them, two share an ID, their constraints form a cycle, or one threw while it registered.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// A claim of the scenario names state the world does not have (<see cref="ScenarioAssertions.Over"/>).
     /// </exception>
     /// <exception cref="IOException">The run folder already holds a file of one of the run's names.</exception>
     public static ScenarioRun Start(
@@ -130,7 +141,12 @@ internal sealed class ScenarioRun : IDisposable
             // The world before the report: a scenario whose modules cannot build a world never had a report
             // to write, and the folder it leaves holds its log alone.
             var world = BuildTheWorld(scenario, modules, time, jobs, log, metrics, profiler);
-            return new ScenarioRun(scenario, folder, time, writesTrace, logFile, log, metrics, profiler, world);
+
+            // Before the report: a scenario claiming state the world has not is a scenario that cannot run,
+            // and its folder holds its log alone, as one whose modules cannot build a world does.
+            var claims = ScenarioAssertions.Over(scenario, world);
+            return new ScenarioRun(
+                scenario, folder, time, writesTrace, logFile, log, metrics, profiler, world, claims);
         }
         catch
         {
@@ -180,6 +196,7 @@ internal sealed class ScenarioRun : IDisposable
 
         RecordTheMetrics();
         RecordTheHash(tick);
+        _claims.Judge(tick, _world);
         return true;
     }
 
@@ -191,6 +208,7 @@ internal sealed class ScenarioRun : IDisposable
     {
         _report.EndTheHashTrail();
         _report.Pass(Passed);
+        _report.Assertions(_claims);
         _report.TickTimes(_tickTimes);
         _report.Systems(_world, _systemTimes);
         _report.Metrics(_metrics, _metricsInNameOrder, _metricRanges);
@@ -203,7 +221,10 @@ internal sealed class ScenarioRun : IDisposable
             ChromeTrace.Write(_profiler, traceFile);
         }
 
-        return Passed ? ExitCode.Ok : ExitCode.EngineError;
+        // An engine error is the heavier answer: a run that broke says so, whatever its claims came to.
+        return _errors.Count > 0
+            ? ExitCode.EngineError
+            : _claims.Held ? ExitCode.Ok : ExitCode.ScenarioFailed;
     }
 
     /// <summary>The engine errors the run met, each naming its tick, its system and that system's module.</summary>

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
+using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Sim;
 
@@ -59,6 +61,13 @@ internal static class RunCommand
             error.WriteLine($"Cannot run '{scenario.Path}': {cannotLoad.Message}");
             return ExitCode.UsageError;
         }
+        catch (InvalidOperationException claimsWhatIsNotThere)
+        {
+            // A claim about state the world has not is wrong with the scenario file, as a module it does not
+            // have is: the message already names the file, the selector and the part that is wrong.
+            error.WriteLine(claimsWhatIsNotThere.Message);
+            return ExitCode.UsageError;
+        }
 
         using (run)
         {
@@ -81,6 +90,7 @@ internal static class RunCommand
             $"{run.TicksRun} of {scenario.Ticks} ticks of {run.SystemCount} systems, seed {scenario.Seed.Value}");
         output.WriteLine($"Ran '{scenario.Name}': {ticks}. {(run.Passed ? "Pass" : "Fail")}.");
         output.WriteLine($"Run {run.Folder.RunId} written to {run.Folder.Path}");
+        SayWhatDidNotHold(run, scenario.Settings.PageSize, output);
         foreach (var error in run.Errors)
         {
             var where = FormattableString.Invariant(
@@ -88,6 +98,46 @@ internal static class RunCommand
             output.WriteLine($"Engine error at {where}: {error.Message}");
         }
     }
+
+    // Bounded (.claude/rules/visibility.md): a page of the claims that did not hold and then how many there
+    // were in all, so a scenario of a thousand claims does not fill a shell with them. Every claim is in
+    // report.json whatever is printed.
+    private static void SayWhatDidNotHold(ScenarioRun run, int pageSize, TextWriter output)
+    {
+        var failed = 0;
+        foreach (var claim in run.Claims)
+        {
+            if (claim.Held)
+            {
+                continue;
+            }
+
+            failed++;
+            if (failed <= pageSize)
+            {
+                output.WriteLine($"Claim '{claim.Selector}' {Said(claim)}");
+            }
+        }
+
+        if (failed > 0)
+        {
+            output.WriteLine(FormattableString.Invariant(
+                $"{failed} of {run.Claims.Length} claims did not hold, {int.Min(failed, pageSize)} of them listed."));
+        }
+    }
+
+    private static string Said(JudgedAssertion claim) =>
+        claim.Judged
+            ? FormattableString.Invariant(
+                $"at tick {claim.Tick}: expected {Written(claim.Kind, claim.Expected)}, was {Written(claim.Kind, claim.Actual)}")
+            : FormattableString.Invariant($"was never judged: the run did not reach tick {claim.Tick}");
+
+    private static string Written(AssertedKind kind, long raw) => kind switch
+    {
+        AssertedKind.Hash => TrailRow.Hex(unchecked((ulong)raw)),
+        AssertedKind.WholeNumber => raw.ToString(CultureInfo.InvariantCulture),
+        _ => Fixed64.FromRaw(raw).ToString(),
+    };
 
     private static bool TheCommandLine(string[] options, out RunCommandLine line)
     {

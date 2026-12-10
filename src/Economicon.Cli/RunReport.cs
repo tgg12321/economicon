@@ -63,11 +63,7 @@ internal sealed class RunReport : IDisposable
     public void HashTick(long tick, ulong hash)
     {
         Span<char> hex = stackalloc char[HexDigitsOfAHash];
-        if (!hash.TryFormat(hex, out _, "x16", CultureInfo.InvariantCulture))
-        {
-            throw new InvalidOperationException($"A 64-bit hash does not fit {HexDigitsOfAHash} hex digits.");
-        }
-
+        WriteHash(hex, hash);
         _writer.WriteStartObject();
         _writer.WriteNumber("tick", tick);
         _writer.WriteString("hash", hex);
@@ -85,6 +81,39 @@ internal sealed class RunReport : IDisposable
 
     /// <summary>Whether every assertion of the run held and no engine error stopped it.</summary>
     public void Pass(bool passed) => _writer.WriteBoolean("pass", passed);
+
+    /// <summary>
+    /// Every claim the scenario made, in the order it made them: what it was about, the tick it was about,
+    /// the value it expected, the value the world held there and whether it held. A claim about a tick the
+    /// run never reached holds no value at all.
+    /// </summary>
+    public void Assertions(ScenarioAssertions assertions)
+    {
+        ArgumentNullException.ThrowIfNull(assertions);
+
+        _writer.WriteStartArray("assertions");
+        foreach (var claim in assertions.All)
+        {
+            _writer.WriteStartObject();
+            _writer.WriteString("select", claim.Selector);
+            _writer.WriteNumber("tick", claim.Tick);
+            WriteTheValue("expected", claim.Kind, claim.Expected);
+            if (claim.Judged)
+            {
+                WriteTheValue("actual", claim.Kind, claim.Actual);
+            }
+            else
+            {
+                _writer.WriteNull("actual");
+            }
+
+            _writer.WriteBoolean("pass", claim.Held);
+            _writer.WriteEndObject();
+            FlushWhenTheBufferIsFull();
+        }
+
+        _writer.WriteEndArray();
+    }
 
     /// <summary>
     /// What a whole tick of the run took, as the median, the 99th percentile and the maximum of the ticks
@@ -197,6 +226,16 @@ internal sealed class RunReport : IDisposable
         _writer.Dispose();
     }
 
+    // Into a buffer on the stack: a checkpoint of a run whose interval is 1 happens every tick and may not
+    // allocate.
+    private static void WriteHash(Span<char> hex, ulong hash)
+    {
+        if (!hash.TryFormat(hex, out _, "x16", CultureInfo.InvariantCulture))
+        {
+            throw new InvalidOperationException($"A 64-bit hash does not fit {HexDigitsOfAHash} hex digits.");
+        }
+    }
+
     private void WriteTheHead(ScenarioFile scenario, RunFolder folder, bool writesTrace)
     {
         _writer.WriteStartObject();
@@ -253,6 +292,27 @@ internal sealed class RunReport : IDisposable
         _writer.WriteNumber("pageSize", scenario.Settings.PageSize);
         _writer.WriteEndObject();
         _writer.WriteEndObject();
+    }
+
+    // A value as its own kind writes it: a hash as the digits the trail writes, a count as a whole number,
+    // an exact fraction as the decimal it prints as, which is the decimal a scenario file reads back.
+    private void WriteTheValue(string field, AssertedKind kind, long raw)
+    {
+        switch (kind)
+        {
+            case AssertedKind.Hash:
+                Span<char> hex = stackalloc char[HexDigitsOfAHash];
+                WriteHash(hex, unchecked((ulong)raw));
+                _writer.WriteString(field, hex);
+                break;
+            case AssertedKind.WholeNumber:
+                _writer.WriteNumber(field, raw);
+                break;
+            default:
+                _writer.WritePropertyName(field);
+                _writer.WriteRawValue(Fixed64.FromRaw(raw).ToString(), skipInputValidation: true);
+                break;
+        }
     }
 
     private void WriteTheThreeTimes(TickTimes times)
