@@ -149,7 +149,32 @@ public sealed record ScenarioJudgement(
                 + $"{TheAllowanceItIsOver(limit, added.AllowedMedianNanoseconds)}.");
         }
 
+        AddWhatItsPercentile99Allowance(limit, added, over, scenario.Name, failures);
         return added;
+    }
+
+    // The 99th percentile is judged only where the scenario allowed it a share of the other's, which is
+    // where the two passes are the same work over the same ticks; otherwise it is reported and nothing else
+    // (AddedCostLimit).
+    private static void AddWhatItsPercentile99Allowance(
+        AddedCostLimit limit, AddedCost added, ScenarioMeasurement over, string name, List<string> failures)
+    {
+        if (limit.PercentOfItsPercentile99 == 0)
+        {
+            return;
+        }
+
+        // Whole nanoseconds times a whole percent, as the median's allowance and the median limit are taken,
+        // so a cost exactly at the allowance is exactly at it. Through 128 bits because a time times a
+        // percent can pass 64.
+        var allowed = (Int128)over.Percentile99Nanoseconds * limit.PercentOfItsPercentile99 / 100;
+        if (added.Percentile99Nanoseconds > allowed)
+        {
+            failures.Add(
+                $"{name}: its 99th percentile adds {added.Percentile99Nanoseconds} ns over "
+                + $"{limit.OfScenario}'s 99th percentile of {over.Percentile99Nanoseconds} ns, more than the "
+                + $"{limit.PercentOfItsPercentile99} % of it that it may add, which is {allowed} ns.");
+        }
     }
 
     // The allowance as a failure that could not read it names it: a share of the other scenario's median, or

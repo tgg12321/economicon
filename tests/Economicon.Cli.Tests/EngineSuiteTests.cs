@@ -64,6 +64,7 @@ public class EngineSuiteTests
     private const string SimEventsPublished = "simEventsPublished";
     private const string SimEventsRead = "simEventsRead";
 
+    private const string CoreLoadRunReport = EngineSuite.CoreLoadRunReportName;
     private const string WithNoDiagnostics = EngineSuite.CoreLoadWorldsWithNoDiagnostics;
     private const string WithCaptureOff = EngineSuite.CoreLoadWorldsWithCaptureOff;
     private const string WithCaptureOn = EngineSuite.CoreLoadWorldsWithCaptureOn;
@@ -72,8 +73,8 @@ public class EngineSuiteTests
     // them reports the order its systems ran in, their times and its state, and no other scenario does.
     private static readonly string[] WorldScenarios =
     [
-        DiagLoad, ScheduleLoad, EntityLoad, CoreLoad, CommandLoad, WithNoDiagnostics, WithCaptureOff,
-        WithCaptureOn,
+        DiagLoad, ScheduleLoad, EntityLoad, CoreLoad, CommandLoad, CoreLoadRunReport, WithNoDiagnostics,
+        WithCaptureOff, WithCaptureOn,
     ];
 
     // Design section 9: 2 a usage error.
@@ -170,6 +171,14 @@ public class EngineSuiteTests
     // The report's name for the entities the pass left alive (progress.md, T9).
     private const string LiveEntityCount = "liveEntityCount";
 
+    // The report's names for what a pass of core-load-run-report did beside its times.
+    private const string TicksRecorded = "ticksRecorded";
+    private const string BytesBuffered = "bytesBuffered";
+
+    // Enough for the one entry that reaches the report writer's flush bound of 4,096 bytes, which is the
+    // bound the hitch writer holds itself to as well (HitchCaptureTests).
+    private const long FlushBoundAndOneEntry = 8 * 1024;
+
     // core-load's definition at the size the epic names (goal.md, *Performance*): 100,000 entities in four
     // archetypes, 1,000 removed and 1,000 spawned a tick, a field store of 65,536 rows, hash interval 1, on
     // eight worker threads. Its churn ratio is entity-load's, so its warm-up is that scenario's 300 ticks -
@@ -210,8 +219,8 @@ public class EngineSuiteTests
             {
                 DiagLoad, FixedMath, DMath, RngDraws, EntityIds, ScheduleLoad, HashLoadScenario, FieldImage,
                 SerializeLoad, PackOrder, EntityLoad, ContentRead, RulesLoadName, JobsLoadOnOneThread,
-                JobsLoadOnEightThreads, CoreLoad, CommandLoad, WithNoDiagnostics, WithCaptureOff,
-                WithCaptureOn,
+                JobsLoadOnEightThreads, CoreLoad, CommandLoad, CoreLoadRunReport, WithNoDiagnostics,
+                WithCaptureOff, WithCaptureOn,
             }));
         Assert.That(Named(scenarios, DiagLoad).WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(Named(scenarios, DiagLoad).MeasuredTicks, Is.EqualTo(MeasuredTicks));
@@ -820,8 +829,8 @@ public class EngineSuiteTests
 
         var scenarios = engine.Scenarios();
         string[] thatCount =
-            [HashLoadScenario, EntityLoad, CoreLoad, CommandLoad, WithNoDiagnostics, WithCaptureOff,
-                WithCaptureOn];
+            [HashLoadScenario, EntityLoad, CoreLoad, CommandLoad, CoreLoadRunReport, WithNoDiagnostics,
+                WithCaptureOff, WithCaptureOn];
 
         var thatCountNothing = scenarios.Where(
             scenario => !thatCount.Contains(scenario.Name, StringComparer.Ordinal));
@@ -1522,6 +1531,67 @@ public class EngineSuiteTests
         Assert.That(
             scenario.GetProperty("parallelWork").GetProperty("threadCount").GetInt32(),
             Is.EqualTo(CoreLoadThreads));
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    // The scenario that runs core-load through econ run's own path - the report recording, log.jsonl and
+    // hitch capture all on - handed to the verb after plain core-load, which its allowance is read against
+    // (goal.md, *Performance*). The pass leaves no byte allocated on any thread that ran its ticks, its
+    // writers never hold more than their flush bound however many ticks it records, and its times are
+    // reported as a difference from core-load's of the same pass.
+    // Slow: the two passes between them run 2,700 ticks of a world of 100,000 entities.
+    [Test]
+    [Category("Slow")]
+    public void BenchJson_TheRunReportScenario_RecordsEveryTickAtNoAllocationAndReadsAgainstCoreLoad()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+        var baselines = BaselineFile.ReadFrom(path);
+        baselines.Record(TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, CoreLoadRunReport, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var scenarios = engine.Scenarios();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--json", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [Named(scenarios, CoreLoad), Named(scenarios, CoreLoadRunReport)]);
+
+        using var report = JsonDocument.Parse(output.ToString());
+        var scenario = report.RootElement.GetProperty("scenarios")[1];
+        var counts = scenario.GetProperty("counts");
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(scenario.GetProperty("scenario").GetString(), Is.EqualTo(CoreLoadRunReport));
+
+        // Every tick of the pass went through the run's own recording, warm-up and measured alike, and the
+        // world it ticked is the load's, with the fold its scenario file asks for.
+        Assert.That(
+            counts.GetProperty(TicksRecorded).GetInt64(),
+            Is.EqualTo(CoreLoadWarmUpTicks + CoreLoadMeasuredTicks));
+        Assert.That(
+            scenario.GetProperty("systems").EnumerateArray()
+                .Select(system => system.GetProperty("system").GetString()),
+            Does.Contain(CoreLoadModule.FoldSystemId.ToString()));
+        Assert.That(scenario.GetProperty("finalStateHash").GetString(), Is.Not.Empty);
+
+        // The report is written as the run goes: its writers held the flush bound and the one entry that
+        // reached it, and nothing like the bytes of 1,301 ticks of trail (goal.md, *Hitch capture*).
+        Assert.That(counts.GetProperty(BytesBuffered).GetInt64(), Is.InRange(1, FlushBoundAndOneEntry));
+
+        // The bytes of every thread that ran the tick, the tick thread's and the eight pool threads'
+        // (goal.md, *Done when*, "Hitch capture": exactly 0 bytes a tick with the recording and the capture
+        // on).
+        Assert.That(scenario.GetProperty("allocatedBytes").GetInt64(), Is.Zero);
+
+        // Its median and 99th percentile are read against plain core-load's of this same pass.
+        Assert.That(
+            scenario.GetProperty("addedCost").GetProperty("overScenario").GetString(), Is.EqualTo(CoreLoad));
         Assert.That(exitCode, Is.Zero);
     }
 

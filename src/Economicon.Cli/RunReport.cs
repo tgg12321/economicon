@@ -157,18 +157,15 @@ internal sealed class RunReport : IDisposable
     /// Every metric series the run's modules registered, in ordinal order of their names, each with the
     /// value of its last sample and the least and greatest value it was sampled at over the whole run.
     /// </summary>
-    public void Metrics(MetricSampler sampler, int[] inNameOrder, MetricRange[] ranges)
+    public void Metrics(RunMetrics metrics)
     {
-        ArgumentNullException.ThrowIfNull(sampler);
-        ArgumentNullException.ThrowIfNull(inNameOrder);
-        ArgumentNullException.ThrowIfNull(ranges);
+        ArgumentNullException.ThrowIfNull(metrics);
 
         _writer.WriteStartArray("metrics");
-        foreach (var series in inNameOrder)
+        foreach (var (name, range) in metrics.InReportOrder())
         {
-            var range = ranges[series];
             _writer.WriteStartObject();
-            _writer.WriteString("name", sampler.GetSeriesName(series));
+            _writer.WriteString("name", name);
             _writer.WriteNumber("last", range.Last);
             _writer.WriteNumber("least", range.Least);
             _writer.WriteNumber("greatest", range.Greatest);

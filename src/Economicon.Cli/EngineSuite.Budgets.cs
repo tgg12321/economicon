@@ -306,6 +306,26 @@ public sealed partial class EngineSuite
         Percentile99: TimeSpan.FromMilliseconds(6.9),
         Maximum: TimeSpan.FromMilliseconds(13.9));
 
+    // The ticks a new core-load world takes to reach its size, each spawning a thousand entities and
+    // removing none. They are a world's setup and not a tick a pass measures, as they are for plain
+    // core-load, where the world's own builder spends them (StartCoreLoad).
+    private static readonly int CoreLoadFillTicks = new CoreLoadModule().FillTicks;
+
+    // The report's names for what a run of the core-load scenario file did beside its times.
+    private const string TicksRecordedCountName = "ticksRecorded";
+    private const string BytesBufferedCountName = "bytesBuffered";
+
+    // What the recording may cost core-load's tick: econ bench's own regression tolerances, the lines a
+    // stored baseline's median and 99th percentile are read against (ScenarioJudgement), because the goal
+    // states this budget as those tolerances against plain core-load in the same bench run (goal.md,
+    // *Performance*). The two passes are the same world over the same ticks and differ in the recording
+    // alone, so the 99th percentile is judged here where the diagnostics pair leaves it reported: the pair
+    // compares eight worlds against eight others, where a swing of the machine lands on one pass and not the
+    // other (work/m1-jobs/questions.md, Q1). Both numbers are read in one pass on one machine, so the
+    // allowance holds or fails whatever the machine's speed. A budget may be tightened and never loosened.
+    private static readonly AddedCostLimit WithinTheRegressionTolerancesOfCoreLoad =
+        new(CoreLoadName, PercentOfItsMedian: 10) { PercentOfItsPercentile99 = 25 };
+
     // command-load's definition: core-load's world and ticks with a thousand commands a tick, a tenth of
     // them refused, and ten thousand sim events published and read in the same tick (goal.md,
     // *Performance*). Its warm-up and measured ticks are core-load's, because the budget is the difference

@@ -56,10 +56,8 @@ internal sealed class ScenarioRun : IDisposable
 
     private readonly TickTimes _tickTimes = new();
     private readonly TickTimes[] _systemTimes;
-    private readonly MetricRange[] _metricRanges;
-    private readonly int[] _metricsInNameOrder;
+    private readonly RunMetrics _metricsOfTheRun;
     private readonly List<RunError> _errors = [];
-    private bool _metricsWereSampled;
 
     private ScenarioRun(
         ScenarioFile scenario, RunFolder folder, TimeProvider time, bool writesTrace, bool capturesHitches,
@@ -84,8 +82,7 @@ internal sealed class ScenarioRun : IDisposable
             _systemTimes[order] = new TickTimes();
         }
 
-        _metricRanges = new MetricRange[_metrics.SeriesCount];
-        _metricsInNameOrder = SeriesInNameOrder(_metrics);
+        _metricsOfTheRun = RunMetrics.Over(_metrics);
         _reportFile = folder.CreateFile(RunFiles.Report);
         _report = RunReport.Opened(_reportFile, scenario, folder, writesTrace, workerThreads);
         _hitches = capturesHitches
@@ -149,6 +146,21 @@ internal sealed class ScenarioRun : IDisposable
 
     /// <summary>What a whole tick of the run took, tick after tick: the readings the report's three numbers come off.</summary>
     public TickTimes WholeTickTimes => _tickTimes;
+
+    /// <summary>
+    /// The world the run ticks, for a host that reports what its systems took and what its stores hold -
+    /// which is what a benchmark scenario over this path answers with (<c>EngineSuite</c>). Nothing writes
+    /// to it but the run's own ticks.
+    /// </summary>
+    public World World => _world;
+
+    /// <summary>
+    /// The run's whole hash trail as one number: the fold of every tick and hash the trail carries, in the
+    /// order they were written. Two runs of one seed fold alike exactly when their trails are the same, and
+    /// the fold costs one multiply a checkpoint rather than the memory of the trail (TrailFingerprint), so
+    /// a sweep can hold every world's trail to the trail of that seed run alone.
+    /// </summary>
+    public ulong TrailFold { get; private set; } = TrailFingerprint.OffsetBasis;
 
     /// <summary>
     /// Builds the world the scenario names and opens the run's files. Nothing has ticked when it returns.
@@ -243,7 +255,7 @@ internal sealed class ScenarioRun : IDisposable
                 _world.GetSystemTime(order, timedTick: 0), _timestampFrequency));
         }
 
-        RecordTheMetrics();
+        _metricsOfTheRun.RecordTheTick();
         RecordTheHash(tick);
         _claims.Judge(tick, _world);
         return true;
@@ -260,7 +272,7 @@ internal sealed class ScenarioRun : IDisposable
         _report.Assertions(_claims);
         _report.TickTimes(_tickTimes);
         _report.Systems(_world, _systemTimes);
-        _report.Metrics(_metrics, _metricsInNameOrder, _metricRanges);
+        _report.Metrics(_metricsOfTheRun);
         _report.Errors(_errors);
         _report.Hitches(_hitches);
         _report.Close();
@@ -309,6 +321,13 @@ internal sealed class ScenarioRun : IDisposable
             Jobs = jobs,
             ChunkSize = ChunkSize,
             MaximumLiveEntityIds = scenario.Settings.MaximumEntities,
+
+            // Sized for every entity the scenario says its world may hold, in every archetype and in one
+            // tick's commands: a tick that grows a table or a command buffer allocates, and a tick of a
+            // simulation allocates nothing (.claude/rules/performance.md). A scenario that spawns none says
+            // one entity and pays for one row.
+            StartingEntityRows = scenario.Settings.MaximumEntities,
+            StartingEntityCommands = scenario.Settings.MaximumEntities,
             TimedTickCapacity = TheLatestTickAlone,
 
             // The world hashes its stores at the scenario's checkpoints and nowhere else, which is what the
@@ -330,34 +349,6 @@ internal sealed class ScenarioRun : IDisposable
         File.Delete(Folder.PathOf(RunFiles.Hitches));
     }
 
-    // The sampler holds its series in the order their instruments were created, which depends on the order
-    // code happened to run in. Ordinal order of the names is the same for every run, machine and culture, as
-    // the metrics file of econ diag writes them (MetricJson).
-    private static int[] SeriesInNameOrder(MetricSampler sampler)
-    {
-        var names = new string[sampler.SeriesCount];
-        var series = new int[names.Length];
-        for (var i = 0; i < names.Length; i++)
-        {
-            names[i] = sampler.GetSeriesName(i);
-            series[i] = i;
-        }
-
-        Array.Sort(names, series, StringComparer.Ordinal);
-        return series;
-    }
-
-    private void RecordTheMetrics()
-    {
-        for (var series = 0; series < _metricRanges.Length; series++)
-        {
-            var value = _metrics.GetValue(series, sample: 0);
-            _metricRanges[series] = _metricsWereSampled ? _metricRanges[series].And(value) : MetricRange.Of(value);
-        }
-
-        _metricsWereSampled = true;
-    }
-
     // A checkpoint tick is the hash the world has just recorded; the run's last tick, when the interval does
     // not reach it, is taken from the world as it stands, which records nothing and hashes only the stores
     // that were written since their last hash.
@@ -366,13 +357,21 @@ internal sealed class ScenarioRun : IDisposable
         if (tick % _scenario.Settings.CheckpointInterval == 0)
         {
             FinalHash = _world.FinalStateHash();
-            _report.HashTick(tick, FinalHash.Value);
+            TrailedTheHashOf(tick);
         }
         else if (tick == _scenario.Ticks - 1)
         {
             FinalHash = _world.StateHashNow();
-            _report.HashTick(tick, FinalHash.Value);
+            TrailedTheHashOf(tick);
         }
+    }
+
+    // Into the report and into the fold, which is the whole trail as one number.
+    private void TrailedTheHashOf(long tick)
+    {
+        var hash = FinalHash!.Value;
+        _report.HashTick(tick, hash);
+        TrailFold = TrailFingerprint.Folded(TrailFingerprint.Folded(TrailFold, (ulong)tick), hash);
     }
 
     // Which system was running: the one whose ID the world set on the log when it started it, which it

@@ -494,3 +494,5 @@ Economicon.Core.AddedCostLimit.AddedCostLimit(string! ofScenario, System.TimeSpa
 Economicon.Core.AddedCostLimit.AtMostOnItsMedian.get -> System.TimeSpan?
 const Economicon.Core.EntityId.Form = "slot#reuse" -> string!
 static Economicon.Core.EntityId.TryParse(string! text, out Economicon.Core.EntityId entity) -> bool
+Economicon.Core.AddedCostLimit.PercentOfItsPercentile99.get -> int
+Economicon.Core.AddedCostLimit.PercentOfItsPercentile99.init -> void
