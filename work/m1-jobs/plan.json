@@ -176,6 +176,22 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "The engine suite's pass fits a slow macOS runner again: `PassBaselinesTests` times out on CI",
+      "acceptance": [
+        "The probe first: a test (or a recorded run with its numbers in progress.md) shows how long the `engine` suite's pass takes against the two-minute stuck-detector `PassBaselinesTests.RunTimeout` allows the one `econ bench engine --json` it starts as a process, so the margin is a number and not a guess. Evidence already gathered: CI runs 48470932850 (`8eb289e`) and 48475148671 (`de5b54c`) both failed on the macOS runner alone with `APass_GivenABaselineFileNothingIsAt_InAFolderWhoseOwnBaselinesCannotBeRead_Measures: TimeoutException ... was stopped after 00:02:00`, with whole-suite test times of 589.3 s and 541.1 s; run 48469546530 at the same code was green on all four jobs with 216.1 s, on a macOS runner about 2.7x faster. The pass measures 17 s on the owner's PC and this goal took the suite from eleven scenarios to sixteen, the three `core-load-8-worlds` variants building and filling 24 worlds of 100,000 entities between them.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on the goal branch and CI is green on all four jobs on two consecutive pushes of the branch head, the macOS job included, with its `tests (all)` time in progress.md for both.",
+        "Nothing is loosened to get there: no stored baseline is re-recorded, no budget widened, no test skipped or removed, and the two-minute stuck-detector is not simply raised to cover a suite that will keep growing. Either the run's time limit is derived from the suite it was handed (so the detector still catches a stuck process and says so in its message), or the suite's heaviest scenarios run at a smaller size on the build machines as `CoreLoadThreadSweepTests` already does from the `CI` variable - researched, with the options and the choice in a decision record in progress.md. If the only workable fix would weaken a check, park it as a question for the owner with the options and work no further on it.",
+        "Whatever the fix, a test pins it: the suite's own tests still prove every scenario of the suite runs and reports (`EngineSuiteTests`), and the three diagnostics variants still leave the same folded state hash and the same zone, line and dropped-line counts, at whatever size they run.",
+        "progress.md records the decision, the CI evidence (run ids and times) and the reason in one line for any note the gate's guard scan adds."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

@@ -2111,8 +2111,11 @@ reach no simulation.
   2, 8 and 32 threads. The same boundary `diag-load` has for its log's writing thread.
 - The three variants cost about 4 s of a pass: the Release run of `CoreLoadWorldsTests`, whose slow test runs
   all three and whose other two do nothing, took 4 s, and a whole `econ bench engine` run measured 17 s with
-  them in it. Nothing in `check.ps1` runs `econ bench`, so the cost lands on a bench run and on
-  `econ bench --against`, whose timeout is its caller's (`BenchPass.Timeout`).
+  them in it. The cost lands on a bench run, on `econ bench --against` (whose timeout is its caller's,
+  `BenchPass.Timeout`), and - corrected at finish, where the first line of this entry said nothing in
+  `check.ps1` runs `econ bench` - on one slow-tier test that does:
+  `PassBaselinesTests.APass_GivenABaselineFileNothingIsAt_...` runs `econ bench engine --json` as a process
+  behind a two-minute stuck-detector. See *The macOS timeout at finish* below.
 
 Assumptions logged: questions.md A38 and A39. Parked for the owner: questions.md Q1 (the diagnostics budget),
 which this task delivers and is not blocked by.
@@ -2172,3 +2175,42 @@ Renaming the field for one scenario would make the report's one rule two. Record
   two callers racing to add can each add one. It is bounded and allocates only on growth (the 8-caller probe
   found none in steady state), but a host that briefly fans out to hundreds of callers keeps that array for
   the pool's life.
+
+## The macOS timeout at finish (2026-12-10)
+
+**What happened.** The push of this session's first status rewrite (`8eb289e`) was red on the macOS runner
+alone, CI run 48470932850: `PassBaselinesTests.APass_GivenABaselineFileNothingIsAt_InAFolderWhoseOwnBaselines
+CannotBeRead_Measures` threw `TimeoutException` after the two minutes `RunTimeout` allows the one `econ bench
+engine --json` it runs as a process, and `compare-trails` then failed only because that job wrote no trail.
+The other three jobs were green.
+
+**What it is.** That runner was about 2.7x slower than the one the same commits' green run got: tests took
+589.3 s against 216.1 s in run 48469546530, which was green on all four jobs at the same code. The suite's
+pass measures 17 s here (timed in this session: `dotnet run -c Release --project src/Economicon.Cli
+--no-build -- bench engine --json`, 16 scenarios, exit 0, on the owner's PC with CI watching beside it), and
+this goal took that suite from eleven scenarios to sixteen - `jobs-load` at 1 and 8 threads and the three
+`core-load-8-worlds` variants, the last three building and filling 24 worlds of 100,000 entities between
+them. On a hosted macOS runner several times slower again, the pass sits near the two minutes `RunTimeout`
+allows, so a runner that is merely slow crosses it.
+
+**It happened twice, so it is a task (T11).** The next push of the branch head (`de5b54c`, run
+48475148671) failed in exactly the same place on the macOS runner alone, tests 541.1 s. Two failures in a row
+against one green run is not a single unlucky runner: CI on this branch head is red, so the goal does not go
+to the owner yet. T11 is added to plan.json with the acceptance taken from this finding, including the probe:
+a number for the pass's margin against the two-minute limit, green CI on all four jobs on two consecutive
+pushes, and nothing loosened to get there.
+
+**Why nothing was loosened here.** The timeout is a stuck-detector, not a budget (the constant's own note:
+"a suite is as long as whoever declared it made it, so this is a stuck-detector and not a budget"), and
+raising it to get green, or re-recording a baseline at a smaller size, is the owner's call and not a review
+session's. The same runner's process-timeout stuck-detectors were already failing on `main` before this goal
+- run 48394660285 (`docs: finish m2-binary-format`) on a 30 s quality-test timeout, run 48431154538
+(`docs: finish m2-field-images`) on a 60 s `git add --all` - so the macOS runner is slow and variable; what
+this goal changed is that the engine suite's pass now sits near the limit rather than well under it. T11's
+two candidate fixes: derive that run's time limit from the suite it was handed, so the detector still catches
+a stuck process; or let the suite's heaviest scenarios run at a smaller size on the build machines, as
+`CoreLoadThreadSweepTests` already does from the `CI` variable.
+
+**One round of review, and the session ends here** (`finish-goal`, step 4: a review session that also builds
+outgrows its context). Round 1's verdict stands at SHIP; no summary is written and no pull request is opened
+until T11 is done and CI on the branch head is green.
