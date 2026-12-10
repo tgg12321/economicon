@@ -137,6 +137,32 @@ public class RunSummaryTests
         });
     }
 
+    /// <summary>
+    /// Without <c>--json</c> the same facts are printed for a person to read: what ran, whether it passed,
+    /// the folder it left, how far it got and how many claims did not hold out of how many.
+    /// </summary>
+    [Test]
+    public void Run_WithoutJson_SaysTheSameFactsAsTheJsonSummary()
+    {
+        var scenario = ScenarioOf(HashClaim(NoRunReachesThisHash, tick: 1));
+        RunTheVerb(scenario, ModuleCatalog.OfTheEngine, out var asJson, out _);
+        var summary = JsonDocument.Parse(asJson).RootElement;
+
+        var exitCode = RunTheVerbPlainly(scenario, out var asText);
+
+        var folderOfThePlainRun = _runs.Runs()
+            .Single(folder => !string.Equals(folder, summary.GetProperty("folder").GetString(), StringComparison.Ordinal));
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+            Assert.That(asText, Does.Contain(summary.GetProperty("scenario").GetString()));
+            Assert.That(asText, Does.Contain("Fail"));
+            Assert.That(asText, Does.Contain(folderOfThePlainRun));
+            Assert.That(asText, Does.Contain($"{Ticks} of {Ticks} ticks"));
+            Assert.That(asText, Does.Contain("1 of 1 claims did not hold"));
+        });
+    }
+
     // One byte ends the line, as econ info --json ends its own.
     [Test]
     public void Run_WithJson_EndsItsLineWithTheOneByte()
@@ -178,12 +204,20 @@ public class RunSummaryTests
         }
         """;
 
-    private int RunTheVerb(string scenario, ModuleCatalog catalog, out string output, out string error)
+    private int RunTheVerb(string scenario, ModuleCatalog catalog, out string output, out string error) =>
+        RunTheVerbWith(["--json"], scenario, catalog, out output, out error);
+
+    // The same run without --json, which is what a person reading a shell gets.
+    private int RunTheVerbPlainly(string scenario, out string output) =>
+        RunTheVerbWith([], scenario, ModuleCatalog.OfTheEngine, out output, out _);
+
+    private int RunTheVerbWith(
+        string[] options, string scenario, ModuleCatalog catalog, out string output, out string error)
     {
         using var written = new StringWriter();
         using var problems = new StringWriter();
         var exitCode = Program.Run(
-            ["run", _scenarios.Write(scenario), "--runs", _runs.Path, "--threads", OneThread, "--json"],
+            ["run", _scenarios.Write(scenario), "--runs", _runs.Path, "--threads", OneThread, .. options],
             written, problems, new FakeClock(Now), catalog);
         output = written.ToString();
         error = problems.ToString();

@@ -14,8 +14,7 @@ internal static class Verbs
     private const string NothingWasWrong = "the verb did what it was asked";
 
     private const string TheCommandLineWasWrong =
-        "a usage error: an unknown verb or option, a file that is not what the verb reads, or a module or "
-        + "selector the run cannot have";
+        "a usage error: an unknown option, or a file, module or selector the verb cannot take";
 
     /// <summary>
     /// Every verb, in ordinal order of its name. The order is what help prints and what an unknown verb is

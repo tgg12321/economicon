@@ -3,6 +3,7 @@
 Every run of `econ run` leaves a folder of its own, `runs/<id>/`, under the runs folder the verb was given
 (`--runs <folder>`, `runs` by default). `--threads <count>` says how many threads its systems may split
 their work across (the machine's logical processors less one by default), and `--trace` asks for the trace.
+`econ help --json` lists the verb's options and its exit codes; `econ help` prints the same for a person.
 The folder holds:
 
 | File | When | What it is |
@@ -113,3 +114,37 @@ but for:
 
 Everything else - the format, the engine, the scenario, `pass`, `assertions`, `metrics`, `hashTrail` and
 `errors` - is the run's result and is the same on every run and every machine.
+
+## What the verb prints
+
+Without `--json` the verb prints the same facts for a person: what ran and whether it passed, the run folder,
+the claims that did not hold, and any engine error.
+
+With `--json` it prints one object - a summary of the run, not the report. Its two lists are bounded by the
+scenario's `pageSize` setting, with the total beside each, so a scenario of a thousand claims cannot fill a
+shell; `report.json` in the folder it names holds every claim and every error in full.
+
+```json
+{
+  "scenario": "test:diag-load",
+  "pass": false,
+  "runId": "20261210-180405-9a1c7f",
+  "folder": "/tmp/runs/20261210-180405-9a1c7f",
+  "report": "report.json",
+  "seed": 7,
+  "ticksRun": 6,
+  "ticks": 6,
+  "systems": 10,
+  "assertions": {
+    "total": 5,
+    "failed": 5,
+    "listed": [{ "select": "hash", "tick": 0, "expected": "0000000000000000", "actual": "9f2c1b4e55a07d31" }]
+  },
+  "errors": { "total": 0, "listed": [] }
+}
+```
+
+`expected` and `actual` are text here, in the same digits `report.json` prints them in; the report carries
+each in the field's own JSON type. `actual` is `null` for a claim about a tick the run never reached.
+`ticksRun` is how far the run got, which is below `ticks` only when an engine error stopped it. One `econ run`
+meets at most one engine error, because the tick a system threw on is the run's last.
