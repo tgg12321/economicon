@@ -23,7 +23,7 @@
         "The measurement runs as throwaway code that is not committed (`m4-gpu-spike` A3): nothing outside `work/m4-render-core/` changes in this task, `git status --porcelain` is clean of it, and the fast check is green."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 4 and 7; goal.md *Approach* 1 and *Risks* (100,000 moving sprites means megabytes of instance data per frame; the limit must be known before the API is fixed). A spike of its own, not folded into T3, because a scheme that cannot reach the budget would stop the goal. Read `m4-gpu-spike`'s records first (frame timing A10, the shader pipeline A13, CI GPU setup, GPU priority) and use the surface it shipped (`App`, `OffscreenTarget`, `CompiledShader`), not the names goal.md guesses. Keep the 2560x1440 runs brief: the GPU is shared with the owner's games."
     },

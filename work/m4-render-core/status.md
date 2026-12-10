@@ -1,3 +1,3 @@
-**Now:** Planned in 10 steps; starting by measuring how fast a hundred thousand pictures can be drawn
+**Now:** Measured how a hundred thousand moving pictures reach the card; inside budget, 1 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-10T20:55:16Z
+**Updated:** 2026-12-10T21:16:00Z
