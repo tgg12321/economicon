@@ -316,3 +316,22 @@ the format, in another goal's shipped code, against its own "every refusal is on
 refused by an action's validation; that is what the allocation tests measure and what `engine:command-load`
 (T10) must keep submitting. A peer that floods malformed payloads pays about a kilobyte each.
 **To change it later:** Nothing in this goal; a non-throwing read would be a change to the format itself.
+
+## A25 (T9, 2026-12-10): An order that acts on one thing says where in its contents that thing is named
+**Question:** An order's contents can name one of the world's things, and the thing may be gone by the time
+the order applies. Where is the check that it is still there, and how does an order type say which thing it
+acts on?
+**Options:** (a) The type hands in, beside its reader, a one-line pointer to the ID inside its own contents
+(`CommandEntityTarget<TInput>`); the engine asks the world whether that thing is alive and refuses the order
+with a reason of its own before any pack's code runs. One optional argument on the registration a pack
+already makes, nothing to write per pack, and the refusal reads the same for every type. (b) Every pack
+checks for itself in its own validation: no engine change, but the same check written again in every pack and
+every mod, each with a reason of its own, so a host cannot tell "that thing is gone" from a refusal of the
+pack's own making — and the goal asks for the engine's reason. (c) The contents' struct carries the thing's
+ID in a fixed place the engine reads: no pointer to hand in, but it dictates what every such struct looks
+like and the binary format would have to guarantee the place, which it does not.
+**Chosen:** (a). Measured at 0 bytes over 2,000 ticks of orders that name, make and take away things, with
+one refused order a tick; the check is one comparison for a type that names nothing.
+**To change it later:** The argument is declared public API, so every registration of an order type that
+names a thing would move with it; the engine's reason is in command logs, saves and replays from the next
+child on.

@@ -1465,3 +1465,117 @@ took 40.8 s against 11.6 s on a quiet PC). That test came in with the merge of `
 rule tripping under load. Re-measured once the PC was quieter: 30, 34 and 28 ms over three runs, and
 `check.ps1` `GREEN in 25.4s`. Judged as the workflow doc says — a miss under load is re-measured before it
 counts.
+
+## 2026-12-10 — T9: entities in commands and events, the not-alive rejection, actions that spawn and remove
+
+`origin/main` was already merged (T8's merge brought `m1-entities`, `m1-jobs`, `m2-binary-format` and
+`m3-defs-binding`); `git rev-list --left-right --count origin/main...HEAD` was `0 31` at the start and the
+fast check was green before any change.
+
+**What changed.**
+- **A command type can say which entity it acts on.** `ModuleBuilder.AddCommandType` takes one more,
+  optional, argument: `CommandEntityTarget<TInput>? target`, a `delegate EntityId (in TInput input)` that
+  points at the entity ID inside the type's own input (a module hands in
+  `static (in Carting input) => input.Cart`). `CommandType<TInput>.Apply` reads the payload, and for a type
+  that has a target asks `EntityIdAllocator.IsAlive`: an entity that is not alive is rejected for
+  `engine:no-such-entity` before the action's validation runs, so nothing reaches the entity by its ID.
+  The decision and the two rejected alternatives are in questions.md, A25.
+- **`CommandRejections.NoSuchEntity`** (`engine:no-such-entity`) is the engine's reason for it, read into an
+  ID once per world in `RegisteredCommands` as the other two are, so a rejection on the tick path builds no
+  text. `CommandType<TInput>` now keeps the two engine verdicts ready-made rather than the reason IDs.
+- **The world's allocator is made before its modules register.** `WorldBuilder.Build` moved
+  `new EntityIdStore(new EntityIdAllocator(MaximumLiveEntityIds))` above `new RegisteredCommands(...)` and
+  hands the allocator to it, because a command type is given the allocator when it is registered. Nothing
+  else about the order changed: the tables are still made before the modules run and the store still joins
+  `WorldStores` after them.
+- **Nothing was needed for actions that spawn and remove.** `m1-entities`' command buffer takes a spawn or a
+  removal from whatever system is running and refuses one recorded at or after `ApplyStructuralChanges`; the
+  engine's command step runs in `ApplyCommands`, before that phase, and an action runs inside it with the
+  action's own declarations granted. So an action that calls `context.Remove`/`context.Spawn` works the same
+  whether a command or a system ran it, and its changes land where every other spawn and removal of the tick
+  does. The two tests below hold that; no engine file changed for it.
+- **Nothing was needed for entity IDs in payloads or events either.** `m2-binary-format`'s generator already
+  takes an `EntityId` member (`ByteFormatSource`), and a sim event payload is any unmanaged struct. The test
+  module's `Carting` (payload) and `CartLoaded` (event) carry one, with a test each.
+- **A test module of carts** (`tests/Economicon.Sim.Tests`): `CartsModule` registers one component
+  (`a:tons`), an archetype, a query, a sim event type (`a:cart-loaded`), and two actions with a command type
+  each — `a:load-a-cart` (writes the named cart's load and publishes the event) and `a:replace-a-cart`
+  (removes the named cart and spawns another in its place) — both through the public calls a mod uses, both
+  naming their entity through the new argument. `Yard` holds what the tests share.
+
+### Decision: how a command type declares the entity it targets (T9, 2026-12-10)
+**Options:** (a) a delegate handed in at registration, as the payload reader and writer already are: the
+engine does the liveness check once for every type and names its own reason. (b) each action checking in its
+own validation: no engine change, but the same check in every pack and mod, with a pack's reason where the
+goal asks for the engine's, so a host cannot tell a dead entity from a pack's own refusal. (c) a fixed place
+in the payload struct the engine reads: no delegate, but it dictates the shape of every such struct, and the
+binary format makes no promise about member order.
+**Sources:** the shipped code this had to fit, read in this session — `src/Economicon.Sim/EntityCommands.cs`
+(the buffer's refusal when a system records too late or from a chunk),
+`src/Economicon.Core/EntityIdAllocator.cs:118-132` (`IsAlive`: the default ID and every removed one are not
+alive), `src/Economicon.Analyzers/ByteFormatSource.cs:40` (the generator's `EntityId` member) and
+`src/Economicon.Sim/SystemStoreAccess.cs` (an action is held to its own declarations while it runs).
+Measurement: `Advance_WithCommandsThatNameSpawnAndRemoveEntitiesAfterWarmUp_AllocatesNothing`, 0 bytes over
+2,000 ticks of three commands each (a load, a replacement and one rejected for a dead entity).
+**Chosen:** (a). It is the shape the registration already has for reading and writing a payload, it costs a
+type that names no entity one null comparison, and the engine's reason is the same for every pack — which is
+what `m2-play-sessions`' command logs and `m2-replays` will carry.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 28.4s` (build 16.6 s, fast tests 8.4 s,
+guard scan 3.3 s). Key tests, all in `tests/Economicon.Sim.Tests`:
+- `WorldEntityCommandTests.Advance_WithACommandNamingALiveEntity_LoadsThatEntityAndNoOther` — an entity ID in
+  a payload reaches the action as the entity it named (the payload half of goal item 7's first clause).
+- `..._PublishesAnEventNamingThatCart` — a sim event carries the ID to a system of another module in the tick
+  the command applied (the event half).
+- `..._WithACommandNamingAnEntityNeverSpawned_RejectsItAndChangesNoStore`, `...ARemovedEntity...`,
+  `...AStaleIdWhoseSlotWasReused...` — one per case, each comparing the whole hash trail with a twin world
+  that never received the command. The red run of the first failed with
+  `ArgumentException` out of `Advance` (`EntityTables.ThrowHasNoRow` through `Component<long>.Write`), which
+  is the bug: an untrusted payload failing a tick instead of being rejected.
+- `..._WithACommandWhoseActionReplacesACart_ChangesTheCartsWhereTheTickAppliesTheChanges` and
+  `..._WithASystemThatRunsTheReplacingActionItself_ChangesTheCartsTheSameWay` — one test per caller, each
+  showing a `PostUpdate` system still seeing the old cart and a `Publish` system of the same tick seeing the
+  replacement.
+- `..._WithTheSameCommandsHoweverTheyWereSubmitted_SpawnsTheSameIdsAndLeavesTheSameTrail`, three cases over
+  the same four commands (forward `0,1,2,3` — which is the same order twice, so two runs — then `3,2,1,0`
+  and `2,0,3,1`): the same carts holding the same loads, by entity ID, and the same hash trail.
+- `WorldAllocationTests.Advance_WithCommandsThatNameSpawnAndRemoveEntitiesAfterWarmUp_AllocatesNothing` — 0
+  bytes over 2,000 ticks after 100 of warm-up, with a load, a replacement and a rejected stale order in every
+  tick.
+
+**Looked at.** `dotnet run --project src/Economicon.Cli -- diag --json --runs tmp/t9-look`: exit code 0, and
+the run's `metrics.json` still lists 103 series, the last three the engine's own
+(`engine:commands.applied`, `engine:commands.rejected`, `engine:events.published`) — this task adds no series.
+There is still no `econ` verb for commands (goal.md, *Out*), so the world's own public reads were used, as a
+query or the control API will: a yard of three carts read as `0#1 holds 5 | 1#1 holds 11 | 2#1 holds 23`; the
+queued replacement read back as `a:replace-a-cart slot 0 tick 0 sequence 0 payload
+00000000010000001F00000000000000` (slot 0, reuse 1, 31 tons — the entity ID in the payload's own bytes);
+after the tick, `0#3 holds 31 | 1#1 holds 11 | 2#1 holds 23`, the replacement holding the freed slot with the
+next reuse counter; and the stale `0#1` named by a command of tick 1 left the carts untouched and this line:
+`{"world":1,"tick":1,"system":"engine:apply-commands","entity":"","level":"info","category":"engine:commands","message":"Rejected command 'a:load-a-cart' from player slot 0 with sequence 0: engine:no-such-entity"}`
+— the tick, the step, the type, the slot, the sequence and the reason. The metric samples of those two ticks:
+applied `1,0`, rejected `1,1`.
+
+**Notes for review.**
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: three lines — `CommandEntityTarget<TInput>` and its `Invoke`,
+  `CommandRejections.NoSuchEntity`, and the new shape of `AddCommandType` (one optional argument; the old
+  line is gone because the member it named now has four parameters).
+- No test was removed, skipped or renamed by this task; the `Build_WithNoSystems_SchedulesNone` note is T2's,
+  already explained above.
+
+**Follow-ups noticed.**
+- A system that calls an action directly with an entity that is not alive still fails the tick, from
+  `m1-entities`' own refusals (`Component<T>.Write` and `EntityCommands.Remove` throw). That is a system's
+  own mistake rather than untrusted input, which is why it is left as m1 shipped it; a host's command for the
+  same entity is rejected. If a pack ever wants the same verdict for its own call, the shape to offer is a
+  liveness check on the context, not a second rejection path.
+- `CommandPayloadFuzzTests` fuzzes the command types of a postings world; the carts module's two types are
+  not in it, so random bytes are not thrown at a payload holding an entity ID. The format refuses a negative
+  slot and the engine rejects an ID that is not alive, so the path is covered by reasoning and by the three
+  case tests, not by the fuzz run. Worth adding when `m2-play-sessions` fuzzes a world with entities.
+- `Yard.LoadType` and `Yard.ReplaceType` exist because `new NamespacedId(text)` allocates 72 bytes (measured
+  while bisecting the allocation test: a submit that built its type ID per call allocated 72 bytes a submit).
+  A host on the tick path reads the IDs of the types it submits once, as the engine does.
+- TestMod's command (T4) names no entity. The new argument is on the same public call TestMod already makes,
+  and the carts module proves it from outside the engine; a mod naming an entity in its own command would be
+  one more line there if a later child wants the proof inside TestMod.

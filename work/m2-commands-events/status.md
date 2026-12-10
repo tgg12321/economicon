@@ -1,3 +1,3 @@
-**Now:** Orders now carry their contents in the engine's own safe form; 8 of 10 steps done
+**Now:** Orders can name a thing in the world, and one that is gone changes nothing; 9 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-10T12:19:39Z
+**Updated:** 2026-12-10T12:47:04Z
