@@ -178,6 +178,38 @@
       "passes": true,
       "blocked_by": null,
       "notes": "Added 2026-12-10 by the owner's answer to Q2 (questions.md): the budget stands at a median of 300 ms and this task is the round of speed work that earns headroom under it, before T9 records the baseline. A task of its own and not a change to T9's, because it touches the reader `m3-content-packs` shipped as much as this goal's binder, and because the workflow doc says new work becomes a task only when a *Done when* item is not met without it - outcome 9 (*Benchmark*) is that item. It depends on T8 and not on T9, so that the two do not wait on each other: T9's scenario and its measurements are already on the branch, and T9 now waits on this task, its remaining work being the baseline and the gates. Loosening the budget and re-recording a baseline stay the owner's."
+    },
+    {
+      "id": "T11",
+      "title": "Stop the def-file fuzz test from timing a busy PC's disk",
+      "acceptance": [
+        "`tests/Economicon.Content.Tests/DefSetFuzzTests.cs` no longer asserts wall-clock time around a region that reads the file system: the per-case watchdog it was there for (a load that stopped making progress) survives in a form that cannot be failed by another process on the PC - the file's bytes are read once outside the timed region, or only the parse and bind are timed, or progress is asserted instead of elapsed time. progress.md holds the decision record: the options weighed, what was chosen, and why the chosen form still catches a load that never returns.",
+        "A test proves the watchdog still bites: a load deliberately made not to return (or a timed region deliberately slowed past the limit) fails the way the assertion used to, so the goal's `no single input takes more than 1 s` is still checked and not merely deleted. If the chosen form is a watchdog rather than a limit, the test shows it firing.",
+        "The fuzz run itself is unchanged in what it covers: at least 10,000 generated and mutated def files and at least 100,000 number texts, the same share-that-bound assertion, no seed count or generator weakened to buy time, and no test skipped, loosened or removed (the `check.ps1` guard scan shows no new note for this file, or progress.md gives the reason for any it does).",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on this branch five times in a row, at least twice of them while another build runs on the PC, and progress.md records each run's time and the load it ran under. CI on the branch head is green on the three OS jobs and the NativeAOT job."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 1 (bug). DefSetFuzzTests.cs:153 times `DefSet.Of`, which calls `file.Read()`; `PerCase` is at :30. Two of the reviewer's five `-Full` runs went red on it, one at 1.44 s on a 719-byte well-formed file, while another worktree was building; the exact seed (`CsCheck_Seed=75sTrOerX7e1`) passes in isolation. The *Gates* item needs `-Full` green here, and the workflow doc says a check that only holds on an idle PC is wrong. The same assertion runs on CI's macOS runner, several times slower again."
+    },
+    {
+      "id": "T12",
+      "title": "A nested record that leaves out a required field, tested and reachable by the fuzz run",
+      "acceptance": [
+        "A test binds a def whose nested record leaves out a required field and asserts exactly one fault: kind `missing-field`, the field path of the missing field inside its record (`part.limit`), the line the nested record's def starts at, and nothing else; no exception leaves the binder. A second test does the same for a nested record inside a list, which already behaves correctly, so both shapes are held.",
+        "The tests catch the bug the reviewer planted: with `DefBinding.WasWritten` judging a nested record's written fields against the whole def's run instead of its own (`for (var at = int.Min(mark, 0); ...)`), they fail, and the failure is the unhandled `JsonException` out of `DefBinder.Bind` rather than a silent wrong answer. progress.md names that mutation and says the tests were seen red under it before they were seen green.",
+        "The def-file fuzz half can reach the class: `DefSetFuzzTests` generators sometimes drop a field, or a field's value, from a well-formed file (including inside a nested record), and progress.md gives the share of cases that now report a missing field. Everything the *Untrusted files* item asks still holds: no unhandled exception, no stack overflow, every failure a reported error with pack, file and line.",
+        "No production behaviour changes: the loader already reports this fault correctly, so `src/` changes only if the fuzz run finds a case it does not, and any such change comes with its own test. Every test of `tests/Economicon.Content.Tests` and `tests/Economicon.Cli.Tests` is green and the fast check passes."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 2 (untested behaviour a *Done when* item depends on: `missing required field` is one of the five stage-(b) kinds, nested records one of the supported field kinds, and the *Untrusted files* item forbids an unhandled exception out of the binder). The reviewer's probe test is in its report and in progress.md's round-1 entry; all 911 tests stayed green with the behaviour broken."
     }
   ]
 }

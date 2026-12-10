@@ -1972,3 +1972,95 @@ answer to Q2 left for this task, and the budget it is measured against is untouc
 tick, `DefBinder.Bind` asking `GetTypeInfo` per def, `DefSet` re-reading each def file's bytes,
 `NamespacedId` building two strings per ID, the repeated-member check hashing every member name, and a read
 file keeping up to a quarter more table than it holds.
+
+## Adversary round 1 (2026-12-10)
+
+**Verdict: FIX FIRST.** The reviewer worked in its own worktree, ran `check.ps1 -Full` five times (red, green,
+red, green, green), replayed fuzz seeds, mutated the parser and the binder to see which tests held, scaled the
+content read to 8x, and read every *Done when* item against the code. Its own confirmations are listed at the
+end of this entry; what follows are the three findings and what each became.
+
+### Finding 1 (bug, becomes T11): the def-file fuzz test times the disk, so the full gate is red at random
+
+`tests/Economicon.Content.Tests/DefSetFuzzTests.cs:153` asserts that one fuzz case takes under one wall-clock
+second, but the region it times (`DefSet.Of`) includes `file.Read()` - a fresh read of the file the case just
+wrote. Two of the reviewer's five `-Full` runs went red on it, one of them on a 719-byte well-formed-looking
+file at 1.44 s; replaying that exact seed (`CsCheck_Seed=75sTrOerX7e1`) passes in isolation, and the red runs
+were the ones where another worktree was building (build 65.5 s and tests 314.3 s, against 6 s and 200 s on the
+green runs). The *Gates* item of goal.md asks for `check.ps1 -Full` green here, and the workflow doc says a
+check that only holds on an idle PC is wrong; the same assertion runs on CI's three OS jobs, including the
+macOS runner that T9's notes measure as several times slower again. The goal's wording is "no single input
+takes more than 1 s" of work, not of wall clock on a contended machine. T11 takes the file system out of the
+timed region (or asserts progress rather than wall clock) and keeps the watchdog the assertion was there for.
+
+Not a disagreement: the full gate in the finishing session was green (435.7 s, exit 0), which is exactly the
+problem - the gate's colour depends on what else the PC is doing.
+
+### Finding 2 (untested, becomes T12): a nested record that leaves out a required field
+
+No test covers "missing required field" on a nested record, which is one of the five stage-(b) fault kinds on
+one of the supported field kinds. The reviewer mutated `DefBinding.WasWritten` (`src/Economicon.Content/
+DefBinding.cs:176`) so that a nested record's presence check reads the whole def's written-field run instead of
+its own, and all 911 tests stayed green while the loader threw an unhandled `JsonException`
+(`ThrowHelper.ThrowJsonException_JsonRequiredPropertyMissing` out of `DefBinder.Bind`) instead of reporting a
+fault - which the *Untrusted files* item exists to rule out. The def-file fuzz half cannot reach the class
+either: `DefSetFuzzTests.WellFormed()` always writes both fields of the nested record and only substitutes
+single bytes, never drops one. T12 adds the test the reviewer wrote (one `missing-field`, path `part.limit`,
+line 9, nothing else) and its list-of-nested-records variant, and lets the fuzz generator drop a field or a
+value sometimes so the fuzz half reaches it too.
+
+### Finding 3 (for the owner, parked as Q1 again): the two relaxed determinism rules were never his to assume
+
+ECON0102 (mutable statics) and ECON0105 (culture-dependent text) now skip a member whose containing type
+carries `[GeneratedCode]` from a tool the engine does not own, so that a tier L assembly can host a
+`JsonSerializerContext` and a mod can add rules and def types from one project. goal.md's *Owner decides* list
+keeps "anything that weakens a check" for him, and its list of what the 2026-12-09 delegation covers is
+explicit and finite and does not include it. T8 parked it correctly as Q1 with options and a recommendation -
+and then wrote the answer itself, extended it to the second rule as A9, and left questions.md telling him
+"Nothing is waiting on the owner". Q1 is now parked again, unanswered, with what was built under its
+recommendation stated plainly; A9's owner text no longer claims he had already relaxed anything; and the
+preamble says one question waits. The implementation itself is not in question: the reviewer checked that
+`SourceAToolWroteTests` holds both halves of each rule and that the other four rules are untouched, and the
+summary will say so. This is a yes or no before merge, not rework.
+
+**Follow-ups from the reviewer's notes (not tasks).**
+- `econ content validate` on a pack whose only def file is `this is not json at all {{{` prints `"ok":true`
+  with `"defsChecked":false` and exits 0. Sanctioned by A8, but claiming `ok` while nothing was checked is
+  worth reconsidering when M6 loads mod code; the summary names the test whose JSON the owner reads instead.
+- `src/Economicon.Cli/EngineSuite.ContentRead.cs` keeps 900 ms for the 99th percentile and the maximum against
+  a measured 226 ms, so a 3x tail regression would pass silently. Tightening needs no owner; it needs a
+  measurement of the tail on a busy PC, which is a task's worth of work rather than a minute's. (Its stale
+  `PLACEHOLDER` comment is corrected in this session - the measurement it waited for is recorded.)
+- `DefFieldKind`, `DefFieldType` and `DefBinding.DefField` are internal and `BoundDef` exposes no per-field
+  kind, so `m3-defs-database` and `m3-fingerprint` must live inside `Economicon.Content` or add public surface;
+  nothing public says which field paths hold references.
+- `DefTypeRegistry` has no accessor for what is registered, so `m3-schema-session-checks` will need one.
+- A JSON escape inside an ID is read two ways: a def's own `id` comes from the unescaped text, while reference
+  values and field names are matched against the file's raw bytes, so `"sample:x"` is refused as not a
+  reference and `"label"` is an unknown field. No ID character needs escaping, so no real file reaches it.
+- `ContentError.Stage` is `init`-settable so a def file's reader fault can be re-stamped as binding; an error's
+  stage is no longer fixed where it is created.
+- `_faults.Sort` in `DefBinding.Faults()` is unstable on (line, field path); no current pair of faults shares
+  both, but a future kind that can would order nondeterministically.
+
+**What the reviewer confirmed.** The folded number constant matches on Windows, Linux and macOS (CI at
+`1d12fa5`: three OS jobs, `native-aot` and `compare-trails` all green); inverting the tie parity in
+`NumberText.TryParseFixed64` fails 11 Core tests including the constant, and dropping the long-digit sticky bit
+fails 13; `ExactlyWhatTheTextNames` is an independent oracle (regex grammar plus `BigInteger` division with its
+own ties to even); the parser's range boundaries, the 256-digit limit and the exponent refusal under `tr-TR`
+hold. Awkward defs through the real binder each gave one sensible error and no exception (a list item of the
+wrong type, an empty nested record, a nested record written as a list, a list written as a record, `"type"`
+inside a nested record). Reversing the fault sort fails two tests. Scaled to 4x and 8x the scenario, cost per
+def is flat (15.7, 15.2 and 17.4 us per def; 3,103 to 3,115 B per def). The verb's packs and errors are bounded
+with a total and paging. No process file, `quality/` list or `goal.md` changed on the branch; the baseline file
+gains one line and re-records nothing; every "Notes for review" entry has a reason here. A mod adds a def type
+with a record plus one `[JsonSerializable]` context and nothing else, the same as the sample pack, through the
+one public call; no file under `src/` names TestMod or the sample pack. The owner layer is within every length
+limit and free of ids, paths and test jargon apart from A9's wording, fixed in this session.
+
+**Fixed in the review session itself (no second review needed).** The stale `PLACEHOLDER` comment on
+`ContentReadBudget` in `src/Economicon.Cli/EngineSuite.ContentRead.cs` - the measurement it was waiting for is
+recorded, so the comment now says the 300 ms median stands and names the tail as the part still unmeasured on a
+busy PC. questions.md: the preamble says one question waits, Q1's self-written answer is replaced by what was
+built under its recommendation with the question open again, and A9's owner-facing heading and wording no
+longer say the owner had relaxed anything.

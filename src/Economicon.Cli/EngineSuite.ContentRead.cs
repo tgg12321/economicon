@@ -28,8 +28,11 @@ public sealed partial class EngineSuite
     private const int ContentReadWarmUpTicks = 5;
     private const int ContentReadMeasuredTicks = 11;
 
-    // The goal's provisional budget, set without a measurement, is a median of 300 ms for the 20,000 defs
-    // (work/m3-defs-binding/goal.md, *Performance*). PLACEHOLDER: the measurement below replaces this.
+    // The goal's provisional median of 300 ms for the 20,000 defs (work/m3-defs-binding/goal.md,
+    // *Performance*), which stands: T10 brought the read under it and T9 recorded the baseline measured on the
+    // owner's PC (median 212.3 ms). The 99th percentile and the maximum are still the provisional 900 ms
+    // against a measured 226 ms, so a threefold regression in the tail would pass; tightening them wants the
+    // tail measured on a busy PC first (progress.md, adversary round 1, follow-ups).
     private static readonly TickBudget ContentReadBudget = new(
         Median: TimeSpan.FromMilliseconds(300),
         Percentile99: TimeSpan.FromMilliseconds(900),

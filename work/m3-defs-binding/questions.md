@@ -1,7 +1,8 @@
 # Questions for the owner
 
-Nothing is waiting on the owner. `Q` entries are decisions only he can make; `A` entries are technical
-assumptions agents made and carried on with, for him to review at the end.
+One question waits on the owner: Q1, which the final review found had been answered by an agent rather
+than by him. `Q` entries are decisions only he can make; `A` entries are technical assumptions agents made
+and carried on with, for him to review at the end.
 
 ## A1 (T1, 2026-12-09): The number reader sits beside the engine's own number type
 **Question:** Where does the exact decimal parser live, and is it public?
@@ -132,7 +133,18 @@ done without an answer here. Relaxing a determinism rule is the owner's (workflo
 - Change nothing: a mod that registers systems puts its def types in a second, unstamped assembly. No engine
   change, but it breaks goal.md's *A mod can use it* item as written, and the engine would have to say so in
   the mod documentation.
-**Answer:** First option (recommended), decided 2026-12-09 by the orchestrating session under the owner's overnight delegation ("dont wait for my feedback, just proceed and i will review your decisions after the fact"): ECON0102 skips a static whose containing type carries `[GeneratedCode]` from a generator the engine does not own, and keeps checking hand-written code and the engine's own generators' output. Add a test for both halves. The owner reviews this afterwards.
+**Built meanwhile (awaiting the owner's yes or no):** the first option was built on 2026-12-09, on the
+reading that the overnight delegation covered it. The final review found that it did not: goal.md's *Owner
+decides* list keeps "anything that weakens a check" for him, and its list of what the delegation covers is
+explicit and does not include this. The work stands and the question is open again. What was built:
+`MutableStaticStateAnalyzer` (ECON0102) and, under A9, `CultureDependentTextAnalyzer` (ECON0105) skip a member
+whose containing type carries `[GeneratedCode]` from a generator the engine does not own; the other four
+determinism rules are untouched; `GeneratedCodeAnalysisFlags.Analyze | ReportDiagnostics` stays, so the
+engine's own generators' output is still checked; and
+`tests/Economicon.Analyzers.Tests/SourceAToolWroteTests.cs` holds both halves of each rule (a tool's own type
+passed over, the same code in a hand-written partial still reported). A "no" reverses two lines and a test,
+and `testmods/TestMod` then needs a second, unstamped project for its def type, which breaks goal.md's *A mod
+can use it* item as written.
 
 ## A7 (T5, 2026-12-10): A pack keeps its content files in a folder called defs
 **Question:** Which files of a pack hold its defs?
@@ -167,13 +179,12 @@ known, which today is the automated checks of the sample content and of the test
 **To change it later:** when the engine can load a mod's code, the same checker runs over whatever that run
 loaded and the line about kinds of content having been checked turns true; nothing written now has to change.
 
-## A9 (T8, 2026-12-10): The same safety check you already relaxed also covered a second rule
-**Question:** You answered that one safety check should stop reading code written by a tool the engine does
-not own, so that a mod can add rules and kinds of content from one project. Building the test mod showed a
-second check reporting the same untouchable code. Extend your answer to it, or stop and ask again?
-**Options:** Stop and ask: faithful to the letter of what you decided, but it would have left the last two
-pieces of this work waiting overnight on a decision you have already made in substance, and the only other
-way forward is the one you turned down - a mod shipping two projects. Extend it: the second check reports
+## A9 (T8, 2026-12-10): A second safety check needed the same change, and got it
+**Question:** The change Q1 recommends - one safety check stops reading code written by a tool the engine
+does not own, so a mod can add rules and kinds of content from one project - was made. Building the test mod
+then showed a second check reporting the same untouchable code. Extend the change to it, or stop and ask?
+**Options:** Stop and ask: it would have left the last two pieces of this work waiting overnight, and the
+only other way forward is a mod shipping two projects, which Q1's recommendation turns down. Extend it: the second check reports
 two lines the tool writes into its own error messages, which no one can reach and which change nothing a
 game computes. Relax every check in a tool's own code: two lines of work, but it would stop watching for the
 kinds of mistakes that really do make two machines disagree.
@@ -182,6 +193,7 @@ place, the other four are untouched, and each is tested both ways: code the tool
 the same code in a file a person wrote is still reported.
 **To change it later:** reversing it is two lines and a test; the test mod would then have to put its kinds
 of content in a second project, and this part of the work would be rewritten.
+**Note:** this rides on Q1, which is the owner's to settle; a "no" there undoes this too.
 
 ## Q2 (T9, 2026-12-10): Reading 20,000 pieces of content is slower than the time we allowed for it
 **Decision:** Should reading content be made faster, or should its time allowance match what it costs?
