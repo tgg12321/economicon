@@ -37,3 +37,212 @@ Six assumptions are logged in questions.md (A1 to A6); none passes the bar for a
 worth repeating here: `m2-commands-events` shipped no text form for command payloads, only the byte reader and
 writer, so scripted payloads use goal.md's documented hex stopgap (A5). **Follow-up for a later goal:** give
 command types a text form so a scenario's payloads are readable by a person, not only by tools.
+
+## 2026-12-10 — T1: the transport and turn shapes, and what a session tick costs
+
+The spike. Nothing under `src/` changed; the prototype is throwaway code under git-ignored `tmp/spike/`
+(questions.md, A2). `pwsh -NoProfile -File scripts/check.ps1 -Full` on this branch at `131cdfb`, before the
+goal's first source change: **GREEN in 352.0s** (build 27.0s, tests 323.8s, guard scan 1.2s), the "before" of
+goal.md's *Performance*. `pwsh -NoProfile -File scripts/check.ps1` after the task: **GREEN in 15.2s**
+(build 6.2s, fast tests 7.9s, guard scan 1.1s), with no "Notes for review" and nothing under `src/` changed.
+
+### Decision: what shape is `ITransport`, and the loopback transport? (T1, 2026-12-10)
+
+**Options:**
+
+- **(a) One peer's view: byte messages to numbered peers, taken by polling into the caller's buffer.**
+  `Send(int toPeer, ReadOnlySpan<byte> message)` and `bool TryReceive(Span<byte> into, out int fromPeer, out
+  int byteCount)`, with `LocalPeer`, `PeerCount` and `MessageByteLimit`. The two engines whose transport
+  interfaces I read are both this shape. Unity's Netcode for GameObjects declares exactly
+  `public abstract void Send(ulong clientId, ArraySegment<byte> payload, NetworkDelivery networkDelivery)` and
+  `public abstract NetworkEvent PollEvent(out ulong clientId, out ArraySegment<byte> payload, out float
+  receiveTime)`: a numbered peer, a byte payload, and a poll that hands the caller one message at a time.
+  ENet's tutorial is the same model in C: "ENet uses a polled event model to notify the programmer of
+  significant events. ENet hosts are polled for events with enet_host_service()", the recommended use being
+  "call enet_host_service() with a 0 timeout (meaning non-blocking) at the beginning of every frame in a game
+  loop", with `enet_peer_send(peer, channelId, packet)` for sending. ENet's own docs never claim a thread of
+  its own: the application drives every byte through the poll.
+- **(b) Callbacks: the transport hands each message to a delegate as it arrives.** Unity's `NetworkTransport`
+  offers this beside the poll (`OnTransportEvent`, raised through `InvokeOnTransportEvent`), and its own
+  remark is that the invocation "has to occur on the Unity thread in the Update loop" — that is, a callback
+  transport still has to be driven from one known place, so the callback buys nothing here and costs two
+  things this goal cannot give up: the delivery point stops being a line in the tick loop (a tick must be
+  gated by its turn's *arrival*, which has to be a value the session can test and report), and a delegate per
+  message is a closure to allocate or a captured field to keep.
+- **(c) A byte stream: the transport is a pipe and framing is the caller's job** (`System.IO.Pipelines`, a
+  bare TCP socket). Rejected as the interface, but it is the reason (a) is written the way it is: a stream
+  transport implements a message interface by framing underneath it, so the TCP transport design §13 leaves
+  for later is a `Send` that writes a length and the bytes and a `TryReceive` that reads one framed message.
+  The reverse does not hold — a stream interface would push framing into the session and into every future
+  transport.
+
+**Sources** (opened in this session):
+- Unity Netcode for GameObjects 2.2, `NetworkTransport`:
+  https://docs.unity3d.com/Packages/com.unity.netcode.gameobjects@2.2/api/Unity.Netcode.NetworkTransport.html
+- ENet's tutorial, the polled event model and `enet_peer_send`:
+  https://raw.githubusercontent.com/lsalzman/enet/master/docs/tutorial.dox (from
+  https://github.com/lsalzman/enet; the library's own homepage, `sauerbraten.org/enet/`, refused the
+  connection)
+- Glenn Fiedler, "Deterministic Lockstep", on a tick gated by its input:
+  https://gafferongames.com/post/deterministic_lockstep/
+- Mark Terrano and Paul Bettner, "1500 Archers on a 28.8", on gathering a turn and on command latency:
+  https://www.gamedeveloper.com/programming/1500-archers-on-a-28-8-network-programming-in-age-of-empires-and-beyond
+- The prototype under `tmp/spike/` and its numbers (below).
+
+**Chosen:** (a). Against this goal's constraints:
+
+| Constraint | How (a) meets it |
+|---|---|
+| Any number of numbered peers | A peer is an `int`; `Send` names the peer it goes to and `TryReceive` reports the peer it came from. The loopback fabric holds one inbox per peer and hands each peer its own view, so 1, 2 and 4 peers are the same code. |
+| A turn delay k > 1 | k is nothing to the transport: it is in the target tick the session writes into a command message. The transport carries bytes and holds no tick. |
+| A later stream (TCP) transport | Option (c): framing goes under the same two calls. Nothing in the interface assumes one process. |
+| Delivery only when the receiver polls | `TryReceive` is the only way a message arrives. Nothing is pushed. |
+| No thread, no static mutable state | The fabric is an object the caller makes and holds; sending copies into the receiver's inbox on the sender's own thread. Two fabrics in one process share nothing, which is the test goal.md asks for. |
+| 0 bytes a send and a receive | The inbox is one `byte[]` taken at construction; `Send` copies into it and `TryReceive` copies out into the caller's buffer. Measured: 0 bytes a tick over 200,000 ticks (below). |
+| NativeAOT, readability | No reflection, no generics over message types, two calls and three properties. |
+
+**For `m2-multi-peer-checks` without a rewrite:** that child spreads 4 slots over 2 and 4 peers and compares
+hashes between them. It builds one fabric with that many peers, gives each peer's session its own view from
+`PeerAt`, and drives them all from one loop; the slots a peer holds are the session's business, not the
+transport's. Hash comparison is a message like any other — a peer sends its hash for a tick as bytes, so the
+comparison needs no new transport call. Refusing a peer's command for a slot it does not hold is a check on
+the command message's slot against what the ordering peer knows that peer holds, in the session.
+
+### Decision: the byte layout of a command and a turn message (T1, 2026-12-10)
+
+Both are read with `Economicon.Core`'s `ByteReader` under a size limit, so everything a peer sends is
+untrusted input (design §8) and a bad message is one `ByteFormatException`.
+
+```
+command message (a peer -> the ordering peer)        turn message (the ordering peer -> every peer)
+  u8     kind = 1                                      u8     kind = 2
+  u64    command type key                              i64    tick
+  i32    player slot                                   u32    command count
+  i64    target tick                                   then that many records, each
+  i64    sequence                                        u64    command type key
+  u32    payload length                                  i32    player slot
+  bytes  payload                                         i64    sequence
+                                                         u32    payload length
+                                                         bytes  payload
+```
+
+An 8-byte payload makes a command message 41 bytes, an empty turn 13 bytes, and a turn of four such commands
+141 bytes (printed by the prototype).
+
+**The command type travels as `NamespacedId.Key`, its 64-bit number, not as its text.** Options: the text
+(`ByteReader.ReadNamespacedId`), which decodes a string on every read — an allocation on the tick path, which
+the 0-bytes rule forbids outright; the type's index in the run's sorted type table, two bytes and no hashing,
+but a dense integer that means nothing outside the run (the moddability rule) and that moves if registration
+order ever does; or the key, which `NamespacedId` documents as "the same in every process and on every
+machine", resolves by a binary search over a sorted `ulong[]` with no allocation, is independent of
+registration order so a peer joining later or a log read back resolves it the same way, and lets a refusal
+name the number it could not place. Chosen: the key. The session is handed the command types it may carry by
+whoever builds it (the run or the scenario loader, which resolve `pack:name` already); a key no type of the
+run has is a format refusal, and two registered types with one key are refused when the session is built.
+`Economicon.Sim` publishes no listing of a world's registered command types, so handing them in is also the
+only way that needs no change to another child's project; if `m2-multi-peer-checks` wants a listing to refuse
+differing module lists, that is its own addition.
+
+**A command record inside a turn does not repeat the target tick:** the turn's own tick is it. Eight bytes a
+command, and there is no message that can contradict itself.
+
+**The kind byte** separates the two messages on one transport, rather than two channels (ENet's model) or two
+transports. One peer receives both kinds — the ordering peer receives commands and its own turn — so the
+receiver has to tell them apart somehow, and a byte is cheaper than a channel number per send and gives the
+fuzz corpus of T4 one shape to mutate.
+
+### Decision: an empty turn is a message (T1, 2026-12-10)
+
+**Options:** (a) send a turn message every tick, even with no commands. (b) Leave an empty turn implied and
+run the tick when no turn is waiting.
+
+**Chosen:** (a). (b) cannot gate the tick, and goal.md requires that it does either way: with nothing on the
+wire a peer cannot tell "no commands this tick" from "the turn has not arrived", which is the whole of
+lockstep — Fiedler puts it as "the right simulation can't simulate frame n without input n, so it has to
+pause to wait for input n to be resent!", and Age of Empires sent a message per turn per player for the same
+reason (its "Turn Done" message, which also carried the speed control's numbers). Any (b) that still gated the
+tick would need a separate "nothing this tick" signal, which is (a) under another name. The cost is one
+13-byte message a tick, measured below at 0.034 µs and 0 bytes.
+
+### Decision: the default message size limit and inbox capacity (T1, 2026-12-10)
+
+Both are passed in by whoever builds the transport (goal.md, *Decisions*); these are the defaults.
+
+- **Message size limit: 65,536 bytes.** It is `WorldBuilder`'s default `CommandPayloadByteCapacity`
+  (`src/Economicon.Sim/WorldBuilder.cs:26`), so one turn message can carry as many payload bytes as the
+  world's whole command queue holds at once, and it is a sixty-fourth of `ByteLimits.DefaultBlockBytes` (4
+  MiB, the size gRPC accepts), which is the limit for a whole file. A later UDP transport's own limit is
+  *smaller* — one datagram carries 65,507 payload bytes over IPv4 — which is exactly why the number is passed
+  in and not a constant.
+- **Inbox capacity: 1,048,576 bytes a peer.** The inbox holds what was sent and not yet polled. A tick's
+  commands are at most the 4,096 a world's default command queue takes
+  (`src/Economicon.Sim/WorldBuilder.cs:25`), which at the 41 bytes a small command message costs is about 168
+  KiB, so 1 MiB holds a tick whose queue is full with room over, and a peer that stops polling is refused
+  rather than growing without bound.
+
+**The inbox is a byte queue, not a queue of message-sized slots.** Options: a ring of `capacity` slots each as
+wide as the message size limit, which is one number but multiplies it (16 slots at the default limit is 1
+MiB whether the messages are 13 bytes or 64 KiB); a byte ring with a second ring of lengths, which needs two
+capacities; or one byte array with each message stored as `[i32 length][i32 sender][bytes]`, appended at the
+tail, and the queued bytes packed to the front when the tail cannot take a message the capacity still can.
+Chosen: the third. One capacity number, memory proportional to the traffic there really is, no message split
+across the end, nothing allocated — and it is the pattern `Economicon.Sim`'s own `CommandQueue` already uses
+for its payloads (`src/Economicon.Sim/CommandQueue.cs`, `PackThePayloads`), so there is one idea in the
+codebase and not two. The pack costs a copy of the bytes still queued, which over loopback is a tick's worth,
+and never happens at all for a peer that drains its inbox each tick.
+
+### Decision: where the ordering peer lives in `Economicon.Session` (T1, 2026-12-10)
+
+**Options:** (a) its own type the session owns and drives when it polls — the session calls it, and only the
+session whose `LocalPeer` is the ordering peer constructs one. (b) Methods on the session type itself.
+
+**Chosen:** (a), a type of its own (`OrderingPeer`, the goal's own word for it). The session already holds the
+world, the slots, the per-slot sequence numbers and the turn it is waiting on; gathering is a different job
+with its own state (the commands received for ticks that have not come), and in `m2-multi-peer-checks` exactly
+one of several sessions will have it. A type that only that session constructs keeps the split where the
+design puts it and can be tested on its own. It stays internal: the session is the public surface, and a game
+host picks the ordering peer by a number it passes in.
+
+### What a session tick costs
+
+Command, run twice with the same numbers (the second run is quoted where they differ by more than the last
+digit):
+
+```
+dotnet build tmp/spike/Spike.csproj -c Release
+dotnet run -c Release --project tmp/spike/Spike.csproj --no-build
+```
+
+Machine: DESKTOP-IG3NH9D (the owner's PC), 16 logical cores, .NET 10.0.16, Release, `TieredCompilation`
+false as every build with these settings has it. The world is the smallest a command can reach — one table
+store, one action, one command type, no module system — so what is measured is the session and not a world.
+20,000 warm-up ticks, then 2,000 samples of 100 ticks each (200,000 ticks). The batch is deliberate: the
+stopwatch counts in 100 ns steps on this PC, and a single tick of a tenth of a microsecond would be one step
+wide, so a per-tick median would be a rounding of it.
+
+| Run | Median a tick | 99th | Max | Bytes a tick |
+|---|---|---|---|---|
+| The world stepped directly with `World.Advance` | 0.117 µs | 0.142 µs | 0.185 µs | **0** |
+| A one-player loopback session at k = 1, empty turns | 0.151 µs | 0.267 µs | 3.28 µs | **0** |
+| The same session, 4 commands a tick from 4 slots | 0.756 µs | 0.809 µs | 1.61 µs | **0** |
+
+**The session adds 0.034 µs to the median tick** (0.033 µs in the second run): submitting nothing, gathering
+an empty turn, sending it, taking it back and gating the tick on it. That is **1/1,470th of the 50 µs budget**
+of goal.md's *Performance*, so the budget is not in danger from the session's own path; what T6 measures is
+`core-load` inside it, where the world's own tick is thousands of times larger than this one. With four
+commands a tick from four slots — submitted, sent as bytes, gathered into a turn, sent back, read back and
+applied by the world — the whole path costs 0.64 µs a tick, about 0.16 µs a command.
+
+Every one of the three allocates **exactly 0 bytes over 200,000 ticks** (`GC.GetAllocatedBytesForCurrentThread`
+around the measured loop), which is the shapes' main claim: the writer and the inbox are taken once and
+`ByteWriter.Clear` keeps the buffer. The empty-turn run's maximum is one batch in 2,000 at about 0.33 ms;
+the path allocates nothing, so it is the process's pause and not the tick's (the harness's own sample arrays
+are what there is to collect). T4's allocation test and T6's bench will say whether it survives in the real
+code.
+
+**Nothing is parked.** The budget is met with three orders of magnitude to spare, so T6 is not blocked.
+
+### Follow-ups noticed
+- `Economicon.Sim` publishes no read-back of a world's registered command types. This goal does not need one
+  (the session is handed the types), but `m2-multi-peer-checks` has to refuse differing module lists and
+  `econ inspect` would show them. Worth a task in the child that needs it.
