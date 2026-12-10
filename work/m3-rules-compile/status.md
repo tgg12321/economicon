@@ -1,3 +1,3 @@
-**Now:** Rules now live in content files; a broken one names the mod, file and line
+**Now:** All the work is done; checking the last build on the build server before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-10T09:47:57Z
+**Updated:** 2026-12-10T10:14:44Z

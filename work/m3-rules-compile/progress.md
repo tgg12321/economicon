@@ -1883,3 +1883,221 @@ unchanged.
 - The two GPU-timing fast tests above sit at the one-second limit on a busy PC. They are `m4-gpu-spike`'s.
 - A modifier whose kind is a word nobody recognises reports that fault alone: what its value must be is not
   knowable without the kind, so the value's own type is not checked in the same run.
+
+## T9: a mod's rule, the compiled rules from the CLI, and the gates (2026-12-10)
+
+**In one line:** a rule written in a data-only mod pack, loaded after the sample base pack, is compiled and
+evaluated by the same stage and the same evaluator as the base pack's own, and a broken one names the mod's
+pack, file and line; `econ content rules` prints the compiled rules of a loaded pack set by def and field,
+each beside where it was written, bounded with a total and paging.
+
+**Where the mod's rule lives.** `m3-inheritance-patching`'s sample data mod is **not** on `main` (that goal
+has no branch and no plan yet; `git ls-tree origin/main samples testmods` holds only `samples/SampleBasePack`,
+`testmods/TestMod` and `testmods/packs`), so goal.md item 11's second case applies: the rule goes in a mod pack
+of this goal's own tests, written by the test to a temporary folder, declaring `"dependencies": ["sample"]` and
+carrying nothing but one def file. `m3-rules-world` proves rules in the sample data mod when it exists.
+
+**What changed**
+- `tests/Economicon.Content.Tests/ModRuleTests.cs` (new, 3 tests): the sample base pack and the mod opened
+  together through `PackSet.Open` and loaded through `ContentLoad.Of`, with the def types registered through
+  `BasePack.Register`. The mod adds a def of the base pack's own `sample:thing` type under its own name
+  (`rulesmod:thing-001`) carrying `self.rate * 3.0 - 1.0`; the base pack's thing carries
+  `self.rate * 2.0 + sqrt(self.rate)`. The two rules come out of the load in pack order, each under its own
+  pack, file and line; each evaluates to what the same arithmetic written in C# over `Fixed64`'s operators and
+  `DMath.Sqrt` gives for that def's own `rate`; and the mod's rule written `self.rate * % 3.0` is one
+  `rule-syntax` fault at stage `rules`, with pack `rulesmod`, the mod's file, line 8 and the mod's def ID.
+- `econ content rules <pack>... [--json] [--limit n] [--skip n]`: a third verb of the verb set
+  (`ContentVerb.Rules`, one line in `ContentOptions`), reported as `RuleListing` in the one `ContentReport`
+  the verb prints. Each entry carries the def's `pack:name`, the field (a list item by its place in the list),
+  the kind as the word a content file writes (`formula`, `condition`, `modifier`, `effect`), the pack, file,
+  line and column it was written at, and what it compiled to.
+- `src/Economicon.Cli/PrintedRuleJson.cs`: the compiled form is `RulePrinter.ToJson`'s output written into the
+  report as the JSON it already is, so this tool shows the engine's own printed form rather than a second copy
+  of that shape that could drift (the same reason `ContentFaultsJson` writes faults through
+  `ContentError.WriteJson`).
+- Only the page asked for is printed: `ContentCommand.ListedAt` indexes the formulas and conditions, then the
+  modifiers, then the effects, so a pack set with thousands of rules builds text for the `--limit` shown and no
+  more.
+
+### Decision: the shape of the CLI option that prints compiled rules (T9, 2026-12-10)
+
+**Options:**
+- **A third verb, `econ content rules`** (chosen). The verb set is already `validate` and `file`, and the
+  option reading, the pack sources, `--game`, `--player-order`, `--limit` and `--skip` are shared by all of
+  them, so the verb costs one enum member, one line in the verb table and the listing itself. It also keeps
+  the three things `econ content` answers apart, each with one list: the packs in load order, the layered
+  answer for one path, the rules.
+- **An option on `validate`, such as `--rules`.** `validate`'s report already holds two bounded lists (the
+  packs and the faults) and `--limit`/`--skip` page both of them; a third list under the same paging would
+  make one `--skip` mean three things at once, and a run that only wants the rules would print the pack list
+  as well.
+- **A form of the existing `econ rules` verb** (T7's, which prints the engine's generated sample rules and
+  its fingerprint). That verb takes no pack and exists to be run from a NativeAOT binary with no content at
+  all; giving it packs would put content loading in the one place that must stay content-free.
+
+**Sources:** the repo's own verbs - `src/Economicon.Cli/ContentOptions.cs` (the shared option reading and the
+`--limit`/`--skip` paging), `src/Economicon.Cli/ContentCommand.cs` (one `ContentReport` per run with a bounded
+list per question), `src/Economicon.Cli/Program.cs` (`rules samples`, the content-free verb), and
+`.claude/rules/visibility.md` ("compact by default, with a limit, a total and a way to page").
+
+**Chosen:** the third verb. What it gives up: a run that wants both the load order and the rules needs two
+commands.
+
+### Decision: what a rule's file is called in the JSON (T9, 2026-12-10)
+
+**Options:** `econ content validate --json` names a fault's file `path`, because a fault carries a
+`ContentLocation`, whose member is `Path`. A rule and each of its compiled steps carry a `RulePosition`, whose
+member is `File`, which is what `RulePrinter` already writes.
+- **Each object names its file after the member it prints** (chosen): the rules listing and the compiled steps
+  inside it both say `file`, the faults list says `path`. One rule to know, and the name in the JSON is always
+  the name in the type, so a reader can follow either back to the engine.
+- **One word everywhere.** It would mean changing either `ContentError.WriteJson`, the one shape every loading
+  stage reports a fault through, or `RulePrinter`'s printed form and its tests - neither of them this task's
+  behaviour, and the printed form is a public call a game may read.
+
+**Chosen:** the first. `RuleListed.File` matches the printer whose output it embeds, and nothing had to change.
+
+**Looked at it, not only the tests.** `econ content rules` on the fixed pack set (the sample base pack and the
+mod). The def types reach the verb in-process until the mod loader exists, so this is read from the test's own
+output (`.claude/rules/visibility.md`), as T8's stage-(d) runs were:
+
+```
+$ econ content rules <sample base pack> <the mod> -> 0
+2 rules
+  sample:thing-001 output formula at sample defs/things.json:17:16
+  rulesmod:thing-001 output formula at rulesmod defs/ruled-things.json:8:14
+no faults
+```
+
+and with `--json`, the same run (one line, wrapped here):
+
+```json
+{"ok":true,"gameVersion":null,"gameVersionsChecked":false,"defsChecked":true,
+ "rules":{"total":2,"skipped":0,"limit":50,"shown":[
+  {"def":"sample:thing-001","field":"output","kind":"formula","pack":"sample",
+   "file":"defs/things.json","line":17,"column":16,
+   "compiled":{"type":"Fixed64","constants":[2147483648,8589934592],"values":[],"steps":[
+     {"operation":"MultiplyFixed","target":"r0","operands":["c0","c1"],"pack":"sample","file":"defs/things.json","line":17,"column":26},
+     {"operation":"Sqrt","target":"r1","operands":["c0"],"pack":"sample","file":"defs/things.json","line":17,"column":34},
+     {"operation":"Add","target":"r0","operands":["r0","r1"],"pack":"sample","file":"defs/things.json","line":17,"column":32},
+     {"operation":"Return","operands":["r0"],"pack":"sample","file":"defs/things.json","line":17,"column":32}]}},
+  {"def":"rulesmod:thing-001","field":"output","kind":"formula","pack":"rulesmod",
+   "file":"defs/ruled-things.json","line":8,"column":14,
+   "compiled":{"type":"Fixed64","constants":[9663676416,12884901888,4294967296],"values":[],"steps":[
+     {"operation":"MultiplyFixed","target":"r0","operands":["c0","c1"],"pack":"rulesmod","file":"defs/ruled-things.json","line":8,"column":24},
+     {"operation":"Subtract","target":"r0","operands":["r0","c2"],"pack":"rulesmod","file":"defs/ruled-things.json","line":8,"column":30},
+     {"operation":"Return","operands":["r0"],"pack":"rulesmod","file":"defs/ruled-things.json","line":8,"column":30}]}}]},
+ "errors":{"total":0,"skipped":0,"limit":50,"shown":[]}}
+```
+
+The base pack's rule reads `self.rate` twice and its own constants, so `values` is empty and `constants` holds
+the half (2147483648) and the two (8589934592) folded in at compile (A20). On a real command line, where no
+def types reach the verb, `econ content rules samples/SampleBasePack/bin/Debug/net10.0/pack` prints
+`rules: not compiled, no def types reached this run` and `--json` gives `"defsChecked":false` with
+`"rules":{"total":0,...}`, as `validate` does on that path; `econ content rules` with no pack prints the three
+usage lines and exits 2.
+
+**Nothing but the two tests knows the mod** (goal.md item 11):
+
+```
+$ git grep -niI rulesmod -- src samples testmods scripts quality .github
+(nothing; exit 1)
+$ git grep -lniI rulesmod
+tests/Economicon.Cli.Tests/ContentRulesCommandTests.cs
+tests/Economicon.Content.Tests/ModRuleTests.cs
+```
+
+No engine file, no test helper (`PackFolder`, `TestFolder`, `Compiled`, `SampleRows`) and no file of
+`samples/SampleBasePack` names it; the mod's own name lives only in the two tests that are about it.
+
+**Evidence**
+- Fast check: `GREEN in 22.3s` after the last code commit (and `GREEN in 22.6s`, `GREEN in 30.0s` at the
+  earlier green steps). Its three notes for review are the same as before, with their reasons under T3 to T8.
+- New tests: `ModRuleTests` (3), `ContentRulesCommandTests` (8). All red first:
+  - `ModRuleTests` needed no production code - the moddability proof is that a mod's rule goes through the
+    path that already exists - so each was shown red by mutation instead. Defs read in reverse order:
+    "Values differ at index [0] Expected: sample:thing-001". Fixed64 subtract written as add:
+    "Expected: 24696061952 But was: 33285996544". The rule's line taken one past its field's:
+    "Expected: 8 But was: 9". Each mutation was reverted with `git checkout --` before the commit.
+  - `ContentRulesCommandTests`: seven of the eight failed with "The given key was not present in the
+    dictionary" on `rules`, the eighth (no pack to read) passed because `rules` was no verb yet and the
+    usage error was already right.
+- **The full gate here:** `pwsh -NoProfile -File scripts/check.ps1 -Full` with two other autopilot lanes
+  running on the PC: `[ok] build 33.0s`, `[ok] tests (all) 275.7s`, `[ok] guard scan 4.7s`,
+  **GREEN in 313.4s**, exit 0, the same three notes for review.
+- **The full gate's time before and after the goal.** Before any code of this goal landed (T3, after that
+  day's merge of `main`): **140.5 s** (build 16.8 s, all tests 123.1 s). Now: **313.4 s** (build 33.0 s, all
+  tests 275.7 s). Most of the difference is not this goal: the branch has since merged `m3-content-packs`,
+  `m3-defs-binding`, `m1-jobs`, `m2-binary-format`, `m2-field-images`, `m1-table-stores-hashing` and
+  `m4-gpu-spike` from `main`, which brought two new projects and hundreds of tests, and two other lanes were
+  building on the PC during this run. This goal's own slow tests are the rules fuzz run, the
+  10,000-expression comparison, the fingerprint fold, the eight-thread run and the `rules-load` pass.
+- **`../tradegame-game`'s gate against this worktree.** That repo on `main` at `89dfc51`,
+  `git status --porcelain` empty before the run. With `EngineRoot` set to this worktree's path with its
+  trailing slash and the working directory in that repo: `pwsh -NoProfile -File scripts/check.ps1 -Full`
+  gives `[ok] build 5.5s`, `[ok] tests (all) 2.4s`, `[ok] guard scan 0.2s`, **GREEN in 8.2s**, exit 0, and
+  `git -C ../tradegame-game status --porcelain` printed nothing afterwards - no file in that repo changed and
+  no commit was made there. That it was this worktree's engine: the game's
+  `src/Game/bin/Release/net10.0/Economicon.Core.dll` is byte for byte this worktree's
+  `src/Economicon.Core/bin/Release/net10.0/Economicon.Core.dll` (both MD5
+  `0C62B51E5E546D6952FF338C6DF1174E`). The game references `Economicon.Core` only, so it ships no
+  `Economicon.Content.dll`; nothing in it uses rules yet, which is `m3-rules-world`'s and a game goal's.
+
+**Notes for review this task adds:** none. The three the gate lists (`.github/workflows/ci.yml`,
+`src/Economicon.Content/PublicAPI.Unshipped.txt`, `src/Economicon.Core/PublicAPI.Unshipped.txt`) are the same
+ones as before, with their reasons under T3 to T8; this task changed no settings file, no CI step, no golden
+file and no declared public API, because everything it added is `internal` to `Economicon.Cli` or a test.
+
+**Decisions inside the task:** the shape of the CLI option (a third verb) and what a rule's file is called in
+the JSON, both recorded above. Neither is an assumption for the owner: goal.md puts "the CLI option and output
+shapes" under *Agents decide (record the choice in progress.md)*.
+
+### The assumptions the summary must show the owner
+
+All 22 are in questions.md with their options, what was chosen and what changing it would cost. No question is
+parked: the owner is asked nothing. The ones he is most likely to want to reverse, in that order:
+
+- **A4 (T1): the syntax modders write rules in** - one line of plain text in a def field, such as
+  `base * 1.5 + 2`. Made under his 2026-12-09 delegation, and the one he was told would come back to him.
+  Cheap to change until game content is written in it.
+- **A5 (T1): dividing whole numbers drops the remainder** (`7 / 2` is 3, `-7 / 2` is -3).
+- **A19 (T8): a content file says what a rule gives by which kind of field it is written in** (five kinds).
+- **A7 (T3): a rule may be 1,024 characters long and nest 32 levels deep.**
+- **A10 (T4): a value allows nothing until its module says so** (read, change, add to, multiply).
+- **A22 (T8): a modifier says `add` or `multiply` exactly, in lower case.**
+- **A18 (T7): the rules speed check was tightened to 2.9 ms** from the 3 ms the goal asked for. Tightening is
+  allowed; he may want it back at 3.
+- The rest are internal: A1 to A3 (what counts as proof; the speed trial being throwaway; the interim state
+  before def files could carry rules), A6, A8, A9, A11 to A17, A20, A21.
+
+### The follow-ups the summary must list
+
+None of these is a task of this goal (workflow doc, *Keep the goal the size it was approved at*):
+
+1. A long rule cannot be wrapped over several lines of its file (T1).
+2. Nested def fields (`self.a.b`) are not in the set, and a field of a nested record cannot be named (T1, T8).
+3. A rule inside a nested record of a def type is refused at registration rather than compiled (T8).
+4. A rule's error has no one-line text form of its own (`pack file:line:column: message`) (T3).
+5. The type checker is not run over the parser's fuzz texts (T4).
+6. A caller whose rows are scattered must gather them into columns first - `m3-rules-world`'s (T5).
+7. A one-row-at-a-time evaluate path, should a consumer ever need many scattered single evaluations (T2).
+8. Why the `Fixed64` divide costs about 7 ns a row in a loop (T2, T6).
+9. `FailureOf` trusts that a number came from the same rule (T6).
+10. `Fixed64` has no `TryAdd`, `TrySubtract` or negate of its own: the rules do not need them (T6).
+11. `econ info --json` does not list `Economicon.Content` among the engine's assemblies (T7).
+12. `EngineSuite.cs` is at 399 of its 400 lines, so the next scenario needs it split (T7, T8).
+13. `rules-load`'s fold is a sum, so it does not show the order ticks ran in (T7).
+14. T3's two fuzz tests are close to the fast tier's one second on a slow machine (T7).
+15. A modifier whose kind is a word nobody recognises reports that fault alone, its value unchecked (T8).
+16. A condition with a guarded division costs about half as much again as one without (T5).
+17. `RuleFunctions` relies on every overload of a function name being one operation (T5).
+18. The two GPU-timing fast tests of `m4-gpu-spike` sit at the one-second limit on a busy PC (T8).
+19. `tmp/t2/` to `tmp/t7/` are left in place, git-ignored, and can be deleted at any time (T2 to T7).
+
+**Follow-ups this task noticed (not tasks)**
+- `econ content rules` needs the def types in-process, so there is no command line that shows a pack's rules
+  until the mod loader exists (M6). The same is true of `econ content validate`'s stage (b) and (d)
+  (`m3-defs-binding`'s A8); whichever goal gives the verb a way to load def types from a pack fixes both.
+- A run that wants both the load order and the rules needs two commands, the price of the third verb.
+- `--skip` and `--limit` page whichever list the verb prints; a verb that printed two bounded lists at once
+  would need a limit per list.

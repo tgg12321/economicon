@@ -165,7 +165,7 @@
         "T7",
         "T8"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 11, 12 and Gates; goal.md *Approach* step 8, *Moddability* and *Visibility*. Same waiting rule as T8 for `m3-content-packs` and `m3-defs-binding`. The moddability proof is that nothing knows which pack a rule came from except its error positions. Output is bounded: compact by default, with a limit, a total and a way to page (`.claude/rules/visibility.md`). How `tradegame-game` is built against a worktree is in `tests/Economicon.Quality.Tests/GameOutsideTheSolutionTests.cs` and earlier goals' last tasks. The gates are folded in here as the final record; `finish-goal` confirms the full check and CI once more and writes summary.md."
     }

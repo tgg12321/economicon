@@ -10,8 +10,8 @@ namespace Economicon.Cli;
 /// <summary>
 /// <c>econ content</c>: loads a set of packs through the public loading API a game uses and shows what it
 /// found - the packs in load order with the reason for each place, the answer for one path over that order,
-/// and every fault with its pack, file and line. This is how an agent looks at content without a game
-/// (.claude/rules/visibility.md).
+/// the rules its defs carry as they compiled, and every fault with its pack, file and line. This is how an
+/// agent looks at content without a game (.claude/rules/visibility.md).
 /// </summary>
 internal static class ContentCommand
 {
