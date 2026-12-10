@@ -1641,3 +1641,153 @@ Follow-ups noticed (not tasks):
 - The tick's time is above the sum of its systems' by about 190 µs, which is the apply and the hashes. The
   report shows neither as a line of its own; a reader subtracts. If that ever matters, the apply could be a
   step with an ID of its own (T4's record, option (c)).
+
+## T10 (2026-12-09): a mod's own entities, the merge of main, and the gates
+
+The stand-in mod now has entities of its own. New in `testmods/TestMod`: `Order` (its component: the widgets
+an order asks for and the tick it was placed on, two whole numbers with no padding), `Workbench` (the
+component, the archetype and the query it registers, and the tick that places and takes off orders), and
+`OrdersModule` (what a host registers: the module `testmod:workbench`, the component `testmod:order` and the
+system `testmod:orders` in `Update`, declaring the component it writes). `WorkbenchTests` in
+`Economicon.Cli.Tests` is the test of it. No engine file names the mod.
+
+Everything the mod uses is the public API of `Economicon.Core` and `Economicon.Sim`: `ModuleBuilder`'s
+`AddComponent`, `AddArchetype` and `AddQuery`, `SystemContext`'s `Spawn`, `Remove` and the `NewEntity` it
+hands back, `Component<T>`'s `Read` over `EntityRows`, and `SystemDeclaration.Writes`. No `InternalsVisibleTo`
+reaches TestMod, and nothing in the mod names an internal type: the project references the two engine
+assemblies and nothing else.
+
+### Decision: what the mod's entities are, and how its test shows the applied order (T10, 2026-12-09)
+**The question.** The goal asks for a mod component and a mod system that spawns and removes through the
+command buffer, with a test that shows the values, the applied order *seen in the entity IDs*, and the
+component in the hash trail. What the mod should hold, and which test shape proves the order, is the choice.
+**Options:**
+- (a) **A bench of orders that each live a fixed number of ticks, with the removals recorded in descending
+  entity ID order.** Each tick places three orders and takes off the three placed two ticks ago. The system
+  walks its query's rows from the last back, so it records the removals in descending entity ID order, which
+  is the order the world must *not* apply them in. The world applies a tick's removals in ascending order
+  (T5), so the highest slot is freed last; the allocator hands out the most recently freed slot first
+  (`work/m1-rng-ids/progress.md`, T10), so the first order placed in that tick lands on the highest freed
+  slot. The test reads the three new orders at `2#3`, `1#3`, `0#3` and finds the tick's first, second and
+  third order there. Had the world applied the removals as recorded, slot 0 would be freed last and the first
+  order would be at `0#3`: the test fails on exactly that.
+- (b) **Spawn and remove without an order the test can read back** (for example remove every order each tick,
+  or spawn into a fresh slot every time): fewer moving parts, but then the test shows only that the entities
+  came and went, not that the world sorted the mod's commands. The goal names the sorted order as what the
+  test has to show, and this is the one shape where a mod can see it: the IDs its next spawns are handed.
+- (c) **Let the mod's system read the allocator's free list** to assert the order directly: there is no public
+  way to, and a mod should not need one. The IDs it is handed are the mod-visible evidence.
+**Sources and evidence:** the allocator's LIFO reuse (`src/Economicon.Core/EntityIdAllocator.cs`,
+`Allocate` and `Remove`); the apply order and that a system's removals are applied before its spawns
+(progress.md, T4 and T5); the run below, where the predicted IDs and values matched on the first green.
+**Chosen:** (a). The mod is a workbench of orders because the stand-in mod already builds and prices widgets
+(`Workshop`, `WidgetPricing`) and keeps a stockroom (`StockroomModule`), so an order is the same world's
+vocabulary and nothing new is invented for it.
+
+### The merge of `origin/main`
+The branch was 150 commits behind (`m2-field-images`, `m2-binary-format`, `m3-content-packs` and more landed
+while this goal ran). `git merge origin/main` conflicted in eight files; every one was two lanes adding
+beside each other, and every resolution keeps both sides:
+
+- `benchmarks/baselines.jsonl`, `src/Economicon.Core/PublicAPI.Unshipped.txt`,
+  `src/Economicon.Sim/PublicAPI.Unshipped.txt`, `src/Economicon.Sim/Economicon.Sim.csproj`,
+  `src/Economicon.Cli/EngineSuite.Budgets.cs`: both lanes' lines, in order.
+- `src/Economicon.Sim/ModuleBuilder.cs`: main's grid-shape overload of `AddTableStore` and this goal's
+  `AddComponent`, `AddArchetype` and `AddQuery`, both kept.
+- `src/Economicon.Cli/EngineSuite.cs` and `tests/Economicon.Cli.Tests/EngineSuiteTests.cs`: both lanes
+  appended scenarios and both indexed `Scenarios()[7]`. **`entity-load` moved to the end of the suite's
+  order** (index 10 of 11) so `field-image`, `serialize-load` and `pack-order` keep the places main's own
+  tests read them at, and its tests now find it by name through an `EntityLoadOf(engine)` helper, as main's
+  two newest scenarios' tests already do. The suite's order is a list of names in one test; nothing else
+  depends on it.
+
+`EngineSuite.cs` came out of the merge at 458 lines against the build's 400, so the scenario's own parts
+(`EntityLoadLiveCountName`, the pass's sampler and world, `EntityLoadLiveCount`, `EntityLoadScenario`,
+`EntityLoadCounts` and `StartEntityLoad`) moved into **`src/Economicon.Cli/EngineSuite.EntityLoad.cs`**, a
+partial of the same shape as `EngineSuite.PackOrder.cs`, which main added for the same reason.
+`EngineSuite.cs` is 390 lines again. No behavior moved with them.
+
+### Two tests from main this task changed, and why
+Both are main's tests of worlds whose modules register no store. This goal (T6) gives every world its own
+store of its entity IDs, so such a world's state is that one store's hash and not the hash of no bytes:
+
+- `EngineSuiteTests.Scenarios_ThatRunAWorld_GiveItsStateHashesOnceATickHasRun` (diag-load, schedule-load):
+  expects `NoEntities.FinalStateHashOfAWorldWithNoOtherStore` and the one store `engine:entity-ids`, through
+  the constants T6 already put in `NoEntities` for the Cli tests.
+- `EngineSuiteTests.Bench_TheEnginesSuite_RunsEveryTickOfScheduleLoad_AndReportsEverySystemWithNoByteAllocated`:
+  the report's line is now `final state hash 0x...AB88, stores 1`.
+
+Neither test's shape or subject changed, and neither was loosened. `Scenarios_TheOtherNine_CountNothing`
+(main's name for the test this goal had as `Scenarios_TheOtherSix_CountNothing`) now excludes `entity-load`
+beside `hash-load` by name and asserts the count of what is left, so the nine in its name stays true as
+scenarios are added.
+
+### Evidence
+- Acceptance 1 and 2 (the mod's component and system through the public API, and the test of its values, the
+  applied order and the trail): `WorkbenchTests` -
+  `World_OfTheModsWorkbench_HoldsTheOrdersItPlaced_UnderTheEntityIdsTheWorldHandedThem` (six orders of two
+  ticks, each read back by the ID the world handed it),
+  `World_OfTheModsWorkbench_WhenItsOrdersFinish_PlacesTheNewOnesOnTheSlotsItFreedInAscendingOrder` (the
+  finished IDs dead, the bench's size held, and the tick's orders on `2#3`, `1#3`, `0#3` in placing order),
+  `World_OfTheModsWorkbench_RecordsTheModsComponentInItsHashTrailUnderItsIdAtEveryTick`, and
+  `Advance_OfAWorldWithTheModsWorkbench_AfterWarmUp_AllocatesNothing` (`Allocation.Measure`, 0 bytes over
+  1,000 ticks of spawns, removals and hashes). The world is built with the store access check on, the world
+  builder's default, so the mod's system is held to the component it declared like any engine system.
+  `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~Workbench"`: 4 passed.
+- Acceptance 3 (no engine file names the mod): `EngineSourcesNameNoModTests`,
+  `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~EngineSourcesNameNoMod"`: 2 passed.
+- Acceptance 4 (the merge, the analyzers, the sibling repo):
+  - `pwsh -NoProfile -File scripts/check.ps1 -Full` here: `[ok] build 5.1s`, `[ok] tests (all) 172.6s`,
+    `[ok] guard scan 2.5s`, **`GREEN in 180.3s`**.
+  - The six determinism analyzers are on `main` and apply to every project but the analyzer ones
+    (`quality/Economicon.props`, line 102). `TestMod.csproj` is `<EconomiconSimTier>L</EconomiconSimTier>`,
+    so `Economicon.Sim` and the mod build under all of them with warnings as errors and **no suppression**:
+    this task added no `#pragma`, no `[SuppressMessage]` and no analyzer setting.
+  - `../tradegame-game` on `main` at `89dfc51`, `git status --porcelain` empty before and after. With the
+    environment variable `EngineRoot` set to this worktree's path with its trailing slash and the working
+    directory in that repo, `pwsh -NoProfile -File scripts/check.ps1 -Full`: `[ok] build 7.7s`,
+    `[ok] tests (all) 2.2s`, `[ok] guard scan 0.2s`, **`GREEN in 10.1s`**. Its one project references
+    `$(EngineRoot)src/Economicon.Core/Economicon.Core.csproj`, so that gate compiled against this worktree.
+    No file in that repo changed.
+- Looked at, not only tested: `dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine --json`
+  after the merge, **exit 0**, all eleven scenarios green, `engine:entity-load` at median 238.2 µs, 99th
+  percentile 310.7 µs, maximum 401.3 µs, **0 bytes**, `counts.liveEntityCount` 100,000, its two systems in
+  run order, and the same final state hash T9 recorded, `0x25EA0409B861474E`, against its unchanged baseline
+  (+3.3 % on the median, measured while other lanes ran). The merge changed nothing the entity work does.
+
+**The full gate's time, before and after the goal** (this PC, other lanes and the owner's programs running
+both times, so each number carries that load):
+
+| | build | tests (all) | total |
+|---|---|---|---|
+| `main` at `da72a07` (a detached worktree under git-ignored `tmp/`, first run) | 28.4s | 171.0s | `GREEN in 200.1s` |
+| `main` at `da72a07`, second run (warm) | 4.8s | 187.0s | `GREEN in 192.6s` |
+| this branch at `713ad24` (warm) | 5.1s | 172.6s | `GREEN in 180.3s` |
+
+Read it as: **this goal adds no measurable gate time.** Its own slow tests are three passes of `entity-load`
+at 1,000 entities and one of the suite's scenario, about a second of work on this PC; the spread between two
+runs of the same commit on `main` (192.6 s and 200.1 s) is larger than the difference between `main` and this
+branch. The fast gate here is `GREEN in 34.5s` (build 23.1 s on a cold build, tests 9.0 s, guard scan 2.5 s).
+
+### Notes for review this goal added, with a reason for each
+The fast check lists five, all from earlier tasks and all already reasoned above in their own entries; they
+are gathered here for the adversary:
+
+- `src/Economicon.Core/PublicAPI.Unshipped.txt` and `src/Economicon.Sim/PublicAPI.Unshipped.txt` **changed
+  (the declared public API)**: every public member this goal adds is declared there, which goal.md grants
+  under *Owner files this goal may change* - the component, archetype, query and command buffer types (T2 to
+  T5), `EntityIdAllocator`'s two readers and the `entity` log members (T6, T8).
+- `Advance_OfAWorldWithNoStores_LeavesTheTrailEmpty`, `FinalStateHash_OfAWorldWithNoStores_IsTheHashOfNoBytes`
+  and `Of_AWorldWithNoStores_GivesItsFinalStateHashAndNoStoreHash` **removed or renamed**: T6 renamed all
+  three because a world now always has one store, its entity IDs, so "no stores" is a state no world can be
+  in; each kept its subject and its assertions (progress.md, T6, "The existing tests this task rewrote").
+  The two tests from main this task changed are not notes: neither was removed nor renamed.
+
+Follow-ups noticed (not tasks):
+- The mod's entities are not reachable from `econ`: `bench` runs the engine suite alone, and TestMod's own
+  scenarios are run by `Economicon.Cli.Tests` in-process until the mod loader exists (M6). A mod's world is
+  inspectable through the public API, which is what the tests use, but nothing a mod registers appears in a
+  CLI report yet. M2's state queries and `econ inspect` are where that belongs.
+- `Workbench` reads its orders' `PlacedOnTick` to find the finished ones, which is a scan of the bench a
+  tick. At the three-orders-a-tick size of the stand-in mod that is nothing; a mod that wanted this at scale
+  would keep its own index. Nothing in the repo needs one.

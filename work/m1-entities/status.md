@@ -1,3 +1,3 @@
-**Now:** The speed test for 100,000 things is in, inside budget and green on three machines
+**Now:** Every step is done; the mod adds its own things and the checks are green
 **Health:** on-track
-**Updated:** 2026-12-10T01:10:00Z
+**Updated:** 2026-12-10T01:46:00Z
