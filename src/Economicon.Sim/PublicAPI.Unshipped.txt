@@ -386,3 +386,60 @@ static Economicon.Sim.CoreLoadModule.VisitId(int visit) -> Economicon.Core.Names
 static Economicon.Sim.CoreLoadModule.WeightId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.WorldStateHashes.Over(System.Collections.Generic.IReadOnlyList<Economicon.Sim.World!>! worlds) -> Economicon.Core.ScenarioStateHashes!
 static Economicon.Sim.WorldSystemTimes.Over(System.Collections.Generic.IReadOnlyList<Economicon.Sim.World!>! worlds) -> Economicon.Core.ScenarioSystemTimes![]!
+Economicon.Sim.CommandLoadEvent
+Economicon.Sim.CommandLoadEvent.CommandLoadEvent() -> void
+Economicon.Sim.CommandLoadEvent.CommandLoadEvent(long Value) -> void
+Economicon.Sim.CommandLoadEvent.Deconstruct(out long Value) -> void
+Economicon.Sim.CommandLoadEvent.Equals(Economicon.Sim.CommandLoadEvent other) -> bool
+Economicon.Sim.CommandLoadEvent.Value.get -> long
+Economicon.Sim.CommandLoadEvent.Value.init -> void
+Economicon.Sim.CommandLoadModule
+Economicon.Sim.CommandLoadModule.CommandLoadModule() -> void
+Economicon.Sim.CommandLoadModule.CommandsApplied.get -> long
+Economicon.Sim.CommandLoadModule.CommandsRejected.get -> long
+Economicon.Sim.CommandLoadModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.CommandLoadModule.EventTotal.get -> long
+Economicon.Sim.CommandLoadModule.EventsPublished.get -> long
+Economicon.Sim.CommandLoadModule.EventsRead.get -> long
+Economicon.Sim.CommandLoadModule.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.CommandLoadModule.OrderTotal.get -> long
+Economicon.Sim.CommandLoadModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
+Economicon.Sim.CommandLoadModule.StartCounting() -> void
+Economicon.Sim.CommandLoadModule.Version.get -> Economicon.Sim.ModuleVersion
+Economicon.Sim.CommandLoadOrder
+Economicon.Sim.CommandLoadOrder.Amount.get -> long
+Economicon.Sim.CommandLoadOrder.Amount.init -> void
+Economicon.Sim.CommandLoadOrder.CommandLoadOrder() -> void
+Economicon.Sim.CommandLoadOrder.CommandLoadOrder(int Row, long Amount) -> void
+Economicon.Sim.CommandLoadOrder.Deconstruct(out int Row, out long Amount) -> void
+Economicon.Sim.CommandLoadOrder.Equals(Economicon.Sim.CommandLoadOrder other) -> bool
+Economicon.Sim.CommandLoadOrder.Row.get -> int
+Economicon.Sim.CommandLoadOrder.Row.init -> void
+const Economicon.Sim.CommandLoadModule.AmountNotPositive = "engine:command-load-amount-not-positive" -> string!
+const Economicon.Sim.CommandLoadModule.Column = 0 -> int
+const Economicon.Sim.CommandLoadModule.EventsPerTick = 10000 -> int
+const Economicon.Sim.CommandLoadModule.LogLinesPerTick = 200 -> int
+const Economicon.Sim.CommandLoadModule.NoSuchRow = "engine:command-load-no-such-row" -> string!
+const Economicon.Sim.CommandLoadModule.OrdersPerTick = 1000 -> int
+const Economicon.Sim.CommandLoadModule.RejectedPerTick = 100 -> int
+const Economicon.Sim.CommandLoadModule.Rows = 1024 -> int
+const Economicon.Sim.CommandLoadOrder.ByteCount = 12 -> int
+override Economicon.Sim.CommandLoadEvent.GetHashCode() -> int
+override Economicon.Sim.CommandLoadOrder.GetHashCode() -> int
+static Economicon.Sim.CommandLoadEvent.operator !=(Economicon.Sim.CommandLoadEvent left, Economicon.Sim.CommandLoadEvent right) -> bool
+static Economicon.Sim.CommandLoadEvent.operator ==(Economicon.Sim.CommandLoadEvent left, Economicon.Sim.CommandLoadEvent right) -> bool
+static Economicon.Sim.CommandLoadModule.EventId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.CommandLoadModule.EventTotalId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.CommandLoadModule.OrderId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.CommandLoadModule.OrderOf(int sequence) -> Economicon.Sim.CommandLoadOrder
+static Economicon.Sim.CommandLoadModule.OrdersId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.CommandLoadModule.PublishId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.CommandLoadModule.ReadId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.CommandLoadOrder.Read(ref Economicon.Core.ByteReader reader) -> Economicon.Sim.CommandLoadOrder
+static Economicon.Sim.CommandLoadOrder.Write(Economicon.Core.ByteWriter! writer, in Economicon.Sim.CommandLoadOrder value) -> void
+static Economicon.Sim.CommandLoadOrder.operator !=(Economicon.Sim.CommandLoadOrder left, Economicon.Sim.CommandLoadOrder right) -> bool
+static Economicon.Sim.CommandLoadOrder.operator ==(Economicon.Sim.CommandLoadOrder left, Economicon.Sim.CommandLoadOrder right) -> bool
+~override Economicon.Sim.CommandLoadEvent.Equals(object obj) -> bool
+~override Economicon.Sim.CommandLoadEvent.ToString() -> string
+~override Economicon.Sim.CommandLoadOrder.Equals(object obj) -> bool
+~override Economicon.Sim.CommandLoadOrder.ToString() -> string
