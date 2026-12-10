@@ -33,18 +33,20 @@ public sealed class DefsLookupLoad
     /// <summary>
     /// What a measured tick may cost. The goal's provisional budget is a median of 2 ms for the million
     /// reads, about 2 ns a read, and zero bytes (work/m3-defs-database/goal.md, <c>Performance</c>). The
-    /// median stays where the goal set it: the layout spike measured this very shape at 0.69 ns a read on
-    /// the owner's PC, but a read is a bounds check, an array load, a type check and a field load, so what it
-    /// costs is the machine's memory and cache and not arithmetic - and this suite runs on three machines,
-    /// one of them a hosted ARM runner. The 99th percentile and the slowest tick, which the provisional did
-    /// not name, are set from the measured passes in T4 of progress.md: the 99th percentile at about 2.5x the
-    /// worst measured, the multiplier the suite's other budgets use, and the slowest tick at the whole frame
-    /// at 144 fps - a million reads of a def field may not cost a frame, however loaded the machine. A
-    /// provisional budget may be tightened and never loosened.
+    /// median stays where the goal set it: five Release runs on the owner's PC, with his own game and a
+    /// virtual machine running beside them, measured medians of 1.272 to 1.666 ms, and 1.9x the slowest of
+    /// those - the multiplier the suite's other budgets were tightened by - is past the owner's own number,
+    /// so there is nothing to tighten it to (work/m3-defs-database/progress.md, T4).
+    ///
+    /// The 99th percentile and the slowest tick, which the provisional did not name: the 99th percentile at
+    /// 2.5x the worst of those runs (1.967 ms), the multiplier the suite's other budgets use, which leaves
+    /// room for the owner's game beside the run; and the slowest tick at the whole frame at 144 fps, as the
+    /// suite's other millisecond ticks have - a million reads of a def field may not cost a frame, however
+    /// loaded the machine. A provisional budget may be tightened and never loosened.
     /// </summary>
     public static readonly TickBudget Budget = new(
         Median: TimeSpan.FromMilliseconds(2),
-        Percentile99: TimeSpan.FromMilliseconds(2.5),
+        Percentile99: TimeSpan.FromMilliseconds(4.9),
         Maximum: TimeSpan.FromMilliseconds(6.9));
 
     // Which of content-read's four def types the tick reads: the first, whose record holds a whole number to

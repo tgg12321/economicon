@@ -59,10 +59,7 @@ public sealed class DefDatabase
     {
         if ((uint)slot >= (uint)_bySlot.Length)
         {
-            throw new ArgumentOutOfRangeException(
-                nameof(slot),
-                slot,
-                FormattableString.Invariant($"No def has slot {slot}; this database holds {_bySlot.Length}."));
+            throw NoDefHasThatSlot(slot);
         }
 
         return _bySlot[slot] as TDef ?? throw NotOfThatType<TDef>(slot);
@@ -140,6 +137,17 @@ public sealed class DefDatabase
         Array.Sort(order);
         return order;
     }
+
+    // Both messages are built in methods of their own, never in Get itself: a read is a bounds check, an
+    // array load and a type check, and it is only that fast where the compiler puts the whole of Get into its
+    // caller. With the two messages written inside it, Get was too long for that and every read paid for a
+    // call and a generic lookup instead - 3.4 ns a read against 0.4 ns measured over the bench's own defs
+    // (work/m3-defs-database/progress.md, T4).
+    private ArgumentOutOfRangeException NoDefHasThatSlot(int slot) =>
+        new(
+            nameof(slot),
+            slot,
+            FormattableString.Invariant($"No def has slot {slot}; this database holds {_bySlot.Length}."));
 
     private InvalidOperationException NotOfThatType<TDef>(int slot) =>
         new(FormattableString.Invariant(

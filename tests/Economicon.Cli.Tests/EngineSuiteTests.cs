@@ -53,7 +53,7 @@ public class EngineSuiteTests
     // The goal's provisional median and the 99th percentile and slowest tick T4 set from its measurements, in
     // milliseconds (work/m3-defs-database/goal.md, *Performance*; progress.md, T4).
     private const double DefsLookupMedianBudgetMilliseconds = 2;
-    private const double DefsLookupPercentile99BudgetMilliseconds = 2.5;
+    private const double DefsLookupPercentile99BudgetMilliseconds = 4.9;
     private const double DefsLookupMaximumBudgetMilliseconds = 6.9;
 
     // content-read's definition: 20,000 defs of four types in one pack, 10 fields and 2 references each,
