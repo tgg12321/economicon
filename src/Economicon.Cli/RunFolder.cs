@@ -36,11 +36,13 @@ internal sealed record RunFolder(string RunId, string Path)
     public string PathOf(string file) => System.IO.Path.Combine(Path, file);
 
     /// <summary>
-    /// Makes a file of this name in the folder, for writing.
+    /// Makes a file of this name in the folder, for writing, and for reading too where the run reads back
+    /// what it wrote (<see cref="RunFiles.Hitches"/>).
     /// </summary>
     /// <exception cref="IOException">
     /// The folder already holds a file of that name: a run never writes over another run's file, whatever
     /// the ID.
     /// </exception>
-    public FileStream CreateFile(string file) => new(PathOf(file), FileMode.CreateNew, FileAccess.Write);
+    public FileStream CreateFile(string file, FileAccess access = FileAccess.Write) =>
+        new(PathOf(file), FileMode.CreateNew, access);
 }

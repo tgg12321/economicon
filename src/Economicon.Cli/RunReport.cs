@@ -31,11 +31,16 @@ internal sealed class RunReport : IDisposable
     // stack: a checkpoint of a run whose interval is 1 happens every tick and may not allocate.
     private const int HexDigitsOfAHash = 16;
 
+    private readonly Stream _output;
     private readonly Utf8JsonWriter _writer;
     private bool _trailIsOpen;
     private bool _isClosed;
 
-    private RunReport(Stream output) => _writer = new Utf8JsonWriter(output);
+    private RunReport(Stream output)
+    {
+        _output = output;
+        _writer = new Utf8JsonWriter(output);
+    }
 
     /// <summary>
     /// The most bytes the writer has held at once, which is what shows that it does not keep the report:
@@ -198,6 +203,40 @@ internal sealed class RunReport : IDisposable
         }
 
         _writer.WriteEndArray();
+    }
+
+    /// <summary>
+    /// What the run's hitch capture came to, and the hitches it holds in full: a tick over the budget with
+    /// its duration and the zones that were open in it. A run that captured none says so with
+    /// <c>hitchCapture</c> null and an empty list. The hitches come from the capture's own file, whose
+    /// bytes go onto the report's stream as they are read, so a report of ten thousand hitches costs the
+    /// writer no more than a report of one (progress.md, T5).
+    /// </summary>
+    public void Hitches(HitchCapture? capture)
+    {
+        if (capture is null)
+        {
+            _writer.WriteNull("hitchCapture");
+            _writer.WriteStartArray("hitches");
+            _writer.WriteEndArray();
+            FlushWhenTheBufferIsFull();
+            return;
+        }
+
+        _writer.WriteStartObject("hitchCapture");
+        _writer.WriteNumber("budgetMicroseconds", capture.BudgetMicroseconds);
+        _writer.WriteNumber("limit", capture.Limit);
+        _writer.WriteNumber("captured", capture.Captured);
+        _writer.WriteNumber("total", capture.Total);
+        _writer.WriteEndObject();
+
+        // The brackets are the writer's and what is between them is the capture's: a writer that has put no
+        // value into an array adds no comma of its own, so the raw bytes go on the stream behind it.
+        _writer.WriteStartArray("hitches");
+        Flush();
+        capture.CopyTheHitchesOnto(_output);
+        _writer.WriteEndArray();
+        FlushWhenTheBufferIsFull();
     }
 
     /// <summary>Ends the report and leaves nothing in the writer.</summary>

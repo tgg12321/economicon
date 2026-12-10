@@ -130,7 +130,11 @@ internal static class Verbs
                 + "asked for.",
             "<scenario>",
             [
+                VerbOption.Alone(
+                    "--hitches",
+                    "Record every tick over the scenario's hitch budget with its zones, as a run does by default."),
                 VerbOption.Alone("--json", "Print a bounded summary of the run as JSON instead of as text."),
+                VerbOption.Alone("--no-hitches", "Record no tick that goes over the scenario's hitch budget."),
                 new("--runs", "folder", "Where the run folder is made, 'runs' by default."),
                 new("--threads", "count", "How many threads the systems may split their work across."),
                 VerbOption.Alone("--trace", "Write trace.json as well, holding every zone of every tick."),

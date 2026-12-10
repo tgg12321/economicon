@@ -37,6 +37,11 @@ internal sealed class ScenarioRun : IDisposable
     // latest ones, which is the profiler's own rule; T5's spike sizes the ring hitch capture needs.
     private const int TraceZonesPerThread = 16_384;
 
+    // What each thread records while hitches are being captured: twice the 1,010 zones of the busiest tick
+    // this branch can build, rounded up to a power of two, so a world of one more such system still loses
+    // none of the start of its tick, where the cause of a hitch usually is. 64 KiB a thread (progress.md, T5).
+    private const int HitchZonesPerThread = 2_048;
+
     private readonly ScenarioFile _scenario;
     private readonly TimeProvider _time;
     private readonly long _timestampFrequency;
@@ -50,6 +55,7 @@ internal sealed class ScenarioRun : IDisposable
 
     private readonly FileStream _reportFile;
     private readonly RunReport _report;
+    private readonly HitchCapture? _hitches;
     private readonly ScenarioAssertions _claims;
 
     private readonly TickTimes _tickTimes = new();
@@ -60,8 +66,9 @@ internal sealed class ScenarioRun : IDisposable
     private bool _metricsWereSampled;
 
     private ScenarioRun(
-        ScenarioFile scenario, RunFolder folder, TimeProvider time, bool writesTrace, FileStream logFile,
-        JsonLinesLog log, MetricSampler metrics, Profiler profiler, World world, ScenarioAssertions claims)
+        ScenarioFile scenario, RunFolder folder, TimeProvider time, bool writesTrace, bool capturesHitches,
+        FileStream logFile, JsonLinesLog log, MetricSampler metrics, Profiler profiler, World world,
+        ScenarioAssertions claims)
     {
         _scenario = scenario;
         _claims = claims;
@@ -85,6 +92,13 @@ internal sealed class ScenarioRun : IDisposable
         _metricsInNameOrder = SeriesInNameOrder(_metrics);
         _reportFile = folder.CreateFile(RunFiles.Report);
         _report = RunReport.Opened(_reportFile, scenario, folder, writesTrace);
+        _hitches = capturesHitches
+            ? new HitchCapture(
+                folder.CreateFile(RunFiles.Hitches, FileAccess.ReadWrite),
+                profiler,
+                scenario.Settings.HitchBudgetMicroseconds,
+                scenario.Settings.HitchLimit)
+            : null;
     }
 
     /// <summary>The folder the run writes into.</summary>
@@ -95,6 +109,13 @@ internal sealed class ScenarioRun : IDisposable
 
     /// <summary>How many systems the run's world ticks.</summary>
     public int SystemCount => _world.SystemCount;
+
+    /// <summary>
+    /// The most bytes the run's writers have held at once, which is what shows a run writes its report as it
+    /// goes: the flush bound and the one entry that reached it, however long the run or however many hitches
+    /// it captured (goal.md, Hitch capture).
+    /// </summary>
+    public long MostBytesBuffered => long.Max(_report.MostBytesBuffered, _hitches?.MostBytesBuffered ?? 0);
 
     /// <summary>
     /// Whether the run held: no engine error stopped a tick, and every claim the scenario made was reached
@@ -118,7 +139,7 @@ internal sealed class ScenarioRun : IDisposable
     /// <exception cref="IOException">The run folder already holds a file of one of the run's names.</exception>
     public static ScenarioRun Start(
         ScenarioFile scenario, IModule[] modules, RunFolder folder, TimeProvider time, JobScheduler jobs,
-        bool writesTrace)
+        bool writesTrace, bool capturesHitches)
     {
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(modules);
@@ -132,9 +153,9 @@ internal sealed class ScenarioRun : IDisposable
 
         // Nothing is recorded unless a trace was asked for: a zone opened while the capture is off costs one
         // check and reads no clock (the diagnostics cost model). T6 switches it on for a hitch too.
-        var profiler = new Profiler(time, writesTrace ? TraceZonesPerThread : TheLatestTickAlone, JobThreads.Default)
+        var profiler = new Profiler(time, ZonesPerThread(writesTrace, capturesHitches), jobs.ThreadCount)
         {
-            Capturing = writesTrace,
+            Capturing = writesTrace || capturesHitches,
         };
         try
         {
@@ -146,7 +167,8 @@ internal sealed class ScenarioRun : IDisposable
             // and its folder holds its log alone, as one whose modules cannot build a world does.
             var claims = ScenarioAssertions.Over(scenario, world);
             return new ScenarioRun(
-                scenario, folder, time, writesTrace, logFile, log, metrics, profiler, world, claims);
+                scenario, folder, time, writesTrace, capturesHitches, logFile, log, metrics, profiler, world,
+                claims);
         }
         catch
         {
@@ -187,7 +209,9 @@ internal sealed class ScenarioRun : IDisposable
         }
 
         var closed = _time.GetTimestamp();
-        _tickTimes.Add(ScenarioMeasurement.Nanoseconds(closed - started, _timestampFrequency));
+        var nanoseconds = ScenarioMeasurement.Nanoseconds(closed - started, _timestampFrequency);
+        _tickTimes.Add(nanoseconds);
+        _hitches?.TickClosed(tick, started, nanoseconds);
         for (var order = 0; order < _systemTimes.Length; order++)
         {
             _systemTimes[order].Add(ScenarioMeasurement.Nanoseconds(
@@ -213,6 +237,7 @@ internal sealed class ScenarioRun : IDisposable
         _report.Systems(_world, _systemTimes);
         _report.Metrics(_metrics, _metricsInNameOrder, _metricRanges);
         _report.Errors(_errors);
+        _report.Hitches(_hitches);
         _report.Close();
 
         if (_writesTrace)
@@ -235,10 +260,16 @@ internal sealed class ScenarioRun : IDisposable
     {
         _report.Dispose();
         _reportFile.Dispose();
+        TheHitchesGoWithTheReport();
         _metrics.Dispose();
         _log.Dispose();
         _logFile.Dispose();
     }
+
+    // A ring for a trace and a ring for hitches are the same ring: a run asked for both keeps the larger,
+    // and a run asked for neither records nothing at all.
+    private static int ZonesPerThread(bool writesTrace, bool capturesHitches) =>
+        writesTrace ? TraceZonesPerThread : capturesHitches ? HitchZonesPerThread : TheLatestTickAlone;
 
     private static World BuildTheWorld(
         ScenarioFile scenario, IModule[] modules, TimeProvider time, JobScheduler jobs, JsonLinesLog log,
@@ -264,6 +295,19 @@ internal sealed class ScenarioRun : IDisposable
     // The sampler holds its series in the order their instruments were created, which depends on the order
     // code happened to run in. Ordinal order of the names is the same for every run, machine and culture, as
     // the metrics file of econ diag writes them (MetricJson).
+    // The hitches were spliced into the report when the run ended, and a run folder a reader sees holds the
+    // files the format names and nothing else (docs/formats/report-file.md).
+    private void TheHitchesGoWithTheReport()
+    {
+        if (_hitches is null)
+        {
+            return;
+        }
+
+        _hitches.Dispose();
+        File.Delete(Folder.PathOf(RunFiles.Hitches));
+    }
+
     private static int[] SeriesInNameOrder(MetricSampler sampler)
     {
         var names = new string[sampler.SeriesCount];

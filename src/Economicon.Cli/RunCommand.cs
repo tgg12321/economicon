@@ -50,7 +50,8 @@ internal static class RunCommand
         // modules are its own, so what is wrong with them is wrong with the file.
         try
         {
-            run = ScenarioRun.Start(scenario, modules, folder, time, jobs, line.WritesTrace);
+            run = ScenarioRun.Start(
+                scenario, modules, folder, time, jobs, line.WritesTrace, line.CapturesHitches);
         }
         catch (WorldLoadException cannotLoad)
         {
@@ -144,6 +145,10 @@ internal static class RunCommand
         var runsFolder = Program.DefaultRunsFolder;
         var jobThreads = JobThreads.Default;
         var writesTrace = false;
+
+        // On unless the command line says otherwise, as the world's store access check is: a run of econ run
+        // is a development run, and a run whose numbers are being measured turns it off (goal.md, Debug runs).
+        var capturesHitches = true;
         var answersInJson = false;
         var rest = options.AsSpan();
         while (rest.Length > 0)
@@ -156,6 +161,14 @@ internal static class RunCommand
                     break;
                 case ["--trace", ..]:
                     writesTrace = true;
+                    rest = rest[1..];
+                    break;
+                case ["--hitches", ..]:
+                    capturesHitches = true;
+                    rest = rest[1..];
+                    break;
+                case ["--no-hitches", ..]:
+                    capturesHitches = false;
                     rest = rest[1..];
                     break;
                 case ["--runs", var folder, ..]:
@@ -175,14 +188,16 @@ internal static class RunCommand
             }
         }
 
-        line = new RunCommandLine(path, runsFolder, jobThreads, writesTrace, answersInJson);
+        line = new RunCommandLine(path, runsFolder, jobThreads, writesTrace, capturesHitches, answersInJson);
         return path.Length > 0;
     }
 
     /// <summary>
     /// What the verb was told: the scenario file, where to write its run folder, how many threads its
-    /// systems may split their work across, whether to leave a trace, and whether to answer in JSON.
+    /// systems may split their work across, whether to leave a trace, whether to capture the ticks that go
+    /// over the scenario's hitch budget, and whether to answer in JSON.
     /// </summary>
     private readonly record struct RunCommandLine(
-        string Scenario, string RunsFolder, int JobThreads, bool WritesTrace, bool AnswersInJson);
+        string Scenario, string RunsFolder, int JobThreads, bool WritesTrace, bool CapturesHitches,
+        bool AnswersInJson);
 }

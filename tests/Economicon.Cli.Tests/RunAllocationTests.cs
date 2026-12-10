@@ -32,6 +32,21 @@ public class RunAllocationTests
     // stand-in mod's stockroom: the most judging a run can be asked to do per tick.
     private const int TicksClaimed = 500;
 
+    // Over the 13,900 microsecond hitch budget the scenario below leaves at its default: every tick of the
+    // run is a hitch, and the limit is above the ticks the measurement runs, so every one is captured whole.
+    private const long OverTheBudgetMicroseconds = 20_000;
+
+    private const string EveryTickOverTheHitchBudget = """
+        {
+          "formatVersion": 1,
+          "name": "test:every-tick-a-hitch",
+          "modules": [{ "id": "slowmod:mod", "version": "1.0.0" }],
+          "seed": 7,
+          "ticks": 1000,
+          "settings": { "checkpointInterval": 1, "hitchLimit": 1000 }
+        }
+        """;
+
     [Test]
     public void AdvanceTick_AfterWarmUp_AllocatesNothingOnTheThreadThatRunsTheTick()
     {
@@ -43,7 +58,7 @@ public class RunAllocationTests
         using var jobs = new JobScheduler(threadCount: 1);
         using var run = ScenarioRun.Start(
             scenario, ModuleCatalog.OfTheEngine.Build(scenario), RunFolder.New(runs.Path, TimeProvider.System),
-            TimeProvider.System, jobs, writesTrace: false);
+            TimeProvider.System, jobs, writesTrace: false, capturesHitches: false);
 
         var bytes = Allocation.Measure(warmUpRuns: 100, measuredRuns: 400, _ => run.AdvanceTick());
 
@@ -63,12 +78,40 @@ public class RunAllocationTests
         using var jobs = new JobScheduler(threadCount: 1);
         using var run = ScenarioRun.Start(
             scenario, catalog.Build(scenario), RunFolder.New(runs.Path, TimeProvider.System), TimeProvider.System,
-            jobs, writesTrace: false);
+            jobs, writesTrace: false, capturesHitches: false);
 
         var bytes = Allocation.Measure(warmUpRuns: 100, measuredRuns: 400, _ => run.AdvanceTick());
 
         run.Finish();
         Assert.That(bytes, Is.Zero);
+    }
+
+    /// <summary>
+    /// The same with the report recording and hitch capture on, every tick a hitch: the zones of the tick
+    /// are read off the profiler's rings and written onto the hitches' own file as the tick closes, and a
+    /// tick that captures itself may allocate no more than one that does not (goal.md, Hitch capture).
+    /// </summary>
+    [Test]
+    public void AdvanceTick_WithEveryTickCapturedAsAHitch_AllocatesNothingOnTheThreadThatRunsTheTick()
+    {
+        using var runs = RunsFolder.Create();
+        using var scenarios = ScenarioFolder.Create();
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 10, 18, 0, 0, TimeSpan.Zero));
+        var scenario = ScenarioFile.ReadFrom(scenarios.Write(EveryTickOverTheHitchBudget));
+        var catalog = new ModuleCatalog(() => new SlowTickModule(clock, OverTheBudgetMicroseconds));
+        using var jobs = new JobScheduler(threadCount: 1);
+        using var run = ScenarioRun.Start(
+            scenario, catalog.Build(scenario), RunFolder.New(runs.Path, clock), clock, jobs,
+            writesTrace: false, capturesHitches: true);
+
+        var bytes = Allocation.Measure(warmUpRuns: 100, measuredRuns: 400, _ => run.AdvanceTick());
+
+        run.Finish();
+        Assert.Multiple(() =>
+        {
+            Assert.That(bytes, Is.Zero);
+            Assert.That(run.TicksRun, Is.EqualTo(500));
+        });
     }
 
     private static string TheStockroomClaimedEveryTick()

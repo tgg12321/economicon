@@ -14,4 +14,11 @@ internal static class RunFiles
     public const string Log = "log.jsonl";
 
     public const string Trace = "trace.json";
+
+    /// <summary>
+    /// Where the hitches go while the run runs, spliced into the report when it ends and gone with it: the
+    /// report keeps its hash trail open from the first tick, so a hitch cannot go straight into it
+    /// (progress.md, T5). A run folder a reader sees never holds this file.
+    /// </summary>
+    public const string Hitches = "hitches.jsonl";
 }
