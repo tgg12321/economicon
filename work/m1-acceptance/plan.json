@@ -25,7 +25,7 @@
         "progress.md records that `double x = 1.5;` added to a method of the project `core-load` now lives in fails the build with the float/double rule's ID, and that the line was reverted; it also holds the `git grep` output showing no `#pragma`, `SuppressMessage`, `NoWarn`, lowered severity or approved exception for any of the six rules in that project or in `testmods/TestMod`."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
