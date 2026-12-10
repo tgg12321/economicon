@@ -722,12 +722,13 @@ public class EngineSuiteTests
         Assert.That(EntityLoadModule.ScenarioChurnPerTick, Is.EqualTo(1_000));
         Assert.That(EntityLoadModule.Archetypes, Is.EqualTo(4));
 
-        // The owner's provisional median and slowest tick, kept where he set them, and the 99th percentile
-        // set from five Release runs on his PC; a budget may be tightened and never loosened (goal.md,
-        // *Performance*; progress.md, T9).
+        // The owner's provisional median and slowest tick, kept where he set them because the same shape
+        // measured 364 to 515 us a tick with five lanes running beside it, and the 99th percentile set at
+        // 2.5x the worst that loaded measurement saw; a budget may be tightened and never loosened (goal.md,
+        // *Performance*; progress.md, T1 and T9).
         Assert.That(scenarios[7].Budget, Is.EqualTo(new TickBudget(
             Median: TimeSpan.FromMilliseconds(1),
-            Percentile99: TimeSpan.FromMilliseconds(2),
+            Percentile99: TimeSpan.FromMilliseconds(1.3),
             Maximum: TimeSpan.FromMilliseconds(6.9))));
     }
 

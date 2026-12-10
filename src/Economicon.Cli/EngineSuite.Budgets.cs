@@ -166,10 +166,23 @@ public sealed partial class EngineSuite
     private const int EntityLoadWarmUpTicks = 300;
     private const int EntityLoadMeasuredTicks = 1_001;
 
-    // The owner's provisional budget: a median of 1 ms and a slowest tick of 6.9 ms, the whole frame at
-    // 144 fps (goal.md, *Performance*). PLACEHOLDER: the 99th percentile is set from the Release runs of T9.
+    // The owner's provisional budget was a median of 1 ms and a slowest tick of 6.9 ms, the whole frame at
+    // 144 fps (goal.md, *Performance*). Six Release runs of the scenario on the owner's PC measured medians
+    // of 229.8 to 240.0 us, 99th percentiles to 286.8 us and a slowest tick of 399 us (progress.md, T9).
+    //
+    // The median stays where the owner set it. The layout spike measured this same shape - four tables,
+    // removals before spawns - at medians of 364 to 515 us and 99th percentiles of 503 to 522 us while five
+    // lanes and the owner's own programs ran beside it (progress.md, T1), and a check that only holds on an
+    // idle PC is wrong (docs/agents/workflow.md): 1.9x the slowest median measured of the shape is the
+    // owner's own 1 ms. The 99th percentile, which the provisional did not name, is 2.5x the worst the shape
+    // measured under that load, the multiplier the other scenarios' budgets use. The slowest tick keeps the
+    // frame: the churn of a thousand entities may not cost a whole frame, however loaded the machine, and
+    // the maximum is also what counts a hitch (ScenarioMeasurement), so a maximum drawn from a quiet pass's
+    // 399 us would report hitches that are nothing of the sort while the owner games beside the run - the
+    // spike saw maxima of 15 to 31 ms on this PC for this work under load. A provisional budget may be
+    // tightened and never loosened (goal.md, *Performance*).
     private static readonly TickBudget EntityLoadBudget = new(
         Median: TimeSpan.FromMilliseconds(1),
-        Percentile99: TimeSpan.FromMilliseconds(2),
+        Percentile99: TimeSpan.FromMilliseconds(1.3),
         Maximum: TimeSpan.FromMilliseconds(6.9));
 }
