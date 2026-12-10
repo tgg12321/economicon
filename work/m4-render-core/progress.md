@@ -33,3 +33,11 @@ Follow-ups and notes from planning:
 
 - The full gate's time before this goal is not yet measured here; T9 records it before and after (goal.md
   *Performance*, developer loop).
+- Follow-up (seen at planning, 2026-12-10): a number of existing fast tests sit close to the gate's 1 s limit
+  and tip over it while the owner games (Steam, a game and a QEMU VM running, agents at below-normal priority
+  off the game's cores). Three runs of `pwsh -NoProfile -File scripts/check.ps1` on the clean planning commit
+  went red with 8 such tests, red with 1 (`MeasureEveryThread_OfAJobWhoseWorkersAllocate_...`), then
+  **GREEN in 31.2s**; no test failed on its assertions, only on its time, and a different set each run. Nothing
+  here changes code, so this is pre-existing. It matters to this goal because every GPU fast test it adds must
+  hold within that 1 s on the same busy PC (goal.md *Performance*, developer loop): keep each one's target
+  small and prefer `[Category("Slow")]` over a test that only passes on an idle machine.
