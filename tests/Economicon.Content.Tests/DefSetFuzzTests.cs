@@ -50,7 +50,8 @@ public class DefSetFuzzTests
     {
         _casesRun = 0;
         _casesBound = 0;
-        using var pack = OpenedOverACaseFile(out var write);
+        using var folder = TestFolder.Create();
+        using var pack = OpenedOverACaseFile(folder, out var write);
 
         Check.Sample(
             Files(),
@@ -94,7 +95,8 @@ public class DefSetFuzzTests
     [Test]
     public void Of_ADefFilePastALimit_ReportsThatLimitAndNamesIt()
     {
-        using var pack = OpenedOverACaseFile(out var write);
+        using var folder = TestFolder.Create();
+        using var pack = OpenedOverACaseFile(folder, out var write);
 
         Check.Sample(
             PastALimit(),
@@ -120,9 +122,8 @@ public class DefSetFuzzTests
     /// One pack, opened once, whose one def file every case rewrites: the pack's file list does not change,
     /// and a def file's bytes are read when the defs are read, so no case pays for opening a pack again.
     /// </summary>
-    private static PackSet OpenedOverACaseFile(out Action<byte[]> write)
+    private static PackSet OpenedOverACaseFile(TestFolder folder, out Action<byte[]> write)
     {
-        var folder = TestFolder.Create();
         folder.Write("fuzz/pack.json", """
             { "id": "fuzz", "version": "1.0.0", "gameVersions": "(,)", "dependencies": [] }
             """);
