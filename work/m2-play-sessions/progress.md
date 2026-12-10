@@ -476,3 +476,18 @@ session holds a world. Sim is below Net and Session in design section 3, and
   rather than when it builds the session. It cannot be checked at build time, because it depends on how many
   commands a tick really carries. Worth a thought in T9, whose multi-slot scenario is the first that sends
   several commands a tick.
+
+### CI on this branch, seen at the end of T3
+
+T2's push (run 48650863029) was **red on macOS only**: `Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating`
+in `tests/Economicon.Sim.Tests` measured 240 bytes where it asserts 0. The three other jobs (Ubuntu, Windows,
+NativeAOT) were green. It is not this goal's code: the test and the path it measures came with
+`m2-commands-events` and are on `main`, and nothing in T2 or T3 touches a failed tick. It does not reproduce
+on the owner's PC (`dotnet test tests/Economicon.Sim.Tests --filter
+"FullyQualifiedName~Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating"`: passed in 45 ms), so it is
+either a macOS-only allocation on that path or a runner flake.
+
+It matters to this goal only through its last *Done when* item ("CI on the goal branch is green"). Watched
+rather than acted on for now, as the workflow doc says to do while a newer run is in progress; if T3's run
+(48657873661) is red on macOS the same way, it is a finding for the epic, not a task of this goal, and
+`finish-goal` carries it to the owner.
