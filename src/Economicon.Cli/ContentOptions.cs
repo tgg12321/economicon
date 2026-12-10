@@ -61,6 +61,7 @@ internal sealed record ContentOptions
     {
         "validate" => ContentVerb.Validate,
         "file" => ContentVerb.File,
+        "rules" => ContentVerb.Rules,
         _ => null,
     };
 

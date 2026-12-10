@@ -3,6 +3,7 @@
 using System.Collections.Immutable;
 using System.Text.Json;
 using Economicon.Content;
+using Economicon.Core;
 
 namespace Economicon.Cli;
 
@@ -51,12 +52,12 @@ internal static class ContentCommand
 
         using (packs)
         {
-            // Stage (b) only where the def types are known, and only for validate: the layered answer for one
-            // path is about the files of a pack set and says nothing about its defs.
+            // Stage (b) only where the def types are known, and not for the layered answer for one path,
+            // which is about the files of a pack set and says nothing about its defs.
             // The values a rule may name are a game's modules' to register, and this verb runs no game, so
             // the catalogue it hands in is empty: a pack whose rules name only their own def's fields loads,
             // and a modifier or an effect is reported as naming a value nothing registered (goal.md, Risks).
-            var load = defTypes is not null && asked.Verb == ContentVerb.Validate
+            var load = defTypes is not null && asked.Verb != ContentVerb.File
                 ? ContentLoad.Of(packs, defTypes, new RuleValueCatalogue([]))
                 : null;
 
@@ -84,7 +85,68 @@ internal static class ContentCommand
 
         // A pack set with a fault has no load order, so there is no layered view to answer over either.
         File = asked.Verb == ContentVerb.File && packs.Ok ? Answered(asked, packs) : null,
+        Rules = asked.Verb == ContentVerb.Rules ? Listed(load?.Rules, asked) : null,
         Errors = Reported(load?.Errors ?? packs.Errors, asked),
+    };
+
+    /// <summary>
+    /// A page of the compiled rules. <paramref name="rules"/> is null where nothing said what fields a def
+    /// has, so no rule could be compiled; the run says that in <see cref="ContentReport.DefsChecked"/>.
+    /// </summary>
+    private static RuleListing Listed(CompiledRules? rules, ContentOptions asked)
+    {
+        var total = rules?.Count ?? 0;
+        var shown = ImmutableArray.CreateBuilder<RuleListed>();
+        for (var at = asked.Skipped; at < total && shown.Count < asked.Limit; at++)
+        {
+            shown.Add(ListedAt(rules!, at));
+        }
+
+        return new RuleListing(total, asked.Skipped, asked.Limit, shown.DrainToImmutable());
+    }
+
+    /// <summary>
+    /// The rule at one place in the whole list: the formulas and conditions, then the modifiers, then the
+    /// effects, each in the order its def and field were read. Only the page asked for is printed, because
+    /// printing a compiled rule builds its text (<see cref="RulePrinter"/>) and a pack set may hold
+    /// thousands of them.
+    /// </summary>
+    private static RuleListed ListedAt(CompiledRules rules, int at)
+    {
+        if (at < rules.Rules.Length)
+        {
+            var rule = rules.Rules[at];
+            return Listed(rule.Def, rule.Field, rule.Kind, rule.Where, RulePrinter.ToJson(rule.Rule));
+        }
+
+        var past = at - rules.Rules.Length;
+        if (past < rules.Modifiers.Length)
+        {
+            var modifier = rules.Modifiers[past];
+            return Listed(
+                modifier.Def,
+                modifier.Field,
+                RuleFieldKind.Modifier,
+                modifier.Where,
+                RulePrinter.ToJson(modifier.Modifier));
+        }
+
+        var effect = rules.Effects[past - rules.Modifiers.Length];
+        return Listed(
+            effect.Def, effect.Field, RuleFieldKind.Effect, effect.Where, RulePrinter.ToJson(effect.Effect));
+    }
+
+    private static RuleListed Listed(
+        NamespacedId def, string field, RuleFieldKind kind, RulePosition where, string compiled) =>
+        new(def.ToString(), field, NameOf(kind), where.Pack, where.File, where.Line, where.Column, compiled);
+
+    /// <summary>The word a content file writes for a kind of rule, which a tool reading this output matches on.</summary>
+    private static string NameOf(RuleFieldKind kind) => kind switch
+    {
+        RuleFieldKind.Formula => "formula",
+        RuleFieldKind.Condition => "condition",
+        RuleFieldKind.Modifier => "modifier",
+        _ => "effect",
     };
 
     private static PackListing Listed(ImmutableArray<OrderedPack> packs, ContentOptions asked)
@@ -155,7 +217,32 @@ internal static class ContentCommand
             output.WriteLine(OneLineOf(file));
         }
 
+        if (report.Rules is { } rules)
+        {
+            WriteRules(rules, report.DefsChecked, output);
+        }
+
         WriteFaults(report.Errors, output);
+    }
+
+    /// <summary>
+    /// The rules as one line each: what carries it, what kind it is and where it was written. What it
+    /// compiled to is in the <c>--json</c> output, which is what a tool and an agent read.
+    /// </summary>
+    private static void WriteRules(RuleListing rules, bool defsChecked, TextWriter output)
+    {
+        if (!defsChecked)
+        {
+            output.WriteLine("rules: not compiled, no def types reached this run");
+            return;
+        }
+
+        output.WriteLine(Counted(rules.Total, "rule", rules.Skipped, rules.Shown.Length));
+        foreach (var rule in rules.Shown)
+        {
+            output.WriteLine(FormattableString.Invariant(
+                $"  {rule.Def} {rule.Field} {rule.Kind} at {rule.Pack} {rule.File}:{rule.Line}:{rule.Column}"));
+        }
     }
 
     private static void WriteFaults(FaultListing faults, TextWriter output)
@@ -205,6 +292,7 @@ internal static class ContentCommand
             "Usage: econ content validate <pack>... [--json] [--game <version>] "
             + "[--player-order <id,id,...>] [--limit <n>] [--skip <n>]");
         error.WriteLine("       econ content file --path <path> <pack>... [the same options]");
+        error.WriteLine("       econ content rules <pack>... [the same options]");
         error.WriteLine($"Got: econ content {string.Join(' ', options)}");
 
         // A pack's own kind and the game's version are things only the caller knows: the engine has no game
@@ -214,7 +302,7 @@ internal static class ContentCommand
             + "running, as major.minor.patch; without it the compatible-game-version check is not run. "
             + "--player-order must name every pack exactly once and replaces the pack ID tie-break.");
         error.WriteLine(FormattableString.Invariant(
-            $"--limit is at least 1 and {ContentOptions.DefaultLimit} by default; --skip pages through both lists."));
+            $"--limit is at least 1 and {ContentOptions.DefaultLimit} by default; --skip pages through whichever list the verb prints."));
         error.WriteLine("Exit codes: 0 no faults, 1 content faults, 2 usage error, 3 engine error.");
         return ExitCode.UsageError;
     }
