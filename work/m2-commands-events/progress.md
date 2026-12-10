@@ -554,7 +554,8 @@ no `econ` verb for commands (goal.md, *Out*).
   (1), `WorldOwnThingsTests` (1), `WorldStoreTests` (1).
 - Expectations changed because every world has two more metric series, with no assertion dropped: in
   `tests/Economicon.Cli.Tests`, `NamesAlreadyInUseTests` (1), `DiagCommandTests` (1), `DiagLoadTests` (1) and
-  the slow `CoreLoadWorldsTests`' `MetricSeriesOfAWorld` (100 to 102). `DiagWorld.EngineSeries` names the two
+  the slow `CoreLoadWorldsTests` (2: `MetricSeriesOfAWorld` 100 to 102, and the no-diagnostics variant, whose
+  worlds now hold the engine's two series each although they make no diagnostics call of their own). `DiagWorld.EngineSeries` names the two
   in one place, and the two tests that read the load's last series now take it by offset from the end rather
   than as the last of the report.
 - `tests/Economicon.Sim.Tests/PostingAction.cs`: its validation returns a verdict with the reason

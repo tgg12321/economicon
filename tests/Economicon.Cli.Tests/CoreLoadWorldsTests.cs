@@ -47,8 +47,12 @@ public class CoreLoadWorldsTests
 
     private const int WorldsOfTheLoad = 8;
     private const int LogLinesATickOfAWorld = 100;
-    // The diagnostics load's hundred, and the two the engine registers for its commands in every world.
-    private const int MetricSeriesOfAWorld = 100 + 2;
+    // The two series the engine registers in every world for its commands applied and rejected, whether the
+    // world's diagnostics are on or off.
+    private const int EngineMetricSeriesOfAWorld = 2;
+
+    // The diagnostics load's hundred, and the engine's two, in a world of a variant with diagnostics on.
+    private const int MetricSeriesOfAWorld = 100 + EngineMetricSeriesOfAWorld;
 
     [Test]
     public void Scenarios_TheEnginesSuite_HoldTheThreeDiagnosticsVariantsOnEightWorldsWithNoTickBudget()
@@ -187,7 +191,8 @@ public class CoreLoadWorldsTests
             // What each variant's worlds really did: no call at all without the diagnostics, every call with
             // them, and no recorded zone until the capture is on. None of the lines was dropped, so every
             // pass wrote the lines its logs' limit allows.
-            AssertCounted(noDiagnostics, zones: 0, lines: 0, series: 0);
+            AssertCounted(
+                noDiagnostics, zones: 0, lines: 0, series: WorldsOfTheLoad * EngineMetricSeriesOfAWorld);
             AssertCounted(captureOff, zones: 0, lines: LinesOfAPass, series: SeriesOfAPass);
             AssertCounted(captureOn, zones: ZonesOfAPass, lines: LinesOfAPass, series: SeriesOfAPass);
 
