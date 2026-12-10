@@ -180,3 +180,59 @@ shared file to try something on your own machine, and editing it back afterwards
 the machine's own count stands, which is what these commands used before the file could say anything. The
 report always records the number that was really used, so the times in it say what they were measured on.
 **To change it later:** one line, and the reports already say which number was used either way.
+
+## A13 (T10, 2026-12-10): The shipped test world runs long enough to reach its full size and then play
+
+**Question:** How many turns should the test world the engine ships with run, and how often should it record
+the one number that says what the world holds?
+
+**Options:** As few turns as fill the world, which is the shortest run and never shows the world playing at
+its full size. Twice that, so half the run is the world filling up and half is the world running at the size
+it churns at, which is the shape the speed numbers are promised for. Many thousands, which would be the most
+faithful and takes minutes on the build server, where the same run has to come out the same as here.
+
+**Chosen:** twice the fill. It records what the world holds after every single turn rather than every
+hundredth, so the record a run leaves is a line per turn: the build server compares two builds of the engine
+turn by turn, and the first turn where they differ is the one it names. The run takes about a third of a
+second here and seconds on the build server.
+
+**To change it later:** two numbers in the shipped file. Every speed number measured against it would be
+re-measured, and the build server's comparison would cover fewer turns.
+
+## A14 (T10, 2026-12-10): The cost of recording a run is read against the same world with nothing recorded
+
+**Question:** How is it decided that recording a run - the report, the written log and the slow-moment
+capture - has not made the run itself slower?
+
+**Options:** Measure the same world twice in the same measuring run, once with the recording and once
+without, and allow the recorded one the same margin the engine already calls a slowdown worth your eye: a
+tenth on the typical turn and a quarter on the slowest one in a hundred. Allow only the typical turn, which
+is what the engine's other such pair does, and leave the slowest in a hundred reported and unchecked. Give
+the recorded run a plain time budget of its own, which would say nothing about what the recording cost and
+would move with the machine.
+
+**Chosen:** the first. Both numbers come from one measuring run on one machine, so the comparison holds
+whatever the machine's speed, and the pair is the same world over the same turns with one thing changed, so
+the slowest turn in a hundred is as fair to check here as the typical one. Measured on this PC: recording
+costs the typical turn 11 microseconds of 1.7 milliseconds, about a hundredth of what it is allowed.
+
+**To change it later:** one line of the engine's own scenario list, and the margin it names.
+
+## A15 (T10, 2026-12-10): A world that is still filling up does use memory; one at its size does not
+
+**Question:** Many worlds run together is measured over worlds that spend their whole run filling up, and
+filling a world does take memory. Should that count against the rule that a turn takes none?
+
+**Options:** Report the number and check the rule where it belongs, on a world already at its size: the
+engine deliberately lets a world's storage grow up to the size it says it may reach rather than taking it all
+at the start, so a world that is still growing allocates, and that was decided when entities were built.
+Hold the filling turns to the rule too, which no world can meet and which would make the measurement fail
+every time for a reason that is not a fault.
+
+**Chosen:** the first. The run of the same world with everything recorded takes exactly no memory per turn
+over a thousand turns at its full size, and a swept world's turns are those same turns; both numbers are in
+the measuring run's report, so what filling costs is visible rather than hidden. A test also proves a swept
+small world's turns take exactly none.
+
+**To change it later:** nothing of the report; if a world's storage were ever taken all at the start, the
+filling turns would take none either and the check could cover them.

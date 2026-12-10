@@ -1679,3 +1679,183 @@ files) are T8's and already have their reason above; this task declared no new p
   sweeps ever run unattended.
 - `econ sweep` runs its worlds in seed order and nothing lets a reader ask for one seed of a range again.
   `econ run` on the scenario with that seed is the way, which is what the sweep's own rows point at.
+
+## 2026-12-10 - T10: the shipped `core-load` scenario, its two bench scenarios and the NativeAOT run check
+
+`m1-acceptance` is on `main` (merged here at 55080ee), so T10's wait is over. What landed:
+
+- `scenarios/core-load.json`, run by the binary's own catalog: `ModuleCatalog.OfTheEngine` now holds
+  `engine:core-load 1.0.0` beside `diag:load` and `schedule:load`. 200 ticks, seed 1, 100,000 entities, eight
+  worker threads, every tick a checkpoint.
+- `engine:core-load-run-report`, the suite's scenario over the whole `econ run` path: the shipped file's world
+  ticked by `ScenarioRun` with the report recording, `log.jsonl` written and hitch capture on, read against
+  plain `core-load` of the same pass.
+- `engine:sweep-load-solo` and `engine:sweep-load`, 32 worlds of seeds 1 to 32 each, 100 ticks, on the suite's
+  one pool of eight: each world alone through `econ run`'s path, then the same 32 as one `econ sweep`, with the
+  sweep's median world limited to 1.1x the same world run alone.
+- The NativeAOT CI job runs `econ run` on the shipped file on both builds and compares their hash trails.
+- `ScenarioRun` now sizes its world's archetype tables and command buffer for the entities the scenario says it
+  may hold, carries its whole trail as one number (`TrailFold`) and exposes the world it ticks;
+  `SweepRun.OpenedOn` sweeps on a pool somebody else keeps and reports what its worlds' ticks allocated.
+  `RunMetrics` came out of `ScenarioRun`, and the core-load family's budgets out of `EngineSuite.Budgets.cs`,
+  because both files passed the 400-line limit.
+
+**Evidence.** `pwsh scripts/check.ps1`: GREEN in 33.0s (build 15.9s, fast tests 13.7s, guard scan 3.5s). New
+tests: the three of `CoreLoadScenarioTests` (one slow); in `EngineSuiteTests`,
+`BenchJson_TheRunReportScenario_RecordsEveryTickAtNoAllocationAndReadsAgainstCoreLoad` (slow, 40 s: 2,700
+ticks of a 100,000-entity world, 0 bytes allocated on the tick thread and the eight workers) and
+`Scenarios_TheSweepPair_Run32WorldsAndHoldTheSweepToATenthOverThemRunAlone`; in `SweepCommandTests`,
+`SweptWorld_OfASeed_LeavesTheTrailFoldOfThatSeedRunAlone_AndItsTicksAllocateNothing`; and four in
+`ScenarioJudgementTests` for the 99th-percentile allowance.
+
+**Looked at by hand**, not only through the tests:
+
+- `econ run scenarios/core-load.json --json`: exit 0, `"ticksRun":200`, 13 systems, a 200-entry hash trail
+  (tick 0 `a9ab57c90cda3651` to tick 199 `adf0535f24c8719b`), each system attributed to `engine:core-load`
+  except the engine's own command step, median tick 1.794 ms, 99th percentile 2.605 ms, one captured hitch.
+- The same file at `--threads 8` and at `--threads 2`: the two reports' `hashTrail` arrays are byte-identical,
+  7,704 bytes each, which is what the CI step compares between the two builds.
+- `econ sweep scenarios/core-load.json --seeds 1..4 --json`: exit 0, four worlds passed, seed 1's final hash
+  `adf0535f24c8719b` - the same hash the solo run above left.
+
+### The numbers (owner's PC, Release, measured while the owner's games and a VM ran)
+
+AMD Ryzen 9 9950X3D, 16 logical processors allowed (16-31, the agent job's mask), x64, Windows. `econ bench
+engine --json`, the pass of 2026-12-10T20:40Z:
+
+| Scenario | median | 99th pct | maximum | bytes/tick |
+|---|---:|---:|---:|---:|
+| `engine:core-load` | 1.7065 ms | 1.9158 ms | 2.0757 ms | 0 |
+| `engine:core-load-run-report` | 1.7177 ms | 1.8824 ms | 1.9411 ms | 0 |
+| `engine:sweep-load-solo` (per world) | 95.57 ms | 117.75 ms | 117.75 ms | - |
+| `engine:sweep-load` (per world) | 95.02 ms | 115.31 ms | 115.31 ms | - |
+
+- The recording costs the tick **+11,200 ns of 1,706,500** (0.66 %) at the median, against the 170,650 ns it
+  is allowed, and **-33,400 ns** at the 99th percentile - under plain `core-load`, within the measurement's
+  own noise. Its writers never held more than **4,134 bytes** at once over 1,301 recorded ticks, which is the
+  report writer's own 4,096-byte flush bound and one entry.
+- The sweep's total over 32 worlds was **3.0886 s** against **3.0938 s** for the same 32 worlds run alone in
+  the same pass: a ratio of **0.994**, inside the 1.1 the goal allows. Every swept world's whole trail folded
+  to the same number as that seed run alone (the scenario throws on the first that does not).
+- A world's 100 ticks allocate **3,743,160 bytes** on the tick thread, 119.8 MB over the 32, and the same
+  within 0.02 % swept or alone. Those 100 ticks are the world filling up: the engine's entity-ID allocator
+  deliberately grows its storage up to the size the world may hold rather than taking it at build
+  (work/m1-rng-ids/questions.md, A9). A tick of a world already at its size allocates exactly 0 with this same
+  recording on, over 1,001 ticks (`core-load-run-report` above), and a swept small world's ticks allocate
+  exactly 0 (`SweptWorld_OfASeed…`). See questions.md, A15.
+- Baselines newly recorded on this PC (median of five runs, `econ bench engine --record`, nothing re-recorded):
+  `engine:core-load-run-report` 1,742,700 / 1,913,100 / 2,151,500 ns; `engine:sweep-load` 99,259,200 /
+  239,556,200 / 239,556,200 ns; `engine:sweep-load-solo` 100,988,000 / 284,741,900 / 284,741,900 ns.
+- A pass of the whole `engine` suite went from about 23 s to **31.9 s** on this PC: the pair's 66 worlds are
+  about 7 s of it. Three scenarios of the pass missed their own budgets (`diag-load`'s maximum, `dmath`'s and
+  `rng-draws`' 99th percentiles) while the owner's games and a VM ran; all four scenarios of this task passed
+  theirs. Those three are re-measured when the PC is quiet, which is how a miss beside other work is judged
+  (goal.md, *Decisions already made*).
+
+### Decision: what does the shipped `core-load` scenario file say? (T10, 2026-12-10)
+
+**Options:** (a) The load's own size, 200 ticks and a checkpoint every tick: 100 ticks fill the world and 100
+run it at the size it churns at, and the trail is a line per tick. (b) 100 ticks, the fill alone: the shortest
+run, and no tick of it is the steady-state tick every number of `core-load` is promised about. (c) A checkpoint
+every 100 ticks, the engine's default: two trail entries for a 200-tick run, where CI's build-to-build
+comparison wants every tick it can get, and - the deciding point - the world would then hash its stores twice
+in the run instead of every tick, which is not `core-load`'s shape at all ("every store hashed every tick",
+goal.md, *Performance*) and would make the run-report scenario measure different work from plain `core-load`.
+**Sources:** `CoreLoadModule.FillTicks` (100 at the scenario's size) and `StartCoreLoad`'s
+`HashInterval = CoreLoadHashesEveryTick` in this repository, read this session; the measurement above of the
+same file at two thread counts; `CoreLoadTrail`, m1-ci-hash-compare's own section, which hashes every store
+every tick for the same reason.
+**Chosen:** (a). The file is the one both `econ run` and `econ sweep` are handed, the bench scenarios read it
+rather than describing a world of their own, and the trail it leaves is 200 entries - the 7,704 bytes CI
+compares. 8 worker threads, since that is the pool `core-load`'s budget was set on; CI overrides it with
+`--threads 2`, and the trail is the same either way, measured above.
+
+### Decision: how is what the recording costs a tick judged? (T10, 2026-12-10)
+
+**Options:** (a) An allowance over plain `core-load` measured earlier in the same pass, at `econ bench`'s own
+regression tolerances - 10 % of its median and 25 % of its 99th percentile - which is what goal.md,
+*Performance* states. (b) The median alone, which is all `AddedCostLimit` judged before this task, because the
+99th percentile of the diagnostics pair's difference swung from -1.2 to +7.4 ms over quiet passes
+(work/m1-jobs/questions.md, Q1). (c) A plain tick budget of its own, which says nothing about the recording and
+moves with the machine.
+**Sources:** `ScenarioJudgement.MedianPercentOfBaseline` and `Percentile99PercentOfBaseline` (110 and 125, from
+work/m1-measurement/progress.md, T1) and `AddedCostLimit`'s own doc comment, both read this session; the owner's
+answer to Q1 of work/m1-jobs/questions.md; the five Release passes measured above.
+**Chosen:** (a), with `AddedCostLimit` gaining an optional `PercentOfItsPercentile99` that is judged only where
+a scenario names one. The diagnostics pair's reason for leaving the 99th percentile alone does not apply here:
+that pair compares eight worlds against eight *other* worlds, where a swing of the machine lands on one pass
+and not the other, while this pair is the same world over the same ticks with one thing changed. Measured,
+the difference at the 99th percentile was **-33,400 ns** and at the median **+11,200 ns** of an allowed
+170,650. The diagnostics variants keep the behaviour the owner chose: an allowance that names no share of the
+99th percentile leaves it reported and judged by nothing, which a test pins.
+
+### Decision: what does one measured tick of the sweep pair measure? (T10, 2026-12-10)
+
+**Options:** (a) One world's whole life - built, filled, ticked, reported - so a pass is 32 of them and the
+budget the goal states ("total time at most 1.1 times the sum of each world run alone") is read off the two
+medians of one pass. Building a world is loading, which never happens inside a tick (docs/design, section
+4.2), so the pair says its bytes are reported and judged by no rule, as the suite's two loading scenarios do.
+(b) One tick of the current world, 3,200 of them a pass, with the 32 worlds built and finished inside 32 of
+those ticks: the per-tick times would then be judged against a frame budget that 32 of the 3,200 ticks break
+by a thousandfold, the 99th percentile would land exactly on the world builds, and the comparison would
+exclude everything a sweep does per world - which is the only place a sweep can cost anything, since it adds
+no per-tick code at all. (c) The whole sweep as one measured tick, which is one sample of a number the
+machine moves by a tenth from run to run.
+**Sources:** `ScenarioMeasurement.Of` and `.AtPercent` (nearest rank, so 32 of 3,200 ticks are the 99th
+percentile exactly), `BenchmarkScenario.MayAllocate` and `PassTimeLimit.OfAPassOf`, all read this session;
+T9's own measurement in this file (a swept world's median tick within 6 % of its solo median); the measured
+pass above, where 32 worlds took 3.09 s either way.
+**Chosen:** (a). It is the unit the goal's budget is stated in, it keeps one world alive at a time rather than
+32, and the median of 32 worlds is steady where one whole sweep is one sample. What it gives up is the
+zero-byte rule on the pass's own bytes; the pair reports instead what its worlds' *ticks* allocated, which is
+the number the rule is about, and the exact proof of zero is `core-load-run-report`'s 1,001 ticks and the
+small-size swept-world test (questions.md, A15).
+
+### Decision: how does CI show the native build reaches the same trail? (T10, 2026-12-10)
+
+**Options:** (a) Both builds run `econ run` on the shipped file into runs folders of their own, and the step
+compares the `hashTrail` array cut out of each `report.json` with `grep -o` and `cmp` - the trail is one flat
+array of a tick and a hash per entry, so one line is the whole of it. (b) Compare the whole `report.json`,
+which carries the times the run measured and so differs between any two runs. (c) Add a `core-load` section to
+`econ hash-trail` instead, which `m1-ci-hash-compare` already has: it compares four platforms, but it does not
+run `econ run`, so nothing would test the verb, the scenario file, the catalog or the report under NativeAOT -
+which is the thing this goal's item asks for.
+**Sources:** `.github/workflows/ci.yml`'s existing `diag` comparison, which compares `log.jsonl` and
+`metrics.json` and leaves `trace.json` alone for holding times, and `CoreLoadTrail`, read this session; the
+report format in docs/formats/report-file.md; the local `grep -o`/`cmp` of the two thread counts above, 7,704
+bytes each.
+**Chosen:** (a), at the file's own size with `--threads 2`, since a hosted runner has four logical CPUs and a
+thread count never reaches a result. It covers what (c) cannot: the scenario file parsed, the module resolved
+from the binary's catalog, 200 ticks of the whole simulation tier, and `report.json` written, all in the build
+games ship as.
+
+**Notes for review (reasons)**
+
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares `AddedCostLimit.PercentOfItsPercentile99`, the
+  optional share of another scenario's 99th percentile that the goal states this child's budget as (above).
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: T8's, with its reason in that task's entry; unchanged here.
+- `.github/workflows/ci.yml`: the NativeAOT job gains two steps, which is the goal's own *Done when* item 8 -
+  `econ run` on the shipped scenario file on both builds, and their hash trails compared.
+- `tests/Economicon.Cli.Tests/EngineSuiteTests.cs`: the four lists of the suite's scenarios (every name, the
+  world scenarios, the ones that may allocate, the ones that count something) each gained this task's three
+  scenarios. The lists are what the suite's shape is pinned by, and this task changes that shape.
+
+**Follow-ups noticed** (not tasks)
+
+- A pass of the `engine` suite is now 31.9 s here, and the slow tests that run a whole pass as a process
+  (`PassBaselinesTests`, `BaseBuildCacheTests`) run it on hosted runners too, where it will be minutes. The
+  stuck-detector those tests read (`PassTimeLimit`) derives its limit from each scenario's budget times its
+  measured ticks, and the sweep pair declares no tick budget, so the pair adds 32 x 13.8 ms x 3 to a limit its
+  real cost is 3 s of. The limit still has room (a runner's pass would be about 5 minutes against 7.5), but
+  the margin is thinner than it was. A scenario whose unit is a world rather than a frame has no way to tell
+  the detector how long its unit may take without being judged on it.
+- `econ bench` cannot be asked for one scenario, so measuring the sweep pair means running the whole suite.
+- A world of the sweep pair writes a run folder under the machine's temporary folder and the suite removes
+  them all on dispose, so nothing of a measured sweep can be opened afterwards. `econ sweep` itself keeps its
+  folders; only the benchmark's are swept up.
+- `ScenarioRun` now sizes every archetype table for every entity the scenario may hold, which is four times
+  the rows `core-load`'s own bench world takes (one table per archetype, each able to hold all 100,000). It
+  costs memory at build to keep a tick from ever growing a table; a world that knew how its entities spread
+  over its archetypes would take a quarter of it.
+- `SweepTotals.Pass` is still serialized twice (T9's note), and a sweep of a very wide seed range is still
+  unbounded (T9's note).

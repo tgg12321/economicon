@@ -1,3 +1,3 @@
-**Now:** Many worlds now run together, each with the same result as alone; 9 of 10 steps done
+**Now:** The test world ships with the engine and its speed is measured; all 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-10T19:48:00Z
+**Updated:** 2026-12-10T20:43:00Z

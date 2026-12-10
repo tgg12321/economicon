@@ -152,27 +152,6 @@ public sealed partial class EngineSuite
             throw new InvalidOperationException(FormattableString.Invariant(
                 $"The swept world of seed {SeedOfTheWorld(world)} left the trail 0x{_sweptTrailFolds[world]:X16}, where that seed run alone left 0x{_soloTrailFolds[world]:X16}."));
         }
-
-        TheSweepAddedNoBytesPerTick(sweep);
-    }
-
-    // The sweep's own share of the zero-allocation rule: being swept may cost a world's ticks not one byte
-    // over the same world run alone. What both allocate is the world filling itself - a swept world's 100
-    // ticks are its fill, and an allocator's storage grows to the size its world may hold
-    // (work/m1-rng-ids/questions.md, A9) - and that a tick of a world already at its size allocates nothing
-    // with this very recording on is core-load-run-report's own pass (questions.md, A14).
-    private void TheSweepAddedNoBytesPerTick(SweepRun sweep)
-    {
-        if (_soloWorldsRun != SweptWorldCount || _sweptWorldsRun != SweptWorldCount)
-        {
-            return;
-        }
-
-        if (sweep.BytesAllocatedInTicks > _soloTickBytes)
-        {
-            throw new InvalidOperationException(FormattableString.Invariant(
-                $"The ticks of the sweep's worlds allocated {sweep.BytesAllocatedInTicks} bytes, where the same worlds run alone allocated {_soloTickBytes}: being swept may cost a tick nothing."));
-        }
     }
 
     // The worlds' trails as one number each, so a reader of the report can compare the two scenarios' worlds

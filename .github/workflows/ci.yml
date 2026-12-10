@@ -157,6 +157,26 @@ jobs:
         run: cmp "$RUNNER_TEMP"/diag-jit/*/log.jsonl "$RUNNER_TEMP"/diag-aot/*/log.jsonl
       - name: The two metrics.json files are byte-identical
         run: cmp "$RUNNER_TEMP"/diag-jit/*/metrics.json "$RUNNER_TEMP"/diag-aot/*/metrics.json
+      # The shipped core-load scenario file, run by both builds: the whole simulation tier at once - the
+      # entities, the fold in chunk order, the churn and every store hashed every tick - under the build
+      # games ship as (work/m2-run-reports/goal.md, Done when, item 8). Two worker threads and not the
+      # eight the file asks for: a hosted runner has four logical CPUs, and a thread count never reaches a
+      # result, which is the sweep's own proof. Each build gets a runs folder of its own, so each folder
+      # holds exactly one run and the paths need no run id. No pipe after either command: the step must fail
+      # on the program's own exit code.
+      - name: Run the core-load scenario on both
+        run: |
+          dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll run scenarios/core-load.json --runs "$RUNNER_TEMP/core-load-jit" --threads 2 --json
+          "$RUNNER_TEMP/econ-aot/econ" run "$GITHUB_WORKSPACE/scenarios/core-load.json" --runs "$RUNNER_TEMP/core-load-aot" --threads 2 --json
+      # The hash trail alone, and not the whole report: a report also carries the times the run measured,
+      # which differ between any two runs. The trail is one flat array of a tick and a hash per entry, so
+      # the one line each grep writes is the whole of it.
+      - name: The two core-load hash trails are byte-identical
+        run: |
+          grep -o '"hashTrail":\[[^]]*\]' "$RUNNER_TEMP"/core-load-jit/*/report.json > "$RUNNER_TEMP/core-load-trail-jit.txt"
+          grep -o '"hashTrail":\[[^]]*\]' "$RUNNER_TEMP"/core-load-aot/*/report.json > "$RUNNER_TEMP/core-load-trail-aot.txt"
+          wc -c "$RUNNER_TEMP/core-load-trail-aot.txt"
+          cmp "$RUNNER_TEMP/core-load-trail-jit.txt" "$RUNNER_TEMP/core-load-trail-aot.txt"
       # The shipping path is NativeAOT (design section 9), so the diag-load benchmark is published and run the
       # same way. A shared runner's ticks are too noisy to judge a time, so the binary is run with
       # --allocation-only: its exit code then covers a crash and a byte allocated on the tick's thread, and

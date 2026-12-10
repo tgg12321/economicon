@@ -5,7 +5,9 @@ numbers a game or a mod would tune, and what the run must end up having. `econ r
 `econ sweep` runs one per seed. The file is data: a mod ships its own scenarios beside the engine's, and
 nothing in it names C# code.
 
-The engine's own scenarios live in `scenarios/`, and are published beside the `econ` binary. A mod ships
+The engine's own scenarios live in `scenarios/`, and are published beside the `econ` binary: `diag-load.json`
+(the diagnostics load) and `core-load.json` (the whole-system world of 100,000 entities, which `econ bench`
+measures and CI runs on both builds to compare their hash trails). A mod ships
 its own in a folder of its own, published beside the binary under the mod's name, so two packs' files can
 never collide: the stand-in mod's `testmods/TestMod/scenarios/stockroom.json` is published as
 `testmod/scenarios/stockroom.json`. A scenario naming a mod's module runs only where that module is in the
