@@ -36,5 +36,13 @@
       machine and from a path no checkout layout decides, as TestMod.dll is copied for the benchmark tests.
     -->
     <Content Include="../../testmods/packs/**/*" LinkBase="testpacks" CopyToOutputDirectory="PreserveNewest" />
+    <!--
+      Every sample pack that brings no def types of its own - a data mod is files alone - copied the same way
+      and for the same reason. The base pack is excluded because it arrives through its project reference,
+      which is how its def types get here; this line names no mod, so nothing in the build says which mod's
+      files it carries.
+    -->
+    <Content Include="../../samples/*/pack/**/*.json" Exclude="../../samples/SampleBasePack/pack/**/*.json"
+             LinkBase="samplepacks" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

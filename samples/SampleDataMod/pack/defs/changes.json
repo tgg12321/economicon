@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What this mod does to the defs the pack it depends on left: every entry says what type and what def it is
+// about, and then one of the four things a pack can do to a def. A def of its own it writes under its own
+// name; the defs of the other pack it changes by their names there.
+[
+  {
+    // A def that must be new: an ID some pack has already declared is a mistake and is reported as one.
+    "type": "sample:thing",
+    "id": "sample.mod:thing-added",
+    "add": {
+      "count": 2,
+      "rate": 1.25,
+      "enabled": true,
+      "label": "a def this mod brings in",
+      "needs": "sample:thing-001",
+      "steps": [3],
+      "measure": { "weight": 0.5, "limit": 3 },
+      "note": "brought in under this mod's own name"
+    }
+  },
+  {
+    // Whole: every field of the def becomes this one's, and a field the other pack wrote is not kept.
+    "type": "sample:thing",
+    "id": "sample:thing-002",
+    "replace": {
+      "count": 5,
+      "rate": 1.75,
+      "enabled": true,
+      "label": "the def this mod replaces whole",
+      "needs": "sample:thing-001",
+      "steps": [5],
+      "measure": { "weight": 1.0, "limit": 5 },
+      "note": "written here, where the def it replaces left this field out"
+    }
+  },
+  {
+    // One field: everything else about the def stays as the pack that wrote it left it.
+    "type": "sample:thing",
+    "id": "sample:thing-001",
+    "patch": { "count": 9 }
+  },
+  {
+    // Gone from the set. Nothing refers to this def, which is why it can go.
+    "type": "sample:thing",
+    "id": "sample:thing-spare",
+    "remove": { }
+  },
+  {
+    // A field of the def two others build on. The one that leaves the field out gets this value; the one
+    // that writes a rate of its own keeps it.
+    "type": "sample:thing",
+    "id": "sample:thing-parent",
+    "patch": { "rate": 3.5 }
+  }
+]
