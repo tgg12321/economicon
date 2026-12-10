@@ -1690,3 +1690,8 @@ the test or the code; do not commit while the full check runs.
   `src/Economicon.Core/bin/Release/net10.0/Economicon.Core.dll` (both MD5
   `DA66701F47F0EA612788EE6594D4BD80`, 79,872 bytes). The game references no content assembly yet, so nothing
   of this goal's own code reaches it.
+- **CI on the goal branch, green.** Run 48468459382 at `01bb716`
+  (https://github.com/TrentonGoins/economicon/actions/runs/48468459382): `check (windows-latest)`,
+  `check (ubuntu-latest)`, `check (macos-latest)`, `native-aot` and `compare-trails` all success. The run
+  before the pass-time fix (48463821701 at `e9ec03a`) is the red one the fix is about: macOS red on the
+  timeout and `compare-trails` red because macOS then uploaded no trail.
