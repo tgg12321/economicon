@@ -2453,8 +2453,12 @@ loosen it: on the quiet pass the measured cost is a twentieth of the tick agains
 - A loaded pass of the whole suite is worth nothing and costs 22-33 s: nothing in `econ bench` says "this
   machine was too busy for these numbers", so every reader has to judge it from 13 of 16 failing at once.
   A quiet-machine reading (the no-diagnostics median against its own baseline, say) would say it once.
-- `PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted`
-  failed locally while three of my own builds ran beside it: inside its repo copy the fast gate called
-  `EngineSources_NameTheStandInModNowhere` and `NoFileTheEngineShips_NamesATestPack` slow at 1.7 s against the
-  1 s fast-tier rule. The two take 73 ms together on a quiet machine and CI is green, so it is the nested
-  gate competing with the outer run for the same 16 processors, not a regression.
+- The fast tier's 1 s per-test rule breaks on a loaded PC, three times in this session and on a different
+  test each time: `EngineSources_NameTheStandInModNowhere` and `NoFileTheEngineShips_NamesATestPack` at 1.7 s
+  inside `PublicApiGateTests`' own repo copy (the two take 73 ms together on a quiet machine), then
+  `Run_TimesTheMeasuredTicks_AndTheyAllocateNothingOnTheirThread` at 1.6 s and
+  `Open_WithMoreEntriesThanTheLimit_IsRefusedNamingTheLimit` at 2.2 s in the stop gate, with two CI runs, the
+  owner's game and a virtual machine on the processors. The same commit's gate was green before and after, and
+  CI is green, so nothing is slow - the rule is a wall-clock one on a PC the owner games on, which is the
+  shape of check the workflow doc calls wrong. Whatever the remedy (a budget read off the machine, a retry of
+  a single over-long test, a slower ceiling), it belongs to the gate and not to this goal.
