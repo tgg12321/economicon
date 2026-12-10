@@ -681,3 +681,244 @@ harness's own timing, and the two render-target reports). It is the case the wor
 check that only holds on an idle PC is wrong" - but the fix is either to make those three tests cheaper or to
 raise the gate's limit, and both belong to whoever owns them: raising a limit is the owner's call, and the
 tests are not this goal's. Recorded here so `finish-goal` carries it to the owner with the rest.
+
+## T5 — Record the command log: a versioned layout, a writer that flushes in bounded pieces, and a reader (2026-12-10)
+
+Every command of every turn, the rejected ones included, is now written to a versioned log in the order its
+tick applies it, through a writer whose memory does not grow with the run and a reader that refuses anything
+a run did not write.
+
+### Decision: the command log's layout and its file name (T5, 2026-12-10)
+
+**Options:**
+- (a) **A turn frame a tick, as the lockstep engines that were read do it.** 0 A.D.'s `CReplayLogger::Turn`
+  writes `turn <n> <length>`, a line per command and an `end` line; Murk's binary frame is `tick_id` (u64),
+  `command_count` (u32), the commands, then a `snapshot_hash` (u64). Both frame per tick because both keep a
+  per-tick hash or turn length beside the commands. This engine keeps neither in the log: the hash trail is
+  the world's own and goes to the report (`HashTrail`), and a turn's length is not a thing here. So a frame
+  would carry a tick and a count and nothing else, and every tick with no commands would cost 12 or 13 bytes
+  of nothing - 200,000 ticks of `core-load` would be 2.6 MB of empty frames.
+- (b) **One self-describing record a command, to the end of the file** (chosen). A record carries its own
+  tick, so the log says what every tick applied without a frame for the ticks that applied nothing, and a
+  tick with no commands writes nothing at all. The end of the log is the end of its last record, which is
+  Murk's rule as well ("EOF is detected by a clean zero-byte read at a frame boundary"), and a record cut
+  short is the format refusal rather than an end.
+- (c) **The payload's text form**, as 0 A.D. does (`cmd <player> <JSON>`). `m2-commands-events` ships no text
+  form for command payloads (questions.md, A5) and reflection is banned, so there is none to write.
+
+**Sources:** 0 A.D.'s replay recorder, read in this session
+(sources.debian.org/src/0ad/0.28.0-3/source/ps/Replay.cpp and
+sources.debian.org/src/0ad/0.0.23.1-5/source/ps/Replay.h): `CReplayLogger::Turn` writes the turn header, a
+`cmd` line a command and an `end` terminator, `CReplayLogger::StartGame` writes one `start` line whose JSON
+holds `engine_serialization_version`, and `CReplayLogger::Hash` interleaves state hashes in the same file.
+Murk's replay format (tachyon-beep.github.io/murk/replay-format.html): magic `b"MURK"`, a u8 version
+(currently 3), little-endian throughout, per-frame `tick_id`/`command_count`/commands/`snapshot_hash`, no
+frame count in the header, and a partial frame header is a `MalformedFrame` error rather than a clean end.
+Design section 4.7 (a command is `{ CommandType, PlayerId, TargetTick, Sequence, payload }`) and section 6
+(a replay is a snapshot or seed, the command log and checkpoint hashes).
+
+**Chosen:** (b), with a header taken from Murk's shape: the four bytes `ECMD`, a u8 version (1), the most
+payload bytes a command of the run carried, and the command types the run carried as `pack:name`. The file
+is `commands.ecmd`. Both engines read prove the parts worth copying - a magic, a version, little-endian
+numbers, length-prefixed strings, no frame count in the header - and the part worth leaving out is the frame,
+because this log's sibling data (the hash trail) is not in it.
+
+Why the header carries what it does:
+- **The version**, so a later layout is told from this one rather than guessed at (`m2-replays` reads this
+  log; design section 6 says a replay is valid only on the engine version that recorded it).
+- **The payload limit**, so a reader bounds a record's payload by what the run that wrote it allowed rather
+  than by a constant of the build reading it. A length a damaged byte made huge is refused against the log's
+  own number.
+- **The command types as `pack:name`**, because a record names its type by `NamespacedId`'s key, a number;
+  the moddability rule says what is written out "carries the string ID, or the table that maps the integers
+  back to string IDs". With the table in the file, a tool, a mod's type and a later replay all name a type
+  without the run's module list. The key itself is written in each record rather than an index into the
+  table: `NamespacedId.Key` is the same number in every process, so the writer needs no lookup on the tick
+  path at all, and a record is still readable if a tool only wants its numbers. It costs 4 bytes a record.
+
+### Decision: how the writer flushes, and whether empty turns are logged (T5, 2026-12-10)
+
+**Options:**
+- (a) **One buffer of a fixed size, put in the stream on the tick's own thread when the next record would
+  not fit** (chosen). What the writer holds is below the buffer it was built with, whatever the run's length;
+  a record is never split; the bytes are byte-identical in two runs because nothing about timing reaches
+  them. 0 A.D. does the same on its own simulation thread, and more often: `m_Stream->flush()` at the end of
+  every turn.
+- (b) **Full buffers handed to a thread of the writer's own**, as `Economicon.Core`'s `LogStreamWriter` does
+  for the JSON lines log (16 buffers of 64 KiB, a thread a log). No tick ever waits for a file. It costs a
+  thread and a monitor a log, and the engine already carries one such writer whose cost M0 measured; the
+  measurement below says a tick does not need it.
+- (c) **No buffer: a stream write a record.** .NET's own `FileStream` buffers at 4,096 bytes by default
+  ("The default buffer size is 4096") and the .NET 6 file-I/O work says buffering is what "combine[s] small
+  logical read and write requests into fewer-larger physical disk I/O requests", so this would push the
+  buffering down into the stream and give up the writer's own bound on what it holds.
+
+**Sources:** 0 A.D.'s `CReplayLogger::Turn` (above), which flushes once a turn on the game's own thread;
+`src/Economicon.Core/LogStreamWriter.cs` and work/m1-jobs/progress.md (T6), the engine's own measured
+hand-over writer, where 64 KiB is the buffer size M0 measured and "a write to the stream per line or per tick
+costs more than the lines themselves"; Microsoft Learn on `FileStreamOptions.BufferSize` ("The default buffer
+size is 4096", "0 or 1 means that buffering should be disabled") and the .NET 6 file-I/O post
+(devblogs.microsoft.com/dotnet/file-io-improvements-in-dotnet-6/, "Buffering is also applied to all
+`Write*()` methods. That is why calling `Write*()` doesn't guarantee that the data is immediately saved to
+the file and we need to call `Flush*()` to flush the buffer").
+
+**Chosen:** (a), with the buffer's size passed in (`DefaultBufferByteCapacity`, 64 KiB, the size M0 measured
+for the other log's buffers). The measurement that settles it, on the owner's PC in Release through the
+public API alone (throwaway `tmp/t5-look`, questions.md A2), 200,000 ticks of a four-slot session after 2,000
+warm-up ticks, the log on a real file:
+
+| | median a tick | 99th | max |
+|---|---|---|---|
+| with the log recording | 1.000 µs | 1.000 µs | 110.4 µs |
+| the same run with no log | 0.900 µs | 1.000 µs | 96.1 µs |
+| **the log adds** | **0.100 µs** | **0.000 µs** | **14.3 µs** |
+
+A tick costs 0.1 µs more with four commands recorded, which is a five-hundredth of the 50 µs the goal's
+*Performance* allows the whole session path, and the 99th percentile is unchanged: the flushes do not land
+where a tick can feel them (the run wrote 35.5 MB, so the buffer was filled and emptied some 540
+times). The maxima are 110 µs against 96 µs on a PC carrying other work; a tick that long happens without the log too, so it is the machine and not the writer. T6 measures the
+same thing on `core-load` against a baseline.
+
+**Empty turns are not logged.** A record carries its own tick, so a tick with no commands needs nothing
+written for the log to say what every tick applied; and `econ run` of a scenario with no scripted commands
+then writes a header and no records at all rather than 12 bytes a tick. The tick is still gated by its turn
+either way, which is the transport's business and not the log's (T1, T4). Test:
+`TryAdvance_OfTicksWithNoCommands_RecordsNoRecordsAtAll`.
+
+**Can `m2-run-reports`' flushing writer be reused?** (goal.md, *Risks*; questions.md, A3.) Not yet: that
+child is not on `main` and has no plan, so there is no writer to look at. What this one needs from a
+replacement is small and worth writing down for T7: a stream it does not own, a buffer whose size the caller
+passes, a `Flush` the host calls at the end of a run, and a count of the bytes it is holding
+(`BufferedByteCount`) for the bounded-memory test. If `m2-run-reports` brings a writer with those, T7 swaps
+it in behind `CommandLogWriter.Record` and neither the layout nor the reader changes.
+
+### What the build added
+
+- **`Economicon.Persistence`** holds the log: `CommandLogWriter`, `CommandLogReader` and the layout
+  (`CommandLogFormat`, internal). It is the project design section 3 gives "snapshots, saves, replays, hash
+  trail, versioning", it is below `Economicon.Net` and `Economicon.Session` in the dependency rule, and it
+  came to `main` while T4 was being built (merged `origin/main` at the start of this task). `Economicon.Session`
+  now references it, which `LayerDependencyTests` allows and checks.
+- **`PlaySessionBuilder.CommandLog`**, a `CommandLogWriter?`: null for a session that records none (the
+  session's own tests, a world stepped for a benchmark). The session records a tick's commands between
+  submitting its turn and running the tick.
+- **The log is read off the world's own queue, not off the turn.** `World.GetQueuedCommand` gives the queued
+  commands "by target tick, then player slot, then sequence", which is the order the tick applies them; a
+  turn lists them in the order the peers sent them. Reading the queue is what makes the log's order the
+  applied order with no sort of its own, and the rejected commands are in it because the queue holds every
+  command submitted and a rejection is a no-op inside the tick (design section 4.7). Test:
+  `TryAdvance_WithACommandLog_RecordsATicksCommandsInTheOrderThatTickAppliesThem`, which submits slot 1's
+  command between slot 0's two and reads the log back in (slot, sequence) order.
+- **A session is refused at build if its log carries less payload than it does**, so a command over the log's
+  limit cannot be refused in the middle of a run. It is the same shape of check as T4's follow-up asked for
+  against the world's own limits.
+- **`ByteWriter` gained a second constructor** (`ByteWriter(int limit, int firstCapacity)`): a writer whose
+  buffer is taken at full size from the start rather than grown into. The growth itself is what an allocation
+  test caught - a 64 KiB buffer reached by doubling allocates 98,304 bytes along the way, and with a log
+  recording four commands a tick that growth happens after any sane warm-up. The one-argument constructor is
+  unchanged and still grows lazily, which is right for a message writer that stays small.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 31.5s** (build 20.7s, fast tests 8.7s, guard scan 2.1s).
+`dotnet test tests/Economicon.Persistence.Tests`: 21 tests, all passing. `dotnet test
+tests/Economicon.Session.Tests`: 54 tests (45 at the end of T4). The slow tier in Release:
+`dotnet test tests/Economicon.Persistence.Tests -c Release --filter "Category=Slow"` passed in 531 ms.
+
+- **Read back** (`CommandLogTests`): a log of three commands reads back as the three that were recorded, tick,
+  slot, sequence, type and payload each; a log of none reads back as no commands, with its version, its
+  payload limit and the types the run carried; `Record_OfOneCommand_WritesTheDocumentedBytes` writes the
+  header and one record out by hand and compares every byte, so a change to the layout fails rather than
+  hides; a payload of no bytes reads back as one.
+- **Identical runs**: `Record_OfTheSameCommandsTwice_GivesByteIdenticalLogs`.
+- **Bounded memory** (`CommandLogWriterCostTests`): over 1,000,000 commands the writer never held
+  `BufferByteCapacity` bytes or more, and `stream bytes + buffered bytes` came to exactly the header plus
+  1,000,000 records - every record but the ones still buffered was in the stream already, so a run of any
+  length costs the writer the same. A second test at a 4 KiB buffer shows the bound is the buffer the writer
+  was built with and not a constant, and that it came within one record of filling it.
+- **0 bytes a tick**: `Record_OfATicksCommandsAfterWarmUp_AllocatesNothing` (`Allocation.Measure`, 100 warm-up
+  and 1,000 measured runs of four commands) reads 0 bytes with the flushes inside the measured window, and
+  `TryAdvance_OfATickWhoseCommandsTheLogRecordsAfterWarmUp_AllocatesNothingOnAnyThread`
+  (`Allocation.MeasureEveryThread`) reads 0 on the tick thread and 0 on the workers for a whole session tick
+  with the log recording.
+- **Bad logs** (`BadCommandLogTests`): bytes that are not a command log (an ELF header), a version this build
+  does not read, a header saying a command carries no payload bytes, a header naming one type twice, a record
+  naming a type the header does not, and a record whose payload is longer than the log allows - each a
+  `ByteFormatException` naming the number it refused. `ReadingALogCutShortAtAnyLength_...` cuts a two-command
+  log at every length from none of it to all of it and finds exactly three that read back whole: the end of the header and
+  the end of each record. Nothing else was read as a log that ended.
+- **The fuzz** (`CommandLogFuzzTests`): random bytes and logs of up to four commands with a bit flipped, the
+  end cut off, or bytes added or lost. Any exception but `ByteFormatException` fails the sample. The fast tier
+  runs 2,000 cases in 93 ms, the slow tier 100,000 in 227 ms.
+- **The same trail**: `TryAdvance_WithACommandLog_LeavesTheSameHashTrailAsARunWithNoLog` - recording changes
+  nothing about what the world does.
+
+**Proof the tests can fail** (each mutation made, run, and undone):
+
+| Mutation | What went red |
+|---|---|
+| record the queue backwards (the turn's order rather than the applied one) | the applied-order test: the three records came back reversed |
+| never flush when the buffer is full | both bound tests and the allocation test: `ByteFormatException`, "At byte 65532, writing Int64: needs 8 bytes, the limit is 65536" |
+| swap a record's player slot and sequence | the documented-bytes test and both round-trip tests |
+| let the reader take any format version | the version test |
+| the unknown-type refusal thrown as `InvalidOperationException` | **both fuzz tiers**, the fast one in 93 ms |
+| `ByteWriter(limit)` for the log's buffer instead of the full-size one | both allocation tests: `Expected: 0, But was: 98352` |
+
+The last two are the ones that matter: the fuzz exists to catch exactly an exception that is not the format's
+own, and the allocation test caught a buffer that grows - which is how the second `ByteWriter` constructor
+came to be written.
+
+**Looked at it, not only the tests.** No `econ run` yet (`m2-run-reports`), so a throwaway console program on
+the public API alone (git-ignored `tmp/t5-look/`, questions.md A2) ran a four-slot session with its log on a
+real file and read the file back with the reader:
+
+```
+a short run: tick=3 recorded=4 buffered=0
+ledger=1,3,7,0
+the log: 202 bytes, version 1, payload limit 1024, types play:post
+  tick 0 slot 0 sequence 0 play:post row 0 amount 1
+  tick 0 slot 0 sequence 1 play:post row 4 amount 9
+  tick 0 slot 1 sequence 0 play:post row 1 amount 3
+  tick 2 slot 2 sequence 0 play:post row 2 amount 7
+...
+the log on disk  35,552,026 bytes for 800,000 commands
+read back        808,000 commands
+```
+
+Tick 0's three commands are in (slot, sequence) order although slot 1's was submitted first, and the second
+of them is the one the module's own check rejected (row 4 of a four-row ledger): it changed nothing - the
+ledger reads 1,3,7,0 - and it is in the log, which is what "rejected ones included" means. Tick 1 took no
+commands and wrote nothing; tick 2's command follows tick 0's with no frame between them. The long run's file
+is 808,000 records of 44 bytes plus a 26-byte header, to the byte, and reading it back gives 808,000 commands
+(800,000 measured ticks' worth and the 2,000 warm-up ticks', which the log records too).
+
+### Notes for review (the reason for each)
+
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: one line, the second `ByteWriter` constructor, which a
+  writer on a tick path needs so its buffer does not grow into its limit (above). The other PublicAPI lines
+  are `Economicon.Persistence`'s new types (this task's acceptance asks for them declared) and
+  `Economicon.Session`'s `CommandLog`; the `Economicon.Net` and `Economicon.Testing` entries are T2's.
+- `tests/Economicon.Core.Tests/MessageDamage.cs` is T4's `tests/Economicon.Session.Tests/MessageDamage.cs`,
+  moved: this task fuzzes a second kind of bytes and needs the same four damages, and the repo's way to share
+  a test file is to keep it in the lowest test project that uses it and link it (as `Economicon.Cli.Tests`
+  links `WhileTheCultureIs.cs`). No test changed; the two fuzz fixtures that use it are unchanged.
+- `tests/Economicon.Session.Tests/Economicon.Session.Tests.csproj` and
+  `tests/Economicon.Persistence.Tests/Economicon.Persistence.Tests.csproj` link that file, and the session's
+  one also links `CountedBytes.cs` (a stream that counts bytes and keeps none, so an allocation test can see
+  the log reach a stream without a buffer that grows). Persistence's gained `CsCheck` (this task's fuzz
+  target; the version is already in `quality/Packages.props`), `Economicon.Testing` (for
+  `Allocation.Measure`) and `ConcurrentGarbageCollection` false (the line every allocation-testing project
+  carries).
+
+### Follow-ups noticed
+
+- **`FuzzInputs` in `Economicon.Core.Tests` still has its own copies of the four damage functions**, now
+  beside the shared `MessageDamage` in the same project. Folding them together is a change to a test of
+  another child (`m2-binary-format`), so it stays a follow-up; the duplication is down from three copies to
+  two.
+- **A log is read from a span, so reading one means holding the whole file.** A 35 MB log of 800,000 commands
+  is read as one array here. `m2-replays` reads a log while it runs a world, and may want the reader to take
+  its bytes a piece at a time; the layout does not change for it - a record is self-describing - but
+  `CommandLogReader` would gain a way to be fed.
+- **Nothing yet writes a log into a run folder**, which is T7's clause of the same *Done when* item
+  (questions.md, A3). The file name chosen here is `commands.ecmd`.

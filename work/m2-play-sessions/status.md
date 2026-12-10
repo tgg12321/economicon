@@ -1,3 +1,3 @@
-**Now:** Orders held up now wait their turn; strange orders are refused and a step costs no memory
+**Now:** Every order is now written down as it happens, and a long game costs the record no extra memory
 **Health:** on-track
-**Updated:** 2026-12-10T22:41:00Z
+**Updated:** 2026-12-10T23:38:00Z

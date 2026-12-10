@@ -65,7 +65,9 @@ public sealed class CommandLogWriter : IDisposable
 
     /// <summary>
     /// Writes <paramref name="command"/> as the next record of the log. Its caller records a tick's commands
-    /// in the order that tick applies them, which is the order the log is read back in.
+    /// in the order that tick applies them, which is the order the log is read back in, and the command's
+    /// type is one of those the writer was built with: a record names its type by key, and a key the log's
+    /// header does not name is a log no reader takes.
     /// </summary>
     /// <exception cref="ByteFormatException">
     /// The payload is over <see cref="CommandPayloadByteLimit"/>, the most a command of this log may carry.
