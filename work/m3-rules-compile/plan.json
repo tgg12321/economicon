@@ -168,6 +168,22 @@
       "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 11, 12 and Gates; goal.md *Approach* step 8, *Moddability* and *Visibility*. Same waiting rule as T8 for `m3-content-packs` and `m3-defs-binding`. The moddability proof is that nothing knows which pack a rule came from except its error positions. Output is bounded: compact by default, with a limit, a total and a way to page (`.claude/rules/visibility.md`). How `tradegame-game` is built against a worktree is in `tests/Economicon.Quality.Tests/GameOutsideTheSolutionTests.cs` and earlier goals' last tasks. The gates are folded in here as the final record; `finish-goal` confirms the full check and CI once more and writes summary.md."
+    },
+    {
+      "id": "T10",
+      "title": "A guard that closes inside another guard hands its rows back to the guard around it",
+      "acceptance": [
+        "A test in `tests/Economicon.Content.Tests` evaluates a rule whose `and`/`or` guard bracket closes inside another guard bracket, over rows that reach a division by zero only on the path the inner bracket left out, and asserts for every row both the value and the failure code: the row that reaches the divide is abandoned with `RuleFailureKind.DivideByZero`, the row the inner bracket stopped early holds with no failure, the row whose divide succeeds holds with no failure, and the row the outer bracket stopped early holds with no failure. The adversary's `Evaluate_ADivideAfterABracketThatClosedInsideAnother_FailsEveryRowThatReachesIt` probe (round 1, finding 1, quoted in progress.md) is the acceptance test; an equivalent three-deep nesting case is allowed.",
+        "The test fails when `RuleBatch.Evaluate`'s `reached = guards == 0 ? default : Guard(guards - 1);` is changed to `Guard(guards)`, and passes on the shipped code. progress.md records that the mutation was tried and that the test caught it.",
+        "No production change: the shipped evaluator is correct, so `src/Economicon.Content/Rules/RuleBatch.cs` is unchanged unless a real defect turns up while the test is written.",
+        "The fast check is green and the test stays inside the fast tier's budget (the probe runs in about 66 ms)."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Added by `finish-goal` from adversary round 1, finding 1 (progress.md, *Adversary round 1*). Outcome 5 (a failing rule abandons its row and never silently becomes a wrong number) depends on this line: the mutation survived the whole suite (901 + 675 + Core tests) and a 4,000-rule random differential probe, so only a hand-written nesting case guards it. Put it beside the other guard tests in `CompiledRuleFailureTests`."
     }
   ]
 }

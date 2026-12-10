@@ -178,7 +178,7 @@ named them: 41 operations and twice the additions to Core, for the same bits.
 The printed form says `Add`, not `AddFixed`; a rule's type is on its first line.
 **To change it later:** the operation list, the compiler's table and the printed names; no result changes.
 
-## A13 (T5, 2026-12-09): The 10,000 generated test rules live in the command-line tool's project
+## A13 (T5, 2026-12-09): The 10,000 rules that prove results match everywhere are built once, in one place
 **Question:** Where does the generator of the fingerprint's rules live, so the tests and the NativeAOT
 check (T7) run the same set?
 **Options:** (a) `RuleSamples` in `src/Economicon.Cli`, public, beside the benchmark loads: `econ` is the

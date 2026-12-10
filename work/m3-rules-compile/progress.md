@@ -2141,3 +2141,152 @@ None of these is a task of this goal (workflow doc, *Keep the goal the size it w
 5. The gates: the three records above - the full check here, `../tradegame-game` against this worktree with
    its `git status`, and the CI run with its four jobs - plus the gate's time before and after, the
    follow-ups and the assumptions.
+
+## Adversary round 1 (finish, 2026-12-10)
+
+**Verdict: FIX FIRST**, one blocking finding. Branch head at review `803b43e`; the adversary ran the full
+check in its own detached worktree (`GREEN in 473.3s`) and this session ran it here too
+(`GREEN in 502.4s`, build 28.8s, tests (all) 461.8s, guard scan 11.8s), with the same three notes for review
+(`.github/workflows/ci.yml`, both `PublicAPI.Unshipped.txt` files), each already given its reason under T3 to
+T8 and each named in goal.md's *Owner files this goal may change*.
+
+**Finding 1 (untested, blocking) - a guard that closes inside another guard.**
+`src/Economicon.Content/Rules/RuleBatch.cs:60`, the line
+`reached = guards == 0 ? default : Guard(guards - 1);`: nothing in the suite tests that a guard bracket
+closing *inside* another bracket hands its rows back to the bracket around it. The adversary mutated it to
+`Guard(guards)` and the whole suite stayed green - `Economicon.Content.Tests` 901/901,
+`Economicon.Cli.Tests` 675/675, `Economicon.Core.Tests` green - and so did a 4,000-rule random differential
+probe (1,555 rules with `and`/`or`, 9,638 abandoned rows), so random generation will not find it either.
+With the mutation in place a division by zero a row genuinely reaches is reported as no failure at all and
+the row keeps a wrong `false`: exactly the failure mode outcome 5 exists to prevent. The shipped code is
+correct; the line is unguarded. Because a *Done when* item depends on it this became a task, **T10**, with
+the adversary's probe as its acceptance test:
+
+```csharp
+// pa or ((pb and 10 / wb > 0) or 10 / wa > 0)
+//   the outer bracket holds the rows where pa is false
+//   the inner bracket holds the rows where pa is false and pb is true
+// The last divide is reached by every row where pa is false and the inner 'or's left side is false -
+// which includes the rows the inner bracket left out.
+private const string Text = "pa or ((pb and 10 / wb > 0) or 10 / wa > 0)";
+
+private static readonly RuleValueCatalogue Catalogue = new(
+[
+    new RuleValue("wa", RuleValueType.Whole) { Readable = true },
+    new RuleValue("wb", RuleValueType.Whole) { Readable = true },
+    new RuleValue("pa", RuleValueType.Bool) { Readable = true },
+    new RuleValue("pb", RuleValueType.Bool) { Readable = true },
+]);
+
+//                                   0  1  2  3
+private static readonly long[] Wa = [0, 0, 5, 0];
+private static readonly long[] Wb = [1, 1, 1, 1];
+private static readonly long[] Pa = [0, 0, 0, 1];
+private static readonly long[] Pb = [0, 1, 0, 0];
+
+[Test]
+public void Evaluate_ADivideAfterABracketThatClosedInsideAnother_FailsEveryRowThatReachesIt()
+{
+    var rule = Compiled.Rule(Text, RuleValueType.Bool, Catalogue);
+    var rows = new Rows();
+    var results = new long[4];
+    var failures = new int[4];
+
+    rule.Evaluate(ref rows, 0, 4, new long[rule.ScratchLength], results, failures);
+
+    Assert.Multiple(() =>
+    {
+        // Row 0: pa false and pb false, so the inner 'and' is false and the last divide is reached
+        // with wa zero. The row is abandoned.
+        Assert.That(failures[0], Is.Not.Zero, "row 0 reaches 10 / wa with wa zero");
+        Assert.That(
+            failures[0] == 0 ? default : rule.FailureOf(failures[0]).Kind,
+            Is.EqualTo(RuleFailureKind.DivideByZero),
+            "row 0's failure");
+
+        // Row 1: pb true, so the inner 'and' holds and the last divide is never reached.
+        Assert.That(failures[1], Is.Zero, "row 1 stops early before 10 / wa");
+        Assert.That(results[1], Is.EqualTo(1), "row 1 holds");
+
+        // Row 2: the last divide is reached and gives 2, so the rule holds and nothing fails.
+        Assert.That(failures[2], Is.Zero, "row 2 fails nothing");
+        Assert.That(results[2], Is.EqualTo(1), "row 2 holds");
+
+        // Row 3: pa true, so nothing inside the outer bracket is reached at all.
+        Assert.That(failures[3], Is.Zero, "row 3 stops early at pa");
+        Assert.That(results[3], Is.EqualTo(1), "row 3 holds");
+    });
+}
+
+private struct Rows : IRuleValues
+{
+    public ReadOnlySpan<long> Column(int value, int firstRow, int count) => value switch
+    {
+        0 => Wa.AsSpan(firstRow, count),
+        1 => Wb.AsSpan(firstRow, count),
+        2 => Pa.AsSpan(firstRow, count),
+        _ => Pb.AsSpan(firstRow, count),
+    };
+}
+```
+
+**Fixed in this session (a note, no review round):** A13's heading in questions.md named the command-line
+tool's project, which is file layout the owner does not read. The heading now says what was chosen in plain
+words; the technical fields under it are unchanged.
+
+**Nothing disagreed with.** No finding was parked for the owner: finding 1 is a missing test, not a decision.
+
+**The adversary's non-blocking notes.** They are follow-ups or already-known behaviour, not tasks, and go to
+the owner in the summary:
+
+20. The committed `engine:rules-load` baseline (median 1,536,600 ns) came from an unusually quiet pass; three
+    quiet runs in review gave 1.766, 1.912 and 2.118 ms, +15 to +25 % against it (p99 +43 %), so ordinary
+    runs print `againstTheBaseline` lines although the budget (2.9 ms) still passes with 0 bytes and 0
+    hitches and the same fold `0x21FE8D3646E90A14`. `jobs-load` from another lane behaves the same way. Only
+    the owner may re-record a baseline, so this is his call, not a task.
+21. `DefRules.ReportFound`'s sort survives being replaced by `_found.Reverse()`: its one test has two faults
+    whose declaration order happens to be the reverse of their line order, so only a three-fault def would
+    tell them apart. Presentation order only; inverting the comparator *is* caught.
+22. `DefRules.Of`'s `faults.Count > 0 ? CompiledRules.None() : ...` is dead code, because `ContentLoad.Of`
+    already drops the rules when faults exist. Removing it survives the suite because it cannot be observed.
+23. `RuleBatch.Unary` and `RuleBatch.Binary` fall through to `Truncate` and `NotEqual` in their `default`
+    arms, so an operation left out of a switch later becomes a different operation instead of failing loudly.
+24. One new operator or function touches `RuleScanner`, `RuleGrammar`, `RuleBinaryOperator`, `RuleOperation`,
+    `RuleFunctions`, three switches in `RuleBatch` and `RuleEmitter.CanFail`, plus the samples fingerprint
+    written twice (`RuleSamplesTests` and `.github/workflows/ci.yml`): mechanical but wide.
+25. A single 1,024-character rule of distinct constants needs roughly 700 KB of caller scratch
+    (`ScratchLength` grows with the constants a pack writes); nothing caps it and the caller allocates it.
+26. `IRuleValues.Column(value, firstRow, count)` forces a contiguous run of rows, so `m3-rules-world` must
+    compact indices (or evaluate rows it throws away) for a modifier over a filtered set of entities, and a
+    chunked store needs its own copy buffer that stays valid for a whole step. This sharpens follow-up 6.
+27. `econ content rules` and `econ content validate` print nothing about rules on a real command line until a
+    goal gives the verb a way to load def types (M6): a copy of the sample pack with an unbalanced
+    `sqrt(self.rate` gives `{"ok":true,...,"defsChecked":false,...}` and exit 0. Already known (this task's
+    own follow-up list and `m3-defs-binding` A8) and tested on purpose in `ContentRulesCommandTests`; the
+    summary must carry it as a *Before you merge* line so the owner does not try the broken-rule check from a
+    command line and conclude it does not work.
+
+**What the adversary could not break.** Its probes that held, in one line each: the full check in a clean
+worktree; 22 rule texts over 1,000 rows of edge values (`long.MinValue`, `-1`, `0`, `long.MaxValue`,
+`1<<32`) in chunks of 1, 7, 255, 256, 257, 512 and 999, identical values *and* identical failure codes;
+runs started at rows 1, 3, 255, 256 and 300 agreeing row for row with the whole run; four rule shapes
+against a hand-written reading over `DMath`; 4,000 generated boolean rules against a reference tree-walker
+that really stops early (value, abandon-or-not and failure kind all matched); length 1,024 parsing and 1,025
+refused by name, depth 32 and 33, 32 `not`s and 33, no stack overflow; 15 nested `and` brackets identical in
+one call and row by row; one scratch buffer shared by a guarded and a plain rule, prefilled with
+`long.MinValue` and stale failure codes, each rule getting only its own answers; a 1,000-row run with
+failures across four batches plus `FailureOf` for every row at 0 bytes; empty catalogue, `count` 0, a
+one-literal rule and a one-reference rule; `econ rules samples --json` printing the recorded
+`0x6B7EAA2172098DAB`; `econ bench engine --json` 18 passed with `rules-load` at 0 bytes and 0 hitches;
+`rules-load`'s fold the same with its ticks run backwards; 36 further mutations across the scanner, grammar,
+checker, emitter, evaluator, the non-throwing Core forms and the def stage, every one of them caught; no
+`float`, `double`, `decimal`, `System.Math`, `Reflection.Emit` or `Linq.Expressions` anywhere in the rules
+code; no process file, package, suppression or skipped, removed or renamed test in the diff, and
+`benchmarks/baselines.jsonl` gaining exactly one line; no engine, sample or test-helper file naming the mod;
+and `../tradegame-game` clean and referencing `Economicon.Core` only. Its scaling measurements: 15.9 ns a
+formula-and-condition pair at 100,000 rows, 16.7 at 400,000, 17.6 at 1,000,000, 22.1 at 4,000,000, exactly 0
+bytes at every size, max/median 1.1 to 1.3.
+
+**Next:** T10 is the only open task. One review round is recorded, so this session adds no summary; the next
+session does T10 with `work-task` and then `finish-goal` runs again from its first step (round 2 re-checks
+this round's finding only).
