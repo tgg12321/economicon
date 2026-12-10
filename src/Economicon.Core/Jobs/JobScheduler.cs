@@ -63,6 +63,12 @@ public sealed class JobScheduler : IDisposable
     }
 
     /// <summary>
+    /// How many threads chunks of this scheduler run on, the calling thread counted: the number a profiler
+    /// of its chunks' zones must be made for (<see cref="Profiler.ThreadCount"/>).
+    /// </summary>
+    public int ThreadCount => _workers.Length + 1;
+
+    /// <summary>
     /// Runs <paramref name="job"/> over <paramref name="count"/> elements cut into chunks of
     /// <paramref name="chunkSize"/>, the last one holding the remainder, and returns when every chunk has
     /// run. Which thread runs which chunk, and in what order, is not fixed; where the chunks fall is.

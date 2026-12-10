@@ -485,3 +485,8 @@ static Economicon.Core.DMath.TrySubtract(long left, long right, out long differe
 static Economicon.Core.Fixed64.TryDivide(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right, out Economicon.Core.Fixed64 quotient) -> bool
 static Economicon.Core.Fixed64.TryMultiply(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right, out Economicon.Core.Fixed64 product) -> bool
 static Economicon.Core.NumberText.SaidPlainly(Economicon.Core.NumberTextFault fault) -> string!
+Economicon.Core.Profiler.ThreadCount.get -> int
+Economicon.Core.Profiler.ZonesClosedOn(int thread) -> long
+Economicon.Core.Profiler.RecordCountOn(int thread) -> int
+Economicon.Core.Profiler.GetRecordOn(int thread, int index) -> Economicon.Core.ZoneRecord
+Economicon.Core.Jobs.JobScheduler.ThreadCount.get -> int
