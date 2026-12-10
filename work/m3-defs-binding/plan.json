@@ -191,7 +191,7 @@
       "depends": [
         "T7"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 1 (bug). DefSetFuzzTests.cs:153 times `DefSet.Of`, which calls `file.Read()`; `PerCase` is at :30. Two of the reviewer's five `-Full` runs went red on it, one at 1.44 s on a 719-byte well-formed file, while another worktree was building; the exact seed (`CsCheck_Seed=75sTrOerX7e1`) passes in isolation. The *Gates* item needs `-Full` green here, and the workflow doc says a check that only holds on an idle PC is wrong. The same assertion runs on CI's macOS runner, several times slower again."
     },

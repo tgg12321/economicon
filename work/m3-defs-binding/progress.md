@@ -2064,3 +2064,107 @@ recorded, so the comment now says the 300 ms median stands and names the tail as
 busy PC. questions.md: the preamble says one question waits, Q1's self-written answer is replaced by what was
 built under its recommendation with the question open again, and A9's owner-facing heading and wording no
 longer say the owner had relaxed anything.
+
+## 2026-12-10 - T11: the def-file fuzz run no longer times a busy PC's disk
+
+`DefSetFuzzTests` timed `DefSet.Of`, which opens and reads the case file, against a 1 s per-case limit. On a
+PC with another build running that read took 1.44 s on a 719-byte well-formed file, so two of the reviewer's
+five `-Full` runs went red on a file the loader handles in under a millisecond of its own work. The file
+system is now outside the timed region: the case file's bytes are read before the region starts and handed to
+the load, so what is timed is the load's own work - the parse, the field-by-field check and the bind - and a
+disk another process has busy cannot fail a case.
+
+**What changed.**
+- `src/Economicon.Content/DefSet.cs`: the public `Of(ContentLookup, DefTypeRegistry)` now delegates to an
+  internal `Of(ContentLookup, DefTypeRegistry, Func<PackFile, PackFileResult>)` that takes each def file's
+  bytes from the delegate instead of calling `file.Read()`. The public call passes
+  `static file => file.Read()`, so production behaviour and the public API are unchanged (no
+  `PublicAPI.Unshipped.txt` line, and the gate's notes show none added).
+- `tests/Economicon.Content.Tests/DefSetFuzzTests.cs`: `Load` reads the case file through the pack
+  (`packs.Lookup.Find(CaseFile).File!.Value.Read()`) before the timed region and hands the result in. The
+  limit itself moved into `WithinThePerCaseLimit`, which throws an `AssertionException` rather than asserting,
+  so a test can hold it to firing.
+- Two tests in `DefSetTests` cover the new seam: `Of_WithADefFilesBytesHandedIn_...` writes nonsense to disk
+  and well-formed defs into the delegate and asserts the defs bound, so the delegate really is where the
+  bytes come from; `Of_WithAReadFaultHandedInForADefFile_...` holds the handed-in-fault path, which is the
+  one the fuzz run would hit if a case file ever passed a pack limit.
+
+### Decision: how to keep the per-case watchdog without timing the file system (T11, 2026-12-10)
+**Options:**
+- *Read the bytes outside the timed region and hand them to the load* (chosen). The region is then pure CPU
+  over at most ~1 kB, which measures in microseconds against a 1 s limit - five orders of magnitude of
+  headroom - and no disk, virus scanner or other process is inside it. Costs one internal overload and one
+  delegate call per def file (4 per tick in the `content-read` shape, so unmeasurable). This is already how
+  the repo's other three fuzz runs time a case: `ContentReaderFuzzTests` times `ContentReader.Read` over
+  bytes it holds (`tests/Economicon.Content.Tests/ContentReaderFuzzTests.cs:78`) and `PackManifestFuzzTests`
+  times `PackManifest.Read` over bytes it holds (`PackManifestFuzzTests.cs:101`). Neither has ever gone red
+  on a busy PC on this branch; the two that do touch the disk (`ZipPackFuzzTests` and this one) are the two
+  that have.
+- *Measure twice and fail only a case slow both times*, which is what `ZipPackFuzzTests` does
+  (`ZipPackFuzzTests.cs:120-130`). It cannot be used here without still timing the disk, and it only lowers
+  the odds: a PC under sustained load makes both measurements slow, which is exactly the condition the
+  workflow doc says a check must not depend on. Rejected. (`ZipPackFuzzTests` has no choice - `ZipPack.Open`
+  takes a path - so it keeps the retry; this test does have a choice.)
+- *Measure process CPU time instead of wall clock* (`Environment.CpuUsage`). Immune to both disk waits and
+  descheduling, but process-wide, and `quality/TestAssemblyInfo.cs` runs fixtures in parallel, so another
+  fixture's CPU would land in the measurement. Rejected: it trades one kind of cross-talk for another.
+- *Drop the per-case limit for a whole-run watchdog* (`Task.Run` plus `run.Wait(WholeRun)`, as the other three
+  fuzz runs also have). A real catch for a load that never returns, but still wall clock over a run of 10,000
+  cases, so a loaded PC can fail it, and it says nothing about one slow input. Not taken, and not added here
+  either: this task is about what is timed, and adding a second wall-clock gate would re-open the problem it
+  closes. Listed as a follow-up.
+**Sources:** the three sibling fuzz tests in this repo, read this session and cited above; the reviewer's own
+measurements in the round-1 entry (1.44 s on a 719-byte file while another worktree built, seed
+`CsCheck_Seed=75sTrOerX7e1` green in isolation); the five `-Full` runs below.
+**Chosen:** the bytes are read once outside the timed region. It is the form the acceptance names first, it
+matches what the repo's two disk-free fuzz runs already do, and it is the only option that removes the cause
+rather than reducing its odds.
+
+**The watchdog still bites.** `WithinThePerCaseLimit_ALoadStillRunningWhenTheLimitHasPassed_FailsTheCase`
+drives the real watchdog with a region that is still running when the limit has passed (spun on
+`Stopwatch`, not slept - `Thread.Sleep` is banned in `quality/BannedSymbols.txt`, and a load that hangs burns
+the CPU rather than waiting) and asserts the `AssertionException` whose message starts "the load took". Seen
+red before green: with the `took < PerCase` test replaced by an unconditional `return defs`, the test fails
+(`Failed: 1, Passed: 0`); with the watchdog back it passes (`Passed: 1`, 1 s).
+
+**The fuzz run is unchanged in what it covers.** `FilesToTry` is still 10,000, `LimitsToTry` still 400,
+`LeastThatMustBind` still a tenth of the cases, the four generators and the `DefAlphabet` are untouched, and
+every case still writes its bytes to the real file and reads them back through the real pack - only the
+timing leaves that part out. All three tests of the fixture pass (`Passed: 3, Duration: 48 s`). The guard scan
+adds no note for either file; the notes the gate lists are the same pre-existing ones from T8 to T10.
+
+**The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`, five times in a row on this branch, all green:
+
+| Run | Load on the PC | Time | Result |
+|-----|----------------|------|--------|
+| 1 | idle, except the Stop hook's own fast check overlapping it | 347.8 s | GREEN |
+| 2 | idle | 266.8 s | GREEN |
+| 3 | idle | 234.4 s | GREEN |
+| 4 | a Release build of the engine looping in the owner's main checkout | 391.4 s | GREEN |
+| 5 | the same build loop | 493.7 s | GREEN |
+
+Runs 4 and 5 ran against 39 and 6 back-to-back `dotnet build -c Release` passes of
+`C:/Users/Trenton/source/repos/economicon/Economicon.slnx`. CI on the branch head
+(`dd16bf2`, run 48488122232) is green on all five jobs: `check (windows-latest)`, `check (ubuntu-latest)`,
+`check (macos-latest)`, `native-aot` and `compare-trails`.
+
+**Looked at, not only tested.** `econ content validate samples/SampleBasePack/pack --json` still reports
+`"ok":true` with the sample pack ordered and no faults (and `"defsChecked":false`, which is A8's sanctioned
+behaviour - the CLI has no def-type registry for an arbitrary pack). `econ bench engine --json` in Release
+drives the real `DefSet.Of` over 20,000 defs in 4 def files: `engine:content-read` median 289 ms and 265 ms
+on two settled runs, both inside its 300 ms budget, with 20,000 defs bound each tick.
+
+**A measurement worth knowing, not a task.** The first bench run after the five gate runs and 45 Release
+builds came in at 329 ms median, over the 300 ms budget, and settled to 289 ms and 265 ms once the machine
+was quiet; the stored baseline is 212 ms, recorded on an idle PC. `econ bench` treats the baseline as
+information and only the budget as a gate, and the gate does not run `econ bench`, so nothing is red. But the
+`content-read` budget has the same machine sensitivity this task just removed from the fuzz run, measured
+here for the first time: on a PC that has been building for an hour the median is 55 % over its baseline.
+That belongs with the existing follow-up about the 900 ms tail; both are for whoever tightens that budget.
+
+**Follow-ups noticed.**
+- `DefSetFuzzTests` is the only one of the four fuzz runs without a whole-run watchdog (`Task.Run` plus
+  `run.Wait(WholeRun)`), so a load that never returns hangs the run rather than failing it. Worth adding when
+  a form that is not wall clock over 10,000 cases is settled.
+- `ZipPackFuzzTests` still times the disk and keeps the measure-twice retry, because `ZipPack.Open` takes a
+  path. Giving it a stream or a byte source would let it use the same shape as this one.
