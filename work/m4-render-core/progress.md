@@ -523,3 +523,257 @@ assembly that settled the size-limit question.
   `m4-gpu-spike`'s, both passed their assertions, and both are well under 1 s on a settled machine. The rest
   were Sim, Core, Jobs and Cli tests this task does not touch. The follow-up recorded at planning stands, and
   this is the second goal to pay for it.
+
+## 2026-12-10: T3, the frame's four passes, textures from pixels, and sprites through a material
+
+`Economicon.Render` gains what a game or a mod draws with: `IRenderer.CreateTexture` makes a texture from RGBA
+pixels given in code, `IRenderer.DrawSprite` takes a sprite of a texture's sub-rectangle with a tint through a
+`Material`, and `EndFrame` runs the four passes of `RenderPass` in their declared order. The spike's
+`TexturedQuad` and its shaders are gone; `Economicon.RenderSmoke` draws its quad as a sprite and reads back
+the same pixels, byte for byte.
+
+### Decision: the sprite shader, its vertex format and the material (T3, 2026-12-10)
+**Question:** What do the sprite shaders take, how is one sprite laid out for them, and what is a material?
+
+**Options for the shader's input (the layout itself was chosen and measured in T1; what is open here is how
+the shader reads it):**
+- **(a) The T1 layout: one 40-byte record per sprite in an instance-rate vertex buffer, the four corners from
+  `SV_VertexID` over a triangle strip, and the pixel-to-clip transform as vertex uniform data.** The record is
+  `float4` position-and-size, `float4` texture-coordinate rectangle, `UBYTE4_NORM` tint, four bytes of pad.
+  No index buffer and no per-corner upload; a batch is a buffer binding offset.
+- **(b) Four expanded corners per sprite in a vertex-rate buffer, as `m4-gpu-spike`'s `TexturedQuad` did.**
+  Rejected in T1 on measurement (16 to 27 % slower, twice the upload) and here on shape: the shader would take
+  a corner, so the sprite's own size and sub-rectangle would be computed on the CPU four times over.
+- **(c) The transform as part of each sprite's record instead of uniform data.** Rejected: it is the same four
+  floats for every sprite of a pass, so it would add 16 bytes to each of 100,000 records (1.6 MB a frame) to
+  save one push; SDL's uniform data is made for exactly this ("you could write your vertex shaders to read a
+  camera matrix from uniform binding slot 0, push the camera matrix at the start of the command buffer, and
+  that data will be used for every subsequent draw call"), and T4's camera is what pushes it.
+
+**Sources (opened in this session):** `SDL_gpu.h` from SDL's `main`, downloaded in this session to
+`tmp/t3/sdl/SDL_gpu.h` (https://raw.githubusercontent.com/libsdl-org/SDL/main/include/SDL3/SDL_gpu.h, 208,692
+bytes): lines 3056-3064, the register spaces a shader must be authored in — "For vertex shaders, use: …
+`(b[n], space1)` for uniform data. For fragment (aka "pixel") shaders, use: - `(t[n], space2)` for sampled
+textures … - `(s[n], space2)` for samplers"; 329-348, the uniform slots ("There are 4 available uniform slots
+per shader stage", "Uniform data pushed to a slot on a stage keeps its value throughout the command buffer",
+"It is valid to push uniform data during a render or compute pass"); 3697-3704, the std140 warning on the
+twin fragment call ("you must ensure that vec3 and vec4 fields are 16-byte aligned"); 1141
+(`SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM`), 1177 (`SDL_GPU_VERTEXINPUTRATE_INSTANCE`, "Attribute addressing
+is a function of the instance index"), 668 (`SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP`).
+
+**Chosen: (a).** The two shaders are `Shaders/Sprite.vert.hlsl` and `Shaders/Sprite.frag.hlsl`, compiled to
+DXIL, SPIR-V and Metal by SDL_shadercross exactly as `m4-gpu-spike` A13 records (that build had to be made
+again; see *The shader tool* below). The uniform is one `float4` — scale in `xy`, offset in `zw` — so it is a
+single std140-aligned vector and `(pixel * xy) + zw` is one line of the shader. The transform `BeginFrame`
+pushes today is the target's own pixels to clip space (`2/width`, `-2/height`, `-1`, `1`), which is the
+identity camera of T1's convention; T4 replaces it with the camera of each pass and nothing else moves.
+
+**The material.** `Material` is a `readonly record struct` holding the sampling filter.
+- **(a) The parameters alone, with the engine shader implied** (chosen). There is exactly one engine shader
+  today, the sprite shader, and `m4-meshes-materials` owns the engine's shader list by ID (goal.md, *Out*), so
+  a shader field would have one possible value and no way to name a second.
+- **(b) A shader identity field now**, an enum or an ID with one member: a closed set over content a later
+  goal owns, which the moddability rule bans, and a value no caller could vary.
+- **(c) The filter as an argument of `DrawSprite` instead of a material.** Rejected: batching is "by texture
+  and material" (goal.md, outcome 4), so what a batch is cut by has to be one value, and T6 needs two
+  materials over the same textures.
+Equality on the record struct is what cuts a batch, so a material a mod makes batches exactly as one the
+engine makes. `Material` is a value in code here, which is what goal.md asks for; material defs in content are
+`m4-meshes-materials`.
+
+**Whether a sprite carries a rotation: no.** No *Done when* item needs one, the goal's own list leaves it to
+the agent, and a rotation would cost either a fifth float in every record (0.4 MB a frame at 100,000 sprites)
+or a second pipeline. Adding it later is one float in the record, one `mul` in the vertex shader and one
+member of `Sprite`; nothing in the public shape rules it out.
+
+**What T3 leaves to T6: the sort key.** `Sprite` has no sort key yet. Within a pass the frame draws sprites in
+the order they were given, which is the promise for equal keys, and T6 adds the key, the order it imposes and
+the sorting implementation its own record measures. A key here would be a member that changed nothing, which
+the code-quality rule rejects; the gathering pass T3 built (a stable four-bucket gather by pass, `GatherByPass`)
+is where T6's key enters, because it already produces the index order the frame draws in.
+
+### Decision: where premultiplied alpha is applied, and the exact blending (T3, 2026-12-10)
+**Question:** T1 chose premultiplied-alpha blending. Both a texture's pixels and a sprite's tint are colours
+the caller gives. Where does the multiply by alpha happen?
+
+**Options:**
+- **(a) Every colour the engine takes is already premultiplied** — texture pixels, tints and clear colours
+  alike — and the shader only multiplies texel by tint. One rule everywhere, additive blending stays reachable
+  (a colour whose channels are above its alpha blends additively), and it is the rule `Rgba` already carries
+  from T1 ("A colour that is not opaque is premultiplied").
+- **(b) The shader premultiplies what it is given** (`colour.rgb *= colour.a`), so callers author straight
+  alpha. It would make additive blending unreachable without a second material parameter, and it would
+  contradict `Rgba`'s documented rule, so either `Rgba` or the sprite path would have to mean something
+  different from the other.
+- **(c) Texture pixels premultiplied, tints straight and premultiplied in the shader.** Natural for authoring
+  a half-transparent white tint as `255, 255, 255, 128`, but it makes one of two colours in the same struct
+  obey a different rule, which is the kind of thing a mod gets wrong silently.
+
+**Sources (opened in this session):** `SDL_gpu.h` lines 1783-1796, `SDL_GPUColorTargetBlendState` and its
+factors, and 1976-1980, the colour target description that carries it. Shawn Hargreaves, "Premultiplied
+alpha" (https://www.shawnhargreaves.com/blog/premultiplied-alpha.html), read in this session, which gives for
+premultiplied blending `blend(source, dest) = source.rgb + (dest.rgb * (1 - source.a))` with source factor
+`One` and destination factor `InverseSourceAlpha`, and says of where the multiply belongs: "To use
+premultiplied alpha, in addition to setting the appropriate renderstates," "you must also convert your source
+graphics into premultiplied format", by `color.rgb *= color.a`; "The difference is that premultiplied alpha
+applies the (source.rgb * source.a) computation as a preprocess rather than inside the blending hardware";
+and "Drawing a non premultiplied color with premultiplied blending will not give sensible results!". Microsoft
+Learn, "Supported Pixel Formats and Alpha Modes"
+(https://learn.microsoft.com/en-us/windows/win32/direct2d/supported-pixel-formats-and-alpha-modes), read in
+this session: "With premultiplied alpha, each color channel is scaled by the alpha value", "each color is
+multiplied by the alpha value: (255 * 0.6, 0 * 0.6, 0 * 0.6, 255 * 0.6) = (153, 0, 0, 153)", and "If a color
+channel value in a pre-multiplied format is greater than the alpha channel, the standard source-over blending
+math creates an additive blend". Neither source addresses a tint colour, which is why the choice above rests
+on `Rgba`'s own rule rather than on them.
+
+**Chosen: (a)**, with the pipeline's blend state `enable_blend`, source factor `ONE`, destination factor
+`ONE_MINUS_SRC_ALPHA` and `ADD`, on the colour and on the alpha alike. The equation, each channel a fraction
+of 255:
+
+```
+source      = texel * tint                      (both premultiplied, so the product is premultiplied)
+result.rgb  = source.rgb + destination.rgb * (1 - source.a)
+result.a    = source.a   + destination.a   * (1 - source.a)
+```
+
+`DrawSprite_HalfTransparentOverTheClearColour_BlendsBySourcePlusDestinationTimesOneMinusSourceAlpha` reads it
+back: white at half alpha (128 in every channel) over the clear colour 32, 64, 128, 255 lands within 1 per
+channel of 144, 160, 192, 255. The tolerance of 1 is the GPU's own rounding in fixed point, which is the
+smallest tolerance a computed colour can be held to; the pixel tests of opaque sprites allow none.
+
+### Decision: the sampling filter, and what makes a texture's picture exact (T3, 2026-12-10)
+**Options:** (a) Nearest for both minification and magnification, nearest mipmap mode, clamp to edge, as the
+default and in every pixel test, with linear available as the material's other filter. (b) Nearest only: one
+sampler and one less thing to get wrong, but T1's record promised a game or mod that wants linear can ask,
+and T6 needs two materials over the same textures. (c) Linear by default: every pixel test would need a
+tolerance, because the weights at a pixel's edge differ between D3D12, Vulkan and Metal.
+**Sources:** `SDL_gpu.h` 1335-1336 (`SDL_GPU_FILTER_NEAREST` "Point filtering", `SDL_GPU_FILTER_LINEAR`
+"Linear filtering"); T1's own record; the measurement below.
+**Chosen:** (a). Both samplers are made once with the renderer, and the material picks between them, so a
+batch of either costs the same. `DrawSprite_ThroughALinearMaterial_MixesTheTexelsWherePointSamplingWouldNot`
+is what tells them apart without pinning a GPU's exact weights: across two texels, point sampling leaves no
+pixel that is neither texel's own colour, and linear leaves some.
+
+### Decision: how many sprites a frame may hold (T3, 2026-12-10)
+**Options:** (a) A number whoever creates the renderer passes in (`RendererSettings.SpritesPerFrame`), with
+the frame's staging and vertex buffers made once at that size; a sprite past it is refused by name. (b) Grow
+the buffers when a frame needs more: the growth would land inside a frame, which allocates and creates GPU
+resources on the frame path (design section 4.2 and the performance rule both forbid it). (c) A constant
+inside the renderer: against goal.md's *Moddability*, which puts the batch buffer sizes in the creator's hands.
+**Chosen:** (a), default 100,000 — the sprite load the engine's frame budget is stated at — which costs 4 MB
+of staging and 4 MB of GPU memory, and 5.6 MB of managed memory for the submissions. Tests and the smoke
+program pass 1 or 2 instead, so a GPU test is not charged for the bench's size.
+`DrawSprite_PastWhatTheFrameCanHold_ThrowsNamingTheLimit` reads the refusal. T6 adds the other batch buffer
+sizes beside it.
+
+### The shader tool had to be built again
+`m4-gpu-spike`'s `shadercross` build went with its worktree (T1's record notes it), so this task rebuilt it
+exactly as A13 records, under the git-ignored `tmp/t3/`: SDL_shadercross at commit
+`44d743a8035bb1fb888ffd86c3b1ec30d4ddb2a6` with its SPIRV-Cross submodule at
+`f11ba9f0b21ba8fc15153d50a2a1ae31ab1cf8f7`, Microsoft's `dxc_2026_02_20.zip` (SHA-256
+`a1e89031421cf3c1fca6627766ab3020ca4f962ac7e2caa7fab2b33a8436151e`, equal to shadercross's pin) and
+`SDL3-devel-3.4.22-VC.zip` (SHA-256 `8e2abf2c6a0d91593b1cc9af6da5368f916da7fc8defae1bb1921247ba30954b`), both
+hashes checked against the values in `build-scripts/download-prebuilt-DirectXShaderCompiler.cmake` and the
+spike's record. Built with the CMake, Ninja and MSVC inside Visual Studio 2022; `BUILD-OK`, exit 0. The six
+compiled forms were made with `tmp/t3/tool/shadercross.exe <file> -o Shaders/Compiled/<name>.{dxil,spv,msl}`,
+which is what the project's own `CompileShaders` target runs. Nothing of the tool is referenced by any project
+or ships in a game.
+
+### What was removed from `src/Economicon.Render/PublicAPI.Unshipped.txt`, and why
+- `TexturedQuad`, its constructor and its `Dispose` — the spike's provisional textured-quad surface, replaced
+  by `Texture` plus `Sprite` plus `Material`, which is goal.md's "the spike's provisional textured-quad
+  surface is replaced, not kept beside the sprite path". Its two shaders and their six compiled forms are
+  deleted with it.
+- `IRenderer.DrawQuad` and `Renderer.DrawQuad` — replaced by `DrawSprite`, which names the pass, the texture,
+  the material and the sprite.
+- `RendererSettings.RendererSettings(int)` and `.Deconstruct(out int)` — the settings record gained
+  `SpritesPerFrame`, so its constructor takes two numbers (see the decision above).
+
+### Settings and test changes, each with its reason
+- **`Renderer` is now `IDisposable`** (declared public API): it owns the sprite pipeline, the two samplers and
+  the frame's two sprite buffers, which is exactly what T2's record said would make it own GPU resources.
+  `Economicon.RenderSmoke` and the three test fixtures dispose it.
+- **Tests renamed because the behaviour they test moved** (the gate lists each under "Notes for review"):
+  every `DrawQuad_*` test of `TexturedQuadTests` became a `DrawSprite_*` test of `SpriteTests` over the same
+  assertion — `DrawQuad_UnderEachTexel_...` became
+  `DrawSprite_OfASubRectangleOfATexture_PutsEachTexelOnExactlyTheExpectedPixels` (which is stronger: it reads
+  four different sub-rectangles rather than the whole texture),
+  `DrawQuad_OutsideTheQuad_...` became `DrawSprite_OutsideTheSprite_GivesTheClearColourInEveryPixel`,
+  `DrawQuad_FrameAfterFrame_AllocatesNothing` became `DrawSprite_FrameAfterFrame_AllocatesNothing`,
+  `DrawQuad_InAFrame_Stamps...` and `DrawQuad_WithADisposedQuad_...` the same way, and
+  `Create_WithPixelsThatAreNotTheTexturesSize_...` and `Create_WithATextureSizeOfZero_...` became
+  `CreateTexture_WithPixelsThatAreNotItsSize_...` and `CreateTexture_WithASideOfZeroOrBelow_...`, the second
+  widened to name the size and the limit because the renderer now judges a texture's size as it judges a
+  target's. None was dropped without a replacement.
+- **`tests/Economicon.Render.Tests/Pixels.cs`** gained `FurthestChannelFrom` (so a test of a colour the GPU
+  computes states its tolerance per channel) and `CountNeitherOf` (so the filter test needs no GPU's exact
+  weights).
+
+### Evidence
+- Fast check: `GREEN in 41.2s` (`[ok] build 27.6s`, `[ok] tests (fast) 11.7s`, `[ok] guard scan 1.9s`) at the
+  end of the task, and `GREEN in 34.8s` before its last tidy-up.
+  `Economicon.Render.Tests` alone: **68 passed, 0 failed, 1 s**, of which 32 are new.
+- The slow full-size test still passes: `dotnet test tests/Economicon.Render.Tests --filter
+  "FullyQualifiedName~EndFrame_OfA2560By1440Target"`.
+- **The new tests were checked against three deliberate faults**, each of which they caught:
+  reversing the frame's pass loop failed
+  `Frame_WithNestedSpritesSubmittedUiFirst_DrawsTheScenePassFirstAndTheUiPassLast` (1 failed);
+  turning the pipeline's blending off failed
+  `DrawSprite_HalfTransparentOverTheClearColour_...` (1 failed); writing the sub-rectangle's top into its
+  left failed `DrawSprite_OfASubRectangleOfATexture_...` in 4 of its 8 cases. All three faults were reverted.
+- **`Economicon.RenderSmoke` through the public render API alone**, on this PC:
+  `dotnet run --project src/Economicon.RenderSmoke -c Release -- --report runs/render-smoke/t3.json`,
+  **exit 0**. SDL 3.5.0 (SDL-3.5.0-ea7a2da), backend `direct3d12`, device NVIDIA GeForce RTX 3090, target
+  2560x1440, 0 bytes allocated per frame. Its quad is now a sprite, and **every checksum is the one T2
+  recorded**, so the sprite path draws the quad's picture byte for byte:
+
+  | Check | Pixels | Wrong | SHA-256 (first 16) | T2's |
+  |-------|--------|-------|--------------------|------|
+  | clear to 32, 64, 128, 255 | 3,686,400 | 0 | `9437243a01183508` | same |
+  | clear to 200, 100, 50, 25 | 3,686,400 | 0 | `b5845963fc7702be` | same |
+  | last frame of the loop | 3,686,400 | 0 | `4b1bc4064c03acde` | same |
+  | under the quad, each pixel its texel's colour | 921,600 | 0 | `45fe6c2f61cdc529` | same |
+  | around the quad, the clear colour | 2,764,800 | 0 | `45fe6c2f61cdc529` | same |
+
+- **The log lines an agent reads**, taken from the test run:
+  `Renderer on GPU backend direct3d12 and device NVIDIA GeForce RTX 3090, with 2 frames in flight, 1 sprites a
+  frame and a render target limit of 4096 pixels on a side`, and the refusals, which now name which kind of
+  picture was refused: `Refused a texture of 4097 by 1 pixels: this renderer's limit is 4096 pixels on a side`
+  beside `Refused a render target of 4097 by 37 pixels: ...`.
+- Key tests: `DrawSprite_OfASubRectangleOfATexture_PutsEachTexelOnExactlyTheExpectedPixels` (8 cases),
+  `DrawSprite_WithATint_MultipliesEachTexelByTheTint`,
+  `Frame_WithNestedSpritesSubmittedUiFirst_DrawsTheScenePassFirstAndTheUiPassLast`,
+  `DrawSprite_IntoTheShadowPass_ThrowsNamingThePass`,
+  `DrawSprite_HalfTransparentOverTheClearColour_BlendsBySourcePlusDestinationTimesOneMinusSourceAlpha`,
+  `DrawSprite_ThroughALinearMaterial_MixesTheTexelsWherePointSamplingWouldNot`,
+  `DrawSprite_FrameAfterFrame_AllocatesNothing` (0 bytes a frame, which outcome 7 needs at 10,000 sprites and
+  T8 proves there), `DrawSprite_WithASubRectangleOutsideTheTexture_ThrowsNamingItAndTheTexturesSize`,
+  `DrawSprite_PastWhatTheFrameCanHold_ThrowsNamingTheLimit`,
+  `CreateTexture_OverTheSizeLimit_LogsThatItWasATextureWithTheSizeAndTheLimit`, and the unchanged
+  `PresentationArchitectureTests.PresentationAssembly_NamesNoSdlTypeInItsDeclaredPublicApi` and
+  `...HasNoStaticFieldOfItsOwn` for `Economicon.Render`.
+
+**Looked at:** the smoke program's whole JSON report (the table above, its frame and submit times and its
+zero allocation), the renderer's log lines as `JsonLinesLog` wrote them, and the Metal form of the compiled
+vertex shader (`Sprite.vert.msl`), to see that `SV_VertexID` became `gl_VertexIndex [[vertex_id]]`, the three
+instance attributes became `attribute(0..2)` and the uniform became `constant type_PixelToClip& [[buffer(0)]]`
+— the translation Vulkan and Metal will run is the one the HLSL meant.
+
+**The gate's busy-PC flake hit this task too.** Of three fast-check runs, the first and third were
+`GREEN in 53.6s` and `GREEN in 34.8s`; the second was `RED in 69.2s` on time alone, with 9 fast tests over the
+1 s limit, no assertion failed anywhere, and 7 of the 9 in Jobs, Core and Sim projects this task does not
+touch (the other two are `m4-gpu-spike`'s smoke tests). Measured at the time: 28 `dotnet` processes alive and
+the CPU at 48.9 to 57.8 % over two samples. Nothing was skipped, marked slow or loosened. This is the third
+goal to pay for the follow-up recorded at planning.
+
+**Follow-ups noticed:**
+- `SDL_BeginGPURenderPass` and `SDL_BeginGPUCopyPass` are now checked for null, and `BeginFrame` and
+  `EndFrame` cancel their command buffer (`SDL_CancelGPUCommandBuffer`) if a call inside them fails, which
+  closes the two follow-ups T2 left. T7 adds the staging thread's submissions and should do the same.
+- The sprite pipeline is created for `OffscreenTarget.Format`. T10's swapchain may hand the renderer a target
+  of another format, which needs a pipeline per format (one dictionary keyed by format, or one pipeline per
+  target kind). Nothing here rules it out; T10 is where it lands.
+- `GatherByPass` runs over the frame's sprites on the frame thread. At 100,000 sprites that is one pass of
+  pointer-sized work per sprite; T6 measures it with the sort it adds and may fold the two into one pass.
+- The log line reads "1 sprites a frame" when a renderer is created for one sprite. Structured fields are what
+  an agent reads, so the plural was left alone.

@@ -101,7 +101,8 @@ internal sealed unsafe class SpriteQueue : IDisposable
         var records = new Span<SpriteInstance>((void*)mapped, _count);
         for (var index = 0; index < _count; index++)
         {
-            records[index] = SpriteInstance.Of(_submissions[_order[index]].Sprite, _submissions[_order[index]].Texture);
+            ref var submitted = ref _submissions[_order[index]];
+            records[index] = SpriteInstance.Of(submitted.Sprite, submitted.Texture);
         }
 
         SDL_UnmapGPUTransferBuffer(_app.Device, _staging);

@@ -137,6 +137,28 @@ public class RendererTests
             Has.One.Contains(_app.GpuBackend).And.One.Contains(_app.GpuDevice));
     }
 
+    // Both kinds of picture the renderer makes are judged against the same limit, and both refusals say
+    // which kind, the size asked for and the limit, so an agent reading the log sees why.
+    [Test]
+    public void CreateTexture_OverTheSizeLimit_LogsThatItWasATextureWithTheSizeAndTheLimit()
+    {
+        var tooLong = _renderer.MaxTargetSize + 1;
+
+        Assert.That(() => _renderer.CreateTexture(tooLong, 1, []), Throws.Exception);
+
+        var logged = MessagesLogged();
+        foreach (var message in logged)
+        {
+            TestContext.Out.WriteLine(message);
+        }
+
+        // One line that names both, rather than two lines: other cases of the fixture have refused targets
+        // at the same limit, and the kind is what tells this refusal from theirs.
+        Assert.That(
+            logged,
+            Has.One.Contains($"texture of {tooLong} by 1").And.Contains($"limit is {_renderer.MaxTargetSize} pixels"));
+    }
+
     [Test]
     public void CreateOffscreenTarget_OverTheSizeLimit_LogsTheSizeAndTheLimit()
     {
