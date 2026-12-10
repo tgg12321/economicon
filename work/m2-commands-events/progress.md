@@ -1579,3 +1579,62 @@ applied `1,0`, rejected `1,1`.
 - TestMod's command (T4) names no entity. The new argument is on the same public call TestMod already makes,
   and the carts module proves it from outside the engine; a mod naming an entity in its own command would be
   one more line there if a later child wants the proof inside TestMod.
+
+## 2026-12-10 — T10: blocked, waiting on `m1-acceptance`; the log limit on rejection lines proved meanwhile
+
+**Why it is blocked.** T10's first and fourth acceptance items need `engine:core-load`: the scenario
+`engine:command-load` is `core-load` plus the commands and events, and its budget is `command-load`'s median
+minus `core-load`'s median *from the same run*. That scenario is `m1-acceptance`'s (its goal.md, *Done when*,
+item 1 and *Scope*: "the `engine:core-load` bench scenario with its baseline for the owner's PC"), and
+`m1-acceptance` has not reached `main`: `git ls-tree origin/main work/m1-acceptance/` lists `goal.md` alone
+(no plan.json), `git grep "engine:core-load" origin/main -- src/` finds nothing, the suite's scenario list
+(`origin/main:src/Economicon.Cli/EngineSuite.cs`, `Scenarios()`) has no such scenario, and
+`origin/main:benchmarks/baselines.jsonl` holds no entry for it. What is on `main` is the `CoreLoad` module and
+the three `engine:core-load-8-worlds-*` diagnostics variants from `m1-jobs`, which measure eight full-size
+worlds on a shared pool — not the single-world median this budget is read against.
+
+So T10 is marked `blocked_by: "waits on `m1-acceptance` reaching main"` in plan.json, which goal.md's
+*Approach* step 0 and T10's own first acceptance item both call for, explicitly not an owner question. Every
+other task of this goal passes, so the goal now waits: the orchestrating session restarts the autopilot once
+`m1-acceptance` is on `main`.
+
+`origin/main` was not merged in this session. The merge in *Approach* step 0 is there so a task can see
+whether what it waits on has landed; that was read off `origin/main` directly (above) after
+`git fetch origin`, and merging 52 commits of other lanes into a branch whose only remaining task cannot be
+worked would add churn and risk to a branch that is green. T8's merge is still the goal's last; `finish-goal`
+merges again before the full gate.
+
+**What was done anyway.** T10's third acceptance item needs nothing from `m1-acceptance` — only `m1-jobs`'
+per-tick log limit, which is on `main` — so it is done now and the restarted session has only the bench work
+left. New test, `tests/Economicon.Sim.Tests/WorldCommandRejectionTests.cs`:
+`Advance_WithMoreRejectedCommandsThanItsLogAllowsALine_CountsTheLinesOverTheLimitInsteadOfWritingThem` — a
+world whose log allows 2 lines a tick is given 5 commands that its action refuses in one tick, and leaves 2
+rejection lines written, 3 counted as dropped, the log's own warning line naming the limit and the count, and
+`engine:commands.rejected` at 5 for that tick. No production code changed: the rejection line goes through
+`JsonLinesLogger` like any other tick-path line (`src/Economicon.Sim/CommandStep.cs:145`), so
+`JsonLinesLog.AdmitLine` holds it to the limit and `CloseTick` writes the tally
+(`src/Economicon.Core/JsonLinesLog.cs:260-290`); this goal adds no limit of its own.
+
+The bugs it catches: an engine step that wrote its rejection lines past a tick's limit (a `command-load` tick
+with 100 refusals would flood the log, goal.md *Risks*), one that dropped them silently without the log's
+count, and one that capped the refusals themselves rather than the lines — the metric assertion fails in that
+last case. It was checked for being discriminating rather than vacuous: with its line limit raised to the 5
+commands of the tick (nothing then dropped) it fails, and back at 2 it passes.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 20.4s` (build 8.3 s, fast tests 8.6 s,
+guard scan 3.4 s). The new test runs in 62 ms, in the fast tier.
+
+**Looked at.** The test reads the written lines back as an agent would read a run's log: two
+`Rejected command 'a:post' from player slot 0 with sequence 0: a:amount-not-positive` lines and then
+`Lines dropped over the limit of 2 a tick: 3` at level `warn`. There is still no `econ` verb for commands
+(goal.md, *Out*), and T9 already looked at a rejection line through `econ diag --json`; this task adds no
+state, series or CLI output.
+
+**Notes for review.** This task added none; the two the check still lists are T2's and T9's, explained above.
+
+**What is left in T10, for the session that picks it up.** Its first, second, fourth and fifth acceptance
+items: the `engine:command-load` scenario with its synthetic commands and events and its allocation test;
+the `--json` report fields for commands applied and rejected and events published and read, with their tests;
+the Release run on the owner's PC with `command-load` minus `core-load` under 1 ms at 0 bytes a tick and the
+first baseline for that PC; and the closing evidence (the game repo's full gate against this worktree, the
+gate's time beside T1's, the two `git grep` outputs and the follow-ups).
