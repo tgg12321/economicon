@@ -19,14 +19,16 @@ public class InfoCommandTests
         var exitCode = Program.Run(["info", "--json"], output, error);
 
         // The whole line is compared: the NativeAOT job compares this output byte for byte with the JIT
-        // build's, so it may hold nothing about the runtime, the machine or the time.
+        // build's, so it may hold nothing about the runtime or the time, and of the machine only what both
+        // builds read alike on it: the job threads econ hands a scheduler by default (work/m1-jobs/goal.md,
+        // *Done when*, "Visible").
         var engine = $$"""
             {"engine":"{{EngineInfo.Name}}","contractVersion":{{EngineInfo.ContractVersion}},
             """;
-        const string Assemblies = """
-            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"econ","tier":null}]}
+        var assemblies = $$"""
+            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"econ","tier":null}],"jobThreads":{{JobThreads.Default}}}
             """;
-        var expected = engine + Assemblies + "\n";
+        var expected = engine + assemblies + "\n";
         Assert.Multiple(() =>
         {
             Assert.That(exitCode, Is.Zero);
@@ -62,6 +64,7 @@ public class InfoCommandTests
         {
             Assert.That(exitCode, Is.Zero);
             Assert.That(output.ToString(), Does.StartWith(EngineInfo.Name).And.Not.Contain("{"));
+            Assert.That(output.ToString(), Does.Contain($"Job threads by default: {JobThreads.Default}"));
             Assert.That(error.ToString(), Is.Empty);
         });
     }

@@ -143,17 +143,17 @@ public class ScenarioMeasurementTests
     {
         // A mod's tick, started the way a scenario is: its profiler takes the clock the scenario was handed.
         using var metrics = new MetricSampler(capacity: 1);
-        var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         var clock = new FakeClock(default);
         var scenario = new BenchmarkScenario(
             "testmod:workshop",
             warmUpTicks: 100,
             measuredTicks: 1_000,
             Budget,
-            time => new Workshop(new Profiler(time, capacity: 64), metrics, log).RunTick);
+            time => new Workshop(new Profiler(time, capacity: 64) { Capturing = true }, metrics, log).RunTick);
 
         var measurement = ScenarioMeasurement.Of(scenario, clock);
-        metrics.Sample(tick: 0);
+        metrics.EndTick(tick: 0);
 
         // Tick n builds n + 1 widgets: all 1,100 ticks ran.
         Assert.That(measurement.AllocatedBytes, Is.Zero);

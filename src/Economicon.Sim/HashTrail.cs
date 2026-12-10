@@ -78,8 +78,7 @@ public sealed class HashTrail
         }
 
         // A hash tick's hashes are one run of the ring, so they are hashed where they lie. As they are in
-        // memory is little-endian wherever a store exists: a table refuses to be made on any other machine,
-        // and a world with no store hashes no bytes.
+        // memory is little-endian wherever a world exists: none is built on any other machine.
         var newest = (_nextTick == 0 ? TickCapacity : _nextTick) - 1;
         return StateHash.Of(MemoryMarshal.AsBytes(_hashes.AsSpan(newest * StoreCount, StoreCount)));
     }

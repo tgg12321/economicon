@@ -60,16 +60,6 @@ public sealed record BenchComparison(
     private static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    /// How long one pass of one build may take. A pass of the <c>engine</c> suite measured about a second
-    /// when this was written (work/bench-ab/progress.md, T3) and is 18.5 s now that the suite has ten
-    /// scenarios, two of which load content off the disk (work/m3-defs-binding/progress.md, T9). A hosted CI
-    /// runner is several times slower again, which is where two minutes stopped a healthy pass. Five
-    /// minutes, the same as a base build is allowed, because a suite is as long as whoever declared it made
-    /// it: this is a stuck-detector and not a budget.
-    /// </summary>
-    private static readonly TimeSpan PassLimit = TimeSpan.FromMinutes(5);
-
-    /// <summary>
     /// The comparison <c>--against <paramref name="commitish"/></c> asks for: that commit built in a
     /// throwaway worktree and kept per commit, this build's own econ, and the pairs run in an order drawn
     /// afresh every time the verb is run.
@@ -92,7 +82,9 @@ public sealed record BenchComparison(
             // afresh every run, which is what makes the orders not fixed (goal.md, outcome 1), and printed,
             // which is the report's record of how the pairs were ordered.
             Random.Shared.Next(),
-            PassLimit);
+            // A mod's suite is as long as the mod made it, so how long a pass may run before it is called
+            // stuck is read off the suite itself (PassTimeLimit).
+            PassTimeLimit.OfAPassOf(scenarios));
     }
 
     /// <summary>

@@ -22,16 +22,12 @@ public class BaseBuildCacheTests
     private static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(2);
 
     /// <summary>
-    /// Long enough for a base build to start the runtime cold and measure the whole <c>engine</c> suite.
-    /// That pass was about a second when this was written (work/bench-ab/progress.md, T3), was 16.4 s when
-    /// the suite had eight scenarios (work/m2-field-images/progress.md, T7) and is 18.5 s with the ten it
-    /// has now, two of which load content off the disk (work/m3-defs-binding/progress.md, T9). A hosted CI
-    /// runner is several times slower again, which is where thirty seconds and then two minutes stopped
-    /// healthy passes. Five minutes is what <c>BenchComparison</c> allows one pass in production, for the
-    /// reason it gives: a suite is as long as whoever declared it made it, so this is a stuck-detector and
-    /// not a budget.
+    /// Long enough for a base build to start the runtime cold and measure the whole <c>engine</c> suite,
+    /// read off that suite itself, as <c>BenchComparison</c> reads it in production
+    /// (<see cref="EngineSuitePass"/>). A flat two minutes stopped a healthy pass of the suite here on a
+    /// hosted Linux runner once it had sixteen scenarios (work/m1-jobs/progress.md, T11).
     /// </summary>
-    private static readonly TimeSpan PassTimeout = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan PassTimeout = EngineSuitePass.Limit;
 
     private static readonly TimeSpan GitTimeout = TimeSpan.FromSeconds(30);
 

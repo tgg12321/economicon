@@ -88,6 +88,34 @@ public sealed class BenchmarkScenario
     public Func<string>? Produced { get; init; }
 
     /// <summary>
+    /// The bytes the latest pass's ticks have allocated so far on threads other than the one that runs them.
+    /// A thread's count can be read by that thread alone, so a scenario whose tick hands work to a job
+    /// scheduler counts its workers' bytes itself. <c>econ bench</c> reads this before and after the measured
+    /// ticks and holds the difference, with the tick thread's own bytes, to the zero-byte rule. None when the
+    /// tick runs on its own thread alone, which is the default.
+    /// </summary>
+    public Func<long>? AllocatedOnOtherThreads { get; init; }
+
+    /// <summary>
+    /// The parallel work the scenario's tick does, for the report to carry beside its times. None when the
+    /// scenario says nothing about it, which is the default.
+    /// </summary>
+    public ParallelWork? ParallelWork { get; init; }
+
+    /// <summary>
+    /// A limit on the scenario's median as a share of another scenario's, measured earlier in the same pass.
+    /// None when the scenario's own budget is its only limit, which is the default.
+    /// </summary>
+    public MedianLimit? MedianLimit { get; init; }
+
+    /// <summary>
+    /// The scenario, measured earlier in the same pass, that this one's times are reported as a difference
+    /// from - the median, 99th percentile and maximum this scenario's tick costs over that one's - and the
+    /// most its median may add. None when the scenario's times stand on their own, which is the default.
+    /// </summary>
+    public AddedCostLimit? AddedCostLimit { get; init; }
+
+    /// <summary>
     /// Whether the scenario's measured ticks may allocate. A tick of a simulation allocates nothing, because
     /// a collection is a hitch, so this is <see langword="false"/> and <c>econ bench</c> fails a tick scenario
     /// on a single byte past its <see cref="BytesAllowedPerTick"/>. A scenario that measures loading sets it:

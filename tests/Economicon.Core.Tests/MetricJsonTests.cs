@@ -18,11 +18,11 @@ public class MetricJsonTests
         widgets.Add(3);
         widgets.Add(4);
         stock.Record(21);
-        sampler.Sample(tick: 10);
-        sampler.Sample(tick: 11);
+        sampler.EndTick(tick: 10);
+        sampler.EndTick(tick: 11);
         widgets.Add(5);
         stock.Record(35);
-        sampler.Sample(tick: 12);
+        sampler.EndTick(tick: 12);
 
         using var document = JsonDocument.Parse(JsonOf(sampler));
         var metrics = document.RootElement;
@@ -48,10 +48,10 @@ public class MetricJsonTests
 
         firstWidgets.Add(7);
         firstStock.Record(21);
-        first.Sample(tick: 1);
+        first.EndTick(tick: 1);
         secondWidgets.Add(7);
         secondStock.Record(21);
-        second.Sample(tick: 1);
+        second.EndTick(tick: 1);
 
         Assert.That(JsonOf(second), Is.EqualTo(JsonOf(first)));
     }
@@ -84,9 +84,9 @@ public class MetricJsonTests
         using var sampler = new MetricSampler(capacity: 4);
         var stock = sampler.CreateMeter("testmod").CreateGauge<long>("testmod:stock");
         stock.Record(long.MinValue);
-        sampler.Sample(tick: 1);
+        sampler.EndTick(tick: 1);
         stock.Record(long.MaxValue);
-        sampler.Sample(tick: 2);
+        sampler.EndTick(tick: 2);
 
         var json = Encoding.UTF8.GetString(JsonOf(sampler));
 
