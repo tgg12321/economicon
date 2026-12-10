@@ -3,6 +3,7 @@
 using System.Globalization;
 using CsCheck;
 using Economicon.Core;
+using Economicon.Core.Tests;
 using NUnit.Framework;
 
 namespace Economicon.Session.Tests;

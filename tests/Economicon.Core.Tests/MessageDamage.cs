@@ -2,12 +2,12 @@
 
 using CsCheck;
 
-namespace Economicon.Session.Tests;
+namespace Economicon.Core.Tests;
 
 /// <summary>
 /// What a network, a file or a peer with bad intent does to a message: a bit flipped, the end cut off, bytes
 /// added, bytes lost, or none of these. The same four changes the byte format's own fuzz inputs are built from
-/// (work/m2-binary-format/progress.md, T4), applied here to the messages a session reads.
+/// (work/m2-binary-format/progress.md, T4), applied here to the messages a session reads and to the bytes of a command log.
 /// </summary>
 /// <remarks>A damage divides by the length it is given, so the bytes handed to one are never empty.</remarks>
 internal static class MessageDamage

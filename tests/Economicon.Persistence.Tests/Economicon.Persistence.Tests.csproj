@@ -10,6 +10,11 @@
     <PackageReference Include="CsCheck" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The damage a fuzz case does to bytes, shared with the other projects that fuzz them (see
+         Economicon.Session.Tests). -->
+    <Compile Include="../Economicon.Core.Tests/MessageDamage.cs" Link="MessageDamage.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Persistence/Economicon.Persistence.csproj" />
     <!-- Allocation.Measure, for the bytes recording a command costs a tick. -->
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
