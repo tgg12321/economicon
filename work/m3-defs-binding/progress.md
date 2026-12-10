@@ -962,3 +962,5 @@ three that arrived are the same bytes. So this is the hosted apt mirror, not the
 and the workflow is left alone: `gh run rerun` needs the owner, so the next push to this branch is what
 re-runs it. If it fails the same way again, pinning that step is a CI change with a reason, not an owner
 question.
+That next push confirmed it: run 48445880556 is green all through - `check` on Windows, Linux and macOS,
+`native-aot`, and `compare-trails` with its four trails the same bytes - with no change to the workflow.
