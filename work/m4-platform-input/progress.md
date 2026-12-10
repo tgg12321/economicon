@@ -908,6 +908,24 @@ and then passing `PressButton_WithTwoPadsPluggedIn_HoldsItOnThatPadAlone`.
   `{"world":1,"tick":0,"system":"","entity":"","level":"warn","category":"economicon.platform.input","message":"Ignoring the device Economicon look wheel (id 4): it is no gamepad"}`.
   A trigger nobody touched reads 0.000, which is what confirmed the trigger conversion above.
 
+### CI on the three systems (run 48565138866, the commit that finished T4)
+- **Windows x64: green. Linux x64: green** - `[ok  ] tests (all) 498.3s`, `GREEN in 576.0s`, which is the full
+  gate including every gamepad test, none skipped (the gate counts a test that did not run as a failure). That
+  settles the risk goal.md names under *Virtual gamepads* for the Linux build server: a pretend pad can be
+  plugged in there, its buttons and sticks move, and it can be pulled out, exactly as on this PC. **The
+  NativeAOT job is green too**, so the gamepad code is in the build games ship as, with trim warnings as
+  errors.
+- **macOS ARM64: the job never ran.** "The job was not acquired by Runner of type hosted even after multiple
+  attempts", under GitHub's own notice that "jobs targeting macOS arm64 runners may experience longer queue
+  times". That is the hosted queue, not a test: nothing of this task's ran there to pass or fail, and the
+  hash-trail comparison then failed only because it was one trail short of four. The same run's macOS job was
+  green on T3's commit (run 48556251418), so the system itself is fine. The next push re-runs all three, and
+  the macOS evidence for the gamepad tests is recorded with it.
+- Not from this task, and still open for the goal's *Gates* item: `check (windows-latest)` is failing on `main`
+  itself (run 48549559950), and one earlier run of this branch lost the NativeAOT job to
+  `apt-get install mesa-vulkan-drivers` answering "no installation candidate" (run 48556251418), which the run
+  above shows was passing weather - that step installed cleanly this time.
+
 ### Reasons for the lines this task added under "Notes for review"
 - `src/Economicon.Platform/PublicAPI.Unshipped.txt`: declares `Gamepad`, `GamepadId`, `GamepadButton`,
   `GamepadAxis` and `InjectedDevice`, the frame's three gamepad reads, and `App`'s and `EventPump`'s new
