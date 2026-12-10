@@ -1054,3 +1054,110 @@ ticks are byte-identical on Windows, Linux, macOS ARM64 and the build games ship
 **Follow-up noticed.** `EngineTrail`'s header says 128 sample lines a row leave the file "at about 0.4 MB of
 the 1 MB bound - room for the section a later goal adds". That room is now taken (0.44 MB): a reader adding a
 seventh section has about 0.56 MB, which the line no longer says. One line of comment, no behaviour.
+
+## 2026-12-10 - T7: the comparison catches a line that reads the machine
+
+**What was done.** A throwaway branch, `throwaway/core-load-platform-line`, added one line to a `core-load`
+system and changed nothing else. In the spawn loop of `CoreLoad.RecordSpawns`
+(`src/Economicon.Sim/CoreLoad.cs`, the `if (weight)` branch), the weight a spawn starts with became
+
+```csharp
+spawned.Set(_weight, tick - spawn + Environment.NewLine.Length);
+```
+
+`Environment.NewLine` is two characters on Windows and one on Linux and macOS, so every entity Windows spawns
+into the two archetypes that carry a weight starts one higher than the same entity elsewhere. The line needs
+no suppression: nothing bans `Environment.NewLine` in a simulation assembly
+(`quality/BannedSymbols.Sim.txt` bans only `TickCount`, `TickCount64` and `ProcessorCount` of `Environment`),
+and no analyzer or single-machine test can see it. The fast check here was green with it in (`GREEN in 22.0s`),
+and so was every gate job on all three systems in CI. Only the trail comparison caught it.
+
+**The red run.** [48542679103](https://github.com/tgg12321/economicon/actions/runs/48542679103)
+(`92aab9b`, the line's own commit): `check
+(windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)` and `native-aot` all **success**,
+`compare-trails` **failure** - the one job that puts the four machines' bytes side by side. Its log:
+
+```
+  trail-linux-x64-aot.txt  458945 bytes  sha256 6B64A5E4...4D9EA7DC
+  trail-linux-x64.txt      458945 bytes  sha256 6B64A5E4...4D9EA7DC
+  trail-macos-arm64.txt    458945 bytes  sha256 6B64A5E4...4D9EA7DC
+  trail-windows-x64.txt    458945 bytes  sha256 CD2421A2...72FCF193
+The hash trails do not agree:
+  trail-windows-x64.txt differs from trail-linux-x64.txt at line 5825, byte 411017.
+    trail-linux-x64.txt has : engine:core-load engine:core-load-weight 10 ok 2a5058803fcb655a
+    trail-windows-x64.txt has : engine:core-load engine:core-load-weight 10 ok f2ad0950c9591967
+```
+
+**The two platforms that differed, and where.** **Windows x64 against Linux x64** (and so against macOS ARM64
+and the NativeAOT build, which agreed with Linux byte for byte, as did the two of them with each other). The
+first differing line is **5825**: the `core-load` section's weight-component store at **tick 10**, the first
+tick the section writes, which is the first tick after the ten that fill the world. 128 lines differ in all -
+that store's line in every one of the section's 128 ticks - and no other line of the 458,945-byte file moves:
+not the level, the extent, the field, the fold total or the entity IDs, since the line touched only the
+weight. A red log so names the tick and the store to look at, which is what the section was shaped for (T6).
+
+**The same difference measured here first.** Before the run, on this PC (Release), the verb wrote the trail
+twice: once as the branch stood (`Environment.NewLine.Length`, 2 on Windows) and once with that term replaced
+by the literal `1`, which is what a one-character-newline machine computes. `cmp`: `differ: char 411018, line
+5825`; 128 differing lines; the two hashes at line 5825 `f2ad0950c9591967` and `2a5058803fcb655a` - the same
+two hashes, the same line and the same count CI then reported from four real machines.
+
+**The green run.** The line was reverted on the same branch (`8d2b495`, which left the branch's tree
+byte-identical to this goal branch: `git diff goal/m1-acceptance --stat` printed nothing) and the branch's
+checks run again: [48550252666](https://github.com/tgg12321/economicon/actions/runs/48550252666) (`f95763f`)
+is **green in all five jobs**, `compare-trails` included. Its log:
+
+```
+  trail-linux-x64-aot.txt  458945 bytes  sha256 D7589B6F...F43E6EF4
+  trail-linux-x64.txt      458945 bytes  sha256 D7589B6F...F43E6EF4
+  trail-macos-arm64.txt    458945 bytes  sha256 D7589B6F...F43E6EF4
+  trail-windows-x64.txt    458945 bytes  sha256 D7589B6F...F43E6EF4
+All 4 trails are the same bytes.
+```
+
+That is the same whole-file hash T6's green run and this PC wrote (`D7589B6F...F43E6EF4`), so the one line is
+all that moved and removing it put the four machines back on the same bytes.
+
+**Two runs in between, both red for reasons outside this branch.** The revert's own first run
+([48545017242](https://github.com/tgg12321/economicon/actions/runs/48545017242)) and one re-run of it
+([48547488694](https://github.com/tgg12321/economicon/actions/runs/48547488694)) failed, on a tree identical
+to this goal branch's own green run 48541914863 of twenty minutes earlier. Neither failure was the code's:
+
+- **The hosted Linux image changed under the runs.** GitHub moved `ubuntu-latest` to `ubuntu-26.04` (image
+  `20261207.23`) while they were queued, and on that image `apt-get update` fetched only
+  `packages.microsoft.com` - no Ubuntu archive index at all - so the render smoke's driver step died with
+  `E: Package 'mesa-vulkan-drivers' has no installation candidate` (exit 100) and the job never reached the
+  trail. The comparing job then reported `Expected 4 trail files, 2 arrived`, which is the behaviour it was
+  built for: a missing trail is a failure, never "nothing was compared". The third run's Linux job installed
+  the driver and passed, as did the run on `main` at the same minute, so the image was broken for about a
+  quarter of an hour and needed no change here. Worth knowing when a Linux job fails at that step again.
+- **A one-minute build timeout** in `ReleaseBuild_WithTheEngineRootGivenFromOutside_ShipsTheEngineBesideTheGame`
+  (`tests/Economicon.Quality.Tests`) on a hosted Windows runner, in a test that builds a game solution and
+  never touches `core-load`. It passed on the next run. A follow-up, not a task: the test gives one minute to
+  a `dotnet build` of a whole solution on a machine whose speed it does not control.
+
+**The branch.** `throwaway/core-load-platform-line` is **never merged**, and the guard does not allow an
+agent to delete a remote branch (`PreToolUse` hook: "Not allowed: force push, mirror or deleting remote
+branches"). It stays on GitHub with its four commits - the line, its revert, and two empty commits that
+asked for a re-run - and goes in the summary for the owner to delete. Nothing of it reaches this goal branch:
+`git grep -n NewLine -- src/Economicon.Sim/` finds nothing here.
+
+### Decision: which platform-dependent line to add (T7, 2026-12-10)
+
+**Options:**
+- **`Environment.NewLine.Length` in a spawn's weight** (chosen). It reads the machine, it is not banned, and
+  it lands in a component store that some system writes every tick, so the difference is hashed from the
+  section's first tick onward and in every later one.
+- **A branch on `OperatingSystem.IsWindows()`** in a visit system, goal.md's other example. It would work the
+  same way, but the visit's level is the value two fast tests re-derive from the formula
+  (`CoreLoadVisitTests`, `CoreLoadFoldTests`), so the gate would have gone red on Windows before CI ever
+  compared anything, and the point of the exercise is a line only the cross-machine comparison can catch.
+- **A line in the fold or the field pass.** Same objection: `CoreLoadFoldTests` holds the field's rows
+  against the formula.
+
+**Sources:** `quality/BannedSymbols.Sim.txt` lines 8-10 (which `Environment` members are banned);
+`tests/Economicon.Sim.Tests/CoreLoadVisitTests.cs` line 108 and `CoreLoadFoldTests.cs` line 44 (the two
+tests that re-derive a level and a field row); the two runs above and the local two-trail measurement.
+
+**Chosen:** the weight. No test on one machine reads a spawned weight's value, so every gate job stayed
+green and the comparison was the only check left to catch it - exactly the proof the goal asks for.
