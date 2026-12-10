@@ -784,3 +784,144 @@ the whole gate on four of five (see the follow-up below for the fifth).
 - `engine:jobs-load-1-thread`'s 99th-percentile budget sits at 6.9 ms over a baseline of 3.27 ms, and one
   long tick in a thousand trips it on a busy PC. Either the budget or the hitch is worth a look by whoever
   owns that scenario.
+
+## 2026-12-10 - T5: the three fields for every world scenario, and the sim's tier in the native build
+
+**What changed.** Every scenario of `econ bench engine --json` that advances a world now reports the order its
+systems ran in, each system's median, 99th percentile and maximum, and the world's final state hash with the
+store hashes it was folded from. The one-world scenarios already did (`diag-load`, `schedule-load`,
+`entity-load`, `core-load`); the three eight-world diagnostics variants did not, and now do through two new
+readers in `Economicon.Sim`:
+
+- `WorldSystemTimes.Over(worlds)`: every system in run order with each tick's time added up over the worlds,
+  which is what a system cost the whole process's tick (the owner, 2026-12-06: never per world). It refuses
+  worlds that do not line up (a different schedule or different ticks held), naming where they differ.
+- `WorldStateHashes.Over(worlds)`: each world's final state hash under its own seed, in the order the fold
+  combines them, folded by the rule a world folds its stores' hashes by. It replaces
+  `CoreLoadWorlds.FoldedStateHash()`, so the engine keeps one rule for combining hashes.
+
+The variants' worlds now keep the measured ticks of a pass (`TimedTickCapacity`), where they kept one tick:
+without it a system's three numbers would all be the last tick's. The fold they used to report in the
+`produced` line is gone from there - it is the `finalStateHash` field now, and the same number twice in one
+report is noise.
+
+`econ info --json` already listed `Economicon.Sim` with tier `L`, and `InfoCommandTests.InfoJson_ExitsZero_`
+`AndWritesTheEngineAndItsAssembliesAsOneJsonObject` pins the whole line byte for byte, the Sim entry included;
+the NativeAOT job now greps for that entry beside the `Economicon.Core` one it already greps for.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 26.0s`. New and changed tests:
+
+- `WorldSystemTimesTests.Over_SeveralWorldsOfOneSchedule_AddsWhatEachSystemTookInEveryWorld` (two worlds on
+  clocks of different steps, so the sum is a number neither world holds),
+  `Over_WorldsThatRunDifferentSystems_FailsNamingThePlaceTheSchedulesDiffer`, `Over_NoWorldAtAll_FailsSayingSo`.
+- `WorldStateHashesTests.Over_SeveralWorlds_GivesEachWorldsFinalStateHashUnderItsSeed_FoldedInThatOrder` (the
+  fold worked out in the test by the hashing package itself, not by the code under test),
+  `Over_AWorldThatHasClosedNoHashTick_FailsSayingSo`, `Over_NoWorldAtAll_FailsSayingSo`.
+- `BenchCoreLoadReportTests`, new: a `core-load` world at the shape tests' small size (400 entities, 40 churned
+  a tick, a 64-row field store, chunks of 16, two threads), handed to the verb as a mod's world scenario
+  would be. One test holds the twelve systems in run order with three times each, strictly ordered and above
+  zero on the microsecond clock; the other holds that the reported final state hash is the fold of the last
+  trail entry of a world of the same seed and size advanced the same ticks (fill, then warm-up and measured)
+  outside the bench. Checked that the second one fails: advancing the world beside it one tick fewer turned it
+  red, and it was put back.
+- `EngineSuiteTests.Scenarios_OfTheEnginesSuiteThatTickAWorld_AllReportTheirSystemsAndTheirStateHashes` (fast):
+  the scenarios that answer for systems and the ones that answer for state hashes are the same seven, in the
+  suite's order. A world scenario added without the fields drops out of a list and the test is red.
+- `EngineSuiteTests.BenchJson_TheOtherWorldScenariosOfTheSuite_EachCarryTheirSystemsAndTheirFinalStateHash`
+  (slow, 3 s): `diag-load`, `schedule-load` and `entity-load` in one pass, each report carrying its systems
+  with the three numbers, its final state hash and its store hashes.
+- `CoreLoadWorldsTests.BenchJson_TheThreeDiagnosticsVariants_ReportTheirCostAndLeaveTheSameState` now reads the
+  three variants' state from `finalStateHash` and `storeHashes` (eight entries, `world seed 1` to
+  `world seed 8`) instead of the `produced` line, and holds that the variant with no diagnostics reports
+  core-load's twelve systems in run order, the two with them those twelve and the diagnostics load's ten, and
+  that every system of a variant carries its three numbers. The whole fixture: `Failed: 0, Passed: 3` in 46 s
+  (37 s before the task).
+- `CoreLoadWorldsTests.Scenarios_TheDiagnosticsVariantsBeforeAPass_CountNothingAndFoldNoState` renamed to
+  `..._CountNothingAndHaveNoSystemsOrState`: the reason is that the fold it read is no longer a field of the
+  scenario, and before a pass the variants now answer as the one-world scenarios do - no systems, and a
+  refusal from the state hashes rather than a number of no world.
+
+**Notes for review added by this task.**
+- `.github/workflows/ci.yml`: the NativeAOT job greps the native `info --json` for `Economicon.Sim` at tier
+  `L` beside `Economicon.Core` (goal.md, *Done when*, "Visibility"; an owner file marked `open`).
+- `.github/workflows/ci.yml:120-121`, two lines removed: the one-tier step and its single `grep` were replaced
+  by a step that greps for both tiers, one line each. Nothing is checked less: the `Economicon.Core` grep is
+  the first line of the new step, and a step of several greps fails on the first that finds nothing.
+- `tests`, one test renamed: `CoreLoadWorldsTests.Scenarios_TheDiagnosticsVariantsBeforeAPass_`
+  `CountNothingAndFoldNoState` is now `..._CountNothingAndHaveNoSystemsOrState`, because the fold it read is
+  no longer a field of those scenarios (it is the state hash field every world scenario reports in), and the
+  test holds the new answer before a pass: no systems, and a refusal rather than a hash of no world.
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: the two `Over` readers declared, which the bench and a mod with
+  several worlds both report through (goal.md, *Owner files this goal may change*).
+
+### Decision: the final state hash's fold (T5, 2026-12-10)
+
+**Options:**
+- **The fold `m1-table-stores-hashing` shipped.** `World.FinalStateHash()` is `HashTrail.HashOfTheLatestTick()`:
+  xxHash3 over the latest hash tick's store hashes, each as eight little-endian bytes, in the trail's order,
+  which is the store IDs' order. `WorldStateHashes.Of` already hands it to a report beside those store hashes,
+  and `econ hash-trail`, the CI comparison and `diag-load`, `schedule-load` and `entity-load` all read it.
+- **A fold chosen here.** goal.md allows one only if that child shipped none. It would be a second rule for
+  combining hashes in one engine, and every number already recorded (the trail files CI compares, the
+  variants' folded hash) would move.
+
+**Sources:** `src/Economicon.Sim/HashTrail.cs:72-84` (the fold itself) and `src/Economicon.Sim/World.cs:129`;
+`src/Economicon.Sim/WorldStateHashes.cs`; `tests/Economicon.Sim.Tests/WorldFinalStateHashTests.cs`, which
+works the number out with the hashing package in the test. Measured here:
+`BenchCoreLoadReportTests.BenchJson_ACoreLoadPass_CarriesTheFoldOfTheLastTrailEntryOfThatWorldsTicks` recomputes
+the fold from the trail's public read and gets the number the report carries.
+
+**Chosen:** the shipped fold, unchanged, for every world scenario; nothing is chosen here. The goal's own item
+is met by pinning it against a world run outside the bench rather than by picking a rule.
+
+### Decision: how a scenario that ticks eight worlds reports the three fields (T5, 2026-12-10)
+
+**Options:**
+- **Added up over the worlds, hashes folded by seed** (chosen). The systems are read from each world through
+  `WorldSystemTimes.Of` and each tick's times added, so one row per system holds what that system cost the
+  process's tick; the state is the eight worlds' own final state hashes, each under its seed, folded into one
+  number. Twelve or twenty-two system rows and eight hash rows, whatever the world count.
+- **One world's numbers, the seed-1 world's.** Cheapest, and wrong for what the scenario measures: the owner
+  asked for the cost of the whole process's tick, never per world (2026-12-06), and a report of one world of
+  eight would say a tick costs an eighth of what it costs.
+- **Every world's systems separately** (8 x 22 rows) **and every store of every world** (8 x 6 rows). It says
+  which world a divergence is in without a second run, but it is not what the scenario measures, and the three
+  numbers would then be eight different tick costs under one scenario name. The per-world final hashes already
+  name the world that diverged, and that world's seed run alone reports its stores.
+
+**Sources:** `work/m1-jobs/goal.md` and this goal's *Decisions already made* on the diagnostics row (the cost
+of the whole process's tick); `src/Economicon.Cli/CoreLoadWorlds.cs` as `m1-jobs` shipped it, whose
+`FoldedStateHash` already combined the eight worlds' hashes with the trail's own rule - the chosen option is
+that same rule, with the worlds named. Measured here: the three variants' fixture runs in 46 s against 37 s
+before, so keeping the measured ticks' times for eight worlds costs about 9 s of the slow tier and 29 KB of
+setup (8 worlds x 22 systems x 21 ticks x 8 bytes).
+
+**Chosen:** the first. It is the one reading that answers what the scenario is for, it reuses the fold the
+engine already has, and it keeps a report of eight worlds the same shape as a report of one.
+
+### What the report looks like, from the CLI
+
+`dotnet run -c Release --project src/Economicon.Cli -- bench engine --json` on the owner's PC: **exit 0**, all
+17 scenarios passing, every one that ticks a world carrying the three fields and no other carrying them.
+
+| Scenario | Systems reported | Final state hash | Store or world rows |
+|---|---|---|---|
+| `diag-load` | 10 | `0xE4F564B215F1AB88` | 1 |
+| `schedule-load` | 200 | `0xE4F564B215F1AB88` | 1 |
+| `entity-load` | 2 | `0x25EA0409B861474E` | 4 |
+| `core-load` | 12 | `0x6CF0D71E08FB928E` | 6 |
+| 8 worlds, no diagnostics | 12 | `0x12D8BEC2D9246ADA` | 8 |
+| 8 worlds, capture off | 22 | `0x12D8BEC2D9246ADA` | 8 |
+| 8 worlds, capture on | 22 | `0x12D8BEC2D9246ADA` | 8 |
+
+The three variants leave the same state, as they did before this task, now in the field every world scenario
+says it in. The eight-world rows are `world seed 1` to `world seed 8`.
+
+The per-system numbers say the sum over worlds is real at full size: the fold system's median is 141.2 us in
+the one-world scenario and 1,162.1 us in the eight-world one (8.2x), and a visit system's 162.8 us against
+1,340.6 us (8.2x). The eight-world medians add up to 15.5 ms of a 20.0 ms process tick, the rest being the
+per-tick work outside the timed systems. `core-load`'s own median was 2.06 ms against its 4 ms budget, with
+0 bytes on every thread. The PC was busy throughout (the owner's games and other lanes).
+
+The two scenarios that allocate are unchanged: `field-image` 28,280 bytes of the 51,712 its pass is allowed,
+and `pack-order`, which may allocate at all because loading runs as a background job and never in a tick.

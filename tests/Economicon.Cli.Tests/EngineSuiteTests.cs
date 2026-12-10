@@ -47,6 +47,13 @@ public class EngineSuiteTests
     private const string WithCaptureOff = EngineSuite.CoreLoadWorldsWithCaptureOff;
     private const string WithCaptureOn = EngineSuite.CoreLoadWorldsWithCaptureOn;
 
+    // The scenarios of the suite whose tick advances a world, in the order one pass runs them: every one of
+    // them reports the order its systems ran in, their times and its state, and no other scenario does.
+    private static readonly string[] WorldScenarios =
+    [
+        DiagLoad, ScheduleLoad, EntityLoad, CoreLoad, WithNoDiagnostics, WithCaptureOff, WithCaptureOn,
+    ];
+
     // Design section 9: 2 a usage error.
     private const int UsageError = 2;
 
@@ -1339,6 +1346,90 @@ public class EngineSuiteTests
             scenario.GetProperty("parallelWork").GetProperty("threadCount").GetInt32(),
             Is.EqualTo(CoreLoadThreads));
         Assert.That(exitCode, Is.Zero);
+    }
+
+    // Every scenario of the suite that ticks a world answers for its systems and for its state, and no other
+    // one does: a world scenario added without those two would be missing from one of the lists below
+    // (goal.md, *Done when*, "Visibility"). What the two fields hold for one scenario is in the passes above.
+    [Test]
+    public void Scenarios_OfTheEnginesSuiteThatTickAWorld_AllReportTheirSystemsAndTheirStateHashes()
+    {
+        using var engine = new EngineSuite();
+
+        var scenarios = engine.Scenarios();
+
+        Assert.That(
+            scenarios.Where(scenario => scenario.Systems is not null).Select(scenario => scenario.Name),
+            Is.EqualTo(WorldScenarios));
+        Assert.That(
+            scenarios.Where(scenario => scenario.StateHashes is not null).Select(scenario => scenario.Name),
+            Is.EqualTo(WorldScenarios));
+    }
+
+    // The three world scenarios the other children added, handed to the verb together and asked for JSON:
+    // each one's report carries the order its systems ran in, each system's three times and the final state
+    // hash of the world it ran (goal.md, *Done when*, "Visibility"). core-load's own pass is the test above.
+    // Slow: between them these three run over 20,000 ticks, one of a world of 100,000 entities.
+    [Test]
+    [Category("Slow")]
+    public void BenchJson_TheOtherWorldScenariosOfTheSuite_EachCarryTheirSystemsAndTheirFinalStateHash()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+        var baselines = BaselineFile.ReadFrom(path);
+        baselines.Record(TestBench.Machine, DiagLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, ScheduleLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, EntityLoad, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var scenarios = engine.Scenarios();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--json", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [Named(scenarios, DiagLoad), Named(scenarios, ScheduleLoad), Named(scenarios, EntityLoad)]);
+
+        Assert.That(error.ToString(), Is.Empty);
+        using var report = JsonDocument.Parse(output.ToString());
+        var reported = report.RootElement.GetProperty("scenarios");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                reported.EnumerateArray().Select(scenario => scenario.GetProperty("scenario").GetString()),
+                Is.EqualTo(new[] { DiagLoad, ScheduleLoad, EntityLoad }));
+            foreach (var scenario in reported.EnumerateArray())
+            {
+                AssertCarriesItsWorldsThreeFields(scenario);
+            }
+
+            Assert.That(exitCode, Is.Zero);
+        });
+    }
+
+    // The three fields a scenario that ticked a world carries: its systems in run order, each with the three
+    // numbers every time in a report is given in, and the world's final state hash with the store hashes it
+    // was folded from. On a standing clock every time is 0 ns, so what is held here is that the fields are
+    // there for every system; what the numbers mean is held by the passes above and by WorldSystemTimesTests.
+    private static void AssertCarriesItsWorldsThreeFields(JsonElement scenario)
+    {
+        var systems = scenario.GetProperty("systems");
+        var name = scenario.GetProperty("scenario").GetString();
+        Assert.That(systems.GetArrayLength(), Is.GreaterThan(0), name);
+        foreach (var system in systems.EnumerateArray())
+        {
+            Assert.That(system.GetProperty("system").GetString(), Is.Not.Empty, name);
+            Assert.That(system.GetProperty("medianNanoseconds").GetInt64(), Is.Zero, name);
+            Assert.That(system.GetProperty("percentile99Nanoseconds").GetInt64(), Is.Zero, name);
+            Assert.That(system.GetProperty("maximumNanoseconds").GetInt64(), Is.Zero, name);
+        }
+
+        Assert.That(scenario.GetProperty("finalStateHash").GetString(), Is.Not.Empty, name);
+        Assert.That(scenario.GetProperty("storeHashes").GetArrayLength(), Is.GreaterThan(0), name);
     }
 
     // Every number of the scenario is one the suite passes in and none is read off the machine: the size,
