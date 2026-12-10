@@ -778,3 +778,172 @@ registers systems and cannot drop the stamp, so T8 is parked on Q1.
 
 - `.github/macos-gate.slnf`: added the sample base pack project, which this goal adds to the solution, so the macOS gate builds every project (GateSolutionTests).
 - Both PublicAPI.Unshipped.txt files: union of this goal's lines and main's; nothing removed.
+
+## 2026-12-10 - T5: binding over the tree `m3-content-packs` ships, and the sample pack loaded
+
+The stand-in tree is gone. The binder now walks the position tree the shipped reader builds, every bound
+field's place is the `ContentLocation` that child's own faults use, and a def's faults are `ContentError`s of a
+new loading stage. `DefSet` is the call that turns a pack set into bound defs, and the sample base pack has
+its manifest, so it is read, ordered, bound and checked through the same two public calls a mod's pack goes
+through.
+
+**What of `m3-content-packs`' surface the binder takes.** `ContentValue` (a handle into one file's value
+table) in place of `DefValue`; `ContentValueKind` in place of `DefValueKind`; `ContentLocation` (pack, path,
+line, column) in place of `ContentPosition`; `ContentReader.Read` in place of `DefFile.Read`;
+`ContentError`/`ContentErrorKind`/`ContentStage` in place of `DefFault`/`DefFaultKind`; `PackSet.Open` and
+`ContentLookup.Files` as where the def files come from. Seven files of the spike were deleted, not adapted.
+
+**What changed.**
+- Deleted: `DefFile.cs`, `DefValue.cs`, `DefValueKind.cs`, `DefField.cs`, `ContentPosition.cs`, `DefFault.cs`,
+  `DefFaultKind.cs` - the stand-in tree and its fault type, replaced as T3 said they would be.
+- `src/Economicon.Content/WrittenFields.cs`: the fields of one def or one nested record, either the members of
+  a record of one file or members gathered from several, which is the merged shape (decision record below).
+  No allocation either way: a member already knows its name, value and place.
+- `src/Economicon.Content/DefBinder.cs`, `DefBinding.cs`: the binder, now two files because one would be 404
+  lines against the guard's 400 - `DefBinder` is the entry, the def types and the hand-off buffer, `DefBinding`
+  is one def's walk. The walk reads `ContentValue` directly, so nothing is copied out of the file's table.
+- `src/Economicon.Content/BoundDef.cs`, `BoundField.cs`: public now, with the def's type ID, its own ID, where
+  it was written, and `WhereOf(fieldPath)` in place of `TryGetPosition`.
+- `src/Economicon.Content/DefSet.cs`: every def file of every pack of a set (`defs/**.json`), read and bound,
+  with the defs in load order and the faults in the same order. One broken file does not stop the pack's other
+  files, and one faulty def does not stop the file's other defs.
+- `src/Economicon.Content/ContentValue.cs`: two internal members - `Where` (the four fields as one
+  `ContentLocation`) and `QuotedText` (the text with its quotes, for the hand-off; see the decision record).
+- `src/Economicon.Content/ContentStage.cs`, `ContentErrorKind.cs`, `ContentError.cs`: `ContentStage.Binding`
+  and its name `binding`; `ContentErrorKind.UnknownDefType` and its name `unknown-def-type`; the doc comments
+  of `UnknownField`, `WrongFieldType`, `MissingField` and `MalformedNumber` widened from the manifest to any
+  file, since defs report through them now.
+- `samples/SampleBasePack/pack/pack.json`: the sample pack's manifest, in the shipped format.
+- Tests: `DefSetTests.cs` (10, new), `DefBinderTests.cs` and `SampleBasePackTests.cs` rewritten over the real
+  reader, `DefBinderScaleTests.cs` and `DefTypeRegistryTests.cs` adapted, `DefFileTests.cs` deleted.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 24.6s` (build 15.0s, tests (fast) 7.8s, guard scan
+  1.7s). 341 tests in `Economicon.Content.Tests`, 340 fast and one slow (was 41 with 300 of them
+  `m3-content-packs`').
+- Each acceptance item against the test that proves it: binding through source generation with no reflection -
+  `Bind_ADefOfEveryFieldKind_IsThatRecordWithThoseValues`, with the test project still running
+  `JsonSerializerIsReflectionEnabledByDefault` off; positions read back -
+  `Bind_ADef_GivesEveryBoundFieldTheLineItsValueWasWrittenOn` and
+  `Bind_ADef_GivesEveryBoundFieldThePackAndFileItsValueCameFrom`; the merged shape -
+  `Bind_ADefAssembledFromTwoFiles_GivesEachFieldTheFileItCameFrom`, which binds one def out of two files read
+  under their own pack and path and reads each field's own file back; comments and trailing commas -
+  `Of_ADefFileWithCommentsAndATrailingComma_ReadsTheDefsInIt` (and the sample pack's own files have both);
+  case-sensitive names - `Bind_AFieldNameInTheWrongCase_IsAnUnknownField`; the sample pack loading with no
+  fault through the public calls - `Load_TheSampleBasePack_HasNoFaultAndBindsEveryDefInIt`, with one bound
+  value of every field kind in `Load_TheSampleThingThatWritesEveryFieldKind_...` and
+  `Load_TheSampleGroup_HasAListOfEveryKindAListCanHold`, and the place of a value in
+  `Load_ADefOfTheSamplePack_KeepsThePackFileAndLineEveryValueWasWrittenOn`.
+- **The tests were red first.** The whole suite failed to compile against the deleted stand-in, and then two
+  of the new `DefSet` tests failed on the line a fault names (`(UnknownDefType, 2)` against the 3 the code
+  gives, and 1 against 3 for a malformed ID): both were my expectation being wrong about which line is the
+  precise one, and the choice - the line the `type` or `id` is written on, not the line the def opens on - is
+  the code's and is now in the test names.
+- **What I looked at, beyond the tests passing.** `dotnet run --project src/Economicon.Cli -- content
+  validate samples/SampleBasePack/pack --json` on the real sample pack: exit 0,
+  `{"ok":true,...,"packs":{"total":1,...,"shown":[{"id":"sample","version":"1.0.0",...,"carriesCode":false}]},"errors":{"total":0,...}}`,
+  and the text form `1 sample 1.0.0 id-tie-break code:no needs:-` / `no faults`. That is stage (a) over the
+  manifest this task wrote, which is the half of the verb that exists; stage (b) in the verb is T6's, so the
+  binder is not reached from the command line yet and the sample pack's defs are bound in-process in the
+  tests above.
+- **The measurement** (owner's PC, Ryzen 9 9950X3D, Release, `DefBinderScaleTests`, five runs): tree 44, 45,
+  46, 46, 48 ms and bind 139, 140, 144, 139, 141 ms on the `content-read` shape, 183 to 192 ms in all against
+  the 300 ms median budget. The shipped reader is about a third faster than the stand-in (44 to 48 ms against
+  63 to 113 ms) and binding over it is a little faster too (139 to 144 against 149 to 181), so what T3
+  measured at 212 to 294 ms is now 183 to 192 ms. T9 still owns the verdict, with `econ bench`.
+
+**Notes for review.** `src/Economicon.Content/PublicAPI.Unshipped.txt` gained the lines for `DefSet`,
+`BoundDef`, `BoundField`, `ContentStage.Binding` and `ContentErrorKind.UnknownDefType`, because goal.md's
+*Binding keeps positions* item asks for a loader the `econ` process reaches and goal.md grants
+`src/**/PublicAPI.*.txt`. `tests/Economicon.Content.Tests/DefFileTests.cs` was deleted: it tested the
+stand-in reader this task removes, and what it checked - positions, comments, trailing commas, the text of
+each kind of value - is the shipped reader's own behaviour and is covered by `ContentReaderTests` and
+`ContentReaderPositionTests`, which `m3-content-packs` brought.
+
+**Follow-ups noticed (not tasks).**
+- **One of T7's boundary errors is already shipped.** A field written twice in one def is refused by the
+  reader itself (`ContentErrorKind.RepeatedKey`, with `Also` holding the first line:
+  `JsonParser.TakeNewName`, `Read_AKeyRepeatedInOneObject_FaultsAndNamesBothLines`), so the binder never sees
+  a def with a repeated field and T7 has that item by a test over the whole pipeline rather than new code.
+- `WrittenFields` carries the merged shape only at the top of a def: a nested record comes whole from one
+  file. `m3-inheritance-patching` will want a patched nested record too, and that is the one type to extend.
+- `DefSet` re-reads each def file's bytes through `PackFile.Read`, which for a folder pack is one file read
+  per def file. A pack with thousands of def files would want them read once alongside whatever else reads
+  them; at the sizes the budget is set on this is not measurable.
+- The 300 ms budget now has about 110 ms of headroom, so neither piece of headroom T3 measured
+  (one `Utf8JsonWriter` across defs, one positions array per load) is worth doing.
+
+### Decision: what the binder takes now that the real tree has landed (T5, 2026-12-10)
+**Options:**
+- *Keep a tree of the binder's own and fill it from `ContentValue`*: no change to the binder, but it copies
+  every value of every file into objects the file already holds - the stand-in cost 63 to 113 ms of the
+  budget for exactly that - and it would leave two position types in one assembly.
+- *Walk `ContentValue` directly, and express a def's fields as a value that is either a record of one file or
+  members gathered from several* (`WrittenFields`, two constructors, no allocation in either case). The
+  shipped tree is a handle into a 28-byte-per-value table, so a walk touches the file's own memory; the
+  merged case is a list of `Member` values, which is what a merge of two files produces, and
+  `ContentValueKind.Member` already carries the name, the value and the place.
+- *Take `ContentValue` alone and let a merged def be a synthetic file*: a merge would have to write bytes and
+  re-read them, which loses the line a value was written on in its own file - the thing this goal exists to
+  keep.
+**Sources** (opened in this session): `ContentValue.cs`, `ContentNode.cs`, `ContentFile.cs` and
+`ValueTable.cs` as shipped (the handle, the 28-byte node, the one contiguous run of children per container);
+`ContentLookup.cs`, whose own summary says `Files` "is what def loading reads because a def in a later pack
+overrides by ID and not by path"; the measurement in `DefBinderScaleTests`, five runs, quoted above.
+**Chosen:** the second. It deletes a tree instead of filling one, takes 44 to 48 ms where the stand-in took 63
+to 113, and the merged shape is a list of the same members a file holds rather than a second representation.
+
+### Decision: a def's faults are content errors of a stage of their own (T5, 2026-12-10)
+**Options:**
+- *Keep `DefFault`*: a type of this goal's own, which would then have to be turned into a `ContentError` at
+  the public edge anyway, because `ContentError` is what `econ content validate` prints and what the shipped
+  `FaultListing` pages.
+- *Report `ContentError` with `ContentStage.Binding`*, reusing the kinds whose names already say what is
+  wrong whatever file it is in: `unknown-field`, `wrong-field-type`, `missing-field`, `malformed-number`. One
+  new kind, `unknown-def-type`, because no shipped kind means "nobody registered this def type" and a pack
+  naming one has to be refused rather than skipped.
+**Sources:** `ContentError.cs` as shipped ("Every loading stage reports through this one type", the name table
+a tool matches on, `WriteJson`); `ContentStage.cs` ("Later steps add their own kinds here"); `ContentErrorKind`
+26 to 28, whose names are about a field and whose doc comments were about the manifest only.
+**Chosen:** the second. The def-type ID, the def's ID and the field path go in `Ids`, in that order, which is
+the order goal.md's *Precise field errors* item names them in. T6 owns the fault-kind names it reports and may
+split a number out of range from a malformed one; nothing here stops it.
+
+### Decision: how text reaches the bound record (T5, 2026-12-10)
+**Question:** the shipped reader keeps a string's escapes as written (`ContentValue.Text` is "what is between
+those quotes, escapes left as written"), while the stand-in resolved them, so a `\n` in a def file would
+otherwise bind as a backslash and an `n`.
+**Options:**
+- *Resolve the escapes in the binder*: the eight simple escapes and `\uXXXX` with its surrogate pairs - code
+  the platform already has, written again, over untrusted input, needing its own tests.
+- *Hand the text over exactly as the file wrote it, quotes and all* (`ContentValue.QuotedText`, written with
+  `Utf8JsonWriter.WriteRawValue`), and let the deserializer resolve the escapes when it reads the hand-off.
+  The reader has already refused every escape JSON does not allow (`invalid-escape`, `unpaired-surrogate`,
+  `control-character-in-string`), the text of a string starts one byte past its opening quote, so the quotes
+  are the bytes on either side of it, and `WriteRawValue` validates what it is given by default, which is
+  left on because a pack is untrusted.
+**Sources:** `ContentValue.Text` and `ContentValueKind.Text` as shipped (escapes left as written);
+`JsonParser.ScanString`, where `textStart` is set after the opening quote and the length ends at the closing
+one; `Utf8JsonWriter.WriteRawValue(ReadOnlySpan<byte>, bool skipInputValidation = false)`.
+**Chosen:** the second, with `Bind_TextWrittenWithEscapes_BindsTheTextThoseEscapesStandFor` over a tab, a
+`é` and an escaped quote. Nothing in the engine resolves an escape, and a value with no escape in it is
+copied across as the bytes the file holds. A reference field is written as its text instead, since the
+`pack:name` rule allows no character JSON escapes.
+
+### Decision: which files of a pack hold its defs (T5, 2026-12-10)
+**Options:**
+- *The manifest names the folders*: a pack could put its defs anywhere, but every pack would have to declare
+  it, the manifest format is `m3-content-packs`' and shipped, and a mod would then have one more thing to get
+  right before anything loads at all.
+- *A fixed folder, `defs/`, at any depth inside it*: nothing to declare, a path that says what it holds, and
+  the layered lookup's own rule - a def overrides by ID, not by path - means a mod's `defs/anything.json`
+  stands beside the base pack's rather than replacing it. A pack's other files (text, layouts, art) are read
+  by whoever owns them, so def loading has to know which files are its own.
+- *Every `.json` file of a pack*: no convention to learn, but the manifest, a UI layout and a text file would
+  all be read as def files and refused as "not a list of defs".
+**Sources** (opened in this session): `ContentLookup.cs`'s summary, which says `Files` is what def loading
+reads and why; `m3-content-packs`' own tests, which already write their test files at `defs/thing.json` and
+`defs/goods.json` without the engine requiring it; design section 7, which lists what a pack holds (defs,
+text, UI layouts, art, audio) and so says def loading cannot read all of it.
+**Chosen:** `defs/`, as `DefSet.Folder`, with `.json` after it at any depth. Recorded as assumption A7: it is
+part of what a modder writes.

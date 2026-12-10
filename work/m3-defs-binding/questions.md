@@ -133,3 +133,18 @@ done without an answer here. Relaxing a determinism rule is the owner's (workflo
   change, but it breaks goal.md's *A mod can use it* item as written, and the engine would have to say so in
   the mod documentation.
 **Answer:** First option (recommended), decided 2026-12-09 by the orchestrating session under the owner's overnight delegation ("dont wait for my feedback, just proceed and i will review your decisions after the fact"): ECON0102 skips a static whose containing type carries `[GeneratedCode]` from a generator the engine does not own, and keeps checking hand-written code and the engine's own generators' output. Add a test for both halves. The owner reviews this afterwards.
+
+## A7 (T5, 2026-12-10): A pack keeps its content files in a folder called defs
+**Question:** Which files of a pack hold its defs?
+**Options:** Let each pack say in its own one-line description file which folders hold its content: a pack
+could then arrange itself however it liked, but every pack, including the smallest mod, would have to say so
+before anything loaded at all, and getting that one line wrong would look like a pack with no content. Fix
+one folder name, "defs", and read every file under it at any depth: nothing to declare, the folder says what
+it holds, and a mod's file sits beside the base game's rather than replacing it, because content is matched by
+name and not by which file it is in. Read every file of a pack: nothing to learn, but a pack's text, screen
+layouts and artwork would all be read as content and refused.
+**Chosen:** the fixed folder, "defs". A pack that holds no such folder simply brings no content, which is
+what a pack of artwork alone is. Everything else a pack holds is read by whatever owns it.
+**To change it later:** accepting a second folder, or letting a pack name its own, is cheap at any time and
+would break no pack already written. Renaming this one is what would break them, which is why it is settled
+now while no content exists.

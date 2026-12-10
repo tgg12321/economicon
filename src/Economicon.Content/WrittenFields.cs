@@ -39,7 +39,7 @@ internal readonly struct WrittenFields
     /// <summary>Where the def or nested record itself was written.</summary>
     public ContentLocation Where { get; }
 
-    /// <summary>How many fields were written, a name written twice counting twice.</summary>
+    /// <summary>How many fields were written.</summary>
     public int Count => _members.IsDefault ? _record.ChildCount : _members.Length;
 
     /// <summary>

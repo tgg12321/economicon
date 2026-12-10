@@ -91,7 +91,7 @@
       "depends": [
         "T4"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 3 (*Binding keeps positions*) and the rest of outcome 7 (*Sample base pack*); goal.md *Approach* step 5 and the risk \"The tree is not on `main` yet\". Blocked until `m3-content-packs` is on `main`: follow what it ships, not the names guessed in goal.md. A reference field holds the target's `NamespacedId` and its position, unresolved; resolving is `m3-defs-database`'s (goal.md *Out*)."
     },
