@@ -321,6 +321,24 @@ public sealed partial class EngineSuite
     private static readonly AddedCostLimit AtMostAMillisecondOverCoreLoad =
         new(CoreLoadName, CommandLoadMayAdd);
 
+    // What the goal's ten rules may add to the median of the same world checking no rule, from this child's
+    // *Performance* row: a tenth of that median, in the same run. A share and not a time, because the
+    // promise is about what checking costs a tick and not about the frame - the tick it is measured on is a
+    // debug run's and never a player's. Provisional, set by Claude under the owner's delegation of
+    // 2026-12-09; it may be tightened and never loosened (goal.md, *Performance*).
+    private const int InvariantsMayAddPercent = 10;
+
+    private static readonly AddedCostLimit AtMostATenthOverTheDebugRun =
+        new(CoreLoadDebugRunName, InvariantsMayAddPercent);
+
+    // What the ten rules may add to plain core-load's median while nothing checks them: the median half of
+    // the tolerance a stored baseline is read against (ScenarioJudgement), which is how the goal asks for
+    // the off path to be judged - "checks off add one flag check per tick" (goal.md, *Performance*, "Checks
+    // off"). The 99th percentile half of that tolerance is reported and judged by nothing, as every
+    // allowance over another scenario's times is (AddedCostLimit).
+    private static readonly AddedCostLimit AtMostATenthOverCoreLoad =
+        new(CoreLoadName, InvariantsMayAddPercent);
+
     // The scenario's own three times: core-load's budget plus the millisecond above, since the epic gives
     // command-load no budget of its own beyond what it may add. The median and the 99th percentile are then
     // what core-load's tick may cost with a tick's commands and events in it, and the slowest tick two
