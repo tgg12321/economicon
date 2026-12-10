@@ -1295,7 +1295,10 @@ two runs on this PC, tests (fast) 7.6s / 7.8s, against the 24.2s / 7.7s T6 left.
 slow tests: `GREEN in 214.8s`, tests (all) `191.4s`. Without them, measured in the same session by holding
 `DefSetFuzzTests.cs` out of the compile: `GREEN in 183.5s`, tests (all) `172.7s`. So the def-file fuzz half
 costs some 19s of the full gate - less than the 30s the two cost alone, because they share a test host with
-the rest of `Economicon.Content.Tests`.
+the rest of `Economicon.Content.Tests`. Both figures were measured on this task's third commit; the three
+after it (the temp folder the fuzz run now cleans up, the registry hoisted out of the timed part of a case,
+and the one test of a name shared by two kinds of def) changed no case count, and CI runs the full check on
+each of them.
 
 **Notes for review.** `src/Economicon.Content/PublicAPI.Unshipped.txt` gained the four `ContentErrorKind`
 values and `DefSet.MaxListLength` and `MaxTextBytes`, because a game showing a content fault matches on the
@@ -1313,3 +1316,9 @@ is T1's and T6's; nothing here touches either.)
 - A def file is read into a tree whole before any def of it is bound, so a 64 MB def file of sound defs costs
   that much memory at once. The file limit bounds it and the fuzz half found no case over a second, so
   nothing here needs it; a pack of many large def files is what `m3-fingerprint`'s streaming would change.
+
+**CI on the pushed branch.** Run 48456776235, on this task's last commit (7510cd6):
+https://github.com/tgg12321/economicon/actions/runs/48456776235 - `check` green on Windows x64, Linux x64
+and macOS ARM64, `native-aot` green, and `compare-trails` green with its four trails the same bytes. So the
+new limits and the boundary errors hold on all three operating systems, and the NativeAOT publish of `econ`
+still carries the binder with them in it.
