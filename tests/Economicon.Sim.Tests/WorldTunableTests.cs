@@ -112,6 +112,23 @@ public class WorldTunableTests
         Assert.That(refusal!.Message, Does.Contain("z:too-high").And.Contain("11"));
     }
 
+    /// <summary>
+    /// A tunable's value is one of the two types a world's stores hold, so its value is hashed in the trail
+    /// like any other state. A type a store cannot hold is refused at the registration, naming the tunable.
+    /// </summary>
+    [Test]
+    public void Build_WithATunableOfATypeNoStoreHolds_FailsNamingTheTunableAndTheType()
+    {
+        using var host = new WorldHost();
+        var builder = host.Builder([new RegisteringModule(
+            "e:tunables",
+            module => module.AddTunable(new NamespacedId("e:count"), minimum: 0, maximum: 10, @default: 1))]);
+
+        var refusal = Assert.Throws<WorldLoadException>(() => builder.Build());
+
+        Assert.That(refusal!.Message, Does.Contain("e:count").And.Contain("Int32"));
+    }
+
     [Test]
     public void Build_WithTwoModulesRegisteringOneTunableId_FailsNamingItAndBothModules()
     {

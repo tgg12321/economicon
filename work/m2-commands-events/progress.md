@@ -1058,3 +1058,228 @@ looked at.
 - `WorldEvent<T>.OutboundLastTick` is empty for a type nobody marked outbound rather than refusing the read.
   The module that registered the type knows which it is; a world-level list (above) would make the refusal
   worth having.
+
+## T7 — Tunables in an engine store, changed only by the set-tunable command (2026-12-10)
+
+**What changed.** A module registers a tunable through `ModuleBuilder.AddTunable<T>(id, minimum, maximum,
+default)` with `T` of `long` or `Fixed64`, and hands the `Tunable<T>` it gets back to the systems that read
+it. The values of a world live in one engine table store, `engine:tunables`, one row per tunable in ordinal
+ID order, one column of `long` (a `Fixed64` tunable's row is its `Fixed64.Raw`). A system reads a value under
+a declared read of that store; nothing else in a world may write it, so a system or an action of a module
+that declares the write fails the load naming it. The one thing that changes a value is a command of the
+engine's own type, `engine:set-tunable`, whose payload (`SetTunable`) carries the tunable's 64-bit ID key,
+the value's type and the value's bits; the engine's set-tunable action validates it where every action's
+validation runs, and refuses an unknown key, a value of the other type and a value outside the range with a
+reason of its own. A host reads every tunable off the world with `World.TunableCount` and
+`World.GetTunable(i)`.
+
+`testmods/TestMod` registers `testmod:crates-a-tick` through the public API alone, how many crates its own
+system sends down its lane each tick, with the range (0 to 3) and the default (1) it names in its own code.
+
+### Decision: the tunables store's row order and layout (T7, 2026-12-10)
+**Options:**
+(a) One row per tunable in ordinal ID order, one column of `long`, a `Fixed64` tunable's row holding its
+`Fixed64.Raw`. The row a tunable has follows from its ID alone, so two worlds of the same packs hold the same
+row and hash the same whatever order their hosts handed the modules in, and adding or removing a pack moves
+only the rows its own IDs sort among. 8 bytes a tunable.
+(b) Rows in registration order. `ModuleOrder` is already deterministic (dependency order, ties by module
+ID), so this is stable for one fixed set of modules — but a pack added or removed shifts the rows of every
+tunable that registered after it, which moves the hash of tunables nothing touched and makes a value a save
+carries mean another tunable when the pack list changes. Measured: with module `a:tunables` registering
+`b:rate` and `b:share` and module `z:claims` registering `a:share`, registration order is `b:rate, b:share,
+a:share` and ID order is `a:share, b:rate, b:share` — the two differ, which is what
+`GetTunable_OfTunablesTwoModulesRegistered_ListsThemInTheirOwnIdOrder` holds the engine to.
+(c) One column per value type, each as long as the row count, a tunable using the column of its type. No bit
+cast to read a value, but 16 bytes a tunable with half of each column always zero, and those zeros in the
+store's hash and in every snapshot.
+**Sources:** Quake III's cvars are the closest prior art and settle neither question: they are held in a
+chained hash table keyed by name (`static cvar_t* hashTable[FILE_HASH_SIZE]`, `Cvar_FindVar` walking
+`var->hashNext` and comparing with `Q_stricmp`) over a fixed `cvar_t cvar_indexes[MAX_CVARS]`, they are
+untyped (a string with a `float` and an `int` read off it) and they declare no minimum or maximum at all —
+there is no `Cvar_CheckRange` in that tree, and `Cvar_ValidateString` only rejects `\`, `"` and `;`
+(raw.githubusercontent.com/id-Software/Quake-III-Arena/master/code/qcommon/cvar.c and
+.../qcommon/qcommon.h, both opened in this session). A hash table is not available here in any case: this
+engine's state may not be produced by iterating one (the determinism rule), and the values have to be a store
+so they are hashed in the trail. The engine's own precedent is (a): `WorldStores.Of` sorts a world's stores
+by ordinal ID "whatever order the modules registered them in", and `EntityTables` orders its tables by their
+components' IDs. The allocation measurement is this session's own:
+`AdvanceWithASetTunableCommandEveryTickAfterWarmUp_AllocatesNothing` — 10,000 ticks, 16 sets a tick, the
+queue full: **0 bytes**, 144 ms. Reading a row is a span index and writing one is a span write, so (a) and
+(c) both allocate nothing; the difference between them is the 8 bytes and the zeros in the hash.
+**Chosen:** (a). It is the only one of the three whose rows do not move when the pack list changes, which is
+what saves, snapshots and replays need of it, it is what every other ordered thing in this engine already
+does, and it is the smallest of the three. The cost is one `Unsafe.BitCast` on each read and write of a
+`Fixed64` tunable, which is free: both types are 8 bytes and the cast is a reinterpretation.
+
+### Decision: how the set-tunable payload names its tunable and carries its value's type (T7, 2026-12-10)
+**Options:**
+(a) The 64-bit key of the tunable's ID (`NamespacedId.Key`: FNV-1a then Moremur, the same number in every
+process and on every machine), the value's type as one byte, and the value's 8 bytes: 17 bytes, found on the
+tick path by `Array.BinarySearch` over a sorted `ulong[]`. Measured: **0 bytes** over 10,000 ticks of 16 sets
+(the allocation test above).
+(b) The ID's text in the payload, read back into a `NamespacedId`. Measured in this session:
+reading `"b:rate"` back out of its bytes and into a `NamespacedId` allocates **960,000 bytes over 10,000
+reads — 96 bytes a command** (the string, its pack and its name), against **0** for the key. At the 1,000
+commands a tick the engine is budgeted for that is 96 KB a tick of garbage, which the zero-allocation rule
+forbids outright.
+(c) A dense index assigned at the world's load. One byte or two and no search, but goal.md rules it out
+(*Decisions already made*: "A payload names a tunable or type by its stable ID, never by a dense index (dense
+IDs differ between module orders, and saves remap them)").
+**Sources:** Space Engineers' modding API documents exactly this trade-off for its hashed string IDs:
+`MyStringHash` "Generates string hashes deterministically and crashes on collisions", "Can be safely used in
+network but never serialize to disk!", and its remarks say "IDs are computed as hash from string so there is
+a risk of collisions. Use only when MyStringId is not sufficient (eg. sending over network)" and, on why it
+crashes early, "This way we know about any collision early and not from rare and random crash reports"
+(keensoftwarehouse.github.io/SpaceEngineersModAPI/api/VRage.Utils.MyStringHash.html, opened in this session).
+The 96-bytes-a-command figure is this session's own measurement, run with `Allocation.Measure` and then
+deleted. T6 already settled on the same key for the rejection event's command type and reason (A16).
+**Chosen:** (a), with the collision check that source argues for: `WorldTunables.Build` refuses at the load
+two tunables of a world whose IDs share a 64-bit key, naming both and asking for one to be renamed. Two IDs
+with one key would be one tunable to every command and every replay, and 64 bits over the handful of
+tunables a world has makes it vanishingly unlikely — but a desync nobody can place is the worst failure this
+engine has, and the check is a comparison of neighbours in an array that is already sorted. Like the
+big-endian refusal in `WorldBuilder`, no test can reach it: the keys come from the IDs, so a test cannot
+fabricate a collision. The type byte earns its place because both types are 8 bytes: without it a value
+meant as a rate would apply as a count, and `SetTunable.TryRead` refuses a byte that is neither type at all
+(that is an unreadable payload, not a wrong type).
+
+### Decision: a world whose packs registered no tunable has no tunables store (T7, 2026-12-10)
+**Options:**
+(a) The store only in a world that has at least one tunable. A world pays for the feature its content uses
+and nothing more, its hash trail is as wide as its content, and the engine's set-tunable command type is
+still registered in every world (so a module cannot claim that ID) but declares the write only where there
+is a store to write; in a world with no tunables every set is refused for `engine:no-such-tunable`.
+`World.GetStore(Tunables.Store)` then throws on such a world, which is what it already does for every store
+a world's packs did not bring.
+(b) The store in every world, 0 rows when no pack registered a tunable, as every world holds its own store of
+its entity IDs. One more store in the trail of every world, whose hash is a constant that says nothing.
+Measured: it widened the hash trail of every world in the repo, breaking **35 existing expectations** across
+`Economicon.Sim.Tests` and `Economicon.Cli.Tests`, several of them recorded cross-machine state hashes
+(`NoEntities.FinalStateHashOfAWorldWithNoOtherStore`, `EntityLoadTests.HashOfTheChurnedWorld`,
+`EngineTrail`'s fold) that would have had to be re-recorded.
+**Sources:** no external source; the measurement above is this session's own (the gate run that followed the
+first implementation).
+**Chosen:** (a). A tunable is content, like a ledger or a component, and a world holds a store for the
+content its packs brought: the entity ID store is different because it is the world's own bookkeeping and
+means something in every world. The 35 re-recorded expectations are evidence of the cost, not the reason — had
+(b) been the better shape it would have been worth them, as it was when `m1-entities` added the entity ID
+store to every world.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 32.4s` (build, fast tests, guard scan).
+Key tests:
+- Registration and the store (`tests/Economicon.Sim.Tests/WorldTunableTests.cs`):
+  `GetTunable_OfAWorldsTunables_ListsEachWithItsIdTypeRangeAndCurrentValue`,
+  `GetTunable_OfTunablesTwoModulesRegistered_ListsThemInTheirOwnIdOrder` (the row order, against
+  registration order), `Build_WithTheModulesHandedInEitherOrder_HashesTheTunablesStoreTheSame`,
+  `Value_OfATunableNoCommandHasSet_IsTheDefaultItsModuleNamed`,
+  `Build_WithADefaultOutsideItsRange_FailsNamingTheTunable`,
+  `Build_WithATunableOfATypeNoStoreHolds_FailsNamingTheTunableAndTheType`,
+  `Build_WithTwoModulesRegisteringOneTunableId_FailsNamingItAndBothModules`,
+  `Build_WithASystemDeclaringAWriteToTheTunablesStore_FailsNamingTheSystem`,
+  `Build_WithAnActionDeclaringAWriteToTheTunablesStore_FailsNamingTheAction` and
+  `Value_ReadByASystemThatDidNotDeclareTheTunablesStore_IsRefused`.
+- The command (`WorldSetTunableTests`): `Advance_WithASetTunableCommand_IsWhatTheSystemsOfTheTargetTickRead`,
+  `Advance_WithASetOfAFixed64Tunable_IsWhatTheWorldReadsBack`,
+  `Advance_WithASetTunableCommand_MovesTheTunablesStoresHashAndNoOthers` (the only store whose hash differs
+  from a twin world that was given no command is `engine:tunables`),
+  `Advance_WithASetTheEngineRefuses_ChangesNothingAndCarriesTheEnginesOwnReason` (five cases: an unknown
+  key, a `Fixed64` value for a whole tunable, over the maximum, under the minimum, and no type at all),
+  `Advance_WithASetWhoseBytesAreNotOne_RejectsItForTheEnginesUnreadablePayload`,
+  `Advance_WithTwoSetsOfOneTunableInOneTick_LeavesTheLaterOneInApplyOrder` (both submission orders) and
+  `Build_WithAModuleRegisteringTheEnginesSetTunableType_FailsNamingThatIdAndBothModules`.
+- The mod (`tests/Economicon.Cli.Tests/DispatchTests.cs`):
+  `World_GivenASetOfTheModsTunable_ChangesWhatItsOwnSystemSendsInTheTargetTick`,
+  `GetTunable_OfAWorldOfTheMod_ListsTheModsTunableWithItsRangeAndValue` and
+  `World_GivenASetOfTheModsTunableOutsideItsRange_ChangesNothingAndReportsTheEnginesReason`.
+- 0 bytes: `WorldAllocationTests.AdvanceWithASetTunableCommandEveryTickAfterWarmUp_AllocatesNothing` —
+  10,000 ticks, 16 sets a tick with the queue full: 0 bytes, 144 ms.
+- Red first, and each new behavior proven by taking it out again. The first implementation kept the rows in
+  registration order with no defaults written and no load refusals: exactly the 6 tests that read the row
+  order, the defaults and the two refusals failed, each on its own assertion (`Expected: a:share But was:
+  b:rate`; `Value = 2` against `Value = 0`; `Expected: <WorldLoadException> But was: null`). With the type
+  and range checks taken out of `WorldTunables.VerdictOn`, exactly the 4 refusal cases that depend on them
+  failed and the unknown-key case still passed. With the apply made a no-op, exactly the 5 tests that read a
+  value back failed. With the mod's system capped at one crate a tick, exactly
+  `World_GivenASetOfTheModsTunable_ChangesWhatItsOwnSystemSendsInTheTargetTick` failed.
+- The static-state guard caught a real one: passing `SetTunable.TryRead` as a `CommandPayloadReader<>` made
+  Roslyn cache the delegate in a static field of `Economicon.Sim` (`<0>__TryRead`), which
+  `SimStaticStateTests.EconomiconSim_HoldsNoStaticStateAWorldCouldReachOrChange` failed on. The engine's own
+  command type (`SetTunableCommandType`) now reads its payload itself and takes no delegate. A mod is free to
+  use the delegate seam: TestMod does, and its assembly is its own.
+
+**The greps item 5 and item 9 ask for.**
+
+```
+$ git grep -n -i -E 'testmod' -- src/
+(no match)
+$ git grep -n -E 'pragma warning|SuppressMessage|UnconditionalSuppressMessage' -- src/Economicon.Sim testmods/TestMod
+(no match)
+```
+
+Both `src/Economicon.Sim/Economicon.Sim.csproj` and `testmods/TestMod/TestMod.csproj` set
+`<EconomiconSimTier>L</EconomiconSimTier>`, so both build under the six determinism analyzers, and neither
+holds a suppression of any kind.
+
+**The sibling repo's full gate.** In `../tradegame-game`, built against this worktree
+(`$env:EngineRoot` set to it, confirmed by `dotnet msbuild src/Game/Game.csproj -getProperty:EngineRoot`
+printing this worktree's path):
+
+```
+[ok  ] build             8.7s
+[ok  ] tests (all)       2.6s
+[ok  ] guard scan        0.2s
+GREEN in 11.6s
+```
+
+`git -C ../tradegame-game status --porcelain` is empty: no file of that repo changed. That repo references
+`Economicon.Core` only, so what its gate proves of this task is that the shared build and quality settings
+and `Economicon.Core`'s declared API still hold for a game repo.
+
+**Looked at.** A host program of its own (git-ignored `tmp/t7-host`), a world of TestMod alone, given a set
+of the mod's tunable for tick 1 that its range allows and one for tick 2 that it does not:
+
+```
+tunables as the mod registered them:
+  testmod:crates-a-tick type Whole range 0..3 value 1
+tick 0: the mod's lane went 0 -> 1 crates; tunables store hash unchanged
+tick 1: the mod's lane went 1 -> 4 crates; tunables store hash moved
+tick 2: the mod's lane went 4 -> 7 crates; tunables store hash unchanged
+tunables after three ticks:
+  testmod:crates-a-tick type Whole range 0..3 value 3
+{"world":1,"tick":2,"system":"engine:apply-commands","entity":"","level":"info",
+ "category":"engine:commands","message":"Rejected command 'engine:set-tunable' from player slot 0 with
+ sequence 0: engine:tunable-out-of-range"}
+```
+
+That is goal.md item 4 end to end: the mod's tunable is on the world with the type, range and value a host or
+an agent reads; the set applies in the tick it targets, before the mod's own system runs in `Update`, and
+moves that store's hash and nothing else; the set outside the mod's range changes nothing and leaves one line
+naming the engine's reason, with the tick and the step that refused it.
+`dotnet run --project src/Economicon.Cli -- diag --json --runs tmp/t7-look`: exit code 0, and the run's
+`metrics.json` still lists 103 series with the same three engine ones. This task adds no metric series:
+tunables are state, read off the store and off `World.GetTunable`, not a per-tick count. There is still no
+`econ` verb that submits a command or lists tunables (goal.md, *Out*: queries of tunables are
+`m2-queries-watches`), so the host program is where this path is looked at.
+
+**Notes for review, and the reasons for them.**
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: 61 appended lines — `Tunables` and its six IDs,
+  `TunableValueType`, `Tunable<T>`, `TunableSetting`, `SetTunable` (two public record structs bring their own
+  equality, deconstruction and `ToString`), `ModuleBuilder.AddTunable<T>`, `World.TunableCount` and
+  `World.GetTunable`.
+- No test was removed, renamed or skipped by this task, and no analyzer setting or package changed.
+
+**Follow-ups noticed.**
+- `SetTunable.Of(id, 5)` does not compile: the `long` and `Fixed64` overloads are both one conversion away
+  from an `int` literal. `Of(id, 5L)` and `Of(id, Fixed64.One)` are unambiguous, and the error names both
+  overloads, so a module author is told what to write — but a single generic `Of<T>` would read better once
+  T8 puts the payload on the binary format.
+- `World.GetTunable` lists a `Fixed64` tunable's range and value as `Fixed64.Raw` numbers, because one
+  non-generic read has to give both types in one shape. A reader turns them back with `Fixed64.FromRaw`.
+  Whatever `m2-queries-watches` exposes should format them as the type says.
+- The tunables store takes 8 bytes a tunable and nothing else; a world with hundreds of tunables still hashes
+  the whole column every hash tick. If that ever shows up, `TableStore`'s own written-since-its-last-hash
+  flag is what already keeps it off the hash of a tick nothing set.
+- Nothing in the engine reads a tunable itself yet: the engine's own numbers (the queue capacities, the event
+  capacity, the payload limit) are still constructor arguments of `WorldBuilder`, as the epic's *Moddability*
+  says they should be until M3 moves them into content. Making them tunables would mean a value that changes
+  mid-run, which those capacities cannot.

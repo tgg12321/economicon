@@ -243,3 +243,32 @@ one more number every host would have to have an opinion about, and the exact bo
 **Chosen:** (a). The engine registers the type before any module, so a pack reads it by its ID alone and a
 pack that tries to register it fails the load as any duplicate does.
 **To change it later:** One argument at the world's build.
+
+## A19 (T7, 2026-12-10): Settings a mod offers are listed in the order of their own names, not the order mods load
+**Question:** In what order do the rows of the engine's tunables store sit?
+**Options:** (a) ordinal ID order, so the row a tunable has follows from its name alone and adding or
+removing a pack moves only the rows its own names sort among; (b) registration order, which is stable for one
+fixed set of mods but shifts every row after a pack that is added or removed, moving the saved state of
+settings nothing touched. The record in progress.md has the measurement.
+**Chosen:** (a), which is what every other ordered thing in this engine already does.
+**To change it later:** One sort at the world's build, and every save and replay written before the change
+would name the wrong setting.
+
+## A20 (T7, 2026-12-10): An order that changes a setting names it by a number that is the same everywhere
+**Question:** How does the payload of a set-tunable command name its tunable and say which type its value is?
+**Options:** (a) the 64-bit key of the tunable's ID with a one-byte type code: 0 bytes on the tick path,
+measured; (b) the ID's text, which costs 96 bytes of garbage per order, measured; (c) a number assigned at
+load, which goal.md rules out. The record in progress.md has both measurements and the source for the
+collision check that comes with (a).
+**Chosen:** (a), and a world refuses at load two settings whose names share a key.
+**To change it later:** The payload's 17 bytes are in command logs, saves and replays from the next child on,
+so changing it means a format version there.
+
+## A21 (T7, 2026-12-10): A world whose mods offer no settings holds no store for them
+**Question:** Does every world hold the tunables store, or only one whose packs registered a tunable?
+**Options:** (a) only a world that has at least one, so a world pays for the feature its content uses and its
+state is as wide as its content; (b) every world, 0 rows when there are none, as every world holds its own
+store of its entity IDs — which widened the recorded state of every world in the repo, 35 expectations.
+**Chosen:** (a). A setting is content, like a ledger; the entity ID store is the world's own bookkeeping and
+means something in every world.
+**To change it later:** One `if` at the world's build, and the recorded state of every world would move.
