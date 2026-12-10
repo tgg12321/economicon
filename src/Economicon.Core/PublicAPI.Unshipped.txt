@@ -216,6 +216,9 @@ Economicon.Core.Jobs.JobScheduler.Reduce<TPartial>(Economicon.Core.Jobs.ChunkRed
 Economicon.Core.Jobs.JobScheduler.Dispose() -> void
 Economicon.Core.Jobs.JobScheduler.JobScheduler(int threadCount) -> void
 Economicon.Core.Jobs.JobScheduler.Run(Economicon.Core.Jobs.ChunkJob! job, int count, int chunkSize) -> void
+Economicon.Core.Jobs.WorkerBytes
+Economicon.Core.Jobs.WorkerBytes.Read() -> long
+Economicon.Core.Jobs.WorkerBytes.WorkerBytes(Economicon.Core.Jobs.JobScheduler! jobs, int threadCount) -> void
 Economicon.Core.BenchmarkScenario.AllocatedOnOtherThreads.get -> System.Func<long>?
 Economicon.Core.BenchmarkScenario.AllocatedOnOtherThreads.init -> void
 Economicon.Core.BenchmarkScenario.AddedCostLimit.get -> Economicon.Core.AddedCostLimit?
