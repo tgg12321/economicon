@@ -155,11 +155,29 @@
         "`pwsh scripts/check.ps1 -Full` is green in `../tradegame-game` built against this worktree with no file in that repo changed, recorded in progress.md, and progress.md links the CI run on the pushed branch with the three OS jobs and the NativeAOT job green."
       ],
       "depends": [
-        "T8"
+        "T8",
+        "T10"
       ],
       "passes": false,
       "blocked_by": null,
       "notes": "Outcome 9 (*Benchmark*) and outcome 10 (*Gates*); goal.md *Approach* step 8 and the risk \"Busy PC\". Blocked with T5. The scenario name follows the engine suite's convention (`EngineSuite.Name` is the pack part of every scenario name). `finish-goal` confirms `-Full` and CI once more at the end, so this task does not re-run them for their own sake; the `../tradegame-game` check is here because no later step runs it. Loosening the budget and re-recording a baseline are the owner's (goal.md *Owner decides*)."
+    },
+    {
+      "id": "T10",
+      "title": "Make the content read fast enough to have headroom under its budget",
+      "acceptance": [
+        "progress.md holds the decision record for where a content read's time and allocation go, measured piece by piece on the `content-read` shape (the file's bytes, the position tree, the walk and hand-off, the generated deserializer) with the numbers for each; at least two changes are tried and measured, among them the two the owner's answer names - cutting the reader's per-tick allocation, and binding straight out of the tree for the field kinds that need no deserializer - and a change that made it slower is written down with its numbers so nobody tries it again.",
+        "Nothing the loader reports changes: every test of `tests/Economicon.Content.Tests` and `tests/Economicon.Cli.Tests` is green with no test weakened, skipped or deleted, the sample pack and TestMod's pack still load with zero errors, and every stage-(b), boundary and limit error still comes out at the same line with the same kind, pack, file and IDs.",
+        "The read's allocation a tick is measured before and after and recorded in progress.md with the reader's own share named, and a test in the fast tier holds whatever was made cheaper to its new shape so it cannot quietly grow back.",
+        "`econ bench engine --json` on the owner's PC in Release, at least five passes with `engine:pack-order` in the same pass as the witness of how busy the machine was: `content-read`'s median passes its 300 ms budget in every pass, including at least one pass whose `pack-order` median is above its own baseline (a busy PC), and progress.md gives every median, 99th percentile and maximum with the machine. The aim is half of the 276 to 288 ms T9 measured; if the median lands short of that, progress.md says what is left and where it is.",
+        "If the budget still cannot be passed on a busy PC with the evidence, a fresh question is parked for the owner with the measurements rather than the budget loosened or a baseline invented (goal.md, *Owner decides*); otherwise `pwsh scripts/check.ps1` is green, progress.md states the fast gate's wall time before and after, and progress.md links the CI run on the pushed branch with the three OS jobs and the NativeAOT job green."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Added 2026-12-10 by the owner's answer to Q2 (questions.md): the budget stands at a median of 300 ms and this task is the round of speed work that earns headroom under it, before T9 records the baseline. A task of its own and not a change to T9's, because it touches the reader `m3-content-packs` shipped as much as this goal's binder, and because the workflow doc says new work becomes a task only when a *Done when* item is not met without it - outcome 9 (*Benchmark*) is that item. It depends on T8 and not on T9, so that the two do not wait on each other: T9's scenario and its measurements are already on the branch, and T9 now waits on this task, its remaining work being the baseline and the gates. Loosening the budget and re-recording a baseline stay the owner's."
     }
   ]
 }
