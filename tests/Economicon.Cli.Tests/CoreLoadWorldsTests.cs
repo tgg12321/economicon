@@ -47,11 +47,11 @@ public class CoreLoadWorldsTests
 
     private const int WorldsOfTheLoad = 8;
     private const int LogLinesATickOfAWorld = 100;
-    // The two series the engine registers in every world for its commands applied and rejected, whether the
-    // world's diagnostics are on or off.
-    private const int EngineMetricSeriesOfAWorld = 2;
+    // The three series the engine registers in every world for its commands applied and rejected and its
+    // sim events published, whether the world's diagnostics are on or off.
+    private const int EngineMetricSeriesOfAWorld = 3;
 
-    // The diagnostics load's hundred, and the engine's two, in a world of a variant with diagnostics on.
+    // The diagnostics load's hundred, and the engine's three, in a world of a variant with diagnostics on.
     private const int MetricSeriesOfAWorld = 100 + EngineMetricSeriesOfAWorld;
 
     [Test]

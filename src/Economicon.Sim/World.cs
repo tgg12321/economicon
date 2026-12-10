@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics.Metrics;
 using System.Globalization;
 using Economicon.Core;
 using Economicon.Core.Jobs;
@@ -14,10 +15,17 @@ public sealed class World
 {
     private const int NoSystem = -1;
 
+    /// <summary>How many sim events the tick published, over every one of the world's event types.</summary>
+    private const string PublishedEventSeries = "engine:events.published";
+
+    private const string EnginePack = "engine";
+
     private readonly Schedule _schedule;
     private readonly WorldStores _stores;
     private readonly SystemStoreAccess _access;
     private readonly CommandQueue _commandQueue;
+    private readonly WorldEvents _events;
+    private readonly Counter<long> _eventsPublished;
     private readonly TimeProvider _time;
     private readonly JobScheduler _jobs;
     private readonly EntityCommands _entityCommands;
@@ -35,6 +43,7 @@ public sealed class World
         WorldStores stores,
         SystemStoreAccess access,
         CommandQueue commandQueue,
+        WorldEvents events,
         EntityTables entities,
         EntityIdStore entityIds,
         WorldBuilder built)
@@ -43,6 +52,7 @@ public sealed class World
         _stores = stores;
         _access = access;
         _commandQueue = commandQueue;
+        _events = events;
         _time = built.Time;
         _jobs = built.Jobs;
         ChunkSize = built.ChunkSize;
@@ -58,6 +68,10 @@ public sealed class World
             entities, entityIds, schedule.StructuralChangesAt, built.StartingEntityCommands, access.Checks);
         HashInterval = built.HashInterval;
         HashTrail = new HashTrail(stores, built.HashTickCapacity);
+
+        // Last of the world's series, after the engine's command step made its own: a module's series keep
+        // the places its registration gave them whatever the engine adds.
+        _eventsPublished = built.Metrics.CreateMeter(EnginePack).CreateCounter<long>(PublishedEventSeries);
     }
 
     /// <summary>The world's random root: every draw its systems take is keyed by it.</summary>
@@ -139,6 +153,13 @@ public sealed class World
 
     /// <summary>How many commands are queued for ticks the world has not run yet.</summary>
     public int QueuedCommandCount => _commandQueue.Count;
+
+    /// <summary>
+    /// Whether no sim event of any type is waiting to be read. A sim event lives for the tick that published
+    /// it, so this is true at every tick boundary and a snapshot of the world keeps no event
+    /// (design section 4.7).
+    /// </summary>
+    public bool EventQueueIsEmpty => _events.NoneQueued;
 
     /// <summary>
     /// The queued command that applies <paramref name="index"/>th: by target tick, then player slot, then
@@ -267,6 +288,10 @@ public sealed class World
             HashTrail.Record(tick);
         }
 
+        // Before the tick closes on the metrics, so the tick's events are in its own sample, and after the
+        // last system, so no system of the tick reads an empty buffer. Once a tick with the tick's total: a
+        // counter's sample is what the ticks it covers added, so nothing is recorded per event.
+        _eventsPublished.Add(_events.CloseTick());
         Metrics.EndTick(tick);
         _nextTimedTick = _nextTimedTick + 1 == TimedTickCapacity ? 0 : _nextTimedTick + 1;
         Tick = tick + 1;
@@ -281,6 +306,10 @@ public sealed class World
         // readings around it, so a run reads the clock once per system instead of twice. The reading is
         // taken afresh for each run, so what the world does between two runs is in no system's time.
         var boundary = _time.GetTimestamp();
+
+        // The systems of a tick all run on the thread that called Advance, and that is the only thread a
+        // sim event may be published from: a publish compares against this mark.
+        _events.PublishingOnThisThread();
         for (var order = from; order < until; order++)
         {
             var name = _schedule.NameAt(order);
@@ -312,6 +341,8 @@ public sealed class World
             _times[slot + order] = closed - boundary;
             boundary = closed;
         }
+
+        _events.NoPublishing();
     }
 
     /// <summary>What the system a tick runs <paramref name="order"/>th is told when the next tick runs it.</summary>

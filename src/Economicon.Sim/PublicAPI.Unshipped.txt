@@ -258,3 +258,12 @@ Economicon.Sim.IAction<TInput>.Validate(in Economicon.Sim.SystemContext context,
 static Economicon.Sim.ActionVerdict.Accepted.get -> Economicon.Sim.ActionVerdict
 static Economicon.Sim.ActionVerdict.RejectedBecause(Economicon.Core.NamespacedId reason) -> Economicon.Sim.ActionVerdict
 Economicon.Sim.WorldAction<TInput>.Run(in Economicon.Sim.SystemContext context, in TInput input) -> Economicon.Sim.ActionVerdict
+Economicon.Sim.ModuleBuilder.AddEventType<T>(Economicon.Core.NamespacedId id) -> Economicon.Sim.WorldEvent<T>!
+Economicon.Sim.ModuleBuilder.GetEventType<T>(Economicon.Core.NamespacedId id) -> Economicon.Sim.WorldEvent<T>!
+Economicon.Sim.World.EventQueueIsEmpty.get -> bool
+Economicon.Sim.WorldBuilder.EventCapacity.get -> int
+Economicon.Sim.WorldBuilder.EventCapacity.init -> void
+Economicon.Sim.WorldEvent<T>
+Economicon.Sim.WorldEvent<T>.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.WorldEvent<T>.Publish(in Economicon.Sim.SystemContext publisher, in T payload) -> void
+Economicon.Sim.WorldEvent<T>.PublishedThisTick.get -> System.ReadOnlySpan<T>

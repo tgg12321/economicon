@@ -263,6 +263,56 @@ public class WorldAllocationTests
         Assert.That(host.Log.LinesDropped, Is.Zero);
     }
 
+    /// <summary>
+    /// Publishing and reading sim events is on the tick path of every busy world: the load the engine is
+    /// budgeted for is ten thousand of them a tick. A byte here is a byte a tick, so the buffer of a type
+    /// must be taken once at the world's build, a read must be a span over it and the tick's total must be
+    /// counted once, not once per event.
+    /// </summary>
+    [Test]
+    public void Advance_PublishingAndReadingTenThousandEventsATickAfterWarmUp_AllocatesNothing()
+    {
+        // Fewer ticks than the other measurements take: at ten thousand events a tick the path runs twenty
+        // million times here, which is what the count needs and what the fast tier's second allows.
+        const int Ticks = 100;
+        const int EventsATick = 10_000;
+        using var host = new WorldHost(timedTicks: 64, hashTicks: HashTicksKept, eventCapacity: EventsATick);
+        var seen = 0L;
+        var signals = new SignalsModule("a:signals", posted =>
+        [
+            new SystemDeclaration(new NamespacedId("a:publish"), SystemPhase.Update,
+                new ContextSystem((in SystemContext context) =>
+                {
+                    for (var each = 0; each < EventsATick; each++)
+                    {
+                        posted.Publish(in context, new Signal(each, each));
+                    }
+                })),
+            new SystemDeclaration(new NamespacedId("a:read"), SystemPhase.Update,
+                new ContextSystem((in SystemContext _) =>
+                {
+                    foreach (var signal in posted.PublishedThisTick)
+                    {
+                        seen += signal.Amount;
+                    }
+                }))
+            {
+                After = [new NamespacedId("a:publish")],
+            },
+        ]);
+        var world = host.Build([signals]);
+
+        var allocated = Allocation.Measure(Ticks, Ticks, _ => world.Advance());
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every tick published its ten thousand and the reader summed every one of
+        // them, and the tick left the queue empty.
+        Assert.That(world.Tick, Is.EqualTo(2 * Ticks));
+        Assert.That(seen, Is.EqualTo(2L * Ticks * EventsATick * (EventsATick - 1) / 2));
+        Assert.That(world.EventQueueIsEmpty, Is.True);
+    }
+
     // The tick's commands, last in apply order first.
     private static void SubmitATicksCommands(World world, NamespacedId type, long targetTick, byte[] payload)
     {

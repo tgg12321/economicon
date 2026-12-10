@@ -134,18 +134,26 @@ public sealed class WorldBuilder
     public int CommandPayloadByteLimit { get; init; } = DefaultCommandPayloadByteLimit;
 
     /// <summary>
+    /// The most sim events of one type the world's systems may publish in one tick; publishing one more
+    /// fails the tick rather than dropping it. The world takes the memory for all of them once, for every
+    /// event type its modules registered.
+    /// </summary>
+    public int EventCapacity { get; init; } = WorldEvents.DefaultCapacity;
+
+    /// <summary>
     /// Registers every module in dependency order and returns the world they built.
     /// </summary>
     /// <exception cref="WorldLoadException">
-    /// Two modules, two systems, two stores, two actions or two command types share an ID, a system declares a store no module registered, a
+    /// Two modules, two systems, two stores, two actions, two command types or two event types share an ID, a system declares a store no module registered, a
     /// module depends on one that was not handed in, the
     /// dependencies or a phase's before/after constraints form a cycle, a constraint names a system no module
     /// registered or the phase order contradicts it, a module's system takes the engine's own phase, or a
     /// module threw while it registered, the world cannot keep <see cref="TimedTickCapacity"/> ticks of
     /// its systems' times or <see cref="HashTickCapacity"/> hash ticks of its stores' hashes, or
     /// <see cref="HashInterval"/> or <see cref="ChunkSize"/> is under 1, or <see cref="CommandCapacity"/>,
-    /// <see cref="CommandPayloadByteCapacity"/> or <see cref="CommandPayloadByteLimit"/> is negative. Nothing
-    /// is built: the world does not exist to be half-loaded.
+    /// <see cref="CommandPayloadByteCapacity"/>, <see cref="CommandPayloadByteLimit"/> or
+    /// <see cref="EventCapacity"/> is negative, or a module reads an event type no module registered.
+    /// Nothing is built: the world does not exist to be half-loaded.
     /// </exception>
     /// <exception cref="PlatformNotSupportedException">The machine is big-endian.</exception>
     public World Build()
@@ -166,11 +174,12 @@ public sealed class WorldBuilder
         var parts = new List<PartRegistration>();
         var stores = new List<StoreRegistration>();
         var commands = new RegisteredCommands();
+        var events = new WorldEvents(EventCapacity);
         var entities = new EntityTables(StartingEntityRows, MaximumLiveEntityIds);
         foreach (var module in ordered)
         {
             var builder = new ModuleBuilder(
-                module.Id, systems, parts, stores, commands, entities, Log, Metrics, Profiler);
+                module.Id, systems, parts, stores, commands, events, entities, Log, Metrics, Profiler);
             Register(module, builder);
         }
 
@@ -183,6 +192,7 @@ public sealed class WorldBuilder
         RefuseAHashTrailTheWorldCannotHold(worldStores.All.Length);
 
         commands.RefuseAnIdTwoRegistrationsHave();
+        events.RefuseATypeNoModuleRegistered();
 
         // Before the parts, so a part sees the command step among the systems and can order its own against it.
         var queue = new CommandQueue(CommandCapacity, CommandPayloadByteCapacity, CommandPayloadByteLimit);
@@ -194,7 +204,7 @@ public sealed class WorldBuilder
         // Last, so a store is checked only once it is a world's: a module fills its stores while it
         // registers, before any system could have declared anything.
         var access = SystemStoreAccess.Of(schedule, worldStores, commands, ChecksStoreAccess);
-        return new World(schedule, worldStores, access, queue, entities, entityIds, this);
+        return new World(schedule, worldStores, access, queue, events, entities, entityIds, this);
     }
 
     // The load boundary for a mod's code: whatever a module throws, the host is told which module it was (the
@@ -271,6 +281,12 @@ public sealed class WorldBuilder
         {
             throw new WorldLoadException(FormattableString.Invariant(
                 $"A command's payload cannot be limited to {CommandPayloadByteLimit} bytes."));
+        }
+
+        if (EventCapacity < 0)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world's tick cannot publish {EventCapacity} events of a type."));
         }
     }
 

@@ -31,6 +31,11 @@ internal static class Commands
         world.Submit(new Command(
             new NamespacedId(PostingsModule.PostToAnEmptyRow), slot, tick, sequence, new Posting(row, amount).ToBytes()));
 
+    /// <summary>Submits a command of the signalling module's type, whose action publishes a sim event.</summary>
+    internal static void Emit(World world, long tick, int slot, long sequence, int row, long amount) =>
+        world.Submit(new Command(
+            new NamespacedId(SignallingModule.Emit), slot, tick, sequence, new Posting(row, amount).ToBytes()));
+
     /// <summary>Submits the postings of <paramref name="orders"/> at the indices given, in that order.</summary>
     internal static void PostAll(World world, PostingOrder[] orders, params ReadOnlySpan<int> submitted)
     {
