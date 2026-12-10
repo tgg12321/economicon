@@ -120,6 +120,15 @@ internal sealed class MergedFields
     /// and writing one over the other would quietly drop everything the other holds, so neither is guessed
     /// at. Both places are named, because a modder has to see the pair to know which to change.
     /// </summary>
+    /// <remarks>
+    /// No pack can reach this through <see cref="DefSet"/>: a def type fixes whether a field is a record,
+    /// and the binding stage judges every tree - a def's own fields, a patch body, a replacing def's -
+    /// against it before anything is merged, so a tree that wrote a value where a record belongs is already
+    /// a <see cref="ContentErrorKind.WrongFieldType"/> of that stage and the load never resolves. The fuzz
+    /// run reached it in none of 12,000 pack sets (progress.md, T7). It is defence for a caller that merges
+    /// two trees of different def types, which this one never hands it; <c>MergedFieldsTests</c> holds it
+    /// to reporting rather than guessing.
+    /// </remarks>
     private static ContentError CannotBeMerged(MergedField under, ContentValue over)
     {
         var name = over.Text;

@@ -137,7 +137,7 @@
         "T5",
         "T6"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 8 and the local half of outcome 12 (finish-goal confirms the full gate and CI once at the end). The fuzz tests to follow are tests/Economicon.Content.Tests/DefSetFuzzTests.cs (10,000 def files, a per-case timeout, a seed on failure, a floor on how many cases must bind) and PackManifestFuzzTests; generate pack sets rather than single files here."
     },

@@ -1,3 +1,3 @@
-**Now:** A mod that adds, replaces, changes and removes content now ships with the engine; 6 of 9 steps done
-**Health:** on-track
-**Updated:** 2026-12-10T19:54:55Z
+**Now:** Tested against thousands of random mod combinations; the last two steps wait on other work
+**Health:** slowed
+**Updated:** 2026-12-10T20:43:21Z

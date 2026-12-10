@@ -787,3 +787,210 @@ pack added later is copied the day it is written. The mod's own test is the one 
 - `TestModDefsTests` keeps two one-line aliases (`Sample`, `Mod`) for the shared def type descriptions rather
   than naming `DefTypeUnderTest.Sample` at each of its dozen uses. Either reads; the aliases are the smaller
   diff.
+
+## 2026-12-10: T7 fuzzing the parent graphs and the operations, the limits, and the local gates
+
+What a player assembles is a pack *set*, and what every pack did to the defs before it and what every def
+inherits is the part of a load no single file decides, so the stage now has a fuzz run of its own over whole
+pack sets: three packs in a load order no host can change, each writing defs, parents and operations about
+the same handful of def IDs. `tests/Economicon.Content.Tests/DefResolvingFuzzTests.cs` (four tests, 35 s) and
+`DefResolvingScaleTests.cs` (three, 0.5 s), both in the slow tier.
+
+What every case asserts, whatever came in: every fault names a pack of the set, a def file, a line and a
+column, carries a kind that is not `none` and a sentence that is not empty, and is of the binding or the
+resolving stage and no other; every def that bound names a pack of the set, and so does every one of its
+fields; `Ok` is exactly "no faults"; and **the same bytes give the same result twice** - the whole result as
+text, every def with its place, its bound record and the place of each of its fields, and every fault with
+its stage, kind, place, sentence, IDs and second place. Never an unhandled exception, and a per-case
+watchdog.
+
+| Run | Cases | What it draws |
+|-----|-------|---------------|
+| `Of_AnyPackSetAtAll_...` | 10,000 | sound sets (×2 weight), well-formed sets, a garbled file, alphabet noise |
+| `Of_TheSamplePacksWithAFileGarbled_...` | 2,000 | the committed sample packs with 1 to 12 bytes of one def file replaced |
+| `Of_AParentChainLongerThan..._SaysSoNamingTheLimitAndNothingElse` | 200 | a chain of 18 to 98 defs, in one pack or spread over three |
+| `WithinThePerCaseLimit_...` | 1 | the watchdog itself, held to firing |
+
+Counts from the 10,000-case run: 4,082 to 4,159 pack sets resolved with defs left (the floor is 2,500), and
+the four fault kinds this goal added were reached 420, 154, 1,078 and 112 times (the floor is 50 apiece).
+The sample mutations reached a fault in 610 to 653 of 2,000; the rest land in a comment, in whitespace or in
+a text value, which is a case worth running too, since the load has to resolve it.
+
+### The floors are what keep a fuzz run honest
+
+The first draft of the generators passed every assertion over 10,000 cases and **resolved only 152 of them**:
+every entry was drawn freely, so a parent cycle, a type another pack disagrees with, or an operation on the
+one ID nothing declares turned up in almost every set, and the stage's own work - the merging, the
+provenance, the binding of a resolved def - was hardly ever reached. That is what the "must still resolve"
+floor is for, and it caught it on the first run. The fix is a fourth generator (`Sound`) that builds a set
+every pack of which acts on what the packs before it left: a chain in the base pack, and each mod patching,
+replacing, removing or leaving alone each def that is still standing, with a def of its own among them. A
+remove is passed over where another standing def inherits from the def it would take away - the one operation
+of the four whose soundness depends on the rest of the set - and the mods are walked over the defs from the
+last backwards, so a child's own entry is decided before its parent's.
+
+### Decision: the per-case timeout for a busy PC (T7, 2026-12-10)
+
+**Options:** (a) No watchdog: a load that stopped making progress hangs the whole gate, and the owner sees a
+run that never ends rather than a case that failed. (b) A watchdog at a small multiple of what a case takes -
+tens of milliseconds - which is what a hang would blow through, but which a background build or a game on the
+other cores can also blow through on a case that was fine. (c) A watchdog three orders of magnitude over what
+a case takes, which no busy PC can reach and no load that stopped making progress can stay under.
+
+**Sources and measurement:** `DefSetFuzzTests` already chose (c) for one def file and recorded why
+(work/m3-defs-binding/progress.md, T11): the file system is left out of what is timed, because reading a
+719-byte file on this PC with another build running took 1.44 s. Measured here: the 10,000-case run takes
+33 to 37 s wall clock for 20,000 loads and 30,000 file writes, so a case's own two loads are well under a
+millisecond, and the run above was done with the full gate and another lane's build on the same PC.
+
+**Chosen:** (c), `PerCase = 2 s` - twice `DefSetFuzzTests`', because a case here is three files and two loads
+of them rather than one file and one load. The files are written and read back *before* the clock starts, so
+the watchdog times the load and not the disk. It is held to firing by a test of its own
+(`WithinThePerCaseLimit_ALoadStillRunningWhenTheLimitHasPassed_FailsTheCase`), which spins rather than
+sleeps: a sleep is banned, and a load that hangs is burning the CPU rather than waiting on anything.
+
+### Decision: whether wide inheritance and many operations on one def want limits of their own (T7, 2026-12-10)
+
+T2 left this to T7 ("whether width wants a limit of its own is T7's to settle with the fuzz runs").
+
+**Options:** (a) A limit on how many defs may name one def as their parent, and one on how many operations a
+def may carry, each refused with its number. (b) Neither: both are already bounded by limits the engine has,
+and each costs one merge of a def's own field count. (c) A limit on operations only, since a load order has
+no limit on how many packs it holds.
+
+**Sources and measurement:** `DefResolvingScaleTests`, Debug, on this PC with another lane building:
+
+| Shape | Time |
+|-------|------|
+| 5,000 defs naming one def as their parent | 73 ms |
+| 20,000 defs naming one def as their parent | 262 ms |
+| 64 packs each patching one def | 30 ms (the pack opening included) |
+
+Four times the width costs 3.6 times the time, so width is linear and not worse. What bounds it: a def file
+may hold 64 MB (`ContentLimits.MaxFileBytes`), and the largest content set measured for this engine is 20,000
+defs in 6.5 MB, so width is bounded by the same thing that bounds how many defs a pack has at all - it is not
+a property of inheritance. What bounds the operations on one def: **one pack mentions one def once**
+(`DefSet.TakenAlready`), so a def carries at most one operation per pack of the load order, and each is one
+merge whose result is bounded by the def type's field count (`MergedFields` keeps one entry per field name,
+so a def's merged form never grows however many packs patch it). Depth is the one that is not bounded by
+anything else: a chain of n defs makes the deepest def's resolved form n merges deep, which is why it has a
+limit and these two do not.
+
+**Chosen:** (b). Both shapes are measured rather than refused, and the measurement is a test that prints its
+numbers and asserts no wall-clock time, so a busy or slow PC cannot turn it red. Adding either limit later is
+a constant and a test; a limit now would refuse packs that load today and would be a number with no shape
+behind it.
+
+### Every limit this goal added
+
+One, and it is T2's: **`DefParents.MaxDepth = 16`**, the most defs a def may have above it in its parent
+chain. Five times the deepest chain anything in this repo writes (the benchmark shape's three levels) and
+past anything the sample packs write, so no content a game ships meets it, while it bounds both the merges
+one def costs and the memory its resolved form takes. A pack past it is told the number at the def that is
+one too deep, and nothing below that def is told anything of its own. The fuzz run reaches it from 18 defs up
+to 98, in one pack and spread over three, and gets exactly one fault each time, with the limit in the
+sentence and the over-deep def's ID among the fault's IDs.
+
+The limits this goal's code lives under and did not add: `ContentReader.MaxDepth` (64) bounds how deep a
+merge can recurse, because both trees came through the reader; `DefSet.MaxListLength` (4096) and
+`DefSet.MaxTextBytes` (8192) bound what one merged value can be; `ContentLimits.MaxFileBytes` (64 MB) and
+`MaxEntries` (20,000) bound how many defs and operations a pack can hold at all.
+
+### What the fuzz run was checked for bite with
+
+Each of the three breaks was made in `src/Economicon.Content/DefParents.cs`, run, and reverted:
+
+- **The depth check off** (`above > MaxDepth` to `above > int.MaxValue`): the chain run is red in 182 ms, on
+  the first case it draws.
+- **A resolving fault reported without its line** (`where with { Line = 0 }`): the 10,000-case run is red in
+  11 s on `Assert.That(fault.Where.Line, Is.GreaterThan(0))`.
+- **Follow-on faults let through** (`GiveUpOn` marking only the def it was called about, not the defs below
+  it): the chain run is red in 222 ms, because a chain past the limit then reports one fault per def below
+  the break instead of one.
+
+The seed a failure prints really does reproduce it. With the second break in place the run printed
+`Set seed: "cE60obQbjpb1"`; `CsCheck_Seed=cE60obQbjpb1 dotnet test --filter ...` failed again on the same
+assertion and printed the shrunk case, which is one def and two empty packs:
+
+```
+base: [
+  {
+    "type": "sample:thing",
+    "id": "sample:thing-2"...        mod: [
+]                                    mod-2: [
+]
+```
+
+### The merge case the rules do not handle cannot be reached by a pack
+
+T5 left this to T7. Counted over the two fuzz runs with a temporary counter (reverted): **0 of 12,000 pack
+sets** reported `MergedFields.CannotBeMerged` - a record written over something that is not one. That matches
+what the stages do: a def type fixes whether a field is a record, and the binding stage judges every tree a
+merge is given - a def's own fields, a patch body, a replacing def's - against the def type before anything
+is merged, so a tree that wrote a value where a record belongs is already a `wrong-field-type` of that stage
+and the load never resolves. It is defence for a caller that merges two trees of different def types, which
+`DefSet.Of` never does, and `MergedFields.CannotBeMerged` now says so in a remark; `MergedFieldsTests` holds
+it to reporting rather than guessing.
+
+### Gates
+
+- `pwsh -NoProfile -File scripts/check.ps1` GREEN in 14.2s (build 4.6s, fast tests 7.7s, guard scan 1.9s),
+  every fast test inside the gate's 1 s: both new files are `[Category("Slow")]`.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` GREEN in 255.5s (build 9.5s, tests (all) 243.9s, guard scan
+  2.1s). The three new slow tests measured on their own are 35 s + 0.5 s, so the tests tier was about 208 s
+  before this task and is 244 s after it.
+- **`../tradegame-game` built against this worktree.** That repo on `main` at `89dfc51`, `git status
+  --porcelain` empty before the run. With the environment variable `EngineRoot` set to this worktree's path
+  **with its trailing slash** and the working directory in that repo,
+  `pwsh -NoProfile -File scripts/check.ps1 -Full`:
+
+  ```
+  [ok  ] build             7.6s
+  [ok  ] tests (all)       2.3s
+  [ok  ] guard scan        0.2s
+  GREEN in 10.1s
+  ```
+
+  exit 0, and `git status --porcelain` in that repo printed nothing afterwards - **no file in that repo
+  changed and no commit was made there**. That it was *this* worktree's engine and not the main checkout's:
+  the game's `src/Game/bin/Release/net10.0/Economicon.Core.dll` is byte for byte this worktree's
+  (both MD5 `1A6A1DC6EFDDB0D1FDC16E2C1823E736`, 101,376 bytes), while the main checkout's copy is a different
+  file (`583E840195F58A8C2F968D0A62D6CE9B`).
+
+The full check and CI are confirmed once more at finish, which is where *Done when* item 12 is judged.
+
+### What the first full gate caught, in my own test
+
+The first `-Full` run was red, and on the test rather than the engine: the chain run drew `MaxDepth + over`
+defs with `over` from 1, and a chain of 17 defs is a def with 16 above it, which is **at** the limit and not
+past it. Fixed to `MaxDepth + 2 + over` with `over` from 0, so the shortest case drawn is the shortest chain
+the limit refuses (18 defs) and the boundary itself is where T2's two tests hold it.
+
+### Notes for review this task added
+
+None: no test was removed, renamed or skipped, no setting changed, no public member added, and no baseline
+touched. The one production-code change is a remark on `MergedFields.CannotBeMerged` recording what the fuzz
+run found about it.
+
+### Follow-ups noticed
+
+- The sample-pack mutation run finds the sample packs by enumerating the folders copied beside the tests
+  rather than by name, because only the mod's own test file may name it (`SamplePackNamesTests`). That means
+  it fuzzes whatever sample data packs exist on the day it runs, which is what later M3 children will add to;
+  if one of them ever ships a pack that is meant to load with faults, this run will need to know that.
+- The fuzz run writes its three def files to disk and reads them back for every case, as `DefSetFuzzTests`
+  does, which is about half its 33 s. Handing the bytes straight in would roughly halve the run; the write is
+  kept because it means the whole path a game takes runs for every case, and the read path has a fuzz run of
+  its own that would not cover a pack set.
+- `DefResolvingScaleTests` opens 64 pack folders to reach 64 operations on one def, and the pack opening is
+  most of its 30 ms. A load order that long is already past what a player assembles, so nothing here wants a
+  faster way to build one.
+
+### What is left of this goal
+
+Nothing is workable now: T8 (references to removed defs, the data mod in the database, provenance in the
+printed def) and T9 (the patched `content-load` scenario and its baseline) both wait on `m3-defs-database`
+reaching `main`, which is not an owner question (goal.md, *Dependencies and blocked work*). The orchestrating
+session restarts the autopilot when it lands; whichever of the two children lands second merges `origin/main`
+and orders the two halves of stage (c), parents and operations first and then references on the resolved
+defs.
