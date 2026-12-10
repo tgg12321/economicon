@@ -17,8 +17,13 @@ internal sealed class EmptyRowPostingAction(TableStore ledger) : IAction<Posting
     // Read once, as a module reads every ID it names: a rejection on the tick path builds no text.
     private readonly ActionVerdict _rowNotEmpty = ActionVerdict.RejectedBecause(new NamespacedId(RowNotEmpty));
 
+    private readonly ActionVerdict _noSuchRow =
+        ActionVerdict.RejectedBecause(new NamespacedId(PostingAction.NoSuchRow));
+
+    // The row is checked before it reaches the store, for the reason PostingAction gives.
     public ActionVerdict Validate(in SystemContext context, in Posting input) =>
-        ledger.Read<long>(PostingsModule.Column)[input.Row] == 0 ? ActionVerdict.Accepted : _rowNotEmpty;
+        (uint)input.Row >= PostingsModule.Rows ? _noSuchRow
+            : ledger.Read<long>(PostingsModule.Column)[input.Row] == 0 ? ActionVerdict.Accepted : _rowNotEmpty;
 
     public void Apply(in SystemContext context, in Posting input) =>
         ledger.Write<long>(PostingsModule.Column)[input.Row] = input.Amount;

@@ -14,6 +14,9 @@ internal sealed class PostingAction(TableStore ledger) : IAction<Posting>
     /// <summary>Why the action refuses an amount that is not a digit of its own.</summary>
     internal const string AmountNotPositive = "a:amount-not-positive";
 
+    /// <summary>Why the action refuses a row the ledger does not have.</summary>
+    internal const string NoSuchRow = "a:no-such-row";
+
     private const int DigitBase = 10;
 
     // A row keeps its latest twelve digits, so a run of any length never overflows it.
@@ -23,8 +26,13 @@ internal sealed class PostingAction(TableStore ledger) : IAction<Posting>
     private readonly ActionVerdict _notPositive =
         ActionVerdict.RejectedBecause(new NamespacedId(AmountNotPositive));
 
+    private readonly ActionVerdict _noSuchRow = ActionVerdict.RejectedBecause(new NamespacedId(NoSuchRow));
+
+    // The row comes from a payload a player, a peer or a save wrote, so it is checked here: an action that
+    // took it as given would reach past its store's rows for whatever number the bytes held.
     public ActionVerdict Validate(in SystemContext context, in Posting input) =>
-        input.Amount > 0 ? ActionVerdict.Accepted : _notPositive;
+        (uint)input.Row >= PostingsModule.Rows ? _noSuchRow
+            : input.Amount > 0 ? ActionVerdict.Accepted : _notPositive;
 
     public void Apply(in SystemContext context, in Posting input)
     {
