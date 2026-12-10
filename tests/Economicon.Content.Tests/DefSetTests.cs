@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using System.Text;
 using NUnit.Framework;
 
 namespace Economicon.Content.Tests;
@@ -20,6 +21,10 @@ public class DefSetTests
 
     private static readonly string[] OnlyTheSecondThing = ["sample:thing-002"];
 
+    private static readonly string[] OnlyTheFirstThing = ["sample:thing-001"];
+
+    private static readonly ContentErrorKind[] OnlyFileTooLarge = [ContentErrorKind.FileTooLarge];
+
     [Test]
     public void Of_APackOfDefs_BindsEachOneUnderTheTypeAndIdItNames()
     {
@@ -37,6 +42,37 @@ public class DefSetTests
             Assert.That(defs.Defs[0].Where.Pack, Is.EqualTo("base"));
             Assert.That(defs.Defs[0].Where.Path, Is.EqualTo(Defs));
             Assert.That(((ThingDef)defs.Defs[1].Value).Label, Is.EqualTo("sample:thing-002"));
+        });
+    }
+
+    [Test]
+    public void Of_WithADefFilesBytesHandedIn_BindsWhatWasHandedInAndNeverReadsThePack()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = Opened(folder, "base", (Defs, "whatever is on disk is not what is bound"));
+        var handedIn = new PackFileResult(Encoding.UTF8.GetBytes($"[{OneDef("sample:thing-001")}]"), null);
+
+        var defs = DefSet.Of(packs.Lookup, Things.Registered(), _ => handedIn);
+
+        Assert.That(defs.Errors, Is.Empty, Faults(defs));
+        Assert.That(defs.Defs.Select(def => def.Id.ToString()), Is.EqualTo(OnlyTheFirstThing));
+    }
+
+    [Test]
+    public void Of_WithAReadFaultHandedInForADefFile_ReportsItAgainstThatFileAtTheBindingStage()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = Opened(folder, "base", (Defs, $"[{OneDef("sample:thing-001")}]"));
+        var refused = ContentPack.Fault("base", Defs, ContentErrorKind.FileTooLarge, "too many bytes arrived");
+
+        var defs = DefSet.Of(packs.Lookup, Things.Registered(), _ => new PackFileResult(default, refused));
+
+        Assert.That(defs.Defs, Is.Empty);
+        Assert.Multiple(() =>
+        {
+            Assert.That(defs.Errors.Select(fault => fault.Kind), Is.EqualTo(OnlyFileTooLarge));
+            Assert.That(defs.Errors[0].Stage, Is.EqualTo(ContentStage.Binding));
+            Assert.That(defs.Errors[0].Where.Path, Is.EqualTo(Defs));
         });
     }
 

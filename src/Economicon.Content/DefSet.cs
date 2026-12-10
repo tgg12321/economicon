@@ -68,7 +68,18 @@ public sealed class DefSet
     /// by path, so every pack's def files are read and not only the latest at each path.
     /// </param>
     /// <param name="defTypes">The def types this load knows, as the engine, a sample pack and a mod registered them.</param>
-    public static DefSet Of(ContentLookup files, DefTypeRegistry defTypes)
+    public static DefSet Of(ContentLookup files, DefTypeRegistry defTypes) =>
+        Of(files, defTypes, static file => file.Read());
+
+    /// <summary>
+    /// The same load with each def file's bytes handed in instead of read from its pack. Opening and reading
+    /// a file is the file system's work and not the load's, so the def-file fuzz run reads a case before it
+    /// times the load over it and no disk another process has busy can fail a case (progress.md, T11).
+    /// </summary>
+    internal static DefSet Of(
+        ContentLookup files,
+        DefTypeRegistry defTypes,
+        Func<PackFile, PackFileResult> readTheFile)
     {
         ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(defTypes);
@@ -87,7 +98,7 @@ public sealed class DefSet
                 continue;
             }
 
-            var (bytes, cannotRead) = file.Read();
+            var (bytes, cannotRead) = readTheFile(file);
             if (cannotRead is not null)
             {
                 faults.Add(FoundHere(cannotRead));
