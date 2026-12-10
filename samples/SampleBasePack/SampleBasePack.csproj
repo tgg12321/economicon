@@ -1,10 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>SampleBasePack</RootNamespace>
-    <!-- No tier stamp: this assembly is data and one registration call, and the field types a def can hold
-         are what the registry refuses at registration, not what an analyzer finds here. The tier L code is
-         Economicon.Content, which reads these files. See work/m3-defs-binding/questions.md, Q1: a tier L
-         assembly cannot host a source-generated serializer context today. -->
+    <!-- A content pack's def types are read into a simulation's state, so this assembly is held to the
+         determinism bans as a mod that brings def types is (TestMod). -->
+    <EconomiconSimTier>L</EconomiconSimTier>
   </PropertyGroup>
   <ItemGroup>
     <!-- Nothing but the public API a game or a mod has: the numbers and IDs defs are made of, and the
