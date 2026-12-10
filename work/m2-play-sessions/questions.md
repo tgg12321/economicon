@@ -71,3 +71,34 @@ Is that an owner question?
 carry that reason. (b) Park it: the owner would be asked to decide something the epic already decided.
 **Chosen:** (a). T1 to T6 can be worked today; nothing is stuck.
 **To change it later:** Nothing to redo.
+
+## A7 (T4, 2026-12-10): An order given while the game waits lands in the next step it can
+**Question:** The session hands every command the tick the turn delay points at: the last tick run plus k.
+While the session waits on a turn it has already gathered, that tick can take no more commands. Is such a
+command refused, or does it go into a later tick?
+**Options:** (a) Put it in the first tick that can carry it (the tick after the one whose turn was gathered).
+A command a player gave is never lost because a peer was late, and with no wait the turn delay alone decides,
+so k still means what it says and every turn-delay test is untouched. (b) Refuse it: the host would have to
+catch a refusal of its own `Submit` whenever a turn was late, and a player's order would be dropped for a
+reason that has nothing to do with the order.
+**Chosen:** (a). `TryAdvance` gathers a tick's turn in the call that runs it, so the two ticks differ only
+while something is held back; the command then applies one tick later than k promised, which is what a late
+turn costs every peer anyway.
+**To change it later:** One `long.Max` in `PlaySession.TargetTick`, and its test.
+
+## A8 (T4, 2026-12-10): Two more things another player’s computer may not send
+**Question:** A command or a turn off the transport is untrusted input, and T4's fuzz requires that no message
+can raise anything but the format refusal. Two messages could still raise something else: a turn listing one
+(player slot, sequence) twice, which the world's command queue refuses with an `ArgumentException`, and a
+command for a tick thousands ahead, which is kept until that tick comes and walked over every tick until then.
+What shape does the session require of them?
+**Options:** (a) A turn lists one slot's commands with rising sequence numbers, and a command's target tick is
+at most one tick past the turn that comes next, plus k. Both are what a peer in lockstep sends: a transport
+keeps a sender's order, `Submit` hands out rising sequences, and no peer can have run a tick whose turn has not
+been gathered. Each is one comparison a record. (b) Leave both, and have the fuzz test only draw messages a
+well-behaved peer could have sent: the two exceptions would then reach a host as a crash rather than as the bad
+message they came from, and the pile a peer fills would be bounded only by its capacity.
+**Chosen:** (a), with a test and a fuzz case for each.
+**To change it later:** A peer that batches or resends out of order, or one that sends for a tick further
+ahead than the delay, would need the bound loosened: two checks in `PlaySession.Messages.cs` and
+`OrderingPeer`, each with its test. Loosening a refusal is safe for the messages already on the wire.

@@ -111,7 +111,9 @@ public sealed partial class PlaySession
     /// <summary>
     /// Sends a command of <paramref name="type"/> from <paramref name="playerSlot"/> to the ordering peer,
     /// with that slot's next sequence number and the tick the turn delay points at: T + k, where T is the
-    /// last tick run. The payload is copied into the message, so the caller may reuse its bytes.
+    /// last tick run. The payload is copied into the message, so the caller may reuse its bytes. While the
+    /// session waits on a turn it has gathered itself, the tick the delay points at can carry no more
+    /// commands, and the command goes to the first tick that can (see <see cref="WaitingOnTurnForTick"/>).
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The session has no such player slot.</exception>
     /// <exception cref="ArgumentException">

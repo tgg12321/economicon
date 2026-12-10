@@ -491,3 +491,173 @@ It matters to this goal only through its last *Done when* item ("CI on the goal 
 rather than acted on for now, as the workflow doc says to do while a newer run is in progress; if T3's run
 (48657873661) is red on macOS the same way, it is a finding for the epic, not a task of this goal, and
 `finish-goal` carries it to the owner.
+
+## T4 — Hold back a turn, fuzz the messages a peer sends, and show a session tick costs 0 bytes (2026-12-10)
+
+A session now says which tick's turn it is waiting on, reads a turn whole before any of it reaches the world,
+refuses two more things no peer could have sent, and is held to exactly 0 bytes a tick by a test.
+
+### Decision: how the session says it is waiting on a turn (T4, 2026-12-10)
+
+**Options:**
+- (a) `WaitingOnTurnForTick`, the tick whose turn the session polled for and did not find, and -1 when it
+  waits on nothing. One number answers both "is it waiting" and "on what".
+- (b) A `bool IsWaitingOnATurn` beside `Tick`. Two reads that can disagree: between them the tick can run, so
+  a host can read `true` and the tick after it.
+- (c) An enum returned by `TryAdvance` (`Advanced` / `WaitingOnTheTurn`). It puts the answer where only the
+  caller of that one call can see it, and changes the shape of the call every host makes for a state most
+  hosts read somewhere else.
+- (d) A callback or event when a turn is late. A seam with no consumer, which the code-quality rule forbids,
+  and the session would have to decide what "late" is, which needs a clock it may not read (design section 5).
+
+**Sources:** the engine's own shape for "state a host reads between ticks" is a property on the type that
+holds it (`World.Tick`, `World.QueuedCommandCount`, `PlaySession.LastGatheredTurnTick`), and goal.md's
+*Visibility* says the session's state is "readable through its public API", listing "the turn it is waiting
+on" beside the per-slot sequence numbers and the last gathered turn - three values of one kind.
+
+**Chosen:** (a). `m2-control-api` reads session state to answer a query, which is a read of a property and not
+the return value of a call it did not make; and -1 for "waiting on nothing" is the value
+`LastGatheredTurnTick` already uses for "none yet", so the two read alike. `TryAdvance` keeps its `bool`: the
+caller that only wants to know whether to draw a frame needs nothing more.
+
+### Decision: an empty turn is a message (T1, confirmed by measurement in T4)
+
+T1 chose to send a turn message every tick, even with no commands, because nothing on the wire cannot gate a
+tick. The build keeps that, and T4 measures it: `TryAdvance_OfATickWithNoCommandsAfterWarmUp_AllocatesNothing...`
+runs 1,100 ticks of empty turns through the real session and reads **0 bytes** on the tick thread and 0 on the
+workers, and the spike's timing of the same path (T1, above) was 0.034 µs a tick over `World.Advance`. A tick
+is gated by its turn either way, which
+`TryAdvance_OfATickWithNoCommands_SendsThatTicksTurnAsAnEmptyMessage` reads off a second peer's transport: one
+message, 13 bytes, for tick 0, with 0 commands.
+
+### What the build added
+
+- **`PlaySession.WaitingOnTurnForTick`** (public, declared in `PublicAPI.Unshipped.txt`). Set to the tick when
+  a poll finds no turn, back to -1 when a tick runs. `TryAdvance` returns rather than waiting, so a host polls,
+  draws, takes a command and comes back.
+- **A turn is read twice: once to judge it, once to submit it.** Before T4 a bad record mid-turn left the
+  records before it in the world's command queue and the turn itself in the session's buffer, so the next poll
+  read the same bad bytes again, forever. Now `RefuseATurnNoPeerSent` reads every record first and
+  `SubmitTheTurn` only runs if it passed, and the turn is taken off the session before either, so a refused
+  message is a message that has been delivered and judged. Two reads of bytes already in hand, nothing
+  allocated either time. Tests: `TryAdvance_AfterAPeerSentATurnWhoseLastRecordIsWrong_QueuesNoneOfIt` and
+  `TryAdvance_AfterTheTurnItRefused_ReadsTheNextTurnInsteadOfThoseBytesAgain`.
+- **A turn lists one slot's commands with rising sequences** (`RefuseASequenceThatDoesNotRise`). A slot's
+  commands reach the peer that gathers in the order that slot sent them - a transport keeps a sender's order
+  (T2) and `Submit` hands out rising sequence numbers - so a record that stands still or goes back on its slot
+  is a message no peer sent. It is the check that closes T3's first follow-up: a turn with two records of one
+  (player slot, sequence) was an `ArgumentException` out of `World.Submit`, which T4's fuzz forbids. O(1) a
+  record over one `long` a slot, taken once at build.
+- **A command cannot target a tick further out than the turn delay reaches** (`OrderingPeer`). The furthest is
+  `LastGatheredTurnTick + 1 + k`, which is what a peer one tick ahead of the turn that comes next would send.
+  Without it a peer could fill the pile with commands for a tick that never comes, and `CountFor` and
+  `DropTheCommandsOf` would walk over them every tick for the rest of the run: the bound is what keeps the
+  pile proportional to the ticks in flight and not to the run. Test:
+  `TryAdvance_AfterAPeerSentACommandForATickFurtherOutThanTheTurnDelayReaches_NamesThatTick`.
+- **A command submitted while the session waits on a turn it has gathered goes into the next tick that can
+  carry it** (`TargetTick`, questions.md A7). The tick the turn delay points at has had its turn gathered
+  already, so a command for it would be refused as a command for a tick already gathered; `long.Max` with
+  the tick after the gathered one puts it in the first tick that can take it. With no wait,
+  `LastGatheredTurnTick` is always one behind `World.Tick` and the delay alone decides, so k means what it
+  says and every T3 test is untouched. Test:
+  `Submit_WhileTheSessionWaitsOnATurnItHasGathered_HasTheCommandAppliedInTheNextTick`.
+- **`PlaySession` split in two** (`PlaySession.cs` and `PlaySession.Messages.cs`), the way `World` splits off
+  `World.Commands.cs`: the public surface and the numbers it is built with in one file, and how it reads what a
+  peer sends in the other. The guard scan's 400-line limit is what asked for the split; the line it drew is
+  the one the design already draws between a session and untrusted input.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 30.2s** (build 20.3s, fast tests 8.1s, guard scan 1.8s).
+`dotnet test tests/Economicon.Session.Tests`: 45 tests, all passing (33 at the end of T3). The slow tier in
+Release: `dotnet test tests/Economicon.Session.Tests -c Release --filter "Category=Slow"` passed in 1 s.
+
+- **The wait** (`PlaySessionWaitingTests`, five tests): a turn held back at the transport leaves the tick
+  unrun with `WaitingOnTurnForTick` on that tick and `HashTrail.Count` at 0, two polls in a row say the same
+  and neither waits, the delivered turn runs the tick and clears the wait, and a run that holds every one of
+  11 turns once leaves the same hash trail, entry by entry, and the same ledger as the same run with no hold.
+  The fake (`HeldTransport`) holds back turn messages only and delivers commands, which is what "the
+  loopback's turn held back" means: the session gathers, sends and reads its turns for real.
+- **The fuzz** (`PeerMessageFuzzTests`): random bytes, command messages and turn messages of 0 to 4 records,
+  written for the tick the session has yet to run and then left whole, bit-flipped, cut short, or with bytes
+  added or lost. Any exception but `ByteFormatException` fails the sample. The fast tier runs 2,000 cases in
+  9 ms, the slow tier 100,000 in 424 ms - both far inside the gate's second, so the slow one is kept for the
+  size goal.md asks for rather than for the time it takes. Of the 100,000 cases, 98,090 were refused and 1,910
+  read whole; of the 2,000, 1,918 and 82. The test asserts a fiftieth of each, so neither claim is vacuous.
+- **0 bytes a tick** (`PlaySessionAllocationTests`, `Allocation.MeasureEveryThread` with
+  `WorkerBytes`): 100 warm-up ticks then 1,000 measured, with an empty turn and with a command from every one
+  of 4 slots, at **0 bytes on the tick thread and 0 on the workers** in both. The second test covers
+  submitting, sending over loopback, gathering the turn, delivering and applying.
+
+**Proof the tests can fail** (each mutation made, run, and undone):
+
+| Mutation | What went red |
+|---|---|
+| `TargetTick` back to `World.Tick - 1 + k` (T3's rule) | the submit-while-waiting test: `ByteFormatException`, "targets tick 0, and the turn for tick 0 was gathered already" |
+| the rising-sequence check loosened to `last > sequence` | **both fuzz tiers**: `ArgumentException`, "a command from that player slot with that sequence is already queued for that tick" |
+| a copy of one `long[]` a turn (`Clone`) in the turn's read | both allocation tests: `Expected: 0, But was: 56000` (56 bytes a tick) |
+
+The second is the one that matters: the fuzz test exists to catch exactly the exception the loosened check
+lets through, and it caught it in 9 ms at the fast size as well as at the full one. Two other mutations were
+refused by the analyzers before a test could see them (dropping the sequence check left an unused member,
+`_turn[..turnBytes]` for `AsSpan` is CA1832), which is the build doing the same job.
+
+**Looked at it, not only the tests.** No `econ run` yet (`m2-run-reports`), so a throwaway console program on
+the public API alone (git-ignored `tmp/t4-look/`, questions.md A2) drove a four-slot session whose turns a
+host holds back:
+
+```
+slots=4 turn delay=1 tick=0 waiting on=-1
+poll with the turn held back: ran=False tick=0 waiting on turn for tick 0
+poll again:                   ran=False tick=0 waiting on turn for tick 0
+the turn arrives:             ran=True tick=1 waiting on=-1
+the next tick:                ran=True tick=2 ledger=0,5,0,0 posted-in=0,1,0,0
+what a peer cannot say:
+  a command for a tick far ahead: A command peer 1 sent targets tick 42, and the furthest tick a command can
+    reach is 3: a turn delay of 1 ticks past tick 2, the tick the turn that comes next is for.
+  a command of a type no module registered: A command peer 1 sent names the command type key 99, which no
+    command type of this session has.
+  a turn listing one slot's sequence twice: The turn that reached peer 0 lists a command of player slot 1 with
+    sequence 3 after one with sequence 3, and a slot's commands come in the order it sent them.
+  random bytes: Peer 1 sent peer 0 a message of kind 7, which is neither a command nor a turn.
+the session goes on after each: tick=3 ran=True tick=4
+a turn with a bad last record: Player slot 9 is not one of the 4 slots this session holds.
+  queued commands after it: 0, tick still True
+20000 ticks of 4 commands: 0 bytes on the tick thread
+next sequences=22000,22000,22000,22000 tick=22000
+```
+
+The command the host submitted while the session was waiting posted to row 1 in tick 1, the next tick that
+could carry it. Every refusal names the number it refused and what the session holds, and the session ran its
+next tick after each of them. 20,000 ticks of four commands each cost 0 bytes outside the test harness too.
+
+### Notes for review (the reason for each)
+
+The task added none of its own. `src/Economicon.Session/PublicAPI.Unshipped.txt` gained one line
+(`WaitingOnTurnForTick`), which is the public state this task's acceptance asks for; the other two lines of
+the check's notes (`Economicon.Net`, `Economicon.Testing`) are T2's, with their reasons in T2's entry.
+
+`tests/Economicon.Session.Tests/Economicon.Session.Tests.csproj` gained three things, each one the work needs:
+a `CsCheck` reference (the fuzz target of this task; the version is already in `quality/Packages.props`, so no
+new dependency), a reference to `Economicon.Testing` (for `Allocation.MeasureEveryThread`), and
+`ConcurrentGarbageCollection` false (an allocation test reads bytes nobody allocated while a background
+collection runs - the same line `Economicon.Sim.Tests` and `Economicon.Net.Tests` carry).
+
+### Follow-ups noticed
+
+- **The session cannot check the world's own command limits when it is built.** `World` exposes neither its
+  command capacity nor its payload byte limit (only `WorldBuilder` does), so a host that gives a session a
+  payload limit above the world's, or lets a turn carry more records than the world's queue holds, meets an
+  `ArgumentException` or an `InvalidOperationException` from `World.Submit` in the middle of a run rather than
+  a refusal when it builds the session. Every caller in this goal passes the same numbers to both. A fix is
+  either three properties on `World` or one `World.RefuseASessionItCannotServe`; T7, which builds both from
+  one place, is where it would pay off.
+- **The four damage functions a fuzz corpus is built from now exist in three test projects**
+  (`Economicon.Core.Tests`' `FuzzInputs`, `Economicon.Sim.Tests`' `CommandPayloadFuzzTests`, and this task's
+  `MessageDamage`). One file linked into the three, the way `Economicon.Cli.Tests` links
+  `WhileTheCultureIs.cs`, would do; it touches two other projects' tests, so it is not this task's.
+- **A failing fuzz case prints the message that was in flight, not the whole of what made it fail.** One
+  session takes every case, so the session's state carries from case to case and CsCheck's shrinking narrows
+  the message rather than the history. The seed it prints beside the case runs the same cases in the same
+  order, which is what reproduces a failure; it is written in the test's own remarks. A session per case would
+  make the print exact and cost a world per case (about 100,000 worlds at the slow size).
