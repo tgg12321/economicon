@@ -19,10 +19,10 @@ public sealed class PresentationSuite : IDisposable
 
     // Measured frames enough that a stray allocation of a few bytes a frame cannot hide in the count and the
     // median sits on a frame of its own, which is the count the allocation test runs with
-    // (EventPumpAllocationTests). Eight times its warm-up, because something of SDL's or the runtime's is
-    // paid once somewhere between the 64th and the 512th frame: with 64 warm-up frames every pass on the
-    // owner's PC read a maximum of 0.70 to 0.95 ms against a median of 0.0026 ms, and with 512 the maximum
-    // is 0.0049 to 0.0132 ms (progress.md, T6). A pass is 1,536 frames either way, which is milliseconds.
+    // (EventPumpAllocationTests). The warm-up is eight times the 64 frames it began as, because something of
+    // SDL's or the runtime's is paid once between the 64th and the 512th frame: with 64 warm-up frames
+    // every pass on the owner's PC read a maximum of 0.70 to 0.95 ms against a median of 0.0026 ms, and with
+    // 512 the maximum is 0.0049 to 0.0132 ms (progress.md, T6). A pass is milliseconds either way.
     private const int InputFrameWarmUpFrames = 512;
     private const int InputFrameMeasuredFrames = 1_024;
 
