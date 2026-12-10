@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-namespace Economicon.Core.Tests.Jobs;
+namespace Economicon.Testing;
 
 /// <summary>
-/// Makes every thread of a scheduler take part in a call: the first chunk each thread runs waits here until
-/// all of them have arrived, so none can finish the job before the others have woken. Which thread runs which
-/// chunk is left to chance everywhere else, and a test that needs a worker to have run one cannot leave it
-/// there. Waiting allocates nothing, so an allocation test can use it.
+/// Makes every thread of a job scheduler take part in a call: the first chunk each thread runs waits here
+/// until all of them have arrived, so none can finish the job before the others have woken. Which thread runs
+/// which chunk is left to chance everywhere else, and a test that needs a worker to have run one cannot leave
+/// it there. Waiting allocates nothing, so an allocation test can use it.
 /// </summary>
-internal sealed class Rendezvous(int threadCount)
+public sealed class Rendezvous(int threadCount)
 {
     // Far longer than a thread takes to wake on the busiest machine, and only ever reached by a scheduler
     // that is broken: a passing test never waits on it.

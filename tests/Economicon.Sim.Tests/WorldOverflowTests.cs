@@ -119,6 +119,35 @@ public class WorldOverflowTests
         });
     }
 
+    // A chunk that overflows on a worker thread reaches the tick's own thread as the exception the chunk
+    // threw (the scheduler rethrows the lowest-numbered failing chunk's), so the handler round the system's
+    // run is what reports it, and it is reported against the system that scheduled the work: that is the
+    // part of the world a reader has to go and look at.
+    [TestCase(2)]
+    [TestCase(4)]
+    public void Advance_WithAChunkThatOverflowsOnAWorker_ReportsItAgainstTheSystemThatScheduledIt(int threads)
+    {
+        using var host = new WorldHost(threads: threads, chunkSize: 4, checkInterval: 1);
+        var chunks = new OverflowingChunks(threads);
+        var world = host.Build([OneSystem(chunks)]);
+
+        var failed = Assert.Throws<InvariantFailedException>(world.Advance);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(chunks.OverflowedOnAWorker, Is.True);
+            Assert.That(failed!.Failures, Has.Count.EqualTo(1));
+            Assert.That(failed.Failures[0].Invariant, Is.EqualTo(Overflow));
+            Assert.That(failed.Failures[0].Source, Is.EqualTo(System));
+            Assert.That(failed.Failures[0].Module, Is.EqualTo(Module));
+            Assert.That(failed.Failures[0].Tick, Is.Zero);
+            Assert.That(failed.InnerException, Is.TypeOf<OverflowException>());
+            Assert.That(
+                failed.Failures[0].Message,
+                Is.EqualTo("DMath Add overflowed: the exact sum is outside the range a long holds."));
+        });
+    }
+
     [Test]
     public void Advance_WithChecksOffAndASystemThatOverflows_LetsTheOverflowItselfEscape()
     {

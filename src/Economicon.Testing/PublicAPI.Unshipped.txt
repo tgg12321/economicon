@@ -24,3 +24,7 @@ const Economicon.Testing.WhileTheCultureIs.Invariant = "" -> string!
 static Economicon.Testing.Allocation.MeasureEveryThread(int warmUpRuns, int measuredRuns, System.Action<int>! run, System.Func<long>! onOtherThreads) -> Economicon.Testing.AllocatedBytes
 Economicon.Testing.Golden
 static Economicon.Testing.Golden.Verify(string! actual, string! name, string! testFile = "") -> void
+Economicon.Testing.Rendezvous
+Economicon.Testing.Rendezvous.Arrive(int threadNumber) -> void
+Economicon.Testing.Rendezvous.Rendezvous(int threadCount) -> void
+Economicon.Testing.Rendezvous.Reset() -> void

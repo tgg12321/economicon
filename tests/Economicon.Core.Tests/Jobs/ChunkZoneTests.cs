@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using Economicon.Core.Jobs;
+using Economicon.Testing;
 using NUnit.Framework;
 
 namespace Economicon.Core.Tests.Jobs;
