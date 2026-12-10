@@ -104,6 +104,18 @@ public class DefTypeRegistryTests
             Throws.ArgumentException.With.Message.Contains("'count'").And.Message.Contains("required"));
     }
 
+    // A def field holding a rule says which result the rule must give, by the kind of rule it is declared
+    // as; the value of a modifier or an effect takes that from the value it changes instead.
+    [Test]
+    public void Add_AFieldHoldingAModifiersValue_ThrowsAskingForAKindOfRuleThatSaysWhatItGives()
+    {
+        Assert.That(() => new DefTypeRegistry().Add<Unbindable.TargetValueDef>(ThingType, UnbindableDefs.Default),
+            Throws.ArgumentException
+                .With.Message.Contains("'amount'")
+                .And.Message.Contains(nameof(TargetFormula))
+                .And.Message.Contains(nameof(StepFormula)));
+    }
+
     [Test]
     public void Add_ADefTypeWhoseAssemblyDeclaredNoMetadata_ThrowsAskingForTheDeclaration()
     {

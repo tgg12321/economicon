@@ -29,6 +29,15 @@ internal enum DefFieldKind
     /// <summary>A nested record made of any of these kinds.</summary>
     Record,
 
+    /// <summary>A rule, written as one expression in a text value: a formula or a condition.</summary>
+    Rule,
+
+    /// <summary>A modifier: a record of a target, a kind, a value and an optional gate.</summary>
+    Modifier,
+
+    /// <summary>An effect: the same record as a modifier, with its own kinds.</summary>
+    Effect,
+
     /// <summary>Something no def file can write.</summary>
     Unsupported,
 }

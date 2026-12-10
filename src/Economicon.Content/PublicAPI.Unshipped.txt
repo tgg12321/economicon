@@ -594,3 +594,49 @@ const Economicon.Content.DefSet.MaxListLength = 4096 -> int
 const Economicon.Content.DefSet.MaxTextBytes = 8192 -> int
 Economicon.Content.RuleTypeErrorKind.NumberOutOfRange = 11 -> Economicon.Content.RuleTypeErrorKind
 Economicon.Content.RuleTypeErrorKind.FieldNotAValue = 12 -> Economicon.Content.RuleTypeErrorKind
+Economicon.Content.RuleCondition
+Economicon.Content.RuleEffect
+Economicon.Content.RuleEffect.<Clone>$() -> Economicon.Content.RuleEffect!
+Economicon.Content.RuleEffect.Equals(Economicon.Content.RuleEffect? other) -> bool
+Economicon.Content.RuleEffect.Kind.get -> string!
+Economicon.Content.RuleEffect.Kind.init -> void
+Economicon.Content.RuleEffect.RuleEffect() -> void
+Economicon.Content.RuleEffect.Target.get -> string!
+Economicon.Content.RuleEffect.Target.init -> void
+Economicon.Content.RuleEffect.Value.get -> Economicon.Content.TargetFormula!
+Economicon.Content.RuleEffect.Value.init -> void
+Economicon.Content.RuleEffect.When.get -> Economicon.Content.RuleCondition?
+Economicon.Content.RuleEffect.When.init -> void
+Economicon.Content.RuleFieldKind
+Economicon.Content.RuleFieldKind.Condition = 1 -> Economicon.Content.RuleFieldKind
+Economicon.Content.RuleFieldKind.Effect = 3 -> Economicon.Content.RuleFieldKind
+Economicon.Content.RuleFieldKind.Formula = 0 -> Economicon.Content.RuleFieldKind
+Economicon.Content.RuleFieldKind.Modifier = 2 -> Economicon.Content.RuleFieldKind
+Economicon.Content.RuleModifier
+Economicon.Content.RuleModifier.<Clone>$() -> Economicon.Content.RuleModifier!
+Economicon.Content.RuleModifier.Equals(Economicon.Content.RuleModifier? other) -> bool
+Economicon.Content.RuleModifier.Kind.get -> string!
+Economicon.Content.RuleModifier.Kind.init -> void
+Economicon.Content.RuleModifier.RuleModifier() -> void
+Economicon.Content.RuleModifier.Target.get -> string!
+Economicon.Content.RuleModifier.Target.init -> void
+Economicon.Content.RuleModifier.Value.get -> Economicon.Content.TargetFormula!
+Economicon.Content.RuleModifier.Value.init -> void
+Economicon.Content.RuleModifier.When.get -> Economicon.Content.RuleCondition?
+Economicon.Content.RuleModifier.When.init -> void
+Economicon.Content.StepFormula
+Economicon.Content.TargetFormula
+Economicon.Content.WholeFormula
+Economicon.Content.WrittenRule
+Economicon.Content.WrittenRule.Text.get -> string!
+override Economicon.Content.RuleEffect.Equals(object? obj) -> bool
+override Economicon.Content.RuleEffect.GetHashCode() -> int
+override Economicon.Content.RuleEffect.ToString() -> string!
+override Economicon.Content.RuleModifier.Equals(object? obj) -> bool
+override Economicon.Content.RuleModifier.GetHashCode() -> int
+override Economicon.Content.RuleModifier.ToString() -> string!
+override Economicon.Content.WrittenRule.ToString() -> string!
+static Economicon.Content.RuleEffect.operator !=(Economicon.Content.RuleEffect? left, Economicon.Content.RuleEffect? right) -> bool
+static Economicon.Content.RuleEffect.operator ==(Economicon.Content.RuleEffect? left, Economicon.Content.RuleEffect? right) -> bool
+static Economicon.Content.RuleModifier.operator !=(Economicon.Content.RuleModifier? left, Economicon.Content.RuleModifier? right) -> bool
+static Economicon.Content.RuleModifier.operator ==(Economicon.Content.RuleModifier? left, Economicon.Content.RuleModifier? right) -> bool

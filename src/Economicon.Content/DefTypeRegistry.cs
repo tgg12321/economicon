@@ -135,10 +135,19 @@ public sealed class DefTypeRegistry
                 inside.Remove(fieldType);
                 return reason;
 
+            // A rule field says what its rule must give, and a TargetFormula takes that from the value a
+            // modifier or an effect changes, so outside one there is nothing for it to take it from.
+            case DefFieldKind.Rule when fieldType == typeof(TargetFormula):
+                return $"{defType.Name} has a field '{field}' of type {nameof(TargetFormula)}, which is the " +
+                    $"value of a modifier or an effect and takes its type from the value it changes. A def " +
+                    $"field holding a rule says what the rule gives: declare it a {nameof(StepFormula)}, a " +
+                    $"{nameof(WholeFormula)} or a {nameof(RuleCondition)}.";
+
             case DefFieldKind.Unsupported:
                 return $"{defType.Name} has a field '{field}' of type {fieldType}, which a def file cannot " +
                     $"hold. A field holds a whole number, a Fixed64, true or false, text, a reference of the " +
-                    $"form 'pack:name', a list of those, or a nested record of those.";
+                    $"form 'pack:name', a rule, a modifier, an effect, a list of those, or a nested record " +
+                    $"of those.";
 
             default:
                 return null;
@@ -155,7 +164,15 @@ public sealed class DefTypeRegistry
         {
             TypeInfoResolver = metadata,
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            Converters = { new Fixed64JsonConverter(), new NamespacedIdJsonConverter() },
+            Converters =
+            {
+                new Fixed64JsonConverter(),
+                new NamespacedIdJsonConverter(),
+                new StepFormulaJsonConverter(),
+                new WholeFormulaJsonConverter(),
+                new RuleConditionJsonConverter(),
+                new TargetFormulaJsonConverter(),
+            },
         };
         options.MakeReadOnly();
         return options;
