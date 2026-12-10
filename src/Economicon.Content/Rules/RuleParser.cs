@@ -25,6 +25,19 @@ public static class RuleParser
         string text,
         RulePosition start,
         [NotNullWhen(true)] out RuleSyntax? tree,
+        [NotNullWhen(false)] out RuleSyntaxError? error) =>
+        TryParse(text, start, default, out tree, out error);
+
+    /// <summary>
+    /// The same parse of a rule a def file wrote with JSON escapes in it: <paramref name="columns"/> says how
+    /// many columns of the file each character of the text took, so a position still points at the character
+    /// itself (progress.md, T8).
+    /// </summary>
+    internal static bool TryParse(
+        string text,
+        RulePosition start,
+        RuleColumns columns,
+        [NotNullWhen(true)] out RuleSyntax? tree,
         [NotNullWhen(false)] out RuleSyntaxError? error)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -34,7 +47,7 @@ public static class RuleParser
         // So a fault's column, the start plus at most the text's length, always fits.
         ArgumentOutOfRangeException.ThrowIfGreaterThan(start.Column, int.MaxValue - MaxLength, nameof(start));
 
-        var grammar = new RuleGrammar(text, start);
+        var grammar = new RuleGrammar(text, start, columns);
         tree = grammar.ParseRule();
         error = grammar.Error;
         return tree is not null;

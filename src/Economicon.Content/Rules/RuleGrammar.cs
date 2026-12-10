@@ -27,15 +27,17 @@ internal sealed class RuleGrammar
 {
     private readonly string _text;
     private readonly RulePosition _start;
+    private readonly RuleColumns _columns;
 
     // The token the grammar is looking at: read, not yet accepted.
     private RuleToken _next;
     private int _depth;
 
-    public RuleGrammar(string text, RulePosition start)
+    public RuleGrammar(string text, RulePosition start, RuleColumns columns)
     {
         _text = text;
         _start = start;
+        _columns = columns;
     }
 
     public RuleSyntaxError? Error { get; private set; }
@@ -333,7 +335,8 @@ internal sealed class RuleGrammar
 
     private string TextOf(RuleToken token) => _text.Substring(token.Start, token.Length);
 
-    private RulePosition PositionAt(int offset) => _start with { Column = _start.Column + offset };
+    private RulePosition PositionAt(int offset) =>
+        _start with { Column = _start.Column + _columns.OffsetOf(offset) };
 
     private RuleSyntax? Fail(RuleSyntaxErrorKind kind, int offset, string message)
     {
