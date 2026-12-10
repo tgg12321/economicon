@@ -61,7 +61,7 @@
         "T1",
         "T2"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 3. A pack's def files are read file by file in DefSet.Of and a repeated ID in one pack stays m3-defs-binding's error (DefSet.TakenAlready), so this task is where a repeated ID across packs stops being a repeat and becomes a replace."
     },

@@ -143,3 +143,71 @@ its own gives it values nothing uses, which costs one def in the loaded set.
 
 **To change it later:** A reserved name the owner approves, the resolving stage leaving such defs out of the
 loaded set, and every reference check learning that a def can be inherited from and not referred to.
+
+## A9 (T3, 2026-12-10): What a def is and what it builds on are written on the entry, never inside a change
+
+**Question:** Where does an entry that patches, replaces or removes a def write the def's type, its ID and
+the def it inherits from?
+
+**Options:** On the entry itself, with the change holding the def's own fields alone; inside the change, so a
+patch could also move a def to another parent or call it another type; on the entry, with a patch allowed to
+name a parent as well.
+
+**Chosen:** On the entry. A change holds the def's own fields and nothing else, and any of the seven names the
+loader reads is refused inside one at its own line. A def that brings a whole def - a plain def, an add or a
+replace - may name what it inherits from, because it is declaring that def; a patch and a remove may not,
+since a patch says which values change and a remove takes the whole def away. A mod that wants a def to build
+on something else replaces it. The reason for the refusal rather than silence: the loader passes those names
+over on a def, so a type written inside a change would have been ignored without a word, which is the quiet
+this goal's errors are against.
+
+**To change it later:** Letting a patch move a def to another parent is additive - a pack that does not write
+one keeps loading - and is one branch of the entry reader with its test. Letting a change carry its own type
+would need the whole of the type matching to be reconsidered.
+
+## A10 (T3, 2026-12-10): One pack mentions a def by name once
+
+**Question:** May a pack operate on a def of its own, and may two of its entries operate on one def?
+
+**Options:** Neither, so one pack mentions an ID once however it mentions it; both, with the pack's own files
+read in path order deciding; operating on one's own defs but not twice on one.
+
+**Chosen:** Neither. A pack writes its own defs as it means them, so a second entry about one of them is two
+minds about one def in one place, and which was meant is not knowable - the same reason a def ID written
+twice in one pack was already a fault. Both lines are named. A pack that wants two changes to one def of
+another pack writes them as one entry.
+
+**To change it later:** Allowing it is one entry in the claim dictionary and its tests, but it would make the
+order a pack's own files are read in decide what its defs are, which is a thing a modder cannot see in any
+one file.
+
+## A11 (T3, 2026-12-10): A def is judged complete where it is declared, so a change cannot fill a gap
+
+**Question:** Is a def with no parent that leaves a required field out still a fault when a later pack's
+patch writes that field?
+
+**Options:** Yes, judged where it is declared, as it was before this goal; no, judged once every pack has had
+its say, so a patch could complete a def that is a field short.
+
+**Chosen:** Yes. A def that names no parent and leaves a required field out is a fault of the pack that wrote
+it, and a mod that happens to write that field does not make it sound - a modder reading the base pack would
+see a def that cannot stand on its own. It also keeps the check exactly where it was for every def that
+inherits nothing, which this goal promised. A def that names a parent is still judged on its resolved form
+(A7), and a def a later pack replaces whole is judged on the replacing def's own fields.
+
+**To change it later:** Moving the check for every def to after the operations, which would also mean that a
+fault of a pack's own def could only be told once every other pack had been read.
+
+## A12 (T3, 2026-12-10): A pack may bring back a def an earlier pack removed
+
+**Question:** May a later pack declare a def under an ID an earlier pack removed?
+
+**Options:** Yes, since the ID is free again; no, so a removed ID stays removed for the rest of the load.
+
+**Chosen:** Yes. Each pack acts on the defs as they stand after every earlier pack, and after a remove there
+is no def of that name, so declaring one is an addition like any other - including through the strict `add`,
+which is how a pack says the name is meant to be new. The pack that removed it is still named when something
+tries to change or inherit from a def that is gone and nothing brought back.
+
+**To change it later:** One lookup in the applier and its test. A pack that relied on bringing a def back
+would stop loading, so it is the harder direction to take.

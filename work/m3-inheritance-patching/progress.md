@@ -321,3 +321,114 @@ test; lowering it would refuse packs that load today.
   and closes that window; nothing between the two is released.
 - `DefSet.Read` and `DefSet.Bind` now take the four collections one load fills as four parameters. If T3 adds
   a fifth, they want a small type of their own holding what a load collects.
+
+## 2026-12-10: T3 the four operations across packs, with inheritance after them
+
+Each pack's entries now act on the defs the packs before it left, in load order and within a pack in ordinal
+file path order: a def with a new ID is added, a def with an ID an earlier pack declared replaces it whole, an
+explicit `replace` does the same, a `patch` writes the fields it names and nothing else, a `remove` takes the
+def out, and a strict `add` refuses an ID that is already there. Inheritance resolves after all of it, so a
+patched parent reaches every child that does not set that field itself.
+
+`src/Economicon.Content/DefOperations.cs` holds the applying, `DefOperation.cs` and `WrittenOperation.cs` what
+an entry asks for, and `DefEntry.cs` one entry as the loader read it; `DeclaredDef.cs` now carries a def's
+fields as they stand (a file's record, or that record with later packs' patches merged over it) rather than
+only the record one file wrote. `DefSet.cs` reads entries instead of defs and hands them to the applier;
+`MergedFields.Of` takes merged fields on both sides, so a child whose own fields were already patched merges
+over its parent's resolved form with every value still naming the pack, file, line and column it was written
+at. `DefParents.Resolve` works off what the operations left and binds every def, not only the ones with a
+parent.
+
+Evidence: `pwsh -NoProfile -File scripts/check.ps1` GREEN in 16.7s (build 7.2s, fast tests 7.8s, guard scan
+1.7s). Tests: `DefOperationTests`, 43 tests over `DefSet.Of`, the public loading call, in 304 ms - one per
+operation, a patch of a nested record and of a list, two mods patching different fields and the same field, a
+replace after a patch, a patched parent reaching a child that leaves the field out and not one that sets it, a
+replaced parent, the packs handed in either order, a pack's files written in either order, the `tr-TR` culture,
+a patch body with each of the three kinds of fault of its own, a replacing def a required field short, an
+operation on a def nobody declares and on one an earlier pack removed, a strict add of an ID that is there and
+of one that was removed, an operation on a def of its own pack and two on one def, a type that differs from
+its target's, two operation fields in one entry, an operation field that is not a record, a remove that holds
+fields, each reserved name inside a body, a parent on a patch and on a remove, a parent on a replace, and a
+child whose parent a later pack removed. The slow tier over the changed pipeline is green too:
+`DefSetFuzzTests`, `MergedFieldsScaleTests` and `DefBinderScaleTests`, 5 tests in 30s in Release.
+
+The tests were checked for bite rather than only for green: with the one line that drops a patched def's
+earlier bound record removed, five of them go red (`Of_APatch_WritesOnlyTheFieldsItNames`,
+`Of_APatchOfANestedRecord_KeepsTheFieldsItDoesNotName`, `Of_APatchOfAList_ReplacesItWhole`,
+`Of_TwoModsPatchingDifferentFieldsOfOneDef_AppliesBoth`,
+`Of_TwoModsPatchingOneFieldOfOneDef_KeepsTheLaterPacksValue`) - that is the bug they catch, a def that reads
+as its file wrote it after a mod changed it.
+
+Looked at, not only the tests: a base pack with a parent def, a child of it and a def nothing refers to, a mod
+that patches the parent's `count` and half its nested record, and a second mod that removes the def nothing
+refers to, loaded through `DefSet.Of` and printed field by field with where each value came from:
+
+```
+sample:thing-001  Count = 42, Measure = { Weight = 0.5, Limit = 9 }, Note = written whole
+  count=mod/defs/things.json:5:25        measure.weight=mod/defs/things.json:5:52
+  measure.limit=base/defs/things.json:11:42   note=base/defs/things.json:12:13
+sample:child      Count = 42, Rate = 2.5, Label = sample:thing-001
+  count=mod/defs/things.json:5:25        rate=base/defs/things.json:18:13
+  label=base/defs/things.json:8:14       measure.weight=mod/defs/things.json:5:52
+faults: (none)      sample:thing-002: absent
+```
+
+The child inherits the patch and names the mod's file as where that value came from, not the parent's - which
+is T5's own criterion, met here already; its sibling inside the nested record still names the base pack; and
+the removed def is not in the result. `econ content validate samples/SampleBasePack/pack --json` still exits 0
+with `"ok":true`. The operations have no CLI path of their own yet, for the reason T1 recorded: the command
+line registers no sample def types, so the verb reports `"defsChecked":false`. T4 is where the verb reaches
+them.
+
+### Decision: where a replaced def sits in the result, and how many times a def is bound (T3, 2026-12-10)
+
+**Options:** (a) Bind every def in the resolving stage, once the operations and the parent chains are done -
+one place where records are made, at the cost of walking all 20,000 defs of a pack twice, since every def's
+own fields are already checked against its def type in the binding stage. (b) Keep `m3-defs-binding`'s bind in
+the binding stage for a def that inherits nothing, and bind again in the resolving stage only what an
+operation changed or a parent completes - one walk for the def a pack mostly holds, two for the few a mod
+touches. (c) Delay the own-field checks to the resolving stage as well, so nothing is checked twice - but then
+a fault of a pack's own def would be told as a fault of resolving, and the goal's rule that resolving runs
+only when the binding stage found nothing would have nothing to stand on.
+
+**Sources and measurement:** the engine's own numbers. `m3-defs-binding` measured the walk and what it
+allocates as the larger half of the `content-read` load (work/m3-defs-binding/progress.md, T9 and T10), and
+the *Performance* shape here is 20,000 defs with 2,000 patches and 1,000 replaces over them - 15 percent of
+the defs touched, so (a) would pay for a second walk over the other 85 percent for nothing. T1's measurement
+puts the merging itself at 3.2 ms median for 5,750 merges, so the merge is not what decides this.
+
+**Chosen:** (b). A def that names no parent binds as it is read and keeps that record unless an operation
+merges something over it, which is the one case that makes the record stale; `DefEntry.Whole` carries it and
+`DefParents.BindTheResolved` puts it back rather than walking the def again. The result is emptied and filled
+again from what the operations left, so a def another pack replaced or removed is not in it. A def's place in
+the result is where the pack that last declared it put it: a base pack's `a`, `b`, `c` with a mod replacing
+`b` comes out `a`, `c`, `b`, because `b` is now the mod's def and the mod is read last. Read order and
+nothing else decides it, and no dictionary's own order reaches the result - the applier walks the entries to
+build the list and never enumerates the defs it holds by ID.
+
+### Notes for review this task added
+
+- `tests : test removed or renamed: Of_TheSameDefIdInTwoPacks_IsNoFaultAtAll` - rewritten as
+  `Of_TheSameDefIdInTwoPacks_LeavesOnlyTheLaterPacksDef`. Its own message said what it was waiting for ("a def
+  of a later pack overrides one of the same name, which is the next child's work"): it asserted that both defs
+  load, which is `m3-defs-binding`'s boundary and this task's first *Done when* item. It now asserts the
+  replacement, which is the behavior the goal asks for.
+- `src/Economicon.Content/PublicAPI.Unshipped.txt : changed` - declares the two fault kinds this task reports,
+  `OperationOnMissingDef` and `DefIdAlreadyDeclared`.
+- `tests/Economicon.Content.Tests/Economicon.Content.Tests.csproj : changed` - `PredefinedCulturesOnly=false`
+  and the linked `WhileTheCultureIs.cs`, so the culture test of the operations can make a `tr-TR` culture
+  object at all under invariant globalization; the same two lines the CLI test project already carries.
+- The two files `dotnet format` gave a closing newline (`Rules/CompiledEffect.cs`, `Rules/CompiledModifier.cs`)
+  had none before and nothing else in them changed.
+
+### Follow-ups noticed
+
+- An operation field holding an empty record - `"patch": {}` - changes nothing and is no fault. It is a
+  modder writing something that does nothing rather than something wrong, so it is left alone; a warning
+  channel, which the loader has none of, is where it would belong.
+- `ContentErrorKind.ReservedFieldName` still has no reporter (T2's follow-up), and now never will: the four
+  operation names are read off an entry and refused inside an operation body under `wrong-field-type`.
+  Removing a value from a public enum is the owner's call.
+- `DefOperations.Defs` is filled by the static factory after the constructor runs rather than in it, because
+  the list needs the entries walked once every operation has been applied. A small type holding what one
+  load collects (T2's last follow-up) would take both it and `DefSet`'s four collections.
