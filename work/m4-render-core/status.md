@@ -1,3 +1,3 @@
-**Now:** Each frame now reports its time and what it drew; 5 of 10 steps done
+**Now:** Pictures now stack in the order you ask for, drawn in few batches; 6 of 10 steps done
 **Health:** slowed
-**Updated:** 2026-12-10T23:22:24Z
+**Updated:** 2026-12-10T23:43:34Z

@@ -86,10 +86,13 @@ public class SpriteOrderTests
 
     // 200 sprites alternating between two textures, each a pixel right of the last, submitted in the exact
     // reverse of their sort keys: the pixels show the sort keys' order, so submission order cannot have won.
+    // Keys a step of 1 apart use the lowest byte of a key alone; a step of 16,777,213 spreads them over all
+    // four bytes and over both signs, which is where a sort one byte at a time can go wrong.
     [Test]
-    public void Frame_WithSortKeysAgainstSubmissionOrder_DrawsEverySpriteInSortKeyOrder()
+    public void Frame_WithSortKeysAgainstSubmissionOrder_DrawsEverySpriteInSortKeyOrder(
+        [Values(1, 16_777_213)] int keyStep)
     {
-        DrawTheStrip();
+        DrawTheStrip(keyStep);
 
         Assert.That(ColumnsOtherThanTheSortKeysOrder(), Is.Zero);
     }
@@ -99,7 +102,7 @@ public class SpriteOrderTests
     [Test]
     public void Frame_With200SpritesAlternatingTwoTextures_CutsAtMostOneBatchMoreThanTheTextureChanges()
     {
-        var scene = DrawTheStrip().Passes[(int)RenderPass.Scene];
+        var scene = DrawTheStrip(keyStep: 1).Passes[(int)RenderPass.Scene];
 
         Assert.That(scene.SpritesDrawn, Is.EqualTo(Sprites));
         Assert.That(scene.Batches, Is.LessThanOrEqualTo(TextureOrMaterialChangesInTheStrip() + 1));
@@ -124,6 +127,28 @@ public class SpriteOrderTests
         Assert.That(
             Pixels.CountOtherThan(_pixels, TargetWidth, over, last.Red, last.Green, last.Blue, last.Alpha),
             Is.Zero);
+    }
+
+    // Keys below zero are keys like any other: three sprites nested on one centre, the widest with the
+    // lowest key, submitted in none of those orders, leave each one's ring showing.
+    [Test]
+    public void Frame_WithNegativeAndPositiveSortKeys_DrawsFromTheLowestKeyToTheHighest()
+    {
+        const int Bottom = -7;
+        const int Middle = 0;
+        const int Top = 5;
+
+        _renderer.BeginFrame(_target, ClearColour, clears: 1);
+        _renderer.UseCamera(RenderPass.Scene, InPixels);
+        _renderer.DrawSprite(RenderPass.Scene, _textures[2], PointSampled, Nested(8, Top));
+        _renderer.DrawSprite(RenderPass.Scene, _textures[0], PointSampled, Nested(24, Bottom));
+        _renderer.DrawSprite(RenderPass.Scene, _textures[1], PointSampled, Nested(16, Middle));
+        _renderer.EndFrame();
+        _target.ReadPixels(_pixels);
+
+        Assert.That(OtherThanTheTextureOf(MiddleOf(8), 2), Is.Zero);
+        Assert.That(OtherThanTheTextureOf(RingOf(8, 16), 1), Is.Zero);
+        Assert.That(OtherThanTheTextureOf(RingOf(16, 24), 0), Is.Zero);
     }
 
     // 10,000 sprites over 8 textures, interleaved as they are submitted and gathered by their sort keys: one
@@ -191,14 +216,30 @@ public class SpriteOrderTests
         new((byte)(31 + (texture * 32)), (byte)(255 - (texture * 32)), (byte)(texture * 17), byte.MaxValue);
 
     // The sprite of the strip whose key says where it is drawn: a pixel right of the one before it, from
-    // the texture its own number picks.
-    private static Sprite InTheStrip(int number) =>
+    // the texture its own number picks. Its key rises with its number, around zero, by the given step.
+    private static Sprite InTheStrip(int number, int keyStep) =>
         new(
             new Vector2(number, SpriteTop),
             new Vector2(SpriteSide, SpriteSide),
             new TexelRect(0, 0, 1, 1),
             White,
-            number);
+            (number - (Sprites / 2)) * keyStep);
+
+    // A square sprite of the given side, centred on the target's middle and pixel-aligned, of one texel.
+    private static Sprite Nested(int side, int key) =>
+        new(
+            new Vector2((TargetWidth - side) / 2, (TargetHeight - side) / 2),
+            new Vector2(side, side),
+            new TexelRect(0, 0, 1, 1),
+            White,
+            key);
+
+    private static PixelBlock MiddleOf(int side) =>
+        new((TargetWidth - side) / 2, (TargetHeight - side) / 2, side, side);
+
+    // The strip of the larger of two squares nested on one centre that lies above the smaller one.
+    private static PixelBlock RingOf(int inner, int outer) =>
+        new((TargetWidth - inner) / 2, (TargetHeight - outer) / 2, inner, (outer - inner) / 2);
 
     private static Sprite OnTop(int key) =>
         new(
@@ -237,14 +278,17 @@ public class SpriteOrderTests
     }
 
     // The strip, submitted in the exact reverse of its sort keys.
-    private FrameReport DrawTheStrip()
+    private FrameReport DrawTheStrip(int keyStep)
     {
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
         _renderer.UseCamera(RenderPass.Scene, InPixels);
         for (var number = Sprites - 1; number >= 0; number--)
         {
             _renderer.DrawSprite(
-                RenderPass.Scene, _textures[TextureOfTheStrip(number)], PointSampled, InTheStrip(number));
+                RenderPass.Scene,
+                _textures[TextureOfTheStrip(number)],
+                PointSampled,
+                InTheStrip(number, keyStep));
         }
 
         var report = _renderer.EndFrame();
@@ -279,6 +323,14 @@ public class SpriteOrderTests
         var report = _renderer.EndFrame();
         _target.ReadPixels(_pixels);
         return report;
+    }
+
+    // How many pixels of a block are not exactly one texture's colour.
+    private int OtherThanTheTextureOf(PixelBlock block, int texture)
+    {
+        var colour = Colour(texture);
+        return Pixels.CountOtherThan(
+            _pixels, TargetWidth, block, colour.Red, colour.Green, colour.Blue, colour.Alpha);
     }
 
     // How many of the target's columns do not hold, over the strip's rows, exactly the colour the promised

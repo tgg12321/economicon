@@ -108,7 +108,7 @@
       "depends": [
         "T5"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 3 (the order promise) and 4; goal.md *Approach* 3. The 10,000-sprite test renders into a small offscreen target so it stays inside the fast tier's 1 s; if it cannot, it is `[Category(\"Slow\")]` and progress.md says why."
     },

@@ -71,3 +71,19 @@ loosened budget, which is the owner's call and the reason this is parked rather 
 every push on every branch stays red at random, and this goal's *Gates* item ("CI on the goal branch is green:
 the three OS jobs and the NativeAOT job") cannot be met as written.
 **Answer:** _(owner)_
+
+## A3 (T6, 2026-12-10): A picture carries one whole number that says what is drawn over what
+**Question:** Sprites in a pass are drawn in sort-key order. How wide is that key, and what does a sprite
+whose key is the same as another's do?
+**Options:** (a) One 32-bit whole number per sprite, ties drawn in the order they were given: about two
+billion layers, and the frame's sort takes 0.76 ms at 100,000 sprites on this PC. (b) A 64-bit number: the
+same promise with room to pack a layer and a world height into one key, but the sort takes 1.64 ms at 100,000
+sprites, because it is sorted one byte at a time and there are twice as many bytes. (c) A pair of numbers
+(a layer and a depth) sorted one after the other: the same cost as (b) and a wider public type.
+**Chosen:** (a). Measured in this session (the record in progress.md): 32 bits cost 0.76 ms a frame against
+1.64 ms for 64, and 0.88 ms of the frame's 3 ms budget is worth having back. Two billion keys is more than a
+game needs for layers and depth within a pass, and a game that wants two numbers packs them into one key
+itself. A sprite that sets no key gets 0, so sprites with no key keep the order they were given.
+**To change it later:** The key's type on the public sprite value, four more counting passes in the sort, and
+the games and mods that already build keys. Nothing else: the sort and the batching read the key through one
+method.

@@ -1096,3 +1096,167 @@ nested "Check (full), with main's gate" step, on
 test is `main`'s own and does not reproduce here (1 passed); it is the loaded-runner allocation flake recorded
 at T2 and in Q1's context, a different symptom of the same red Windows job Q1 parks. Nothing in this task
 touches `Economicon.Sim`. T5's own run (48671490811) was in progress when this task ended.
+
+## T6: sort-key order within a pass, and batching by texture and material (2026-12-10)
+
+A sprite now carries a sort key, and a frame orders its sprites by that key before it gathers them into their
+passes, so a pass draws from the lowest key to the highest and in the order they were given for equal keys,
+whatever the batching does. Batches are the runs of one texture and one material in that order, one instanced
+draw each.
+
+### Decision: how a frame's sprites are sorted (T6, 2026-12-10)
+**Question:** 100,000 sprites a frame must end up in sort-key order, with equal keys in the order they were
+given, on the frame thread, allocating nothing. What sorts them?
+
+**Options, both built and measured in a throwaway spike under the git-ignored `tmp/t6/sortspike/` (Release,
+this PC, 100,000 entries, 20 warm-up runs then 200 measured runs, times in ms):**
+
+| Keys | Comparison sort, 32-bit key | Radix sort, 32-bit key | Radix, trivial passes skipped | Radix sort, 64-bit key |
+|------|------------------------------|------------------------|-------------------------------|------------------------|
+| Random over the whole range (median) | 8.265 | 0.763 | 0.740 | 1.637 |
+| Random (99th pct / max) | 8.545 / 9.682 | 0.809 / 0.829 | 0.789 / 0.934 | 1.724 / 1.738 |
+| 8 distinct keys (median) | 10.373 | 0.676 | **0.383** | 1.459 |
+| Already in order (median) | 3.349 | 1.012 | 0.879 | 2.181 |
+| Allocated over 200 runs | 17,600 B | 0 B | 0 B | 0 B |
+
+- **(a) One comparison sort over (key, submission index) pairs.** `MemoryExtensions.Sort<T, TComparer>` with a
+  `readonly struct` comparer that compares the key and then the submission index, so the total order makes the
+  unstable sort behave stably. Measured above: 8.3 ms at 100,000 sprites with random keys, and it allocated
+  88 bytes a run (17,600 B over 200 runs) even with a struct comparer, against a frame budget of 3 ms and a
+  rule of zero bytes a frame.
+- **(b) A least-significant-byte radix sort of the submission indices.** Four counting passes of 256 digits
+  over the key's bytes, stable by construction, through two `int` buffers made once at the renderer's
+  `SpritesPerFrame`. Measured above: 0.74 to 1.01 ms at 100,000 sprites and 0 bytes.
+
+**Sources (opened in this session):**
+- `Array.Sort` (https://learn.microsoft.com/en-us/dotnet/api/system.array.sort): "This method uses the
+  introspective sort (introsort) algorithm as follows" and "This implementation performs an unstable sort;
+  that is, if two elements are equal, their order might not be preserved." So option (a) has to carry the
+  submission index in its key to keep the promise about equal keys.
+- `MemoryExtensions.Sort`
+  (https://learn.microsoft.com/en-us/dotnet/api/system.memoryextensions.sort): the generic comparer overload
+  is `public static void Sort<T,TComparer>(this Span<T> span, TComparer comparer) where TComparer :
+  IComparer<T>`, which is what option (a) was built on; the page says nothing about stability or allocation,
+  which is why both were measured.
+- The measurements above, from `tmp/t6/sortspike/` (throwaway, not committed).
+
+**Chosen: (b), the radix sort, with a pass skipped when every key has that byte in common.** It is 11 times
+faster than the comparison sort at the load the budget is stated at, it allocates nothing, and it is stable
+without having to pack the submission index into the key. Skipping trivial passes is in because a frame's keys
+are usually a narrow range: with 8 distinct keys it cut the sort from 0.676 ms to 0.383 ms, and it costs one
+comparison per digit per pass (the busiest digit against the count), which never showed as a loss on random
+keys (0.740 against 0.763 ms). The key's width is 32 bits (questions.md A3): 64-bit keys measured 1.64 ms
+against 0.76 ms.
+
+**How the three orders fit together.** The sort runs on the submissions' indices, not on the submissions
+themselves (40 bytes each), and every step is a stable counting pass, so each one keeps the order the step
+before it gave: the radix sort leaves the sprites in key order with equal keys in submission order, and the
+gather by pass then groups them by pass without disturbing that. The frame writes its sprite records to the
+GPU in exactly the order they are drawn, so a batch stays one run of the instance buffer.
+
+### Decision: how a batch is cut, and the buffers it reads (T6, 2026-12-10)
+**Question:** The sorted order is a sequence of sprites. How does the frame turn it into draw calls, and whose
+numbers size the buffers that holds?
+
+**Options:**
+- **(a) One instanced draw per run of sprites sharing a texture and a material.** Walk the pass's run of the
+  sorted order, extend a batch while the next sprite has the same texture (by reference) and the same material
+  value, then bind the texture and sampler, bind the instance buffer at the batch's first sprite as its
+  offset, and draw four corners by as many instances as the batch holds. The binding offset is what T1 chose
+  and measured over pushing the first sprite's index as uniform data; `SDL_GPUBufferBinding` carries "The
+  starting byte of the data to bind in the buffer" (`SDL_gpu.h` 2207-2213, read again in this session from
+  `tmp/t1/sdl/SDL_gpu.h`), and `SDL_DrawGPUPrimitives(pass, num_vertices, num_instances, first_vertex,
+  first_instance)` (lines 4092-4097) is one call per batch.
+- **(b) One indirect draw buffer for the whole pass.** Write a draw parameter set per batch into a GPU buffer
+  and call `SDL_DrawGPUPrimitivesIndirect(pass, buffer, offset, draw_count)` once (`SDL_gpu.h` 4099-4119:
+  "The buffer must consist of tightly-packed draw parameter sets that each match the layout of
+  SDL_GPUIndirectDrawCommand"). It would turn 8 calls into 1, but the texture and sampler binding cannot be
+  indirect, so a batch with its own texture still needs its own call: it would only help where many batches
+  share a texture, which batching by texture makes the rare case.
+
+**Chosen: (a).** It needs no second GPU buffer, no second upload and no per-batch CPU write; at the load the
+goal states (10,000 sprites over 8 textures) it is 8 calls a frame, which is nothing, and the measured frame
+at 100,000 sprites was GPU-bound on fill and upload, not on call count (T1). Option (b) is where to go if a
+later goal batches many runs of one texture, which meshes or text may.
+
+**The buffers, and whose numbers size them.** The sprite path holds four buffers a frame draws through: the
+staging and instance buffers of sprite records (`SpritesPerFrame` x 40 bytes each), and the two `int` buffers
+the sort moves submission indices through (`SpritesPerFrame` x 4 bytes each). All four are made once, at
+`RendererSettings.SpritesPerFrame`, which whoever creates the renderer gives; no size is a constant inside the
+renderer, so a game or a mod that wants a different batch size passes it in (goal.md *Moddability*). A batch
+itself holds nothing: it is a first index and a count read off the sorted order while the pass is drawn, so
+there is no per-batch buffer to size. The report's draw calls and batches are counted as the pass cuts them.
+
+### What changed
+- `src/Economicon.Render/Sprite.cs`: a sprite carries `SortKey`, an `int` that defaults to 0, documented as
+  what is drawn over what within a pass, with ties going to the sprite given last.
+- `src/Economicon.Render/SpriteOrder.cs` (new): the frame's draw order. The radix sort by key, the gather by
+  pass, and where each pass's run begins and ends.
+- `src/Economicon.Render/Submission.cs` (new): one sprite as a frame was given it, moved out of `SpriteQueue`
+  so `SpriteOrder` can take a span of them.
+- `src/Economicon.Render/SpriteQueue.cs`: keeps the GPU objects and the drawing, and asks `SpriteOrder` for
+  the order. Split because the guard's 400-line file limit is there to keep a file one responsibility: it was
+  474 lines with the sort in it.
+- `src/Economicon.Render/IRenderer.cs`: `DrawSprite` now promises sort-key order within a pass, equal keys in
+  the order they were given, however the frame batches them.
+- `tests/Economicon.Render.Tests/SpriteOrderTests.cs` (new): the order and batching tests.
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 20.1s` (build 10.2s, fast tests 8.1s, guard scan 1.8s).
+- The order promise: `Frame_WithSortKeysAgainstSubmissionOrder_DrawsEverySpriteInSortKeyOrder` draws the
+  goal's 200 sprites, alternating two textures, each a pixel right of the last, submitted in the exact reverse
+  of their keys, and reads every one of the target's 256 columns: each of the first 200 holds the colour of
+  the sprite whose key puts it there, the next 7 hold the last sprite's, and the rest the clear colour.
+  Submission order would have shifted the whole pattern by 7 columns.
+- Equal keys: `Frame_WithTwoSpritesOfTheSameSortKey_LeavesTheOneSubmittedLastOnTop`, both ways round, reads
+  back the colour of the sprite submitted second.
+- Batching: `Frame_With10000SpritesOverEightTexturesGatheredByTheirKeys_DrawsAtMostOncePerTexture` reads
+  `10000 sprites in 8 draw calls` from the frame report, and
+  `Frame_WithASecondMaterialOverTheSameTextures_DrawsAtMostOncePerTextureAndMaterial` reads `20000 sprites in
+  16 draw calls`. Without the sort, the interleaved submission order would have cut 10,000 and 20,000
+  batches.
+- The batch bound: `Frame_With200SpritesAlternatingTwoTextures_CutsAtMostOneBatchMoreThanTheTextureChanges`
+  computes the 199 texture changes from the sorted order the test itself built and reads 200 batches.
+- Zero allocation: `Frame_SortingAndBatchingFrameAfterFrame_AllocatesNothing` draws 200 sprites over 8
+  textures and 2 materials, with keys the frame's own number turns around, and `Allocation.Measure` reads 0
+  bytes over 16 measured frames after 4 warm-up frames.
+- Keys below zero and keys spread over all four of a key's bytes:
+  `Frame_WithNegativeAndPositiveSortKeys_DrawsFromTheLowestKeyToTheHighest` nests three sprites whose keys are
+  -7, 0 and 5 and reads each one's ring, and the 200-sprite strip runs twice, once with keys a step of 1 apart
+  and once a step of 16,777,213 apart (keys from -1,677,721,300 to +1,660,944,087, so every byte of a key and
+  both signs are in play). A sort one byte at a time that did not flip the sign bit of the top byte would draw
+  every negative key last and fail both.
+- Each of the nine new tests is in the fast tier: the slowest is the allocation loop at 24 ms, the 10,000-
+  and 20,000-sprite frames are 5 ms and 3 ms.
+
+### Looked at, not only tested
+A throwaway program under the git-ignored `tmp/t6/look/` draws through the public render API alone (`App`,
+`Renderer`, `RendererSettings`, textures from pixels, sprites with keys) and prints the frame report as JSON
+and the row it drew. Submitting 40 sprites in the reverse of their keys, alternating two textures, plus one
+UI sprite:
+
+```
+{"frameTimeMilliseconds":6.025,"cpuTimeToSubmitMilliseconds":5.6902,"targetWidth":64,"targetHeight":8,
+ "drawCalls":41,"batches":41,"spritesDrawn":41,"spritesSkipped":0,
+ "passes":[{"pass":"shadows","drawCalls":0,"batches":0,"spritesDrawn":0},
+           {"pass":"scene","drawCalls":40,"batches":40,"spritesDrawn":40},
+           {"pass":"overlays","drawCalls":0,"batches":0,"spritesDrawn":0},
+           {"pass":"ui","drawCalls":1,"batches":1,"spritesDrawn":1}]}
+rgrgrgrgrgrgrgrgrgrgrgrgrgrgrgrgrgrgrgrgggg.....................
+```
+
+The row reads in key order (the submission order was its reverse), the two textures alternate every column as
+their keys say, the last sprite's four pixels close the strip, and the scene pass cut one batch per texture
+change while the UI pass cut its own. This is what the goal describes.
+
+### Notes for review
+- `src/Economicon.Render/PublicAPI.Unshipped.txt` changed: a sprite gains `SortKey` (the deconstructor, the
+  constructor and the property), which is the task's own public behaviour. Nothing was removed.
+
+### Follow-ups
+- The sort's cost at 100,000 sprites (0.74 to 1.01 ms) is CPU work added to a frame whose CPU time to submit
+  was 0.31 ms at T1. The frame was GPU-bound at 1.04 ms, so the sum is still inside the 3 ms median budget,
+  but T8 measures the real `sprites-load` frame and will say whether the sort shows.
+- A frame whose sprites all share one key pays four counting passes that move nothing but the first (the skip
+  catches the three above it). A frame could skip the sort altogether when every key is equal; not worth a
+  task until a measurement shows it.
