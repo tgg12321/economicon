@@ -2256,11 +2256,13 @@ Nothing was loosened: no baseline re-recorded, no budget widened, no test skippe
 stops a stuck process and says so ("did not finish its pass within …"), as `BenchPassTests`' two spin tests
 still prove.
 
-**CI, first green push** (`9d36aa9`, run 48479675071): green on all five jobs, the two that had been failing
-included. `tests (all)`: macOS 520.5 s (whole gate 577.0 s), ubuntu 479.1 s (545.2 s), windows 472.0 s
-(554.1 s). The passes now run to the end instead of being cut off at two minutes and the macOS suite still
-came in at the time the red runs took (520.5 s against 535.1 s and 541.1 s), so finishing them costs the gate
-nothing it was not already paying.
+**CI, two consecutive green pushes of the branch head.** Run 48479675071 (`9d36aa9`) and run 48481513373
+(`f5a0c57`), both green on all five jobs - the macOS and ubuntu ones that had been failing included.
+`tests (all)`, first run then second: macOS 520.5 s then 466.4 s (whole gate 577.0 s, 538.9 s), ubuntu 479.1 s
+then 452.2 s (545.2 s, 518.1 s), windows 472.0 s then 445.8 s (554.1 s, 505.8 s). The passes now run to the
+end instead of being cut off at two minutes and the macOS suite still came in under the red runs' times
+(520.5 s and 466.4 s against 535.1 s and 541.1 s), so finishing them costs the gate nothing it was not
+already paying.
 
 **Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 17.6s. The full gate,
 `scripts/check.ps1 -Full`: GREEN in 225.5s (build 21.0s, tests (all) 201.4s, guard scan 3.1s), with the same
