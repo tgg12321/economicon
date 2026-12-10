@@ -121,3 +121,29 @@ number, which hides both.
 **Chosen:** (a). Six tests built two worlds from one `WorldHost` for convenience and now take a host each; no
 assertion changed.
 **To change it later:** Nothing a world saves depends on it; it is where a host makes its sampler.
+
+## A11 (T4, 2026-12-10): The mod's order carries its numbers in the engine's own form from the start
+**Question:** The stand-in mod's command needs its payload bytes read back. Item 6's task (T8) moves every
+payload onto `m2-binary-format`'s generated readers and writers, which is already on main. Does the mod's
+payload wait for that task or use it now?
+**Options:** (a) Mark the mod's payload struct for the generator now and read it with the engine's own
+reader, with a length check first so fixed-size members cannot fail. (b) Hand-rolled little-endian reads, as
+the engine's own test payload still has them: that pulls `System.Memory` into what the mod references, which
+a test checks and which would have to be allowed, and T8 would rewrite it anyway.
+**Chosen:** (a). The mod references exactly the assemblies it did before, and T8 has only the engine's own
+test command types and its fuzz test left to move.
+**To change it later:** Nothing to redo; it is where T8 is going.
+
+## A12 (T4, 2026-12-10): One order at a time: an order's own code cannot start another
+**Question:** The world's store check narrows to the action that is running, one level deep. What happens
+when an action's apply step runs another action?
+**Options:** (a) Refuse it, naming both actions: the world's check would otherwise hold the inner action's
+run to the outer one's declarations, and then hand the outer one back the wrong grants. Nothing in the goal
+or the design runs an action from an action, and a system that needs two actions runs them one after
+another. (b) Keep a stack of grants: about 30 more lines and a depth to bound, for a case nothing reaches.
+(c) Allow it unchecked: the quiet corruption of the check in (a), which is the mistake the check exists to
+catch.
+**Chosen:** (a), with a test. Two other refusals came with it under the same rule: an action run with no
+system of its world running, and one run from inside a chunk of a parallel call.
+**To change it later:** Replace the one level with a stack in `ActionStoreAccess`; the public call, the
+declarations and every test stay as they are.

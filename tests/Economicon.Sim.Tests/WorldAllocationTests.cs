@@ -184,6 +184,46 @@ public class WorldAllocationTests
     }
 
     /// <summary>
+    /// A system that runs an action itself is on the tick path of every tick a mod's AI acts in, beside the
+    /// commands that apply in the same tick: a byte here is a byte a tick. The verdict comes back by value,
+    /// and the narrowing of the store check around the action touches only the stores the system and the
+    /// action declared, so there is nothing to allocate with the check on either.
+    /// </summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void Advance_WithCommandsAppliedAndASystemRunningAnActionAfterWarmUp_AllocatesNothing(
+        bool checksStoreAccess)
+    {
+        using var host = new WorldHost(
+            timedTicks: 64,
+            checksStoreAccess: checksStoreAccess,
+            hashTicks: HashTicksKept,
+            commands: CommandsATick * TicksQueuedAhead,
+            commandPayloadBytes: CommandsATick * TicksQueuedAhead * Posting.ByteCount);
+
+        // A row of its own, so what the system's call posts is not what the tick's commands post.
+        var (world, caller) = Commands.CallingWorld(host, new Posting(Row: 1, Amount: 1));
+        var post = new NamespacedId(PostingsModule.Post);
+        var payload = new Posting(Row: 0, Amount: 1).ToBytes();
+        SubmitATicksCommands(world, post, targetTick: 0, payload);
+        SubmitATicksCommands(world, post, targetTick: 1, payload);
+        SubmitATicksCommands(world, post, targetTick: 2, payload);
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ =>
+        {
+            SubmitATicksCommands(world, post, world.Tick + TicksQueuedAhead - 1, payload);
+            world.Advance();
+        });
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every tick ran the system's call, which was accepted, and applied its commands.
+        Assert.That(caller.Calls, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+        Assert.That(caller.Verdict.IsAccepted, Is.True);
+        Assert.That(world.QueuedCommandCount, Is.EqualTo(CommandsATick * (TicksQueuedAhead - 1)));
+    }
+
+    /// <summary>
     /// Rejections are on the same tick path as the commands that apply: a tick of a busy session rejects
     /// what a peer or a mod got wrong, and each rejection writes a log line and is counted on the world's
     /// metrics. A byte here is a byte a tick, so the reason's ID must be read at registration, the line

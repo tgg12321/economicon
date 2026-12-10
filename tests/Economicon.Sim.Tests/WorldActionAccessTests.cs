@@ -15,10 +15,29 @@ namespace Economicon.Sim.Tests;
 /// </summary>
 public class WorldActionAccessTests
 {
+    private const string Absent = "b:absent";
     private const string Chunking = "b:chunking";
     private const string Keeping = "b:keeping";
     private const int Elements = 8;
     private const int ChunkSize = 4;
+
+    /// <summary>
+    /// The engine's command step declares what the world's actions declared, because it is the step that
+    /// runs them. The bug this catches is that step being named for a store one action got wrong, which
+    /// would leave a mod author with nothing of their own in the message.
+    /// </summary>
+    [Test]
+    public void Build_WithAnActionThatDeclaresAStoreNoModuleRegistered_FailsNamingTheActionAndTheStore()
+    {
+        using var host = new WorldHost();
+        var builder = host.Builder([new ActingModule((_, _) => new TouchingAction(), writes: [Absent])]);
+
+        var failure = Assert.Throws<WorldLoadException>(() => builder.Build());
+
+        Assert.That(
+            failure.Message,
+            Does.Contain($"'{ActingModule.Act}'").And.Contain($"'{Absent}'").And.Contain("writes"));
+    }
 
     /// <summary>
     /// Validation runs against the state when the command applies and leaves it as it found it: a peer whose

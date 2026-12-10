@@ -571,3 +571,118 @@ no `econ` verb for commands (goal.md, *Out*).
   bounds it (goal.md item 8, T10).
 - `RegisteredCommands.RefuseAnIdTwoRegistrationsHave` builds one array of the command types to check them;
   `WorldStores` does the same for stores. If a third kind needs it, the sort-and-scan is worth sharing.
+
+## T4 — Systems call actions, the access checks on actions, and the mod's own command (2026-12-10)
+
+A system now runs an action through the same call the command step makes, and the world's store check holds
+an action to its own declarations whoever ran it. `testmods/TestMod` has a command of its own, with an action
+its own system runs directly.
+
+### Decision: how a system reaches and runs an action (T4, 2026-12-10)
+**Options:**
+- **(a) `WorldAction<TInput>.Run(in SystemContext, in TInput)`, made public.** The object `AddAction` hands
+  back is what a module already gives its systems (as it gives them a `TableStore`), and the command step
+  runs an action through the very same method, so a command and a system's call cannot drift apart: there is
+  one body to keep correct. The input type is the compiler's business, as T2's record decided for command
+  types, and the verdict comes back by value.
+- **(b) A call on the context, `context.Run(action, in input)`.** The system would still have to hold the
+  action object, so it adds a generic method to a struct every system copies into its chunks for nothing;
+  and a context is a value a chunk keeps, which would read as though a chunk may run actions.
+- **(c) By ID, `context.Run(new NamespacedId("a:post"), in input)`.** A lookup per call on the tick path, a
+  "no such action" and a "wrong input type" error to build and test, and no compile-time input type. T2
+  rejected the same shape for tying a command type to its action.
+**Sources:** this repository (`ISystem.Run(in SystemContext)`, `ModuleBuilder.AddTableStore`, T2's and T3's
+records), and the allocation test below: a tick that applies 16 commands and runs an action from a system
+allocates 0 bytes with the check on and with it off.
+**Chosen:** (a). A context no world gave out (`default`) has no check in it, and running an action with one
+fails with a message naming the action rather than a null reference.
+
+### Decision: how M1's access check holds an action to its own declarations (T4, 2026-12-10)
+**Question:** `SystemStoreAccess` grants a store what the system now running declared. An action runs inside
+a system — the engine's command step, which declares every action's stores because it runs them all, or a
+module's own system. What is each action held to, at what cost per store access?
+**Options:**
+- **(a) Narrow the grants while an action runs.** Around the action's run the system's grants are taken back
+  and the action's own are granted: its reads and writes to read while it validates, its writes to write
+  once the validation accepted. A store access still costs the one comparison it cost before (the store's
+  own `declared` field), and nothing is allocated; a call costs one field write per store the system and the
+  action declared, and nothing at all when the check is off. Whether the system declared the action's writes
+  is one scan of the system's own write list, at the call and not per access.
+- **(b) A check object per action, each store holding a list of who may touch it.** A store access would
+  then search a list instead of comparing one field, which is the cost per access the goal rules out, and
+  every store would grow a list per action that names it.
+- **(c) Leave it to the world build: the step declares the union, so nothing is checked per action.** What
+  goal.md asks for could not be reported at all — an action would reach every other action's stores through
+  the step it runs in, and a validation could write.
+**Sources:** this repository (`SystemStoreAccess`, `IWorldStore.DeclaredAs`, `DeclaredAccess` from
+`m1-table-stores-hashing`), the allocation test below (0 bytes with the check on and off), and
+`econ bench engine --against d8d7dff` on the owner's PC in Release (other lanes running): `16 scenarios: 16
+passed, 0 failed`, every scenario 0 bytes, every ratio's interval holding 1.0 — `engine:core-load-8-worlds-
+capture-off` 0.998 (base median 19,652,900 ns, this build 19,612,400 ns), `engine:schedule-load` 0.984
+(12,500 ns and 12,300 ns), `engine:entity-load` 1.012 (251,900 ns and 255,000 ns). The widest, `engine:field-
+image` at 1.092 (interval 0.966 to 1.359), touches nothing this task changed and moved with the machine's
+load.
+**Chosen:** (a), in a class of its own (`ActionStoreAccess`) because `SystemStoreAccess` went over the 400-line
+file limit with it inside. Three refusals come with it, each with a test: an action run with no system of its
+world running, one run from inside another action (the grants are one deep, not a stack), and one run from
+inside a chunk of a parallel call (chunks run in no fixed order, so what the actions changed would differ
+between runs — the rule `m1-jobs` already holds spawns and removals to). An action that reads a store it did
+not declare is refused like one that writes it, because what an action reads decides where its step may run
+among the tick's systems.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 38.3s` (build, fast tests, guard scan).
+Key tests:
+- A system's call against a command, in `tests/Economicon.Sim.Tests/WorldActionCallTests`:
+  `Run_CalledByASystemWithAnInputTheActionAccepts_LeavesTheTrailOfAWorldGivenTheSameCommand` and
+  `..._WithAnInputTheActionRefuses_LeavesTheTrailOfAWorldGivenNoCommand` (three ticks each, trails compared
+  entry by entry, the reason read off the system's own verdict), and
+  `Run_CalledByASystem_QueuesNothingWritesNoLineAndCountsInNeitherCommandSeries` (accepted and refused).
+- The checks, in `WorldActionAccessTests`: `Advance_WhenAnActionsValidationWritesAStore_...`,
+  `Advance_WhenAnActionWritesAStoreItDidNotDeclare_...`, `Advance_WhenAnActionReadsAStoreItDidNotDeclare_...`,
+  `Run_CalledByASystemThatDidNotDeclareTheActionsWrite_FailsNamingTheSystemTheActionAndTheStore`,
+  `Run_CalledFromInsideAChunk_...` (1 thread and 8), `Run_CalledByAnActionThatIsApplying_FailsNamingBothActions`,
+  `Run_CalledBetweenTwoTicks_...`, and `Build_WithAnActionThatDeclaresAStoreNoModuleRegistered_...`.
+  `ActingModule` registers a second action that declares both its stores and does nothing, so the step's own
+  declarations are wider than the action under test: without the narrowing the tests pass for the wrong reason.
+- The mod's own, in `tests/Economicon.Cli.Tests/DispatchTests`:
+  `World_GivenTheModsCommand_DispatchesInTheTickItTargets`,
+  `World_GivenTheModsCommandOverItsLimit_ChangesNoStoreAndReportsTheModsOwnReason`,
+  `World_GivenTheSameCommandsTwice_ReachesTheSameTrailAndTheSameReasons`, and
+  `Run_CalledByTheModsOwnSystem_DispatchesWithoutACommandUntilItsLaneIsFull`.
+- 0 bytes: `WorldAllocationTests.Advance_WithCommandsAppliedAndASystemRunningAnActionAfterWarmUp_AllocatesNothing`
+  (16 commands a tick and one direct call, 10,000 measured ticks, the check on and off).
+- Red first, and each new behavior proven by taking it out again: the nested-action test overflowed the stack
+  against the code without the refusal; with the three refusals' conditions made unreachable, exactly the
+  chunk, no-system and undeclared-write tests failed; with the system's grants left standing while an action
+  runs, the undeclared read and write tests failed; with an action's writes granted before its validation
+  ran, the validation test failed; with the actions resolved after the systems, the load-error test failed;
+  and with the mod's validation never refusing, three of its four tests failed.
+
+**Looked at.** `dotnet run --project src/Economicon.Cli -- diag --json --runs tmp/t4-look`: exit code 0, and
+the run's `metrics.json` still lists its 102 series, the last two the engine's command counts — the store
+check's change costs the engine's own load nothing it reports. The mod's command and its own system's call
+were looked at through the world's public reads (the store's value, `QueuedCommandCount` and the log's lines)
+in `DispatchTests`, which is what a query or the control API will read; there is still no `econ` verb for
+commands (goal.md, *Out*). The speed and allocation numbers are in the decision record above.
+
+**Notes for review, and the tests this task rewrote.**
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: one line, `WorldAction<TInput>.Run`.
+- `tests/Economicon.Sim.Tests/PostingsModule.cs`: its systems factory is handed the posting action beside the
+  ledger, because a test's system now runs that action; its three callers pass `(_, _)` or `(ledger, _)`. No
+  assertion changed.
+- `WorldCommandRejectionTests`: its private `SamplesOf` moved to `Commands.SamplesOf`, shared with the new
+  fixture, with the two series names as constants there. No assertion changed.
+
+**Follow-ups noticed.**
+- An action cannot run another action (questions.md, A12). Lifting it means a stack of grants instead of one
+  level.
+- `WorldAction.Run` asks the job scheduler whether this thread runs a chunk, once per command on the tick
+  path: `Array.IndexOf` over the worker threads plus a walk of the open calls. If `command-load` (T10) proves
+  it measurable at 1,000 commands a tick, the engine's command step can skip that check, because the step
+  never runs inside a chunk.
+- `CommandStep` still declares every action's stores as its own (T2's follow-up, still open), so a store an
+  action declares to write is marked written, and hashed again, on every tick whether or not a command
+  applied.
+- The acting player slot still does not reach an action (T3's follow-up, still open).
+- TestMod's dispatch payload already goes through the engine's byte format (questions.md, A11); T8 has the
+  engine's own test command types and the fuzz test left to move.
