@@ -1133,3 +1133,11 @@ reporting every def of every pack as one of an unregistered type. The report alr
 passed. Recorded as assumption A8. So the owner's check of the verb on the sample base pack is the automated
 one named above, not a command line; from a command line the sample pack exits 0 and says the defs were not
 checked.
+
+**CI on the pushed branch.** Run 48451404771, on this task's last commit (a2a2fea): `check` green on Windows,
+Linux and macOS, `native-aot` green, and `compare-trails` green with its four trails the same bytes. Run
+48449176659, on the pipeline commit, had failed in a step of the hosted Windows runner's own -
+`git add --all was stopped after 00:01:00` in `Economicon.Quality.Tests`, which shells out to git in a scratch
+worktree - and `compare-trails` only because that job never produced its trail ("Expected 4 trail files, 3
+arrived", the three that arrived the same bytes). The same tests pass on this PC and on the next two runs with
+no change to them, so that is the runner, not the code; the apt failure recorded under T5 was the same class.
