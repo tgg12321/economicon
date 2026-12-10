@@ -2273,3 +2273,89 @@ ones from T8 to T11.
   inside it. The field path is right and the line is right; only the wording is loose.
 - `SomethingLeftOut` takes out the *first* field of the drawn name, so in a file of two or three defs it is
   always the first def that loses it. A drawn def would widen the shape slightly.
+
+## Adversary round 2 (2026-12-10)
+
+**Verdict: SHIP.** Round 2 re-checked round 1's three findings and nothing else, as the finish skill asks. The
+reviewer worked in its own worktree (removed afterwards; the goal branch stayed at `943c7d0` with a clean
+tree), ran `check.ps1 -Full` there (**GREEN in 204.0 s**, with exactly the notes list this session's run
+lists), replayed round 1's own probes and added fresh ones. No finding.
+
+**Finding 1 (the fuzz test timed the disk) - settled.** The case file is read through
+`packs.Lookup.Find(CaseFile).File!.Value.Read()` before the timed region
+(`tests/Economicon.Content.Tests/DefSetFuzzTests.cs:211-213`), and the timed region is `DefSet.Of` over the
+bytes already held; the reviewer read `src/Economicon.Content/DefSet.cs:79-121` line by line and found
+`readTheFile(file)` was its only file-system touch, now satisfied from memory, and that the fixture's other
+fuzz test goes through the same seam. Under 8 flushing-disk stressors and 24 CPU spinners, 10,000 cases gave
+a maximum file read of 81.5 ms (now outside) against a maximum timed load of **30.3 ms** - 33x headroom under
+the 1 s limit, where round 1 measured 1.44 s with the read inside. Round 1's seed
+(`CsCheck_Seed=75sTrOerX7e1`) replayed over all 10,000 cases: passed, maximum timed load 19.9 ms. The
+watchdog bites two ways: neutered (`return defs` in place of the limit test) its own test fails
+(`Failed: 1, Passed: 0`); forced (`PerCase = TimeSpan.Zero`) the real fuzz run fails with "the load took
+00:00:00.0003844" and the offending bytes, so the `AssertionException` still propagates through
+`Check.Sample`. Nothing weakened: `FilesToTry` 10,000, `LimitsToTry` 400, `LeastThatMustBind` a tenth,
+`PerCase` 1 s, the four generators and `DefAlphabet` all unchanged, and the diff adds no `[Ignore]`,
+`Explicit`, `#pragma warning disable` or `SuppressMessage`. The production read path is still held: stubbing
+the public overload's delegate gave `DefSetTests` `Failed: 15, Passed: 3`.
+
+**Finding 2 (a nested record missing a required field) - settled.** Round 1's exact mutation of
+`src/Economicon.Content/DefBinding.cs:181` now fails three suites, each for the right reason rather than with
+a silently wrong answer: `DefBinderTests` `Failed: 2, Passed: 31` (both new tests, with
+`JsonException ... missing required properties including: 'limit'` and the list variant at `$.measures[1]`);
+`ContentValidateDefsTests` `Failed: 1, Passed: 29`, only the new verb case
+(`"a required field left out of a nested record","missing-field",11,"measure.limit"`), so the kind is held
+end to end through the verb; and the fuzz run itself fails in 15 s with the same exception, which proves the
+generators reach the class rather than merely could. Reverted, all three are green again
+(`DefSetFuzzTests` `Passed: 3` in 49 s). The floors have real headroom: 1,106 and 1,123 cases reported a
+missing field and 257 of them on a nested record, against floors of 500 and 100; the generator's weights
+predict about 222 nested cases with a standard deviation near 15, so the 100 floor is some 10 sd away and no
+seed can make it red. The reviewer also traced `Without`, `EndOfValue` and `AfterTheMatchOf` against every
+one of the nine fields `WellFormed()` writes and found neither generator-side assertion can fire, and that
+both the first-field and last-field branches produce the intended one-field-short record.
+
+**Finding 3 (the two relaxed determinism rules are the owner's) - settled as far as an agent can settle it.**
+Q1 is open and honestly described: questions.md's preamble says one question waits, Q1 carries no `**Answer:**`
+field (the file's only one is Q2's, which is the owner's own), its *Built meanwhile* paragraph states plainly
+that the first option was built on a reading of the delegation the review found wrong and what a "no" costs,
+and A9 ends by saying it rides on Q1. The code is what Q1 describes: the analyzer diff touches only
+`CultureDependentTextAnalyzer.cs`, `MutableStaticStateAnalyzer.cs` and the new `ToolsOwnType.cs`; the other
+four determinism analyzers are untouched; both touched analyzers still call
+`ConfigureGeneratedCodeAnalysis(Analyze | ReportDiagnostics)`; and `SourceAToolWroteTests` holds both halves
+of each rule. This is a yes or no before merge, not rework.
+
+**State round 1 left, verified.** 101 files changed against `main` and none of them under `.claude/`,
+`scripts/`, `docs/agents/`, `CLAUDE.md`, `LICENSE`, `CLA.md`, `quality/protected-paths.txt` or
+`quality/approved-exceptions.txt`, and no `goal.md`. Every "Notes for review" entry has its reason in this
+file (`macos-gate.slnf` line 779, the `EngineSuiteTests` rename line 1568, the two `TestMod_*` renames line
+1375, the `ToolsOwnType` and `SourceAToolWroteTests` lines under T8, the two `PublicAPI.Unshipped.txt` files
+line 1306). status.md says what this session wrote.
+
+**One RED run the reviewer discounted, and why it is not a finding.**
+`BaseBuildCacheTests.Of_ACommit_LeavesNothingInTheWorktreeItRanIn` went red once in its worktree because it
+had edited `DefSetFuzzTests.cs` for a probe while the gate was running in the same worktree, so the test's
+`git status` differed before and after. Its clean re-run is green, and so is this session's run on the branch.
+
+**New, out of scope for round 2 (follow-ups, not tasks).**
+- `ToolsOwnType.Declares` skips a member inside *any* type carrying `[GeneratedCode]`, with no test of the
+  tool's name, while Q1's option text says "with a tool name that is not the engine's own generator". The two
+  are equivalent today, because `LogMessageGenerator` emits members into partial types a person declared and
+  stamps nothing (pinned by `Analyse_AStaticAnEngineGeneratorWroteIntoATypeAPersonDeclared_...`); if an engine
+  generator ever declared a whole type, the exemption would cover it silently. Worth one line in Q1's context
+  so the owner reads it with the question, not rework.
+- goal.md's *Precise field errors* reads literally "for a missing field, the line where the def that lacks it
+  starts", and T12 pins the nested case at the record's own line instead. T12's decision record argues it, the
+  behaviour predates the task and it is the more useful of the two, but the owner may read the goal line
+  literally. Listed for him in the summary.
+- The nested fault's wording ("a def of 'sample:thing' needs a field 'measure.limit'", where the thing short
+  of the field is a record) and `SomethingLeftOut` always taking the first occurrence of the drawn name: both
+  already T12 follow-ups, confirmed here.
+- `DefSetFuzzTests` still has no whole-run watchdog: already a T11 follow-up.
+- `ZipPackFuzzTests` still times the file system with a measure-twice retry, because `ZipPack.Open` takes a
+  path: already a T11 follow-up, and the remaining place where a busy PC can colour `-Full`.
+- The `engine:content-read` budget keeps 300 ms against 265 to 289 ms on a quiet PC, with the 99th percentile
+  and the maximum still at 900 ms against a measured 226 ms: already a T9 and T11 follow-up.
+
+**The gates at finish.** `pwsh -NoProfile -File scripts/check.ps1 -Full` on the branch head: `[ok] build
+46.8s`, `[ok] tests (all) 258.9s`, `[ok] guard scan 2.8s`, **GREEN in 308.6s**, with the notes list above and
+every note's reason in this file. CI on `5057a9c` (run 48495887984): `check (windows-latest)`,
+`check (ubuntu-latest)`, `check (macos-latest)`, `native-aot` and `compare-trails` all success.

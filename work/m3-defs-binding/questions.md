@@ -146,6 +146,14 @@ passed over, the same code in a hand-written partial still reported). A "no" rev
 and `testmods/TestMod` then needs a second, unstamped project for its def type, which breaks goal.md's *A mod
 can use it* item as written.
 
+**One detail round 2 of the review added to this question.** `ToolsOwnType.Declares` skips a member inside any
+type carrying `[GeneratedCode]`, with no test of the tool's name, where the wording above says "from a
+generator the engine does not own". The two are the same thing today, because the engine's own generator
+(`LogMessageGenerator`) writes its members into partial types a person declared and stamps nothing, which
+`Analyse_AStaticAnEngineGeneratorWroteIntoATypeAPersonDeclared_IsReportedAsItWouldBeIfWritten` pins. If an
+engine generator ever declared a whole type of its own, the exemption would cover it silently. A "yes" here
+can be read as covering either, and tightening it to a tool-name test later is one line and a test.
+
 ## A7 (T5, 2026-12-10): A pack keeps its content files in a folder called defs
 **Question:** Which files of a pack hold its defs?
 **Options:** Let each pack say in its own one-line description file which folders hold its content: a pack
