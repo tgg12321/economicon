@@ -301,10 +301,12 @@ public class DefResolvingFuzzTests
         var defTypes = BothSampleTypes();
 
         Check.Sample(
-            Gen.Select(Gen.Int[1, 80], Gen.Bool, (over, spread) => (Over: over, Spread: spread)),
+            Gen.Select(Gen.Int[0, 80], Gen.Bool, (over, spread) => (Over: over, Spread: spread)),
             drawn =>
             {
-                var defs = DefParents.MaxDepth + drawn.Over;
+                // A def may have MaxDepth defs above it, so the shortest chain past the limit is one def
+                // longer than that: the root, the MaxDepth the root allows, and the one too many.
+                var defs = DefParents.MaxDepth + 2 + drawn.Over;
                 var shown = FormattableString.Invariant(
                     $"a chain of {defs} {(drawn.Spread ? "over three packs" : "in one pack")}");
                 var (first, again) = LoadedTwice(folder, packs, defTypes, AChainOf(defs, drawn.Spread), shown);
