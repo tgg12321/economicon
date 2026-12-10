@@ -151,8 +151,9 @@ internal sealed class ScenarioRun : IDisposable
         var log = new JsonLinesLog(logFile, world: 1, LogLevel.Information);
         var metrics = new MetricSampler(TheLatestTickAlone);
 
-        // Nothing is recorded unless a trace was asked for: a zone opened while the capture is off costs one
-        // check and reads no clock (the diagnostics cost model). T6 switches it on for a hitch too.
+        // Nothing is recorded unless a trace or the hitches were asked for: a zone opened while the capture
+        // is off costs one check and reads no clock (the diagnostics cost model). The rings are the
+        // scheduler's, because a zone opened inside a chunk is recorded under the thread that ran it.
         var profiler = new Profiler(time, ZonesPerThread(writesTrace, capturesHitches), jobs.ThreadCount)
         {
             Capturing = writesTrace || capturesHitches,
@@ -292,9 +293,6 @@ internal sealed class ScenarioRun : IDisposable
             HashTickCapacity = TheLatestHashTickAlone,
         }.Build();
 
-    // The sampler holds its series in the order their instruments were created, which depends on the order
-    // code happened to run in. Ordinal order of the names is the same for every run, machine and culture, as
-    // the metrics file of econ diag writes them (MetricJson).
     // The hitches were spliced into the report when the run ended, and a run folder a reader sees holds the
     // files the format names and nothing else (docs/formats/report-file.md).
     private void TheHitchesGoWithTheReport()
@@ -308,6 +306,9 @@ internal sealed class ScenarioRun : IDisposable
         File.Delete(Folder.PathOf(RunFiles.Hitches));
     }
 
+    // The sampler holds its series in the order their instruments were created, which depends on the order
+    // code happened to run in. Ordinal order of the names is the same for every run, machine and culture, as
+    // the metrics file of econ diag writes them (MetricJson).
     private static int[] SeriesInNameOrder(MetricSampler sampler)
     {
         var names = new string[sampler.SeriesCount];

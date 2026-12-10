@@ -1012,3 +1012,105 @@ in `Verbs.cs` as `VerbOption`s, which is what `econ help` prints.
   `OpenZone(string, in Chunk)`, which `ParallelDiagLoad` uses and `CoreLoadModule` does not; whether
   `core-load` should is a question for T10, where its bench scenario is built, and it would change what
   `core-load`'s own baseline measures.
+
+## 2026-12-10: T6 - an over-budget tick in the report with the zones that were open in it
+
+`econ run` now records every tick that goes over the scenario's hitch budget: the tick, what it took, the
+profiler zones that were open in it and how many zones its rings had lost. Capture is on by default, as the
+world's store access check is, and `--no-hitches` turns it off. Nothing about it allocates per tick, and the
+bytes a run's writers hold do not grow with how many hitches there were.
+
+**What changed**
+
+- `src/Economicon.Cli/HitchCapture.cs` (new): the budget in nanoseconds, the limit, a writer of its own, and
+  `TickClosed(tick, startedTimestamp, nanoseconds)`, which writes a tick over the budget with its zones
+  while the capture is under its limit and counts it either way. Every tick moves the per-thread zone counts
+  on, because the zones of a tick are the ones its threads closed while it ran. `CopyTheHitchesOnto` splices
+  the lines of its own file onto the report's stream, each line feed becoming the comma an array wants.
+- `src/Economicon.Cli/RunFiles.cs`: `Hitches`, `hitches.jsonl`, the file the hitches stream to while the run
+  runs. It is spliced into `report.json` at the end and deleted with the run's dispose, so a run folder a
+  reader sees never holds it.
+- `src/Economicon.Cli/RunReport.cs`: `Hitches(HitchCapture?)` writes `hitchCapture` (budget, limit, captured,
+  total) and the `hitches` array, whose brackets are the report writer's and whose entries are the capture's
+  raw bytes. `null` and an empty array for a run that captured none.
+- `src/Economicon.Cli/ScenarioRun.cs`: the capture, the profiler's ring at `HitchZonesPerThread` (2,048, T5's
+  number) when hitches are captured, `Capturing = writesTrace || capturesHitches`, and
+  `MostBytesBuffered` over both writers.
+- `src/Economicon.Cli/RunCommand.cs`, `Verbs.cs`: `--hitches` and `--no-hitches`, which `econ help` prints.
+- `src/Economicon.Core/Profiler.cs`: `ThreadCount`, `ZonesClosedOn`, `RecordCountOn` and `GetRecordOn`. The
+  profiler could only answer the sum across its rings, and a hitch needs one thread's zones at a time.
+- `src/Economicon.Core/Jobs/JobScheduler.cs`: `ThreadCount`, so whoever builds a profiler of a scheduler's
+  chunks' zones can ask the scheduler how many threads it has.
+- `docs/formats/report-file.md`: `hitchCapture`, `hitches`, what a hitch holds, and the two options.
+- Test-only modules, which no engine file names: `SlowTickModule` (moves the clock on by the microseconds the
+  test chose for each tick, so a tick is slow without the machine being slow) and `ChunkedZoneModule` (splits
+  its work and opens a zone in each chunk).
+
+**A bug this found and fixed**
+
+`ScenarioRun` made its profiler for `JobThreads.Default` threads while handing the world a scheduler of
+`--threads` threads. A zone opened inside a chunk is recorded under the thread that ran it, and the profiler
+throws for a thread it was not made for, so `econ run --threads <more than the machine's default>` on a world
+whose systems split their work would have ended as an engine error the moment hitch capture made zones
+record - and capture is now on by default. The profiler is made for `jobs.ThreadCount`.
+`Report_OfARunOfMoreThreadsThanTheMachinesDefault_HoldsTheZonesOfTheChunksOnEveryThread` catches it: with the
+old line it exits 3 instead of 0 (checked by putting the old line back).
+
+**Evidence**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 25.9s` (build 15.7s, fast tests 7.9s, guard scan 2.2s).
+- Tests: `HitchCaptureTests` (11), `RunAllocationTests.AdvanceTick_WithEveryTickCapturedAsAHitch_AllocatesNothingOnTheThreadThatRunsTheTick`,
+  `ChunkZoneTests.RecordsOn_EachThreadOfTheScheduler_...`, `...AThreadThatClosedMoreThanItsRingHolds_...`,
+  `ZonesClosedOn_AThreadTheProfilerWasNotMadeFor_ThrowsNamingTheThread`,
+  `JobSchedulerThreadTests.ThreadCount_OfASchedulerOfThatManyThreads_IsThatMany`.
+- Each acceptance criterion against the test that proves it:
+  1. the option, on by default, budget from the scenario -
+     `Report_OfARunToldToCaptureNoHitches_...`, `Report_OfARunToldToCaptureHitches_...`,
+     `Report_OfARunWhoseScenarioSetTheBudget_SaysThatBudgetAndCountsTheTicksOverIt`,
+     `HelpCommandTests` (the verb's option list).
+  2. a slow tick with its tick, duration and zones; ticks under the budget leave nothing -
+     `Report_OfATickTheClockMadeSlowerThanTheBudget_HoldsItWithItsDurationAndItsZones`,
+     `Report_OfARunWhoseEveryTickStayedUnderTheBudget_HoldsNoHitchAtAll`.
+  3. zones lost - `Hitches_OfATickWhoseZonesDidNotFitTheProfilersRing_SayHowManyWereLost` (a ring of 2 and a
+     tick of 5 zones: 3 lost, the latest 2 held).
+  4. the limit and the bound - `Report_OfARunWithMoreHitchesThanTheLimit_...` (limits 3 and 0 over 8 hitches)
+     and `MostBytesBuffered_OfARunOfTenThousandHitches_IsNoMoreThanOfARunOfAHundred` (limit 10,000; both runs
+     under 8 KiB).
+  5. zero bytes a tick with the report recording and hitch capture on, every tick captured -
+     `AdvanceTick_WithEveryTickCapturedAsAHitch_...`, 400 measured ticks after 100 of warm-up.
+
+**What an agent looked at, not only the tests**
+
+A run by hand through the CLI, `diag:load` over 6 ticks with the budget at 1 microsecond, the limit at 2 and
+`--threads 2`:
+
+```
+Ran 'test:hitchy': 6 of 6 ticks of 10 systems, seed 7. Pass.
+```
+
+`report.json`: `"hitchCapture": {"budgetMicroseconds": 1, "limit": 2, "captured": 2, "total": 6}`, two
+hitches held, the first of them tick 0 at 8,678,600 ns with **1,010 zones and `zonesLost` 0** - exactly the
+zone count T5 measured for this world, and none lost at the 2,048 ring T5 sized. Its last zone is
+`{"name": "diag:system9", "thread": 0, "startNanoseconds": 5568200, "durationNanoseconds": 13600}`. The run
+folder held `log.jsonl` and `report.json` and nothing else. The same scenario with `--no-hitches`:
+`hitchCapture` null, `hitches` empty. `econ help --json` lists `--hitches` and `--no-hitches` under `run`.
+
+**Notes for review this change adds**
+
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: the four `Profiler` members a hitch needs to read one
+  thread's zones at a time, and `JobScheduler.ThreadCount` for the ring count a profiler of its chunks needs.
+
+**Decisions**
+
+T5's spike settled the three that mattered (the ring size, where a hitch is written, and where the hitches go
+in the report); T6 implements them and adds none. Two choices it did make are below as assumptions in
+questions.md (A6, A7).
+
+**Follow-ups noticed** (not tasks)
+
+- `--hitches` and `--no-hitches` both on one command line: the last one wins, which no test or document says.
+  Every other pair of options in the binary behaves the same way, so this is the binary's rule and not this
+  verb's; worth one line in the help format whenever one is written.
+- A hitch's zones are read off the rings on the tick's thread, which is right while a tick is the only thing
+  running. `econ sweep` (T9) runs many worlds on one pool, and each world brings a profiler of its own, so
+  nothing is shared - but T9 should check that a sweep's hitches name the right threads.

@@ -130,24 +130,26 @@ public class HitchCaptureTests
     /// Past the limit a hitch is only counted: the report holds the limit's worth in full, in the order the
     /// ticks came, and says how many there were in all.
     /// </summary>
-    [Test]
-    public void Report_OfARunWithMoreHitchesThanTheLimit_HoldsTheLimitInFullAndCountsThemAll()
+    // A limit of none is the format's own boundary: every hitch is then only counted.
+    [TestCase(3)]
+    [TestCase(0)]
+    public void Report_OfARunWithMoreHitchesThanTheLimit_HoldsTheLimitInFullAndCountsThemAll(int limit)
     {
-        const int Limit = 3;
         const int Ticks = 8;
 
-        RunSlowTicks(Ticks, out _, out _, [OverTheBudget], hitchLimit: Limit);
+        RunSlowTicks(Ticks, out _, out _, [OverTheBudget], hitchLimit: limit);
 
         var hitches = TheHitches();
         Assert.Multiple(() =>
         {
-            Assert.That(TheCapture().GetProperty("limit").GetInt32(), Is.EqualTo(Limit));
-            Assert.That(TheCapture().GetProperty("captured").GetInt32(), Is.EqualTo(Limit));
+            Assert.That(TheCapture().GetProperty("limit").GetInt32(), Is.EqualTo(limit));
+            Assert.That(TheCapture().GetProperty("captured").GetInt32(), Is.EqualTo(limit));
             Assert.That(TheCapture().GetProperty("total").GetInt32(), Is.EqualTo(Ticks));
-            Assert.That(hitches, Has.Length.EqualTo(Limit));
+            Assert.That(hitches, Has.Length.EqualTo(limit));
             Assert.That(
                 hitches.Select(hitch => hitch.GetProperty("tick").GetInt64()),
-                Is.EqualTo(new long[] { 0, 1, 2 }));
+                Is.EqualTo(Enumerable.Range(0, limit).Select(tick => (long)tick)),
+                "the earliest hitches, in the order the ticks came");
         });
     }
 

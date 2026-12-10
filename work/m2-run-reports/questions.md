@@ -69,3 +69,33 @@ you can read but not run is worse than no entry.
 not name because they were built before this work started. The many-worlds command and its entry arrive
 together.
 **To change it later:** nothing: it is one more entry, added by the step that builds the command.
+
+## A6 (T6, 2026-12-10): Slow moments are recorded on every run you start, and one word turns it off
+
+**Question:** Which runs record their slow moments, given it is meant to be on while the engine is being
+developed and off while its speed is being measured?
+**Options:** Record them on every run of the run command, with one word on the command to turn it off, which
+is how the engine already treats its own safety check on what a part of the world is allowed to touch.
+Decide it from how the engine was built instead, which would mean the speed measurements and the development
+runs of the same engine behave differently with nothing on the command to say so, and a speed measurement
+could never ask for them even when that is the thing being measured.
+**Chosen:** the first. Every run you start records its slow moments and says in its report what the limits
+were; one word turns it off, and another asks for it where it would otherwise be off. It matches the one
+other thing the engine turns on for development and off for measurement, so there is one rule to remember,
+and the step that measures the speed of a run with recording on can ask for it by name.
+**To change it later:** the word on the command stays whatever the answer is; only which way it points with
+nothing typed would move, in the one place the command reads it.
+
+## A7 (T6, 2026-12-10): A slow moment's parts are timed from the start of that moment
+
+**Question:** Should each part of a recorded slow moment say when it started counting from the start of that
+moment, or counting from the start of the run?
+**Options:** From the start of the moment, so the numbers read as the shape of that moment and the first part
+of it starts at about nothing. From the start of the run, which is what the engine holds internally and would
+save turning the numbers, but makes the same moment read differently depending on how long the run had been
+going, and gives numbers that grow without limit on a long run.
+**Chosen:** the first. What you want from a slow moment is which part of it took the time, and the shape of
+one moment should not depend on when in the run it happened. The whole moment's own length is beside them, so
+a part's share of it is plain to see.
+**To change it later:** the reports already written would read differently; it is one subtraction where each
+part is written, and the file's description would change with it.
