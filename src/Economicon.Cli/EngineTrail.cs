@@ -22,10 +22,11 @@ public static class EngineTrail
     private const int SampleLines = 128;
 
     /// <summary>
-    /// The trail's sections. The counts are the trail's own; a test takes a prefix of the input set, which is
-    /// the same inputs and a fraction of the time.
+    /// The trail's sections. The counts are the trail's own; a test takes a prefix of the input set and of
+    /// the world's ticks, which is the same inputs and the same world for a fraction of the time.
     /// </summary>
-    public static HashTrailSection[] Sections(int inputsPerRow = InputsPerRow, int sampleLines = SampleLines) =>
+    public static HashTrailSection[] Sections(
+        int inputsPerRow = InputsPerRow, int sampleLines = SampleLines, int coreLoadTicks = CoreLoadTrail.Ticks) =>
     [
         SectionOf("fixed64", NumberRows.Fixed64Operations(), inputsPerRow, sampleLines),
         SectionOf("dmath", NumberRows.DMathFunctions(), inputsPerRow, sampleLines),
@@ -35,6 +36,12 @@ public static class EngineTrail
         // one script the allocator is walked through. Each writes its own lines rather than a row's.
         new($"{Name}:id-keys", IdKeys.WriteTo),
         new($"{Name}:entity-ids", trail => AllocatorScript.WriteTo(trail, inputsPerRow, sampleLines)),
+
+        // Last, and the whole simulation tier at once: one core-load world's every store hashed at the end of
+        // every tick (goal.md, *Done when*, "Machines"). Last so that the sections above write the same bytes
+        // at the same offsets as before it existed, and a comparison that stops in it has already agreed on
+        // the numbers, the draws and the IDs its results are built from.
+        CoreLoadTrail.Section(coreLoadTicks),
     ];
 
     /// <summary>
