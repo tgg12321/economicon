@@ -1,3 +1,3 @@
-**Now:** World data you can check for a match is finished; things that come and go in the world is next
+**Now:** Things that come and go in the world is finished; many cores, same result is next
 **Health:** on-track
-**Updated:** 2026-12-09T18:18:38Z
+**Updated:** 2026-12-10T02:35:00Z

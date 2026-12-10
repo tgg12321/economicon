@@ -1803,3 +1803,83 @@ Follow-ups noticed (not tasks):
   `Of_TheSameCommitTwice_ReusesTheBuildWithoutBuildingAgain` (`Economicon.Cli.Tests`), which asks a reused
   build to take under a quarter of a build and measured 4.94 s against 4.16 s on the hosted runner. The two
   runs after it hold the same code plus this task's, on the same job, green.
+
+## Adversary round 1 (finish, 2026-12-10)
+
+**Verdict: SHIP.** No findings. The agent could not break a *Done when* item, could not make two runs or two
+worlds diverge, could not find an input the goal's own use reaches that the code gets wrong, and found no
+crossed guardrail. It worked in its own throwaway worktree at `5a687ec` and changed nothing on this branch.
+
+What it verified, with its own evidence:
+
+- `check.ps1 -Full` **GREEN in 312.0s** in its worktree (build 44.9 s, tests 264.1 s, guard scan 2.9 s), with
+  the same five "Notes for review" lines, each reasoned above. CI on the branch head `5a687ec`, run
+  https://github.com/TrentonGoins/economicon/actions/runs/48452318627: green on all five jobs
+  (`check` on windows, ubuntu and macos, `native-aot`, `compare-trails`).
+- **The budget holds.** Three Release runs of `econ bench engine --json`. Run 1, taken straight after its own
+  full gate with a game, qemu and other lanes on the box, missed `entity-load`'s maximum (10.62 ms against
+  6.9 ms) and `diag-load`'s p99 and maximum - exactly the case goal.md *Performance* re-measures. Runs 2 and 3,
+  quieter, **exit 0 for the whole suite**: `entity-load` median 236.5 / 249.8 µs (budget 1 ms), p99 338.3 /
+  452.5 µs (budget 1.3 ms), maximum 358.8 / 2734.5 µs (budget 6.9 ms), **0 bytes**; `diag-load` median 52.9 µs,
+  **-10.9 % against its unchanged stored baseline**. `benchmarks/baselines.jsonl` is a one-line addition.
+- **Determinism.** `engine:entity-load`'s `finalStateHash` was `0x25EA0409B861474E` in all three runs, the value
+  T9 recorded; `PinnedTrailTests` (120 ticks, `0xD1683802DBC224C4`) green on all three OS jobs.
+- **Mutation testing**, 9 mutations with its own probes removed: 7 killed (reversed table-order comparator,
+  wrong block-alignment zeros, free slots left out of the IDs' hash, unguarded duplicate removal,
+  `MarkWritten` dropped from the merge, forward-shift runs reversed, staged rows not cleared, entity IDs left
+  out of the component hash, `Log.Entity` not cleared). The 2 survivors are provably equivalent (follow-up 1
+  below).
+- **Scale**, its own Release probe at 300 warm-up + 301 measured ticks: 100,000 / 1,000 churn median 265.4 µs;
+  400,000 / 4,000 median 1429.7 µs; 1,000,000 / 10,000 median 6837.6 µs; 100,000 / 10,000 churn median
+  1252.7 µs - **0 bytes at every size**. Cost tracks world size (every store hashed every tick), not churn,
+  which is what T1's record predicts.
+- **Probes that held**: two systems in two phases churning at random for 200 ticks over 5 seeds with the access
+  check on and capacities of 2 and 1, against a plain model beside the world (every table strictly ascending by
+  `EntityId`, every value on its own entity, rows always equal to `LiveCount`) - this reaches the case the
+  committed batch tests do not, an earlier system's spawns taking their IDs before a later system's removals
+  free theirs; starting capacities of 0; a query with no components; a component no archetype has; two worlds
+  advanced tick by tick giving one hash; and a full pass as a mod from `Economicon.Cli.Tests` (which has no
+  `InternalsVisibleTo` for `Economicon.Sim`): its own component, archetype, query and system over 12 ticks, in
+  the trail under its own ID, with the duplicate ID, the padded type and the undeclared spawn each refused by
+  name.
+
+**Disagreements: none.** Everything it raised is a follow-up or a risk the goal's own use does not reach; none
+of it is a goal gap, and nothing was added to plan.json.
+
+Follow-ups the review found (not tasks, listed for the owner in the summary):
+
+- Two of the nine mutations survive because the code is insensitive to them, not because the tests are weak.
+  (a) `ArchetypeTable.TurnSlotsIntoTheRowsTheyGoBefore`'s `<` against `<=`: the two differ only when a row
+  carries the spawn's own slot, which only a removal of the same batch can produce, and the extra index is
+  cancelled by that removal in `RowMerge.Plan`. (b) Swapping the two loops of `EntityTables.Apply` passes
+  too: the comment there says a spawn "would overwrite where that entity's row is", but `ArchetypeTable.Spawn`
+  never writes `_locations`, so that hazard does not exist today. If staging is ever made to touch
+  `_locations`, nothing in the suite would protect the ordering - worth a test at that point.
+- A mod cannot reach another module's component: there is no `World.GetComponent(id)` and `World.GetStore(id)`
+  gives only `IStateStore`. Symmetric with what an engine module can do (both need the registering module to
+  hand the object over) and outside this goal's moddability item, but it is the first friction M3 content and
+  any "a mod patches the base game's entities" work will hit. Already noted under T2.
+- `EntityIdStore.FreeSlots()` allocates its `int[]` the first time the allocator has a free slot at hash time.
+  `entity-load` never reaches it (removals and spawns balance inside one apply, so free is 0 at every hash), so
+  that one-off is outside every 0-byte test; a world that keeps free slots pays it once as the slot count grows.
+- In the quiet run 2, `entity-load`'s p99 was +25.1 % against its own baseline, just over the 25 % tolerance
+  (information only; the run exits 0). The baseline was recorded under load, as the epic's amendment allows, so
+  `--against` on this scenario will be noisy until it is re-recorded on a quiet PC.
+
+Risks it could not prove harmful today, carried to the summary:
+
+- **The IDs' store can go stale if a host or a mod uses `World.Entities` directly.** `EntityIdStore` only
+  learns it was written from `EntityCommands.Apply`, which returns early when no command was recorded. Its
+  probe: two worlds from a module that never spawns, one with `Entities.Allocate()` called five times between
+  ticks, both reporting `0x65D9154588B2176A` after the next tick - 0 live against 5 live IDs, one hash. Both
+  `EntityIdAllocator.Allocate`/`Remove` and `World.Entities` are public; nothing in `src/` or `testmods/`
+  calls them on a world's allocator, so the goal's own use never reaches it, and the fix is one line (mark the
+  store written from the allocator, or hash it unconditionally). This is T6's own follow-up, now with a probe
+  behind it; it is the one worth doing first.
+- **A tick that spawns past `MaximumLiveEntityIds` fails half-applied**: `_ids.Remove` has already run for the
+  removals sorted before the failing spawn and `_tables.Apply` never runs, leaving orphan rows no `Remove` can
+  reach and `LiveCount` unequal to the rows. T4 and T5 list it; nothing in the repo reaches the cap, but a game
+  that hits its own entity cap would.
+- **Hashing every store every tick makes the tick scale with world size**: 6.8 ms median at 1,000,000 entities,
+  p99 35.8 ms. `core-load` is 100,000, so nothing planned trips it; a larger world wants a hash cadence (the
+  world already has `HashInterval`), not a layout change.
