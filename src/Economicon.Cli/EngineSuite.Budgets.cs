@@ -306,6 +306,31 @@ public sealed partial class EngineSuite
         Percentile99: TimeSpan.FromMilliseconds(6.9),
         Maximum: TimeSpan.FromMilliseconds(13.9));
 
+    // command-load's definition: core-load's world and ticks with a thousand commands a tick, a tenth of
+    // them refused, and ten thousand sim events published and read in the same tick (goal.md,
+    // *Performance*). Its warm-up and measured ticks are core-load's, because the budget is the difference
+    // between the two medians of one pass: a pair measured over different ticks would differ by the ticks as
+    // well as by the commands.
+
+    // What this child's commands and events may add to core-load's median, from the epic's *Performance*
+    // table: one millisecond, in the same run. A time and not a share of that median, because the number is
+    // a promise about the frame and not about core-load. Provisional, set by Claude under the owner's
+    // delegation of 2026-12-09; it may be tightened and never loosened (goal.md, *Performance*).
+    private static readonly TimeSpan CommandLoadMayAdd = TimeSpan.FromMilliseconds(1);
+
+    private static readonly AddedCostLimit AtMostAMillisecondOverCoreLoad =
+        new(CoreLoadName, CommandLoadMayAdd);
+
+    // The scenario's own three times: core-load's budget plus the millisecond above, since the epic gives
+    // command-load no budget of its own beyond what it may add. The median and the 99th percentile are then
+    // what core-load's tick may cost with a tick's commands and events in it, and the slowest tick two
+    // frames and the millisecond - the most any frame may cost during play, plus what this child adds
+    // (docs/design, section 9). A budget may be tightened and never loosened.
+    private static readonly TickBudget CommandLoadBudget = new(
+        Median: CoreLoadBudget.Median + CommandLoadMayAdd,
+        Percentile99: CoreLoadBudget.Percentile99 + CommandLoadMayAdd,
+        Maximum: CoreLoadBudget.Maximum + CommandLoadMayAdd);
+
     // The chunks one tick of the one world cuts its work into, and the pool it cuts them for: its ten visit
     // systems split its 100,000 entities and its fold splits its 65,536-row field store, all at the chunk
     // size the scenario hands in (CoreLoadModule.ScenarioChunkSize).

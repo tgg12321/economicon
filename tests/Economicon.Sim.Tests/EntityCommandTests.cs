@@ -207,9 +207,10 @@ public class EntityCommandTests
     [Test]
     public void Spawn_OfAnArchetypeOfAnotherWorld_FailsSayingSo()
     {
+        using var staleHost = new WorldHost();
         using var host = new WorldHost();
         var herd = new HerdModule();
-        host.Build([herd]);
+        staleHost.Build([herd]);
         var stale = herd.Trees;
         var world = host.Build([herd, new SystemsModule("b:sower", [Declared("b:sow", SystemPhase.Update,
             (in SystemContext context) => context.Spawn(stale))])]);
@@ -222,9 +223,10 @@ public class EntityCommandTests
     [Test]
     public void Set_OfAComponentOfAnotherWorld_FailsNamingTheComponent()
     {
+        using var staleHost = new WorldHost();
         using var host = new WorldHost();
         var herd = new HerdModule();
-        host.Build([herd]);
+        staleHost.Build([herd]);
         var stale = herd.Age;
         var world = host.Build([herd, new SystemsModule("b:sower", [Declared("b:sow", SystemPhase.Update,
             (in SystemContext context) => context.Spawn(herd.Trees).Set(stale, SownAge))])]);

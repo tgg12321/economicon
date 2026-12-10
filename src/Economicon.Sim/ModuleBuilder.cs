@@ -17,6 +17,9 @@ public sealed class ModuleBuilder
     private readonly List<SystemRegistration> _systems;
     private readonly List<PartRegistration> _parts;
     private readonly List<StoreRegistration> _stores;
+    private readonly RegisteredCommands _commands;
+    private readonly WorldEvents _events;
+    private readonly WorldTunables _tunables;
     private readonly EntityTables _entities;
 
     internal ModuleBuilder(
@@ -24,6 +27,9 @@ public sealed class ModuleBuilder
         List<SystemRegistration> systems,
         List<PartRegistration> parts,
         List<StoreRegistration> stores,
+        RegisteredCommands commands,
+        WorldEvents events,
+        WorldTunables tunables,
         EntityTables entities,
         JsonLinesLog log,
         MetricSampler metrics,
@@ -33,6 +39,9 @@ public sealed class ModuleBuilder
         _systems = systems;
         _parts = parts;
         _stores = stores;
+        _commands = commands;
+        _events = events;
+        _tunables = tunables;
         _entities = entities;
         Log = log;
         Metrics = metrics;
@@ -166,5 +175,123 @@ public sealed class ModuleBuilder
     {
         ArgumentNullException.ThrowIfNull(part);
         _parts.Add(new PartRegistration(part, Module));
+    }
+
+    /// <summary>
+    /// Adds one of the module's actions to the world being built, and hands back the action as that world
+    /// holds it: what the module names to the command types that run it.
+    /// </summary>
+    public WorldAction<TInput> AddAction<TInput>(ActionDeclaration<TInput> action)
+        where TInput : unmanaged
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        var index = _commands.Actions.Count;
+        _commands.Actions.Add(
+            new CommandRegistration(action.Id, Module) { Reads = action.Reads, Writes = action.Writes });
+        return new WorldAction<TInput>(action.Id, index, action.Action);
+    }
+
+    /// <summary>
+    /// Registers one of the module's sim event types under <paramref name="id"/> and hands it back as the
+    /// world being built holds it: the module's systems and actions publish through what they get back, and
+    /// any other module reaches the same type by its ID (<see cref="GetEventType"/>). Two modules
+    /// registering one ID fail the world's load, naming the ID and both modules.
+    /// </summary>
+    /// <typeparam name="T">
+    /// What one event carries: an unmanaged struct, so an event holds no reference into a world.
+    /// </typeparam>
+    /// <exception cref="ArgumentException">
+    /// Another module registered <paramref name="id"/>, or named it with another payload type. Thrown out of
+    /// <see cref="IModule.Register"/>, it fails the load naming the module.
+    /// </exception>
+    public WorldEvent<T> AddEventType<T>(NamespacedId id)
+        where T : unmanaged =>
+        _events.Of<T>(id, Module, registering: true);
+
+    /// <summary>
+    /// The same registration as <see cref="AddEventType{T}"/>, and the tick's events of the type are handed
+    /// to the host as well: once <see cref="World.Advance"/> has returned, the host reads them from
+    /// <see cref="WorldEvent{T}.OutboundLastTick"/> until the next Advance. They are what presentation, logs
+    /// and metrics receive; the sim never reads back what the host did with them, and they are not world
+    /// state, so no hash and no snapshot holds them.
+    /// </summary>
+    /// <typeparam name="T">
+    /// What one event carries: an unmanaged struct, so an event holds no reference into a world.
+    /// </typeparam>
+    /// <exception cref="ArgumentException">
+    /// Another module registered <paramref name="id"/>, or named it with another payload type. Thrown out of
+    /// <see cref="IModule.Register"/>, it fails the load naming the module.
+    /// </exception>
+    public WorldEvent<T> AddOutboundEventType<T>(NamespacedId id)
+        where T : unmanaged =>
+        _events.Outbound<T>(id, Module);
+
+    /// <summary>
+    /// The sim event type another module registers under <paramref name="id"/>, as the world being built
+    /// holds it: how a pack reads or publishes another pack's events knowing nothing but the type's ID and
+    /// its payload. The modules may register in either order; a type no module registers fails the world's
+    /// load, naming the type and this module.
+    /// </summary>
+    /// <typeparam name="T">What one event carries, the same type the registering module named.</typeparam>
+    /// <exception cref="ArgumentException">
+    /// The type is named with another payload than the one it was registered with. Thrown out of
+    /// <see cref="IModule.Register"/>, it fails the load naming the module.
+    /// </exception>
+    public WorldEvent<T> GetEventType<T>(NamespacedId id)
+        where T : unmanaged =>
+        _events.Of<T>(id, Module, registering: false);
+
+    /// <summary>
+    /// Registers one of the module's tunables under <paramref name="id"/>: a number a game or a mod sets
+    /// while the world runs, within the range the module names here (design section 9). Its value lives in
+    /// the world's own <see cref="Tunables.Store"/>, so it is hashed in the trail and a replay reaches the
+    /// same state, and it changes only through a <see cref="Tunables.CommandType"/> command. The module
+    /// gives what it gets back to the systems that read the value, which name that store among the stores
+    /// they read.
+    /// </summary>
+    /// <typeparam name="T">
+    /// <see cref="long"/> for a count or a limit, <see cref="Fixed64"/> for a price, a rate or a ratio.
+    /// </typeparam>
+    /// <param name="id">The tunable's stable identity, <c>pack:name</c>.</param>
+    /// <param name="minimum">The lowest value a set may give it.</param>
+    /// <param name="maximum">The highest value a set may give it.</param>
+    /// <param name="default">What it is set to until a command sets it. Packs bring defaults in M3.</param>
+    /// <exception cref="ArgumentException">
+    /// <typeparamref name="T"/> is not a type a tunable holds, or <paramref name="default"/> is outside
+    /// <paramref name="minimum"/> to <paramref name="maximum"/>. Thrown out of
+    /// <see cref="IModule.Register"/>, it fails the load naming the module.
+    /// </exception>
+    public Tunable<T> AddTunable<T>(NamespacedId id, T minimum, T maximum, T @default)
+        where T : unmanaged =>
+        _tunables.Add(id, Module, minimum, maximum, @default);
+
+    /// <summary>
+    /// Adds a command type: a command of type <paramref name="id"/> runs <paramref name="action"/> on the
+    /// input <paramref name="read"/> finds in its payload, in the tick the command targets. A payload that
+    /// does not read is rejected for the engine's own reason
+    /// (<see cref="CommandRejections.UnreadablePayload"/>) and changes nothing.
+    /// </summary>
+    /// <param name="id">The command type's stable identity, <c>pack:name</c>.</param>
+    /// <param name="action">The action a command of the type runs.</param>
+    /// <param name="read">
+    /// The input's generated <c>Read</c> (<see cref="ByteFormatAttribute"/>), which the engine calls on the
+    /// command's payload bytes.
+    /// </param>
+    /// <param name="target">
+    /// Where the entity a command of the type acts on is in the input, for a type whose payload names one:
+    /// the engine rejects a command whose entity is not alive
+    /// (<see cref="CommandRejections.NoSuchEntity"/>) before the action sees it, so no pack writes that
+    /// check itself. None for a type that acts on no entity.
+    /// </param>
+    public void AddCommandType<TInput>(
+        NamespacedId id,
+        WorldAction<TInput> action,
+        CommandPayloadReader<TInput> read,
+        CommandEntityTarget<TInput>? target = null)
+        where TInput : unmanaged
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(read);
+        _commands.Types.Add(new CommandType<TInput>(id, Module, action, read, target, _commands));
     }
 }

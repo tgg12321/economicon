@@ -154,6 +154,14 @@ public sealed class JobScheduler : IDisposable
         return Array.IndexOf(_workers, thread) >= 0 || IsInsideACall(thread);
     }
 
+    /// <summary>
+    /// Whether the calling thread holds a call of this scheduler, and is therefore running that call's
+    /// chunks until it returns. The half of <see cref="RunsAChunkOnThisThread"/> that does not look through
+    /// the workers, for a caller that has already ruled a worker out and asks often enough to mind the look
+    /// (work/m2-commands-events/progress.md, T5).
+    /// </summary>
+    internal bool HoldsACallOnThisThread() => IsInsideACall(Thread.CurrentThread);
+
     // A nested call would wait for threads that are waiting for the chunk it was made from.
     private void RefuseACallFromInsideAChunk()
     {

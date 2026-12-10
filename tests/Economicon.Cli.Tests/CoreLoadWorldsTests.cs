@@ -40,16 +40,19 @@ public class CoreLoadWorldsTests
     private const int TicksOfAPass = FillTicks + WarmUpTicks + MeasuredTicks;
 
     // The zones a tick of one world with the diagnostics on records when the capture is on: the diagnostics
-    // load's thousand, plus the one the world opens around each of its systems - ten of the load's and twelve
-    // of core-load's (ten visits, the fold and the churn).
+    // load's thousand, plus the one the world opens around each of its systems - ten of the load's, twelve
+    // of core-load's (ten visits, the fold and the churn) and the engine's command step, which every world has.
     private const int CoreLoadSystems = 12;
     private const int DiagnosticsSystems = 10;
-    private const int ZonesATickOfAWorld = 1_000 + DiagnosticsSystems + CoreLoadSystems;
+    private const int CommandStep = 1;
+    private const int ZonesATickOfAWorld = 1_000 + DiagnosticsSystems + CoreLoadSystems + CommandStep;
 
     // The twelve systems of a core-load world in the order the schedule runs them: the fold, the ten visits
-    // and the churn, as the one-world scenario reports them (EngineSuiteTests).
+    // and the churn, after the engine's command step every world runs first, as the one-world scenario
+    // reports them (EngineSuiteTests).
     private static readonly string[] CoreLoadsTwelveSystems =
     [
+        DiagWorld.CommandStep,
         CoreLoadModule.FoldSystemId.ToString(),
         CoreLoadModule.VisitId(0).ToString(), CoreLoadModule.VisitId(1).ToString(),
         CoreLoadModule.VisitId(2).ToString(), CoreLoadModule.VisitId(3).ToString(),
@@ -61,7 +64,12 @@ public class CoreLoadWorldsTests
 
     private const int WorldsOfTheLoad = 8;
     private const int LogLinesATickOfAWorld = 100;
-    private const int MetricSeriesOfAWorld = 100;
+    // The three series the engine registers in every world for its commands applied and rejected and its
+    // sim events published, whether the world's diagnostics are on or off.
+    private const int EngineMetricSeriesOfAWorld = 3;
+
+    // The diagnostics load's hundred, and the engine's three, in a world of a variant with diagnostics on.
+    private const int MetricSeriesOfAWorld = 100 + EngineMetricSeriesOfAWorld;
 
     [Test]
     public void Scenarios_TheEnginesSuite_HoldTheThreeDiagnosticsVariantsOnEightWorldsWithNoTickBudget()
@@ -205,7 +213,8 @@ public class CoreLoadWorldsTests
             // What each variant's worlds really did: no call at all without the diagnostics, every call with
             // them, and no recorded zone until the capture is on. None of the lines was dropped, so every
             // pass wrote the lines its logs' limit allows.
-            AssertCounted(noDiagnostics, zones: 0, lines: 0, series: 0);
+            AssertCounted(
+                noDiagnostics, zones: 0, lines: 0, series: WorldsOfTheLoad * EngineMetricSeriesOfAWorld);
             AssertCounted(captureOff, zones: 0, lines: LinesOfAPass, series: SeriesOfAPass);
             AssertCounted(captureOn, zones: ZonesOfAPass, lines: LinesOfAPass, series: SeriesOfAPass);
 
@@ -230,8 +239,8 @@ public class CoreLoadWorldsTests
             // diagnostics are on.
             Assert.That(SystemsOf(noDiagnostics), Is.EqualTo(CoreLoadsTwelveSystems));
             Assert.That(SystemsOf(captureOff), Is.SupersetOf(CoreLoadsTwelveSystems));
-            Assert.That(SystemsOf(captureOff).Count(), Is.EqualTo(CoreLoadSystems + DiagnosticsSystems));
-            Assert.That(SystemsOf(captureOn).Count(), Is.EqualTo(CoreLoadSystems + DiagnosticsSystems));
+            Assert.That(SystemsOf(captureOff).Count(), Is.EqualTo(CommandStep + CoreLoadSystems + DiagnosticsSystems));
+            Assert.That(SystemsOf(captureOn).Count(), Is.EqualTo(CommandStep + CoreLoadSystems + DiagnosticsSystems));
             AssertEverySystemHasItsThreeTimes(noDiagnostics);
             AssertEverySystemHasItsThreeTimes(captureOn);
         });

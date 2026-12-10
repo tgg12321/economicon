@@ -20,6 +20,12 @@ public sealed class WorldBuilder
     // (work/m1-table-stores-hashing/progress.md, T7).
     private const int DefaultHashTickCapacity = 256;
 
+    // Four ticks of the 1,000 commands a tick the engine is budgeted for, at 16 bytes of payload a command
+    // and no command over 1 KB: about 0.4 MB a world (work/m2-commands-events/progress.md, T2).
+    private const int DefaultCommandCapacity = 4096;
+    private const int DefaultCommandPayloadByteCapacity = 65_536;
+    private const int DefaultCommandPayloadByteLimit = 1024;
+
     // As small as the entity ID allocator starts, so a world with a handful of entities pays for a handful.
     private const int DefaultStartingEntityRows = 16;
 
@@ -116,27 +122,43 @@ public sealed class WorldBuilder
     public int HashTickCapacity { get; init; } = DefaultHashTickCapacity;
 
     /// <summary>
+    /// The most commands the world holds queued for ticks it has not run yet; <see cref="World.Submit"/>
+    /// refuses one more. The world takes the memory for all of them once.
+    /// </summary>
+    public int CommandCapacity { get; init; } = DefaultCommandCapacity;
+
+    /// <summary>The most payload bytes the queued commands hold between them, taken once like the rest.</summary>
+    public int CommandPayloadByteCapacity { get; init; } = DefaultCommandPayloadByteCapacity;
+
+    /// <summary>The most payload bytes one command may carry.</summary>
+    public int CommandPayloadByteLimit { get; init; } = DefaultCommandPayloadByteLimit;
+
+    /// <summary>
+    /// The most sim events of one type the world's systems may publish in one tick; publishing one more
+    /// fails the tick rather than dropping it. The world takes the memory for all of them once, for every
+    /// event type its modules registered.
+    /// </summary>
+    public int EventCapacity { get; init; } = WorldEvents.DefaultCapacity;
+
+    /// <summary>
     /// Registers every module in dependency order and returns the world they built.
     /// </summary>
     /// <exception cref="WorldLoadException">
-    /// Two modules, two systems or two stores share an ID, a system declares a store no module registered, a
+    /// Two modules, two systems, two stores, two actions, two command types or two event types share an ID, a system declares a store no module registered, a
     /// module depends on one that was not handed in, the
     /// dependencies or a phase's before/after constraints form a cycle, a constraint names a system no module
     /// registered or the phase order contradicts it, a module's system takes the engine's own phase, or a
     /// module threw while it registered, the world cannot keep <see cref="TimedTickCapacity"/> ticks of
     /// its systems' times or <see cref="HashTickCapacity"/> hash ticks of its stores' hashes, or
-    /// <see cref="HashInterval"/> or <see cref="ChunkSize"/> is under 1. Nothing is built: the world does not exist to be half-loaded.
+    /// <see cref="HashInterval"/> or <see cref="ChunkSize"/> is under 1, or <see cref="CommandCapacity"/>,
+    /// <see cref="CommandPayloadByteCapacity"/>, <see cref="CommandPayloadByteLimit"/> or
+    /// <see cref="EventCapacity"/> is negative, or a module reads an event type no module registered.
+    /// Nothing is built: the world does not exist to be half-loaded.
     /// </exception>
     /// <exception cref="PlatformNotSupportedException">The machine is big-endian.</exception>
     public World Build()
     {
-        // A store's byte form is its values as they are in memory, and that form is little-endian: a world
-        // that cannot give those bytes is never built, and the tick pays nothing for the check.
-        if (!BitConverter.IsLittleEndian)
-        {
-            throw new PlatformNotSupportedException(
-                "A world cannot be built on a big-endian machine: its stores' byte forms are little-endian.");
-        }
+        RefuseABigEndianMachine();
 
         // Before any module runs: what the host itself got wrong is not worth running a mod's code for.
         RefuseSettingsNoWorldCanHave();
@@ -145,39 +167,86 @@ public sealed class WorldBuilder
         var systems = new List<SystemRegistration>();
         var parts = new List<PartRegistration>();
         var stores = new List<StoreRegistration>();
-        var entities = new EntityTables(StartingEntityRows, MaximumLiveEntityIds);
-        foreach (var module in ordered)
-        {
-            var builder = new ModuleBuilder(module.Id, systems, parts, stores, entities, Log, Metrics, Profiler);
-
-            // The load boundary for a mod's code: whatever a module throws, the host is told which module it
-            // was (the moddability rule: a bad mod fails loudly at load, naming its pack).
-            try
-            {
-                module.Register(builder);
-            }
-            catch (Exception cause)
-            {
-                throw new WorldLoadException(
-                    $"Module '{module.Id}' failed while it registered: {cause.Message}", cause);
-            }
-        }
-
         var entityIds = new EntityIdStore(new EntityIdAllocator(MaximumLiveEntityIds));
+
+        // Before the modules register: a command type that names an entity asks the allocator whether the
+        // entity its payload named is alive, and it is handed that allocator when it is registered.
+        var commands = new RegisteredCommands(entityIds.Ids);
+        var events = new WorldEvents(EventCapacity);
+        var tunables = new WorldTunables();
+
+        // Before any module registers, so a pack reads the engine's rejections by their type ID alone and a
+        // module that registers that ID fails the load as any second registration does.
+        var rejections = events.AddTheRejectionType(new NamespacedId(CommandStep.EngineModule), CommandCapacity);
+        var entities = new EntityTables(StartingEntityRows, MaximumLiveEntityIds);
+        RegisterEveryModule(ordered, systems, parts, stores, commands, events, tunables, entities);
+        tunables.AddToTheWorldBeingBuilt(stores, systems, commands);
         var worldStores = WorldStores.Of(stores, entities.Components, entityIds);
 
         // After the ID check: the tables are ordered by their components' IDs, which only then are known to
         // be one component each.
         entities.Build();
         RefuseAHashTrailTheWorldCannotHold(worldStores.All.Length);
+
+        commands.RefuseAnIdTwoRegistrationsHave();
+        events.RefuseATypeNoModuleRegistered();
+
+        // Before the parts, so a part sees the command step among the systems and can order its own against it.
+        var queue = new CommandQueue(CommandCapacity, CommandPayloadByteCapacity, CommandPayloadByteLimit);
+        systems.Add(CommandStep.For(queue, rejections, commands, systems, Log, Metrics));
         BuildEveryPart(parts, systems);
         var schedule = Schedule.Of(systems);
         RefuseATimeRingTheWorldCannotHold(schedule.Count);
 
         // Last, so a store is checked only once it is a world's: a module fills its stores while it
         // registers, before any system could have declared anything.
-        var access = SystemStoreAccess.Of(schedule, worldStores, ChecksStoreAccess);
-        return new World(schedule, worldStores, access, entities, entityIds, this);
+        var access = SystemStoreAccess.Of(schedule, worldStores, commands, ChecksStoreAccess);
+        return new World(schedule, worldStores, access, queue, events, tunables, entities, entityIds, this);
+    }
+
+    // Each module in dependency order, each with a builder of its own that carries its ID into the world's
+    // load errors.
+    private void RegisterEveryModule(
+        IReadOnlyList<IModule> ordered,
+        List<SystemRegistration> systems,
+        List<PartRegistration> parts,
+        List<StoreRegistration> stores,
+        RegisteredCommands commands,
+        WorldEvents events,
+        WorldTunables tunables,
+        EntityTables entities)
+    {
+        foreach (var module in ordered)
+        {
+            var builder = new ModuleBuilder(
+                module.Id, systems, parts, stores, commands, events, tunables, entities, Log, Metrics, Profiler);
+            Register(module, builder);
+        }
+    }
+
+    // A store's byte form is its values as they are in memory, and that form is little-endian: a world that
+    // cannot give those bytes is never built, and the tick pays nothing for the check.
+    private static void RefuseABigEndianMachine()
+    {
+        if (!BitConverter.IsLittleEndian)
+        {
+            throw new PlatformNotSupportedException(
+                "A world cannot be built on a big-endian machine: its stores' byte forms are little-endian.");
+        }
+    }
+
+    // The load boundary for a mod's code: whatever a module throws, the host is told which module it was (the
+    // moddability rule: a bad mod fails loudly at load, naming its pack).
+    private static void Register(IModule module, ModuleBuilder builder)
+    {
+        try
+        {
+            module.Register(builder);
+        }
+        catch (Exception cause)
+        {
+            throw new WorldLoadException($"Module '{module.Id}' failed while it registered: {cause.Message}", cause);
+        }
     }
 
     private void RefuseSettingsNoWorldCanHave()
@@ -209,13 +278,43 @@ public sealed class WorldBuilder
         if (StartingEntityCommands < 0)
         {
             throw new WorldLoadException(FormattableString.Invariant(
-                $"A world's command buffer cannot start with room for {StartingEntityCommands} spawns."));
+                $"A world's entity command buffer cannot start with room for {StartingEntityCommands} spawns."));
         }
 
         if (HashTickCapacity < 1)
         {
             throw new WorldLoadException(FormattableString.Invariant(
                 $"A world's hash trail must keep at least one hash tick, not {HashTickCapacity}."));
+        }
+
+        if (EventCapacity < 0)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world's tick cannot publish {EventCapacity} events of one type."));
+        }
+
+        RefuseACommandQueueNoWorldCanHave();
+    }
+
+    // None is a queue too: a world built to take no commands refuses every one as it would a full queue's.
+    private void RefuseACommandQueueNoWorldCanHave()
+    {
+        if (CommandCapacity < 0)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world's command queue cannot hold {CommandCapacity} commands."));
+        }
+
+        if (CommandPayloadByteCapacity < 0)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world's command queue cannot hold {CommandPayloadByteCapacity} payload bytes."));
+        }
+
+        if (CommandPayloadByteLimit < 0)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A command's payload cannot be limited to {CommandPayloadByteLimit} bytes."));
         }
     }
 

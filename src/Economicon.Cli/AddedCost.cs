@@ -17,9 +17,9 @@ namespace Economicon.Cli;
 /// <param name="Percentile99Nanoseconds">What its 99th percentile cost over that scenario's.</param>
 /// <param name="MaximumNanoseconds">What its slowest tick cost over that scenario's.</param>
 /// <param name="AllowedMedianNanoseconds">
-/// The most its median was allowed to add: the allowance's share of that scenario's median, rounded down to
-/// whole nanoseconds. The verdict itself is taken in whole nanoseconds times a whole percent, so a cost
-/// exactly at the allowance is exactly at it.
+/// The most its median was allowed to add: the allowance's own time, or its share of that scenario's median
+/// rounded down to whole nanoseconds. The verdict is taken against this number, so a cost exactly at the
+/// allowance is exactly at it and not a rounded double.
 /// </param>
 public sealed record AddedCost(
     string OverScenario,
@@ -45,9 +45,30 @@ public sealed record AddedCost(
             measurement.MedianNanoseconds - over.MedianNanoseconds,
             measurement.Percentile99Nanoseconds - over.Percentile99Nanoseconds,
             measurement.MaximumNanoseconds - over.MaximumNanoseconds,
-            // Through 128 bits because a time times a percent can pass 64.
-            (long)((Int128)over.MedianNanoseconds * limit.PercentOfItsMedian / Whole));
+            AllowedBy(limit, over.MedianNanoseconds));
     }
+
+    /// <summary>
+    /// The most <paramref name="limit"/> allows a median to add over a median of
+    /// <paramref name="theirMedianNanoseconds"/>: its own time, or its share of that median rounded down.
+    /// Rounding down is exact for the verdict, which is this number against the cost: a share taken as whole
+    /// nanoseconds times a whole percent fails at the same nanosecond.
+    /// </summary>
+    internal static long AllowedBy(AddedCostLimit limit, long theirMedianNanoseconds)
+    {
+        ArgumentNullException.ThrowIfNull(limit);
+
+        // Through 128 bits because a time times a percent can pass 64.
+        return limit.AtMostOnItsMedian is { } time
+            ? NanosecondsOf(time)
+            : (long)((Int128)theirMedianNanoseconds * limit.PercentOfItsMedian / Whole);
+    }
+
+    /// <summary>
+    /// <paramref name="time"/> in the nanoseconds every time of a report is held in. The limit holds a time
+    /// to one whose nanoseconds fit a whole number (<see cref="AddedCostLimit"/>).
+    /// </summary>
+    internal static long NanosecondsOf(TimeSpan time) => time.Ticks * TimeSpan.NanosecondsPerTick;
 
     /// <summary>The line the text report prints for it under the scenario whose cost it is.</summary>
     public string LineFor(string scenario) =>

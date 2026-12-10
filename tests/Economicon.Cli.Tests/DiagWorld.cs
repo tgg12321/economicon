@@ -17,13 +17,26 @@ internal static class DiagWorld
     internal const int Systems = 10;
 
     /// <summary>
-    /// The zones one tick of the world closes: the load's hundred steps for each of its ten systems, inside
-    /// the zone the world opens around each system.
+    /// The engine's own step that applies a tick's commands: the first system of every world, the load's
+    /// included.
     /// </summary>
-    internal const int ZonesPerTick = (Systems * 100) + Systems;
+    internal const string CommandStep = "engine:apply-commands";
+
+    /// <summary>
+    /// The zones one tick of the world closes: the load's hundred steps for each of its ten systems, inside
+    /// the zone the world opens around each system, and the zone around the engine's command step.
+    /// </summary>
+    internal const int ZonesPerTick = (Systems * 100) + Systems + 1;
 
     /// <summary>The steps of one system, each of which is one zone of the load's own.</summary>
     internal const int StepsPerSystem = 100;
+
+    /// <summary>
+    /// The metric series every world's engine registers for its commands and its sim events, last because
+    /// they are made once every module has registered its own.
+    /// </summary>
+    internal static readonly string[] EngineSeries =
+        ["engine:commands.applied", "engine:commands.rejected", "engine:events.published"];
 
     // Nothing in the load draws, so any seed does; a fixed one keeps two runs of the verb byte for byte equal.
     private const ulong Seed = 1;

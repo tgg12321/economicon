@@ -48,10 +48,15 @@ public class BenchSystemTimesTests
 
     private const long ThirdsLongestNanoseconds = ThirdNanoseconds + (ALongTick * 1_000);
 
-    // One tick of the world: the reading the world takes before its first system, the three systems above,
-    // and the reading the measurement itself takes before the tick.
+    // The engine's command step, the first system of every world: it has no commands to apply here, so all
+    // it takes is the world's three readings around it.
+    private const string CommandStep = "engine:apply-commands";
+    private const long CommandStepNanoseconds = ClockReadingsPerSystem * 1_000;
+
+    // One tick of the world: the reading the world takes before its first system, the command step, the
+    // three systems above, and the reading the measurement itself takes before the tick.
     private const long TickNanoseconds =
-        FirstNanoseconds + SecondNanoseconds + ThirdNanoseconds + 1_000 + 1_000;
+        CommandStepNanoseconds + FirstNanoseconds + SecondNanoseconds + ThirdNanoseconds + 1_000 + 1_000;
 
     [Test]
     public void BenchJson_AScenarioThatRunsAWorld_HoldsEverySystemInRunOrderWithItsPhaseAndItsOwnNumbers()
@@ -68,24 +73,26 @@ public class BenchSystemTimesTests
         using var report = JsonDocument.Parse(run.Output);
         var systems = report.RootElement.GetProperty("scenarios").EnumerateArray().Single()
             .GetProperty("systems").EnumerateArray().ToArray();
-        Assert.That(systems, Has.Length.EqualTo(3));
+        Assert.That(systems, Has.Length.EqualTo(4));
         Assert.Multiple(() =>
         {
-            // In the order the world ran them: the phases' order, not the order the module registered them in.
-            Assert.That(Reported(systems[0]), Is.EqualTo(("test:first", "PreUpdate", FirstNanoseconds)));
-            Assert.That(Reported(systems[1]), Is.EqualTo(("test:second", "Update", SecondNanoseconds)));
-            Assert.That(Reported(systems[2]), Is.EqualTo(("test:third", "Publish", ThirdNanoseconds)));
+            // In the order the world ran them: the engine's command step, then the phases' order, not the
+            // order the module registered them in.
+            Assert.That(Reported(systems[0]), Is.EqualTo((CommandStep, "ApplyCommands", CommandStepNanoseconds)));
+            Assert.That(Reported(systems[1]), Is.EqualTo(("test:first", "PreUpdate", FirstNanoseconds)));
+            Assert.That(Reported(systems[2]), Is.EqualTo(("test:second", "Update", SecondNanoseconds)));
+            Assert.That(Reported(systems[3]), Is.EqualTo(("test:third", "Publish", ThirdNanoseconds)));
 
             // The third system's last measured tick is a hundred microseconds longer, which is its maximum
             // and neither its median nor its 99th percentile.
-            Assert.That(systems[2].GetProperty("percentile99Nanoseconds").GetInt64(), Is.EqualTo(ThirdNanoseconds));
+            Assert.That(systems[3].GetProperty("percentile99Nanoseconds").GetInt64(), Is.EqualTo(ThirdNanoseconds));
             Assert.That(
-                systems[2].GetProperty("maximumNanoseconds").GetInt64(), Is.EqualTo(ThirdsLongestNanoseconds));
+                systems[3].GetProperty("maximumNanoseconds").GetInt64(), Is.EqualTo(ThirdsLongestNanoseconds));
 
             // The first system's long tick is a warm-up tick, so none of its three numbers knows about it:
             // the world keeps the measured ticks alone.
-            Assert.That(systems[0].GetProperty("percentile99Nanoseconds").GetInt64(), Is.EqualTo(FirstNanoseconds));
-            Assert.That(systems[0].GetProperty("maximumNanoseconds").GetInt64(), Is.EqualTo(FirstNanoseconds));
+            Assert.That(systems[1].GetProperty("percentile99Nanoseconds").GetInt64(), Is.EqualTo(FirstNanoseconds));
+            Assert.That(systems[1].GetProperty("maximumNanoseconds").GetInt64(), Is.EqualTo(FirstNanoseconds));
         });
         Assert.That(run.ExitCode, Is.Zero);
     }
@@ -109,7 +116,7 @@ public class BenchSystemTimesTests
         Assert.That(
             run.Output,
             Does.Contain(
-                $"        systems 3, slowest by median: test:third (Publish) {ThirdNanoseconds} ns, "
+                $"        systems 4, slowest by median: test:third (Publish) {ThirdNanoseconds} ns, "
                 + $"test:second (Update) {SecondNanoseconds} ns, test:first (PreUpdate) {FirstNanoseconds} ns"
                 + Environment.NewLine));
         Assert.That(run.ExitCode, Is.Zero);

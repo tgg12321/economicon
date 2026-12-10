@@ -490,3 +490,5 @@ Economicon.Core.Profiler.ZonesClosedOn(int thread) -> long
 Economicon.Core.Profiler.RecordCountOn(int thread) -> int
 Economicon.Core.Profiler.GetRecordOn(int thread, int index) -> Economicon.Core.ZoneRecord
 Economicon.Core.Jobs.JobScheduler.ThreadCount.get -> int
+Economicon.Core.AddedCostLimit.AddedCostLimit(string! ofScenario, System.TimeSpan atMostOnItsMedian) -> void
+Economicon.Core.AddedCostLimit.AtMostOnItsMedian.get -> System.TimeSpan?

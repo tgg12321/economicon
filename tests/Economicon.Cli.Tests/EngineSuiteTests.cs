@@ -56,6 +56,13 @@ public class EngineSuiteTests
     private const double ContentReadMaximumBudgetMilliseconds = 900;
 
     private const string CoreLoad = "engine:core-load";
+    private const string CommandLoad = EngineSuite.CommandLoadName;
+
+    // The report's names for what the measured ticks of command-load really did (progress.md, T10).
+    private const string CommandsApplied = "commandsApplied";
+    private const string CommandsRejected = "commandsRejected";
+    private const string SimEventsPublished = "simEventsPublished";
+    private const string SimEventsRead = "simEventsRead";
 
     private const string WithNoDiagnostics = EngineSuite.CoreLoadWorldsWithNoDiagnostics;
     private const string WithCaptureOff = EngineSuite.CoreLoadWorldsWithCaptureOff;
@@ -65,7 +72,8 @@ public class EngineSuiteTests
     // them reports the order its systems ran in, their times and its state, and no other scenario does.
     private static readonly string[] WorldScenarios =
     [
-        DiagLoad, ScheduleLoad, EntityLoad, CoreLoad, WithNoDiagnostics, WithCaptureOff, WithCaptureOn,
+        DiagLoad, ScheduleLoad, EntityLoad, CoreLoad, CommandLoad, WithNoDiagnostics, WithCaptureOff,
+        WithCaptureOn,
     ];
 
     // Design section 9: 2 a usage error.
@@ -202,7 +210,8 @@ public class EngineSuiteTests
             {
                 DiagLoad, FixedMath, DMath, RngDraws, EntityIds, ScheduleLoad, HashLoadScenario, FieldImage,
                 SerializeLoad, PackOrder, EntityLoad, ContentRead, RulesLoadName, JobsLoadOnOneThread,
-                JobsLoadOnEightThreads, CoreLoad, WithNoDiagnostics, WithCaptureOff, WithCaptureOn,
+                JobsLoadOnEightThreads, CoreLoad, CommandLoad, WithNoDiagnostics, WithCaptureOff,
+                WithCaptureOn,
             }));
         Assert.That(Named(scenarios, DiagLoad).WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(Named(scenarios, DiagLoad).MeasuredTicks, Is.EqualTo(MeasuredTicks));
@@ -329,14 +338,15 @@ public class EngineSuiteTests
         // The world's zone around each of its systems, on every tick of the pass: the ticks really ran.
         Assert.That(engine.ScheduleLoadTicksRun, Is.EqualTo(ScheduleLoadWarmUpTicks + ScheduleLoadMeasuredTicks));
 
-        // And the text report names its systems in one bounded line, however many of them there are: two
-        // hundred systems, three of them named, and the line ends there. On this clock every system took no
-        // time at all, so the three it names are the three lowest IDs.
+        // And the text report names its systems in one bounded line, however many of them there are: the
+        // load's two hundred systems and the engine's command step, three of them named, and the line ends
+        // there. On this clock every system took no time at all, so the three it names are the three lowest
+        // IDs, the command step's first.
         Assert.That(
             output.ToString(),
             Does.Contain(
-                "        systems 200, slowest by median: engine:system000 (ApplyCommands) 0 ns, "
-                + "engine:system001 (PreUpdate) 0 ns, engine:system002 (Update) 0 ns" + Environment.NewLine));
+                "        systems 201, slowest by median: engine:apply-commands (ApplyCommands) 0 ns, "
+                + "engine:system000 (ApplyCommands) 0 ns, engine:system001 (PreUpdate) 0 ns" + Environment.NewLine));
 
         // And says what the world's state came to: no module of it registered a store, so the one it has is
         // its own store of its entity IDs, which it never spawned into (work/m1-entities/progress.md, T6).
@@ -408,6 +418,7 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, PackOrder, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, EntityLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, CommandLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, WithNoDiagnostics, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, WithCaptureOff, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, WithCaptureOn, new ScenarioBaseline(0, 0, 0));
@@ -809,7 +820,8 @@ public class EngineSuiteTests
 
         var scenarios = engine.Scenarios();
         string[] thatCount =
-            [HashLoadScenario, EntityLoad, CoreLoad, WithNoDiagnostics, WithCaptureOff, WithCaptureOn];
+            [HashLoadScenario, EntityLoad, CoreLoad, CommandLoad, WithNoDiagnostics, WithCaptureOff,
+                WithCaptureOn];
 
         var thatCountNothing = scenarios.Where(
             scenario => !thatCount.Contains(scenario.Name, StringComparer.Ordinal));
@@ -1386,8 +1398,9 @@ public class EngineSuiteTests
         Assert.That(exitCode, Is.Zero);
     }
 
-    // The same pass as JSON: the two systems in the order they ran with each one's times, the world's final
-    // state hash and every store's, and the entities it left alive (goal.md, *Done when*, item 8).
+    // The same pass as JSON: the engine's command step and the two systems in the order they ran with each
+    // one's times, the world's final state hash and every store's, and the entities it left alive (goal.md,
+    // *Done when*, item 8).
     [Test]
     [Category("Slow")]
     public void BenchJson_TheEnginesSuite_CarriesEntityLoadsSystemsItsStateHashesAndItsLiveEntityCount()
@@ -1417,10 +1430,13 @@ public class EngineSuiteTests
         Assert.That(scenario.GetProperty("scenario").GetString(), Is.EqualTo(EntityLoad));
         Assert.That(
             systems.EnumerateArray().Select(system => system.GetProperty("system").GetString()),
-            Is.EqualTo(new[] { EntityLoadModule.UpdateId.ToString(), EntityLoadModule.ChurnId.ToString() }));
-        Assert.That(systems[0].GetProperty("medianNanoseconds").GetInt64(), Is.Zero);
-        Assert.That(systems[0].GetProperty("percentile99Nanoseconds").GetInt64(), Is.Zero);
-        Assert.That(systems[0].GetProperty("maximumNanoseconds").GetInt64(), Is.Zero);
+            Is.EqualTo(new[]
+            {
+                "engine:apply-commands", EntityLoadModule.UpdateId.ToString(), EntityLoadModule.ChurnId.ToString(),
+            }));
+        Assert.That(systems[1].GetProperty("medianNanoseconds").GetInt64(), Is.Zero);
+        Assert.That(systems[1].GetProperty("percentile99Nanoseconds").GetInt64(), Is.Zero);
+        Assert.That(systems[1].GetProperty("maximumNanoseconds").GetInt64(), Is.Zero);
         Assert.That(scenario.GetProperty("finalStateHash").GetString(), Is.Not.Empty);
         Assert.That(
             stores.EnumerateArray().Select(store => store.GetProperty("store").GetString()),
@@ -1464,11 +1480,13 @@ public class EngineSuiteTests
         Assert.That(error.ToString(), Is.Empty);
         Assert.That(scenario.GetProperty("scenario").GetString(), Is.EqualTo(CoreLoad));
 
-        // The fold first, then the ten visits in order, then the churn: the schedule the module declared.
+        // The engine's command step, then the fold, the ten visits in order and the churn: the schedule the
+        // module declared, after the step every world runs first.
         Assert.That(
             systems.EnumerateArray().Select(system => system.GetProperty("system").GetString()),
             Is.EqualTo(new[]
             {
+                DiagWorld.CommandStep,
                 CoreLoadModule.FoldSystemId.ToString(),
                 CoreLoadModule.VisitId(0).ToString(), CoreLoadModule.VisitId(1).ToString(),
                 CoreLoadModule.VisitId(2).ToString(), CoreLoadModule.VisitId(3).ToString(),
@@ -1630,6 +1648,123 @@ public class EngineSuiteTests
                 Median: TimeSpan.FromMilliseconds(4),
                 Percentile99: TimeSpan.FromMilliseconds(6.9),
                 Maximum: TimeSpan.FromMilliseconds(13.9))));
+        });
+    }
+
+    // Every number of the scenario is one the suite passes in: its load is core-load's plus the module's
+    // own thousand commands and ten thousand events a tick, its ticks are core-load's so the two medians are
+    // read against each other, and its allowance over core-load is the epic's millisecond (goal.md,
+    // *Performance*).
+    [Test]
+    public void Scenarios_TheEnginesSuite_HoldCommandLoadAtCoreLoadsSizeWithTheEpicsAllowanceOverIt()
+    {
+        using var engine = new EngineSuite();
+
+        var scenario = Named(engine.Scenarios(), CommandLoad);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                (scenario.WarmUpTicks, scenario.MeasuredTicks),
+                Is.EqualTo((CoreLoadWarmUpTicks, CoreLoadMeasuredTicks)));
+            Assert.That(CommandLoadModule.OrdersPerTick, Is.EqualTo(1_000));
+            Assert.That(CommandLoadModule.RejectedPerTick, Is.EqualTo(100));
+            Assert.That(CommandLoadModule.EventsPerTick, Is.EqualTo(10_000));
+
+            // The one number the epic's table gives this child: what its commands and events may add to
+            // core-load's median, in the same run, as a time and not as a share of that median.
+            Assert.That(
+                scenario.AddedCostLimit,
+                Is.EqualTo(new AddedCostLimit(CoreLoad, TimeSpan.FromMilliseconds(1))));
+
+            // Its own three times are core-load's budget plus that millisecond: the epic gives it no budget
+            // of its own beyond what it may add.
+            Assert.That(scenario.Budget, Is.EqualTo(new TickBudget(
+                Median: TimeSpan.FromMilliseconds(5),
+                Percentile99: TimeSpan.FromMilliseconds(7.9),
+                Maximum: TimeSpan.FromMilliseconds(14.9))));
+
+            // The same world as core-load's underneath, so the same chunks go to the same eight threads; the
+            // command module's two systems run on the tick's own thread.
+            Assert.That(
+                scenario.ParallelWork,
+                Is.EqualTo(new ParallelWork(CoreLoadThreads, CoreLoadChunkSize, CoreLoadChunkCount)));
+            Assert.That(scenario.AllocatedOnOtherThreads?.Invoke(), Is.Zero);
+        });
+    }
+
+    // core-load and command-load handed to the verb as a pair, which is how the allowance is read: the
+    // second one's report carries what its measured ticks applied, rejected, published and read, the
+    // difference from the first one's median, and not one byte allocated on the tick thread or the eight
+    // workers (goal.md, *Done when*, item 8). Slow: two full-size worlds of 1,301 ticks each.
+    [Test]
+    [Category("Slow")]
+    public void BenchJson_TheEnginesSuite_RunsCommandLoadAfterCoreLoad_AndCarriesItsCommandAndEventCounts()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+        var baselines = BaselineFile.ReadFrom(path);
+        baselines.Record(TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, CommandLoad, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var scenarios = engine.Scenarios();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--json", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [Named(scenarios, CoreLoad), Named(scenarios, CommandLoad)]);
+
+        Assert.That(error.ToString(), Is.Empty);
+        using var report = JsonDocument.Parse(output.ToString());
+        var scenario = report.RootElement.GetProperty("scenarios")[1];
+        var counts = scenario.GetProperty("counts");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenario.GetProperty("scenario").GetString(), Is.EqualTo(CommandLoad));
+
+            // Nine in ten of the thousand commands of every measured tick applied, and the tenth refused:
+            // the warm-up ticks did the same work and are not in these numbers.
+            Assert.That(
+                counts.GetProperty(CommandsApplied).GetInt64(),
+                Is.EqualTo((long)CoreLoadMeasuredTicks
+                    * (CommandLoadModule.OrdersPerTick - CommandLoadModule.RejectedPerTick)));
+            Assert.That(
+                counts.GetProperty(CommandsRejected).GetInt64(),
+                Is.EqualTo((long)CoreLoadMeasuredTicks * CommandLoadModule.RejectedPerTick));
+            Assert.That(
+                counts.GetProperty(CommandsRejected).GetInt64() * 10,
+                Is.EqualTo((long)CoreLoadMeasuredTicks * CommandLoadModule.OrdersPerTick));
+
+            // And every one of the ten thousand events of those ticks was published and read.
+            Assert.That(
+                counts.GetProperty(SimEventsPublished).GetInt64(),
+                Is.EqualTo((long)CoreLoadMeasuredTicks * CommandLoadModule.EventsPerTick));
+            Assert.That(
+                counts.GetProperty(SimEventsRead).GetInt64(),
+                Is.EqualTo((long)CoreLoadMeasuredTicks * CommandLoadModule.EventsPerTick));
+
+            // The state its commands and events left, which says the ticks really ran.
+            Assert.That(scenario.GetProperty("produced").GetString(), Is.Not.Empty);
+            Assert.That(scenario.GetProperty("finalStateHash").GetString(), Is.Not.Empty);
+
+            // The difference from core-load's median, read against the millisecond it may add. On a standing
+            // clock both medians are 0 ns, so the difference is 0 and the allowance holds.
+            Assert.That(
+                scenario.GetProperty("addedCost").GetProperty("overScenario").GetString(), Is.EqualTo(CoreLoad));
+            Assert.That(
+                scenario.GetProperty("addedCost").GetProperty("allowedMedianNanoseconds").GetInt64(),
+                Is.EqualTo(1_000_000));
+
+            // The bytes of every thread that ran the tick: the tick thread's, read by the verb, and the
+            // eight pool threads', read by the scenario.
+            Assert.That(scenario.GetProperty("allocatedBytes").GetInt64(), Is.Zero);
+            Assert.That(exitCode, Is.Zero);
         });
     }
 

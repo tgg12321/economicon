@@ -26,6 +26,10 @@ internal sealed class WorldHost : IDisposable
     private readonly int _chunkSize;
     private readonly int _startingEntityRows;
     private readonly int _startingEntityCommands;
+    private readonly int _commands;
+    private readonly int _commandPayloadBytes;
+    private readonly int _commandPayloadByteLimit;
+    private readonly int _eventCapacity;
 
     // The host's own scheduler; none when the test handed in a pool several worlds share, which stays the
     // test's to dispose.
@@ -35,8 +39,13 @@ internal sealed class WorldHost : IDisposable
         ulong seed = 20_261_209, int timedTicks = 8, long clockStep = 0, bool checksStoreAccess = true,
         int hashInterval = 1, int hashTicks = 128, int threads = 1, int chunkSize = 16, int ticksPerSample = 1,
         JobScheduler? sharedJobs = null, int? logLinesPerTick = null, int startingEntityRows = 16,
-        int startingEntityCommands = 16)
+        int startingEntityCommands = 16, int commands = 64, int commandPayloadBytes = 1024,
+        int commandPayloadByteLimit = 64, int eventCapacity = 64)
     {
+        _eventCapacity = eventCapacity;
+        _commands = commands;
+        _commandPayloadBytes = commandPayloadBytes;
+        _commandPayloadByteLimit = commandPayloadByteLimit;
         Seed = new WorldSeed(seed);
         Time = new FakeTime { Step = clockStep };
         Log = logLinesPerTick is { } limit
@@ -88,6 +97,10 @@ internal sealed class WorldHost : IDisposable
             HashTickCapacity = _hashTicks,
             StartingEntityRows = _startingEntityRows,
             StartingEntityCommands = _startingEntityCommands,
+            CommandCapacity = _commands,
+            CommandPayloadByteCapacity = _commandPayloadBytes,
+            CommandPayloadByteLimit = _commandPayloadByteLimit,
+            EventCapacity = _eventCapacity,
         };
 
     internal World Build(IReadOnlyList<IModule> modules) => Builder(modules).Build();

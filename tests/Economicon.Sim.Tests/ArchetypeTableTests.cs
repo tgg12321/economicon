@@ -263,12 +263,14 @@ public class ArchetypeTableTests
     public void Write_ThroughOneWorldsComponent_LeavesTheSameEntityOfAnotherWorldItsValue()
     {
         // Not checked: the test writes the values itself, between two ticks, as no system of a world does.
+        // A host a world: the engine's own metric series are one world's, so two worlds never share a sampler.
         using var host = new WorldHost(checksStoreAccess: false);
+        using var secondHost = new WorldHost(checksStoreAccess: false);
         var herd = new HerdModule();
         var first = host.Build([herd]);
         var ageOfTheFirst = herd.Age;
         var inTheFirst = SpawnTrees(first, herd, ages: [10]);
-        var second = host.Build([herd]);
+        var second = secondHost.Build([herd]);
         var inTheSecond = SpawnTrees(second, herd, ages: [10]);
 
         ageOfTheFirst.Write(inTheFirst[0]) = 77;

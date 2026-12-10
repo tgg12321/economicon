@@ -50,7 +50,8 @@ public class RunReportTests
     // The engine's diagnostics load: ten systems, each a hundredth of the load (DiagModule).
     private static readonly string[] DiagLoadModule = ["diag:load 1.0.0"];
 
-    private const int DiagLoadSystemCount = 10;
+    // The load's ten systems and the engine's own command step, which every world runs first.
+    private const int DiagLoadSystemCount = DiagWorld.Systems + 1;
 
     private RunsFolder _runs = null!;
     private ScenarioFolder _scenarios = null!;
@@ -136,13 +137,17 @@ public class RunReportTests
             Assert.That(TheThreeTimes(report.GetProperty("tickTimes")), Has.All.GreaterThanOrEqualTo(0));
             Assert.That(systems, Has.Length.EqualTo(DiagLoadSystemCount));
             Assert.That(
-                systems.Select(system => system.GetProperty("module").GetString()),
+                Reported(systems[0]),
+                Is.EqualTo((DiagWorld.CommandStep, "engine:commands", nameof(SystemPhase.ApplyCommands))));
+            Assert.That(
+                Reported(systems[1]), Is.EqualTo(("diag:system0", "diag:load", nameof(SystemPhase.Update))));
+            Assert.That(
+                systems.Skip(1).Select(system => system.GetProperty("module").GetString()),
                 Has.All.EqualTo("diag:load"));
             Assert.That(
-                systems.Select(system => system.GetProperty("phase").GetString()),
+                systems.Skip(1).Select(system => system.GetProperty("phase").GetString()),
                 Has.All.EqualTo(nameof(SystemPhase.Update)));
-            Assert.That(systems[0].GetProperty("system").GetString(), Is.EqualTo("diag:system0"));
-            Assert.That(TheThreeTimes(systems[0]), Has.All.GreaterThanOrEqualTo(0));
+            Assert.That(TheThreeTimes(systems[1]), Has.All.GreaterThanOrEqualTo(0));
         });
     }
 
@@ -392,6 +397,11 @@ public class RunReportTests
 
         return string.Join("\n", kept.Select(field => $"{field.Key}: {field.Value}"));
     }
+
+    private static (string System, string Module, string Phase) Reported(JsonElement system) =>
+        (system.GetProperty("system").GetString()!,
+            system.GetProperty("module").GetString()!,
+            system.GetProperty("phase").GetString()!);
 
     private static long[] TheThreeTimes(JsonElement times) =>
     [

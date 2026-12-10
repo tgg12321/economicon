@@ -37,7 +37,10 @@ public class HitchCaptureTests
 
     // The two zone names a captured tick of the slow module holds, oldest first as a ring is read: the
     // system's own zone closes inside the one the world opens around the system.
-    private static readonly string[] TheSlowTicksZones = [SlowTickModule.ZoneName, SlowTickModule.SystemId];
+    // The engine's command step closes its zone before any module's system runs; the module's own zone closes
+    // inside the one the world opens around its system.
+    private static readonly string[] TheSlowTicksZones =
+        [DiagWorld.CommandStep, SlowTickModule.ZoneName, SlowTickModule.SystemId];
 
     // The two files a run that captured hitches leaves: the file the hitches were written to while it ran is
     // spliced into the report and gone with it.

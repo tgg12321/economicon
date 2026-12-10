@@ -16,6 +16,9 @@ namespace Economicon.Cli;
 /// </summary>
 public sealed partial class EngineSuite
 {
+    /// <summary>The name of the scenario, which <c>command-load</c>'s allowance is read against.</summary>
+    public const string CoreLoadName = $"{Name}:core-load";
+
     private MetricSampler? _coreLoadMetrics;
     private JsonLinesLog? _coreLoadLog;
     private World? _coreLoadWorld;
@@ -38,7 +41,7 @@ public sealed partial class EngineSuite
     // twelve systems took, the state its last tick left - the world's final state hash and every store's -
     // and the entities it left alive.
     private BenchmarkScenario CoreLoadScenario() =>
-        new($"{Name}:core-load", CoreLoadWarmUpTicks, CoreLoadMeasuredTicks, CoreLoadBudget, StartCoreLoad)
+        new(CoreLoadName, CoreLoadWarmUpTicks, CoreLoadMeasuredTicks, CoreLoadBudget, StartCoreLoad)
         {
             ParallelWork = CoreLoadWork,
             Systems = () => SystemTimesOf(_coreLoadWorld),
