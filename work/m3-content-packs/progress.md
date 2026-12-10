@@ -3039,3 +3039,13 @@ matches this goal's own 45.5 / 50.8 / 54.1 ms rows, while a settled fixture read
 to park it again "if the median of a reused-fixture pass is still over 50 ms", and the settled state is what
 he asked for ("sit on disk the way a player's mods have"), so nothing is parked - but the first pass or two on
 any machine will report red, and the summary says so.
+
+### Merged `origin/main` (`m2-field-images`) at `93399d5`, 2026-12-10
+
+Conflicts only in the bench host, each resolved by keeping both sides. `BenchmarkScenario` holds this goal's
+`MayAllocate` beside `main`'s `BytesAllowedPerTick` and `Counts`; `ScenarioJudgement.WhatTheZeroByteRuleSays`
+and `ScenarioMeasurement.Of` check `MayAllocate` first and otherwise judge against `BytesAllowedOf`, so a
+loading scenario stays unjudged (T10 decision) and a tick scenario is held to its allowance (zero unless it
+states one, as on `main`). `engine:pack-order` runs last in the suite and its tests find it by name. PublicAPI
+and `baselines.jsonl` are unions; no recorded number changed. Note for review: `Scenarios_TheOtherEight_CountNothing`
+renamed `Scenarios_TheOtherNine_CountNothing` because the suite now has ten scenarios. Fast gate green.

@@ -8,7 +8,6 @@
 
 **Before you merge:**
 - One problem is left: two checks running at once can wipe the speed check's test mods
-- Bring the branch up to date with your main branch first; a few files clash
 - The mod-reading speed check can report red the first time it runs on a machine
 
 ## Details
@@ -226,16 +225,17 @@ Carried from round 1 and round 2:
 
 ### The merge with `main`
 
-`origin/main` is 164 commits ahead of this branch since the last merge (`2813ad6`), and `git merge-tree`
-reports 14 conflict hunks, all in the bench host: `EngineSuite.cs`, `ScenarioJudgement.cs`,
-`ScenarioMeasurement.cs`, `Economicon.Core/BenchmarkScenario.cs`, both `PublicAPI.Unshipped.txt`,
-`EngineSuiteTests.cs`, `ScenarioJudgementTests.cs` and `benchmarks/baselines.jsonl`. The goal's *Build checks*
-item only asked for `origin/main` to be merged so that `m1-determinism-analyzers` ran over this code, which
-was done at `dbd9eae` and `487059e` and whose four findings are fixed, so a fresh merge is not a *Done when*
-item. It is merge work rather than wrong work: on `main`, `MayAllocate` no longer exists -
-`BenchmarkScenario` moved to `Economicon.Core` and takes `BytesAllowedPerTick` - so merging means choosing a
-per-tick byte allowance for `engine:pack-order` (about 895 KB, from 23,272,536 bytes over 26 ticks). Nothing
-else in the diverged bench host contradicts what this goal built.
+`origin/main` (through `e807d5f`, `m2-field-images` finished) is merged at `93399d5`. The conflicts were all in
+the bench host and were resolved by keeping both sides: `MayAllocate` (this goal's T10 decision in
+progress.md) stays beside `main`'s `BytesAllowedPerTick` and `Counts` on `BenchmarkScenario`, and a scenario
+that may allocate is neither judged nor measured a second time whatever allowance it states, while every
+other scenario is judged against its allowance as on `main`. This goal's T10 decision rejected a byte budget
+for loading on evidence, and `BytesAllowedPerTick` is documented for ticks that cannot reach zero, so
+`engine:pack-order` takes no allowance; the ~895 KB allowance forecast before the merge was not needed.
+`engine:pack-order` runs tenth in the suite, after `main`'s `hash-load`, `field-image` and `serialize-load`;
+its tests find it by name. Both `PublicAPI.Unshipped.txt` files and `benchmarks/baselines.jsonl` are the union
+of both sides, no recorded number changed. `Scenarios_TheOtherEight_CountNothing` is renamed
+`Scenarios_TheOtherNine_CountNothing` because the suite has one more scenario; its body is `main`'s.
 
 ### The checks
 
