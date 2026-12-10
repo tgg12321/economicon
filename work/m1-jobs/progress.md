@@ -1782,3 +1782,160 @@ byte allowance and this goal's "on the threads the scenario counts itself" wordi
 **Notes for review after the merge.** The fast check (`GREEN in 23.9s`) lists the five `Sample_*` tests renamed
 `EndTick_*` (T7) and the two `PublicAPI.Unshipped.txt` files (each member's reason is under the task that added it;
 the merge added only main's lines and this goal's, unchanged).
+
+## T9: the `core-load` world at any size and its full-size thread-count sweep (2026-12-10)
+
+**What changed.** `origin/main` was fetched first: nothing to merge (`git rev-list --count HEAD..origin/main`:
+0; main is at `e257223`, the merge that brought `m1-entities` in is already on this branch), so T9's
+`blocked_by` stayed clear and the task was worked. `src/Economicon.Cli` gained the `core-load` world of the
+epic's *Performance* section, buildable at any size:
+
+- `CoreLoadModule` (public): 100,000 entities in 4 archetypes, 10 systems that each visit every entity once,
+  a table store of 65,536 rows, 1,000 spawns and 1,000 removals a tick, every store hashed every tick. Its
+  other constructor takes the entities, the churn and the field rows, so a test or a later scenario builds
+  the same shape at any size. `ScenarioChunkSize` is 1,024, measured below.
+- `CoreLoad`: the three components (`core-load-level`, a `Fixed64`, on all four archetypes;
+  `core-load-extent` and `core-load-weight` on two each), the four archetypes, the query over every entity,
+  and the churn, which removes evenly spaced rows of each table from a place that walks on a prime stride and
+  spawns as many into each archetype with the tick's number in every starting value.
+- `CoreLoadVisit`: one of the ten visit systems. It splits the query's rows as one run
+  (`context.Jobs.Run(job, load.LiveRows(), context.ChunkSize)`) and each chunk takes its own stream
+  (`context.ChunkStream(chunk)`), one draw, one `Fixed64` multiply and an add per row, writing the level
+  through the component the chunk takes inside `RunChunk`.
+- `CoreLoadFold`: the field pass. It writes all 65,536 rows from parallel chunks, a draw and a multiply-add
+  each, then folds them with an ordered reduction whose combine grows what came before by a sixty-fourth
+  before adding the chunk's sum, into a one-row store `core-load-total`. The fold is what a partial combined
+  out of its place changes, so it is what the sweep holds the scheduler to.
+
+**Evidence.** Fast check `GREEN in 26.3s` (build, fast tests, guard scan; the notes it lists are T7's and
+T8's, each with its reason above - this task added none). Full check here, Release with the slow tier:
+`GREEN in 211.5s` (tests 191.8 s). Tests:
+
+| What goal.md asks | The test that proves it |
+|---|---|
+| `core-load` builds at a size the caller chooses | `CoreLoadTests` (6: the fill reaches the entities it churns; a churned tick keeps the size and moves the IDs; a size that does not spread fails naming the numbers; a field store of no rows fails; 0 bytes on the tick's own thread with 1 and with 8 threads) |
+| ten systems each visit every entity once, in parallel chunks, with one draw and `Fixed64` arithmetic | `CoreLoadVisitTests` (3 cases, 1, 2 and 8 threads: every live entity's level, read through the public component, equals what ten passes of the public chunk streams give, worked out in the test from `RandomSource.ForChunk` alone. Four tables of ten rows with chunks of eight, so chunks straddle table boundaries: an entity skipped or visited twice at a boundary, or a draw taken out of step, fails it) |
+| the table store written in chunks and folded in chunk order | `CoreLoadFoldTests` (6 cases, 1, 2 and 8 threads: every field row equals what its chunk's stream gives over three ticks; the total equals a by-hand fold, in chunk order, of the rows the run itself left) |
+| the full shape | `CoreLoadShapeTests` (3: the module's own numbers; a full-size world has ten visit systems, a 65,536-row field store and a one-row total; slow - the full-size fill reaches 100,000 entities, three churned ticks keep it there and move its IDs, and the trail holds all six stores at every one of the 103 ticks) |
+| at least 100 ticks with 1, 2, 8 and 32 threads give the same trail | `CoreLoadThreadSweepTests` (slow, so `check.ps1 -Full` and CI; 3 cases against the one-thread trail, run once for the fixture; plus every store at every tick and no tick's field hash like another's) |
+
+**The sweep turns red on a misordered combine.** Throwaway change to
+`src/Economicon.Core/Jobs/ChunkReduction.cs` (`PartialsJob.RunChunk` wrote its partial at
+`Interlocked.Increment(ref _arrived) - 1` instead of `chunk.Index`, so partials are folded in arrival order):
+
+```
+Failed Advance_OfTheCoreLoadWorld_LeavesTheTrailOneThreadLeaves(2)  [837 ms]  Values differ at index [75]
+Failed Advance_OfTheCoreLoadWorld_LeavesTheTrailOneThreadLeaves(8)  [321 ms]  Values differ at index [3]
+Failed Advance_OfTheCoreLoadWorld_LeavesTheTrailOneThreadLeaves(32) [248 ms]  Values differ at index [3]
+```
+
+The one-thread run is unchanged by it, as it must be: on one thread arrival order *is* chunk order. Reverted
+with `git checkout -- src/Economicon.Core/Jobs/ChunkReduction.cs`, not committed. `CoreLoadFoldTests` passed
+under the same change: its 36 rows in 5 chunks are so light that the chunks happened to arrive in order. The
+reduction's order is held directly by `JobSchedulerReductionTests` (T3) and at scale by this sweep; the fold
+tests are there for the combine, the initial value and the chunk boundaries.
+
+**The full gate's time, before and after the sweep.** Both Release, on this PC, with other lanes running:
+before `GREEN in 197.2s` (tests 187.4 s, the sweep's file moved out of the project), after `GREEN in 211.5s`
+(tests 191.8 s). The sweep costs about 4.4 s of the test step: four runs of 200 ticks of the full shape, at
+9.0 ms a tick on one thread and about 2.1 ms on eight.
+
+### Decision: the chunk size `core-load` uses (T9, 2026-12-10)
+**Options:** 256, 512, 1,024, 2,048, 4,096 and 16,384 rows, measured on the full shape (100,000 entities over
+10 visit systems and a 65,536-row field pass), 20 warm-up and 50 measured ticks after the 100 fill ticks, on
+1 and on 8 threads, run twice. Median tick time for the whole world, microseconds:
+
+| chunk | entity chunks | field chunks | 1 thread, run 1 / 2 | 8 threads, run 1 / 2 | 8-to-1 |
+|---|---|---|---|---|---|
+| 256 | 391 | 256 | 8756 / 9312 | 2087 / 2085 | 0.24 / 0.22 |
+| 512 | 196 | 128 | 8645 / 8936 | 2088 / 2007 | 0.24 / 0.22 |
+| 1024 | 98 | 64 | 8966 / 9058 | 2105 / 2013 | 0.23 / 0.22 |
+| 2048 | 49 | 32 | 9053 / 9196 | 2171 / 2093 | 0.24 / 0.23 |
+| 4096 | 25 | 16 | 9367 / 8799 | 2202 / 2230 | 0.24 / 0.25 |
+| 16384 | 7 | 4 | 9366 / 9162 | 2927 / 2648 | 0.31 / 0.29 |
+
+- 256 to 1,024 are one band: every median within 3 % of the best in both runs, and no 1-thread cost for the
+  extra claims. Their 99th percentiles are within noise of each other and swap places between runs (256: 2189
+  then 2401 us; 1,024: 2265 then 2182).
+- 2,048 and 4,096 are 3 to 10 % slower on 8 threads.
+- 16,384 is clearly worse: 7 entity chunks and 4 field chunks for 8 threads, so one late thread holds the
+  call (median 2.6 to 2.9 ms, 99th percentile up to 16.9 ms in run 1).
+
+**Sources:** the two runs above, from the throwaway harness `tmp/t9/chunks/` (git-ignored, questions.md A2's
+pattern: `Chunks.csproj`, `Program.cs`, built with
+`dotnet build tmp/t9/chunks/Chunks.csproj -c Release -o tmp/t9/out`, run with `dotnet tmp/t9/out/chunks.dll`),
+16 logical processors allowed by the agent job. No new source was read for this: the direction (small enough
+to balance, large enough to amortize the claim) is the one T1 already took from Unity's and Microsoft's
+guidance, and the number is this world's own measurement.
+**Chosen:** 1,024 rows a chunk. It is in the fastest band at both thread counts in both runs; it gives 98
+entity chunks and 64 field chunks, so even 32 threads get 3 and 2 chunks each; and it is the number
+`jobs-load` already uses (T1), so the engine has one measured chunk size rather than two. The chunk size is
+handed in by whoever builds the world in any case; this is only the number the scenario and its tests pass.
+
+### Decision: how the ten visit systems split their pass over the entities (T9, 2026-12-10)
+**Options:**
+1. *One call over all the query's rows*: the count is every row of every matched table
+   (`CoreLoad.LiveRows()`), and a chunk walks the tables, taking the part of each that falls inside it. Chunks
+   fall where the count and the chunk size put them and may straddle a table boundary, so every entity gets a
+   draw of its own and no two chunks of the tick share a stream.
+2. *One call per archetype table*: no walk inside the chunk, but the ten systems make 4 calls each, and a
+   chunk's stream is keyed by (seed, system, chunk index, tick), so chunk 0 of table A and chunk 0 of table B
+   of the same system get the same draws (the repeat T8 noted). Entities in different tables would then be
+   driven by the same numbers.
+3. *A chunk per archetype chunk*, as Unity's `IJobChunk` and Bevy's per-archetype batching do: the same
+   stream repeat as (2), and a chunk size that follows the table sizes rather than the one the host handed in.
+**Sources:** the stream key is `RandomSource.ForChunk(seed, system, chunk.Index, tick)`
+(`src/Economicon.Sim/SystemContext.cs:85`) and the repeat across two calls of one system is recorded in T8's
+decision record above; the walk's cost was measured as part of the chunk-size grid (the 1-thread medians show
+no cost for 391 chunks over 4 tables against 7).
+**Chosen:** option 1. It is the only one where every entity's draw is its own, and it keeps the chunk size the
+host's number and nothing else, which is the rule the whole goal rests on. The walk is four comparisons a
+chunk at this shape and does not show in the measurements.
+
+### Decision: where the ordered reduction's result is kept (T9, 2026-12-10)
+**Question:** the epic's shape names one table store of 65,536 rows. The sweep needs the fold's result inside
+the world's hash, or a misordered combine would not show.
+**Options:** (a) a one-row store of its own, `core-load-total`, beside the field store, as the stores world of
+T8 has (`fields:total`); (b) the fold written back into row 0 of the field store, which then no longer holds
+what the field pass wrote there; (c) no store, the fold kept in a field of the system, which is world state
+outside the world and is neither hashed nor saved.
+**Chosen:** (a). A one-row store adds one row of hashing to a tick that already hashes 100,000 entities and
+65,536 rows, so the shape the epic sizes is unchanged, and (b) would make the field store's own content
+depend on its fold. The store is registered through the same public call as any other, so it is in the hash
+trail and in `GetStore` like the rest.
+
+### Decision: the `core-load` world is its own module, not a growth of `entity-load` (T9, 2026-12-10)
+**Options:** (a) a module of its own (`CoreLoadModule`, `CoreLoad`, `CoreLoadVisit`, `CoreLoadFold`), which
+repeats `entity-load`'s archetype shape and the idea of its churn in about 100 lines; (b) widen
+`EntityLoadModule` (another goal's shipped scenario) with a `Fixed64` component on all four archetypes, ten
+parallel visit systems and a table store, with its own size as the default.
+**Chosen:** (a). (b) would change the shape of a scenario that has committed baselines and a published tick
+budget (`benchmarks/baselines.jsonl`, epic *Performance* row 7), so every number `m1-entities` recorded would
+have to be re-recorded - which is the owner's call, not an agent's. The repeat is small and the two loads
+measure different things: `entity-load` measures entity churn on one thread, `core-load` measures ten systems
+splitting their work. `core-load`'s churn is also simpler on purpose: evenly spaced removals from each whole
+table, not `entity-load`'s two bands, because the band shape was there to exercise row merges, which
+`m1-entities` already proves.
+
+**Noted, not changed.**
+- Several threads call `Component<Fixed64>.Write(rows)` on one component at once, once per table per chunk.
+  Each reads what the running system declared and sets the same "written" flag to true, and each writes only
+  the rows of its own chunk. That is safe as the component is built today (and the flag is set again on the
+  tick's own thread when the system's run ends, `SystemStoreAccess.Revoke`); it is the same shape T8 noted for
+  `TableStore`. `Component<T>`, another goal's type, was not touched.
+- `core-load` is reachable from a test and from any host that builds a world, not yet from `econ`: the verb
+  that runs it is T10's (`econ bench`, 8 worlds on one pool). Its state is visible the way every world's is -
+  every store in the hash trail and in `GetStore`, which the bench report already prints for any world it
+  runs.
+- What was looked at, not only the tests: the throwaway harness above advanced the full-shape world 170 times
+  for each of 12 configurations and printed the chunk counts, the median, the 99th percentile and the maximum
+  tick time; the numbers are in the grid. The sweep and the shape test read the world's own trail and stores.
+
+**Follow-ups.**
+- `core-load` has no `econ bench` scenario of its own at one world. T10 adds the 8-world diagnostics one; the
+  single-world scenario with its full-size baseline and 8-thread tick budget is `m1-acceptance`'s (goal.md,
+  *Out*).
+- The 2,048-row chunk size showed a 6.6 ms 99th percentile against a 2.2 ms median in run 1 and 2.3 ms in run
+  2. Nothing rests on 2,048; it was not chased.
+
+Assumptions logged: questions.md A34 to A37.

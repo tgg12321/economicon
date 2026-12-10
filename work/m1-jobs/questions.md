@@ -350,3 +350,49 @@ turn-and-stamp tally, because the old one forgot all but the last five benches a
 early bench folded out of place (progress.md, T8). Test data for a stand-in mod, not a rule of any game.
 **Chosen:** (a).
 **To change it later:** `WidgetInspection`, `InspectionModule` and their tests in TestMod only.
+
+## A34 (T9, 2026-12-10): The big test world is built as its own thing, not by changing the entity one
+**Question:** Should the big world reuse the existing entity test world or be built separately?
+**Options:** (a) Its own: about a hundred lines that look like the entity world's four kinds of thing and its
+comings and goings. (b) Widen the entity world until it does both: that world has recorded speeds and an
+approved speed limit, so every number already recorded for it would have to be taken again, which is yours
+to allow, not ours.
+**Chosen:** (a). The two worlds measure different things: the entity one measures things coming and going on
+one core, the big one measures ten pieces of work splitting across cores. The big world's comings and goings
+are simpler on purpose, because the fiddly part of the entity one is already proven there.
+**To change it later:** Four new files, and the speeds recorded for the entity world would have to be taken
+again.
+
+## A35 (T9, 2026-12-10): The ten pieces of work each split all the world's things in one go
+**Question:** Does a piece of work split the world's things as one run, or one run per kind of thing?
+**Options:** (a) One run over all of them: a piece of the run may span two kinds, so every thing gets its own
+random numbers and no two pieces of one step share them. (b) One run per kind: no spanning, but the four
+runs of one step hand the same random numbers to the first piece of each, so things of different kinds would
+be driven by the same numbers. (c) A piece per kind's own block, as two other engines do: the same repeat as
+(b), and the piece size would follow the kinds' sizes rather than the number whoever builds the world chose.
+**Chosen:** (a). It is the only one where every thing gets numbers of its own, and it keeps the piece size
+the one number handed in. The spanning costs four comparisons per piece and did not show in the timings.
+**To change it later:** One file; the results of the big world would all change, so its recorded speeds and
+its same-on-every-machine comparison would have to be taken again.
+
+## A36 (T9, 2026-12-10): The combined total gets a one-row place of its own
+**Question:** Where does the combined total of the big world's table go, so that a wrongly ordered combine
+shows up?
+**Options:** (a) A one-row place of its own beside the big table, as the smaller test world already has: one
+more row to check each tick, so the size the plan sets is unchanged. (b) Into the first row of the big table,
+which then no longer holds what the work put there. (c) Nowhere stored: kept inside the step, so it is
+neither checked nor saved.
+**Chosen:** (a).
+**To change it later:** Two lines of one file, and the big world's results would change.
+
+## A37 (T9, 2026-12-10): The many-core comparison runs a smaller world on the build server
+**Question:** The comparison runs the big world four times over, on 1, 2, 8 and 32 cores. The three build
+servers have four cores each. What size does it run there?
+**Options:** (a) A tenth of the size when the build server's own marker is set, full size everywhere else: the
+comparison is about getting the same answer, not about speed, and the answer does not depend on the size. It
+needs no change to any of the scripts, because the marker is one the build server always sets. (b) Full size
+everywhere: minutes of build-server time for nothing new. (c) Pick the size from the number of cores the
+machine offers: it would quietly shrink on your PC too whenever the agents' core limit changed.
+**Chosen:** (a). On your PC the comparison runs the full size and costs about four and a half seconds of the
+slow gate.
+**To change it later:** Two lines of one test.

@@ -1,3 +1,3 @@
-**Now:** Waiting for the entities work to reach main; 8 of 10 steps done, the last 2 need it
-**Health:** stuck
-**Updated:** 2026-12-09T19:39:50Z
+**Now:** The big world gives the same result on 1, 2, 8 and 32 cores; 9 of 10 steps done
+**Health:** on-track
+**Updated:** 2026-12-10T03:22:00Z
