@@ -127,7 +127,7 @@ internal sealed unsafe class SpriteQueue : IDisposable
     /// Draws one pass's sprites, in the order they were given, as one draw call per run of sprites that share
     /// a texture and a material.
     /// </summary>
-    internal void Draw(SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Vector4 pixelToClip)
+    internal void Draw(SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Vector4 worldToClip)
     {
         var first = _passStarts[(int)which];
         var end = _passStarts[(int)which + 1];
@@ -137,7 +137,7 @@ internal sealed unsafe class SpriteQueue : IDisposable
         }
 
         SDL_BindGPUGraphicsPipeline(pass, _pipeline);
-        SDL_PushGPUVertexUniformData(commands, slot_index: 0, (nint)(&pixelToClip), (uint)sizeof(Vector4));
+        SDL_PushGPUVertexUniformData(commands, slot_index: 0, (nint)(&worldToClip), (uint)sizeof(Vector4));
 
         var batch = first;
         while (batch < end)

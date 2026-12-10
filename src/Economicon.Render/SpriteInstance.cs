@@ -6,7 +6,7 @@ namespace Economicon.Render;
 
 /// <summary>
 /// One sprite as the GPU reads it: the record the sprite shader takes per instance, 40 bytes of position and
-/// size in the target's pixels, the sub-rectangle as texture coordinates, and the tint. T1 measured this
+/// size in world units, the sub-rectangle as texture coordinates, and the tint. T1 measured this
 /// layout against a storage buffer and against four expanded corners per sprite and chose it.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Size = Bytes)]

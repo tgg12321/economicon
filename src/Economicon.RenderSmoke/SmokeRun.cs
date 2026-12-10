@@ -186,6 +186,8 @@ public static class SmokeRun
         renderer.BeginFrame(target, new Rgba(FrameRed, FrameGreen, (byte)frame, FrameAlpha), clearsPerFrame);
         if (texture is not null)
         {
+            // This program draws on the target's own pixels, which is what a camera over them gives (T4).
+            renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(target.Width, target.Height));
             renderer.DrawSprite(
                 RenderPass.Scene,
                 texture,

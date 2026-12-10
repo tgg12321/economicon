@@ -72,6 +72,10 @@ public class SpriteTests
 
     private static Material Smoothed => new(TextureFilter.Linear);
 
+    // These tests place sprites on the target's own pixels, so every pass draws through the camera whose
+    // world units are those pixels (T4).
+    private static OrthographicCamera InPixels => OrthographicCamera.OverPixels(TargetWidth, TargetHeight);
+
     // Every texel of a 2 by 1 sub-rectangle in turn, drawn 8 pixels to the texel: a sprite that sampled the
     // whole texture, the wrong texels, or them mirrored cannot pass.
     [Test]
@@ -151,6 +155,9 @@ public class SpriteTests
         var scene = new Rgba(0, 0, 255, 255);
 
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
+        _renderer.UseCamera(RenderPass.Ui, InPixels);
+        _renderer.UseCamera(RenderPass.Overlays, InPixels);
+        _renderer.UseCamera(RenderPass.Scene, InPixels);
         _renderer.DrawSprite(RenderPass.Ui, _white, PointSampled, Nested(8, ui));
         _renderer.DrawSprite(RenderPass.Overlays, _white, PointSampled, Nested(16, overlay));
         _renderer.DrawSprite(RenderPass.Scene, _white, PointSampled, Nested(24, scene));
@@ -243,6 +250,7 @@ public class SpriteTests
         var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, frame =>
         {
             _renderer.BeginFrame(_target, new Rgba(32, 64, (byte)frame, 255), clears: 1);
+            _renderer.UseCamera(RenderPass.Scene, InPixels);
             _renderer.DrawSprite(RenderPass.Scene, _tiles, PointSampled, new Sprite(
                 new Vector2(frame, 8), new Vector2(TexelSize, TexelSize), new TexelRect(0, 0, 1, 1), White));
             _renderer.EndFrame();
@@ -338,6 +346,8 @@ public class SpriteTests
         using var renderer = new Renderer(
             _app, new RendererSettings(RendererSettings.DefaultFramesInFlight, TwoSprites), log);
         renderer.BeginFrame(_target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, InPixels);
+        renderer.UseCamera(RenderPass.Ui, InPixels);
         renderer.DrawSprite(RenderPass.Scene, _white, PointSampled, sprite);
         renderer.DrawSprite(RenderPass.Ui, _white, PointSampled, sprite);
 
@@ -398,6 +408,7 @@ public class SpriteTests
     private FrameStamps DrawOverAClearedTarget(Texture texture, Material material, in Sprite sprite)
     {
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
+        _renderer.UseCamera(RenderPass.Scene, InPixels);
         _renderer.DrawSprite(RenderPass.Scene, texture, material, sprite);
         var stamps = _renderer.EndFrame();
         _target.ReadPixels(_pixels);

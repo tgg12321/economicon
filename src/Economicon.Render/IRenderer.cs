@@ -46,16 +46,30 @@ public interface IRenderer
     public void BeginFrame(OffscreenTarget target, Rgba clearColour, int clears);
 
     /// <summary>
-    /// Takes one sprite for one of the frame's passes. The frame draws its passes in
-    /// <see cref="RenderPass"/>'s order, and within a pass draws the sprites in the order they were given.
+    /// Gives one of the frame's passes the camera it draws through. A pass takes one camera a frame, before
+    /// the first sprite drawn into it.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The pass draws nothing, or the camera's zoom is not above 0 and finite, or its position is not a pair
+    /// of numbers.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// No frame is running, or this frame already gave that pass a camera.
+    /// </exception>
+    public void UseCamera(RenderPass pass, in OrthographicCamera camera);
+
+    /// <summary>
+    /// Takes one sprite for one of the frame's passes, drawn through the camera that pass was given. The frame
+    /// draws its passes in <see cref="RenderPass"/>'s order, and within a pass draws the sprites in the order
+    /// they were given.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The pass takes no sprite, the material's filter is not one of the engine's, or the sprite's part of
     /// its texture is not inside it.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// No frame is running, or the frame already holds as many sprites as
-    /// <see cref="RendererSettings.SpritesPerFrame"/> allows.
+    /// No frame is running, this frame gave that pass no camera, or the frame already holds as many sprites
+    /// as <see cref="RendererSettings.SpritesPerFrame"/> allows.
     /// </exception>
     public void DrawSprite(RenderPass pass, Texture texture, Material material, in Sprite sprite);
 

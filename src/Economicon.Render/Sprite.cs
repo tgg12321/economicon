@@ -6,9 +6,9 @@ using System.Runtime.InteropServices;
 namespace Economicon.Render;
 
 /// <summary>
-/// A rectangle with part of a texture on it. Its position and size are in world units, which are the target's
-/// pixels at a camera's zoom of 1, measured from the target's left top with x to the right and y down
-/// (work/m4-render-core/progress.md, T1).
+/// A rectangle with part of a texture on it. Its position and size are in world units, which are a target's
+/// pixels at a camera's zoom of 1, with x to the right and y down; where they land on the target is the
+/// pass's camera (<see cref="OrthographicCamera"/>, work/m4-render-core/progress.md, T1 and T4).
 /// </summary>
 /// <param name="Position">The sprite's left top corner.</param>
 /// <param name="Size">How wide and how tall the sprite is.</param>

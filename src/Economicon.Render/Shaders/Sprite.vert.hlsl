@@ -5,7 +5,7 @@
 // TEXCOORD and its number.
 struct SpriteInstance
 {
-    // Left and top, then width and height, in the target's pixels.
+    // Left and top, then width and height, in world units.
     float4 PositionAndSize : TEXCOORD0;
 
     // The sub-rectangle of the texture: left top, then right bottom, each 0 to 1.
@@ -15,11 +15,11 @@ struct SpriteInstance
     float4 Tint : TEXCOORD2;
 };
 
-// A vertex shader's uniform data is the b register set in space1 (SDL_gpu.h, SDL_CreateGPUShader). It maps a
-// pixel of the target to clip space: clip = pixel * xy + zw.
-cbuffer PixelToClip : register(b0, space1)
+// A vertex shader's uniform data is the b register set in space1 (SDL_gpu.h, SDL_CreateGPUShader). It is the
+// pass's camera, as the transform from world units to clip space: clip = world * xy + zw.
+cbuffer WorldToClip : register(b0, space1)
 {
-    float4 PixelToClipSpace;
+    float4 WorldToClipSpace;
 };
 
 struct Corner
@@ -34,11 +34,11 @@ struct Corner
 Corner main(SpriteInstance sprite, uint vertex : SV_VertexID)
 {
     float2 corner = float2(vertex & 1, (vertex >> 1) & 1);
-    float2 pixel = sprite.PositionAndSize.xy + (corner * sprite.PositionAndSize.zw);
+    float2 world = sprite.PositionAndSize.xy + (corner * sprite.PositionAndSize.zw);
 
     Corner result;
     result.TexCoord = lerp(sprite.TexCoordRectangle.xy, sprite.TexCoordRectangle.zw, corner);
     result.Tint = sprite.Tint;
-    result.Position = float4((pixel * PixelToClipSpace.xy) + PixelToClipSpace.zw, 0.0f, 1.0f);
+    result.Position = float4((world * WorldToClipSpace.xy) + WorldToClipSpace.zw, 0.0f, 1.0f);
     return result;
 }

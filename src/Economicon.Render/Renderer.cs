@@ -34,11 +34,16 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     private readonly JsonLinesLogger _logger;
     private readonly SpriteQueue _sprites;
 
-    // The frame between BeginFrame and EndFrame: its command buffer, the target it draws into, how that
-    // target's pixels map to clip space, and when it started. No command buffer means no frame is running.
+    // The camera each pass draws through, as the transform from world units to clip space the sprite shader
+    // takes, and which of the passes this frame has given one. Both are made once, so a frame allocates
+    // nothing.
+    private readonly Vector4[] _worldToClip = new Vector4[SpriteQueue.PassCount];
+    private readonly bool[] _hasCamera = new bool[SpriteQueue.PassCount];
+
+    // The frame between BeginFrame and EndFrame: its command buffer, the target it draws into and when it
+    // started. No command buffer means no frame is running.
     private SDL_GPUCommandBuffer* _commands;
     private OffscreenTarget? _target;
-    private Vector4 _pixelToClip;
     private long _started;
 
     /// <summary>Creates the renderer on the App's GPU device.</summary>
@@ -138,9 +143,43 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         _target = target;
         _started = started;
 
-        // The target's pixels to clip space, where the target spans -1 to 1 and up is positive: x to the
-        // right and y down, from the left top (work/m4-render-core/progress.md, T1).
-        _pixelToClip = new Vector4(2f / target.Width, -2f / target.Height, -1f, 1f);
+        // A camera belongs to the frame that gave it, so every frame says again where each pass looks.
+        _hasCamera.AsSpan().Clear();
+    }
+
+    /// <inheritdoc/>
+    public void UseCamera(RenderPass pass, in OrthographicCamera camera)
+    {
+        var target = ThrowIfNoFrameIsRunning();
+        ThrowIfThePassDrawsNothing(pass);
+        if (camera.Zoom <= 0 || !float.IsFinite(camera.Zoom))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(camera),
+                camera.Zoom,
+                "A camera's zoom is how many pixels one world unit covers, which is a finite number above 0.");
+        }
+
+        if (!float.IsFinite(camera.Position.X) || !float.IsFinite(camera.Position.Y))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(camera), camera.Position, "A camera's position is a world point of two finite numbers.");
+        }
+
+        if (_hasCamera[(int)pass])
+        {
+            throw new InvalidOperationException(
+                $"The {pass} pass was already given this frame's camera: a pass draws with one camera a frame.");
+        }
+
+        // World units to clip space, where the target spans -1 to 1 with up positive. The camera's position
+        // lands at the middle of the target and its zoom scales both axes, under the convention x to the
+        // right and y down (work/m4-render-core/progress.md, T1 and T4).
+        var across = camera.Zoom * 2f / target.Width;
+        var down = -camera.Zoom * 2f / target.Height;
+        _worldToClip[(int)pass] = new Vector4(
+            across, down, -camera.Position.X * across, -camera.Position.Y * down);
+        _hasCamera[(int)pass] = true;
     }
 
     /// <inheritdoc/>
@@ -148,14 +187,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     {
         ArgumentNullException.ThrowIfNull(texture);
         ThrowIfNoFrameIsRunning();
-        if (pass is < RenderPass.Scene or > RenderPass.Ui)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(pass),
-                pass,
-                $"Sprites are drawn in the {nameof(RenderPass.Scene)}, {nameof(RenderPass.Overlays)} and {nameof(RenderPass.Ui)} passes; the {nameof(RenderPass.Shadows)} pass draws shadow casters, of which there are none yet.");
-        }
-
+        ThrowIfThePassDrawsNothing(pass);
         if (material.Filter is < TextureFilter.Nearest or > TextureFilter.Linear)
         {
             throw new ArgumentOutOfRangeException(
@@ -168,6 +200,12 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
             throw new ArgumentOutOfRangeException(
                 nameof(sprite),
                 $"A sprite's part of its texture, {sprite.Source.Left}, {sprite.Source.Top}, {sprite.Source.Width} by {sprite.Source.Height} texels, is not inside a texture of {texture.Width} by {texture.Height}.");
+        }
+
+        if (!_hasCamera[(int)pass])
+        {
+            throw new InvalidOperationException(
+                $"The {pass} pass was given no camera this frame: a pass is given its camera before the first sprite drawn into it.");
         }
 
         _sprites.Add(pass, texture, material, sprite);
@@ -190,7 +228,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
             for (var pass = 0; pass < SpriteQueue.PassCount; pass++)
             {
                 var drawing = target.BeginLoadedPass(commands);
-                _sprites.Draw(drawing, commands, (RenderPass)pass, _pixelToClip);
+                _sprites.Draw(drawing, commands, (RenderPass)pass, _worldToClip[pass]);
                 SDL_EndGPURenderPass(drawing);
             }
         }
@@ -243,6 +281,17 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
             : $"A {what} of {width} by {height} pixels is over this renderer's limit of {MaxTargetSize} pixels on a side.";
         throw new ArgumentOutOfRangeException(
             width < 1 || width > MaxTargetSize ? nameof(width) : nameof(height), message);
+    }
+
+    private static void ThrowIfThePassDrawsNothing(RenderPass pass)
+    {
+        if (pass is < RenderPass.Scene or > RenderPass.Ui)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(pass),
+                pass,
+                $"The {nameof(RenderPass.Scene)}, {nameof(RenderPass.Overlays)} and {nameof(RenderPass.Ui)} passes draw sprites; the {nameof(RenderPass.Shadows)} pass draws shadow casters, of which there are none yet, so it takes neither a camera nor a sprite.");
+        }
     }
 
     private OffscreenTarget ThrowIfNoFrameIsRunning() =>

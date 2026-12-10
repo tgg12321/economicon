@@ -18,6 +18,7 @@ Economicon.Render.IRenderer.CreateTexture(int width, int height, System.ReadOnly
 Economicon.Render.IRenderer.DrawSprite(Economicon.Render.RenderPass pass, Economicon.Render.Texture! texture, Economicon.Render.Material material, in Economicon.Render.Sprite sprite) -> void
 Economicon.Render.IRenderer.EndFrame() -> Economicon.Render.FrameStamps
 Economicon.Render.IRenderer.MaxTargetSize.get -> int
+Economicon.Render.IRenderer.UseCamera(Economicon.Render.RenderPass pass, in Economicon.Render.OrthographicCamera camera) -> void
 Economicon.Render.Material
 Economicon.Render.Material.Deconstruct(out Economicon.Render.TextureFilter Filter) -> void
 Economicon.Render.Material.Equals(Economicon.Render.Material other) -> bool
@@ -30,6 +31,15 @@ Economicon.Render.OffscreenTarget.Dispose() -> void
 Economicon.Render.OffscreenTarget.Height.get -> int
 Economicon.Render.OffscreenTarget.ReadPixels(System.Span<byte> pixels) -> void
 Economicon.Render.OffscreenTarget.Width.get -> int
+Economicon.Render.OrthographicCamera
+Economicon.Render.OrthographicCamera.Deconstruct(out System.Numerics.Vector2 Position, out float Zoom) -> void
+Economicon.Render.OrthographicCamera.Equals(Economicon.Render.OrthographicCamera other) -> bool
+Economicon.Render.OrthographicCamera.OrthographicCamera() -> void
+Economicon.Render.OrthographicCamera.OrthographicCamera(System.Numerics.Vector2 Position, float Zoom) -> void
+Economicon.Render.OrthographicCamera.Position.get -> System.Numerics.Vector2
+Economicon.Render.OrthographicCamera.Position.init -> void
+Economicon.Render.OrthographicCamera.Zoom.get -> float
+Economicon.Render.OrthographicCamera.Zoom.init -> void
 Economicon.Render.RenderPass
 Economicon.Render.RenderPass.Overlays = 2 -> Economicon.Render.RenderPass
 Economicon.Render.RenderPass.Scene = 1 -> Economicon.Render.RenderPass
@@ -44,6 +54,7 @@ Economicon.Render.Renderer.DrawSprite(Economicon.Render.RenderPass pass, Economi
 Economicon.Render.Renderer.EndFrame() -> Economicon.Render.FrameStamps
 Economicon.Render.Renderer.MaxTargetSize.get -> int
 Economicon.Render.Renderer.Renderer(Economicon.Platform.App! app, Economicon.Render.RendererSettings settings, Economicon.Core.JsonLinesLog! log) -> void
+Economicon.Render.Renderer.UseCamera(Economicon.Render.RenderPass pass, in Economicon.Render.OrthographicCamera camera) -> void
 Economicon.Render.RendererSettings
 Economicon.Render.RendererSettings.Deconstruct(out int FramesInFlight, out int SpritesPerFrame) -> void
 Economicon.Render.RendererSettings.Equals(Economicon.Render.RendererSettings other) -> bool
@@ -104,6 +115,7 @@ const Economicon.Render.RendererSettings.DefaultFramesInFlight = 2 -> int
 const Economicon.Render.RendererSettings.DefaultSpritesPerFrame = 100000 -> int
 override Economicon.Render.FrameStamps.GetHashCode() -> int
 override Economicon.Render.Material.GetHashCode() -> int
+override Economicon.Render.OrthographicCamera.GetHashCode() -> int
 override Economicon.Render.RendererSettings.GetHashCode() -> int
 override Economicon.Render.Rgba.GetHashCode() -> int
 override Economicon.Render.Sprite.GetHashCode() -> int
@@ -113,6 +125,9 @@ static Economicon.Render.FrameStamps.operator !=(Economicon.Render.FrameStamps l
 static Economicon.Render.FrameStamps.operator ==(Economicon.Render.FrameStamps left, Economicon.Render.FrameStamps right) -> bool
 static Economicon.Render.Material.operator !=(Economicon.Render.Material left, Economicon.Render.Material right) -> bool
 static Economicon.Render.Material.operator ==(Economicon.Render.Material left, Economicon.Render.Material right) -> bool
+static Economicon.Render.OrthographicCamera.OverPixels(int width, int height) -> Economicon.Render.OrthographicCamera
+static Economicon.Render.OrthographicCamera.operator !=(Economicon.Render.OrthographicCamera left, Economicon.Render.OrthographicCamera right) -> bool
+static Economicon.Render.OrthographicCamera.operator ==(Economicon.Render.OrthographicCamera left, Economicon.Render.OrthographicCamera right) -> bool
 static Economicon.Render.RendererSettings.operator !=(Economicon.Render.RendererSettings left, Economicon.Render.RendererSettings right) -> bool
 static Economicon.Render.RendererSettings.operator ==(Economicon.Render.RendererSettings left, Economicon.Render.RendererSettings right) -> bool
 static Economicon.Render.Rgba.operator !=(Economicon.Render.Rgba left, Economicon.Render.Rgba right) -> bool
@@ -125,6 +140,8 @@ static Economicon.Render.TexelRect.operator ==(Economicon.Render.TexelRect left,
 ~override Economicon.Render.FrameStamps.ToString() -> string
 ~override Economicon.Render.Material.Equals(object obj) -> bool
 ~override Economicon.Render.Material.ToString() -> string
+~override Economicon.Render.OrthographicCamera.Equals(object obj) -> bool
+~override Economicon.Render.OrthographicCamera.ToString() -> string
 ~override Economicon.Render.RendererSettings.Equals(object obj) -> bool
 ~override Economicon.Render.RendererSettings.ToString() -> string
 ~override Economicon.Render.Rgba.Equals(object obj) -> bool
