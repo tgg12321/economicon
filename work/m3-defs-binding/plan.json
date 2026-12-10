@@ -175,7 +175,7 @@
       "depends": [
         "T8"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Added 2026-12-10 by the owner's answer to Q2 (questions.md): the budget stands at a median of 300 ms and this task is the round of speed work that earns headroom under it, before T9 records the baseline. A task of its own and not a change to T9's, because it touches the reader `m3-content-packs` shipped as much as this goal's binder, and because the workflow doc says new work becomes a task only when a *Done when* item is not met without it - outcome 9 (*Benchmark*) is that item. It depends on T8 and not on T9, so that the two do not wait on each other: T9's scenario and its measurements are already on the branch, and T9 now waits on this task, its remaining work being the baseline and the gates. Loosening the budget and re-recording a baseline stay the owner's."
     }

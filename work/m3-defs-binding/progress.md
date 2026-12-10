@@ -1695,3 +1695,143 @@ the test or the code; do not commit while the full check runs.
   `check (ubuntu-latest)`, `check (macos-latest)`, `native-aot` and `compare-trails` all success. The run
   before the pass-time fix (48463821701 at `e9ec03a`) is the red one the fix is about: macOS red on the
   timeout and `compare-trails` red because macOS then uploaded no trail.
+
+## T10 - Make the content read fast enough to have headroom under its budget (2026-12-10)
+
+The task the owner's answer to Q2 asked for: keep the 300 ms budget and earn room under it. A tick of
+`engine:content-read` now measures a median of **218 to 248 ms** where T9 measured 276 to 288 ms on a quiet PC
+and 314 to 396 ms on a busy one, and allocates **71.4 MB** where it allocated 126.6 MB. Every one of five
+passes measured with the PC busy passes the budget. It is not the half the aim was; what is left is measured
+and named below, and the largest single piece of it is the generated deserializer, which is the design.
+
+**Where a tick's time and bytes went.** Measured on the owner's PC (Ryzen 9 9950X3D, Release) over the
+scenario's own pack - 4 files, 8,118 kB, 755,004 values, 20,000 defs - with a scratch test (deleted) timing
+each phase, and on a 20,000-def file of one def type (5,867 kB, 580,001 values) where a phase needed the
+binder's internals:
+
+| | at the start of T10 | now |
+|---|---|---|
+| the files' bytes and the position tree | 46-58 ms, 105 MB | 45-50 ms, 43 MB |
+| the walk and the hand-off | 47 ms, 10 MB | 34 ms, **0 MB** |
+| the generated deserializer, the positions and the bound def | 69 ms, 45 MB | 67 ms, 55 MB |
+| the per-def work of the set (type, ID, repeat check, builders) | ~34 ms, 24 MB | ~25 ms, 5 MB |
+| one whole tick, as `econ bench` counts it | 326-345 ms, 126.6 MB | 218-248 ms, 71.4 MB |
+
+The "at the start" bench row was measured in this session against `cc769a1` (the commit before this task) so
+that both rows are the same machine on the same night: medians of 325.9 and 344.8 ms with `engine:pack-order`
+at 25.3 and 18.5 ms. T9's own numbers on a quieter PC were 276 to 288 ms at 16.5 to 18.1 ms of pack-order.
+
+### Decision: what of a content read was waste, measured one change at a time (T10, 2026-12-10)
+**Question:** The read measured 276 to 288 ms against a 300 ms budget it only met on an idle PC. What of it is
+not the work?
+**Options, each measured:**
+- *The table of values built in one allocation.* A read of a 2,000-def file allocated 6,704,256 bytes for a
+  table it kept 1,728,032 of - 3.9 times - because the arrays were sized from an estimate of 12 bytes a value,
+  doubled their way up from under it, and were then copied once more to trim them. The real density is 10.1 to
+  10.7 bytes a value, so the estimate is now 8 and the arrays are handed to the finished file as they are with
+  the count of what is in them. The tree of the 5,867 kB file: 71 MB to 26 MB, 65 ms to 37 ms. The real pack:
+  105 MB to 43 MB. What a read file keeps is now up to a quarter more than it holds, which is one file at a
+  time: a tree is read, bound and dropped file by file.
+- *The walk with no string, no path and no cleared buffer.* 416 bytes a def to **nothing at all**: the place
+  of a nested field or a list item is kept per place rather than joined per def; a def's own `type` and `id`
+  are told from its def type's fields by their bytes; a number's digits and a reference's ID are read into one
+  buffer of the walk's own rather than a 576-byte stack buffer the processor clears for every one of 200,000
+  numbers; `NamespacedId.ReasonItIsNotAnId` takes characters, so a reference is checked without a string of
+  it; and the required-field check reads the field table the walk already keeps instead of enumerating the
+  metadata's property list, which allocated an enumerator for every record of every def. With it, the
+  hand-off writer no longer checks the shape of what the walk writes (3 ms) and a def type's metadata and the
+  root of its places are worked out once for a load rather than once a def.
+- *A def's type and its ID read from the bytes the file wrote.* The type field is matched against the
+  registered type IDs' own bytes, so a def of a def type the load knows costs neither a string nor an ID of
+  its own; a name that matches nothing goes the long way, where a name that is not an ID and an ID nobody
+  registered are told apart exactly as before. 137 MB to 78 MB over the one-type file.
+- *Less work per value in the reader.* The UTF-8 check is the platform's own, which does it a vector at a
+  time, with the byte-by-byte walk kept only to say where the first bad byte is; `Step` settles a printable
+  ASCII byte in two comparisons; `ContentValue.Where` reaches the file and the value once each rather than
+  once per part; and a field's kind, a list's item kind and a nested record's metadata are worked out once per
+  field instead of a dictionary lookup for every one of 400,000 values. The tree of the 5,867 kB file, best of
+  twelve reads: 32.4 ms to 24.6 ms.
+- *A short fraction converted by one division.* A fraction of nine digits or fewer - every number a file is
+  written with by hand - is one numerator over a power of ten, scaled by 2^32, which stays inside a ulong;
+  the 33 doublings of a limb array are left for anything longer. 160,000 fractions: 19.7 ms to 3.1 ms. The
+  folded raw total of the measured texts is identical (32054166152808800), and all 3,617 `Economicon.Core`
+  tests are green, the cross-machine constant of T2 and the 100,000-value round trips of T1 among them.
+- *Binding a whole file's defs in one deserializer call* - the cheaper variant the owner's answer named. A
+  `JsonTypeInfo` for an array of a def type can be built out of the element's own generated metadata with
+  `JsonMetadataServices.CreateArrayInfo`, with no reflection and nothing more for a mod to write, so the
+  option is real. Measured: 922 bytes a def against 1,360 one at a time, and **no time at all** - 47 to 50 ms
+  against 42 to 48 ms for 20,000 defs, slightly slower. **Not taken:** it would turn the binder from one def
+  at a time into a batch per file and per def type, for allocation alone.
+- *Caching joined paths in dictionaries*: T9 measured this 40% slower and it stays rejected. The places used
+  here index an array by field, so nothing is hashed.
+**Sources:** the measurements above, each run five or more times in this session; T9's measurements and its
+rejected dictionary caching (progress.md, T9); `JsonMetadataServices.CreateArrayInfo` and
+`JsonCollectionInfoValues<T>`, used in this session to build the batch option and measure it.
+**Chosen:** everything but the last two, in five commits, each with the whole of `Economicon.Content.Tests`
+green behind it.
+
+**What is left, and where.** Of a tick's ~230 ms: the generated deserializer with the positions and the bound
+def is ~67 ms, the files' bytes and the tree ~45 ms, the walk ~34 ms, and the per-def work of the set ~25 ms.
+The deserializer is the largest single piece and is the design (design section 7; the decision record of T3):
+one nested def costs 1,360 bytes and 2.2 microseconds, of which the def's own objects are some 440 bytes, and
+batching it saves bytes and no time. Getting under 150 ms would mean building a def's record without
+System.Text.Json, which is a departure from the design and the owner's to decide (goal.md, *Owner decides*).
+Nothing here asks for that: the budget is met with the PC busy.
+
+**The measurements that stand.** `econ bench engine --json`, five passes, owner's PC, Release, with
+`engine:pack-order` (baseline median 17.1 ms) in the same pass as the witness of how busy the machine was.
+Every pass has pack-order above its baseline, so every one of them is a busy PC:
+
+| pack-order median | content-read median | 99th percentile | allocated a tick | over budget? |
+|---|---|---|---|---|
+| 18.0 ms | 244.3 ms | 447.1 ms | 71.4 MB | no |
+| 23.8 ms | 248.2 ms | 321.0 ms | 71.4 MB | no |
+| 17.9 ms | 235.0 ms | 281.2 ms | 71.4 MB | no |
+| 18.1 ms | 228.0 ms | 268.0 ms | 71.4 MB | no |
+| 18.3 ms | 225.7 ms | 258.7 ms | 71.4 MB | no |
+
+Four earlier passes on the same build, at 16.4 to 17.8 ms of pack-order: 218.0, 220.3, 224.0 and 228.9 ms.
+The one failure each pass still reports is the missing baseline - "the baseline for this machine is missing,
+so nothing says whether it got slower" - which is T9's to record.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 28.1 to 31.5 s through the task (31.5 s before the first
+  commit, 28.1 s after the last).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `[ok] build 19.6s`, `[ok] tests (all) 185.4s`,
+  `[ok] guard scan 2.7s`, **GREEN in 207.7s** (T9 left it at 217.3 s).
+- `dotnet test tests/Economicon.Content.Tests`: 376 passed. `tests/Economicon.Core.Tests`: 3,617 passed. No
+  test was weakened, skipped or removed.
+- The two tests that hold the new shapes, both in the fast tier:
+  `ContentReaderAllocationTests.Read_AFileOfDefs_AllocatesLittleMoreThanTheTableItKeeps` (a read may allocate
+  at most 1.5 times the table it keeps; it allocated 3.9 times before) and
+  `DefBindingAllocationTests.Check_OneDefOverAndOver_AllocatesNothing` (exactly zero bytes a def; 416 before).
+  `DefBindingAllocationTests.TypeInBytesAndIdInBytes_AreTheTwoNamesTheLoaderReads` pins the UTF-8 forms of
+  the two names the loader reads to the strings beside them, which the compiler cannot do.
+- **What I looked at, beyond the tests passing.** `econ content validate samples/SampleBasePack/pack --json`:
+  exit 0, one pack listed, no errors. The verb's JSON for each seeded fault kind, read off
+  `ContentValidateDefsTests`, still names the pack, the file, the line, the column, the stage, the kind and
+  the IDs - e.g. `{"stage":"binding","kind":"malformed-number","pack":"base","path":"defs/things.json",
+  "line":5,"column":14,"message":"'1.5' is not a count: a count is a whole number, so it holds no decimal
+  point","ids":["sample:thing","sample:thing-001","count"]}` and
+  `{"stage":"binding","kind":"wrong-field-type",...,"message":"'Not A Name' is not a reference of the form
+  'pack:name': it has no colon","ids":[...,"needs"]}`, which is the one that now reads its ID out of the
+  walk's buffer. And the scenario's own JSON: `{"scenario":"engine:content-read","medianNanoseconds":
+  219906500,"allocatedBytes":1198521272,"produced":"320000 defs bound","failures":["...the baseline for this
+  machine is missing..."]}`.
+
+**Notes for review.**
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: `NamespacedId.ReasonItIsNotAnId` takes
+  `System.ReadOnlySpan<char>` where it took `string!`, so the content loader can check a reference against the
+  characters in its own buffer rather than making a string of every reference of every def. A string converts
+  to one, so every caller and every test reads exactly as before.
+- `src/Economicon.Content/PublicAPI.Unshipped.txt` is listed by the gate because it differs from `main`, which
+  is earlier tasks' work; this task did not change it.
+
+**Follow-ups noticed (not tasks).**
+- `NamespacedId` builds two more strings in its constructor, its pack and its name, which a bound def pays for
+  every reference it holds - some 5 MB a tick here. Slicing them out of the ID's own text on demand would save
+  that, but it changes a type the whole engine uses, so it belongs to whoever measures that.
+- The repeated-member check hashes every member name of every object: 240,000 names a tick for this pack. A
+  small object would be as well served by a scan over the names already held.
+- A read file keeps up to a quarter more table than it holds. Worth nothing while a tree is dropped as soon as
+  its defs are bound; worth looking at if something ever holds many trees at once.
