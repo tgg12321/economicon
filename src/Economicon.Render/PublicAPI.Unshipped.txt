@@ -1,0 +1,32 @@
+#nullable enable
+const Economicon.Render.OffscreenTarget.BytesPerPixel = 4 -> int
+Economicon.Render.FrameStamps
+Economicon.Render.FrameStamps.Deconstruct(out long Started, out long Submitted, out long Finished) -> void
+Economicon.Render.FrameStamps.Equals(Economicon.Render.FrameStamps other) -> bool
+Economicon.Render.FrameStamps.Finished.get -> long
+Economicon.Render.FrameStamps.Finished.init -> void
+Economicon.Render.FrameStamps.FrameStamps() -> void
+Economicon.Render.FrameStamps.FrameStamps(long Started, long Submitted, long Finished) -> void
+Economicon.Render.FrameStamps.Started.get -> long
+Economicon.Render.FrameStamps.Started.init -> void
+Economicon.Render.FrameStamps.Submitted.get -> long
+Economicon.Render.FrameStamps.Submitted.init -> void
+Economicon.Render.OffscreenTarget
+Economicon.Render.OffscreenTarget.ClearAndReadFrame(byte red, byte green, byte blue, byte alpha, int clears, System.Span<byte> pixels) -> Economicon.Render.FrameStamps
+Economicon.Render.OffscreenTarget.Clear(byte red, byte green, byte blue, byte alpha) -> void
+Economicon.Render.OffscreenTarget.Dispose() -> void
+Economicon.Render.OffscreenTarget.Height.get -> int
+Economicon.Render.OffscreenTarget.OffscreenTarget(Economicon.Platform.App! app, int width, int height) -> void
+Economicon.Render.OffscreenTarget.ReadPixels(System.Span<byte> pixels) -> void
+Economicon.Render.OffscreenTarget.Width.get -> int
+override Economicon.Render.FrameStamps.GetHashCode() -> int
+static Economicon.Render.FrameStamps.operator !=(Economicon.Render.FrameStamps left, Economicon.Render.FrameStamps right) -> bool
+static Economicon.Render.FrameStamps.operator ==(Economicon.Render.FrameStamps left, Economicon.Render.FrameStamps right) -> bool
+~override Economicon.Render.FrameStamps.Equals(object obj) -> bool
+~override Economicon.Render.FrameStamps.ToString() -> string
+Economicon.Render.CompiledShader
+static Economicon.Render.CompiledShader.Load(string! shader, string! gpuBackend) -> byte[]!
+Economicon.Render.OffscreenTarget.DrawQuadAndReadFrame(byte red, byte green, byte blue, byte alpha, Economicon.Render.TexturedQuad! quad, System.Span<byte> pixels) -> Economicon.Render.FrameStamps
+Economicon.Render.TexturedQuad
+Economicon.Render.TexturedQuad.Dispose() -> void
+Economicon.Render.TexturedQuad.TexturedQuad(Economicon.Platform.App! app, int textureWidth, int textureHeight, System.ReadOnlySpan<byte> texturePixels) -> void

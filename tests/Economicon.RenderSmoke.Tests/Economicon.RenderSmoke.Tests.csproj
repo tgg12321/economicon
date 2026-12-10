@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.RenderSmoke.Tests</RootNamespace>
+    <!-- As the program itself runs: the report's bytes per frame are exact only in a host that never
+         collects in the background (work/m1-measurement/progress.md, T2). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Economicon.RenderSmoke/Economicon.RenderSmoke.csproj" />
+  </ItemGroup>
+</Project>

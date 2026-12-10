@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+
+namespace Economicon.Sim;
+
+/// <summary>
+/// What a module adds its parts through while a world is built. One is handed to each
+/// <see cref="IModule.Register"/> call: it knows which module is registering, so every part it takes carries
+/// that module's ID into the world's load errors, and it carries the log, metric sampler and profiler of the
+/// world being built, so a module makes its systems and their instruments for that one world.
+/// </summary>
+public sealed class ModuleBuilder
+{
+    private readonly List<SystemRegistration> _systems;
+    private readonly List<PartRegistration> _parts;
+    private readonly List<StoreRegistration> _stores;
+
+    internal ModuleBuilder(
+        NamespacedId module,
+        List<SystemRegistration> systems,
+        List<PartRegistration> parts,
+        List<StoreRegistration> stores,
+        JsonLinesLog log,
+        MetricSampler metrics,
+        Profiler profiler)
+    {
+        Module = module;
+        _systems = systems;
+        _parts = parts;
+        _stores = stores;
+        Log = log;
+        Metrics = metrics;
+        Profiler = profiler;
+    }
+
+    /// <summary>The ID of the module whose <see cref="IModule.Register"/> is running.</summary>
+    public NamespacedId Module { get; }
+
+    /// <summary>
+    /// The log of the world being built, so a module gives its systems loggers of that world and nothing is
+    /// shared between two worlds built from the same modules.
+    /// </summary>
+    public JsonLinesLog Log { get; }
+
+    /// <summary>The metric sampler of the world being built, for the instruments a module's systems record on.</summary>
+    public MetricSampler Metrics { get; }
+
+    /// <summary>The profiler of the world being built, for the zones a module's systems open.</summary>
+    public Profiler Profiler { get; }
+
+    /// <summary>
+    /// Adds one of the module's systems to the world being built. Where it comes in the tick is worked out
+    /// once every module has registered, from its phase and its before/after constraints.
+    /// </summary>
+    public void AddSystem(SystemDeclaration system)
+    {
+        ArgumentNullException.ThrowIfNull(system);
+        _systems.Add(new SystemRegistration(system, Module));
+    }
+
+    /// <summary>
+    /// Makes a table store for the world being built and registers it under <paramref name="id"/>: the world
+    /// owns it and gives it by that ID (<see cref="World.GetStore"/>), and the module hands the store it gets
+    /// back to the systems it registers. The builder makes the store, not the module, so every world gets a
+    /// store of its own however often the same module object registers. Two stores under one ID fail the
+    /// world's load once every module has registered, naming both modules.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// A column type is not one a table holds, or <paramref name="rowCount"/> is negative (see
+    /// <see cref="TableStore"/>). Thrown out of <see cref="IModule.Register"/>, it fails the load naming the
+    /// module.
+    /// </exception>
+    public TableStore AddTableStore(NamespacedId id, int rowCount, params ReadOnlySpan<Type> columnTypes)
+    {
+        var store = new TableStore(id, rowCount, columnTypes);
+        _stores.Add(new StoreRegistration(store, Module));
+        return store;
+    }
+
+    /// <summary>
+    /// The same registration, with <paramref name="shape"/> saying the store's rows are a grid, so a column
+    /// of it can be drawn as a picture. The shape is registration data: it changes no byte of the store's
+    /// form and no hash.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="shape"/> has a width or a height under 1, or <paramref name="rowCount"/> is negative.
+    /// Thrown out of <see cref="IModule.Register"/>, it fails the load naming the module.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="shape"/> has cells that are not exactly <paramref name="rowCount"/>, or a column type
+    /// is not one a table holds (see <see cref="TableStore"/>). Thrown out of
+    /// <see cref="IModule.Register"/>, it fails the load naming the module.
+    /// </exception>
+    public TableStore AddTableStore(
+        NamespacedId id, int rowCount, GridShape shape, params ReadOnlySpan<Type> columnTypes)
+    {
+        var store = new TableStore(id, rowCount, shape, columnTypes);
+        _stores.Add(new StoreRegistration(store, Module));
+        return store;
+    }
+
+    /// <summary>
+    /// Adds a part of the module's own: a kind of part of the world that is not a system. Every part is built
+    /// once every module has registered, in the order the parts were added, and before the schedule is worked
+    /// out.
+    /// </summary>
+    public void AddPart(IWorldPart part)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        _parts.Add(new PartRegistration(part, Module));
+    }
+}

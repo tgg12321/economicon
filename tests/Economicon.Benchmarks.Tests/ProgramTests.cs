@@ -20,6 +20,24 @@ public class ProgramTests
     public void JudgesTheTime_WithTheAllocationOnlyFlag_IsFalse() =>
         Assert.That(Program.JudgesTheTime([Program.AllocationOnlyFlag]), Is.False);
 
+    [Test]
+    public void RunsTheSerializeLoadCheck_OnlyWithItsFlagAlone()
+    {
+        Assert.That(Program.RunsTheSerializeLoadCheck([Program.SerializeLoadFlag]), Is.True);
+        Assert.That(Program.RunsTheSerializeLoadCheck([]), Is.False);
+        Assert.That(Program.RunsTheSerializeLoadCheck([Program.AllocationOnlyFlag]), Is.False);
+        Assert.That(Program.RunsTheSerializeLoadCheck([Program.SerializeLoadFlag, Program.AllocationOnlyFlag]), Is.False);
+    }
+
+    // The flag is the other program's whole command line, so beside another argument it is a mistake that
+    // names both ways to run it.
+    [Test]
+    public void JudgesTheTime_WithTheSerializeLoadFlagBesideAnother_ThrowsNamingBothFlags() =>
+        Assert.That(
+            () => Program.JudgesTheTime([Program.SerializeLoadFlag, Program.AllocationOnlyFlag]),
+            Throws.InstanceOf<ArgumentException>()
+                .With.Message.Contains(Program.AllocationOnlyFlag).And.Message.Contains(Program.SerializeLoadFlag));
+
     [TestCase("--allocation")]
     [TestCase("--help")]
     [TestCase("")]

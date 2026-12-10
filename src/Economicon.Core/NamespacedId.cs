@@ -13,6 +13,14 @@ public readonly struct NamespacedId : IEquatable<NamespacedId>, IComparable<Name
     /// <summary>The most characters an ID's text holds, its colon included.</summary>
     public const int MaxLength = 128;
 
+    /// <summary>
+    /// The most characters a pack ID holds. Tighter than <see cref="MaxLength"/> on purpose, so that a pack
+    /// whose ID is as long as it may be still leaves room for a name worth having after the colon. Forty-eight
+    /// is past every mod name the largest mod ecosystem's own portal accepts (Factorio's limit is 49
+    /// characters, lua-api.factorio.com/latest/auxiliary/mod-structure.html), and leaves 79 for a name.
+    /// </summary>
+    public const int MaxPackIdLength = 48;
+
     // FNV-1a, 64-bit, from draft-eastlake-fnv-21 (published as RFC 9923), section 5.
     private const ulong FnvOffsetBasis = 0xCBF2_9CE4_8422_2325;
     private const ulong FnvPrime = 0x0000_0100_0000_01B3;
@@ -114,6 +122,34 @@ public readonly struct NamespacedId : IEquatable<NamespacedId>, IComparable<Name
             hash *= MoremurSecondMultiplier;
             return hash ^ (hash >> 27);
         }
+    }
+
+    /// <summary>
+    /// Why <paramref name="text"/> is not a pack ID - the part before the colon, which is what a pack's
+    /// manifest declares itself by - as a phrase to put after a subject of the caller's own
+    /// (<c>Pack ID 'My Mod' is not one: ' ' at 2 is not allowed...</c>), or null when it is one. Exactly the
+    /// character rule <see cref="ReasonItIsNotAnId"/> applies to that part, so a pack ID this accepts can
+    /// always stand before the colon of a real ID; the length it allows is <see cref="MaxPackIdLength"/>,
+    /// which is tighter so a name fits too.
+    /// </summary>
+    public static string? ReasonItIsNotAPackId(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        if (text.Length == 0)
+        {
+            return "it is empty";
+        }
+
+        if (text.Length > MaxPackIdLength)
+        {
+            return FormattableString.Invariant(
+                $"it is {text.Length} characters, over the limit of {MaxPackIdLength}");
+        }
+
+        // No colon to skip: a pack ID is one part on its own, so a colon in it is a character like any other
+        // the rule forbids.
+        return ReasonACharacterIsForbidden(text, colon: -1);
     }
 
     /// <summary>

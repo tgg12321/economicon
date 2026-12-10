@@ -12,4 +12,9 @@
          gets ILogger and the [LoggerMessage] source generator through it, as a mod does. -->
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Crc32 and the PNG encoder's chunk writer are internal: the engine's API is the encoder, not a
+         checksum. Their own tests check the CRC against its published check values. -->
+    <InternalsVisibleTo Include="Economicon.Core.Tests" />
+  </ItemGroup>
 </Project>

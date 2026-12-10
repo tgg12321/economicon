@@ -8,6 +8,7 @@
     <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Property tests: round trips and refusals of the byte format over generated values. -->
     <PackageReference Include="CsCheck" />
   </ItemGroup>
   <ItemGroup>

@@ -6,11 +6,27 @@
          that is not source-generated fails the test run outright. The AOT and trim analyzers run on
          Economicon.Content itself, where the binder lives; this covers what they cannot see at run time. -->
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated
+         (ContentPackAllocationTests; Allocation.Measure refuses to measure in such a host). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- The fuzz target for the reader (design section 11; the version line is already in quality/Packages.props). -->
+    <PackageReference Include="CsCheck" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
     <!-- The sample base pack: its def types and its def files are what these tests read, through the same
          public registry a mod's pack goes through. -->
     <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
+    <!-- Allocation.Measure, for the allocation test of a pack file read. -->
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!--
+      The committed test packs (ModPackTests): copied beside the tests so a load reads the same bytes on every
+      machine and from a path no checkout layout decides, as TestMod.dll is copied for the benchmark tests.
+    -->
+    <Content Include="../../testmods/packs/**/*" LinkBase="testpacks" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

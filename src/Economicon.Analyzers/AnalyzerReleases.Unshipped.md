@@ -16,3 +16,6 @@ ECON0105 | Determinism | Error | CultureDependentTextAnalyzer, parsing, formatti
 ECON0110 | Logging | Error | LogMessageGenerator, a log method's value is of a type a log line cannot hold
 ECON0111 | Logging | Error | LogMessageGenerator, a log method's declaration is not one the build can write
 ECON0112 | Logging | Error | LogMessageGenerator, a log method's template does not match its values
+ECON0120 | ByteFormat | Error | ByteFormatGenerator, a [ByteFormat] struct's member is of a type with no fixed size in the byte format
+ECON0121 | ByteFormat | Error | ByteFormatGenerator, a [ByteFormat] struct's member cannot be set by the generated reader
+ECON0122 | ByteFormat | Error | ByteFormatGenerator, a [ByteFormat] struct's declaration is not one the build can write into
