@@ -12,17 +12,17 @@ namespace Economicon.Core.Tests;
 public class MetricSamplerTests
 {
     [Test]
-    public void Sample_CounterAddedSeveralTimesInATick_GivesTheSumOfThatTick()
+    public void EndTick_CounterAddedSeveralTimesInATick_GivesTheSumOfThatTick()
     {
         using var sampler = new MetricSampler(capacity: 4);
         var widgets = sampler.CreateMeter("testmod").CreateCounter<long>("testmod:widgets");
 
         widgets.Add(3);
         widgets.Add(4);
-        sampler.Sample(tick: 10);
-        sampler.Sample(tick: 11);
+        sampler.EndTick(tick: 10);
+        sampler.EndTick(tick: 11);
         widgets.Add(5);
-        sampler.Sample(tick: 12);
+        sampler.EndTick(tick: 12);
 
         Assert.That(sampler.SeriesCount, Is.EqualTo(1));
         Assert.That(sampler.GetSeriesName(0), Is.EqualTo("testmod:widgets"));
@@ -30,18 +30,18 @@ public class MetricSamplerTests
     }
 
     [Test]
-    public void Sample_GaugeRecordedSeveralTimesInATick_GivesTheLastValueAndCarriesItForward()
+    public void EndTick_GaugeRecordedSeveralTimesInATick_GivesTheLastValueAndCarriesItForward()
     {
         using var sampler = new MetricSampler(capacity: 4);
         var stock = sampler.CreateMeter("testmod").CreateGauge<long>("testmod:stock");
 
-        sampler.Sample(tick: 1);
+        sampler.EndTick(tick: 1);
         stock.Record(100);
         stock.Record(7);
-        sampler.Sample(tick: 2);
-        sampler.Sample(tick: 3);
+        sampler.EndTick(tick: 2);
+        sampler.EndTick(tick: 3);
         stock.Record(9);
-        sampler.Sample(tick: 4);
+        sampler.EndTick(tick: 4);
 
         Assert.That(SamplesOf(sampler, series: 0), Is.EqualTo(new[] { (1L, 0L), (2L, 7L), (3L, 7L), (4L, 9L) }));
     }
@@ -57,7 +57,7 @@ public class MetricSamplerTests
     }
 
     [Test]
-    public void Sample_MoreTicksThanCapacity_KeepsTheLatestInTickOrder()
+    public void EndTick_MoreTicksThanCapacity_KeepsTheLatestInTickOrder()
     {
         using var sampler = new MetricSampler(capacity: 3);
         var widgets = sampler.CreateMeter("testmod").CreateCounter<long>("testmod:widgets");
@@ -68,7 +68,69 @@ public class MetricSamplerTests
     }
 
     [Test]
-    public void Sample_TwoSamplersWithTheSameMetric_EachHoldsOnlyItsOwnValues()
+    public void EndTick_ThirtyTicksOfASamplerThatPublishesEveryTen_HoldsThreeSamplesEachOfItsTenTicksAndNoneBetween()
+    {
+        using var sampler = new MetricSampler(capacity: 8, ticksPerSample: 10);
+        var meter = sampler.CreateMeter("testmod");
+        var widgets = meter.CreateCounter<long>("testmod:widgets");
+        var stock = meter.CreateGauge<long>("testmod:stock");
+
+        var samplesHeldAfterEachTick = RunTicks(sampler, widgets, stock, ticks: 30);
+
+        Assert.Multiple(() =>
+        {
+            // Tick n adds n + 1 widgets and leaves a stock of 100 + n: a counter's sample is what its ten
+            // ticks added, a gauge's the last value of the ten.
+            Assert.That(SamplesOf(sampler, series: 0), Is.EqualTo(new[] { (9L, 55L), (19L, 155L), (29L, 255L) }));
+            Assert.That(SamplesOf(sampler, series: 1), Is.EqualTo(new[] { (9L, 109L), (19L, 119L), (29L, 129L) }));
+            Assert.That(samplesHeldAfterEachTick, Is.EqualTo(Enumerable.Range(1, 30).Select(ticksEnded => ticksEnded / 10)));
+        });
+    }
+
+    // What a tick records stays in its series until the tick that publishes, whichever ticks those are: the
+    // sampler counts the ticks it was told of and does not read their numbers.
+    [Test]
+    public void EndTick_TicksNumberedFromAnywhere_PublishesAtEveryTenthTickItWasToldOf()
+    {
+        using var sampler = new MetricSampler(capacity: 8, ticksPerSample: 10);
+        var widgets = sampler.CreateMeter("testmod").CreateCounter<long>("testmod:widgets");
+
+        SampleTicks(sampler, widgets, firstTick: 1_234, ticks: 25);
+
+        // Ten times each tick's number, summed over ticks 1,234 to 1,243 and 1,244 to 1,253.
+        Assert.That(SamplesOf(sampler, series: 0), Is.EqualTo(new[] { (1_243L, 123_850L), (1_253L, 124_850L) }));
+    }
+
+    [TestCase(0)]
+    [TestCase(-1)]
+    public void Constructor_TicksPerSampleNotPositive_ThrowsNamingIt(int ticksPerSample)
+    {
+        Assert.That(
+            () => new MetricSampler(capacity: 4, ticksPerSample),
+            Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("ticksPerSample"));
+    }
+
+    [Test]
+    public void AddRecordAndEndTick_OfASamplerThatPublishesEveryTenTicksAfterWarmUp_AllocateNothing()
+    {
+        // A capacity far below the sample count so the ring wraps.
+        using var sampler = new MetricSampler(capacity: 16, ticksPerSample: 10);
+        var meter = sampler.CreateMeter("testmod");
+        var widgets = meter.CreateCounter<long>("testmod:widgets");
+        var stock = meter.CreateGauge<long>("testmod:stock");
+
+        var allocated = Allocation.Measure(
+            warmUpRuns: 100, measuredRuns: 1_000, tick => RecordAndSampleATick(sampler, widgets, stock, tick));
+
+        // Ten additions of one a tick for ten ticks, and the last tick's number.
+        Assert.That(allocated, Is.Zero);
+        Assert.That(sampler.SampleCount, Is.EqualTo(16));
+        Assert.That(SamplesOf(sampler, series: 0)[^1], Is.EqualTo((1_099L, 100L)));
+        Assert.That(SamplesOf(sampler, series: 1)[^1], Is.EqualTo((1_099L, 1_099L)));
+    }
+
+    [Test]
+    public void EndTick_TwoSamplersWithTheSameMetric_EachHoldsOnlyItsOwnValues()
     {
         using var first = new MetricSampler(capacity: 4);
         using var second = new MetricSampler(capacity: 4);
@@ -80,8 +142,8 @@ public class MetricSamplerTests
         firstWidgets.Add(1);
         secondWidgets.Add(1000);
         strays.Add(5);
-        first.Sample(tick: 1);
-        second.Sample(tick: 1);
+        first.EndTick(tick: 1);
+        second.EndTick(tick: 1);
 
         Assert.That(first.SeriesCount, Is.EqualTo(1));
         Assert.That(SamplesOf(first, series: 0), Is.EqualTo(new[] { (1L, 1L) }));
@@ -90,7 +152,7 @@ public class MetricSamplerTests
     }
 
     [Test]
-    public void Sample_SeriesMadeAfterSamplingBegan_HasZeroForTheTicksBeforeIt()
+    public void EndTick_SeriesMadeAfterSamplingBegan_HasZeroForTheTicksBeforeIt()
     {
         using var sampler = new MetricSampler(capacity: 3);
         var meter = sampler.CreateMeter("testmod");
@@ -99,7 +161,7 @@ public class MetricSamplerTests
 
         var stock = meter.CreateGauge<long>("testmod:stock");
         stock.Record(8);
-        sampler.Sample(tick: 5);
+        sampler.EndTick(tick: 5);
 
         Assert.That(sampler.GetSeriesName(1), Is.EqualTo("testmod:stock"));
         Assert.That(SamplesOf(sampler, series: 1), Is.EqualTo(new[] { (3L, 0L), (4L, 0L), (5L, 8L) }));
@@ -260,7 +322,25 @@ public class MetricSamplerTests
             gauge.Record(tick);
         }
 
-        sampler.Sample(tick);
+        sampler.EndTick(tick);
+    }
+
+    /// <summary>
+    /// Runs ticks 0 onwards, each adding one widget more than its number and recording a stock of 100 more,
+    /// and gives how many samples the sampler held after each.
+    /// </summary>
+    private static int[] RunTicks(MetricSampler sampler, Counter<long> widgets, Gauge<long> stock, int ticks)
+    {
+        var samplesHeld = new int[ticks];
+        for (var tick = 0; tick < ticks; tick++)
+        {
+            widgets.Add(tick + 1);
+            stock.Record(100 + tick);
+            sampler.EndTick(tick);
+            samplesHeld[tick] = sampler.SampleCount;
+        }
+
+        return samplesHeld;
     }
 
     private static MetricSampler SamplerWithOneSeriesAndTwoSamples()
@@ -305,7 +385,7 @@ public class MetricSamplerTests
         for (var tick = firstTick; tick < firstTick + ticks; tick++)
         {
             counter.Add(10 * tick);
-            sampler.Sample(tick);
+            sampler.EndTick(tick);
         }
     }
 

@@ -29,10 +29,35 @@ public class EconProcessTests
         var engine = $$"""
             {"engine":"{{EngineInfo.Name}}","contractVersion":{{EngineInfo.ContractVersion}},
             """;
-        const string Assemblies = """
-            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"econ","tier":null}]}
+        // The job threads are the one fact about the machine in the line: the process started here may use
+        // the processors this one may, so it reads the count this test reads (work/m1-jobs/goal.md, *Done
+        // when*, "Visible").
+        var assemblies = $$"""
+            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"econ","tier":null}],"jobThreads":{{Cli.JobThreads.Default}}}
             """;
-        Assert.That(econ, Is.EqualTo(new CommandResult(Ok, engine + Assemblies + Environment.NewLine, "")));
+        // A line feed and not this machine's newline: the one JSON line of a real process, as CI compares it
+        // between the JIT and the native build.
+        Assert.That(econ, Is.EqualTo(new CommandResult(Ok, engine + assemblies + "\n", "")));
+    }
+
+    // Two processes, each writing its own file: the comparison CI makes between four machines means nothing
+    // until one machine's own two runs agree, and only here does the trail cross a process boundary.
+    [Test]
+    public async Task HashTrail_WrittenByTwoProcesses_IsTheSameBytes()
+    {
+        using var folder = ScratchFolder.Create();
+        var first = folder.PathOf("first.txt");
+        var second = folder.PathOf("second.txt");
+
+        var one = await RunEconAsync("hash-trail", "engine", "--out", first);
+        var two = await RunEconAsync("hash-trail", "engine", "--out", second);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((one.ExitCode, one.StandardError), Is.EqualTo((Ok, "")));
+            Assert.That((two.ExitCode, two.StandardError), Is.EqualTo((Ok, "")));
+            Assert.That(File.ReadAllBytes(second), Is.EqualTo(File.ReadAllBytes(first)).And.Not.Empty);
+        });
     }
 
     [Test]
@@ -53,7 +78,8 @@ public class EconProcessTests
     {
         var econ = await RunEconAsync("frobnicate");
 
-        var usage = "Unknown command 'frobnicate'. Commands: bench, diag, info" + Environment.NewLine;
+        var usage = "Unknown command 'frobnicate'. Commands: bench, content, diag, hash-trail, info, rules"
+            + Environment.NewLine;
         Assert.That(econ, Is.EqualTo(new CommandResult(UsageError, "", usage)));
     }
 

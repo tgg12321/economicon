@@ -5,6 +5,7 @@ using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
 using Microsoft.Extensions.Logging;
@@ -14,14 +15,18 @@ using TestMod;
 namespace Economicon.Cli.Tests;
 
 /// <summary>
-/// The stand-in for a C# mod (testmods/TestMod) sees only the public API of Economicon.Core and
-/// Economicon.Sim. It joins a world as a module, places its system between two of the engine's by ID, and
-/// what it reports through that API is in the files of an <c>econ diag</c> run it takes part in.
+/// The stand-in for a C# mod (testmods/TestMod) sees only the public API of Economicon.Core,
+/// Economicon.Sim and Economicon.Content. It joins a world as a module, places its system between two of the
+/// engine's by ID, brings a kind of content of its own, and what it reports through that API is in the files
+/// of an <c>econ diag</c> run it takes part in.
 /// </summary>
 public class TestModTests
 {
     private const int Ticks = 10;
-    private const int ZonesOfTheBuiltInWorkload = Ticks * DiagWorld.ZonesPerTick;
+
+    // The 64 chunk zones of the run's parallel part, which every tick has beside the world's own.
+    private const int ChunkZonesPerTick = 64;
+    private const int ZonesOfTheBuiltInWorkload = Ticks * (DiagWorld.ZonesPerTick + ChunkZonesPerTick);
 
     // The mod's own zone around its work, and the world's around the system that does it.
     private const int ZonesOfTheModPerTick = 2;
@@ -49,24 +54,28 @@ public class TestModTests
 
     private static readonly DateTimeOffset Now = new(2026, 12, 6, 21, 5, 7, TimeSpan.Zero);
 
-    // The two engine assemblies a mod sees, the two libraries their public API speaks in (logging, metrics)
-    // and the runtime. A runtime library the stand-in comes to use is added here; a third engine assembly
-    // never is.
-    // The two engine projects the mod's own build file names, which is what the build resolves for it.
-    private static readonly string[] WhatAModDeclares = ["Economicon.Core", "Economicon.Sim"];
+    // The engine projects the mod's own build file names, which is what the build resolves for it.
+    private static readonly string[] WhatAModDeclares =
+        ["Economicon.Core", "Economicon.Sim", "Economicon.Content"];
 
+    // Those three, the libraries their public API speaks in (logging, metrics, and the JSON a def type's
+    // metadata is written against) and the runtime. A runtime library the stand-in comes to use is added
+    // here; a fourth engine assembly never is.
     private static readonly string[] WhatAModReferences =
     [
         "Economicon.Core",
         "Economicon.Sim",
+        "Economicon.Content",
         "System.Collections",
         "Microsoft.Extensions.Logging.Abstractions",
         "System.Diagnostics.DiagnosticSource",
         "System.Runtime",
+        "System.Text.Json",
+        "System.Text.Encodings.Web",
     ];
 
     [Test]
-    public void TestMod_ReferencesTheTwoEngineAssembliesAModSeesAndNoOther()
+    public void TestMod_ReferencesTheEngineAssembliesAModSeesAndNoOther()
     {
         // The assembly file the tests run against, read as metadata: what the compiler wrote into it.
         using var assembly = new PEReader(File.OpenRead(Path.Combine(AppContext.BaseDirectory, "TestMod.dll")));
@@ -79,7 +88,7 @@ public class TestModTests
     }
 
     [Test]
-    public void TestMod_DeclaresAReferenceToEconomiconCoreAndEconomiconSimAlone()
+    public void TestMod_DeclaresAReferenceToTheThreeEngineAssembliesAModSeesAlone()
     {
         // What the build resolved for each project the tests run against: a project's own references, those
         // its code never uses included.
@@ -97,7 +106,8 @@ public class TestModTests
     [Test]
     public void TheEngineAssembliesAModSees_ShowTestModNoInternals()
     {
-        var friends = new[] { typeof(EngineInfo).Assembly, typeof(World).Assembly }
+        var friends = new[]
+            { typeof(EngineInfo).Assembly, typeof(World).Assembly, typeof(DefTypeRegistry).Assembly }
             .SelectMany(engine => engine.GetCustomAttributes<InternalsVisibleToAttribute>())
             .Select(friend => friend.AssemblyName);
 
@@ -114,11 +124,13 @@ public class TestModTests
         var order = Enumerable.Range(0, world.SystemCount).Select(system => world.GetSystem(system).ToString());
 
         // The engine's systems in ID order, with the mod's between the two it named: every other system of
-        // the load is unconstrained, so the schedule's tie-break by ID leaves them where they are.
+        // the load is unconstrained, so the schedule's tie-break by ID leaves them where they are. Ahead of
+        // them all is the engine's command step, as in every world.
         Assert.That(
             order,
             Is.EqualTo(Enumerable.Range(0, DiagWorld.Systems - 1).Select(system => $"diag:system{system}")
-                .Concat(TheModBetweenThem[1..])));
+                .Concat(TheModBetweenThem[1..])
+                .Prepend(DiagWorld.CommandStep)));
     }
 
     [Test]
@@ -177,7 +189,7 @@ public class TestModTests
         Assert.That(
             lines.Where(line => line.Contains("testmod", StringComparison.Ordinal)),
             Is.EqualTo(Enumerable.Range(0, Ticks).Select(tick =>
-                $$"""{"world":1,"tick":{{tick}},"system":"{{WorkshopModule.System}}","level":"info","category":"testmod.workshop","message":"Built {{tick + 1}} widgets"}""")));
+                $$"""{"world":1,"tick":{{tick}},"system":"{{WorkshopModule.System}}","entity":"","level":"info","category":"testmod.workshop","message":"Built {{tick + 1}} widgets"}""")));
     }
 
     [Test]
@@ -213,12 +225,15 @@ public class TestModTests
                 events.Count(zone => zone.GetProperty("name").ValueEquals(ModZone)), Is.EqualTo(Ticks));
             Assert.That(events, Has.Length.EqualTo(ZonesOfTheBuiltInWorkload + (Ticks * ZonesOfTheModPerTick)));
 
-            // A zone is written when it closes, so the tick's first is the first step of the load's first
-            // system. The fake clock is a microsecond later at each reading and the tick's first two readings
-            // are the world's own: the boundary its timing starts from, then its zone around that system.
-            Assert.That(events[0].GetProperty("name").GetString(), Is.EqualTo("system0"));
-            Assert.That(events[0].GetProperty("ts").GetDecimal(), Is.EqualTo(2));
-            Assert.That(events[0].GetProperty("dur").GetDecimal(), Is.EqualTo(1));
+            // A zone is written when it closes, so the tick's first is the world's around the engine's command
+            // step and its second the first step of the load's first system. The fake clock is a microsecond
+            // later at each reading and the tick's first five readings are the world's own: the boundary its
+            // timing starts from, its zone around the command step opening and closing, the boundary that
+            // ends that step, then its zone around the load's first system.
+            Assert.That(events[0].GetProperty("name").GetString(), Is.EqualTo(DiagWorld.CommandStep));
+            Assert.That(events[1].GetProperty("name").GetString(), Is.EqualTo("system0"));
+            Assert.That(events[1].GetProperty("ts").GetDecimal(), Is.EqualTo(5));
+            Assert.That(events[1].GetProperty("dur").GetDecimal(), Is.EqualTo(1));
         });
     }
 
@@ -248,7 +263,8 @@ public class TestModTests
         using var error = new StringWriter();
 
         var exitCode = Program.Run(
-            ["diag", "--runs", runs.Path],
+            // One thread: nothing here is about threads, and the run then costs the same on any machine.
+            ["diag", "--runs", runs.Path, "--threads", "1"],
             output,
             error,
             new FakeClock(Now),

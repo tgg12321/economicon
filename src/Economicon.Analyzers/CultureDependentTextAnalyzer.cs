@@ -49,7 +49,8 @@ public sealed class CultureDependentTextAnalyzer : DiagnosticAnalyzer
         context.EnableConcurrentExecution();
 
         // Source a tool wrote is held to the rule too: a generated ToString without a culture takes the
-        // machine's language just as a hand-written one does.
+        // machine's language just as a hand-written one does. The one exception is a whole type a generator
+        // outside the engine declared, which nobody can reach: see ToolsOwnType.
         context.ConfigureGeneratedCodeAnalysis(
             GeneratedCodeAnalysisFlags.Analyze | GeneratedCodeAnalysisFlags.ReportDiagnostics);
 
@@ -63,15 +64,22 @@ public sealed class CultureDependentTextAnalyzer : DiagnosticAnalyzer
 
             // Once per compilation as well: finding a type by name reads the framework's metadata.
             var types = CultureTypes.In(start.Compilation);
+            var tools = ToolsOwnType.In(start.Compilation);
 
-            start.RegisterOperationAction(found => ReportNamedCulture(found, types, tier), CanName);
+            start.RegisterOperationAction(found => ReportNamedCulture(found, types, tools, tier), CanName);
             start.RegisterOperationAction(
-                found => ReportHoles(found, types, tier), OperationKind.InterpolatedString);
+                found => ReportHoles(found, types, tools, tier), OperationKind.InterpolatedString);
         });
     }
 
-    private static void ReportNamedCulture(OperationAnalysisContext context, CultureTypes types, string tier)
+    private static void ReportNamedCulture(
+        OperationAnalysisContext context, CultureTypes types, ToolsOwnType tools, string tier)
     {
+        if (tools.Declares(context.ContainingSymbol))
+        {
+            return;
+        }
+
         var finding = context.Operation switch
         {
             IInvocationOperation call => CultureDependentCall.FindingIn(call, types),
@@ -90,9 +98,11 @@ public sealed class CultureDependentTextAnalyzer : DiagnosticAnalyzer
 
     // An interpolated string writes each hole with the current culture unless the whole string is handed a
     // culture, which is what FormattableString.Invariant and string.Create(IFormatProvider, ...) do.
-    private static void ReportHoles(OperationAnalysisContext context, CultureTypes types, string tier)
+    private static void ReportHoles(
+        OperationAnalysisContext context, CultureTypes types, ToolsOwnType tools, string tier)
     {
         if (context.Operation is not IInterpolatedStringOperation text
+            || tools.Declares(context.ContainingSymbol)
             || IsHandedACulture(context.Operation, types))
         {
             return;

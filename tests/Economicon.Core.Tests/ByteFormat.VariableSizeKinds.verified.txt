@@ -1,0 +1,17 @@
+Text empty: 00 00 00 00
+Text 'hello': 05 00 00 00 68 65 6c 6c 6f
+Text U+0000: 01 00 00 00 00
+Text U+00E9 (two bytes): 02 00 00 00 c3 a9
+Text U+20AC (three bytes): 03 00 00 00 e2 82 ac
+Text U+1F600 (four bytes): 04 00 00 00 f0 9f 98 80
+Text U+10FFFF (the last character): 04 00 00 00 f4 8f bf bf
+NamespacedId default: 00 00 00 00
+NamespacedId a:b: 03 00 00 00 61 3a 62
+NamespacedId base:grain_2.x-y: 10 00 00 00 62 61 73 65 3a 67 72 61 69 6e 5f 32 2e 78 2d 79
+NamespacedId base: and 123 z (128 characters, the longest): 80 00 00 00 62 61 73 65 3a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a 7a
+Block empty: 00 00 00 00
+Block 01 02 03: 03 00 00 00 01 02 03
+Block 258 bytes of ff (length 0x0102): 02 01 00 00 ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+RawBytes 01 02 03: 01 02 03
+Count 0: 00 00 00 00
+Count 3, then its elements 01 02 03: 03 00 00 00 01 02 03

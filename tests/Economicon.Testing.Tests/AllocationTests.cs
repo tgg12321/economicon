@@ -93,6 +93,60 @@ public class AllocationTests
         Assert.That(kept, Is.Not.Null);
     }
 
+    // A tick that hands work to a job pool allocates on threads whose count only they can read, so the
+    // caller hands in a reading of them: the helper answers what the measured runs added to it, beside the
+    // bytes of the thread it ran them on.
+    [Test]
+    public void MeasureEveryThread_BytesCountedOnOtherThreads_AnswersThemBesideTheCallingThreads()
+    {
+        var onOtherThreads = 0L;
+        object? kept = null;
+
+        var allocated = Allocation.MeasureEveryThread(
+            warmUpRuns: 10,
+            measuredRuns: 100,
+            _ =>
+            {
+                onOtherThreads += 64;
+                kept = new object();
+            },
+            () => onOtherThreads);
+
+        Assert.That(allocated.OnOtherThreads, Is.EqualTo(100 * 64));
+        Assert.That(allocated.OnTheCallingThread, Is.Positive);
+        Assert.That(kept, Is.Not.Null);
+    }
+
+    [Test]
+    public void MeasureEveryThread_BytesOnOtherThreadsInTheWarmUpRunsAlone_CountsNoneOfThem()
+    {
+        var onOtherThreads = 0L;
+
+        var allocated = Allocation.MeasureEveryThread(
+            warmUpRuns: 10,
+            measuredRuns: 100,
+            run =>
+            {
+                if (run < 10)
+                {
+                    onOtherThreads += 64;
+                }
+            },
+            () => onOtherThreads);
+
+        Assert.That(allocated.OnOtherThreads, Is.Zero);
+        Assert.That(allocated.OnTheCallingThread, Is.Zero);
+    }
+
+    [Test]
+    public void MeasureEveryThread_NoReadingOfTheOtherThreads_ThrowsNamingIt()
+    {
+        Assert.That(
+            () => Allocation.MeasureEveryThread(
+                warmUpRuns: 1, measuredRuns: 1, static _ => { }, onOtherThreads: null!),
+            Throws.ArgumentNullException.With.Property("ParamName").EqualTo("onOtherThreads"));
+    }
+
     [Test]
     public void Measure_AnObjectInTheLastWarmUpRun_DoesNotCountIt()
     {

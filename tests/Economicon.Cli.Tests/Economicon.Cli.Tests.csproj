@@ -3,10 +3,16 @@
     <RootNamespace>Economicon.Cli.Tests</RootNamespace>
     <!-- While a background collection runs, an allocation test can read bytes nobody allocated (TestHostTests). -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- The culture tests need a culture object named en-US, de-DE or tr-TR; invariant globalization refuses
+         to make one unless this is off (WhileTheCultureIs, work/m1-rng-ids/questions.md A6). -->
+    <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
     <ProjectReference Include="../../testmods/TestMod/TestMod.csproj" />
+    <!-- The sample base pack: its def types are what the content verb's stage-(b) tests hand in, through the
+         same public registry a mod's def type goes through. No engine project names it. -->
+    <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
   </ItemGroup>
 </Project>

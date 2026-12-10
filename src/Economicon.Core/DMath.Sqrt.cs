@@ -22,15 +22,30 @@ public static partial class DMath
     /// </exception>
     public static Fixed64 Sqrt(Fixed64 value)
     {
-        if (value.Raw < 0)
+        if (!TrySqrt(value, out var root))
         {
             ThrowSqrtOutsideItsDomain(nameof(value));
+        }
+
+        return root;
+    }
+
+    /// <summary>
+    /// <see cref="Sqrt"/> for a caller that may not throw: false, and a root of zero, where that one throws.
+    /// </summary>
+    public static bool TrySqrt(Fixed64 value, out Fixed64 root)
+    {
+        if (value.Raw < 0)
+        {
+            root = Fixed64.Zero;
+            return false;
         }
 
         // Zero on its own: the alignment below needs a bit to align to, and the root of zero is zero.
         if (value.Raw == 0)
         {
-            return Fixed64.Zero;
+            root = Fixed64.Zero;
+            return true;
         }
 
         // The radicand is at most 95 bits, so its root is at most 48 and the remainder below at most twice
@@ -40,7 +55,7 @@ public static partial class DMath
         var pairsOfValue = (64 - BitOperations.LeadingZeroCount((ulong)value.Raw) + 1) / 2;
         var remaining = (ulong)value.Raw << (64 - (2 * pairsOfValue));
 
-        ulong root = 0;
+        ulong steps = 0;
         ulong remainder = 0;
         for (var pairs = pairsOfValue + PairsOfTrailingZeros; pairs > 0; pairs--)
         {
@@ -49,7 +64,7 @@ public static partial class DMath
             remainder = (remainder << 2) | (remaining >> 62);
             remaining <<= 2;
 
-            var trial = (root << 2) | 1;
+            var trial = (steps << 2) | 1;
 
             // Written as a borrow rather than as an if: over values drawn across the whole range the
             // comparison goes either way about half the time and is mispredicted on about every other pair,
@@ -58,14 +73,15 @@ public static partial class DMath
             var difference = remainder - trial;
             var borrow = (ulong)((long)difference >> 63);
             remainder = difference + (borrow & trial);
-            root = (root << 1) | (~borrow & 1);
+            steps = (steps << 1) | (~borrow & 1);
         }
 
         // The loop leaves the step at or below the true root, and the part of the radicand it did not cover.
         // The true root is past the midway point exactly when that part is more than the root itself: the
         // square of root + ½ is root² + root + ¼, so a remainder of root + 1 or more is what clears it - and
         // a remainder of exactly root + ¼, the one that would be a tie, is not a whole number of steps.
-        return Fixed64.FromRaw((long)(remainder > root ? root + 1 : root));
+        root = Fixed64.FromRaw((long)(remainder > steps ? steps + 1 : steps));
+        return true;
     }
 
     // The parameter name is passed in rather than written here, as DMath's other guards do it: the name an

@@ -1,0 +1,190 @@
+{
+  "goal": "m2-commands-events",
+  "outcomes": [
+    "**1. Commands and the per-tick queue.** A public command type in `Economicon.Sim` carries design §4.7's fields (command type as a `NamespacedId`, player slot, target tick, sequence, payload). Commands enter a world only through one public submit call, made by the host between ticks; it takes the payload as bytes (as sessions, command logs and saves will hand commands in). A command whose target tick is T applies during tick T's `ApplyCommands` phase, in an engine step (added as `WorldPartBuilder.AddStep` adds engine steps) that runs before every module system of that phase; a command whose target tick is `World.Tick` applies on the next `Advance`. Within a tick, commands apply in (player slot, sequence) order whatever order they were submitted in: a test submits the same commands for several target ticks forward, reversed and interleaved, and gets identical store values and hash trails. Refused at submission with an exception naming the values, and with no state change (one test each): a target tick already run; a second command with the same (target tick, player slot, sequence); the queue's command capacity or payload byte capacity reached (both passed in by whoever builds the world); a payload over the per-command size limit (passed in); a submit call made while a tick runs (from a system), naming the system (systems call actions directly). A public read lists every command queued for later ticks in apply order with its payload bytes; a fresh world built from the same inputs and given that list reaches the same hash trail as the original (what `m2-snapshots` keeps). After its tick, a command leaves the queue. After warm-up, submitting and applying allocate exactly 0 bytes with the queue filled to capacity (`Allocation.Measure` from `Economicon.Testing`).",
+    "**2. Actions, command types, validation and rejection.** Through `ModuleBuilder` (the same call for engine and mod code), a module registers an action (`pack:name`) with its validation, its apply step and its declared store reads and writes, and a command type (`pack:name`) that runs an action. Registering two actions or two command types under one ID fails the world build naming the ID and both modules, with a test. Validation runs when the command applies, against the state at that moment (after the tick's earlier commands), never at submission, and returns accept or a rejection reason named by `pack:name`. A rejected command changes no store (a test compares the hash trail with a world that never received it) and produces a rejection event carrying the command type, player slot, sequence, target tick and reason. A command of a type no module registered is rejected with an engine reason, never an exception. A system that calls the same action directly with the same input gets the same verdict and the same state change (a test compares the two worlds' trails); its call is not queued and makes no rejection event (the reason is returned to the system). In debug runs (as M1's access check defines them): validation that writes a store fails naming the action and the store; an apply step that writes a store its action did not declare fails naming the action and the store; a system calling an action whose writes the system did not declare fails naming the system, the action and the store. One test each. **Agents can see it:** each rejection writes one line through `World.Log` with the tick, the engine step that applied it, the command type, player slot, sequence and reason; the engine registers metric series for commands applied and commands rejected per tick on `World.Metrics`, published the way the world publishes its other metrics. A test checks the lines and series for ticks with known commands (metrics published every tick in the test); writing them allocates exactly 0 bytes after warm-up.",
+    "**3. Sim events and outbound events.** A module registers event types by `pack:name` with a payload struct; a duplicate ID fails the world build naming it and both modules. A system, or an action's apply step, publishes through the context it runs in; systems later in the run order of the same tick read a type's events in design §4.7's order (publishing system's run order, then sequence within that system; events an action publishes while applying a command order as the engine's command step). Tests show: two publishers registered by modules in either order give the same read order; a system ordered before a publisher sees none of that tick's events from it; the next tick starts with no events, and a public check that the event queue is empty is true at every tick boundary (what `m2-snapshots` checks instead of saving it); reading an unregistered type fails naming it; publishing from a thread other than the one running the system fails with a message saying so. The rejection event is a sim event of an engine type, read by a system in `Update` in the tick the command targeted. Publishing past the per-tick event capacity (passed in) fails the tick with an error naming the event type, the system and the limit, never a silent drop. Event types a module marks outbound, the rejection type among them, are handed to the host at `Publish`: after `Advance` returns, a public read gives that tick's outbound events in the same order, valid until the next `Advance`; they are not world state (not hashed, not kept by snapshots). The sim never reads anything back from the host: a test shows a host that reads them and one that ignores them get identical hash trails. The engine registers a metric series for sim events published per tick, checked like item 2's. After warm-up, publishing and reading 10,000 events in a tick allocate exactly 0 bytes.",
+    "**4. Tunables.** A module registers a tunable by `pack:name` with its type (`long` or `Fixed64`), minimum, maximum and a default from code (packs bring defaults in M3). A default outside its range, or a duplicate ID, fails the world build naming the tunable (and both modules for a duplicate). Values live in an engine table store, so they are hashed in the trail and kept by later snapshots: in a test world whose own systems write no store, setting a tunable changes that store's hash at that tick and no other store's. Values change only through the engine's set-tunable command; an unknown tunable, a value of the wrong type and a value out of range are each rejected with their own reason (one test each); two sets of one tunable in one tick leave the later one in (player slot, sequence) order. A system that declares a write to the tunables store fails the world build naming the system, with a test. Systems read a value through the public API under a declared read; a value set for tick T is what systems read in tick T. A public read lists every tunable with its ID, type, range and current value (what queries and the control API will expose). Applying a set-tunable command allocates exactly 0 bytes after warm-up.",
+    "**5. A mod can use it.** `testmods/TestMod`, through the public API alone, registers: a command type whose validation rejects one case with a `testmod:` reason, running an action that TestMod's own system also calls directly; a sim event that a system of a test-only module (outside TestMod) reads by its type ID in the same tick; and a tunable its system reads. Tests of TestMod's code show its command applies; its rejected case gives a rejection event with its reason, identical in two runs; the other module reads its event in the tick it is published; setting its tunable by command changes what its system does in the target tick. No engine file names the mod (`git grep` output in the summary).",
+    "**6. [waits] Payloads through the binary format.** Needs `m2-binary-format` on `main` (the epic's *Depends on*: this child does not merge before it). A command type registers a payload struct marked for `m2-binary-format`'s generator; a typed submit writes it with the generated writer, and applying reads it with the generated bounds-checked reader. Every command type built before this item (set-tunable, TestMod's, the test commands) moves onto that format: marked structs through generated code, and members the generator does not take (a `NamespacedId`) through that format's own reader and writer calls; no other decoding of payload bytes remains (`git grep` output in progress.md). A payload that does not read back (truncated, extra bytes, an out-of-range value, an ID that breaks the ID rule) is rejected with a reason, never an exception or an unbounded allocation: a CsCheck fuzz test submits random payload bytes to every command type in a test world and gets only rejections or valid applies, and the same results in two runs. TestMod's command payload is a marked struct of its own. Submitting and applying still allocate exactly 0 bytes.",
+    "**7. [waits] Entities.** Needs `m1-entities` on `main` (and, for entity IDs in command payloads, item 6). A command payload and a sim event can carry an `EntityId`. A command targeting an entity that is not alive (never allocated, removed, or a stale ID whose slot was reused) is rejected with an engine reason, with a test per case. An action can spawn and remove entities through `m1-entities`' command buffers, applied at `ApplyStructuralChanges` of the same tick, whether a command or a system called it; the spawned IDs are the same in two runs and for every submission order of the same commands.",
+    "**8. [waits] `command-load`.** Needs `m1-acceptance` on `main` (`engine:core-load`, and with it `m1-jobs`' tick-path log limit). `econ bench engine` has the `engine:command-load` scenario from *Performance*. On the owner's PC in Release it meets its budget at exactly 0 bytes per tick on the sim thread and the tick workers, against a newly committed baseline for that PC; `econ bench engine --json` reports, in report fields of their own, the commands applied and rejected and the sim events published and read in the measured ticks (rejected is 10 % of submitted). A test shows rejection lines past the world log's per-tick limit are counted, not written, through `m1-jobs`' limit (this child adds no limit of its own). The numbers, and `core-load`'s median from the same run, are in progress.md.",
+    "**9. Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs, the NativeAOT job and the cross-machine hash comparison. `Economicon.Sim` and TestMod build clean under the determinism analyzers with no suppression."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Spike: how lockstep engines hold a tick's commands and events, and a prototype timed at 1,000 commands and 10,000 events a tick",
+      "acceptance": [
+        "progress.md holds the decision record (workflow doc, *Decide with evidence*) for the command queue's data layout and for the per-tick event buffer's layout: at least two real options each, with sources opened in this session on how deterministic lockstep engines hold per-tick commands and events, each judged against this goal's constraints (the same order on every machine whatever the submission order, storage preallocated and bounded by capacities passed in while commands sit many ticks ahead, a read-back in apply order for snapshots, 0 bytes on the tick path, AOT, readability).",
+        "The record fixes what T2 builds on: how payload bytes are held behind one seam that T8 later replaces, and how a queued command keeps its command type so a type no module registered can still be queued, listed and rejected when it applies.",
+        "A prototype of the chosen layouts on a small world (throwaway code under git-ignored `tmp/`, not committed; questions.md, A2) is timed in Release on the owner's PC with 1,000 commands a tick applied in (player slot, sequence) order from a shuffled submission order, 10 % of them rejected, and 10,000 events published and read a tick. progress.md records the exact command, the machine, the median, 99th percentile and maximum per tick and the bytes per tick, as the early read on `command-load`'s provisional budget of 1 ms added to the median tick.",
+        "If the numbers say no option can meet the budget, that is parked as an owner question with the measurements and only T10 is blocked on it; a measurement taken while other lanes run is taken again on a quieter PC before it counts.",
+        "progress.md records the time of `pwsh scripts/check.ps1 -Full` on this branch before the goal's first source change (the 'before' of goal.md's *Performance*), and `pwsh -NoProfile -File scripts/check.ps1` is green with nothing under `src/` changed by this task."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Commands and the per-tick queue: one submit call, applied at the target tick in (player slot, sequence) order",
+      "acceptance": [
+        "`Economicon.Sim` has a public command type carrying design §4.7's fields (command type as a `NamespacedId`, player slot, target tick, sequence, payload) and one public submit call on the world that takes the payload as bytes, laid out as T1's record says. The queue's command capacity, its payload byte capacity and the per-command payload size limit are passed in by whoever builds the world. Through `ModuleBuilder` a module registers an action (its validation, its apply step, its declared store reads and writes) and a command type (`pack:name`) that runs it: the least the queue needs to change a store (rejection, duplicate IDs and the checks on actions are T3's and T4's). progress.md records the names chosen, the payload seam, the default capacities and limits with their reason, and how the engine step is placed before every module system of `ApplyCommands` and how its time is reported; the new members are declared in `src/Economicon.Sim/PublicAPI.Unshipped.txt`.",
+        "A command whose target tick is T applies during tick T's `ApplyCommands` phase, in an engine step added as `WorldPartBuilder.AddStep` adds engine steps, that runs before every module system of that phase: a test registers `ApplyCommands` systems whose IDs sort before the step's and that declare no constraint on it, and shows each sees the tick's commands already applied. A command whose target tick is `World.Tick` applies on the next `Advance`, and after its tick a command has left the queue.",
+        "Within a tick, commands apply in (player slot, sequence) order whatever order they were submitted in: a test submits the same commands for several target ticks forward, reversed and interleaved, and gets identical store values and hash trails.",
+        "Refused at submission with an exception naming the values, and with no state change (the queue's read-back and the hash trail are what they would have been), one test each: a target tick already run; a second command with the same (target tick, player slot, sequence); the queue's command capacity reached; its payload byte capacity reached; a payload over the per-command size limit; a submit call made while a tick runs (from a system), naming the system.",
+        "A public read lists every command queued for later ticks in apply order with its payload bytes, and a test shows a fresh world built from the same inputs and given that list reaches the same hash trail as the original. A test shows that after warm-up, submitting and applying allocate exactly 0 bytes with the queue filled to capacity (`Allocation.Measure` from `Economicon.Testing`)."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Validation at apply time and rejection: reasons by ID, unknown command types, and rejections an agent can see",
+      "acceptance": [
+        "progress.md holds the decision record, with at least two options each, for: how an action's input is passed and how its verdict is returned; the form of a rejection reason (`pack:name`) and the engine's own reason IDs; and the names of the engine's command metric series. The new members are declared in `PublicAPI.Unshipped.txt`.",
+        "Registering two actions under one ID, or two command types under one ID, fails the world build with an error naming the ID and both modules, with a test for each.",
+        "Validation runs when the command applies, against the state at that moment (after the tick's earlier commands), never at submission, and returns accept or a rejection reason named by `pack:name`: a test has an earlier command of the same tick, in (player slot, sequence) order, decide a later one's verdict, with the same result for every submission order. A rejected command changes no store: a test compares the hash trail with a world that never received it.",
+        "A command of a type no module registered is rejected with an engine reason, never an exception, and changes no store, with a test.",
+        "Each rejection writes one line through `World.Log` with the tick, the engine step that applied it, the command type, player slot, sequence and reason, and the engine registers metric series for commands applied and commands rejected per tick on `World.Metrics`, published the way the world publishes its other metrics. A test checks the lines and the series for ticks with known commands (metrics published every tick in the test), and a test shows writing them allocates exactly 0 bytes after warm-up. The rejection event itself is T6's (questions.md, A3)."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Systems call actions directly, the access checks on actions, and TestMod's command and action",
+      "acceptance": [
+        "progress.md holds the decision record, with at least two options each, for how a system reaches and calls an action, and for how M1's access check (`SystemStoreAccess`) is extended so an action is held to the right declarations whether a command or a system called it, at a cost of at most one comparison per store access and no allocation when the check is off. The new members are declared in `PublicAPI.Unshipped.txt`.",
+        "A system that calls the same action directly with the same input gets the same verdict and the same state change as the command: a test compares the two worlds' hash trails, for an accepted and for a rejected input. The call is not queued (the queue's read-back stays empty), writes no rejection line and counts in neither command series; the reason is returned to the system.",
+        "In debug runs (the world's access check on, as M1 defines them), one test each: validation that writes a store fails naming the action and the store; an apply step that writes a store its action did not declare fails naming the action and the store; a system calling an action whose writes the system did not declare fails naming the system, the action and the store.",
+        "`testmods/TestMod`, through the public API alone (no `InternalsVisibleTo`), registers a command type whose validation rejects one case with a `testmod:` reason, running an action that TestMod's own system also calls directly. Tests of TestMod's code show its command applies, and its rejected case changes no store and writes a rejection line with its reason, with identical hash trails and lines in two runs.",
+        "A test shows that after warm-up a tick in which commands apply and a system calls an action directly allocates exactly 0 bytes, with the access check on and with it off."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Sim events: registered by ID, published through the context, read later in the same tick in a fixed order",
+      "acceptance": [
+        "progress.md holds the decision record, with at least two options each, for: the event buffer as built (following T1's record); how event payload structs are constrained (no managed references); how a system declares the events it reads, if at all; and how design §4.7's read order (publishing system's run order, then sequence within that system) is produced without allocating. The per-tick event capacity is passed in by whoever builds the world, its default recorded, and the new members are declared in `PublicAPI.Unshipped.txt`.",
+        "A module registers event types by `pack:name` with a payload struct through `ModuleBuilder`, and a duplicate ID fails the world build naming it and both modules. A system, or an action's apply step, publishes through the context it runs in, and systems later in the run order of the same tick read a type's events. Tests show reading an unregistered type fails naming it, and publishing from a thread other than the one running the system fails with a message saying so.",
+        "Tests show: two publishers registered by modules in either order give the same read order; a system ordered before a publisher sees none of that tick's events from it; events an action publishes while applying a command order as the engine's command step; the next tick starts with no events, and a public check that the event queue is empty is true at every tick boundary.",
+        "Publishing past the per-tick event capacity fails the tick with an error naming the event type, the system and the limit, never a silent drop, with a test.",
+        "The engine registers a metric series for sim events published per tick on `World.Metrics`, checked for ticks with known events as T3's series are, and a test shows that after warm-up, publishing and reading 10,000 events in a tick allocate exactly 0 bytes."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "The rejection event, outbound events handed to the host at `Publish`, and TestMod's event",
+      "acceptance": [
+        "A rejected command produces a rejection event: a sim event of an engine type carrying the command type, player slot, sequence, target tick and reason, read by a system in `Update` in the tick the command targeted, with a test; a system's direct call of an action makes none. progress.md records how the event names the command type and the reason under T5's payload constraint, and the new members are declared in `PublicAPI.Unshipped.txt`.",
+        "Event types a module marks outbound, the rejection type among them, are handed to the host at `Publish`: after `Advance` returns, a public read gives that tick's outbound events in the same order systems read them, valid until the next `Advance`, with tests for a module's own outbound type and for the rejection type.",
+        "Outbound events are not world state: a test shows a host that reads them and one that ignores them get identical hash trails, that no store's hash moves because an event was handed out, and that the event-queue-empty check stays true at every tick boundary while the last tick's outbound events can still be read.",
+        "`testmods/TestMod` registers, through the public API alone, a sim event that a system of a test-only module (outside TestMod) reads by its type ID in the same tick. Tests of TestMod's code show the other module reads its event in the tick it is published, and that TestMod's rejected command gives a rejection event with its `testmod:` reason, identical in two runs.",
+        "A test shows that after warm-up a tick with rejections and outbound events, and the host's read of them, allocate exactly 0 bytes."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Tunables in an engine store, changed only by the set-tunable command; TestMod's tunable and the proof a mod reaches all of it",
+      "acceptance": [
+        "progress.md holds the decision record, with at least two options each and an allocation measurement, for the tunables store's row order and layout (the same whatever order modules register in) and for how the set-tunable payload names its tunable and carries its value's type: a stable ID, never a dense index, read on the tick path without allocating (goal.md, *Risks*, IDs in payloads). The new members are declared in `PublicAPI.Unshipped.txt`.",
+        "A module registers a tunable by `pack:name` with its type (`long` or `Fixed64`), minimum, maximum and a default from code. One test each: a default outside its range fails the world build naming the tunable; a duplicate ID fails it naming the tunable and both modules; a system that declares a write to the tunables store fails it naming the system.",
+        "Values live in an engine table store: in a test world whose own systems write no store, setting a tunable changes that store's hash at that tick and no other store's. Systems read a value through the public API under a declared read, a value set for tick T is what systems read in tick T, and a public read lists every tunable with its ID, type, range and current value, with tests.",
+        "Values change only through the engine's set-tunable command. One test each: an unknown tunable, a value of the wrong type and a value out of range are rejected, each with its own reason; two sets of one tunable in one tick leave the later one in (player slot, sequence) order; applying a set-tunable command allocates exactly 0 bytes after warm-up.",
+        "`testmods/TestMod` registers, through the public API alone, a tunable its system reads, and a test of TestMod's code shows setting it by command changes what its system does in the target tick. progress.md holds the `git grep` output showing no engine file under `src/` names the mod and that `Economicon.Sim` and TestMod carry no suppression under the determinism analyzers, and shows `pwsh scripts/check.ps1 -Full` green in `../tradegame-game` built against this worktree with that repo's `git status` clean."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "[waits] Command payloads through `m2-binary-format`: marked structs, a typed submit, and a fuzz test of the apply path",
+      "acceptance": [
+        "After merging `origin/main` with `m2-binary-format` there (or the task is marked blocked with \"waits on `m2-binary-format` reaching main\", not an owner question), under the names it shipped: a command type registers a payload struct marked for that goal's generator, a typed submit writes it with the generated writer into the same queue bytes, and applying reads it with the generated bounds-checked reader. progress.md records what replaced T2's payload seam, and the new members are declared in `PublicAPI.Unshipped.txt`.",
+        "Every command type built before this task (set-tunable, TestMod's, the test commands) is on that format: marked structs through generated code, and members the generator does not take (a `NamespacedId`) through that format's own reader and writer calls. TestMod's command payload is a marked struct of its own, and progress.md holds the `git grep` output showing no other decoding of payload bytes remains.",
+        "A payload that does not read back is rejected with a reason, never an exception or an unbounded allocation, with a test per case: truncated, extra bytes, an out-of-range value, an ID that breaks the ID rule.",
+        "A CsCheck fuzz test submits random payload bytes to every command type in a test world and gets only rejections or valid applies, and the same results in two runs; it stays within 1 s in the fast tier and runs its full size in the slow tier.",
+        "Tests show submitting (the typed call included) and applying still allocate exactly 0 bytes after warm-up with the queue filled to capacity, and that applying a set-tunable command still allocates 0 bytes."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "[waits] Entities: entity IDs in payloads and events, the not-alive rejection, and actions that spawn and remove",
+      "acceptance": [
+        "After merging `origin/main` with `m1-entities` there (or the task is marked blocked with \"waits on `m1-entities` reaching main\", not an owner question), under the names it shipped: a command payload (through T8's format) and a sim event can carry an `EntityId`, with a test for each. progress.md records how a command type declares the entity it targets, and the new members are declared in `PublicAPI.Unshipped.txt`.",
+        "A command targeting an entity that is not alive is rejected with an engine reason and changes no store, with a test per case: an ID never allocated, a removed entity, and a stale ID whose slot was reused.",
+        "An action can spawn and remove entities through `m1-entities`' command buffers, applied at `ApplyStructuralChanges` of the same tick, whether a command or a system called it, with a test for each caller.",
+        "Tests show the spawned IDs are the same in two runs, and the same for every submission order of the same commands (forward, reversed and interleaved).",
+        "A test shows that after warm-up a tick whose commands target entities and whose actions spawn and remove them allocates exactly 0 bytes."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "[waits] `engine:command-load` with its budget and first baseline, the log limit on rejection lines, and the closing evidence",
+      "acceptance": [
+        "After merging `origin/main` with `m1-acceptance` there (or the task is marked blocked with \"waits on `m1-acceptance` reaching main\", not an owner question): `econ bench engine` has the `engine:command-load` scenario, `engine:core-load` plus 1,000 commands per tick (10 % rejected) and 10,000 sim events published and read, with its synthetic commands and events recorded in progress.md. A test shows its tick allocates exactly 0 bytes after warm-up on the sim thread and the tick workers (slow tier if it needs full size).",
+        "`econ bench engine --json` reports, in report fields of their own, the commands applied and rejected and the sim events published and read in the measured ticks, rejected being 10 % of submitted. The JSON report tests cover the scenario and the fields, and progress.md records the fields' names and the one-line reason for each public API, JSON or golden file they change.",
+        "A test shows rejection lines past the world log's per-tick limit are counted, not written, through `m1-jobs`' limit; this goal adds no limit of its own.",
+        "A Release run of `econ bench engine --json` on the owner's PC, with the exact command and the report in progress.md, shows `command-load`'s median minus `core-load`'s median from the same run at or under 1 ms, at exactly 0 bytes per tick. Its first baseline for that PC is committed and no existing baseline entry changes. A miss measured while other lanes run is measured again on a quieter PC before it counts; a budget that still cannot be met is parked as an owner question with the measurements.",
+        "progress.md shows `pwsh scripts/check.ps1 -Full` green in `../tradegame-game` built against this worktree with that repo's `git status` clean, the full gate's time here after the goal beside T1's 'before', the `git grep` outputs for the summary (no engine file names the mod; no suppression in `Economicon.Sim` or TestMod), and the follow-ups found on the way."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "A tick that failed leaves no half-applied tick behind: the event queue is empty at the boundary and no command applies twice",
+      "acceptance": [
+        "A world whose system publishes past the per-tick event capacity fails that tick, and at the tick boundary the public empty-event-queue check is true (goal *Done when* item 3). A probe test for it: build a world with an event capacity of 3 and one `Update` system that publishes 4 events of a registered type, assert the `Advance` throws, then assert the event queue reports empty.",
+        "The tick after a failed tick is not poisoned by it: with an event capacity of 4 and a publisher of 3 events plus a reader, tick 0 passes, a tick that publishes 5 fails, and the next tick that publishes 3 passes again with its reader seeing 3 events. Today it fails with the capacity message naming a limit the tick stayed inside.",
+        "A tick whose action apply step throws does not apply its commands a second time: with three commands of amount 1 queued for one tick and an apply step that throws on the second, the store's row and the queued-command count after the next `Advance` match a world where that tick's commands applied once each (and the hash trail is the same in two runs).",
+        "Whatever the chosen shape (reset the tick's per-tick state in `Advance`'s `finally`, or refuse every later `Advance` on a world whose tick threw), it keeps the host's last good outbound events readable after a failed tick (`Publish_AfterATickOneOfTheWorldsSystemsFailed_...`) and leaves `Submit_BetweenTicksAfterASystemThrew_IsTaken` passing; the choice and why are a decision record in progress.md.",
+        "The reset allocates exactly 0 bytes after warm-up on a tick that fails and on a tick that does not, and `pwsh scripts/check.ps1` is green."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

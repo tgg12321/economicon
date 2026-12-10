@@ -9,6 +9,8 @@
     <!-- The tier stamp the analyzed source carries is Economicon.Core's attribute, so the in-memory
          compilation references the Economicon.Core.dll this puts in the output folder. -->
     <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
+    <!-- The golden helper: the code the byte format generator writes for one struct is a committed file. -->
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
     <!-- The compiler these tests drive to compile a source string and collect what the analyzers reported. -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
   </ItemGroup>

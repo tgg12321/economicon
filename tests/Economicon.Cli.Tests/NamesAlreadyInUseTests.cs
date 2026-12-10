@@ -32,12 +32,14 @@ public class NamesAlreadyInUseTests
     public void ScenariosOfTheStandInMod_AreNamesTheIdRuleAllows()
     {
         using var workshop = new WorkshopBenchmark();
+        using var nightShift = new NightShiftBenchmark();
 
         var names = new[]
         {
             workshop.Scenario().Name,
             new PricingBenchmark().Scenario().Name,
             new SamplingBenchmark().Scenario().Name,
+            nightShift.Scenario().Name,
         };
 
         Assert.That(names.Select(TextOfTheIdRead), Is.EqualTo(names));
@@ -47,18 +49,19 @@ public class NamesAlreadyInUseTests
     public void MetricsAndSystemsOfTheEnginesDiagLoad_AreNamesTheIdRuleAllows()
     {
         using var metrics = new MetricSampler(capacity: 1);
+        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         var world = DiagWorld.Of(
-            TimeProvider.System,
-            new Profiler(TimeProvider.System, capacity: 1),
-            metrics,
-            new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information));
+            TimeProvider.System, new Profiler(TimeProvider.System, capacity: 1), metrics, log);
 
         var names = SeriesNamesOf(metrics);
         var systems = Enumerable.Range(0, world.SystemCount).Select(order => world.GetSystem(order).ToString()).ToArray();
 
-        Assert.That(names, Has.Length.EqualTo(100));
+        // The load's hundred series and the engine's two about commands, which every world registers.
+        Assert.That(names, Has.Length.EqualTo(100 + DiagWorld.EngineSeries.Length));
+        Assert.That(names[^DiagWorld.EngineSeries.Length..], Is.EqualTo(DiagWorld.EngineSeries));
         Assert.That(names.Select(TextOfTheIdRead), Is.EqualTo(names));
-        Assert.That(systems, Has.Length.EqualTo(DiagWorld.Systems));
+        // The load's ten systems and the engine's command step, which every world has.
+        Assert.That(systems, Has.Length.EqualTo(DiagWorld.Systems + 1));
         Assert.That(systems.Select(TextOfTheIdRead), Is.EqualTo(systems));
     }
 
@@ -66,10 +69,8 @@ public class NamesAlreadyInUseTests
     public void MetricsOfTheStandInModsWorkshop_AreNamesTheIdRuleAllows()
     {
         using var metrics = new MetricSampler(capacity: 1);
-        _ = new Workshop(
-            new Profiler(TimeProvider.System, capacity: 1),
-            metrics,
-            new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information));
+        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        _ = new Workshop(new Profiler(TimeProvider.System, capacity: 1), metrics, log);
 
         var names = SeriesNamesOf(metrics);
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
 using Economicon.Testing;
 using NUnit.Framework;
 
@@ -19,6 +20,36 @@ public class WorldAllocationTests
     // Enough rules that a byte allocated per rule, rather than per check, shows up ten times over.
     private const int Invariants = 10;
 
+    // Rows a system writes each tick: enough to be a real column, few enough for the fast tier.
+    private const int LedgerRows = 64;
+
+    // Sixteen chunks a call, and few enough ticks of them that eight threads meeting on a busy machine stay
+    // inside the fast tier's second.
+    private const int FieldRows = 256;
+    private const int FieldTicks = 500;
+
+    // Fewer than the warm-up ticks, so every measured tick records into a full trail.
+    private const int HashTicksKept = 16;
+
+    // The carts a world of entity commands keeps, the commands each of its ticks takes, and few enough
+    // ticks of spawning and removing that the fast tier's second holds them.
+    private const int CartsKept = 4;
+    private const int CartCommandsATick = 3;
+    private const int CartTicks = 2_000;
+
+    // The events a failing tick publishes before it throws, and how many such ticks are measured: enough
+    // runs that a byte of one would show on the count, few enough that the throws stay inside the fast
+    // tier's second.
+    private const int EventsOfAFailingTick = 8;
+    private const int FailingWarmUpRuns = 50;
+    private const int FailingRuns = 500;
+
+    // A queue that is full whenever the host has submitted: every tick applies a tick's worth of commands
+    // and the host submits as many for the last tick the queue reaches.
+    private const int CommandsATick = 16;
+    private const int TicksQueuedAhead = 4;
+    private const int PlayerSlots = 4;
+
     /// <summary>
     /// A byte allocated here is a byte every tick of every world allocates: a collection during play, which
     /// is the hitch the performance rule forbids. The tick's own work is what is on the count - the log's
@@ -35,10 +66,11 @@ public class WorldAllocationTests
 
         Assert.That(allocated, Is.Zero);
 
-        // Nothing was skipped: every run advanced the world, and every tick ran every system.
+        // Nothing was skipped: every run advanced the world, and every tick ran every system, the engine's
+        // command step among them.
         Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns));
-        Assert.That(world.SystemCount, Is.EqualTo(Systems));
-        Assert.That(host.Profiler.ZonesClosed, Is.EqualTo((long)(WarmUpRuns + MeasuredRuns) * Systems));
+        Assert.That(world.SystemCount, Is.EqualTo(Systems + 1));
+        Assert.That(host.Profiler.ZonesClosed, Is.EqualTo((long)(WarmUpRuns + MeasuredRuns) * (Systems + 1)));
     }
 
     /// <summary>
@@ -58,11 +90,565 @@ public class WorldAllocationTests
 
         Assert.That(allocated, Is.Zero);
 
-        // Nothing was skipped: every tick checked every rule, and every check found the rule kept.
+        // Nothing was skipped: every tick checked every rule, and every check found the rule kept. The
+        // engine's command step is among the world's systems.
         Assert.That(world.InvariantCount, Is.EqualTo(Invariants));
-        Assert.That(world.SystemCount, Is.EqualTo(Systems + Invariants));
+        Assert.That(world.SystemCount, Is.EqualTo(Systems + Invariants + 1));
         Assert.That(witnesses[0].Checks, Is.EqualTo(WarmUpRuns + MeasuredRuns));
         Assert.That(witnesses[^1].Checks, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+    }
+
+    /// <summary>
+    /// Stores are registered, and checked for a shared ID, when the world is built; a tick only writes into
+    /// the columns the world already owns. A byte here would mean a tick still paid for registration, or that
+    /// reaching a registered store's column allocates. With the access check on and with it off: granting a
+    /// system its declared stores, asking the check at each access and marking the declared writes are all
+    /// part of the tick. So are hashing every written store when the tick closes and recording the hashes in
+    /// the trail, which is full and dropping its oldest tick long before the measured ticks begin.
+    /// </summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void Advance_OfAWorldWithRegisteredStoresAfterWarmUp_AllocatesNothing(bool checksStoreAccess)
+    {
+        using var host = new WorldHost(
+            timedTicks: 64, checksStoreAccess: checksStoreAccess, hashTicks: HashTicksKept);
+        var bank = new LedgerModule("a:bank", "a:ledger", LedgerRows);
+        var world = host.Build([bank, new LedgerModule("a:mint", "a:coins", LedgerRows)]);
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ => world.Advance());
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every tick's system wrote the world's own store.
+        Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+        Assert.That(
+            bank.Made[0].Read<long>(LedgerModule.TickColumn).ToArray(),
+            Is.All.EqualTo((long)(WarmUpRuns + MeasuredRuns)));
+
+        // Nor was the hashing: both stores were hashed at every tick, and the trail holds the last ticks'
+        // entries for them and for the world's own store of its entity IDs.
+        Assert.That(bank.Made[0].HashCount, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+        Assert.That(world.HashTrail.Count, Is.EqualTo(HashTicksKept * 3));
+        Assert.That(world.HashTrail[world.HashTrail.Count - 1].Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns - 1));
+    }
+
+    /// <summary>
+    /// A system that splits its work is handed the scheduler, the chunk size and its chunks' streams in a
+    /// context that is a plain value, and its job keeps a copy: a byte here would mean handing them over, or
+    /// making a chunk's stream, allocates. The count is the calling thread's, which on one thread runs every
+    /// chunk; what a worker allocates between chunks is the scheduler's own test (Economicon.Core.Tests,
+    /// JobSchedulerAllocationTests).
+    /// </summary>
+    [TestCase(1)]
+    [TestCase(8)]
+    public void Advance_OfAWorldWhoseSystemsRunOnTheSchedulerAfterWarmUp_AllocatesNothing(int threads)
+    {
+        using var host = new WorldHost(hashTicks: HashTicksKept, threads: threads, chunkSize: 16);
+        var world = host.Build([new FieldsModule(FieldRows)]);
+
+        var allocated = Allocation.Measure(WarmUpRuns, FieldTicks, _ => world.Advance());
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: the last tick's fold of the levels is in the trail, and it is not the fold
+        // of levels nobody wrote.
+        Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + FieldTicks));
+        Assert.That(world.GetStore(FieldsModule.Total).HashCount, Is.EqualTo(WarmUpRuns + FieldTicks));
+    }
+
+    /// <summary>
+    /// A host may ask for the world's state hash as often as every tick, to compare two runs as they go: it
+    /// hashes the latest hash tick's store hashes where the trail keeps them and copies nothing.
+    /// </summary>
+    [Test]
+    public void FinalStateHash_AfterWarmUp_AllocatesNothing()
+    {
+        using var host = new WorldHost(hashTicks: HashTicksKept);
+        var world = host.Build(
+            [new LedgerModule("a:bank", "a:ledger", LedgerRows), new LedgerModule("a:mint", "a:coins", LedgerRows)]);
+        world.Advance();
+        var asked = 0;
+        ulong latest = 0;
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ =>
+        {
+            latest = world.FinalStateHash();
+            asked++;
+        });
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every run asked, and was given the hash of the one tick the world ran.
+        Assert.That(asked, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+        Assert.That(latest, Is.EqualTo(world.FinalStateHash()).And.Not.Zero);
+    }
+
+    /// <summary>
+    /// Commands are queued and applied between and inside every tick of a session, so a byte here is a byte
+    /// a tick: the queue's arrays are taken once from the capacities the world was built with. The queue is
+    /// full after every round of submissions, in commands and in payload bytes, so every free slot is reused
+    /// and the payload bytes are packed again and again; each tick's commands arrive in the reverse of the
+    /// order they apply in, so every one is sorted into place. With the access check on and with it off.
+    /// </summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void SubmitAndAdvance_WithTheCommandQueueFilledToCapacityAfterWarmUp_AllocateNothing(
+        bool checksStoreAccess)
+    {
+        using var host = new WorldHost(
+            timedTicks: 64,
+            checksStoreAccess: checksStoreAccess,
+            hashTicks: HashTicksKept,
+            commands: CommandsATick * TicksQueuedAhead,
+            commandPayloadBytes: CommandsATick * TicksQueuedAhead * Posting.ByteCount);
+        var postings = new PostingsModule();
+        var world = host.Build([postings]);
+        var post = new NamespacedId(PostingsModule.Post);
+        var payload = Commands.PayloadOf(new Posting(Row: 0, Amount: 1), Posting.Write);
+        SubmitATicksCommands(world, post, targetTick: 0, payload);
+        SubmitATicksCommands(world, post, targetTick: 1, payload);
+        SubmitATicksCommands(world, post, targetTick: 2, payload);
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ =>
+        {
+            SubmitATicksCommands(world, post, world.Tick + TicksQueuedAhead - 1, payload);
+            world.Advance();
+        });
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every tick applied its commands, each posting the digit 1 to a row that keeps
+        // its latest twelve, and the queue holds every tick but the one each run applied.
+        Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+        Assert.That(postings.Values[0], Is.EqualTo(111_111_111_111));
+        Assert.That(world.QueuedCommandCount, Is.EqualTo(CommandsATick * (TicksQueuedAhead - 1)));
+    }
+
+    /// <summary>
+    /// A system that runs an action itself is on the tick path of every tick a mod's AI acts in, beside the
+    /// commands that apply in the same tick: a byte here is a byte a tick. The verdict comes back by value,
+    /// and the narrowing of the store check around the action touches only the stores the system and the
+    /// action declared, so there is nothing to allocate with the check on either.
+    /// </summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void Advance_WithCommandsAppliedAndASystemRunningAnActionAfterWarmUp_AllocatesNothing(
+        bool checksStoreAccess)
+    {
+        using var host = new WorldHost(
+            timedTicks: 64,
+            checksStoreAccess: checksStoreAccess,
+            hashTicks: HashTicksKept,
+            commands: CommandsATick * TicksQueuedAhead,
+            commandPayloadBytes: CommandsATick * TicksQueuedAhead * Posting.ByteCount);
+
+        // A row of its own, so what the system's call posts is not what the tick's commands post.
+        var (world, caller) = Commands.CallingWorld(host, new Posting(Row: 1, Amount: 1));
+        var post = new NamespacedId(PostingsModule.Post);
+        var payload = Commands.PayloadOf(new Posting(Row: 0, Amount: 1), Posting.Write);
+        SubmitATicksCommands(world, post, targetTick: 0, payload);
+        SubmitATicksCommands(world, post, targetTick: 1, payload);
+        SubmitATicksCommands(world, post, targetTick: 2, payload);
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ =>
+        {
+            SubmitATicksCommands(world, post, world.Tick + TicksQueuedAhead - 1, payload);
+            world.Advance();
+        });
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every tick ran the system's call, which was accepted, and applied its commands.
+        Assert.That(caller.Calls, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+        Assert.That(caller.Verdict.IsAccepted, Is.True);
+        Assert.That(world.QueuedCommandCount, Is.EqualTo(CommandsATick * (TicksQueuedAhead - 1)));
+    }
+
+    /// <summary>
+    /// Rejections are on the same tick path as the commands that apply: a tick of a busy session rejects
+    /// what a peer or a mod got wrong, and each rejection writes a log line and is counted on the world's
+    /// metrics. A byte here is a byte a tick, so the reason's ID must be read at registration, the line
+    /// written through the engine's own typed call and the counts recorded once a tick.
+    /// </summary>
+    [Test]
+    public void Advance_WithEveryTicksCommandsRejectedAfterWarmUp_AllocatesNothing()
+    {
+        using var host = new WorldHost(
+            timedTicks: 64,
+            hashTicks: HashTicksKept,
+            commands: CommandsATick * TicksQueuedAhead,
+            commandPayloadBytes: CommandsATick * TicksQueuedAhead * Posting.ByteCount);
+        var postings = new PostingsModule();
+        var world = host.Build([postings]);
+        var post = new NamespacedId(PostingsModule.Post);
+
+        // An amount of 0 is what the posting action refuses, so every command of every tick is rejected.
+        var refused = Commands.PayloadOf(new Posting(Row: 0, Amount: 0), Posting.Write);
+        SubmitATicksCommands(world, post, targetTick: 0, refused);
+        SubmitATicksCommands(world, post, targetTick: 1, refused);
+        SubmitATicksCommands(world, post, targetTick: 2, refused);
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ =>
+        {
+            SubmitATicksCommands(world, post, world.Tick + TicksQueuedAhead - 1, refused);
+            world.Advance();
+        });
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every tick rejected every one of its commands, each leaving a line, and the
+        // ledger the action would have written is untouched.
+        Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+        Assert.That(postings.Values, Is.All.Zero);
+        Assert.That(host.Log.LinesWritten, Is.EqualTo((long)(WarmUpRuns + MeasuredRuns) * CommandsATick));
+        Assert.That(host.Log.LinesDropped, Is.Zero);
+    }
+
+    /// <summary>
+    /// Publishing and reading sim events is on the tick path of every busy world: the load the engine is
+    /// budgeted for is ten thousand of them a tick. A byte here is a byte a tick, so the buffer of a type
+    /// must be taken once at the world's build, a read must be a span over it and the tick's total must be
+    /// counted once, not once per event.
+    /// </summary>
+    [Test]
+    public void Advance_PublishingAndReadingTenThousandEventsATickAfterWarmUp_AllocatesNothing()
+    {
+        // Fewer ticks than the other measurements take: at ten thousand events a tick the path runs twenty
+        // million times here, which is what the count needs and what the fast tier's second allows.
+        const int Ticks = 100;
+        const int EventsATick = 10_000;
+        using var host = new WorldHost(timedTicks: 64, hashTicks: HashTicksKept, eventCapacity: EventsATick);
+        var seen = 0L;
+        var signals = new SignalsModule("a:signals", posted =>
+        [
+            new SystemDeclaration(new NamespacedId("a:publish"), SystemPhase.Update,
+                new ContextSystem((in SystemContext context) =>
+                {
+                    for (var each = 0; each < EventsATick; each++)
+                    {
+                        posted.Publish(in context, new Signal(each, each));
+                    }
+                })),
+            new SystemDeclaration(new NamespacedId("a:read"), SystemPhase.Update,
+                new ContextSystem((in SystemContext _) =>
+                {
+                    foreach (var signal in posted.PublishedThisTick)
+                    {
+                        seen += signal.Amount;
+                    }
+                }))
+            {
+                After = [new NamespacedId("a:publish")],
+            },
+        ]);
+        var world = host.Build([signals]);
+
+        var allocated = Allocation.Measure(Ticks, Ticks, _ => world.Advance());
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every tick published its ten thousand and the reader summed every one of
+        // them, and the tick left the queue empty.
+        Assert.That(world.Tick, Is.EqualTo(2 * Ticks));
+        Assert.That(seen, Is.EqualTo(2L * Ticks * EventsATick * (EventsATick - 1) / 2));
+        Assert.That(world.EventQueueIsEmpty, Is.True);
+    }
+
+    /// <summary>
+    /// What a host does on every tick of a session: advance, then take the tick's outbound events, its
+    /// module's own and the engine's rejections. A byte here is a byte a tick, so the host's buffer of a type
+    /// must be taken once at the world's build and the handing-out must be the swap of two references.
+    /// </summary>
+    [Test]
+    public void AdvanceAndReadTheOutboundEvents_WithEveryTicksCommandsRejectedAfterWarmUp_AllocateNothing()
+    {
+        const int SignalsATick = 8;
+
+        // Fewer ticks than the other measurements take: each of these ticks rejects sixteen commands and
+        // publishes twenty-four events, so a thousand of them run the path enough times to catch a byte and
+        // stay well inside the fast tier's second (progress.md, T6).
+        const int Ticks = 1_000;
+        using var host = new WorldHost(
+            timedTicks: 64,
+            hashTicks: HashTicksKept,
+            commands: CommandsATick * TicksQueuedAhead,
+            commandPayloadBytes: CommandsATick * TicksQueuedAhead * Posting.ByteCount);
+        var signals = new SignalsModule(
+            "a:signals",
+            posted =>
+            [
+                new SystemDeclaration(new NamespacedId("a:publish"), SystemPhase.Update,
+                    new ContextSystem((in SystemContext context) =>
+                    {
+                        for (var each = 0; each < SignalsATick; each++)
+                        {
+                            posted.Publish(in context, new Signal(each, each));
+                        }
+                    })),
+            ],
+            outbound: true);
+        WorldEvent<CommandRejected>? rejections = null;
+        var world = host.Build(
+        [
+            new PostingsModule(),
+            signals,
+            new RegisteringModule(
+                "b:rejections",
+                builder => rejections = builder.GetEventType<CommandRejected>(
+                    new NamespacedId(CommandRejections.EventType))),
+        ]);
+        var post = new NamespacedId(PostingsModule.Post);
+
+        // An amount of 0 is what the posting action refuses, so every command of every tick is rejected.
+        var refused = Commands.PayloadOf(new Posting(Row: 0, Amount: 0), Posting.Write);
+        SubmitATicksCommands(world, post, targetTick: 0, refused);
+        SubmitATicksCommands(world, post, targetTick: 1, refused);
+        SubmitATicksCommands(world, post, targetTick: 2, refused);
+        var read = 0L;
+
+        var allocated = Allocation.Measure(WarmUpRuns, Ticks, _ =>
+        {
+            SubmitATicksCommands(world, post, world.Tick + TicksQueuedAhead - 1, refused);
+            world.Advance();
+            read += signals.Made!.OutboundLastTick.Length + rejections!.OutboundLastTick.Length;
+        });
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: the host took every tick's signals and every tick's rejections, and the tick
+        // left the sim's own queue empty.
+        Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + Ticks));
+        Assert.That(read, Is.EqualTo((long)(WarmUpRuns + Ticks) * (SignalsATick + CommandsATick)));
+        Assert.That(world.EventQueueIsEmpty, Is.True);
+    }
+
+    // The tick's commands, last in apply order first.
+    /// <summary>
+    /// Setting a tunable is on the tick path of any world a player, a console or the control API is turning
+    /// knobs on, and the value is found by the ID's 64-bit key in the payload: a byte here would mean the
+    /// key is read through text, or the row looked up through a dictionary.
+    /// </summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void AdvanceWithASetTunableCommandEveryTickAfterWarmUp_AllocatesNothing(bool submittedTyped)
+    {
+        using var host = new WorldHost(
+            timedTicks: 64,
+            hashTicks: HashTicksKept,
+            commands: CommandsATick * TicksQueuedAhead,
+            commandPayloadBytes: CommandsATick * TicksQueuedAhead * SetTunable.ByteCount);
+        var module = new TunablesModule();
+        var world = host.Build([module]);
+        var type = new NamespacedId(Tunables.CommandType);
+        var set = SetTunable.Of(new NamespacedId(TunablesModule.Rate), TunablesModule.HighestRate);
+        var bytes = Commands.PayloadOf(set, SetTunable.Write);
+
+        void SubmitATicksSets(long targetTick)
+        {
+            if (submittedTyped)
+            {
+                SubmitATicksSetsTyped(world, type, targetTick, in set);
+            }
+            else
+            {
+                SubmitATicksCommands(world, type, targetTick, bytes);
+            }
+        }
+
+        SubmitATicksSets(0);
+        SubmitATicksSets(1);
+        SubmitATicksSets(2);
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ =>
+        {
+            SubmitATicksSets(world.Tick + TicksQueuedAhead - 1);
+            world.Advance();
+        });
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every set applied, nothing was refused, and the tunable the ticks read is
+        // the one the commands set.
+        Assert.Multiple(() =>
+        {
+            Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+            Assert.That(module.RateOfTheWorld!.Value, Is.EqualTo(TunablesModule.HighestRate));
+            Assert.That(host.Log.LinesWritten, Is.Zero);
+        });
+    }
+
+    /// <summary>
+    /// A typed submit is what a host, a console or a mod uses when it has the action's input in hand: it
+    /// writes the payload through the input's generated writer into the world's one payload buffer, which is
+    /// kept between submits, so a byte here is a byte every submitting tick of a session allocates.
+    /// </summary>
+    [Test]
+    public void SubmitTypedAndAdvance_WithTheCommandQueueFilledToCapacityAfterWarmUp_AllocateNothing()
+    {
+        using var host = new WorldHost(
+            timedTicks: 64,
+            hashTicks: HashTicksKept,
+            commands: CommandsATick * TicksQueuedAhead,
+            commandPayloadBytes: CommandsATick * TicksQueuedAhead * Posting.ByteCount);
+        var postings = new PostingsModule();
+        var world = host.Build([postings]);
+        var post = new NamespacedId(PostingsModule.Post);
+        var posting = new Posting(Row: 0, Amount: 1);
+        SubmitATicksPostings(world, post, targetTick: 0, in posting);
+        SubmitATicksPostings(world, post, targetTick: 1, in posting);
+        SubmitATicksPostings(world, post, targetTick: 2, in posting);
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ =>
+        {
+            SubmitATicksPostings(world, post, world.Tick + TicksQueuedAhead - 1, in posting);
+            world.Advance();
+        });
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every tick applied its commands, each posting the digit 1 to a row that keeps
+        // its latest twelve, and the queue holds every tick but the one each run applied.
+        Assert.Multiple(() =>
+        {
+            Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+            Assert.That(postings.Values[0], Is.EqualTo(111_111_111_111));
+            Assert.That(world.QueuedCommandCount, Is.EqualTo(CommandsATick * (TicksQueuedAhead - 1)));
+        });
+    }
+
+    /// <summary>
+    /// Commands that name entities, on the tick path of every tick the players of a session act in: the ID
+    /// comes out of the payload the host wrote, the engine asks the allocator whether it is alive, and the
+    /// action it runs spawns and removes through the world's command buffer. One command of each tick names
+    /// a cart that is gone, which is the rejection a peer's stale order leaves. A byte here is a byte a tick.
+    /// </summary>
+    [Test]
+    public void Advance_WithCommandsThatNameSpawnAndRemoveEntitiesAfterWarmUp_AllocatesNothing()
+    {
+        using var host = new WorldHost(
+            timedTicks: 64,
+            hashTicks: HashTicksKept,
+            commands: CartCommandsATick,
+            commandPayloadBytes: CartCommandsATick * Carting.ByteCount);
+        var carts = new CartsModule();
+        var world = host.Build([carts]);
+        Yard.Spawn(world, carts, [1, 2, 3, 4]);
+
+        var allocated = Allocation.Measure(WarmUpRuns, CartTicks, _ =>
+        {
+            SubmitATicksCartings(world, carts);
+            world.Advance();
+        });
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every tick ran, each left one rejection line, the yard kept its four carts
+        // through a replacement in every tick, and nothing is left queued.
+        Assert.Multiple(() =>
+        {
+            Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + CartTicks));
+            Assert.That(host.Log.LinesWritten, Is.EqualTo((long)(WarmUpRuns + CartTicks)));
+            Assert.That(host.Log.LinesDropped, Is.Zero);
+            Assert.That(world.Entities.LiveCount, Is.EqualTo(CartsKept));
+            Assert.That(world.QueuedCommandCount, Is.Zero);
+        });
+    }
+
+    /// <summary>
+    /// The reset that closes a tick which threw costs nothing: a world whose ticks sometimes fail must no
+    /// more collect than one whose ticks all pass. The throw itself allocates, and no test can take that
+    /// off a count, so what is measured is the difference between a tick that fails with a tick's events to
+    /// drop and the same tick failing with none: the same exception from the same line in both, which leaves
+    /// the bytes of the events dropped alone on the count. The walk over the world's event types is the one
+    /// every tick that closes makes, which the measurements above hold at zero. The other two parts of the
+    /// reset are measured where they already run - the
+    /// commands a failed tick applied leave the queue through the call every passing tick makes
+    /// (SubmitAndAdvance_WithTheCommandQueueFilledToCapacityAfterWarmUp_AllocateNothing), and dropping what
+    /// the tick's systems recorded sets a count to zero in the buffer and in each table.
+    /// </summary>
+    [Test]
+    public void Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating()
+    {
+        var published = EventsOfAFailingTick;
+        using var host = new WorldHost(timedTicks: 64, eventCapacity: EventsOfAFailingTick);
+        var world = host.Build([new SignalsModule("a:signals", posted =>
+        [
+            new SystemDeclaration(new NamespacedId("a:publish"), SystemPhase.Update,
+                new ContextSystem((in SystemContext context) =>
+                {
+                    for (var each = 0; each < published; each++)
+                    {
+                        posted.Publish(in context, new Signal(each, each));
+                    }
+
+                    throw new InvalidOperationException(FailingPostingAction.Failure);
+                })),
+        ], outbound: true)]);
+
+        var withEventsToDrop = Allocation.Measure(FailingWarmUpRuns, FailingRuns, _ => FailATick(world));
+        published = 0;
+        var withNothingToDrop = Allocation.Measure(FailingWarmUpRuns, FailingRuns, _ => FailATick(world));
+
+        Assert.That(withEventsToDrop - withNothingToDrop, Is.Zero);
+
+        // Nothing was skipped: every run's tick threw, so the world never closed one, and every one of them
+        // left the queue empty and the host reading no tick of events.
+        Assert.Multiple(() =>
+        {
+            Assert.That(world.Tick, Is.Zero);
+            Assert.That(world.EventQueueIsEmpty, Is.True);
+            Assert.That(withEventsToDrop, Is.Not.Zero);
+        });
+    }
+
+    // The commands of one tick: the first cart is loaded and then replaced, and a cart that is gone is named
+    // by a third, which the engine rejects. Submitted for the tick about to run, as a session's own commands
+    // are once their target tick has come.
+    private static void SubmitATicksCartings(World world, CartsModule carts)
+    {
+        var first = Yard.FirstCart(carts);
+        Yard.Submit(world, Yard.LoadType, world.Tick, slot: 0, sequence: 0, first, tons: 1);
+        Yard.Submit(world, Yard.ReplaceType, world.Tick, slot: 0, sequence: 1, first, tons: 2);
+        Yard.Submit(world, Yard.LoadType, world.Tick, slot: 1, sequence: 0, Yard.NeverSpawned, tons: 1);
+    }
+
+    private static void SubmitATicksCommands(World world, NamespacedId type, long targetTick, byte[] payload)
+    {
+        for (var sequence = CommandsATick - 1; sequence >= 0; sequence--)
+        {
+            world.Submit(new Command(type, sequence % PlayerSlots, targetTick, sequence, payload));
+        }
+    }
+
+    private static void SubmitATicksPostings(World world, NamespacedId type, long targetTick, in Posting posting)
+    {
+        for (var sequence = CommandsATick - 1; sequence >= 0; sequence--)
+        {
+            world.Submit(type, sequence % PlayerSlots, targetTick, sequence, in posting, Posting.Write);
+        }
+    }
+
+    // One tick of a world whose system throws, measured with the failure caught where a host would catch it:
+    // the exception is the tick's own and says nothing about the reset being measured.
+    private static void FailATick(World world)
+    {
+        try
+        {
+            world.Advance();
+        }
+        catch (InvalidOperationException)
+        {
+            // The system threw on purpose; what is measured is what the world does with the tick's leftovers.
+        }
+    }
+
+    private static void SubmitATicksSetsTyped(
+        World world, NamespacedId type, long targetTick, in SetTunable set)
+    {
+        for (var sequence = CommandsATick - 1; sequence >= 0; sequence--)
+        {
+            world.Submit(type, sequence % PlayerSlots, targetTick, sequence, in set, SetTunable.Write);
+        }
     }
 
     // Ten rules, each kept by a witness that is also a system of the tick: the system writes the tick and the

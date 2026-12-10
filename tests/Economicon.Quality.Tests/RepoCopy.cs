@@ -51,9 +51,16 @@ internal sealed class RepoCopy : IDisposable
         return (await GitAsync(Root, "rev-parse", "HEAD")).Trim();
     }
 
-    /// <summary>Runs the copy's own gate, fast tier, the way a developer runs it in the worktree.</summary>
+    /// <summary>
+    /// Runs the copy's own gate, fast tier, the way a developer runs it in the worktree: on the solution the
+    /// gate finds, or on the copy's file of the one the gate running these tests was told to check.
+    /// </summary>
     public Task<CommandResult> CheckAsync() =>
-        Command.RunAsync(Root, CheckTimeout, "pwsh", "-NoProfile", "-File", PathOf("scripts/check.ps1"));
+        Command.RunAsync(
+            Root,
+            CheckTimeout,
+            "pwsh",
+            GateSolution.CheckArguments(Root, Environment.GetEnvironmentVariable(GateSolution.Variable)));
 
     public void Replace(string file, string text, string replacement)
     {

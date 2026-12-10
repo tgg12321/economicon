@@ -8,6 +8,11 @@
     <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The fuzz target for the command apply path (design section 11; the version line is already in
+         quality/Packages.props). -->
+    <PackageReference Include="CsCheck" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
   </ItemGroup>

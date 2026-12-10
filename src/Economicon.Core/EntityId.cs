@@ -65,6 +65,15 @@ public readonly struct EntityId : IEquatable<EntityId>, IComparable<EntityId>
     /// </summary>
     public override string ToString() => FormattableString.Invariant($"{Slot}{ReuseMark}{Reuse}");
 
+    // How a log line carries the ID (JsonLinesLog): the two numbers and the mark between them, written where
+    // they go, so a line about an entity costs no string. The same form ToString gives.
+    internal void WriteTo(LineBuffer lines)
+    {
+        lines.WriteNumber(Slot);
+        lines.WriteRaw([(byte)ReuseMark]);
+        lines.WriteNumber(Reuse);
+    }
+
     public bool Equals(EntityId other) => _bits == other._bits;
 
     public override bool Equals(object? obj) => obj is EntityId other && Equals(other);

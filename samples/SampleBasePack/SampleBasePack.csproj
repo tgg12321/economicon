@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>SampleBasePack</RootNamespace>
+    <!-- A content pack's def types are read into a simulation's state, so this assembly is held to the
+         determinism bans as a mod that brings def types is (TestMod). -->
+    <EconomiconSimTier>L</EconomiconSimTier>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Nothing but the public API a game or a mod has: the numbers and IDs defs are made of, and the
+         registry def types are registered through. -->
+    <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
+    <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The pack ships beside the binaries, as a game's own content pack does, so whatever loads it finds it
+         next to itself. -->
+    <Content Include="pack/**/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

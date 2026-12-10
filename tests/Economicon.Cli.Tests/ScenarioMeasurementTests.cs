@@ -143,17 +143,17 @@ public class ScenarioMeasurementTests
     {
         // A mod's tick, started the way a scenario is: its profiler takes the clock the scenario was handed.
         using var metrics = new MetricSampler(capacity: 1);
-        var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         var clock = new FakeClock(default);
         var scenario = new BenchmarkScenario(
             "testmod:workshop",
             warmUpTicks: 100,
             measuredTicks: 1_000,
             Budget,
-            time => new Workshop(new Profiler(time, capacity: 64), metrics, log).RunTick);
+            time => new Workshop(new Profiler(time, capacity: 64) { Capturing = true }, metrics, log).RunTick);
 
         var measurement = ScenarioMeasurement.Of(scenario, clock);
-        metrics.Sample(tick: 0);
+        metrics.EndTick(tick: 0);
 
         // Tick n builds n + 1 widgets: all 1,100 ticks ran.
         Assert.That(measurement.AllocatedBytes, Is.Zero);
@@ -283,9 +283,76 @@ public class ScenarioMeasurementTests
         Assert.That(measurement.AllocatedBytes, Is.EqualTo(ofOneArray));
     }
 
+    // The second pass is there to tell bytes the ticks really allocated from bytes the runtime charged the
+    // thread (the test above), and a scenario that may allocate is judged by neither: it would pay for a
+    // whole second pass of a load to confirm a count nothing reads as a verdict.
+    [Test]
+    public void Of_AScenarioThatMayAllocate_RunsOnePassAndReportsItsBytes()
+    {
+        object? kept = null;
+        var passes = 0;
+        var clock = new FakeClock(default);
+        var scenario = new BenchmarkScenario(
+            "test:loads",
+            warmUpTicks: 10,
+            measuredTicks: 100,
+            Budget,
+            _ =>
+            {
+                passes++;
+                return _ => kept = new byte[1_000];
+            })
+        {
+            MayAllocate = true,
+        };
+
+        var measurement = ScenarioMeasurement.Of(scenario, clock);
+
+        Assert.That(passes, Is.EqualTo(1));
+        Assert.That(measurement.AllocatedBytes, Is.GreaterThan(0));
+        Assert.That(kept, Is.Not.Null);
+    }
+
     // The clock is a microsecond later at each reading, so a tick that moves it on by one less than its length
     // takes that length between the reading before it and the reading after it.
     private static BenchmarkScenario ScenarioOf(
         FakeClock clock, int warmUpTicks, int measuredTicks, Func<long, long> microsecondsOfTick) =>
         new("test:ticks", warmUpTicks, measuredTicks, Budget, _ => tick => clock.Advance(microsecondsOfTick(tick) - 1));
+
+    // A scenario with an allowance of its own allocates on every pass by definition, so the second pass would
+    // be a pass every run of the bench paid for and learned nothing from. It is taken only where the first
+    // pass was over the allowance, which is where a race and a real regression still have to be told apart.
+    [Test]
+    public void Of_BytesWithinTheScenariosOwnAllowance_AreReportedWithoutASecondPass()
+    {
+        object? kept = null;
+        var clock = new FakeClock(default);
+        var passes = 0;
+        var ofOneArray = Allocation.Measure(warmUpRuns: 1, measuredRuns: 1, _ => kept = new byte[1_000]);
+        var scenario = new BenchmarkScenario(
+            "test:ticks",
+            warmUpTicks: 0,
+            measuredTicks: 100,
+            Budget,
+            _ =>
+            {
+                passes++;
+                return tick =>
+                {
+                    if (tick == 50)
+                    {
+                        kept = new byte[1_000];
+                    }
+                };
+            })
+        {
+            BytesAllowedPerTick = 1_024,
+        };
+
+        var measurement = ScenarioMeasurement.Of(scenario, clock);
+
+        Assert.That(measurement.AllocatedBytes, Is.EqualTo(ofOneArray));
+        Assert.That(passes, Is.EqualTo(1));
+        Assert.That(kept, Is.Not.Null);
+    }
 }

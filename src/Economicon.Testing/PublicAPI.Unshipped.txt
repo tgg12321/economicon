@@ -1,7 +1,26 @@
 #nullable enable
 Economicon.Testing.Allocation
+Economicon.Testing.AllocatedBytes
+Economicon.Testing.AllocatedBytes.AllocatedBytes() -> void
+Economicon.Testing.AllocatedBytes.AllocatedBytes(long OnTheCallingThread, long OnOtherThreads) -> void
+Economicon.Testing.AllocatedBytes.Deconstruct(out long OnTheCallingThread, out long OnOtherThreads) -> void
+Economicon.Testing.AllocatedBytes.OnOtherThreads.get -> long
+Economicon.Testing.AllocatedBytes.OnOtherThreads.init -> void
+Economicon.Testing.AllocatedBytes.OnTheCallingThread.get -> long
+Economicon.Testing.AllocatedBytes.OnTheCallingThread.init -> void
+Economicon.Testing.AllocatedBytes.Equals(Economicon.Testing.AllocatedBytes other) -> bool
+override Economicon.Testing.AllocatedBytes.GetHashCode() -> int
+static Economicon.Testing.AllocatedBytes.operator !=(Economicon.Testing.AllocatedBytes left, Economicon.Testing.AllocatedBytes right) -> bool
+static Economicon.Testing.AllocatedBytes.operator ==(Economicon.Testing.AllocatedBytes left, Economicon.Testing.AllocatedBytes right) -> bool
+~override Economicon.Testing.AllocatedBytes.Equals(object obj) -> bool
+~override Economicon.Testing.AllocatedBytes.ToString() -> string
 static Economicon.Testing.Allocation.Measure(int warmUpRuns, int measuredRuns, System.Action<int>! run) -> long
 Economicon.Testing.WhileTheCultureIs
 Economicon.Testing.WhileTheCultureIs.Dispose() -> void
 Economicon.Testing.WhileTheCultureIs.WhileTheCultureIs(string! name) -> void
+Economicon.Testing.WhileTheCultureIs.WhileTheCultureIs(System.Globalization.CultureInfo! culture) -> void
+static Economicon.Testing.WhileTheCultureIs.WhereNumbersReadDifferently() -> System.Globalization.CultureInfo!
 const Economicon.Testing.WhileTheCultureIs.Invariant = "" -> string!
+static Economicon.Testing.Allocation.MeasureEveryThread(int warmUpRuns, int measuredRuns, System.Action<int>! run, System.Func<long>! onOtherThreads) -> Economicon.Testing.AllocatedBytes
+Economicon.Testing.Golden
+static Economicon.Testing.Golden.Verify(string! actual, string! name, string! testFile = "") -> void
