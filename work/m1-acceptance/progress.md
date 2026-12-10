@@ -1161,3 +1161,100 @@ tests that re-derive a level and a field row); the two runs above and the local 
 
 **Chosen:** the weight. No test on one machine reads a spawned weight's value, so every gate job stayed
 green and the comparison was the only check left to catch it - exactly the proof the goal asks for.
+
+## 2026-12-10 - T8: a mod's module and its scenario in a `core-load` world
+
+**What was done.** `testmods/TestMod` gained the workshop's night shift: a module of the mod's own pack
+(`src` names nothing of it) that joins a `core-load` world through the public API alone, and a benchmark
+scenario of its own that measures one tick of such a world.
+
+- `testmods/TestMod/NightShiftModule.cs`: module `testmod:nights`, version 4.2.0, depending by ID on
+  `engine:core-load` and nothing else. It registers a table store (`testmod:station-tally`, six stations of
+  one `long` column), an entity component (`testmod:crate`, a `long`), the archetype and query those crates
+  live in, and one system (`testmod:night-shift`, `Update`) declared `After = [engine:core-load-visit-8]`
+  and `Before = [engine:core-load-visit-9]`, writing its two stores. The system stacks fourteen crates in
+  the world's first tick through the world's own command buffer, tallies every station each tick with the
+  tick's own number in the value, and adds what a station tallied to the crates standing at it. The engine's
+  module and systems are named by ID as strings: nothing of the engine's is referenced in the mod's code.
+- `testmods/TestMod/NightShiftBenchmark.cs`: the mod's fourth scenario, `testmod:night-shift`, a pass over a
+  world of its own module and `CoreLoadModule(400, 40, 64)` on a pool of two threads, chunks of 16, 5
+  warm-up and 101 measured ticks, with the three fields every world scenario answers by
+  (`WorldSystemTimes.Of`, `WorldStateHashes.Of`) and its own produced number.
+- `tests/Economicon.Cli.Tests/NightShiftTests.cs`: eight tests, all fast tier.
+- `tests/Economicon.Cli.Tests/NamesAlreadyInUseTests.cs`: the mod's fourth scenario name joins the three
+  already read against the ID rule (an extended list, not a changed expectation).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 14.7s` (build 4.5 s, fast tests 8.1 s,
+guard scan 2.1 s), with no new line under "Notes for review". The eight new tests:
+`Failed: 0, Passed: 8, Duration: 194 ms` (`dotnet test tests/Economicon.Cli.Tests --filter
+"FullyQualifiedName~NightShiftTests"`), so every one of them is far inside the fast tier's second.
+
+| Test | What it would catch |
+|---|---|
+| `Module_TheModsOwn_IsNamedInItsOwnPackWithItsOwnVersionAndOneDependencyByName` | a module with no ID of its own, the engine's version, or no dependency |
+| `World_OfTheModsModuleWithoutTheLoad_FailsToLoadNamingTheModuleItDependsOn` | a dependency the world does not enforce (it fails with `engine:core-load` in the message) |
+| `World_OfTheLoadAndTheModsModule_RunsTheModsSystemBetweenTheTwoSystemsItNamedById` | the mod's system placed anywhere but between the two systems it named - the thirteen systems are asserted in full run order |
+| `World_OfTheLoadAndTheModsModule_HashesTheModsStoreIntoItsTrailAtEveryTick` | a mod's table store left out of the world's hash trail |
+| `World_OfTheLoadAndTheModsModule_HashesTheModsComponentFromTheTickItsCratesAreStacked` | a mod's entity component left out of the trail |
+| `World_OfTheLoadAndTheModsModule_HoldsTheCratesTheShiftStacked` | a mod's spawns lost in a world that churns its own entities (418 live: 400 of the load and 14 crates) |
+| `Advance_OfTheLoadAndTheModsModule_LeavesTheTrailOneWorkerThreadLeaves` | a mod's system or store making a world's result depend on the thread count (1 against 8, whole trail) |
+| `BenchJson_TheModsWorldScenarioBesideTheEnginesSuite_ListsItWithItsSystemsAndItsStateHash` | the mod's scenario missing from the report when it is handed in beside the engine suite's, or reported without its systems, its state hash or the mod's stores |
+
+**What was looked at.** The report the last test produces, read as JSON: suite `testmod`, one scenario
+`testmod:night-shift`, `passes: true`, `allocatedBytes: 0`, `produced 42456`, exit 0. Its `systems` array
+holds the thirteen systems in run order with `testmod:night-shift` between `engine:core-load-visit-8` and
+`engine:core-load-visit-9`, each with its median, 99th percentile and maximum; `finalStateHash`
+`0x5D5CE996881283B7` folds the eight `storeHashes` of the last tick, which include `testmod:crate`
+(`0x0CB6DDA46A5D955B`) and `testmod:station-tally` (`0xD2B7B0F29DB60CAC`) beside the load's five and
+`engine:entity-ids`. So a mod's world is measured, hashed and reported exactly as the engine's own is.
+
+**No engine file names the mod.** `git grep -in testmod -- src/` prints nothing (exit 1, no matches). Goes
+in the summary for the owner.
+
+### Decision: where the mod's bench scenario is declared (T8, 2026-12-10)
+
+**Options:**
+- **The mod declares a `BenchmarkScenario` in its own pack and hands it to `econ bench` in-process**
+  (chosen), as its three existing scenarios do (`WorkshopBenchmark`, `PricingBenchmark`,
+  `SamplingBenchmark`), with the module registering the store, the component and the system.
+- **A scenario registry on `ModuleBuilder`**, so `Register` could add a scenario the way it adds a system.
+  Rejected: `ModuleBuilder`'s whole public surface is `AddPart`, `AddSystem`, `AddTableStore`,
+  `AddComponent`, `AddArchetype`, `AddQuery` and the world's instruments
+  (`src/Economicon.Sim/PublicAPI.Unshipped.txt`); a scenario registry would be a new engine mechanism with
+  one caller, which the code-quality rule refuses, and `BenchmarkScenario` lives in `Economicon.Core`, which
+  `Economicon.Sim` would then have to reach into the bench for. goal.md's own *Done when* says the proof is
+  "a second test runs `econ bench` in-process with TestMod's scenarios handed in beside the engine's", and
+  *Risks* says the same ("The report proof hands TestMod's scenarios in in-process, as the tests already
+  do"), so handing it in is the shipped path and not a shortcut.
+
+**Sources:** `src/Economicon.Sim/PublicAPI.Unshipped.txt` (the builder's full surface, no scenario call);
+`src/Economicon.Cli/BenchCommand.cs:27` and `src/Economicon.Cli/Program.cs:79` (the verb takes scenarios
+from its caller, and the engine's own suite is handed in the same way, not registered by a module);
+`testmods/TestMod/WorkshopBenchmark.cs` (the mod's existing scenarios).
+
+**Chosen:** the first. The mod's module registers everything a world holds; its scenario is declared beside
+it in the same pack and handed to the verb, which is how the engine's own suite reaches the verb too.
+
+### Decision: which two engine systems the mod's system goes between (T8, 2026-12-10)
+
+**Options:**
+- **The load's last two visit systems**, `engine:core-load-visit-8` and `engine:core-load-visit-9` (chosen).
+- **Two systems in the middle**, say visits 3 and 4. The schedule satisfies the constraint either way, but
+  it takes the lowest system ID wherever the constraints leave a choice
+  (`src/Economicon.Sim/SystemOrder.cs`, Kahn's algorithm with the lowest ready ID): with visits 5 to 9 ready
+  beside the mod's system, every one of them would run before a pack whose ID starts with `testmod`, and the
+  run order would read as though the constraint had done nothing.
+
+**Sources:** `src/Economicon.Sim/SystemOrder.cs` (the tie-break, and the per-phase topological order);
+`testmods/TestMod/WorkshopModule.cs` (the mod's existing system goes between the last two of the
+diagnostics load's ten systems, for this reason); the run order the new test asserts and the bench report
+read above.
+
+**Chosen:** the last two. The placement is then one only the constraint gives, which is what the item is
+proving: a mod can put its system where it wants in another module's schedule, by ID.
+
+**Follow-ups noticed.**
+- The mod names `engine:core-load`, `engine:core-load-visit-8` and `engine:core-load-visit-9` as strings, as
+  a mod must. Nothing in the engine pins those IDs as a published contract, so a later goal that renames a
+  `core-load` system would break a mod silently at world load rather than at build. One line of thought for
+  whoever writes the mod-loader goal; the test here catches the drift inside this repo.

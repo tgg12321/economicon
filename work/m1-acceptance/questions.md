@@ -51,3 +51,21 @@ most if it surfaced last (goal.md, *Risks*), and the per-system times the measur
 costs it.
 
 **To change it later:** nothing is built on the order itself; only `plan.json`'s task order would change.
+
+## A4 (T8, 2026-12-10): The mod's measurement is handed to the engine, as its others already are
+
+**Question:** The goal asks the mod's module to register "a table store, an entity component, a bench
+scenario, and a system". A module can register the store, the component and the system; there is no call on
+the builder a module could register a measurement with. How does the mod's measurement reach the engine?
+
+**Options:** declare it in the mod's own pack beside the module and hand it to the measuring verb in
+process, which is how the mod's three existing measurements and the engine's own suite both reach it; or add
+a new registry to the module builder so a module could register one, which would be a new engine mechanism
+with a single caller, reaching across from the simulation into the measuring code.
+
+**Chosen:** the first. The goal's own text says the proof is a run "with TestMod's scenarios handed in
+beside the engine's", so handing it in is the shipped path rather than a shortcut, and the mod's module
+still registers everything the world holds.
+
+**To change it later:** nothing the mod does would be redone; a registry, if one ever earns its place, would
+be a new engine call the mod's module calls in place of the one line that hands its measurement over.
