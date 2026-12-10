@@ -1983,6 +1983,10 @@ was not blocked and nothing had to be merged.
   answers this worktree's path) with no file of that repo changed (`git status --porcelain` empty):
   `pwsh scripts/check.ps1 -Full` → `GREEN in 4.4s` (build 1.9 s, tests (all) 2.4 s, guard scan 0.2 s).
 
+- CI on the goal branch: run 48469546530 `completed success` in 8m42s over Windows x64, Linux x64, macOS
+  ARM64 and the NativeAOT job, with the three variants in the slow tier on every runner. The push before it
+  (48465796952) failed on all three runners for the baseline the whole-suite pass had not recorded, which the
+  note below answers.
 - `pwsh scripts/check.ps1 -Full` on the owner's PC: `GREEN in 225.1s` (build 21.9 s, tests (all) 199.8 s,
   guard scan 3.3 s), against 211.5 s with 191.8 s of tests before this task (T9): the three variants and the
   whole-suite pass that now runs them cost about 8 s of the slow tier.
