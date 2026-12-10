@@ -1,0 +1,139 @@
+{
+  "goal": "m1-acceptance",
+  "outcomes": [
+    "**`core-load` exists at full size.** `econ bench engine` has a scenario `engine:core-load` whose world has the epic's shape: - 100,000 live entities in 4 archetypes; - 10 systems that each visit every entity once in parallel chunks through the `m1-jobs` scheduler, with `Fixed64` arithmetic and one draw from a `RandomSource` stream per visit; - one table store of 65,536 rows; - 1,000 spawns and 1,000 removals per tick through command buffers; - every store hashed every tick. Every store is written by some system every tick: each component store or archetype table and the 65,536-row table store. The hash interval is 1, so every store is hashed every tick through the normal hashing path. The rule that skips an unwritten store stays on. Its module registers through the same `IModule` call a mod uses. Whoever builds the world passes in the entity count, the spawns and removals per tick, the chunk size, the worker count and the hash interval. None of them is read from the machine. A fast test builds the world at a smaller size, with the counts it passes in stated in the test. It reads back: - 4 archetypes and 10 systems in the schedule; - the live entity count unchanged after each tick; - the passed-in number of spawns and removals per tick; - a per-tick hash count equal to the store count; - a hash trail that changes from one tick to the next.",
+    "**Speed.** On the owner's PC (Release, 8 worker threads), `econ bench engine` measures `core-load` over at least 1,000 ticks after warm-up. It stays within the budget in *Performance*, at exactly 0 bytes per tick counted on the tick thread and every worker thread (see *Allocation*). A baseline for that PC is in `benchmarks/baselines.jsonl`. progress.md records the numbers and whether the PC was busy when they were taken.",
+    "**Threads.** A test runs `core-load` for at least 100 ticks with 1, 2, 8 and 32 worker threads and gets the same hash trail each time. It runs in `check.ps1 -Full` (slow tier), and so in CI on Windows x64, Linux x64 and macOS ARM64. It runs at full size on the owner's PC. CI may run it at a smaller entity count (see *Decisions already made*).",
+    "**Many worlds.** A test advances 8 `core-load` worlds, seeds 1 to 8, together in one process on one shared worker pool for at least 100 ticks. Each world's hash trail equals the trail of the same seed run alone, and no two seeds give the same trail. It runs in `check.ps1 -Full`.",
+    "**Allocation.** Fast tests measure 1,000 ticks of `core-load` after warm-up with the `Economicon.Testing` helper, one test with 1 worker thread and one with 8, at a smaller size. Each gets exactly 0 bytes on the tick thread and on every worker thread, and each stays within the gate's 1 s. - If `Allocation` cannot count worker threads yet, this goal extends it with a declared public member. The extension keeps the helper's refusal of a host or fixture that cannot give an exact count. A test shows it counts a byte allocated on a worker thread. - `econ bench`'s per-tick byte count (`ScenarioMeasurement` in `Economicon.Cli`) counts only the tick thread on `main` today. This goal extends it to the worker threads and keeps it exact, including its rule that a count above zero is confirmed by a second pass. The exception is if `m1-jobs` already extended it for `jobs-load`. A test shows the bench counts a byte allocated on a worker thread. - `econ bench engine --json` reports `core-load`'s bytes per tick at full size as 0, worker threads included.",
+    "**Machines.** The CI comparison from `m1-ci-hash-compare` compares the `core-load` hash trail across Windows x64, Linux x64 and macOS ARM64, and between the regular build and the NativeAOT build. The trail covers at least 100 ticks, and progress.md states the seed and size. CI fails unless the trail is byte-identical. progress.md links one CI run on a throwaway branch where a platform-dependent line in a `core-load` system turned this check red, and the green run without that line. For example, a line that branches on `OperatingSystem.IsWindows()` or uses `Environment.NewLine`. Neither is banned in sim code, so the line needs no suppression. The throwaway branch is never merged. It is deleted once both runs are linked, or listed in the summary for the owner if the guard does not allow the delete.",
+    "**Visibility.** - `econ info --json` lists `Economicon.Sim` with tier `L`. Add the entry if an earlier child has not. A test checks it, and the NativeAOT job checks it beside the existing check for `Economicon.Core`. - For every scenario of `econ bench engine --json` that ticks a `World` (`core-load` and the world scenarios the other children added), the report gives three things: the order the systems ran in, each system's tick time (median, 99th percentile, maximum), and the final state hash. The final state hash is one value folded in a fixed order from the last tick's trail entry, which holds every store's hash. Use the fold `m1-table-stores-hashing` shipped if there is one; otherwise choose a fold here and record it. - A test checks those fields for `core-load` at a smaller size. It also checks that the final state hash equals the fold of the last trail entry of the same seed and size, run outside the bench for the same number of ticks (warm-up plus measured; each bench pass starts a new world). - A test checks that the report of each other world scenario in the engine suite carries the three fields (slow tier if it needs full size).",
+    "**A mod can use it.** One test builds a world from `core-load`'s module and `testmods/TestMod`'s module, with TestMod using the public API alone. - TestMod's module has its own ID, a version and one dependency by ID. - It registers a table store, an entity component, a bench scenario, and a system placed by ID after one system of another module and before a second. - The test shows the system runs between those two in the reported order, TestMod's store is in the hash trail, and the trail is the same with 1 and 8 worker threads. - A second test runs `econ bench` in-process with TestMod's scenarios handed in beside the engine's, and the `--json` report lists TestMod's scenario. - `git grep -in testmod -- src/` finds nothing, so no engine file names the mod. The output is in the summary.",
+    "**The analyzers reach the sim.** `Economicon.Sim` and `testmods/TestMod` build clean under all six determinism rules. No `#pragma`, `SuppressMessage`, `NoWarn`, lowered severity or approved exception is used for any of them (`git grep` in the summary). progress.md records that adding `double x = 1.5;` to a method in `Economicon.Sim` fails the build with the `float`/`double` rule's ID, and that the line was then reverted.",
+    "**Benchmarks.** `econ bench engine` in Release on the owner's PC exits 0. Every scenario the epic's *Performance* table names has a stored baseline for that PC, under the names the scenarios shipped with: `diag-load`, `fixed-math`, `rng-draws`, `schedule-load`, `hash-load`, `entity-load`, `jobs-load`, `core-load`, and the diagnostics scenario as *Decisions already made* settles it. A scenario with no baseline for this machine makes the run exit 1 (`BenchJsonReportTests`). The epic's item \"the verb exits 1 when a scenario is slower than its baseline by more than the regression budget\" is met by the existing test `ComparedBuildsTests.AHeadBuildAFifthSlowerThanTheBase_FailsTheScenarioSayingWhy_AndExitsOne` (`tests/Economicon.Quality.Tests`). Since `bench-ab`, a stored baseline is information only and a slowdown is judged with `--against`. The summary names that test, or the test that replaced it if it has changed. The summary lists each scenario with its numbers and its baseline line. progress.md holds the full `--json` report.",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs, the NativeAOT job, and the hash comparison with the `core-load` trail. The other nine M1 children are on `main` before this goal finishes; progress.md lists each merge commit. CI green on `main` after this goal merges is the owner's check."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Move `core-load` into a tier L project with its tests, and prove its shape and that the determinism rules reach it",
+      "acceptance": [
+        "progress.md holds the decision record for where `core-load` lives: the tier L projects it could join against leaving it in `econ`'s project (which sets no tier, so its systems escape the six determinism rules - goal.md, *Approach*, Rejected), what happens to the sixteen-byte component `entity-load` shares with it, and the merge commit on `main` of each of the nine other M1 children.",
+        "The load's module, its ten visit systems, its field pass and fold, its churn and the component types they need are in a project with `<EconomiconSimTier>` set, with the smallest public surface the bench, the tests and TestMod need declared in that project's `PublicAPI.Unshipped.txt`; no system of the load is left under `src/Economicon.Cli`, and `econ bench`'s suite builds its worlds from the moved module.",
+        "The load's existing tests move with it and stay green with their expectations unchanged (the shape, visit, fold, thread-sweep and eight-world tests); a test renamed only for its new home is named in progress.md with that reason.",
+        "A fast test builds the world at a smaller size, with the counts it passes in stated in the test, and reads back: 4 archetypes and 10 systems in the schedule, the live entity count unchanged after each tick, the passed-in number of spawns and removals per tick, a per-tick hash count equal to the store count, and a hash trail that changes from one tick to the next.",
+        "progress.md records that `double x = 1.5;` added to a method of the project `core-load` now lives in fails the build with the float/double rule's ID, and that the line was reverted; it also holds the `git grep` output showing no `#pragma`, `SuppressMessage`, `NoWarn`, lowered severity or approved exception for any of the six rules in that project or in `testmods/TestMod`."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Add the `engine:core-load` scenario at full size, measure it on the owner's PC and record its baseline",
+      "acceptance": [
+        "`econ bench engine` has `engine:core-load`: one world of 100,000 entities in 4 archetypes, 1,000 spawns and 1,000 removals a tick, a table store of 65,536 rows and hash interval 1, on 8 worker threads, with at least 1,000 measured ticks after warm-up and the budget median 4 ms / 99th percentile 6.9 ms / maximum 13.9 ms declared in the suite. Every number is passed in by the scenario and none is read from the machine; a test reads back the size, the churn, the chunk size, the thread count, the tick counts and the budget.",
+        "A Release run on the owner's PC measures it: progress.md holds the median, 99th percentile, maximum and bytes, the scenario's `--json` line, and whether the PC was busy; a baseline for that PC is in `benchmarks/baselines.jsonl` and progress.md marks it for re-recording in a quiet window.",
+        "The budget is met. A miss is re-measured once the PC is quieter, and if it still misses, parked as a question with the numbers and the per-system times that say which piece costs it - no budget is loosened and the other tasks go on.",
+        "`econ bench engine --json` in Release on the owner's PC exits 0 with every scenario of goal.md's *Benchmarks* list carrying a baseline for that machine; progress.md holds the full report and names the test that makes the verb exit 1 when a scenario is slower than its baseline by more than the regression budget.",
+        "progress.md records what the new scenario costs the slow tier (the whole-suite pass test runs it): the gate's time before and after."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "The thread-count sweep and eight worlds on one pool: the same trail, with the CI size set in the workflow",
+      "acceptance": [
+        "A test runs `core-load` for at least 100 ticks with 1, 2, 8 and 32 worker threads and gets the same hash trail each time, in the slow tier, at full size where no CI size is set.",
+        "A test advances 8 `core-load` worlds, seeds 1 to 8, together in one process on one shared worker pool for at least 100 ticks: each world's hash trail equals the trail of the same seed run alone, and no two seeds give the same trail. Slow tier.",
+        "The CI entity count reaches both tests through a named environment variable set in `.github/workflows/ci.yml`, never through the gate script, with the full size used where it is unset and never a count below 10,000; progress.md records the variable's name, the count, the measured time of both tests on each runner against the 10-minute rule, and the one-line reason for the workflow change.",
+        "Both run in `pwsh scripts/check.ps1 -Full` here and in CI on Windows x64, Linux x64 and macOS ARM64 on the goal branch; progress.md links the green run and states the size each machine used."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Count allocation on the worker threads: extend the testing helper, and prove `core-load` allocates nothing at 1 and 8 threads",
+      "acceptance": [
+        "progress.md holds the decision record for how worker-thread allocation is counted, in the `Economicon.Testing` helper and in `econ bench`: at least two mechanisms compared with their sources and measured numbers from an experiment, why the chosen one cannot catch another thread's unrelated work, and why it is exact. A route whose only form would change the job scheduler's own public surface is parked as a question instead (goal.md, *Scope*, Out), and the task is marked blocked.",
+        "`Economicon.Testing.Allocation` gains a declared public member that counts the tick thread and every worker thread of a run and keeps the helper's refusal of a host or fixture that cannot give an exact count: one test shows it counts a byte allocated on a worker thread, and one shows it still refuses a host or fixture that cannot give an exact count.",
+        "Two fast tests measure 1,000 ticks of `core-load` after warm-up at a smaller size, one with 1 worker thread and one with 8: each reads exactly 0 bytes on the tick thread and on every worker thread, and each stays within the gate's 1 s.",
+        "`econ bench engine --json` reports `core-load`'s bytes per tick at full size as 0 with the worker threads included, counted exactly and still confirmed by the verb's second pass when a count is above zero; progress.md names the test that shows the bench counts a byte allocated on a worker thread, whether that test already existed or was added here."
+      ],
+      "depends": [
+        "T1",
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "The bench report's three fields for every world scenario, and `Economicon.Sim`'s tier in `econ info`",
+      "acceptance": [
+        "progress.md holds the decision record for the final state hash's fold (the one `m1-table-stores-hashing` shipped, or the fold chosen here if it shipped none) and for how a scenario that ticks eight worlds reports the three fields.",
+        "For every scenario of `econ bench engine --json` that ticks a world - `core-load` and the world scenarios the other children added - the report gives the order the systems ran in, each system's median, 99th percentile and maximum, and the final state hash folded in a fixed order from the last tick's trail entry, all through the one path every world scenario answers by.",
+        "A test checks those three fields for `core-load` at a smaller size, and that its final state hash equals the fold of the last trail entry of a world of the same seed and size run outside the bench for the same number of ticks (warm-up plus measured, each pass starting a new world).",
+        "A test checks that the report of each other world scenario in the engine suite carries the three fields, in the slow tier where it needs full size.",
+        "`econ info --json` lists `Economicon.Sim` with tier `L`: a test checks it, and the NativeAOT job in `.github/workflows/ci.yml` checks it beside the existing check for `Economicon.Core`, with the one-line reason for the workflow change in progress.md."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Feed the `core-load` hash trail to the cross-machine comparison",
+      "acceptance": [
+        "progress.md holds the decision record for how the trail reaches the comparison `m1-ci-hash-compare` shipped: the section it becomes, the seed, the size, the ticks (at least 100), what one row holds, and the measured write time and file size against the trail's own time and size bounds.",
+        "`econ hash-trail engine` writes a `core-load` section holding every store's hash over at least 100 ticks, byte-identical run to run on this machine; a test checks the rows it writes over a prefix of the same world.",
+        "CI on the goal branch compares the trail across Windows x64, Linux x64, macOS ARM64 and the NativeAOT build and is green, and fails unless the trail is byte-identical; progress.md links the run and states the seed and the size.",
+        "The whole trail's write stays inside its time and size bounds on every runner; progress.md records the times and sizes from the linked run."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Prove the comparison catches a platform-dependent line in a `core-load` system (the throwaway red run)",
+      "acceptance": [
+        "A throwaway branch, never merged, adds one platform-dependent line to a `core-load` system - a branch on `OperatingSystem.IsWindows()` or a use of `Environment.NewLine`, neither banned in sim code, so the line needs no suppression - and CI's trail comparison is red on it.",
+        "progress.md links that red run and the green run of the same branch without the line, shows the line and the file it was added to, and names the two platforms whose trails differed and where they first differed.",
+        "The throwaway branch is deleted once both runs are linked, or listed in the summary for the owner if the guard does not allow the delete."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "A mod's module joins the `core-load` world and its scenario reaches the report",
+      "acceptance": [
+        "`testmods/TestMod` gains a module with its own ID, a version and one dependency by ID that registers a table store, an entity component, a bench scenario and a system placed by ID after one system of another module and before a second, using the public API alone.",
+        "One test builds a world from `core-load`'s module and that module and shows the mod's system runs between those two systems in the reported order, the mod's store in the world's hash trail, and the same trail with 1 and 8 worker threads.",
+        "A second test runs `econ bench` in-process with TestMod's scenarios handed in beside the engine's, and the `--json` report lists TestMod's scenario.",
+        "`git grep -in testmod -- src/` finds nothing: its output is in progress.md and goes in the summary for the owner."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null
+    }
+  ]
+}
