@@ -133,6 +133,7 @@ public sealed partial class EngineSuite : IDisposable
     [
         .. ScenariosOnTheTickThread(), .. JobsLoadOnOneThreadAndOnEight(), CoreLoadScenario(),
         CommandLoadScenarioOf(), CoreLoadRunReportScenario(), .. CoreLoadWorldsVariants(),
+        .. SweepLoadPair(),
     ];
 
     // The scenarios whose tick runs on the thread that calls it and no other. Apart from the two that hand
@@ -194,6 +195,7 @@ public sealed partial class EngineSuite : IDisposable
         _commandLoadLog?.Dispose();
         _fieldImage?.Dispose();
         _runReport?.Dispose();
+        DisposeSweepLoad();
         DisposeJobsLoad();
         DisposeCoreLoadWorlds();
         _worldJobs.Dispose();

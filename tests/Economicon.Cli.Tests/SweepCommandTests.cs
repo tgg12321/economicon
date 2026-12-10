@@ -2,6 +2,8 @@
 
 using System.Globalization;
 using System.Text.Json;
+using Economicon.Core;
+using Economicon.Core.Jobs;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -320,6 +322,49 @@ public class SweepCommandTests
         {
             Assert.That(output, Does.Contain("Seed 1").And.Contain("Seed 2").And.Not.Contain("Seed 3"));
             Assert.That(output, Does.Contain("2 of 5 worlds").And.Contain("--skip 2"));
+        });
+    }
+
+    // What a benchmark over the sweep reads off it (EngineSuite.SweepLoad.cs): a swept world's whole hash
+    // trail as one number, which has to be the number the same seed run alone leaves, and the bytes the
+    // sweep's worlds' ticks allocated, which has to be none once the process has compiled this path - a
+    // tick of a simulation allocates nothing, and a sweep's ticks are a run's ticks (goal.md, *Sweeps*).
+    [Test]
+    public void SweptWorld_OfASeed_LeavesTheTrailFoldOfThatSeedRunAlone_AndItsTicksAllocateNothing()
+    {
+        const ulong Seed = 2;
+        var scenario = ScenarioFile.ReadFrom(_scenarios.Write(TheSeedScenario(claims: null)));
+        var catalog = TheCatalog();
+        using var jobs = new JobScheduler(threadCount: 1);
+        var options = new RunOptions();
+        options.Take(["--runs", _runs.Path]);
+
+        // One sweep first, whose numbers are thrown away: the first world of a process compiles every method
+        // of this path, and compilation allocates on the thread that runs it, as every allocation test of
+        // the repository warms up before it counts (.claude/rules/performance.md).
+        using (var warmUp = SweepRun.OpenedOn(jobs, scenario, new SeedRange(Seed, Seed), options, TimeProvider.System, catalog))
+        {
+            warmUp.RunTheWorld(Seed);
+        }
+
+        using var sweep = SweepRun.OpenedOn(
+            jobs, scenario, new SeedRange(Seed, Seed), options, TimeProvider.System, catalog);
+        sweep.RunTheWorld(Seed);
+
+        var alone = scenario with { Seed = new WorldSeed(Seed) };
+        using var run = ScenarioRun.Start(
+            alone, catalog.Build(alone), RunFolder.New(_runs.Path, TimeProvider.System), TimeProvider.System,
+            jobs, writesTrace: false, capturesHitches: true);
+        for (var tick = 0; tick < alone.Ticks && run.AdvanceTick(); tick++)
+        {
+            // The same ticks the swept world ran.
+        }
+
+        run.Finish();
+        Assert.Multiple(() =>
+        {
+            Assert.That(sweep.TrailFoldOfTheLastWorld, Is.EqualTo(run.TrailFold));
+            Assert.That(sweep.BytesAllocatedInTicks, Is.Zero);
         });
     }
 

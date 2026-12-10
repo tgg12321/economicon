@@ -26,10 +26,13 @@ internal sealed class SweepRun : IDisposable
     // Every tick of every world, so the sweep's own three numbers cost no reading per tick of its own.
     private readonly TickTimes _everyTick = new();
 
+    private readonly bool _ownsThePool;
+
     private SweepRun(
         ScenarioFile scenario, ModuleCatalog catalog, RunOptions options, TimeProvider time, JobScheduler jobs,
-        RunFolder folder, FileStream reportFile, SweepReport report)
+        bool ownsThePool, RunFolder folder, FileStream reportFile, SweepReport report)
     {
+        _ownsThePool = ownsThePool;
         _scenario = scenario;
         _catalog = catalog;
         _options = options;
@@ -61,22 +64,49 @@ internal sealed class SweepRun : IDisposable
             options.JobThreads ?? scenario.Settings.WorkerThreads ?? JobThreads.Default);
         try
         {
-            var folder = RunFolder.New(options.RunsFolder, time);
-            var reportFile = folder.CreateFile(RunFiles.Report);
-            try
-            {
-                var report = SweepReport.Opened(reportFile, scenario, folder, seeds, jobs.ThreadCount);
-                return new SweepRun(scenario, catalog, options, time, jobs, folder, reportFile, report);
-            }
-            catch
-            {
-                reportFile.Dispose();
-                throw;
-            }
+            return OpenedOn(jobs, ownsThePool: true, scenario, seeds, options, time, catalog);
         }
         catch
         {
             jobs.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// The same sweep on a pool somebody else made and keeps: how a benchmark sweeps on the pool its other
+    /// scenarios ran on, so the sweep and the same worlds run alone are measured against the same eight
+    /// threads (<c>EngineSuite</c>, goal.md, <c>Performance</c>).
+    /// </summary>
+    /// <exception cref="IOException">The runs folder cannot be made or written in.</exception>
+    public static SweepRun OpenedOn(
+        JobScheduler jobs, ScenarioFile scenario, SeedRange seeds, RunOptions options, TimeProvider time,
+        ModuleCatalog catalog)
+    {
+        ArgumentNullException.ThrowIfNull(jobs);
+        ArgumentNullException.ThrowIfNull(scenario);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(time);
+        ArgumentNullException.ThrowIfNull(catalog);
+
+        return OpenedOn(jobs, ownsThePool: false, scenario, seeds, options, time, catalog);
+    }
+
+    private static SweepRun OpenedOn(
+        JobScheduler jobs, bool ownsThePool, ScenarioFile scenario, SeedRange seeds, RunOptions options,
+        TimeProvider time, ModuleCatalog catalog)
+    {
+        var folder = RunFolder.New(options.RunsFolder, time);
+        var reportFile = folder.CreateFile(RunFiles.Report);
+        try
+        {
+            var report = SweepReport.Opened(reportFile, scenario, folder, seeds, jobs.ThreadCount);
+            return new SweepRun(
+                scenario, catalog, options, time, jobs, ownsThePool, folder, reportFile, report);
+        }
+        catch
+        {
+            reportFile.Dispose();
             throw;
         }
     }
@@ -103,17 +133,37 @@ internal sealed class SweepRun : IDisposable
             _jobs,
             _options.WritesTrace,
             _options.CapturesHitches);
+
+        // Around the ticks alone, not around the world's building or its report: a tick of a simulation
+        // allocates nothing, and a sweep's worlds are the one place that cannot be seen from outside, since
+        // every world of a sweep is built and finished inside it (EngineSuite.SweepLoad.cs).
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
         for (var tick = 0; tick < ofThisSeed.Ticks && run.AdvanceTick(); tick++)
         {
             // Every tick's own work is the world's: its report records what the tick cost as it goes.
         }
 
+        BytesAllocatedInTicks += GC.GetAllocatedBytesForCurrentThread() - allocated;
         run.Finish();
         var world = SweptWorld.Of(seed, run);
+        TrailFoldOfTheLastWorld = run.TrailFold;
         _report.World(world, run.WholeTickTimes);
         _everyTick.AddAll(run.WholeTickTimes);
         return world;
     }
+
+    /// <summary>
+    /// The bytes the ticks of the sweep's worlds have allocated on this thread so far: none, in a sweep of
+    /// worlds whose systems keep the zero-allocation rule, however many worlds it has run.
+    /// </summary>
+    public long BytesAllocatedInTicks { get; private set; }
+
+    /// <summary>
+    /// The whole hash trail of the world the sweep ran last, as one number
+    /// (<see cref="ScenarioRun.TrailFold"/>): what says a swept world reached exactly the state that seed
+    /// reaches run alone. Zero before any world has run.
+    /// </summary>
+    public ulong TrailFoldOfTheLastWorld { get; private set; }
 
     /// <summary>Writes the sweep's totals and its own tick times, and ends the report.</summary>
     public void Finish(SweepTotals totals)
@@ -126,7 +176,10 @@ internal sealed class SweepRun : IDisposable
     {
         _report.Dispose();
         _reportFile.Dispose();
-        _jobs.Dispose();
+        if (_ownsThePool)
+        {
+            _jobs.Dispose();
+        }
     }
 
     // Named by the seed, so a reader looking for the world that broke opens the folder the seed names and a
