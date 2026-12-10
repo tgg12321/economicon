@@ -1889,3 +1889,6 @@ and so leaves every fixture project the quality tests write under `tmp/` with no
 ten failures). Removed; it is git-ignored, so CI never had one. Anyone whose `tmp/` holds one sees the same ten
 failures. The whole-suite Debug test is 3 m 36 s of the gate, and this task's 66 worlds are most of its growth;
 `econ bench engine` in Release went from about 23 s to 31.9 s.
+
+**At hand-off:** CI run 48651807188 (3a0bf98) has the NativeAOT job green again; the three OS jobs were still
+queued when this session ended, on the same code the full gate here ran green. `finish-goal` confirms them.

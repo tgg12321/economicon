@@ -1,3 +1,3 @@
-**Now:** The test world ships with the engine and its speed is measured; all 10 steps done
+**Now:** Every step is done; the last check of the whole thing is running
 **Health:** on-track
-**Updated:** 2026-12-10T20:43:00Z
+**Updated:** 2026-12-10T21:40:00Z
