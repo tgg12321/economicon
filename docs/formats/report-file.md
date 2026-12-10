@@ -1,7 +1,9 @@
 # The run report
 
 Every run of `econ run` leaves a folder of its own, `runs/<id>/`, under the runs folder the verb was given
-(`--runs <folder>`, `runs` by default). The folder holds:
+(`--runs <folder>`, `runs` by default). `--threads <count>` says how many threads its systems may split
+their work across (the machine's logical processors less one by default), and `--trace` asks for the trace.
+The folder holds:
 
 | File | When | What it is |
 |------|------|------------|
