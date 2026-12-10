@@ -170,6 +170,23 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Pin the last tick's hash trail entry and the documented defaults",
+      "acceptance": [
+        "`Report_OfARunWhoseLastTickIsNoCheckpoint_HoldsThatTicksHashAllTheSame` uses a checkpoint interval that does not divide its last tick (e.g. `ScenarioOfTicks(5, checkpointInterval: 3)`, trail [0, 3, 4]), so deleting the `tick == _scenario.Ticks - 1` branch of `ScenarioRun.RecordTheHash` makes it red; show that it does by deleting the branch, watching the test fail, and restoring it.",
+        "A swept world's `finalHash` is asserted the same way in `SweepCommandTests`: a sweep whose scenario's last tick is no checkpoint reports each world's final hash, equal to the hash `econ run` leaves at that tick for the same seed alone.",
+        "A test pins the three documented defaults a scenario may leave out - the 13.9 ms hitch budget (design section 9's line), the 100-tick checkpoint interval and the 20-row page size - so changing any one of them makes it red.",
+        "A tick slower than the budget's half but still under the budget is not captured, so halving the comparison in the hitch capture's over-budget check makes a test red.",
+        "`pwsh -NoProfile -File scripts/check.ps1` is green and no behaviour of `src/` changes: this task adds and corrects tests only, and progress.md says in one line why the old test could not catch the branch."
+      ],
+      "depends": [
+        "T2",
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

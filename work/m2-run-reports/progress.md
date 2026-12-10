@@ -1892,3 +1892,83 @@ failures. The whole-suite Debug test is 3 m 36 s of the gate, and this task's 66
 
 **At hand-off:** CI run 48651807188 (3a0bf98) has the NativeAOT job green again; the three OS jobs were still
 queued when this session ended, on the same code the full gate here ran green. `finish-goal` confirms them.
+
+## Adversary round 1 (2026-12-10, branch head e8b4640)
+
+**Verdict: FIX FIRST** - one blocking finding, an untested branch; no bug in the shipped code, no guardrail
+crossed. The round's own gate run was **GREEN in 370.7 s** on a quiet machine in its own worktree, and CI run
+48654295018 on e8b4640 is green on all five jobs (`check` on windows, macos and ubuntu, `native-aot`,
+`compare-trails`).
+
+It killed thirteen mutations (an ignored engine error in the exit code, any module version accepted, a tick
+past the run accepted, any `formatVersion` accepted, the row and field bound checks dropped, an existing run
+file overwritten, the hitch limit ignored, 0 lost zones reported, the report never flushed, "every claim
+holds", a system's module stripped, an assertion failure outranking an engine error in a sweep, a sweep
+stopped at its first failing world, an unbounded sweep page), and confirmed by hand: trails byte-identical on
+1, 3, 8 and 16 threads and with `--no-hitches` and `--trace`; a swept world's trail byte-identical to its solo
+run; two runs differing only in the four documented fields; 2,000 failing claims printed in 2,048 bytes with
+20 listed; every refusal exiting 2 naming its file and field; `git grep -i testmod -- src` empty; a Release
+`econ bench engine` pass inside every budget at 0 bytes per tick (`core-load-run-report` +25 µs of 165 µs
+allowed at the median, `sweep-load` ratio 0.992); a 2,000-tick run and a 64-world sweep at the same per-world
+cost as 32.
+
+### Finding 1 (blocking, taken as T11): the last-tick hash trail entry is covered by no test
+
+`tests/Economicon.Cli.Tests/RunReportTests.cs:197-206` -
+`Report_OfARunWhoseLastTickIsNoCheckpoint_HoldsThatTicksHashAllTheSame` runs `ScenarioOfTicks(4,
+checkpointInterval: 3)`, where the last tick 3 **is** a checkpoint (3 % 3 == 0), so the
+`else if (tick == _scenario.Ticks - 1)` branch in `ScenarioRun.RecordTheHash`
+(`src/Economicon.Cli/ScenarioRun.cs:359-363`) never fires. Deleting that branch leaves all 907 CLI tests
+green while `econ run scenarios/diag-load.json --json` loses the trail's last entry
+(`[{tick:0},{tick:9}]` becomes `[{tick:0}]`). The trail's "and at the last tick" clause is a *Done when* item
+of **Run folders and the report**, it is what gives every swept world its `finalHash`, and it is what CI's
+`compare-trails` job and `m2-diff-bisect` read. The code is right; only the test is not.
+
+### Notes fixed in this session (no further review)
+
+- `docs/formats/scenario-file.md`'s example is labelled `scenarios/diag-load.json` but carried a
+  `"workerThreads": 8` line the shipped file does not have, so a modder copying it got a different run. The
+  line is removed; the field is still in the table below the example.
+- questions.md A14 told the owner the recording costs "about a hundredth of what it is allowed"; the measured
+  +11,200 ns of an allowed 170,650 ns is about a fifteenth. Corrected.
+
+### Follow-ups from round 1 (not tasks: nothing the goal's own use reaches)
+
+- Three unpinned defaults: changing `ScenarioSettings.DefaultHitchBudgetMicroseconds` 13,900 to 7,000,
+  `DefaultCheckpointInterval` 100 to 50 or `DefaultPageSize` 20 to 5 leaves every test green, because each
+  scenario in the tests sets them. Folded into T11, since 13.9 ms is design section 9's own line.
+- The hitch tests use 1,000 µs (under) and 20,000 µs (over) against a 13,900 budget, so halving the
+  comparison survives; a tick just under the budget would close it. Folded into T11.
+- `ScenarioRun.AdvanceTick`'s `_log.Flush()` on failure is unpinned (`Dispose` flushes anyway), though the
+  observable clause - every line written before the error is in `log.jsonl` - is tested and holds.
+- `HitchCapture.BytesBeforeAFlush` is unpinned within one hitch: one hitch with a full ring (2,048 zones over
+  9 threads) would buffer megabytes rather than 4 KiB. The goal's bound, which is independent of the hitch
+  *count*, holds either way.
+- `--runs` pointing at an existing **file** escapes as an unhandled `IOException` and exit 127 instead of one
+  of design section 9's four codes. `econ diag` on `main` does the same and nothing in the repo or the owner's
+  check steps passes such a path; one `catch` around `Dispatch` would map it.
+- `settings.maximumEntities` has a lower bound but no upper one: a value near `int.MaxValue` crashes in
+  `EntityCommands`' constructor with exit 127 rather than exit 2 naming the field (200,000,000 runs fine).
+- `m2-queries-watches` friction: `StateSelector.ReasonItIsNotASelector` hard-codes "exactly three parts" and
+  `ScenarioAssertions.Resolved` resolves every claim before tick 0, so a query or a watch over a set of
+  entities has to grow both places.
+- `EngineSuite.SweepLoad.SweepTheWorldOf`'s trail-equality guard only compares when all 32 solo worlds have
+  run in the same pass; a future one-scenario bench pass would report the folds and compare nothing.
+- `SweepTotals.Pass` is still written twice in the sweep report and a sweep over a very wide seed range is
+  still unbounded (both already T9's own follow-ups).
+- `econ bench engine --json` is 64 KB and grows with every scenario (pre-existing bench shape).
+
+### The gates at round 1
+
+**`check.ps1 -Full` here: GREEN in 301.5 s** (build 25.9 s, tests (all) 272.5 s, guard scan 3.1 s) on a quiet
+PC. An earlier pass of the same code came out RED in 657.6 s for contention alone, with the adversary's own
+full gate running beside it: a quality fixture's `dotnet build` hit its 60-second timeout, and the nested gate
+one of those fixtures runs went red on an allocation test (-240 bytes), which failed the outer public-API
+test. Neither failure names this goal's code, and the adversary's own quiet pass was green in 370.7 s. This is
+the "a check that only holds on an idle PC is wrong" line read the other way: two full gates of different
+goals on one PC do not fit, so a gate run beside another is re-run quiet before it counts.
+
+Three notes for review, each with its reason already recorded: `.github/workflows/ci.yml` (the NativeAOT
+`econ run` and trail-comparison steps, T10), and `PublicAPI.Unshipped.txt` of `Economicon.Core` and
+`Economicon.Sim` (the members hitch capture, the selector and the shared pool's thread count added, T6, T8,
+T9). CI run 48654295018 on e8b4640: green on all five jobs.

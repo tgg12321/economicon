@@ -214,7 +214,7 @@ would move with the machine.
 **Chosen:** the first. Both numbers come from one measuring run on one machine, so the comparison holds
 whatever the machine's speed, and the pair is the same world over the same turns with one thing changed, so
 the slowest turn in a hundred is as fair to check here as the typical one. Measured on this PC: recording
-costs the typical turn 11 microseconds of 1.7 milliseconds, about a hundredth of what it is allowed.
+costs the typical turn 11 microseconds of 1.7 milliseconds, about a fifteenth of what it is allowed.
 
 **To change it later:** one line of the engine's own scenario list, and the margin it names.
 

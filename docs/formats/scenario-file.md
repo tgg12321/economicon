@@ -28,8 +28,7 @@ catalog, which until the mod loader exists (M6) is a host that hands it in.
     "checkpointInterval": 100,
     "hitchBudgetMicroseconds": 13900,
     "hitchLimit": 64,
-    "pageSize": 20,
-    "workerThreads": 8
+    "pageSize": 20
   },
   "assertions": []
 }
