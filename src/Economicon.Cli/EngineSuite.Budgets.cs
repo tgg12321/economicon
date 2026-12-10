@@ -156,4 +156,20 @@ public sealed partial class EngineSuite
         Median: TimeSpan.FromMilliseconds(3.3),
         Percentile99: TimeSpan.FromMilliseconds(4.8),
         Maximum: TimeSpan.FromMilliseconds(6.9));
+
+    // entity-load's definition: 100,000 entities in four archetypes, one system updating a component of each
+    // and one removing and spawning a thousand a tick, every store hashed every tick (goal.md,
+    // *Performance*). A tick is hundreds of microseconds, so the warm-up is the 300 ticks the layout spike
+    // used - three turnovers of the thousand a tick churns, where the free list and the tables reach the
+    // shape a long run holds them in (progress.md, T1) - and the measured ticks are the spike's thousand. An
+    // odd count puts the median on the middle tick rather than the lower of two.
+    private const int EntityLoadWarmUpTicks = 300;
+    private const int EntityLoadMeasuredTicks = 1_001;
+
+    // The owner's provisional budget: a median of 1 ms and a slowest tick of 6.9 ms, the whole frame at
+    // 144 fps (goal.md, *Performance*). PLACEHOLDER: the 99th percentile is set from the Release runs of T9.
+    private static readonly TickBudget EntityLoadBudget = new(
+        Median: TimeSpan.FromMilliseconds(1),
+        Percentile99: TimeSpan.FromMilliseconds(2),
+        Maximum: TimeSpan.FromMilliseconds(6.9));
 }

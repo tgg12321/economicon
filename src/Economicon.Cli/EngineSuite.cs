@@ -24,12 +24,17 @@ public sealed partial class EngineSuite : IDisposable
     // The report's name for the one number hash-load counts.
     private const string HashLoadUnwrittenStoreHashCountName = "unwrittenStoreHashCount";
 
+    // The report's name for the one number entity-load counts.
+    private const string EntityLoadLiveCountName = "liveEntityCount";
+
     private const long WorldId = 1;
 
     // Nothing in the load draws, so any seed does; a fixed one keeps a pass the same from one run to the next.
     private const ulong Seed = 1;
 
-    // Nothing in the load spawns, so the world holds the fewest IDs an allocator is built with.
+    // Nothing in diag-load and schedule-load spawns, so their worlds hold the fewest IDs an allocator is
+    // built with. entity-load's world holds the entities it churns, and nothing more: a spawn of its own
+    // churn system takes a slot that system's own removals freed in the same tick (progress.md, T4).
     private const int MaximumLiveEntityIds = 1;
 
     // A pass measures the tick players get, and a budget is a promise about that tick: every world the suite
@@ -48,6 +53,8 @@ public sealed partial class EngineSuite : IDisposable
     private RngDrawsLoad? _rngDraws;
     private EntityIdsLoad? _entityIds;
     private HashLoad? _hashLoad;
+    private MetricSampler? _entityLoadMetrics;
+    private World? _entityLoadWorld;
 
     /// <summary>
     /// The ticks the latest pass of <c>diag-load</c> ran, warm-up and measured, counted by the zones each
@@ -121,6 +128,13 @@ public sealed partial class EngineSuite : IDisposable
     /// </summary>
     public long HashLoadUnwrittenStoreHashCount => _hashLoad?.UnwrittenStoreHashCount ?? 0;
 
+    /// <summary>
+    /// The entities the world of the latest pass of <c>entity-load</c> holds; none until it has run. Every
+    /// tick of a pass removes as many entities as it spawns, so a pass ends at the size it churns at and a
+    /// lost spawn or removal shows here.
+    /// </summary>
+    public int EntityLoadLiveCount => _entityLoadWorld?.Entities.LiveCount ?? 0;
+
     /// <summary>The suite's scenarios, in the order one pass of the suite runs them (questions.md, A8).</summary>
     public BenchmarkScenario[] Scenarios() =>
     [
@@ -161,23 +175,15 @@ public sealed partial class EngineSuite : IDisposable
             Systems = () => SystemTimesOf(_scheduleLoadWorld),
             StateHashes = () => StateHashesOf(_scheduleLoadWorld),
         },
-        new($"{Name}:hash-load", HashLoadWarmUpTicks, HashLoadMeasuredTicks, HashLoadBudget, StartHashLoad)
-        {
-            // The last tick's hash, in the same 16 hex digits: the report then says which ticks really ran,
-            // and carries the one number a reader can compare between two machines
-            // (work/m1-table-stores-hashing/goal.md, *Done when*, item 4).
-            Produced = () => FormattableString.Invariant($"0x{HashLoadLastHash:X16}"),
-
-            // How many times the pass's ticks hashed the store no tick writes, a number in a field of its
-            // own: 0 says a large store that did not change cost the pass nothing (goal.md, item 4).
-            Counts = HashLoadCounts,
-        },
+        HashLoadScenario(),
+        EntityLoadScenario(),
     ];
 
     public void Dispose()
     {
         _diagLoadMetrics?.Dispose();
         _scheduleLoadMetrics?.Dispose();
+        _entityLoadMetrics?.Dispose();
     }
 
     // What a world scenario's latest pass took per system, and nothing before it has run. Every world
@@ -192,10 +198,45 @@ public sealed partial class EngineSuite : IDisposable
         WorldStateHashes.Of(
             world ?? throw new InvalidOperationException("The scenario has not run, so its world has no hashes."));
 
+    // Out of Scenarios() for the reason entity-load's is: the list of scenarios stays one screen.
+    private BenchmarkScenario HashLoadScenario() =>
+        new($"{Name}:hash-load", HashLoadWarmUpTicks, HashLoadMeasuredTicks, HashLoadBudget, StartHashLoad)
+        {
+            // The last tick's hash, in the same 16 hex digits: the report then says which ticks really ran,
+            // and carries the one number a reader can compare between two machines
+            // (work/m1-table-stores-hashing/goal.md, *Done when*, item 4).
+            Produced = () => FormattableString.Invariant($"0x{HashLoadLastHash:X16}"),
+
+            // How many times the pass's ticks hashed the store no tick writes, a number in a field of its
+            // own: 0 says a large store that did not change cost the pass nothing (goal.md, item 4).
+            Counts = HashLoadCounts,
+        };
+
+    // Out of Scenarios() for the reason hash-load's counts are: the list of scenarios stays one screen.
+    private BenchmarkScenario EntityLoadScenario() =>
+        new($"{Name}:entity-load", EntityLoadWarmUpTicks, EntityLoadMeasuredTicks, EntityLoadBudget,
+            StartEntityLoad)
+        {
+            // What the update of 100,000 entities took and what recording the tick's churn took, which the
+            // report turns into each system's median, 99th percentile and maximum (goal.md, *Done when*,
+            // item 8). The apply itself is in neither: the world applies the buffer between the two runs of
+            // systems, so the tick's own time is above the sum of its systems'.
+            Systems = () => SystemTimesOf(_entityLoadWorld),
+            StateHashes = () => StateHashesOf(_entityLoadWorld),
+
+            // The entities the pass left alive, a number in a field of its own: 100,000 by construction, so
+            // a lost spawn or removal shows (goal.md, *Done when*, item 8).
+            Counts = EntityLoadCounts,
+        };
+
     // Out of Scenarios() so the list of scenarios stays one screen: with schedule-load and hash-load both in
     // it, the dictionary written in place took the method past the length the build allows.
     private Dictionary<string, long> HashLoadCounts() =>
         new(StringComparer.Ordinal) { [HashLoadUnwrittenStoreHashCountName] = HashLoadUnwrittenStoreHashCount };
+
+    // As hash-load's is, and for the same reason: out of Scenarios() so the list of scenarios stays short.
+    private Dictionary<string, long> EntityLoadCounts() =>
+        new(StringComparer.Ordinal) { [EntityLoadLiveCountName] = EntityLoadLiveCount };
 
     private Action<long> StartDiagLoad(TimeProvider time)
     {
@@ -311,5 +352,41 @@ public sealed partial class EngineSuite : IDisposable
         _hashLoad = load;
 
         return load.RunTick;
+    }
+
+    // A pass of its own for every start, as the six above have: the world a pass churns is filled in its own
+    // start, so the first tick of a pass costs what the last one does. Filling takes a tick of the world per
+    // thousand entities, through the same command buffer a measured tick records into, and those ticks are
+    // the world's setup and not ticks the pass measures.
+    private Action<long> StartEntityLoad(TimeProvider time)
+    {
+        var profiler = new Profiler(time, RingCapacity);
+        var metrics = new MetricSampler(RingCapacity);
+        var load = new EntityLoadModule();
+        var world = new WorldBuilder([load])
+        {
+            Seed = new WorldSeed(Seed),
+            Time = time,
+            Log = new JsonLinesLog(Stream.Null, WorldId, LogLevel.Information),
+            Metrics = metrics,
+            Profiler = profiler,
+            MaximumLiveEntityIds = load.Entities,
+            StartingEntityRows = load.EntitiesPerArchetype,
+            StartingEntityCommands = load.ChurnPerTick,
+            TimedTickCapacity = EntityLoadMeasuredTicks,
+            ChecksStoreAccess = ChecksStoreAccess,
+        }.Build();
+        for (var fill = 0; fill < load.FillTicks; fill++)
+        {
+            world.Advance();
+        }
+
+        // A pass of its own for every start, as diag-load has: the sampler holds its meters until it is
+        // disposed, so the pass before this one goes now and the last one goes on dispose.
+        _entityLoadMetrics?.Dispose();
+        _entityLoadMetrics = metrics;
+        _entityLoadWorld = world;
+
+        return _ => world.Advance();
     }
 }

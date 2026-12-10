@@ -21,6 +21,7 @@ public class EngineSuiteTests
     private const string EntityIds = "engine:entity-ids";
     private const string ScheduleLoad = "engine:schedule-load";
     private const string HashLoadScenario = "engine:hash-load";
+    private const string EntityLoad = "engine:entity-load";
 
     // Design section 9: 2 a usage error.
     private const int UsageError = 2;
@@ -89,6 +90,16 @@ public class EngineSuiteTests
     // The report's name for how many times a pass's ticks hashed the store no tick writes (progress.md, T4).
     private const string UnwrittenStoreHashCount = "unwrittenStoreHashCount";
 
+    // entity-load's definition (goal.md, *Performance*). A tick is hundreds of microseconds, so the warm-up
+    // is the 300 ticks the layout spike used - three turnovers of the thousand a tick churns, which is where
+    // the free list and the tables reach the shape a long run holds them in - and the measured ticks are a
+    // thousand, as the spike measured. An odd count puts the median on the middle tick.
+    private const int EntityLoadWarmUpTicks = 300;
+    private const int EntityLoadMeasuredTicks = 1_001;
+
+    // The report's name for the entities the pass left alive (progress.md, T9).
+    private const string LiveEntityCount = "liveEntityCount";
+
     [Test]
     public void Scenarios_TheEnginesSuite_HoldDiagLoadAtItsM0SizeAndBudget()
     {
@@ -98,7 +109,10 @@ public class EngineSuiteTests
 
         Assert.That(
             scenarios.Select(scenario => scenario.Name),
-            Is.EqualTo(new[] { DiagLoad, FixedMath, DMath, RngDraws, EntityIds, ScheduleLoad, HashLoadScenario }));
+            Is.EqualTo(new[]
+            {
+                DiagLoad, FixedMath, DMath, RngDraws, EntityIds, ScheduleLoad, HashLoadScenario, EntityLoad,
+            }));
         Assert.That(scenarios[0].WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(scenarios[0].MeasuredTicks, Is.EqualTo(MeasuredTicks));
 
@@ -690,6 +704,119 @@ public class EngineSuiteTests
         Assert.That(scenario.GetProperty("scenario").GetString(), Is.EqualTo(HashLoadScenario));
         Assert.That(scenario.GetProperty("produced").GetString(), Is.EqualTo(HashAfterAPassOfHashLoadAsText));
         Assert.That(scenario.GetProperty("counts").GetProperty(UnwrittenStoreHashCount).GetInt64(), Is.Zero);
+        Assert.That(scenario.GetProperty("allocatedBytes").GetInt64(), Is.Zero);
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    [Test]
+    public void Scenarios_TheEnginesSuite_HoldEntityLoadAt100000EntitiesAndItsMeasuredBudget()
+    {
+        using var engine = new EngineSuite();
+
+        var scenarios = engine.Scenarios();
+
+        Assert.That(scenarios[7].Name, Is.EqualTo(EntityLoad));
+        Assert.That(scenarios[7].WarmUpTicks, Is.EqualTo(EntityLoadWarmUpTicks));
+        Assert.That(scenarios[7].MeasuredTicks, Is.EqualTo(EntityLoadMeasuredTicks));
+        Assert.That(EntityLoadModule.ScenarioEntities, Is.EqualTo(100_000));
+        Assert.That(EntityLoadModule.ScenarioChurnPerTick, Is.EqualTo(1_000));
+        Assert.That(EntityLoadModule.Archetypes, Is.EqualTo(4));
+
+        // The owner's provisional median and slowest tick, kept where he set them, and the 99th percentile
+        // set from five Release runs on his PC; a budget may be tightened and never loosened (goal.md,
+        // *Performance*; progress.md, T9).
+        Assert.That(scenarios[7].Budget, Is.EqualTo(new TickBudget(
+            Median: TimeSpan.FromMilliseconds(1),
+            Percentile99: TimeSpan.FromMilliseconds(2),
+            Maximum: TimeSpan.FromMilliseconds(6.9))));
+    }
+
+    // The scenario's own count, without running a pass: no world has been built, so it holds no entity.
+    [Test]
+    public void Scenarios_EntityLoadBeforeAPass_CountsNoLiveEntity()
+    {
+        using var engine = new EngineSuite();
+
+        var counts = engine.Scenarios()[7].Counts?.Invoke();
+
+        Assert.That(counts, Is.EqualTo(new Dictionary<string, long>(StringComparer.Ordinal) { [LiveEntityCount] = 0 }));
+    }
+
+    // The verb handed this scenario alone, as the passes above are: the world it reports on is its own.
+    [Test]
+    [Category("Slow")]
+    public void Bench_TheEnginesSuite_RunsEveryTickOfEntityLoad_AndReportsItWithNoByteAllocated()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, EntityLoad, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [engine.Scenarios()[7]]);
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(
+            output.ToString(),
+            Does.Contain($"ok      {EntityLoad}: median 0 ns, 99th percentile 0 ns, maximum 0 ns, hitches 0, bytes 0"));
+
+        // Every tick of the pass removed as many entities as it spawned, so the world ends at the size it
+        // churns at: a lost spawn or a lost removal shows here and in the report's own count.
+        Assert.That(engine.EntityLoadLiveCount, Is.EqualTo(EntityLoadModule.ScenarioEntities));
+        Assert.That(output.ToString(), Does.Contain($"counted {LiveEntityCount} {EntityLoadModule.ScenarioEntities}"));
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    // The same pass as JSON: the two systems in the order they ran with each one's times, the world's final
+    // state hash and every store's, and the entities it left alive (goal.md, *Done when*, item 8).
+    [Test]
+    [Category("Slow")]
+    public void BenchJson_TheEnginesSuite_CarriesEntityLoadsSystemsItsStateHashesAndItsLiveEntityCount()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, EntityLoad, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--json", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [engine.Scenarios()[7]]);
+
+        using var report = JsonDocument.Parse(output.ToString());
+        var scenario = report.RootElement.GetProperty("scenarios")[0];
+        var systems = scenario.GetProperty("systems");
+        var stores = scenario.GetProperty("storeHashes");
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(scenario.GetProperty("scenario").GetString(), Is.EqualTo(EntityLoad));
+        Assert.That(
+            systems.EnumerateArray().Select(system => system.GetProperty("system").GetString()),
+            Is.EqualTo(new[] { EntityLoadModule.UpdateId.ToString(), EntityLoadModule.ChurnId.ToString() }));
+        Assert.That(systems[0].GetProperty("medianNanoseconds").GetInt64(), Is.Zero);
+        Assert.That(systems[0].GetProperty("percentile99Nanoseconds").GetInt64(), Is.Zero);
+        Assert.That(systems[0].GetProperty("maximumNanoseconds").GetInt64(), Is.Zero);
+        Assert.That(scenario.GetProperty("finalStateHash").GetString(), Is.Not.Empty);
+        Assert.That(
+            stores.EnumerateArray().Select(store => store.GetProperty("store").GetString()),
+            Does.Contain(EntityLoadModule.CounterId.ToString()));
+        Assert.That(
+            scenario.GetProperty("counts").GetProperty(LiveEntityCount).GetInt64(),
+            Is.EqualTo(EntityLoadModule.ScenarioEntities));
         Assert.That(scenario.GetProperty("allocatedBytes").GetInt64(), Is.Zero);
         Assert.That(exitCode, Is.Zero);
     }
