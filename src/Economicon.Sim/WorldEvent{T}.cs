@@ -75,11 +75,12 @@ public sealed class WorldEvent<T> : IEventBuffer
     {
         // One comparison on the tick path: the world marks the thread its systems are running on and takes
         // the mark off between two ticks, so a publish from the host, from a worker or through a context no
-        // world gave out all fail here. The chunk question is asked after it, for a chunk the system's own
-        // thread is running.
+        // world gave out all fail here. What is left is a chunk the system's own thread is running, which is
+        // a call that thread holds; asking the scheduler the whole chunk question instead costs 34 ns a
+        // publish, 340 us of a tick of ten thousand (progress.md, T5).
         if (_events.PublishingThread != Environment.CurrentManagedThreadId
             || publisher.Access is null
-            || publisher.Jobs.RunsAChunkOnThisThread())
+            || publisher.Jobs.HoldsACallOnThisThread())
         {
             _events.ThrowCannotPublishHere(in publisher, Id);
         }
