@@ -267,6 +267,15 @@ public static class NumberText
     private static uint BinaryPlacesOf(
         ReadOnlySpan<char> digits, out bool nextPlace, out bool anythingPastIt)
     {
+        // A fraction of nine digits or fewer, which is every number a file is written with by hand, needs no
+        // doubling at all: one division gives the same three answers, and it stays inside a ulong because
+        // nine digits shifted 32 places is under 2^62. The two ways are held to the same values by the
+        // round trip over 100,000 generated texts and by the folded constant (T1 and T2).
+        if (digits.Length <= DigitsPerLimb)
+        {
+            return PlacesByDivision(digits, out nextPlace, out anythingPastIt);
+        }
+
         var limbCount = (digits.Length + DigitsPerLimb - 1) / DigitsPerLimb;
         Span<uint> limbs = stackalloc uint[MostFractionLimbs];
         var fraction = limbs[..limbCount];
@@ -281,6 +290,30 @@ public static class NumberText
         nextPlace = Doubled(fraction) == 1;
         anythingPastIt = fraction.IndexOfAnyExcept(0u) >= 0;
         return places;
+    }
+
+    // The first 32 binary places of a fraction short enough to count as one number over a power of ten, and
+    // the two things rounding needs after them: whether the next place is set, and whether anything is left
+    // past it. What is left over after the 32 places, doubled, says both - it is the next place when it
+    // reaches the denominator, and anything other than nothing or exactly the denominator leaves something
+    // past that place.
+    private static uint PlacesByDivision(
+        ReadOnlySpan<char> digits, out bool nextPlace, out bool anythingPastIt)
+    {
+        var numerator = 0UL;
+        var denominator = 1UL;
+        foreach (var digit in digits)
+        {
+            numerator = (numerator * 10) + (ulong)(digit - '0');
+            denominator *= 10;
+        }
+
+        var scaled = numerator << FractionPlaces;
+        var places = scaled / denominator;
+        var rest = (scaled - (places * denominator)) * 2;
+        nextPlace = rest >= denominator;
+        anythingPastIt = rest != 0 && rest != denominator;
+        return (uint)places;
     }
 
     // The digits as limbs of nine, most significant first, the last limb padded with zeros on the right so

@@ -12,15 +12,9 @@ namespace Economicon.Content;
 internal sealed partial class DefBinding
 {
     // Every kind the registry accepts, and it accepts nothing else, so there is no other case to meet.
-    private void WriteField(Type fieldType, FieldPath at, ContentValue value)
+    private void WriteValue(DefValue holds, FieldPath at, ContentValue value)
     {
-        if (!_kinds.TryGetValue(fieldType, out var field))
-        {
-            field = DefFieldType.Of(fieldType, options);
-            _kinds[fieldType] = field;
-        }
-
-        switch (field.Kind)
+        switch (holds.Kind)
         {
             case DefFieldKind.Whole:
                 WriteWhole(at, value);
@@ -43,11 +37,11 @@ internal sealed partial class DefBinding
                 break;
 
             case DefFieldKind.List:
-                WriteList(field.Element!, at, value);
+                WriteList(holds.Item!, at, value);
                 break;
 
             default:
-                WriteRecord(options.GetTypeInfo(fieldType), at, value);
+                WriteRecord(holds.Record!, at, value);
                 break;
         }
     }
@@ -64,7 +58,7 @@ internal sealed partial class DefBinding
         Check(record, new WrittenFields(value), at);
     }
 
-    private void WriteList(Type itemType, FieldPath at, ContentValue value)
+    private void WriteList(DefValue item, FieldPath at, ContentValue value)
     {
         if (value.Kind != ContentValueKind.Array)
         {
@@ -88,10 +82,10 @@ internal sealed partial class DefBinding
 
         for (var index = 0; index < value.ChildCount; index++)
         {
-            var item = value.Child(index);
+            var written = value.Child(index);
             var itemAt = at.Item(index);
-            _positions.Add(new BoundField(itemAt.Text, item.Where));
-            WriteField(itemType, itemAt, item);
+            _positions.Add(new BoundField(itemAt.Text, written.Where));
+            WriteValue(item, itemAt, written);
         }
 
         if (IsClean)

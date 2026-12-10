@@ -51,7 +51,20 @@ public readonly record struct ContentValue
     public int ChildCount => Node.ChildCount;
 
     /// <summary>The pack, file, line and column this value was written at, as a fault or a bound field names it.</summary>
-    internal ContentLocation Where => new(Pack, Path, Line, Column);
+    /// <remarks>
+    /// The file and the value are reached once each, not once per part: a bound def keeps one of these for
+    /// every field it has, so a load of 20,000 defs builds hundreds of thousands of them
+    /// (work/m3-defs-binding/progress.md, T10).
+    /// </remarks>
+    internal ContentLocation Where
+    {
+        get
+        {
+            var file = File;
+            ref readonly var node = ref file.NodeAt(_index);
+            return new ContentLocation(file.Pack, file.Path, node.Line, node.Column);
+        }
+    }
 
     /// <summary>
     /// Text exactly as the file wrote it, its quotes included and its escapes unresolved, so it can be

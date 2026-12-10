@@ -29,9 +29,8 @@ internal sealed partial class DefBinding(JsonSerializerOptions options, Utf8Json
     // in memory the processor has to write (progress.md, T10).
     private readonly char[] _text = new char[LongestNumberText];
 
-    // What a C# type holds, and the fields of one record type: both read off the generated metadata, which
-    // never changes, so they are worked out once for a load rather than once per def (progress.md, T9).
-    private readonly Dictionary<Type, DefFieldType> _kinds = [];
+    // The fields of one record type, read off the generated metadata, which never changes, so they are
+    // worked out once for a load rather than once per def (progress.md, T9).
     private readonly Dictionary<JsonTypeInfo, DefField[]> _fieldsOf = [];
 
     private NamespacedId _typeId;
@@ -127,7 +126,7 @@ internal sealed partial class DefBinding(JsonSerializerOptions options, Utf8Json
             writer.WritePropertyName(field.Written);
         }
 
-        WriteField(field.Field.PropertyType, fieldAt, value);
+        WriteValue(field.Holds, fieldAt, value);
     }
 
     // A name no field of the def type carries: one of the two the loader itself read, one kept for a feature
@@ -228,7 +227,7 @@ internal sealed partial class DefBinding(JsonSerializerOptions options, Utf8Json
     {
         if (!_fieldsOf.TryGetValue(record, out var fields))
         {
-            fields = [.. record.Properties.Select(static property => new DefField(property))];
+            fields = [.. record.Properties.Select(property => new DefField(property, options))];
             _fieldsOf[record] = fields;
         }
 
@@ -241,17 +240,43 @@ internal sealed partial class DefBinding(JsonSerializerOptions options, Utf8Json
     /// One field of a def type, with its name in the two forms the walk needs it in: the file's bytes to
     /// match against, and the encoded form the hand-off is written with.
     /// </summary>
-    internal sealed class DefField(JsonPropertyInfo field)
+    internal sealed class DefField(JsonPropertyInfo field, JsonSerializerOptions options)
     {
-        public JsonPropertyInfo Field { get; } = field;
-
         public string Name { get; } = field.Name;
+
+        /// <summary>What the field holds, worked out once rather than per def (<see cref="DefValue"/>).</summary>
+        public DefValue Holds { get; } = new(field.PropertyType, options);
 
         public bool Required { get; } = field.IsRequired;
 
         public byte[] Utf8Name { get; } = Encoding.UTF8.GetBytes(field.Name);
 
         public JsonEncodedText Written { get; } = JsonEncodedText.Encode(field.Name);
+    }
+
+    /// <summary>
+    /// What one place of a def holds: its kind, what the items of a list hold, and the metadata a nested
+    /// record binds through. Worked out when the walk first meets the record the place belongs to, because
+    /// asking a C# type's kind per field is a dictionary lookup for every one of the hundreds of thousands
+    /// of values a content load binds (progress.md, T10).
+    /// </summary>
+    internal sealed class DefValue
+    {
+        public DefValue(Type held, JsonSerializerOptions options)
+        {
+            var field = DefFieldType.Of(held, options);
+            Kind = field.Kind;
+            Item = field.Kind == DefFieldKind.List ? new DefValue(field.Element!, options) : null;
+            Record = field.Kind == DefFieldKind.Record ? options.GetTypeInfo(held) : null;
+        }
+
+        public DefFieldKind Kind { get; }
+
+        /// <summary>What one item of this list holds, or null when this is not a list.</summary>
+        public DefValue? Item { get; }
+
+        /// <summary>The metadata of this nested record, or null when this is not a record.</summary>
+        public JsonTypeInfo? Record { get; }
     }
 
     /// <summary>
