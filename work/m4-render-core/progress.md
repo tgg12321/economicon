@@ -802,3 +802,103 @@ The Windows job's red is **not this goal's**, and one half of it is a real defec
   is settled.
 - `Economicon.Sim.Tests.WorldAllocationTests.Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating`
   (Expected 0, was -240) does **not** reproduce here (1 passed) and is the loaded-runner flake T2 recorded.
+
+## T4: the orthographic camera (2026-12-10)
+
+### Decision: how the orthographic camera maps world units to a target's pixels (T4, 2026-12-10)
+**Options:** (a) The camera's position is the world point drawn at the **middle** of the target, and its zoom
+is how many pixels one world unit covers on both axes: `pixel = (world - position) * zoom + size / 2`. A pan
+is the position, a zoom turns about the middle of the view, and a caller who wants the target's own pixels
+asks for the camera `OverPixels(width, height)`, whose position is half the size. (b) The camera's position is
+the world point at the target's **left top**: `pixel = (world - position) * zoom`. Then a camera of position
+zero and zoom 1 is the pixel camera with nothing to compute, but every zoom step has to move the position as
+well to keep the view where it was, which is arithmetic a game would get wrong rather than the engine.
+**Sources (opened in this session):**
+- Bevy 0.14.2 `OrthographicProjection` (https://docs.rs/bevy/0.14.2/bevy/render/camera/struct.OrthographicProjection.html):
+  `viewport_origin` "Specifies the origin of the viewport as a normalized position from 0 to 1... This
+  determines where the camera's position sits inside the viewport", "Consequently, this is pivot point when
+  scaling", and "Defaults to `(0.5, 0.5)`, which makes scaling affect opposite sides equally, keeping the
+  center point of the viewport centered". Its `ScalingMode::WindowSize(f32)`
+  (https://docs.rs/bevy/0.14.2/bevy/render/camera/enum.ScalingMode.html) is "Match the viewport size. The
+  argument is the number of pixels that equals one world unit", which is this zoom.
+- libGDX `OrthographicCamera` and `Camera`
+  (https://raw.githubusercontent.com/libgdx/libgdx/master/gdx/src/com/badlogic/gdx/graphics/OrthographicCamera.java,
+  .../Camera.java): `setToOrtho` is documented "Sets this camera to an orthographic projection, centered at
+  (viewportWidth/2, viewportHeight/2)" and its body sets `position.set(zoom * viewportWidth / 2.0f, zoom *
+  viewportHeight / 2.0f, 0)`; `update()` builds `projection.setToOrtho(zoom * -viewportWidth / 2, zoom *
+  (viewportWidth / 2), zoom * -(viewportHeight / 2), zoom * viewportHeight / 2, near, far)`, so the zoom
+  scales the half-extents of both axes and the position is the middle of the view. Its constructor's note
+  "For pixel perfect 2D rendering just supply the screen size" is option (a)'s pixel camera: the position
+  lands at half the size.
+- `SDL_gpu.h` 309-328 (quoted in T1's coordinate-convention record, read again here): the viewport's left top
+  is (0, 0) and +Y is down, which is the convention both axes keep.
+**Chosen: (a).** Two established engines put the camera's position at the middle of the view and let the zoom
+scale both axes about it, for the reason a game needs: zooming must not drag the view towards a corner. The
+cost is that a caller drawing in the target's own pixels needs a position of half the size, which is one
+engine call (`OrthographicCamera.OverPixels`) and is exactly what libGDX's pixel-perfect advice does. The
+transform is the same affine shape the sprite shader already took, so a camera costs no work per sprite: a
+pass pushes `clip = world * (2z/w, -2z/h) + (-p.x * 2z/w, p.y * 2z/h)` as its uniform, once per pass.
+**What it leaves room for** (design section 10): the camera a pass draws through is a parameter of
+`IRenderer.UseCamera(RenderPass, in OrthographicCamera)`, not a property of the renderer or a field of the
+frame, so a perspective camera arrives later as its own value type and its own overload beside this one, with
+nothing here renamed and no abstraction over the two built before there are two. `OrthographicCamera` holds
+no target size and no matrix, so a depth range or a rotation can be added to it without touching a caller.
+
+### What changed
+- `OrthographicCamera` (position, zoom, and `OverPixels(width, height)`) and
+  `IRenderer.UseCamera(RenderPass, in OrthographicCamera)`. A pass takes one camera a frame, before the first
+  sprite drawn into it; a frame's cameras do not carry into the next frame; the shadow pass takes neither a
+  camera nor a sprite. A camera whose zoom is not a finite number above 0, or whose position is not a pair of
+  finite numbers, is refused by name.
+- The per-pass transform replaced the frame's single pixel-to-clip transform in `Renderer`. The sprite
+  shader's uniform is the same `float4` in the same register, now named `WorldToClip`, and a sprite's position
+  and size are read as world units; `SpriteQueue.Draw` takes it per pass as before, so the GPU does the same
+  work it did at T3. The committed compiled shaders are **not** regenerated: only the HLSL's comments and the
+  names of a local and a constant buffer changed, and neither reaches the binary interface (the uniform is
+  pushed by slot), so the blobs stay valid. SDL_shadercross is not on this PC (its build lived in the spike's
+  `tmp/`); the next build that passes `-p:Shadercross=` recompiles them.
+- `Economicon.RenderSmoke` and the frames in `SpriteTests` now give the scene pass (and the overlay and
+  interface passes, where they draw) the camera `OverPixels` of their target, which is the mapping they drew
+  in before. No test expectation moved.
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 16.1s** (build 6.3s, fast tests 8.1s, guard scan
+  1.7s). `dotnet test tests/Economicon.Render.Tests`: 87 passed, 0 failed, 1 s.
+- Pixel tests, all on `direct3d12` / NVIDIA GeForce RTX 3090, every sprite edge between whole pixels so the
+  readback is exact: `UseCamera_AtAZoom_PutsAWorldSquareOnExactlyThosePixels` (zoom 1 lands the 4-unit square
+  on pixels 34..37 by 18..21 of a 64x32 target, zoom 2 on 36..43 by 20..27),
+  `UseCamera_PannedToTheSpritesOwnPosition_PutsTheSpriteAtTheTargetsMiddle`,
+  `UseCamera_OnTargetsOfTwoSizes_PutsAWorldPositionAtEachTargetsOwnMiddle` (64x32 and 128x64),
+  `UseCamera_OnATargetFarWiderThanItIsTall_KeepsASquareSpriteSquare` (12 by 12 pixels on a 1001x37 target),
+  `UseCamera_PannedForTheScenePassAlone_MovesTheScenesSpriteAndNotTheUis`,
+  `OverPixels_DrawsAWorldPositionOnThePixelOfTheSameNumber`. Each asserts both that every pixel of the block
+  is the sprite's colour and that the target holds exactly that many pixels which are not the clear colour, so
+  a sprite one pixel off, stretched or scaled wrong fails.
+- `UseCamera_FrameAfterFrameWithACameraThatMoves_AllocatesNothing`: **0 bytes** over 16 measured frames after
+  4 warm-up frames, with the camera panning one world unit a frame (`Allocation.Measure`), and the last
+  frame's sprite read back on the pixel its camera put it on.
+- Refusals: `UseCamera_WithAZoomThatIsNotAboveZeroAndFinite_ThrowsNamingTheZoom` (0, -1, not-a-number,
+  infinity), `UseCamera_WithAPositionThatIsNotANumber_ThrowsNamingThePosition`,
+  `UseCamera_ForTheShadowPass_ThrowsNamingThePass`, `UseCamera_TwiceForOnePass_ThrowsNamingThePass`,
+  `UseCamera_WithNoFrameRunning_ThrowsInvalidOperation`,
+  `DrawSprite_IntoAPassWithNoCamera_ThrowsNamingThePass`,
+  `DrawSprite_InTheFrameAfterTheOneThatGaveThePassItsCamera_ThrowsNamingThePass`.
+- **The tests were proved to bite** (both faults reverted): dropping the camera's position from the transform
+  (`-1f, 1f` for the offset, the old pixel mapping) failed 8 of the camera tests; scaling the y axis by the
+  target's width instead of its height failed 8, the square-on-1001x37 test among them.
+- **Looked at, not only tested:** `dotnet run --project src/Economicon.RenderSmoke -c Release -- --report
+  runs/render-smoke/t4.json`, **exit 0**, SDL 3.5.0 (SDL-3.5.0-ea7a2da), `direct3d12`, NVIDIA GeForce RTX
+  3090, target 2560x1440, 0 bytes allocated per frame, frame times 1.54 to 1.63 ms. Its sprite is now drawn
+  through a camera, and **all five checksums are the ones T2 and T3 recorded**: clear `9437243a01183508`,
+  second clear `b5845963fc7702be`, last frame of the loop `4b1bc4064c03acde`, under the sprite
+  `45fe6c2f61cdc529`, around it `45fe6c2f61cdc529`, each with 0 wrong pixels. The camera path draws the same
+  2560x1440 picture byte for byte.
+
+### Notes for review
+- `src/Economicon.Render/PublicAPI.Unshipped.txt` changed: 17 lines added for `OrthographicCamera`, its
+  `OverPixels` and `UseCamera` on both `IRenderer` and `Renderer`. Nothing was removed.
+
+### Follow-ups
+- The sprite shader's compiled blobs were built from HLSL whose comments and two identifiers have since been
+  reworded. A build with `-p:Shadercross=<tool>` on a machine that has the tool regenerates them; whoever does
+  it next should commit the result so source and blobs are byte-for-byte in step again.
