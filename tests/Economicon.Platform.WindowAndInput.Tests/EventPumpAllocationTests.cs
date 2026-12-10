@@ -15,6 +15,8 @@ public class EventPumpAllocationTests
     private const int Width = 320;
     private const int Height = 180;
 
+    private const string PadName = "Economicon allocation test pad";
+
     // Enough frames that a stray allocation of a few bytes a frame cannot hide in the count, and few enough
     // that the test stays far inside a fast test's 1 s: T1 measured a frame at 0.0013 ms.
     private const int WarmUpFrames = 64;
@@ -24,19 +26,26 @@ public class EventPumpAllocationTests
     private Window _window;
     private EventPump _pump;
     private InjectedInput _injected;
+    private InjectedDevice _pad;
 
     [OneTimeSetUp]
-    public void CreateTheAppAHiddenWindowAndThePump()
+    public void CreateTheAppAHiddenWindowThePumpAndAGamepad()
     {
         _app = new App(createGpuDevice: false, readGamepads: true);
         _window = new Window(_app, Title, Width, Height);
         _pump = new EventPump(_app);
         _injected = new InjectedInput(_window);
+        _pad = new InjectedDevice(_app, PadName);
+
+        // The pad has to have arrived before the measured frames: the frame it arrives in reads its name,
+        // which is one managed string, and a device arrives once rather than every frame.
+        _pump.NextFrame();
     }
 
     [OneTimeTearDown]
-    public void DisposeTheWindowAndTheApp()
+    public void UnplugThePadAndDisposeTheWindowAndTheApp()
     {
+        _pad.Unplug();
         _window.Dispose();
         _app.Dispose();
     }
@@ -76,29 +85,40 @@ public class EventPumpAllocationTests
     }
 
     // The burst a frame of play really carries: several keys going down and coming up, the system repeating
-    // a held key, the mouse moving, a click, the wheel and the window's own events. Reading a key or button
-    // name, or boxing an event, would show up here as bytes a frame.
+    // a held key, the mouse moving, a click, the wheel, the window's own events, and a gamepad whose button
+    // and stick move. Reading a key, button or device name, or boxing an event, would show up here as bytes
+    // a frame.
     [Test]
-    public void NextFrame_WithKeysMouseAndWheelWaitingEveryFrame_AllocatesNothing()
+    public void NextFrame_WithEveryEventKindWaitingEveryFrame_AllocatesNothing()
     {
-        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, _ => InjectAFrameOfPlay());
+        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, InjectAFrameOfPlay);
 
+        var pad = _pump.Input.FindGamepad(_pad.Id);
+        Assert.That(pad, Is.Not.Null);
         Assert.Multiple(() =>
         {
             Assert.That(allocated, Is.Zero);
 
-            // The last frame's state: proof the measured frames really drained what was injected.
+            // The last frame's state: proof the measured frames really drained what was injected. The last
+            // frame is an odd-numbered one, which lets the pad's button go and pushes its stick right over.
             Assert.That(_pump.Input.IsKeyHeld(Key.W), Is.True);
             Assert.That(_pump.Input.WasKeyReleased(Key.Space), Is.True);
             Assert.That(_pump.Input.IsMouseButtonHeld(MouseButton.Left), Is.True);
             Assert.That(_pump.Input.MouseX, Is.EqualTo(64));
             Assert.That(_pump.Input.MouseMovementX, Is.EqualTo(8));
             Assert.That(_pump.Input.WheelY, Is.EqualTo(2));
+            Assert.That(pad.Name, Is.EqualTo(PadName));
+            Assert.That(pad.WasButtonReleased(GamepadButton.South), Is.True);
+            Assert.That(pad.Axis(GamepadAxis.LeftX), Is.EqualTo(1f).Within(1f / 32767f));
         });
     }
 
-    private void InjectAFrameOfPlay()
+    // A device that only ever reports the same thing sends nothing, so the pad's button and stick move with
+    // the frame number: every measured frame carries a real button and axis event.
+    private void InjectAFrameOfPlay(int frame)
     {
+        var down = frame % 2 == 0;
+
         _injected.GainFocus();
 
         _injected.PressKey(Key.W);
@@ -116,6 +136,18 @@ public class EventPumpAllocationTests
         _injected.ReleaseMouseButton(MouseButton.Right, x: 64, y: 28);
         _injected.ScrollWheel(x: 0, y: 1);
         _injected.ScrollWheel(x: 0, y: 1);
+
+        if (down)
+        {
+            _pad.PressButton(GamepadButton.South);
+        }
+        else
+        {
+            _pad.ReleaseButton(GamepadButton.South);
+        }
+
+        _pad.MoveAxis(GamepadAxis.LeftX, down ? -1f : 1f);
+        _pad.MoveAxis(GamepadAxis.RightTrigger, down ? 0f : 1f);
 
         _pump.NextFrame();
     }

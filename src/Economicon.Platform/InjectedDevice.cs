@@ -50,6 +50,15 @@ public sealed unsafe class InjectedDevice
         ArgumentNullException.ThrowIfNull(app);
         ArgumentException.ThrowIfNullOrEmpty(name);
 
+        // SDL takes a virtual device whether or not its gamepad subsystem is running, and then tells nobody
+        // it arrived, so a host that forgot to ask for gamepads would see a pad that never appears. Said
+        // here instead.
+        if (SDL_WasInit(SDL_InitFlags.SDL_INIT_GAMEPAD) == default)
+        {
+            throw new InvalidOperationException(
+                "This App reads no gamepads, so no device can be plugged in. Create it with readGamepads true.");
+        }
+
         _device = PlugIn(name, asGamepad, out var id);
         Id = id;
     }

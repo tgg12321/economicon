@@ -19,7 +19,7 @@ Economicon.Platform.Window.Width.get -> int
 Economicon.Platform.Window.WidthInPixels.get -> int
 Economicon.Platform.Window.Window(Economicon.Platform.App! app, string! title, int width, int height, bool visible = false, bool focusable = true) -> void
 Economicon.Platform.EventPump
-Economicon.Platform.EventPump.EventPump(Economicon.Platform.App! app) -> void
+Economicon.Platform.EventPump.EventPump(Economicon.Platform.App! app, Economicon.Core.JsonLinesLogger? log = null) -> void
 Economicon.Platform.EventPump.Input.get -> Economicon.Platform.InputState!
 Economicon.Platform.EventPump.NextFrame() -> void
 Economicon.Platform.InputState

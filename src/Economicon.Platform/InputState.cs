@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
+using Microsoft.Extensions.Logging;
 using SDL;
 using static SDL.SDL3;
 
@@ -9,7 +11,7 @@ namespace Economicon.Platform;
 /// What the window, the keyboard, the mouse and the gamepads looked like over one frame: the state the
 /// <see cref="EventPump"/> built from every event waiting when that frame began.
 /// </summary>
-public sealed unsafe class InputState
+public sealed unsafe partial class InputState
 {
     // What a four-player machine needs; the array grows if more arrive, which happens when a device does,
     // never in a frame that only reads them.
@@ -30,9 +32,9 @@ public sealed unsafe class InputState
     private uint _buttonsPressed;
     private uint _buttonsReleased;
 
-    internal InputState()
-    {
-    }
+    private readonly JsonLinesLogger? _log;
+
+    internal InputState(JsonLinesLogger? log) => _log = log;
 
     /// <summary>
     /// Whether the window was asked to close during this frame, by its close button or the system. True in
@@ -186,6 +188,9 @@ public sealed unsafe class InputState
     {
         switch ((SDL_EventType)waiting->type)
         {
+            case SDL_EventType.SDL_EVENT_JOYSTICK_ADDED:
+                IgnoreTheDeviceIfItIsNoGamepad(waiting->jdevice.which);
+                break;
             case SDL_EventType.SDL_EVENT_GAMEPAD_ADDED:
                 AddPad(new GamepadId((uint)waiting->gdevice.which));
                 break;
@@ -284,6 +289,21 @@ public sealed unsafe class InputState
         arriving.Arrive(id, named, handle);
         _padCount++;
     }
+
+    // Every device arrives as a joystick first, and the system sends a second event for the ones it has a
+    // gamepad mapping for (SDL_joystick.c, SDL_PrivateJoystickAdded). One with no mapping is a device the
+    // engine does not read - a wheel, a flight stick - so it is said once, as it arrives, and left out of
+    // the state; the mapping is written before the event is handed over, so the answer here is final.
+    private void IgnoreTheDeviceIfItIsNoGamepad(SDL_JoystickID device)
+    {
+        if (!SDL_IsGamepad(device) && _log is not null)
+        {
+            DeviceIsNoGamepad(_log, SDL_GetJoystickNameForID(device) ?? UnnamedPad, (uint)device);
+        }
+    }
+
+    [LogMessage(LogLevel.Warning, "Ignoring the device {Device} (id {DeviceId}): it is no gamepad")]
+    private static partial void DeviceIsNoGamepad(JsonLinesLogger log, string device, long deviceId);
 
     private void UnplugPad(GamepadId id)
     {

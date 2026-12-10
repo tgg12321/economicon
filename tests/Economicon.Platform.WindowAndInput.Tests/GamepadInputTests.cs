@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
+using System.Text;
+using Economicon.Core;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
 namespace Economicon.Platform.WindowAndInput.Tests;
@@ -18,6 +22,8 @@ public class GamepadInputTests
 
     private App _app;
     private Window _window;
+    private MemoryStream _logged;
+    private JsonLinesLog _log;
     private EventPump _pump;
 
     [OneTimeSetUp]
@@ -25,13 +31,17 @@ public class GamepadInputTests
     {
         _app = new App(createGpuDevice: false, readGamepads: true);
         _window = new Window(_app, Title, Width, Height);
-        _pump = new EventPump(_app);
+        _logged = new MemoryStream();
+        _log = new JsonLinesLog(_logged, world: 1, LogLevel.Information);
+        _pump = new EventPump(_app, _log.CreateLogger("economicon.platform.input"));
     }
 
     [OneTimeTearDown]
-    public void DisposeTheWindowAndTheApp()
+    public void DisposeTheWindowTheLogAndTheApp()
     {
         _window.Dispose();
+        _log.Dispose();
+        _logged.Dispose();
         _app.Dispose();
     }
 
@@ -312,12 +322,80 @@ public class GamepadInputTests
         });
     }
 
-    // Plugged in through injection and unplugged when the test ends, so a pad never outlives its test.
-    private InjectedDevice AddGamepad(string name)
+    // A wheel or a flight stick is a device the engine does not read. Whoever runs the game has to be able to
+    // see that it was left out rather than wonder why nothing happens, and has to be told once, not every
+    // frame the device stays plugged in.
+    [Test]
+    public void AddDeviceThatIsNoGamepad_AfterTwoFrames_IsSaidOnceAndIsInNoInputState()
     {
-        var device = new InjectedDevice(_app, name);
+        var before = LinesLogged();
+
+        var wheel = PlugIn("Economicon test wheel", asGamepad: false);
+        _pump.NextFrame();
+        var said = LinesLogged()[before.Length..];
+
+        _pump.NextFrame();
+
+        Assert.That(said, Has.Length.EqualTo(1), "one line for the device, in the frame it arrived");
+        Assert.Multiple(() =>
+        {
+            Assert.That(said[0], Does.Contain("Economicon test wheel"));
+            Assert.That(said[0], Does.Contain(wheel.Id.Number.ToString(CultureInfo.InvariantCulture)));
+            Assert.That(_pump.Input.FindGamepad(wheel.Id), Is.Null);
+            Assert.That(_pump.Input.GamepadCount, Is.Zero);
+            Assert.That(LinesLogged()[before.Length..], Has.Length.EqualTo(1), "nothing more in the next frame");
+        });
+    }
+
+    [Test]
+    public void AddGamepad_WhichTheSystemHasAMappingFor_IsSaidNothingAbout()
+    {
+        var before = LinesLogged();
+
+        AddGamepad(PadName);
+        _pump.NextFrame();
+
+        Assert.That(LinesLogged(), Has.Length.EqualTo(before.Length));
+    }
+
+    [Test]
+    public void Unplug_UntilThePumpRuns_StillReadsConnected()
+    {
+        var pad = AddGamepad(PadName);
+        _pump.NextFrame();
+
+        Unplug(pad);
+
+        Assert.That(_pump.Input.FindGamepad(pad.Id)!.Connected, Is.True);
+    }
+
+    [Test]
+    public void MoveAxis_UntilThePumpRuns_IsInNoInputState()
+    {
+        var pad = AddGamepad(PadName);
+        _pump.NextFrame();
+
+        pad.MoveAxis(GamepadAxis.LeftX, 1f);
+
+        Assert.That(_pump.Input.FindGamepad(pad.Id)!.Axis(GamepadAxis.LeftX), Is.Zero);
+    }
+
+    // Plugged in through injection and unplugged when the test ends, so a pad never outlives its test.
+    private InjectedDevice AddGamepad(string name) => PlugIn(name, asGamepad: true);
+
+    private InjectedDevice PlugIn(string name, bool asGamepad)
+    {
+        var device = new InjectedDevice(_app, name, asGamepad);
         _pluggedIn.Add(device);
         return device;
+    }
+
+    // The log's own lines, read back the way a host or a tool would read them.
+    private string[] LinesLogged()
+    {
+        _log.Flush();
+        return Encoding.UTF8.GetString(_logged.ToArray())
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries);
     }
 
     // Unplugged here rather than when the test ends, so that the test's own frames see the pad go.

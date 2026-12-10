@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
 using SDL;
 using static SDL.SDL3;
 
@@ -14,13 +15,18 @@ public sealed unsafe class EventPump
     private readonly App _app;
 
     /// <summary>Creates the pump for the App that owns SDL.</summary>
-    public EventPump(App app)
+    /// <param name="app">The App whose SDL the pump takes its events from.</param>
+    /// <param name="log">
+    /// Where the pump says what it saw, or null for a pump that says nothing: a device it had to ignore, and
+    /// from a later task the window and gamepad events of each frame.
+    /// </param>
+    public EventPump(App app, JsonLinesLogger? log = null)
     {
         ArgumentNullException.ThrowIfNull(app);
         app.RequireOwningThread(nameof(EventPump));
 
         _app = app;
-        Input = new InputState();
+        Input = new InputState(log);
     }
 
     /// <summary>

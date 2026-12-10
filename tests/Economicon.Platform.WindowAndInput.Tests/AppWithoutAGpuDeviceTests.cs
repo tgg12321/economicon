@@ -36,4 +36,20 @@ public class AppWithoutAGpuDeviceTests
     {
         Assert.That(_app.GpuDevice, Is.Null);
     }
+
+    // An App not asked to read gamepads does not start SDL's gamepad subsystem, which is why a device cannot
+    // be plugged in under it. Saying so loudly beats a host wondering why its pad does nothing.
+    [Test]
+    public void Create_OfAnInjectedDeviceUnderAnAppThatReadsNoGamepads_IsRefused()
+    {
+        Assert.That(
+            () => new InjectedDevice(_app, "Economicon unreadable pad"),
+            Throws.InvalidOperationException.With.Message.Contains("reads no gamepads"));
+    }
+
+    [Test]
+    public void WasInit_OfAnAppThatReadsNoGamepads_SaysTheGamepadSubsystemIsNotRunning()
+    {
+        Assert.That(SDL3.SDL_WasInit(SDL_InitFlags.SDL_INIT_GAMEPAD), Is.EqualTo(default(SDL_InitFlags)));
+    }
 }

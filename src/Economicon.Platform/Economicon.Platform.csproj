@@ -11,6 +11,10 @@
     <PackageReference Include="ppy.SDL3-CS" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The structured log a host hands the pump, and the typed log calls the build writes for it. -->
+    <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Economicon.Render draws on the App's GPU device, which is an SDL type and so cannot be public. -->
     <InternalsVisibleTo Include="Economicon.Render" />
   </ItemGroup>
