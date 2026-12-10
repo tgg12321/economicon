@@ -147,7 +147,7 @@
       "depends": [
         "T6"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 9 and 10; goal.md *Approach* steps 0 and 7. Waits on other goals, not on the owner: merge `origin/main` first, and if `m3-content-packs` or `m3-defs-binding` is not on `main`, set `blocked_by` to \"waits on `m3-content-packs` reaching main\" or \"waits on `m3-defs-binding` reaching main\", write no question, rewrite status.md and stop; the orchestrating session restarts the autopilot when it lands. Use what those goals ship (the def-type registry, the staged validation, the content load call, the exact decimal parser), not the names guessed in goal.md. The interim refusal of fractional literals from T5 goes away here, and its test is rewritten because this task changes that behaviour (one line in progress.md). With an empty catalogue any modifier or effect in a pack fails `econ content validate` with an unknown-value error; that is correct until `m3-rules-world` fills it (goal.md *Risks*). How a def field's value reaches the evaluator (folded in at compile, or read through the value access) is the agents' and is recorded."
     },

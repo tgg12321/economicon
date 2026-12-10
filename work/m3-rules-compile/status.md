@@ -1,3 +1,3 @@
-**Now:** Both goals this one waited on are in; next is reading rules from content files
+**Now:** Rules now live in content files; a broken one names the mod, file and line
 **Health:** on-track
-**Updated:** 2026-12-10T08:50:00Z
+**Updated:** 2026-12-10T09:47:57Z

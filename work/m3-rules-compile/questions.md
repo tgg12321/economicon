@@ -263,3 +263,68 @@ measured 1.69 to 2.81 ms.
 **Chosen:** (a).
 **To change it later:** three numbers in `RulesLoad.Budget` and the test that holds them. Tightening further
 is free; loosening any of them is the owner's.
+
+## A19 (T8, 2026-12-10): A content file says what a rule gives by which kind of rule field it is written in
+**Question:** How does a content file carry a formula, a condition, a modifier and an effect, and how does the
+engine know what result a formula must give?
+
+**Options:** (a) A kind of field for each: a field declared as a fixed-point formula, a whole-number formula
+or a condition holds one line of rule text, and a field declared as a modifier or an effect holds a small
+record of a target, a kind, a value and an optional condition. What the field was declared as is what says
+the result its rule must give. (b) One kind of rule field for all of them, with the result said somewhere
+else (a mark beside the field, a name convention): the engine would have to be told twice what a field holds,
+and the two could disagree. (c) Work the result out from how the rule is used: nothing uses it yet, and a
+rule with no stated result cannot be checked at load, which is the whole point of checking it there.
+
+**Chosen:** (a). It also means the engine refuses, when a game or a mod declares its content types, a rule
+field it could not check: a modifier's value outside a modifier, and a rule inside a nested record (a rule
+belongs to the thing that carries it, which is what its own fields and its errors name).
+
+**To change it later:** the five field kinds, the table that reads a field's kind, the one stage that walks a
+def's rules and the errors each refusal gives. A content file written against this would have to be rewritten.
+
+## A20 (T8, 2026-12-10): A rule reading one of its own def's numbers has that number baked in when it compiles
+**Question:** A rule may read the fields of the def that carries it. Does the compiled rule hold the field's
+value, or ask for it when it runs?
+
+**Options:** (a) Baked in when the rule compiles: a def's fields never change once its content is loaded, so
+the value is a number in the compiled rule and the simulation is never asked for it. Costs nothing when the
+rule runs, and a game binding rules to its world has nothing to supply for them. (b) Asked for when the rule
+runs, through the same path as a value a module registered: every def would need a place of its own in that
+list, so the list would grow with the content rather than with the game's own values, and every rule would
+pay a lookup for a number that cannot change.
+
+**Chosen:** (a).
+
+**To change it later:** two places that fold the value in (the type checker and the compiler) and the small
+table of one def's fields. Nothing a content file writes changes.
+
+## A21 (T8, 2026-12-10): A mistake in a rule points at the character itself, even past a written-out character
+**Question:** A rule sits inside a text value, where a character may be written out as a code (six characters
+for one). Which of the two does an error count?
+
+**Options:** (a) The file's own characters: the rule is read as the characters it means, and each one
+remembers how many of the file's characters it was written as, so an error points at the character a person
+sees in the file. (b) The rule's characters: simpler, but an error after a written-out character points
+several characters short of the mistake, which is the one thing these errors exist to get right. (c) Refuse a
+written-out character in a rule: a rule needs none, but a file is allowed them everywhere else, so it would
+be a rule of its own to learn.
+
+**Chosen:** (a). A rule with no written-out character, which is every rule anyone would write by hand, costs
+nothing: the count is only built when one is there.
+
+**To change it later:** the small table of counts, the one line of the parser that makes a position, and the
+reader of rule fields that builds the table.
+
+## A22 (T8, 2026-12-10): A modifier says 'add' or 'multiply' exactly, in lower case
+**Question:** A modifier's and an effect's kind is written as text (`add`, `multiply`, `set`). Is it matched
+exactly?
+
+**Options:** (a) Exactly, as everything else a content file names is: `Add` is a mistake, reported at the
+line it is on with the two words it could have been. (b) Ignoring case: a kinder file to write, but then two
+spellings of one thing exist and every other name in a content file is matched exactly, so a modder would
+have to learn where that holds and where it does not.
+
+**Chosen:** (a).
+
+**To change it later:** two comparisons and their tests.

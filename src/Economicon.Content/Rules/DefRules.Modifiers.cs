@@ -3,7 +3,9 @@
 namespace Economicon.Content;
 
 // The half of stage (d) that reads a modifier and an effect: a record of four parts, each its own value in
-// the def file, so each fault names the part it is about and one faulty part never hides the next.
+// the def file, so a fault names the part it is about. A part that is not written the way a rule is written
+// is reported for every part at once; what a record means is checked only once all four parts are there,
+// because a kind nobody recognises leaves nothing to check the value against.
 internal sealed partial class DefRules
 {
     private const string Value = "value";

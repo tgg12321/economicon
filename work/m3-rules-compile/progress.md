@@ -1744,3 +1744,142 @@ only adds main's lines beside them).
 
 Tests after the merge, slow tier included: `Economicon.Content.Tests` 845 passed, `Economicon.Cli.Tests` 659 passed,
 none skipped.
+
+## T8: rules in def files (2026-12-10)
+
+**In one line:** a def type can declare a formula, a condition, a modifier or an effect; a rule in a def file
+is parsed at the line and column of its own value, type-checked against the def that carries it, and compiled
+as validation stage (d), with `econ content validate --json` reporting a rule's faults with pack, file, line,
+column, stage and the def IDs.
+
+**What changed**
+- `Economicon.Content`, the written forms (public): `WrittenRule` and its four kinds - `StepFormula`,
+  `WholeFormula`, `RuleCondition` (the three a def field may be declared as) and `TargetFormula` (a
+  modifier's or an effect's value, whose type is its target's) - plus the records `RuleModifier` and
+  `RuleEffect` (target, kind, value, optional when) and the enum `RuleFieldKind`.
+- The registry and the binder: `DefFieldKind` gained `Rule`, `Modifier` and `Effect`; `DefFieldType.Of` maps
+  the six C# types; `DefTypeRegistry.ReadWith` registers a converter per written kind, as it does for
+  `Fixed64`. A rule field binds as the text value it is; a modifier and an effect bind through the walk a
+  nested record already goes through, so each of their four parts keeps its own line and column
+  (`BoundDef.WhereOf` of `modifiers[0].kind`). The registry refuses a `TargetFormula` as a def field and a
+  rule inside a nested record, each with a message naming the field.
+- Stage (d), `DefRules` (internal, two files): `DefRulePlaces` works out once per load where a def type's
+  rules are and which of its fields its rules may read; the stage then walks each def, parses, checks and
+  compiles. `ContentStage.Rules` is 4, `ContentErrorKind.RuleSyntax` 48 and `RuleType` 49.
+- `ContentLoad.Of` now takes the value catalogue (`RuleValueCatalogue`) and exposes `Rules`
+  (`CompiledRules`: the formulas and conditions, the modifiers and the effects, each an immutable array of
+  `DefRule`, `DefModifier` or `DefEffect` with the def, the field path and the source position).
+  `econ content validate` hands in an empty catalogue, so a pack whose rules read only their own def's fields
+  validates and a modifier is told its target is a value nothing registered (goal.md, *Risks*).
+- A def's own fields: `RuleValueCatalogue.ForDef` (internal) hands the checker and the compiler one def's
+  fields; an unknown field and a field no rule can read are type errors naming the field and the def
+  (`RuleTypeErrorKind.FieldNotAValue`).
+- Fractional literals: converted by Core's `NumberText.TryParseFixed64`, the same parser a def field's number
+  goes through. T5's interim refusal and its test are gone, as T8's notes said they would be: the test is now
+  `Evaluate_ANumberWithAFraction_GivesTheBitsTheExactDecimalParserGivesADefField`. A literal no `Fixed64`
+  holds is a type error (`RuleTypeErrorKind.NumberOutOfRange`) at the literal.
+- Positions inside a JSON string: `RuleColumns` (internal) and one line of `RuleGrammar`.
+- `samples/SampleBasePack`: `ThingDef` gained an optional `Output` formula and `things.json` carries one
+  (`self.rate * 2.0 + sqrt(self.rate)`), so the sample pack exercises stage (d) through
+  `econ content validate`.
+
+### Decision: how a position inside a JSON string is counted (T8, 2026-12-10)
+
+**Options:**
+- **Count the rule's own characters and add them to where the string starts.** One line of arithmetic, and
+  right for every rule that holds no JSON escape. A rule written with one (the six characters of a u002a
+  escape for one asterisk) then reports every fault after it short by five columns an escape - exactly what
+  T8's acceptance forbids ("a test with an escape before the fault shows the reported position points at the
+  faulty character").
+- **Refuse an escape in rule text.** A rule needs none: its characters are ASCII letters, digits, operators
+  and spaces, and a backslash is a character the grammar forbids anyway. But a def file may write an escape in
+  any text value, so this is a rule of its own for a modder to learn, and the acceptance asks for a fault
+  after an accepted escape.
+- **Keep, per rule, how many columns of the file each of its characters took** (chosen). The converter that
+  reads a rule field has both forms in hand: the reader's GetString gives the characters, and its ValueSpan
+  with ValueIsEscaped gives the bytes as written. RuleColumns.Of walks the written form once (1 column a
+  plain character, 2 for a two-character escape, 6 for a hex escape, so each half of a surrogate pair gets its
+  own six) and keeps an offset per character plus one for the end. RuleGrammar.PositionAt is the one place a
+  position is made, so the map applies to every syntax error, every type error and every step of the printed
+  compiled form. The default value is the identity, so a rule with no backslash in it allocates nothing and
+  costs one branch.
+
+**Sources:** the reader's own escape validation in `src/Economicon.Content/JsonParser.Scanning.cs`
+(ScanEscape, CheckSurrogatePair), so a backslash that reaches stage (d) is always a well-formed JSON escape;
+`ContentValue.Column` (the opening quote of a text value, counted in UTF-16 units), so a rule's first
+character is one column past it.
+
+**Chosen:** the third. It costs nothing to find whether a rule needs it (one search for a backslash).
+Evidence it works: `RuleColumnsTests` (four cases: a six-column escape, a two-column escape, none, and a
+fault at the end of the text) and, end to end through a def file,
+`RuleStageTests.Of_ARuleWithAnEscapeBeforeTheFault_ReportsTheColumnOfTheFaultyCharacterInTheFile`, where the
+asterisk of `self.rate * % 2.0` is written as a hex escape and the per cent sign is reported at column 31 and
+not 26.
+
+### Decision: how a def field's value reaches the evaluator (T8, 2026-12-10)
+
+**Options:**
+- **Through the value access, like a value a module registered.** Every def's every field would need a place
+  in the catalogue the evaluator indexes, so the catalogue would grow with the content (20,000 defs by a dozen
+  fields) rather than with the game's own values, the numbering would differ per def, and every rule would pay
+  a lookup for a number that cannot change after the load. It would also make `m3-rules-world` responsible for
+  serving def fields it does not own.
+- **Folded in when the rule compiles** (chosen). A def is immutable once its content has loaded, so a
+  reference to its own field is a constant of the compiled rule. The type checker reads the field's type off
+  the def type and the compiler reads its value off the bound def, both through the one per-def catalogue
+  (`RuleValueCatalogue.ForDef`). A rule that names nothing but its own def's fields asks the value access for
+  nothing at all (`Compile_ARuleThatOnlyReadsItsDefsFields_NamesNoValueOfTheCatalogue`).
+
+**Sources:** in the repo, `CompiledRule.Values` and `ValueNumbers` with `IRuleValues` (T5's decision record
+above), which index by a value's place in the catalogue; `BoundDef.Value`, an immutable record instance, and
+the source-generated metadata's property getter, which reads a field off it with no reflection.
+
+**Chosen:** folding. It keeps the catalogue the game's and the def's values the content's, and costs a step
+rather than a lookup when the rule runs. What it gives up: a rule cannot see a def field change, which nothing
+can do.
+
+**Evidence**
+- Fast check: GREEN in 30.3s (and GREEN in 23.0s, 32.1s at the earlier green steps). Two runs went red on
+  `On_ASmallTarget_ReportsTheFenceWaitMethodAndBothTimesOfEveryMeasuredFrame` and
+  `ClearAndReadFrame_FrameAfterFrame_AllocatesNothing`, both GPU-timing tests from `m4-gpu-spike` that sit at
+  the one-second fast-test limit when the PC is busy; they pass on a quieter run and nothing in this task
+  touches them (follow-up below).
+- New tests: `RuleFieldBindingTests` (9: every kind of rule bound, the line and column of six of their parts,
+  a rule written as a number, a modifier short of a part), `RuleColumnsTests` (4), `RuleOwnFieldTests` (8),
+  `RuleStageTests` (21, through the public load call), `ContentValidateRulesTests` (8, through
+  `econ content validate --json`), and a case each in `DefTypeRegistryTests`, `CompiledRuleTests` (the
+  fractional literal against the def field's own conversion) and `RuleCheckerErrorTests` (a literal out of
+  range, and more digits than the parser reads).
+- Looked at it, not only the tests: `econ content validate` on a pack seeded with `self.rate * % 2.0` printed
+  stage `rules`, kind `rule-syntax`, pack `base`, path `defs/things.json`, line 12, column 28, message
+  "'%' is not an operator a rule has", ids `sample:thing`, `sample:thing-001`, `output`; with `self.rate * 2`
+  it printed kind `rule-type` at column 26 with "'*' has a Fixed64 on its left and a long on its right ...
+  write 2.0 to make 2 a Fixed64". The def types reach the verb in-process until the mod loader exists, so this
+  is read from the test's own output (.claude/rules/visibility.md). On the command line,
+  `econ content validate samples/SampleBasePack/bin/Debug/net10.0/pack --json` reports `defsChecked` false, as
+  it does for every pack: no def types reach that path.
+
+**Decisions inside the task** (questions.md A19 to A22): the five kinds of rule field and what each says about
+its result; folding a def field in at compile; counting columns through JSON escapes; matching a modifier's
+kind exactly.
+
+**One note for review this task adds:** `src/Economicon.Content/PublicAPI.Unshipped.txt` - the written rule
+kinds, `RuleFieldKind`, `CompiledRules` and its three records, the new stage, the two new error kinds and the
+new load call are declared there; the old three-argument load call line was removed because the call now takes
+the value catalogue, which is T8's acceptance. `.github/workflows/ci.yml` and
+`src/Economicon.Core/PublicAPI.Unshipped.txt` are the same two notes as before, with their reasons under T3
+to T7.
+
+**A red commit, fixed in the next one:** 0e6dbc2 was committed while the check was red - a test of T4's (a
+self name in a rule that carries no def) expected "a name nobody registered" and got the new "not a value"
+kind. The check ran in the same command line as the commit and its result was not read. 6c7c436 makes a self
+name in a rule that carries no def an unknown name again, which is what it is, and the T4 test stands
+unchanged.
+
+**Follow-ups noticed (not tasks)**
+- A rule inside a nested record of a def type is refused at registration rather than compiled. Supporting it
+  needs the stage to walk a tree of places instead of a def's own fields and lists.
+- A field of a nested record cannot be named by a rule; the scanner already says so (T1's follow-up).
+- The two GPU-timing fast tests above sit at the one-second limit on a busy PC. They are `m4-gpu-spike`'s.
+- A modifier whose kind is a word nobody recognises reports that fault alone: what its value must be is not
+  knowable without the kind, so the value's own type is not checked in the same run.
