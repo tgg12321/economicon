@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Buffers;
+using System.Text;
+using System.Text.Json;
+
+namespace Economicon.Render;
+
+/// <summary>
+/// What one frame drew and how long it took, so an agent can see a frame without a window
+/// (goal.md, Visibility). A renderer fills the same report every frame and hands it back from
+/// <see cref="IRenderer.EndFrame"/>: it holds the frame that has just ended until the next one ends, so a
+/// caller that keeps the numbers past that copies them out or asks for <see cref="ToJson"/>.
+/// </summary>
+public sealed class FrameReport
+{
+    private readonly PassReport[] _passes = new PassReport[SpriteQueue.PassCount];
+
+    /// <summary>
+    /// The interval between the GPU finishing the frame before this one and the GPU finishing this one, which
+    /// is the engine's frame time: work the GPU did after the CPU was done is in it, and so is anything the
+    /// caller did between the two frames. The first frame a renderer runs has no frame before it, so its own
+    /// start stands in (work/m4-render-core/progress.md, T5).
+    /// </summary>
+    public TimeSpan FrameTime { get; private set; }
+
+    /// <summary>
+    /// The CPU's part of this frame: from the start of <see cref="IRenderer.BeginFrame"/> until its commands
+    /// had been handed to the GPU. Always a part of <see cref="FrameTime"/>.
+    /// </summary>
+    public TimeSpan CpuTimeToSubmit { get; private set; }
+
+    /// <summary>How wide the target this frame drew into is, in pixels.</summary>
+    public int TargetWidth { get; private set; }
+
+    /// <summary>How tall the target this frame drew into is, in pixels.</summary>
+    public int TargetHeight { get; private set; }
+
+    /// <summary>
+    /// Sprites the frame was given but did not draw. None are skipped yet; a sprite whose texture has not
+    /// finished uploading is counted here once uploads are staged off the frame thread.
+    /// </summary>
+    public int SpritesSkipped { get; private set; }
+
+    /// <summary>The frame's passes, in the order the frame ran them (<see cref="RenderPass"/>).</summary>
+    public ReadOnlySpan<PassReport> Passes => _passes;
+
+    /// <summary>How many times the whole frame told the GPU to draw.</summary>
+    public int DrawCalls { get; private set; }
+
+    /// <summary>How many batches the whole frame drew.</summary>
+    public int Batches { get; private set; }
+
+    /// <summary>How many sprites the whole frame drew.</summary>
+    public int SpritesDrawn { get; private set; }
+
+    /// <summary>
+    /// The report as one JSON object, with each pass in the order it ran. Built here and nowhere else, so a
+    /// frame that is only measured never pays for it.
+    /// </summary>
+    public string ToJson()
+    {
+        var bytes = new ArrayBufferWriter<byte>();
+        using (var json = new Utf8JsonWriter(bytes))
+        {
+            json.WriteStartObject();
+            json.WriteNumber("frameTimeMilliseconds", FrameTime.TotalMilliseconds);
+            json.WriteNumber("cpuTimeToSubmitMilliseconds", CpuTimeToSubmit.TotalMilliseconds);
+            json.WriteNumber("targetWidth", TargetWidth);
+            json.WriteNumber("targetHeight", TargetHeight);
+            json.WriteNumber("drawCalls", DrawCalls);
+            json.WriteNumber("batches", Batches);
+            json.WriteNumber("spritesDrawn", SpritesDrawn);
+            json.WriteNumber("spritesSkipped", SpritesSkipped);
+            json.WriteStartArray("passes");
+            foreach (var pass in _passes)
+            {
+                json.WriteStartObject();
+                json.WriteString("pass", NameOf(pass.Pass));
+                json.WriteNumber("drawCalls", pass.DrawCalls);
+                json.WriteNumber("batches", pass.Batches);
+                json.WriteNumber("spritesDrawn", pass.SpritesDrawn);
+                json.WriteEndObject();
+            }
+
+            json.WriteEndArray();
+            json.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(bytes.WrittenSpan);
+    }
+
+    /// <summary>Takes the frame that has just ended, over the frame the report held before.</summary>
+    internal void Fill(
+        TimeSpan frameTime,
+        TimeSpan cpuTimeToSubmit,
+        int targetWidth,
+        int targetHeight,
+        int spritesSkipped,
+        ReadOnlySpan<PassReport> passes)
+    {
+        FrameTime = frameTime;
+        CpuTimeToSubmit = cpuTimeToSubmit;
+        TargetWidth = targetWidth;
+        TargetHeight = targetHeight;
+        SpritesSkipped = spritesSkipped;
+        passes.CopyTo(_passes);
+
+        DrawCalls = 0;
+        Batches = 0;
+        SpritesDrawn = 0;
+        foreach (var pass in _passes)
+        {
+            DrawCalls += pass.DrawCalls;
+            Batches += pass.Batches;
+            SpritesDrawn += pass.SpritesDrawn;
+        }
+    }
+
+    // The JSON name of a pass, written out rather than taken from the enum, so a reader of the JSON does not
+    // depend on how the engine spells its members.
+    private static string NameOf(RenderPass pass) => pass switch
+    {
+        RenderPass.Shadows => "shadows",
+        RenderPass.Scene => "scene",
+        RenderPass.Overlays => "overlays",
+        RenderPass.Ui => "ui",
+        _ => throw new ArgumentOutOfRangeException(nameof(pass), pass, "The frame has no such pass."),
+    };
+}

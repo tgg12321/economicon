@@ -40,6 +40,12 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     private readonly Vector4[] _worldToClip = new Vector4[SpriteQueue.PassCount];
     private readonly bool[] _hasCamera = new bool[SpriteQueue.PassCount];
 
+    // The one report every frame of this renderer fills, so a frame allocates nothing, and when the GPU
+    // reported the frame before this one finished, which is where a frame time is measured from.
+    private readonly FrameReport _report = new();
+    private long _previousFinished;
+    private bool _hasFinishedAFrame;
+
     // The frame between BeginFrame and EndFrame: its command buffer, the target it draws into and when it
     // started. No command buffer means no frame is running.
     private SDL_GPUCommandBuffer* _commands;
@@ -212,13 +218,15 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     }
 
     /// <inheritdoc/>
-    public FrameStamps EndFrame()
+    public FrameReport EndFrame()
     {
         var target = ThrowIfNoFrameIsRunning();
         var commands = _commands;
         _commands = null;
         _target = null;
 
+        // On the stack, so the frame's own numbers cost no allocation on the way to the report.
+        Span<PassReport> passes = stackalloc PassReport[SpriteQueue.PassCount];
         try
         {
             _sprites.Upload(commands);
@@ -228,7 +236,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
             for (var pass = 0; pass < SpriteQueue.PassCount; pass++)
             {
                 var drawing = target.BeginLoadedPass(commands);
-                _sprites.Draw(drawing, commands, (RenderPass)pass, _worldToClip[pass]);
+                passes[pass] = _sprites.Draw(drawing, commands, (RenderPass)pass, _worldToClip[pass]);
                 SDL_EndGPURenderPass(drawing);
             }
         }
@@ -242,8 +250,25 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         _sprites.Reset();
         var fence = GpuCommands.SubmitWithFence(commands, "a frame");
         var submitted = Stopwatch.GetTimestamp();
+
+        // The wait returns where the GPU has reported the frame finished, so the clock read right after it is
+        // that frame's end and the interval between two such reads is the frame time (progress.md, T5).
         GpuCommands.WaitForAndRelease(_app.Device, fence, "a frame");
-        return new(_started, submitted, Stopwatch.GetTimestamp());
+        var finished = Stopwatch.GetTimestamp();
+        var frameTime = Stopwatch.GetElapsedTime(_hasFinishedAFrame ? _previousFinished : _started, finished);
+        _previousFinished = finished;
+        _hasFinishedAFrame = true;
+
+        // Nothing is skipped yet: a sprite whose texture has not finished uploading is counted here once
+        // uploads are staged off the frame thread.
+        _report.Fill(
+            frameTime,
+            Stopwatch.GetElapsedTime(_started, submitted),
+            target.Width,
+            target.Height,
+            spritesSkipped: 0,
+            passes);
+        return _report;
     }
 
     /// <summary>Releases the GPU objects the renderer's frames draw with, before its <see cref="App"/>.</summary>

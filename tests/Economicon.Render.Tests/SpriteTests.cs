@@ -272,13 +272,13 @@ public class SpriteTests
     }
 
     [Test]
-    public void DrawSprite_InAFrame_StampsItsStartThenItsSubmitThenTheGpuFinishing()
+    public void DrawSprite_InAFrame_CountsTheFramesCpuTimeToSubmitInsideTheCallItself()
     {
         var before = Stopwatch.GetTimestamp();
         var frame = DrawOverAClearedTarget(_white, PointSampled, Nested(8, White));
-        var after = Stopwatch.GetTimestamp();
+        var wholeCall = Stopwatch.GetElapsedTime(before);
 
-        Assert.That(new[] { before, frame.Started, frame.Submitted, frame.Finished, after }, Is.Ordered);
+        Assert.That(frame.CpuTimeToSubmit, Is.GreaterThan(TimeSpan.Zero).And.LessThan(wholeCall));
     }
 
     [Test]
@@ -405,14 +405,14 @@ public class SpriteTests
     }
 
     // One frame: the target cleared, one sprite drawn in the scene pass, then the pixels read back.
-    private FrameStamps DrawOverAClearedTarget(Texture texture, Material material, in Sprite sprite)
+    private FrameReport DrawOverAClearedTarget(Texture texture, Material material, in Sprite sprite)
     {
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
         _renderer.UseCamera(RenderPass.Scene, InPixels);
         _renderer.DrawSprite(RenderPass.Scene, texture, material, sprite);
-        var stamps = _renderer.EndFrame();
+        var report = _renderer.EndFrame();
         _target.ReadPixels(_pixels);
-        return stamps;
+        return report;
     }
 
     // A square sprite of the given side, centred on the target's middle and pixel-aligned, of one texel.

@@ -75,8 +75,9 @@ public interface IRenderer
 
     /// <summary>
     /// Draws the frame's passes, hands the frame to the GPU and waits for the GPU to report it finished, so
-    /// the stamps it gives cover the GPU's work and not only the CPU's.
+    /// the frame time it reports covers the GPU's work and not only the CPU's. The report it gives back is the
+    /// renderer's own, filled again by every frame (<see cref="FrameReport"/>).
     /// </summary>
     /// <exception cref="InvalidOperationException">No frame is running.</exception>
-    public FrameStamps EndFrame();
+    public FrameReport EndFrame();
 }

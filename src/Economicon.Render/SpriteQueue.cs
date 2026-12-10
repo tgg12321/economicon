@@ -125,20 +125,22 @@ internal sealed unsafe class SpriteQueue : IDisposable
 
     /// <summary>
     /// Draws one pass's sprites, in the order they were given, as one draw call per run of sprites that share
-    /// a texture and a material.
+    /// a texture and a material, and says what it drew for the frame's report.
     /// </summary>
-    internal void Draw(SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Vector4 worldToClip)
+    internal PassReport Draw(
+        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Vector4 worldToClip)
     {
         var first = _passStarts[(int)which];
         var end = _passStarts[(int)which + 1];
         if (first == end)
         {
-            return;
+            return new PassReport(which, DrawCalls: 0, Batches: 0, SpritesDrawn: 0);
         }
 
         SDL_BindGPUGraphicsPipeline(pass, _pipeline);
         SDL_PushGPUVertexUniformData(commands, slot_index: 0, (nint)(&worldToClip), (uint)sizeof(Vector4));
 
+        var batches = 0;
         var batch = first;
         while (batch < end)
         {
@@ -151,7 +153,11 @@ internal sealed unsafe class SpriteQueue : IDisposable
 
             DrawBatch(pass, batched, batch, after - batch);
             batch = after;
+            batches++;
         }
+
+        // One draw call per batch is the sprite path's own shape: every batch is a single instanced draw.
+        return new PassReport(which, DrawCalls: batches, batches, SpritesDrawn: end - first);
     }
 
     /// <summary>Forgets the frame's sprites, so the next frame starts empty.</summary>

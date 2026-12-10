@@ -187,16 +187,18 @@ public class RendererTests
 
     // The order holds on any machine: the stamps are readings of one clock that never runs backwards.
     [Test]
-    public void EndFrame_OfAFrameThatOnlyClears_StampsItsStartThenItsSubmitThenTheGpuFinishing()
+    public void EndFrame_OfAFrameThatOnlyClears_CountsItsCpuTimeToSubmitInsideTheCallItself()
     {
         using var target = _renderer.CreateOffscreenTarget(16, 16);
 
         var before = Stopwatch.GetTimestamp();
         _renderer.BeginFrame(target, new Rgba(32, 64, 128, 255), clears: 1);
         var frame = _renderer.EndFrame();
-        var after = Stopwatch.GetTimestamp();
+        var wholeCall = Stopwatch.GetElapsedTime(before);
 
-        Assert.That(new[] { before, frame.Started, frame.Submitted, frame.Finished, after }, Is.Ordered);
+        // The CPU's part of the frame is measured inside the frame, so it is real and it is a part of what the
+        // two calls together took.
+        Assert.That(frame.CpuTimeToSubmit, Is.GreaterThan(TimeSpan.Zero).And.LessThan(wholeCall));
     }
 
     [Test]
