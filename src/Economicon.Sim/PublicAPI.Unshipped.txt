@@ -187,3 +187,22 @@ Economicon.Sim.Component.Hash() -> ulong
 Economicon.Sim.Component.HashCount.get -> long
 Economicon.Sim.Component.WriteBytes(System.Buffers.IBufferWriter<byte>! writer) -> void
 Economicon.Sim.SystemContext.LogAbout(Economicon.Core.EntityId entity) -> Economicon.Core.LoggedEntity
+Economicon.Sim.GridShape
+Economicon.Sim.GridShape.Deconstruct(out int Width, out int Height) -> void
+Economicon.Sim.GridShape.Equals(Economicon.Sim.GridShape other) -> bool
+Economicon.Sim.GridShape.GridShape() -> void
+Economicon.Sim.GridShape.GridShape(int Width, int Height) -> void
+Economicon.Sim.GridShape.Height.get -> int
+Economicon.Sim.GridShape.Height.init -> void
+Economicon.Sim.GridShape.Width.get -> int
+Economicon.Sim.GridShape.Width.init -> void
+Economicon.Sim.ModuleBuilder.AddTableStore(Economicon.Core.NamespacedId id, int rowCount, Economicon.Sim.GridShape shape, params System.ReadOnlySpan<System.Type!> columnTypes) -> Economicon.Sim.TableStore!
+Economicon.Sim.TableStore.Shape.get -> Economicon.Sim.GridShape?
+Economicon.Sim.TableStore.TableStore(Economicon.Core.NamespacedId id, int rowCount, Economicon.Sim.GridShape shape, params System.ReadOnlySpan<System.Type!> columnTypes) -> void
+override Economicon.Sim.GridShape.GetHashCode() -> int
+static Economicon.Sim.GridShape.operator !=(Economicon.Sim.GridShape left, Economicon.Sim.GridShape right) -> bool
+static Economicon.Sim.GridShape.operator ==(Economicon.Sim.GridShape left, Economicon.Sim.GridShape right) -> bool
+~override Economicon.Sim.GridShape.Equals(object obj) -> bool
+~override Economicon.Sim.GridShape.ToString() -> string
+Economicon.Sim.GridStoreImage
+static Economicon.Sim.GridStoreImage.Of(Economicon.Core.FieldRasterizer! rasterizer, Economicon.Sim.World! world, Economicon.Core.NamespacedId store, int column) -> Economicon.Core.FieldImage

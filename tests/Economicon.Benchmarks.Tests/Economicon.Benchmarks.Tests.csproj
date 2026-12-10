@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj" />
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
   </ItemGroup>
 </Project>

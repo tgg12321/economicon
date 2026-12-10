@@ -15,6 +15,9 @@
   <ItemGroup>
     <!-- The tables' batch entry is the world's own: nothing public spawns or removes an entity outside a
          tick, so the tests of the tables reach it here (work/m1-entities/progress.md, T2). -->
+    <!-- For the test assembly alone: GridStoreImage's two guards against a store that is no table of columns
+         and a column of a third element type are reached by no world, and the tests that pin their messages
+         call them directly (work/m2-field-images/questions.md, A8). -->
     <InternalsVisibleTo Include="Economicon.Sim.Tests" />
   </ItemGroup>
   <ItemGroup>

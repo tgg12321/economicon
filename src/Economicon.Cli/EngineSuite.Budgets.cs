@@ -185,4 +185,61 @@ public sealed partial class EngineSuite
         Median: TimeSpan.FromMilliseconds(1),
         Percentile99: TimeSpan.FromMilliseconds(1.3),
         Maximum: TimeSpan.FromMilliseconds(6.9));
+    // field-image's definition: one 2,048 x 2,048 picture of a grid of whole numbers a tick
+    // (work/m2-field-images/goal.md, *Performance*). Its tick is tens of milliseconds, so the tick counts
+    // are the millisecond scenarios' and for their reasons: an odd count of measured ticks puts the median
+    // on the middle tick, 101 is the first odd count whose 99th percentile is not the slowest tick, and five
+    // warm-up ticks fill caches where there is no compilation tier to climb out of. The warm-up also buys
+    // the buffers: the first picture makes the rasterizer's pixels and the encoder's rows (12 MiB at this
+    // size), so the measured ticks draw into buffers that already exist.
+    private const int FieldImageWarmUpTicks = 5;
+    private const int FieldImageMeasuredTicks = 101;
+
+    // The goal's provisional budget was a second for the median, the 99th percentile and the slowest tick,
+    // set without a measurement. The spike measured the whole render-and-encode at a median of 57.5 ms, a
+    // 99th percentile of 60.4 ms and a slowest run of 66.7 ms over 100 runs on the owner's PC, with a worst
+    // run of 105.5 ms seen under load (work/m2-field-images/progress.md, T1), so the budget is tightened to
+    // half the provisional figure: about 8.7x the measured median and 4.7x the worst run seen on a busy
+    // machine. It is not tightened further because the owner games on this PC while agents work, and a
+    // budget that only holds on an idle PC is wrong. All three are the same number: a picture is a tool path
+    // between ticks of a world and never part of one, so its slowest run is not a hitch in a frame and has
+    // no reason to be held to a looser figure than its median. A provisional budget may be tightened and
+    // never loosened (goal.md, *Performance*).
+    private static readonly TickBudget FieldImageBudget = new(
+        Median: TimeSpan.FromMilliseconds(500),
+        Percentile99: TimeSpan.FromMilliseconds(500),
+        Maximum: TimeSpan.FromMilliseconds(500));
+
+    // The bytes a measured tick of field-image may allocate, the one relaxation of the bench's zero-byte
+    // rule in the suite. .NET 10 has no deflater that can be reused for a second image and no streamless
+    // encoder, so every picture allocates the compressor's object graph: measured at 280 B an image, which
+    // does not move with the compression level, the settings or the size of the picture. 512 B a picture was
+    // chosen by the session under the owner's overnight delegation and waits on his review (Q1,
+    // work/m2-field-images/questions.md). It leaves room above the
+    // measured figure without leaving room for a regression: anything that allocated per pixel, per row or
+    // on the large object heap is thousands of times past it and still fails the scenario.
+    private const int FieldImageBytesAllowedPerTick = 512;
+
+    // serialize-load's definition: a thousand command-sized records written and read back a tick
+    // (work/m2-binary-format/goal.md, *Performance*). Its tick is microseconds, as entity-ids' is, so it has
+    // that scenario's tick counts and for its reasons.
+    private const int SerializeLoadWarmUpTicks = 100;
+    private const int SerializeLoadMeasuredTicks = 10_001;
+
+    // The goal's provisional budget was a median of 100 us (work/m2-binary-format/goal.md, *Performance*).
+    // Five Release runs on the owner's PC measured a median of 14.5 us, 99th percentiles to 16.7 us and
+    // worst ticks to 67.5 us; five more with every core the run may use kept busy measured medians to
+    // 30.7 us and 99th percentiles to 55.6 us (progress.md, T8). 1.9x the quiet median, the multiplier the
+    // scenarios above were tightened by, is a budget the busy machine breaks, and the owner games on this
+    // PC, so the median is half the provisional instead: 1.6x the slowest median of any run. The 99th
+    // percentile is what the goal allowed the median: no tick in a hundred may cost more than that. The
+    // maximum, which the provisional did not name, is entity-ids' and for its reason: at this size the worst
+    // tick is the operating system taking the core away and not the work, so the two microsecond scenarios
+    // count a hitch at the same line. 2.5x the worst tick of the quiet runs would be 170 us, and a run beside
+    // other work on the PC, otherwise inside the budget, had a worst tick of 166.8 us. A provisional budget
+    // may be tightened and never loosened.
+    private static readonly TickBudget SerializeLoadBudget = new(
+        Median: TimeSpan.FromMicroseconds(50),
+        Percentile99: TimeSpan.FromMicroseconds(100),
+        Maximum: TimeSpan.FromMicroseconds(300));
 }

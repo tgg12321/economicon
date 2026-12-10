@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
 
 namespace Economicon.Analyzers.Tests;
 
 /// <summary>
-/// Runs every rule, and the log generator, over a throwaway source before any test does. The costs this pays are the compiler being
+/// Runs every rule, and both generators, over a throwaway source before any test does. The costs this pays are the compiler being
 /// loaded and jitted rather than anything a rule does, and each is paid once per process: creating the first
 /// compilation, reading the engine's metadata to find the tier stamp, starting the compiler's analyzer driver,
 /// and binding a document's semantic model. Measured on the owner's PC they are about 450 ms, 190 ms, 520 ms
@@ -91,8 +92,26 @@ public class CompilerWarmUp
         }
         """;
 
+    // One marked struct, for the byte format generator's own first run: reading a struct's fields and their
+    // types' attributes, and parsing a file with an object initializer in it. And one it refuses, for the
+    // first build error it makes and words.
+    private const string AMarkedStruct = """
+        [Economicon.Core.ByteFormat]
+        internal partial struct WarmUpOrder
+        {
+            public long Quantity;
+            public Economicon.Core.EntityId Buyer;
+        }
+
+        [Economicon.Core.ByteFormat]
+        internal partial struct WarmUpLabel
+        {
+            public string Text;
+        }
+        """;
+
     [OneTimeSetUp]
-    public void RunEveryRuleAndTheGeneratorOnce()
+    public void RunEveryRuleAndBothGeneratorsOnce()
     {
         foreach (var rule in EveryDeterminismRule.Instances)
         {
@@ -101,5 +120,15 @@ public class CompilerWarmUp
 
         // The generator's own first run: starting the compiler's generator driver and parsing what it wrote.
         GeneratedByLogMessages.Over(ALogMethod, tier: "L");
+        GeneratorRun.Of(new ByteFormatGenerator(), AMarkedStruct, tier: "L");
+
+        // A second run over an edited file, with the compiler recording what each step did, as the caching
+        // tests ask for it. The first such run costs 150 ms on the owner's PC and took whichever caching test
+        // ran first to 1.5 s on ubuntu-latest in CI run 48321967046.
+        GeneratorRun.OutputsOfASecondRun(
+            new ByteFormatGenerator(),
+            AMarkedStruct,
+            static first => first.ReplaceSyntaxTree(
+                first.SyntaxTrees.Single(), CSharpSyntaxTree.ParseText("// Edited.\n" + AMarkedStruct)));
     }
 }

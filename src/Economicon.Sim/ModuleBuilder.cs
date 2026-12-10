@@ -84,6 +84,28 @@ public sealed class ModuleBuilder
     }
 
     /// <summary>
+    /// The same registration, with <paramref name="shape"/> saying the store's rows are a grid, so a column
+    /// of it can be drawn as a picture. The shape is registration data: it changes no byte of the store's
+    /// form and no hash.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="shape"/> has a width or a height under 1, or <paramref name="rowCount"/> is negative.
+    /// Thrown out of <see cref="IModule.Register"/>, it fails the load naming the module.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="shape"/> has cells that are not exactly <paramref name="rowCount"/>, or a column type
+    /// is not one a table holds (see <see cref="TableStore"/>). Thrown out of
+    /// <see cref="IModule.Register"/>, it fails the load naming the module.
+    /// </exception>
+    public TableStore AddTableStore(
+        NamespacedId id, int rowCount, GridShape shape, params ReadOnlySpan<Type> columnTypes)
+    {
+        var store = new TableStore(id, rowCount, shape, columnTypes);
+        _stores.Add(new StoreRegistration(store, Module));
+        return store;
+    }
+
+    /// <summary>
     /// Makes an entity component for the world being built and registers it under <paramref name="id"/>: one
     /// kind of data the world's entities carry, whose values the module's systems reach through the
     /// component it gets back. A component is a store of the world, so its ID is one no other store of the

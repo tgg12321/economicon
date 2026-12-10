@@ -24,17 +24,12 @@ public sealed partial class EngineSuite : IDisposable
     // The report's name for the one number hash-load counts.
     private const string HashLoadUnwrittenStoreHashCountName = "unwrittenStoreHashCount";
 
-    // The report's name for the one number entity-load counts.
-    private const string EntityLoadLiveCountName = "liveEntityCount";
-
     private const long WorldId = 1;
 
     // Nothing in the load draws, so any seed does; a fixed one keeps a pass the same from one run to the next.
     private const ulong Seed = 1;
 
-    // Nothing in diag-load and schedule-load spawns, so their worlds hold the fewest IDs an allocator is
-    // built with. entity-load's world holds the entities it churns, and nothing more: a spawn of its own
-    // churn system takes a slot that system's own removals freed in the same tick (progress.md, T4).
+    // Nothing in the load spawns, so the world holds the fewest IDs an allocator is built with.
     private const int MaximumLiveEntityIds = 1;
 
     // A pass measures the tick players get, and a budget is a promise about that tick: every world the suite
@@ -53,8 +48,8 @@ public sealed partial class EngineSuite : IDisposable
     private RngDrawsLoad? _rngDraws;
     private EntityIdsLoad? _entityIds;
     private HashLoad? _hashLoad;
-    private MetricSampler? _entityLoadMetrics;
-    private World? _entityLoadWorld;
+    private FieldImageLoad? _fieldImage;
+    private SerializeLoad? _serializeLoad;
 
     /// <summary>
     /// The ticks the latest pass of <c>diag-load</c> ran, warm-up and measured, counted by the zones each
@@ -129,11 +124,18 @@ public sealed partial class EngineSuite : IDisposable
     public long HashLoadUnwrittenStoreHashCount => _hashLoad?.UnwrittenStoreHashCount ?? 0;
 
     /// <summary>
-    /// The entities the world of the latest pass of <c>entity-load</c> holds; none until it has run. Every
-    /// tick of a pass removes as many entities as it spawns, so a pass ends at the size it churns at and a
-    /// lost spawn or removal shows here.
+    /// The bytes every tick of the latest pass of <c>field-image</c> wrote, one picture a tick; zero until it
+    /// has run. A tick's whole work ends in those bytes, so the count says which ticks really ran: a pass
+    /// that skipped a tick or ran one twice reaches another number.
     /// </summary>
-    public int EntityLoadLiveCount => _entityLoadWorld?.Entities.LiveCount ?? 0;
+    public long FieldImageBytesWritten => _fieldImage?.BytesWritten ?? 0;
+
+    /// <summary>
+    /// How many records the latest pass of <c>serialize-load</c> read back as they were written; none until
+    /// it has run. A tick throws on the first record that is not, so the count says which ticks really ran
+    /// and that every read of every one of them was checked.
+    /// </summary>
+    public long SerializeLoadRecordsReadBack => _serializeLoad?.RecordsReadBack ?? 0;
 
     /// <summary>The suite's scenarios, in the order one pass of the suite runs them (questions.md, A8).</summary>
     public BenchmarkScenario[] Scenarios() =>
@@ -176,6 +178,9 @@ public sealed partial class EngineSuite : IDisposable
             StateHashes = () => StateHashesOf(_scheduleLoadWorld),
         },
         HashLoadScenario(),
+        FieldImageScenario(),
+        SerializeLoadScenario(),
+        PackOrderScenario(),
         EntityLoadScenario(),
     ];
 
@@ -184,21 +189,11 @@ public sealed partial class EngineSuite : IDisposable
         _diagLoadMetrics?.Dispose();
         _scheduleLoadMetrics?.Dispose();
         _entityLoadMetrics?.Dispose();
+        _fieldImage?.Dispose();
     }
 
-    // What a world scenario's latest pass took per system, and nothing before it has run. Every world
-    // scenario answers through this one path, the engine's and a mod's alike (WorldSystemTimes).
-    private static ScenarioSystemTimes[] SystemTimesOf(World? world) =>
-        world is null ? [] : WorldSystemTimes.Of(world);
-
-    // What a world scenario's latest pass left its world's state at, which every scenario that runs a world
-    // says (work/m1-table-stores-hashing/goal.md, *Done when*, item 6), through the one path they all answer
-    // by (WorldStateHashes). A report reads it after a pass; before one there is no world.
-    private static ScenarioStateHashes StateHashesOf(World? world) =>
-        WorldStateHashes.Of(
-            world ?? throw new InvalidOperationException("The scenario has not run, so its world has no hashes."));
-
-    // Out of Scenarios() for the reason entity-load's is: the list of scenarios stays one screen.
+    // The three newest scenarios are each made by a method of their own: written in place, the nine of them
+    // took Scenarios() past the length the build allows, and the next one added there costs one line.
     private BenchmarkScenario HashLoadScenario() =>
         new($"{Name}:hash-load", HashLoadWarmUpTicks, HashLoadMeasuredTicks, HashLoadBudget, StartHashLoad)
         {
@@ -212,31 +207,45 @@ public sealed partial class EngineSuite : IDisposable
             Counts = HashLoadCounts,
         };
 
-    // Out of Scenarios() for the reason hash-load's counts are: the list of scenarios stays one screen.
-    private BenchmarkScenario EntityLoadScenario() =>
-        new($"{Name}:entity-load", EntityLoadWarmUpTicks, EntityLoadMeasuredTicks, EntityLoadBudget,
-            StartEntityLoad)
+    private BenchmarkScenario FieldImageScenario() =>
+        new($"{Name}:field-image", FieldImageWarmUpTicks, FieldImageMeasuredTicks, FieldImageBudget,
+            StartFieldImage)
         {
-            // What the update of 100,000 entities took and what recording the tick's churn took, which the
-            // report turns into each system's median, 99th percentile and maximum (goal.md, *Done when*,
-            // item 8). The apply itself is in neither: the world applies the buffer between the two runs of
-            // systems, so the tick's own time is above the sum of its systems'.
-            Systems = () => SystemTimesOf(_entityLoadWorld),
-            StateHashes = () => StateHashesOf(_entityLoadWorld),
+            BytesAllowedPerTick = FieldImageBytesAllowedPerTick,
 
-            // The entities the pass left alive, a number in a field of its own: 100,000 by construction, so
-            // a lost spawn or removal shows (goal.md, *Done when*, item 8).
-            Counts = EntityLoadCounts,
+            // The bytes the pass wrote, which is one picture a tick: the report then says which ticks really
+            // ran, and a reader sees how large the picture this scenario makes is (work/m2-field-images/goal.md,
+            // *Agents decide*, on whether a scenario reports extra numbers).
+            Produced = () => FormattableString.Invariant($"{FieldImageBytesWritten} bytes"),
         };
+
+    private BenchmarkScenario SerializeLoadScenario() =>
+        new(
+            $"{Name}:serialize-load", SerializeLoadWarmUpTicks, SerializeLoadMeasuredTicks, SerializeLoadBudget,
+            StartSerializeLoad)
+        {
+            // The records the pass read back as they were written, a thousand a tick: the report then says
+            // which ticks really ran (work/m2-binary-format/goal.md, *Agents decide*, on whether a scenario
+            // reports extra numbers).
+            Produced = () => FormattableString.Invariant($"{SerializeLoadRecordsReadBack}"),
+        };
+
+    // What a world scenario's latest pass took per system, and nothing before it has run. Every world
+    // scenario answers through this one path, the engine's and a mod's alike (WorldSystemTimes).
+    private static ScenarioSystemTimes[] SystemTimesOf(World? world) =>
+        world is null ? [] : WorldSystemTimes.Of(world);
+
+    // What a world scenario's latest pass left its world's state at, which every scenario that runs a world
+    // says (work/m1-table-stores-hashing/goal.md, *Done when*, item 6), through the one path they all answer
+    // by (WorldStateHashes). A report reads it after a pass; before one there is no world.
+    private static ScenarioStateHashes StateHashesOf(World? world) =>
+        WorldStateHashes.Of(
+            world ?? throw new InvalidOperationException("The scenario has not run, so its world has no hashes."));
 
     // Out of Scenarios() so the list of scenarios stays one screen: with schedule-load and hash-load both in
     // it, the dictionary written in place took the method past the length the build allows.
     private Dictionary<string, long> HashLoadCounts() =>
         new(StringComparer.Ordinal) { [HashLoadUnwrittenStoreHashCountName] = HashLoadUnwrittenStoreHashCount };
-
-    // As hash-load's is, and for the same reason: out of Scenarios() so the list of scenarios stays short.
-    private Dictionary<string, long> EntityLoadCounts() =>
-        new(StringComparer.Ordinal) { [EntityLoadLiveCountName] = EntityLoadLiveCount };
 
     private Action<long> StartDiagLoad(TimeProvider time)
     {
@@ -354,39 +363,27 @@ public sealed partial class EngineSuite : IDisposable
         return load.RunTick;
     }
 
-    // A pass of its own for every start, as the six above have: the world a pass churns is filled in its own
-    // start, so the first tick of a pass costs what the last one does. Filling takes a tick of the world per
-    // thousand entities, through the same command buffer a measured tick records into, and those ticks are
-    // the world's setup and not ticks the pass measures.
-    private Action<long> StartEntityLoad(TimeProvider time)
+    // A pass of its own for every start, as the six above have: the grid, the buffers and the file are made
+    // here, so a tick draws and writes and nothing else. The pass before it is disposed, because each holds
+    // a file open; the last pass goes on dispose. The tick takes no tick number - every tick draws the same
+    // grid, which is the scenario's work - so the start wraps it once here rather than a tick paying for
+    // anything.
+    private Action<long> StartFieldImage(TimeProvider time)
     {
-        var profiler = new Profiler(time, RingCapacity);
-        var metrics = new MetricSampler(RingCapacity);
-        var load = new EntityLoadModule();
-        var world = new WorldBuilder([load])
-        {
-            Seed = new WorldSeed(Seed),
-            Time = time,
-            Log = new JsonLinesLog(Stream.Null, WorldId, LogLevel.Information),
-            Metrics = metrics,
-            Profiler = profiler,
-            MaximumLiveEntityIds = load.Entities,
-            StartingEntityRows = load.EntitiesPerArchetype,
-            StartingEntityCommands = load.ChurnPerTick,
-            TimedTickCapacity = EntityLoadMeasuredTicks,
-            ChecksStoreAccess = ChecksStoreAccess,
-        }.Build();
-        for (var fill = 0; fill < load.FillTicks; fill++)
-        {
-            world.Advance();
-        }
+        var load = new FieldImageLoad();
+        _fieldImage?.Dispose();
+        _fieldImage = load;
 
-        // A pass of its own for every start, as diag-load has: the sampler holds its meters until it is
-        // disposed, so the pass before this one goes now and the last one goes on dispose.
-        _entityLoadMetrics?.Dispose();
-        _entityLoadMetrics = metrics;
-        _entityLoadWorld = world;
+        return _ => load.RunTick();
+    }
 
-        return _ => world.Advance();
+    // A pass of its own for every start, as the seven above have: the records and the buffer a pass writes
+    // into are made in its own start, and the count read after a pass is that pass's alone.
+    private Action<long> StartSerializeLoad(TimeProvider time)
+    {
+        var load = new SerializeLoad();
+        _serializeLoad = load;
+
+        return load.RunTick;
     }
 }

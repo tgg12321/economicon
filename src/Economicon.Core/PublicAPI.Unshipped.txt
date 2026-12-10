@@ -55,6 +55,8 @@ Economicon.Core.BenchmarkScenario.Counts.get -> System.Func<System.Collections.G
 Economicon.Core.BenchmarkScenario.Counts.init -> void
 Economicon.Core.BenchmarkScenario.Produced.get -> System.Func<string!>?
 Economicon.Core.BenchmarkScenario.Produced.init -> void
+Economicon.Core.BenchmarkScenario.MayAllocate.get -> bool
+Economicon.Core.BenchmarkScenario.MayAllocate.init -> void
 Economicon.Core.BenchmarkScenario.MeasuredTicks.get -> int
 Economicon.Core.BenchmarkScenario.Name.get -> string!
 Economicon.Core.BenchmarkScenario.Start(System.TimeProvider! time) -> System.Action<long>!
@@ -196,6 +198,118 @@ Economicon.Core.EntityIdAllocator.LiveCount.get -> int
 Economicon.Core.EntityIdAllocator.Remove(Economicon.Core.EntityId id) -> void
 const Economicon.Core.EntityIdAllocator.AllocationsPerSlot = 2147483647 -> int
 static Economicon.Core.RandomSource.ForEntity(Economicon.Core.WorldSeed seed, Economicon.Core.NamespacedId system, Economicon.Core.EntityId entity, long tick) -> Economicon.Core.RandomSource
+const Economicon.Core.PngEncoder.MaxPixels = 16777216 -> int
+Economicon.Core.PngEncoder
+Economicon.Core.PngEncoder.PngEncoder() -> void
+Economicon.Core.PngEncoder.Write(System.IO.Stream! destination, int width, int height, System.ReadOnlySpan<byte> pixels) -> void
+Economicon.Core.FieldColour
+Economicon.Core.FieldColour.Blue.get -> byte
+Economicon.Core.FieldColour.Blue.init -> void
+Economicon.Core.FieldColour.Deconstruct(out byte Red, out byte Green, out byte Blue) -> void
+Economicon.Core.FieldColour.Equals(Economicon.Core.FieldColour other) -> bool
+Economicon.Core.FieldColour.FieldColour() -> void
+Economicon.Core.FieldColour.FieldColour(byte Red, byte Green, byte Blue) -> void
+Economicon.Core.FieldColour.Green.get -> byte
+Economicon.Core.FieldColour.Green.init -> void
+Economicon.Core.FieldColour.Red.get -> byte
+Economicon.Core.FieldColour.Red.init -> void
+Economicon.Core.FieldElementType
+Economicon.Core.FieldElementType.Fixed64 = 1 -> Economicon.Core.FieldElementType
+Economicon.Core.FieldElementType.Whole = 0 -> Economicon.Core.FieldElementType
+Economicon.Core.FieldImage
+Economicon.Core.FieldImage.Description.get -> Economicon.Core.FieldImageDescription
+Economicon.Core.FieldImage.FieldImage() -> void
+Economicon.Core.FieldImage.Pixels.get -> System.ReadOnlySpan<byte>
+Economicon.Core.FieldImageDescription
+Economicon.Core.FieldImageDescription.Deconstruct(out int Width, out int Height, out Economicon.Core.FieldElementType ElementType, out long Minimum, out long Maximum, out string! Mapping, out System.ReadOnlyMemory<Economicon.Core.FieldColour> Stops) -> void
+Economicon.Core.FieldImageDescription.ElementType.get -> Economicon.Core.FieldElementType
+Economicon.Core.FieldImageDescription.ElementType.init -> void
+Economicon.Core.FieldImageDescription.Equals(Economicon.Core.FieldImageDescription other) -> bool
+Economicon.Core.FieldImageDescription.FieldImageDescription() -> void
+Economicon.Core.FieldImageDescription.FieldImageDescription(int Width, int Height, Economicon.Core.FieldElementType ElementType, long Minimum, long Maximum, string! Mapping, System.ReadOnlyMemory<Economicon.Core.FieldColour> Stops) -> void
+Economicon.Core.FieldImageDescription.Height.get -> int
+Economicon.Core.FieldImageDescription.Height.init -> void
+Economicon.Core.FieldImageDescription.Mapping.get -> string!
+Economicon.Core.FieldImageDescription.Mapping.init -> void
+Economicon.Core.FieldImageDescription.Maximum.get -> long
+Economicon.Core.FieldImageDescription.Maximum.init -> void
+Economicon.Core.FieldImageDescription.Minimum.get -> long
+Economicon.Core.FieldImageDescription.Minimum.init -> void
+Economicon.Core.FieldImageDescription.Stops.get -> System.ReadOnlyMemory<Economicon.Core.FieldColour>
+Economicon.Core.FieldImageDescription.Stops.init -> void
+Economicon.Core.FieldImageDescription.Width.get -> int
+Economicon.Core.FieldImageDescription.Width.init -> void
+Economicon.Core.FieldRamp
+Economicon.Core.FieldRasterizer
+Economicon.Core.FieldRasterizer.FieldRasterizer() -> void
+Economicon.Core.FieldRasterizer.Render(int width, int height, System.ReadOnlySpan<Economicon.Core.Fixed64> values) -> Economicon.Core.FieldImage
+Economicon.Core.FieldRasterizer.Render(int width, int height, System.ReadOnlySpan<long> values) -> Economicon.Core.FieldImage
+const Economicon.Core.FieldRamp.Name = "viridis-9" -> string!
+override Economicon.Core.FieldColour.GetHashCode() -> int
+override Economicon.Core.FieldImageDescription.GetHashCode() -> int
+static Economicon.Core.FieldColour.operator !=(Economicon.Core.FieldColour left, Economicon.Core.FieldColour right) -> bool
+static Economicon.Core.FieldColour.operator ==(Economicon.Core.FieldColour left, Economicon.Core.FieldColour right) -> bool
+static Economicon.Core.FieldImageDescription.operator !=(Economicon.Core.FieldImageDescription left, Economicon.Core.FieldImageDescription right) -> bool
+static Economicon.Core.FieldImageDescription.operator ==(Economicon.Core.FieldImageDescription left, Economicon.Core.FieldImageDescription right) -> bool
+static Economicon.Core.FieldRamp.ColourOf(long value, long minimum, long maximum) -> Economicon.Core.FieldColour
+static Economicon.Core.FieldRamp.Stops.get -> System.ReadOnlySpan<Economicon.Core.FieldColour>
+~override Economicon.Core.FieldColour.Equals(object obj) -> bool
+~override Economicon.Core.FieldColour.ToString() -> string
+~override Economicon.Core.FieldImageDescription.Equals(object obj) -> bool
+~override Economicon.Core.FieldImageDescription.ToString() -> string
+Economicon.Core.FieldImageJson
+static Economicon.Core.FieldImageJson.Write(Economicon.Core.FieldImageDescription description, System.IO.Stream! output) -> void
+Economicon.Core.BenchmarkScenario.BytesAllowedPerTick.get -> int
+Economicon.Core.BenchmarkScenario.BytesAllowedPerTick.init -> void
+Economicon.Core.ByteReader
+Economicon.Core.ByteReader.ByteReader() -> void
+Economicon.Core.ByteReader.ByteReader(System.ReadOnlySpan<byte> input) -> void
+Economicon.Core.ByteReader.ReadBool(string! name) -> bool
+Economicon.Core.ByteReader.ReadByte(string! name) -> byte
+Economicon.Core.ByteReader.ReadEntityId(string! name) -> Economicon.Core.EntityId
+Economicon.Core.ByteReader.ReadFixed64(string! name) -> Economicon.Core.Fixed64
+Economicon.Core.ByteReader.ReadInt16(string! name) -> short
+Economicon.Core.ByteReader.ReadInt32(string! name) -> int
+Economicon.Core.ByteReader.ReadInt64(string! name) -> long
+Economicon.Core.ByteReader.ReadSByte(string! name) -> sbyte
+Economicon.Core.ByteReader.ReadUInt16(string! name) -> ushort
+Economicon.Core.ByteReader.ReadUInt32(string! name) -> uint
+Economicon.Core.ByteReader.ReadUInt64(string! name) -> ulong
+Economicon.Core.ByteReader.Remaining.get -> int
+Economicon.Core.ByteWriter
+Economicon.Core.ByteWriter.ByteWriter(int limit) -> void
+Economicon.Core.ByteWriter.WriteBool(bool value) -> void
+Economicon.Core.ByteWriter.WriteByte(byte value) -> void
+Economicon.Core.ByteWriter.WriteEntityId(Economicon.Core.EntityId value) -> void
+Economicon.Core.ByteWriter.WriteFixed64(Economicon.Core.Fixed64 value) -> void
+Economicon.Core.ByteWriter.WriteInt16(short value) -> void
+Economicon.Core.ByteWriter.WriteInt32(int value) -> void
+Economicon.Core.ByteWriter.WriteInt64(long value) -> void
+Economicon.Core.ByteWriter.WriteSByte(sbyte value) -> void
+Economicon.Core.ByteWriter.WriteUInt16(ushort value) -> void
+Economicon.Core.ByteWriter.WriteUInt32(uint value) -> void
+Economicon.Core.ByteWriter.WriteUInt64(ulong value) -> void
+Economicon.Core.ByteWriter.Written.get -> System.ReadOnlySpan<byte>
+Economicon.Core.ByteFormatException
+Economicon.Core.ByteFormatException.Offset.get -> int
+Economicon.Core.ByteFormatException.What.get -> string!
+Economicon.Core.ByteReader.ExpectEnd() -> void
+Economicon.Core.ByteFormatException.ByteFormatException(string! message, int offset, string! what) -> void
+Economicon.Core.ByteWriter.Clear() -> void
+Economicon.Core.ByteReader.ReadBlock(string! name, int maxBytes) -> System.ReadOnlySpan<byte>
+Economicon.Core.ByteReader.ReadCount(string! name, int limit, int smallestElementSize) -> int
+Economicon.Core.ByteReader.ReadNamespacedId(string! name) -> Economicon.Core.NamespacedId
+Economicon.Core.ByteReader.ReadRawBytes(string! name, int length) -> System.ReadOnlySpan<byte>
+Economicon.Core.ByteReader.ReadText(string! name, int maxBytes) -> string!
+Economicon.Core.ByteWriter.WriteBlock(System.ReadOnlySpan<byte> value) -> void
+Economicon.Core.ByteWriter.WriteCount(int count) -> void
+Economicon.Core.ByteWriter.WriteNamespacedId(Economicon.Core.NamespacedId value) -> void
+Economicon.Core.ByteWriter.WriteRawBytes(System.ReadOnlySpan<byte> value) -> void
+Economicon.Core.ByteWriter.WriteText(string! value) -> void
+Economicon.Core.ByteLimits
+const Economicon.Core.ByteLimits.DefaultBlockBytes = 4194304 -> int
+const Economicon.Core.ByteLimits.DefaultCount = 65536 -> int
+const Economicon.Core.ByteLimits.DefaultTextBytes = 4096 -> int
 Economicon.Core.HashTrail
 Economicon.Core.HashTrail.Line(params System.ReadOnlySpan<string!> pieces) -> void
 static Economicon.Core.HashTrail.Write(System.IO.Stream! output, params System.ReadOnlySpan<Economicon.Core.HashTrailSection!> sections) -> void
@@ -213,6 +327,10 @@ Economicon.Core.LogMessageAttribute
 Economicon.Core.LogMessageAttribute.Level.get -> Microsoft.Extensions.Logging.LogLevel
 Economicon.Core.LogMessageAttribute.LogMessageAttribute(Microsoft.Extensions.Logging.LogLevel level, string! template) -> void
 Economicon.Core.LogMessageAttribute.Template.get -> string!
+const Economicon.Core.NamespacedId.MaxPackIdLength = 48 -> int
+static Economicon.Core.NamespacedId.ReasonItIsNotAPackId(string! text) -> string?
+Economicon.Core.ByteFormatAttribute
+Economicon.Core.ByteFormatAttribute.ByteFormatAttribute() -> void
 Economicon.Core.BenchmarkScenario.StateHashes.get -> System.Func<Economicon.Core.ScenarioStateHashes!>?
 Economicon.Core.BenchmarkScenario.StateHashes.init -> void
 Economicon.Core.ScenarioStateHashes
@@ -241,3 +359,8 @@ Economicon.Core.JsonLinesLog.ForEntity(Economicon.Core.EntityId entity) -> Econo
 Economicon.Core.LoggedEntity
 Economicon.Core.LoggedEntity.Dispose() -> void
 Economicon.Core.LoggedEntity.LoggedEntity() -> void
+Economicon.Core.FieldImage.FieldImage(System.ReadOnlySpan<byte> pixels, Economicon.Core.FieldImageDescription description) -> void
+Economicon.Core.FieldImageDescription.Column.get -> int
+Economicon.Core.FieldImageDescription.Column.init -> void
+Economicon.Core.FieldImageDescription.Store.get -> Economicon.Core.NamespacedId
+Economicon.Core.FieldImageDescription.Store.init -> void
