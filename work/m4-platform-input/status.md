@@ -1,3 +1,3 @@
-**Now:** Gamepads come and go with their buttons and sticks; 4 of 9 steps done
+**Now:** Every key, click and button is readable as text without a window; 5 of 9 steps done
 **Health:** on-track
-**Updated:** 2026-12-10T14:12:27Z
+**Updated:** 2026-12-10T14:59:44Z

@@ -952,3 +952,186 @@ and then passing `PressButton_WithTwoPadsPluggedIn_HoldsItOnThatPadAlone`.
   `InjectedDevice` refuses to plug a device in under such an App, which catches it in tests; a host reading a
   real pad has nothing that catches it yet. `m4-game-host` turning it on, and `econ`'s own report naming it,
   would close that.
+
+## 2026-12-10: T5, the input state as JSON, and window, device, key and mouse events in the log
+
+`origin/main` was already merged (nothing new on it since T4), so `blocked_by` stayed null.
+
+What was added: `InputStateJson` writes a frame's state as one compact line of JSON on demand;
+`InputState.Frame` says which frame a state is of; the window's and the gamepads' events are in the
+structured log with that frame number, and every key and mouse event is too, at the level below debug, which
+a host turns on by making its log at that level.
+
+### Decision: how a frame's input state is written as JSON (T5, 2026-12-10)
+**Options:**
+- (a) **By hand with `Utf8JsonWriter`**, as `MetricJson` and `FieldImageJson` already do. Microsoft's own
+  page calls it "a high-performance API for forward-only, non-cached writing of UTF-8 encoded JSON text", and
+  says indentation happens only when `JsonWriterOptions` asks for it, so the default output is the compact
+  one this wants. The state has no shape a serializer could walk anyway: its keys are a bitset
+  (`KeySet`), its pads an array with a count, and the whole thing is one object the pump rewrites.
+- (b) **Source-generated `System.Text.Json`**: a `partial class ... : JsonSerializerContext` with a
+  `[JsonSerializable]` attribute per type. It is the AOT-safe way to reach `JsonSerializer` - the same page
+  says reflection-based serialization "can break Native AOT apps" and is disabled by default under
+  `PublishTrimmed` - but it needs a record per part of the state, built fresh on every call, which is
+  allocation on a path a running game asks for, and it moves the shape from one readable method into
+  attributes.
+**Sources:** `https://learn.microsoft.com/en-us/dotnet/api/system.text.json.utf8jsonwriter` and
+`https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/source-generation`, both
+read this session; `src/Economicon.Core/MetricJson.cs:10` and `FieldImageJson.cs:51` for the shape the
+engine's reports already have.
+**Chosen:** (a), as `InputStateJson.Write(InputState state, Stream output)` - the signature the two reports
+above use, so a frame report or the control API embeds it the same way. The line carries the frame number,
+the window (focused, close requested), the keys as three arrays of names, the mouse (place, movement, wheel
+and three arrays of button names) and each pad with its id, name, whether it is connected, whether it arrived
+this frame, three arrays of button names and its six sticks and triggers by name. Names rather than numbers,
+because an agent reads this instead of looking at a window.
+
+### Decision: which level each kind of input line carries (T5, 2026-12-10)
+**Options:**
+- (a) **Window and device events at information, key and mouse events at trace.** Microsoft describes
+  information as logs that "track the general flow of the application" and "should have long-term value",
+  and trace as "the most detailed messages", "disabled by default and should never be enabled in a production
+  environment". A window created or resized, the keyboard coming and going, and a pad plugged in or pulled
+  out are a run's general flow; a line per key and per mouse motion is the other thing exactly.
+- (b) **Key and mouse events at debug.** Microsoft calls debug "for debugging and development" and does not
+  call it off by default; the logging guide only warns to "use with caution in production due to the high
+  volume". A host running at debug for its own work would then get a line for every mouse motion.
+- (c) **A switch of the engine's own** beside the log's level. Two switches for one thing, and a host could
+  set them against each other.
+**Sources:** `https://learn.microsoft.com/en-us/dotnet/api/microsoft.extensions.logging.loglevel` and
+`https://learn.microsoft.com/en-us/dotnet/core/extensions/logging#log-level`, both read this session;
+`src/Economicon.Core/JsonLinesLog.cs:60` (the log takes its minimum level when it is made) and
+`JsonLinesLogger.cs:31` (`IsEnabled`).
+**Chosen:** (a). Nothing new turns verbose input logging on: whoever builds the host makes the log at the
+lowest level, as `JsonLinesLog(output, world, LogLevel.Trace)`. The level is read once in the pump's
+constructor (`InputState._verbose`), so a frame that is not writing those lines does not even reach for a
+key's name, and the allocation test holds 0 bytes with them off and on.
+
+### Decision: how a log line names a key, a button and a place (T5, 2026-12-10)
+**Options:**
+- (a) **Names from a table built once per `App`** (`InputNames`), and places as whole logical units. A log
+  line holds integers and strings alone - `LogValue` takes a `long` or a `string` and nothing else, which
+  `tests/Economicon.Quality.Tests/TypedLogCallTests.cs` proves by building a fixture that fails with
+  "cannot convert from 'double' to 'Economicon.Core.LogValue'" - and asking an enum value for its name
+  allocates a string every call, which a frame may not do. The table covers every number the system can
+  report, not only the ones the engine names, so a media key still says which it was.
+- (b) **The number alone** (the scancode, the button number). Nothing to build, and nothing readable: an
+  agent reading a log of scancodes has to translate them itself, against the visibility rule.
+- (c) **Let a line hold a `float`**, by adding a conversion to `LogValue`. Refused outright: `Economicon.Core`
+  is a tier L assembly, where ECON0100 allows a `float` or a `double` only "in an explicit conversion
+  operator to one, for display" (`src/Economicon.Analyzers/FloatingPointInTierLAnalyzer.cs:28`), and
+  loosening that rule to make a log line prettier is the owner's call, not a task's.
+**Sources:** the two files above; `src/Economicon.Core/LogValue.cs:22-28`;
+`tmp/t1/sdl/SDL_mouse.c:1088-1092` (the whole notches a wheel event carries beside the exact amount).
+**Chosen:** (a). A place in the window is rounded to whole logical units for the line, and the wheel's line
+carries the whole notches SDL itself counted (`integer_x`, `integer_y`), so nothing is invented. The exact
+numbers are in the frame's state and in its JSON, which the line's own comment says. `InputNames` hangs off
+the `App` rather than being static, because a presentation assembly holds no static field of its own
+(`PresentationArchitectureTests.PresentationAssembly_HasNoStaticFieldOfItsOwn`, which caught this when the
+tables were first written static), and it is built on the first line or state that wants a name, so a run
+that neither logs nor serializes input never pays for it.
+
+### What else this task settled
+- **Where the frame number lives.** `App.Frame`, internal, advanced by the pump at the start of every
+  `NextFrame`; `InputState.Frame` is the public read. It is the App's rather than the pump's because the
+  window is created before the first frame and its own line carries a frame number too: a window made before
+  the loop says "in frame 0", and the first frame the pump runs is 1.
+- **Which window lines come from where.** The window says only that it was created, from its constructor,
+  with a logger a host hands it. Everything that becomes of it afterwards - resized, rescaled, focused,
+  unfocused, asked to close - is an SDL event the pump drains, so those lines come from the input state and
+  carry the frame they landed in. A real `Window.Resize` on this PC does produce `SDL_EVENT_WINDOW_RESIZED`
+  under the offscreen video driver, which the look run below shows, so nothing had to be injected for it.
+- **The display scale is read back, not carried.** `SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED` carries no
+  numbers, so the line reads the scale from the window the event names
+  (`SDL_GetWindowFromID` then `SDL_GetWindowDisplayScale`) and writes it as a whole percent. Injection for it
+  is `InjectedInput.ChangeDisplayScale()`, which pushes the event the system pushes and nothing else: no
+  display is pretended to have changed.
+- **The wheel's whole notches.** `InjectedInput.ScrollWheel` now fills `integer_x` and `integer_y` as well as
+  the exact amount, which is what SDL's own backends do (`SDL_mouse.c:1088-1092`). A real mouse carries the
+  leftover fraction into its next event through state in SDL's mouse; injection does not, and says so, since
+  injection is used from any thread and keeps no state.
+- **`InputState` split into three files.** The guard scan's 400-line limit was crossed, so the file is now
+  `InputState.cs` (the frame's own state and the events that write it), `InputState.Gamepads.cs` (the pads,
+  which are the one part of the state that answers events by opening and closing a device) and
+  `InputState.Lines.cs` (every log line's text and level). Nothing moved between responsibilities.
+
+### Evidence
+- Fast check: `GREEN in 17.6s` (build 5.8 s, fast tests 9.7 s, guard scan 2.1 s). The whole
+  window-and-input project: `Passed! - Failed: 0, Passed: 135, Skipped: 0, Total: 135, Duration: 6 s`.
+- `InputStateJsonTests`, 10 tests: the frame number; the window focused and asked to close; the keys held,
+  pressed and released by name, and all three empty when no key was touched; the mouse's place, movement,
+  wheel and three button sets; a pad's id, name, connected, arrived, buttons and axes; a pad still plugged in
+  on a frame with no pad event; the line being compact (no line ending, no space after a name); and
+  `NextFrame_WithEventsWaitingEveryFrame_WritesNoJsonUntilItIsAsked`, which measures 0 bytes over 64 frames
+  of events and more than 0 for the same frames with a `Write` - a frame that serialized could not read 0.
+- `InputLogTests`, 12 tests: the window created with its size and frame; resized with its new size; the
+  display scale with its percent; the keyboard gained and lost; asked to close; a pad plugged in with its
+  name and a pad pulled out; the level of those lines being information; and no key, mouse, click or wheel
+  line at all at that level.
+- `VerboseInputLogTests`, 8 tests: a key down, a key up and a system repeat said to be a repeat; the mouse's
+  place; a button down and up with the place; the wheel's notches; and every one of those lines at trace.
+- **Allocation, this PC, Debug, fast tier.** `EventPumpAllocationTests` now runs twice, once with the log at
+  information (**verbose input logging off**) and once at trace (**on**). All four tests read **exactly
+  0 bytes** at both levels, over 1,024 measured frames after 64 warm-up frames: an empty frame; a frame of
+  window events; a frame with the display scale changing; and
+  `NextFrame_WithEveryEventKindWaitingEveryFrame_AllocatesNothing`, which carries a connected injected
+  gamepad and, every frame, 6 key events, a key repeat, 3 mouse motions, 3 mouse buttons, 2 wheel notches,
+  focus gained, a pad button and two pad axes. So the two numbers the task asks for are **0 bytes a frame
+  with verbose input logging off and 0 bytes a frame with it on**. The log's lines go to `Stream.Null` there,
+  because what is measured is the thread that logs: the lines are copied into the log's own pre-allocated
+  buffers and a thread of the log's writes them.
+- **Proved the tests can fail**, by mutation, each run this session: with `WindowResized` given
+  `resized->data2, resized->data1`, the resize test reports `Expected: some item equal to "Window resized to
+  640 by 360, in frame 27" / But was: < "Window resized to 360 by 640, in frame 27" >`. With the key-down
+  line's level changed from the verbose one to information,
+  `PressKey_WithTheLogAtItsLowestLevel_IsLoggedBelowDebug` reports `Expected: all items equal to "trace" /
+  But was: < "info" >`, and with `_verbose` forced true as well, `PressKey_AtTheDefaultLevel_IsInNoLine`
+  reports `Expected: <empty> / But was: < "Key W went down, in frame 18" >`. That last pair is the one thing
+  the mutations taught: a key line is kept out of a host's log twice over, once by `_verbose` (the method is
+  not called at all) and once by the line's own level (`JsonLinesLogger.Write` writes nothing below the log's
+  minimum), so only breaking both lets one through. `_verbose` alone is the speed of it; the level alone is
+  what a host chooses.
+- **Two findings the first run turned up**, both fixed rather than worked around: the wheel's line read
+  `0, 0` because an injected wheel event left SDL's whole-notch fields unset (above), and T4's
+  `AddGamepad_WhichTheSystemHasAMappingFor_IsSaidNothingAbout` failed because a pad plugged in now writes a
+  line, which is what this task asks for - it is renamed `..._IsNotSaidToBeIgnored` and asserts what it was
+  written to catch, that a real pad draws no "Ignoring the device" line.
+- **Looked at it, not only at the tests** (`tmp/t5/look`, Release, not committed): a program that plugs in a
+  pad and a wheel, runs six frames of real events through the public API, and prints each frame's JSON beside
+  the log. At the default level the log held exactly the window and device lines - `Window "Economicon T5
+  look" created, 320 by 180, in frame 0`, `Gamepad 3 "Economicon look pad" was plugged in, in frame 1`,
+  `Ignoring the device Economicon look wheel (id 4) in frame 1: it is no gamepad`, `Window gained the
+  keyboard, in frame 2`, `Window resized to 640 by 360, in frame 4`, `Window display scale is now 100%, in
+  frame 4`, `Window lost the keyboard, in frame 5`, `Window was asked to close, in frame 5`, `Gamepad 3 was
+  pulled out, in frame 6` - and not one key or mouse line. Run again at the lowest level, the same frames
+  added `Key W went down, in frame 2`, `Key LeftShift went down, in frame 2`, `Mouse moved to 48, 24, in
+  frame 2`, `Mouse button Left went down at 48, 24, in frame 2`, `Wheel turned 0, 2 notches, in frame 2`,
+  `Key W came up, in frame 3` and `Mouse button Left came up at 48, 24, in frame 3`. The frame of play's
+  state read back as one line:
+  `{"frame":2,"window":{"focused":true,"closeRequested":false},"keys":{"held":["W","LeftShift"],"pressed":["W","LeftShift"],"released":[]},"mouse":{"x":48.5,"y":24.25,"movementX":4,"movementY":2,"wheelX":0,"wheelY":2,"held":["Left"],"pressed":["Left"],"released":[]},"gamepads":[{"id":3,"name":"Economicon look pad","connected":true,"added":false,"buttons":{"held":["South"],"pressed":["South"],"released":[]},"axes":{"leftX":-0.7499924,"leftY":0,"rightX":0,"rightY":0,"leftTrigger":0,"rightTrigger":1}}]}`,
+  which is where the exact place `48.5, 24.25` is, against the `48, 24` the line rounds to.
+
+### Reasons for the lines this task added under "Notes for review"
+- `src/Economicon.Platform/PublicAPI.Unshipped.txt`: declares `InputStateJson` and its `Write`,
+  `InputState.Frame`, `InjectedInput.ChangeDisplayScale`, and the window's new `log` parameter.
+  (The `.github/macos-gate.slnf` note is T2's.)
+- `tests/Economicon.Platform.WindowAndInput.Tests/GamepadInputTests.cs`:
+  `AddGamepad_WhichTheSystemHasAMappingFor_IsSaidNothingAbout` is renamed `..._IsNotSaidToBeIgnored` and
+  asserts no "Ignoring the device" line rather than no line at all, because this task makes a pad plugged in
+  write a line. What it was written to catch is unchanged.
+- `tests/Economicon.Platform.WindowAndInput.Tests/EventPumpAllocationTests.cs`: the fixture now takes a log
+  level and runs twice, with verbose input logging off and on, which is what the task asks the allocation
+  test to show.
+
+### Follow-ups noticed
+- A log line cannot hold a fraction, so the mouse's line rounds to whole logical units and the display
+  scale's to a whole percent. Whichever goal wants exact numbers in a line is the one to take the ECON0100
+  question to the owner, or to add an integer-and-scale pair to `LogValue`.
+- Gamepad buttons and axes are in no verbose line: the goal asks for key and mouse events there, and a stick
+  reports several times a frame, so a line per axis motion would be the noisiest thing in the log. A goal
+  debugging a pad adds them the same way the keys are.
+- The window lines name no window, because the engine opens one at a time. A goal that opens two would put
+  the window's id on each line, which every window event already carries.
+- `InputStateJson` writes the keys by walking every key the engine names (231 of them) and asking each set.
+  It is on demand, not per frame, so it has never shown up in a measurement; a state asked for every frame by
+  a frame report would want `KeySet` to walk its own words instead.

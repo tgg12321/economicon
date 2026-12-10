@@ -119,3 +119,41 @@ piece that reads input states it plainly, and plugging a pretend pad in under a 
 refused with a message saying why.
 **To change it later:** one word in the engine's start, and the two places that ask for pads today stop
 needing to ask. Nothing a game or a mod writes would have to change.
+
+## A8 (T5, 2026-12-10): The frame's state is written as JSON by hand, in the shape the engine's reports use
+**Question:** Should a frame's input state be serialized by a source-generated `System.Text.Json` serializer
+or written field by field with `Utf8JsonWriter`, as the engine's other reports are?
+**Options:** (a) By hand with `Utf8JsonWriter`, which Microsoft calls "a high-performance API for forward-only,
+non-cached writing of UTF-8 encoded JSON text" and which writes without indentation unless `JsonWriterOptions`
+asks for it (learn.microsoft.com, `Utf8JsonWriter`, read this session). It is what `MetricJson`,
+`FieldImageJson` and `econ`'s own reports already do, so there is one way reports are written; it also lets
+the state be written without inventing a parallel set of records, because the state is one object the pump
+rewrites and has no shape a serializer could walk (its keys live in a bitset, its pads in an array with a
+count). (b) Source generation: a `partial class ... : JsonSerializerContext` with a `[JsonSerializable]`
+attribute per type (learn.microsoft.com, source generation, read this session), which is the AOT-safe way to
+use `JsonSerializer` - the same page says reflection "can break Native AOT apps". It would need a record per
+part of the state built fresh on every call, which is allocation on a path meant to be asked for while a game
+runs, and it would put the JSON's shape in attributes rather than in one readable method.
+**Chosen:** (a). `InputStateJson.Write(InputState, Stream)`, one compact line, with the sets of keys and
+buttons as arrays of names and each stick and trigger by name. Nothing is written unless a caller asks, which
+the allocation test holds: a frame reads 0 bytes, and the same frame with a `Write` reads more.
+**To change it later:** the shape is read by whatever shows it (a frame report, the control API) and by tests;
+moving to source generation would mean records for every part and would change nothing a caller sees.
+
+## A9 (T5, 2026-12-10): Window and gamepad events are ordinary log lines; key and mouse events sit below debug
+**Question:** Which level do the window and device lines carry, and which level do the key and mouse lines
+carry so that they are off unless a host asks for them?
+**Options:** (a) Window created, resized, rescaled, focused and asked to close, and a gamepad plugged in or
+pulled out, at information, which Microsoft describes as logs that "track the general flow of the
+application" and "should have long-term value"; every key and mouse event at trace, which the same
+documentation calls "the most detailed messages", "disabled by default and should never be enabled in a
+production environment" (learn.microsoft.com, `LogLevel` and the logging guide, both read this session). A
+host turns them on by making its log at that level, which the log already takes; nothing new switches them.
+(b) Key and mouse events at debug, which Microsoft describes as "for debugging and development" and does not
+call disabled by default: a host running at debug for its own work would get a line per mouse motion it never
+asked for. (c) A flag of the engine's own beside the log's level, which would be a second switch for the same
+thing and a setting a host could contradict.
+**Chosen:** (a). The level is read once when the pump is made, so a frame that is not writing those lines
+does not even look up a key's name, and the allocation test reads exactly 0 bytes with them off and on.
+**To change it later:** the level is one constant and the lines' own attributes; a host's log would have to be
+made at whatever level replaced it.

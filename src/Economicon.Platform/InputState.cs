@@ -11,8 +11,6 @@ namespace Economicon.Platform;
 /// </summary>
 public sealed unsafe partial class InputState
 {
-    // What a four-player machine needs; the array grows if more arrive, which happens when a device does,
-    private const string WouldNotOpen = "SDL would not open it";
     private readonly KeySet _keysHeld = new();
     private readonly KeySet _keysPressed = new();
     private readonly KeySet _keysReleased = new();

@@ -12,6 +12,7 @@ namespace Economicon.Platform;
 /// </summary>
 public sealed unsafe partial class InputState
 {
+    // What a four-player machine needs; the array grows if more arrive, which happens when a device does,
     // never in a frame that only reads them.
     private const int PadsAtFirst = 4;
 
@@ -19,13 +20,12 @@ public sealed unsafe partial class InputState
 
     private const string NoGamepad = "it is no gamepad";
 
+    private const string WouldNotOpen = "SDL would not open it";
 
     // The pads this frame carries, the connected ones first; the entries past the count are pads that have
     // gone, kept so that the next one to arrive needs no new object.
     private Gamepad[] _pads = new Gamepad[PadsAtFirst];
     private int _padCount;
-
-
 
     /// <summary>
     /// How many gamepads this frame's state carries: every one plugged in, and for the one frame that saw a
@@ -48,7 +48,6 @@ public sealed unsafe partial class InputState
         var at = IndexOf(id);
         return at >= 0 ? _pads[at] : null;
     }
-
 
     // A second switch rather than more cases above: the pads are the one part of the state whose events the
     // engine answers by opening and closing a device, not only by writing down what happened.
@@ -79,8 +78,6 @@ public sealed unsafe partial class InputState
                 break;
         }
     }
-
-
 
     // A pad is never already in the state when it arrives: SDL says a device arrived once, and otherwise only
     // when a device that had no gamepad mapping has gained one (SDL_joystick.c, SDL_PrivateJoystickAdded;

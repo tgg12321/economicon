@@ -93,7 +93,7 @@
       "depends": [
         "T4"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 6 (logging off and on) and goal.md *Visibility*. Merge `origin/main` first and clear `blocked_by` as T2's note says. The log's parameters allocate through `Microsoft.Extensions.Logging`'s own calls, so a per-frame line goes through the generated typed log method (design section 9; `src/Economicon.Core/LogMessageAttribute.cs`, `tests/Economicon.Quality.Tests/TypedLogCallTests.cs`): that is what keeps the verbose-on run at 0 bytes. Serializing the state is 'on demand, not per frame' (goal.md *Scope*), so the allocation test covers the frame without it. `m4-render-core`'s frame report and, later, the control API include this JSON; keep it a value the caller asks for, not a stream. Open file: `src/Economicon.Platform/PublicAPI.Unshipped.txt` (added lines, reason in progress.md)."
     },
