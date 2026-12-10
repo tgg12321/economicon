@@ -3,8 +3,8 @@
 namespace Economicon.Core;
 
 /// <summary>
-/// One metric's value for the tick in progress and its samples of earlier ticks. A counter's sample is the sum
-/// of what was added during the tick; a gauge's is the last value recorded in or before it.
+/// One metric's value since its last sample and its samples before that. A counter's sample is the sum of
+/// what was added since the sample before; a gauge's is the last value recorded.
 /// </summary>
 internal sealed class MetricSeries(string name, bool isCounter, int capacity)
 {

@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// A def file is a list of defs. Each one says what type it is and what it is called, and the rest of its
+// fields are its own. Comments and a trailing comma are allowed, because these files are written by hand.
+[
+  {
+    "type": "sample:thing",
+    "id": "sample:thing-001",
+    "count": 1,
+    "rate": 0.5,
+    "enabled": true,
+    "label": "thing one",
+    "needs": "sample:thing-002",
+    "steps": [1, 2, 3],
+    "measure": { "weight": 0.25, "limit": 4 },
+    // A rule: one expression, written by hand, reading a field of this def. It is parsed, checked and
+    // compiled when the pack loads, and a mistake in it names this file and this line.
+    "output": "self.rate * 2.0 + sqrt(self.rate)",
+    "note": "a thing that leaves nothing out"
+  },
+  {
+    "type": "sample:thing",
+    "id": "sample:thing-002",
+    "count": 2,
+    "rate": 1.5,
+    "enabled": false,
+    "label": "thing two",
+    "needs": "sample:thing-001",
+    "steps": [],
+    "measure": { "weight": 0.75, "limit": 8 },
+  },
+]

@@ -31,7 +31,7 @@ public sealed class HashTrail
             section.Write(trail);
         }
 
-        trail._lines.Flush();
+        trail._lines.HandOver();
     }
 
     /// <summary>

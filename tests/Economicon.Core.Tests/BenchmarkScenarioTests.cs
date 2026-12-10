@@ -22,6 +22,29 @@ public class BenchmarkScenarioTests
             Is.EqualTo(("testmod:workshop", 100, 10_000, Budget)));
     }
 
+    // A tick of a simulation allocates nothing, so a scenario says nothing about allocation unless it is one
+    // of the few that may: econ bench fails every other one on a single byte.
+    [Test]
+    public void Constructor_AScenarioThatSaysNothingAboutAllocation_MayNotAllocate()
+    {
+        var scenario = new BenchmarkScenario(
+            "testmod:workshop", warmUpTicks: 100, measuredTicks: 10_000, Budget, static _ => static _ => { });
+
+        Assert.That(scenario.MayAllocate, Is.False);
+    }
+
+    [Test]
+    public void MayAllocate_AScenarioThatLoadsRatherThanTicks_SaysSoForWhoeverJudgesIt()
+    {
+        var scenario = new BenchmarkScenario(
+            "testmod:load", warmUpTicks: 1, measuredTicks: 1, Budget, static _ => static _ => { })
+        {
+            MayAllocate = true,
+        };
+
+        Assert.That(scenario.MayAllocate, Is.True);
+    }
+
     [Test]
     public void Start_HandedAClock_ReturnsTheTickTheScenarioMadeWithIt()
     {
@@ -106,5 +129,41 @@ public class BenchmarkScenarioTests
             () => new BenchmarkScenario(
                 "testmod:workshop", warmUpTicks: -1, measuredTicks: 1, Budget, static _ => static _ => { }),
             Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("warmUpTicks"));
+    }
+
+    // The bench's rule is that a measured tick allocates nothing, and a scenario says nothing to the
+    // contrary unless it states an allowance of its own.
+    [Test]
+    public void Constructor_NoAllowanceStated_AllowsAMeasuredTickNoByte()
+    {
+        var scenario = new BenchmarkScenario(
+            "testmod:workshop", warmUpTicks: 0, measuredTicks: 1, Budget, static _ => static _ => { });
+
+        Assert.That(scenario.BytesAllowedPerTick, Is.Zero);
+    }
+
+    [Test]
+    public void BytesAllowedPerTick_AnAllowanceStated_KeepsIt()
+    {
+        var scenario = new BenchmarkScenario(
+            "testmod:workshop", warmUpTicks: 0, measuredTicks: 1, Budget, static _ => static _ => { })
+        {
+            BytesAllowedPerTick = 512,
+        };
+
+        Assert.That(scenario.BytesAllowedPerTick, Is.EqualTo(512));
+    }
+
+    // A negative allowance would be stricter than the rule it is an exception to, which is already exact.
+    [Test]
+    public void BytesAllowedPerTick_FewerBytesThanNone_ThrowsNamingTheAllowance()
+    {
+        Assert.That(
+            () => new BenchmarkScenario(
+                "testmod:workshop", warmUpTicks: 0, measuredTicks: 1, Budget, static _ => static _ => { })
+            {
+                BytesAllowedPerTick = -1,
+            },
+            Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("value"));
     }
 }

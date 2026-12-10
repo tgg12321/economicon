@@ -41,12 +41,28 @@ public static partial class DMath
     /// </exception>
     public static Fixed64 Log(Fixed64 value)
     {
-        if (value.Raw <= 0)
+        if (!TryLog(value, out var logarithm))
         {
             ThrowLogOutsideItsDomain(nameof(value));
         }
 
-        return Fixed64.FromRaw(StepsOfTheLogarithm(LogarithmOf(value.Raw)));
+        return logarithm;
+    }
+
+    /// <summary>
+    /// <see cref="Log"/> for a caller that may not throw: false, and a logarithm of zero, where that one
+    /// throws.
+    /// </summary>
+    public static bool TryLog(Fixed64 value, out Fixed64 logarithm)
+    {
+        if (value.Raw <= 0)
+        {
+            logarithm = Fixed64.Zero;
+            return false;
+        }
+
+        logarithm = Fixed64.FromRaw(StepsOfTheLogarithm(LogarithmOf(value.Raw)));
+        return true;
     }
 
     /// <summary>

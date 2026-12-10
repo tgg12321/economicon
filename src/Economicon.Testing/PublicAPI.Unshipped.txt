@@ -1,3 +1,5 @@
 #nullable enable
 Economicon.Testing.Allocation
 static Economicon.Testing.Allocation.Measure(int warmUpRuns, int measuredRuns, System.Action<int>! run) -> long
+Economicon.Testing.Golden
+static Economicon.Testing.Golden.Verify(string! actual, string! name, string! testFile = "") -> void

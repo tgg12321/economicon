@@ -5,6 +5,8 @@ namespace Economicon.Core.Tests;
 /// <summary>A time source that stands still until the test moves it.</summary>
 internal sealed class FakeTime : TimeProvider
 {
+    private int _reads;
+
     public long Timestamp { get; set; }
 
     /// <summary>Timestamp units per second.</summary>
@@ -12,5 +14,12 @@ internal sealed class FakeTime : TimeProvider
 
     public override long TimestampFrequency => Frequency;
 
-    public override long GetTimestamp() => Timestamp;
+    /// <summary>How many times the time was read, by any thread.</summary>
+    public int Reads => _reads;
+
+    public override long GetTimestamp()
+    {
+        Interlocked.Increment(ref _reads);
+        return Timestamp;
+    }
 }

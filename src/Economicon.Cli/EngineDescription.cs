@@ -6,10 +6,12 @@ using Economicon.Sim;
 namespace Economicon.Cli;
 
 /// <summary>
-/// What <c>econ info --json</c> prints. It holds nothing about the runtime, the machine or the time, so the
-/// JIT and NativeAOT builds print the same bytes.
+/// What <c>econ info --json</c> prints. It holds nothing about the runtime or the time, and of the machine
+/// only the job threads <c>econ</c> hands a scheduler by default, which both builds read alike on one
+/// machine: the JIT and NativeAOT builds print the same bytes there.
 /// </summary>
-internal sealed record EngineDescription(string Engine, int ContractVersion, IReadOnlyList<EngineAssembly> Assemblies)
+internal sealed record EngineDescription(
+    string Engine, int ContractVersion, IReadOnlyList<EngineAssembly> Assemblies, int JobThreads)
 {
     public static EngineDescription OfThisBuild() => new(
         EngineInfo.Name,
@@ -18,5 +20,6 @@ internal sealed record EngineDescription(string Engine, int ContractVersion, IRe
             EngineAssembly.Holding(typeof(EngineInfo)),
             EngineAssembly.Holding(typeof(World)),
             EngineAssembly.Holding(typeof(Program)),
-        ]);
+        ],
+        Cli.JobThreads.Default);
 }

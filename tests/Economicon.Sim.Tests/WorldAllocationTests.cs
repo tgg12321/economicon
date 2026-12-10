@@ -16,6 +16,17 @@ public class WorldAllocationTests
     // thousand ticks of it run inside the fast tier's second.
     private const int Systems = 20;
 
+    // Rows a system writes each tick: enough to be a real column, few enough for the fast tier.
+    private const int LedgerRows = 64;
+
+    // Sixteen chunks a call, and few enough ticks of them that eight threads meeting on a busy machine stay
+    // inside the fast tier's second.
+    private const int FieldRows = 256;
+    private const int FieldTicks = 500;
+
+    // Fewer than the warm-up ticks, so every measured tick records into a full trail.
+    private const int HashTicksKept = 16;
+
     /// <summary>
     /// A byte allocated here is a byte every tick of every world allocates: a collection during play, which
     /// is the hitch the performance rule forbids. The tick's own work is what is on the count - the log's
@@ -36,5 +47,90 @@ public class WorldAllocationTests
         Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns));
         Assert.That(world.SystemCount, Is.EqualTo(Systems));
         Assert.That(host.Profiler.ZonesClosed, Is.EqualTo((long)(WarmUpRuns + MeasuredRuns) * Systems));
+    }
+
+    /// <summary>
+    /// Stores are registered, and checked for a shared ID, when the world is built; a tick only writes into
+    /// the columns the world already owns. A byte here would mean a tick still paid for registration, or that
+    /// reaching a registered store's column allocates. With the access check on and with it off: granting a
+    /// system its declared stores, asking the check at each access and marking the declared writes are all
+    /// part of the tick. So are hashing every written store when the tick closes and recording the hashes in
+    /// the trail, which is full and dropping its oldest tick long before the measured ticks begin.
+    /// </summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void Advance_OfAWorldWithRegisteredStoresAfterWarmUp_AllocatesNothing(bool checksStoreAccess)
+    {
+        using var host = new WorldHost(
+            timedTicks: 64, checksStoreAccess: checksStoreAccess, hashTicks: HashTicksKept);
+        var bank = new LedgerModule("a:bank", "a:ledger", LedgerRows);
+        var world = host.Build([bank, new LedgerModule("a:mint", "a:coins", LedgerRows)]);
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ => world.Advance());
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every tick's system wrote the world's own store.
+        Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+        Assert.That(
+            bank.Made[0].Read<long>(LedgerModule.TickColumn).ToArray(),
+            Is.All.EqualTo((long)(WarmUpRuns + MeasuredRuns)));
+
+        // Nor was the hashing: both stores were hashed at every tick, and the trail holds the last ticks'
+        // entries for them and for the world's own store of its entity IDs.
+        Assert.That(bank.Made[0].HashCount, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+        Assert.That(world.HashTrail.Count, Is.EqualTo(HashTicksKept * 3));
+        Assert.That(world.HashTrail[world.HashTrail.Count - 1].Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns - 1));
+    }
+
+    /// <summary>
+    /// A system that splits its work is handed the scheduler, the chunk size and its chunks' streams in a
+    /// context that is a plain value, and its job keeps a copy: a byte here would mean handing them over, or
+    /// making a chunk's stream, allocates. The count is the calling thread's, which on one thread runs every
+    /// chunk; what a worker allocates between chunks is the scheduler's own test (Economicon.Core.Tests,
+    /// JobSchedulerAllocationTests).
+    /// </summary>
+    [TestCase(1)]
+    [TestCase(8)]
+    public void Advance_OfAWorldWhoseSystemsRunOnTheSchedulerAfterWarmUp_AllocatesNothing(int threads)
+    {
+        using var host = new WorldHost(hashTicks: HashTicksKept, threads: threads, chunkSize: 16);
+        var world = host.Build([new FieldsModule(FieldRows)]);
+
+        var allocated = Allocation.Measure(WarmUpRuns, FieldTicks, _ => world.Advance());
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: the last tick's fold of the levels is in the trail, and it is not the fold
+        // of levels nobody wrote.
+        Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + FieldTicks));
+        Assert.That(world.GetStore(FieldsModule.Total).HashCount, Is.EqualTo(WarmUpRuns + FieldTicks));
+    }
+
+    /// <summary>
+    /// A host may ask for the world's state hash as often as every tick, to compare two runs as they go: it
+    /// hashes the latest hash tick's store hashes where the trail keeps them and copies nothing.
+    /// </summary>
+    [Test]
+    public void FinalStateHash_AfterWarmUp_AllocatesNothing()
+    {
+        using var host = new WorldHost(hashTicks: HashTicksKept);
+        var world = host.Build(
+            [new LedgerModule("a:bank", "a:ledger", LedgerRows), new LedgerModule("a:mint", "a:coins", LedgerRows)]);
+        world.Advance();
+        var asked = 0;
+        ulong latest = 0;
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ =>
+        {
+            latest = world.FinalStateHash();
+            asked++;
+        });
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every run asked, and was given the hash of the one tick the world ran.
+        Assert.That(asked, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+        Assert.That(latest, Is.EqualTo(world.FinalStateHash()).And.Not.Zero);
     }
 }

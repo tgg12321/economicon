@@ -1,0 +1,10 @@
+// The pack a game's own content would arrive in, standing in for it with nothing in it that means anything
+// to a game. It declares itself exactly as a mod does, and it is handed to the loading call as one source
+// among the others: there is no second way in for a base pack (design principle 3).
+{
+  "id": "testpack.base",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": [],
+  "carriesCode": false
+}

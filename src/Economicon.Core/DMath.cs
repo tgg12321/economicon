@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 namespace Economicon.Core;
 
@@ -49,16 +50,33 @@ public static partial class DMath
     /// </exception>
     public static long Abs(long value)
     {
+        if (!TryAbs(value, out var distance))
+        {
+            ThrowAbsOverflowed("long");
+        }
+
+        return distance;
+    }
+
+    /// <summary>
+    /// <see cref="Abs(long)"/> for a caller that may not throw: false, and a distance of zero, where that
+    /// one throws.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool TryAbs(long value, out long distance)
+    {
         // Two's complement holds one more negative value than positive, so the lowest value's distance from
         // zero is the one distance the type cannot hold. Tested here rather than left to a checked context, so
         // Debug and Release fail the same way and the message can name the function
         // (work/m1-fixed-math/questions.md, A5).
         if (value == long.MinValue)
         {
-            ThrowAbsOverflowed("long");
+            distance = 0;
+            return false;
         }
 
-        return value < 0 ? -value : value;
+        distance = value < 0 ? -value : value;
+        return true;
     }
 
     /// <summary>The distance of <paramref name="value"/> from zero.</summary>
@@ -114,19 +132,37 @@ public static partial class DMath
     /// </exception>
     public static long Clamp(long value, long minimum, long maximum)
     {
-        // Compared, not subtracted: bounds a whole range apart would overflow a difference and let the call
-        // through with no value to return.
-        if (minimum > maximum)
+        if (!TryClamp(value, minimum, maximum, out var clamped))
         {
             ThrowClampBoundsCrossed(nameof(minimum), "long");
         }
 
-        if (value < minimum)
+        return clamped;
+    }
+
+    /// <summary>
+    /// <see cref="Clamp(long, long, long)"/> for a caller that may not throw: false, and a result of zero,
+    /// where that one throws.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool TryClamp(long value, long minimum, long maximum, out long clamped)
+    {
+        // Compared, not subtracted: bounds a whole range apart would overflow a difference and let the call
+        // through with no value to return.
+        if (minimum > maximum)
         {
-            return minimum;
+            clamped = 0;
+            return false;
         }
 
-        return value > maximum ? maximum : value;
+        if (value < minimum)
+        {
+            clamped = minimum;
+            return true;
+        }
+
+        clamped = value > maximum ? maximum : value;
+        return true;
     }
 
     /// <summary>

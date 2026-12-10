@@ -1,4 +1,20 @@
 #nullable enable
+Economicon.Sim.IStateStore
+Economicon.Sim.IStateStore.Hash() -> ulong
+Economicon.Sim.IStateStore.HashCount.get -> long
+Economicon.Sim.IStateStore.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.IStateStore.WriteBytes(System.Buffers.IBufferWriter<byte>! writer) -> void
+Economicon.Sim.StateHash
+Economicon.Sim.TableStore
+Economicon.Sim.TableStore.Hash() -> ulong
+Economicon.Sim.TableStore.HashCount.get -> long
+Economicon.Sim.TableStore.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.TableStore.Read<T>(int column) -> System.ReadOnlySpan<T>
+Economicon.Sim.TableStore.RowCount.get -> int
+Economicon.Sim.TableStore.TableStore(Economicon.Core.NamespacedId id, int rowCount, params System.ReadOnlySpan<System.Type!> columnTypes) -> void
+Economicon.Sim.TableStore.Write<T>(int column) -> System.Span<T>
+Economicon.Sim.TableStore.WriteBytes(System.Buffers.IBufferWriter<byte>! writer) -> void
+static Economicon.Sim.StateHash.Of(System.ReadOnlySpan<byte> bytes) -> ulong
 Economicon.Sim.IModule
 Economicon.Sim.IModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
 Economicon.Sim.IModule.Id.get -> Economicon.Core.NamespacedId
@@ -97,3 +113,104 @@ static Economicon.Sim.ModuleVersion.operator ==(Economicon.Sim.ModuleVersion lef
 ~override Economicon.Sim.ModuleVersion.Equals(object obj) -> bool
 Economicon.Sim.WorldSystemTimes
 static Economicon.Sim.WorldSystemTimes.Of(Economicon.Sim.World! world) -> Economicon.Core.ScenarioSystemTimes![]!
+Economicon.Sim.ModuleBuilder.AddTableStore(Economicon.Core.NamespacedId id, int rowCount, params System.ReadOnlySpan<System.Type!> columnTypes) -> Economicon.Sim.TableStore!
+Economicon.Sim.World.GetStore(Economicon.Core.NamespacedId id) -> Economicon.Sim.IStateStore!
+Economicon.Sim.StoreAccessException
+Economicon.Sim.SystemDeclaration.Reads.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.SystemDeclaration.Reads.init -> void
+Economicon.Sim.SystemDeclaration.Writes.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.SystemDeclaration.Writes.init -> void
+Economicon.Sim.World.ChecksStoreAccess.get -> bool
+Economicon.Sim.WorldBuilder.ChecksStoreAccess.get -> bool
+Economicon.Sim.WorldBuilder.ChecksStoreAccess.init -> void
+Economicon.Sim.StoreAccessException.StoreAccessException(string! message, System.Exception? innerException = null) -> void
+Economicon.Sim.HashTrail
+Economicon.Sim.HashTrail.Count.get -> int
+Economicon.Sim.HashTrail.TickCapacity.get -> int
+Economicon.Sim.HashTrail.this[int index].get -> Economicon.Sim.HashTrailEntry
+Economicon.Sim.HashTrailEntry
+Economicon.Sim.HashTrailEntry.Deconstruct(out long Tick, out Economicon.Core.NamespacedId Store, out ulong Hash) -> void
+Economicon.Sim.HashTrailEntry.Equals(Economicon.Sim.HashTrailEntry other) -> bool
+Economicon.Sim.HashTrailEntry.Hash.get -> ulong
+Economicon.Sim.HashTrailEntry.Hash.init -> void
+Economicon.Sim.HashTrailEntry.HashTrailEntry() -> void
+Economicon.Sim.HashTrailEntry.HashTrailEntry(long Tick, Economicon.Core.NamespacedId Store, ulong Hash) -> void
+Economicon.Sim.HashTrailEntry.Store.get -> Economicon.Core.NamespacedId
+Economicon.Sim.HashTrailEntry.Store.init -> void
+Economicon.Sim.HashTrailEntry.Tick.get -> long
+Economicon.Sim.HashTrailEntry.Tick.init -> void
+Economicon.Sim.World.HashInterval.get -> int
+Economicon.Sim.World.HashTrail.get -> Economicon.Sim.HashTrail!
+Economicon.Sim.WorldBuilder.HashInterval.get -> int
+Economicon.Sim.WorldBuilder.HashInterval.init -> void
+Economicon.Sim.WorldBuilder.HashTickCapacity.get -> int
+Economicon.Sim.WorldBuilder.HashTickCapacity.init -> void
+override Economicon.Sim.HashTrailEntry.GetHashCode() -> int
+static Economicon.Sim.HashTrailEntry.operator !=(Economicon.Sim.HashTrailEntry left, Economicon.Sim.HashTrailEntry right) -> bool
+static Economicon.Sim.HashTrailEntry.operator ==(Economicon.Sim.HashTrailEntry left, Economicon.Sim.HashTrailEntry right) -> bool
+~override Economicon.Sim.HashTrailEntry.Equals(object obj) -> bool
+~override Economicon.Sim.HashTrailEntry.ToString() -> string
+Economicon.Sim.HashTrail.StoreCount.get -> int
+Economicon.Sim.World.FinalStateHash() -> ulong
+Economicon.Sim.WorldStateHashes
+static Economicon.Sim.WorldStateHashes.Of(Economicon.Sim.World! world) -> Economicon.Core.ScenarioStateHashes!
+Economicon.Sim.SystemContext.ChunkSize.get -> int
+Economicon.Sim.SystemContext.ChunkStream(in Economicon.Core.Jobs.Chunk chunk) -> Economicon.Core.RandomSource
+Economicon.Sim.SystemContext.Jobs.get -> Economicon.Core.Jobs.JobScheduler!
+Economicon.Sim.World.ChunkSize.get -> int
+Economicon.Sim.WorldBuilder.ChunkSize.get -> int
+Economicon.Sim.WorldBuilder.ChunkSize.init -> void
+Economicon.Sim.WorldBuilder.Jobs.get -> Economicon.Core.Jobs.JobScheduler!
+Economicon.Sim.WorldBuilder.Jobs.init -> void
+Economicon.Sim.Component
+Economicon.Sim.Component.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.Component<T>
+Economicon.Sim.ModuleBuilder.AddComponent<T>(Economicon.Core.NamespacedId id) -> Economicon.Sim.Component<T>!
+Economicon.Sim.Archetype
+Economicon.Sim.ModuleBuilder.AddArchetype(params System.ReadOnlySpan<Economicon.Sim.Component!> components) -> Economicon.Sim.Archetype!
+Economicon.Sim.Component<T>.Read(Economicon.Core.EntityId entity) -> T
+Economicon.Sim.Component<T>.Write(Economicon.Core.EntityId entity) -> T
+Economicon.Sim.WorldBuilder.StartingEntityRows.get -> int
+Economicon.Sim.WorldBuilder.StartingEntityRows.init -> void
+Economicon.Sim.EntityQuery
+Economicon.Sim.EntityQuery.Enumerator
+Economicon.Sim.EntityQuery.Enumerator.Current.get -> Economicon.Sim.EntityRows
+Economicon.Sim.EntityQuery.Enumerator.Enumerator() -> void
+Economicon.Sim.EntityQuery.Enumerator.MoveNext() -> bool
+Economicon.Sim.EntityQuery.GetEnumerator() -> Economicon.Sim.EntityQuery.Enumerator
+Economicon.Sim.EntityRows
+Economicon.Sim.EntityRows.EntityRows() -> void
+Economicon.Sim.EntityRows.Ids.get -> System.ReadOnlySpan<Economicon.Core.EntityId>
+Economicon.Sim.Component<T>.Read(Economicon.Sim.EntityRows rows) -> System.ReadOnlySpan<T>
+Economicon.Sim.Component<T>.Write(Economicon.Sim.EntityRows rows) -> System.Span<T>
+Economicon.Sim.ModuleBuilder.AddQuery(params System.ReadOnlySpan<Economicon.Sim.Component!> components) -> Economicon.Sim.EntityQuery!
+Economicon.Sim.NewEntity
+Economicon.Sim.NewEntity.NewEntity() -> void
+Economicon.Sim.NewEntity.Set<T>(Economicon.Sim.Component<T>! component, in T value) -> void
+Economicon.Sim.SystemContext.Remove(Economicon.Core.EntityId entity) -> void
+Economicon.Sim.SystemContext.Spawn(Economicon.Sim.Archetype! archetype) -> Economicon.Sim.NewEntity
+Economicon.Sim.WorldBuilder.StartingEntityCommands.get -> int
+Economicon.Sim.WorldBuilder.StartingEntityCommands.init -> void
+Economicon.Sim.Component.Hash() -> ulong
+Economicon.Sim.Component.HashCount.get -> long
+Economicon.Sim.Component.WriteBytes(System.Buffers.IBufferWriter<byte>! writer) -> void
+Economicon.Sim.SystemContext.LogAbout(Economicon.Core.EntityId entity) -> Economicon.Core.LoggedEntity
+Economicon.Sim.GridShape
+Economicon.Sim.GridShape.Deconstruct(out int Width, out int Height) -> void
+Economicon.Sim.GridShape.Equals(Economicon.Sim.GridShape other) -> bool
+Economicon.Sim.GridShape.GridShape() -> void
+Economicon.Sim.GridShape.GridShape(int Width, int Height) -> void
+Economicon.Sim.GridShape.Height.get -> int
+Economicon.Sim.GridShape.Height.init -> void
+Economicon.Sim.GridShape.Width.get -> int
+Economicon.Sim.GridShape.Width.init -> void
+Economicon.Sim.ModuleBuilder.AddTableStore(Economicon.Core.NamespacedId id, int rowCount, Economicon.Sim.GridShape shape, params System.ReadOnlySpan<System.Type!> columnTypes) -> Economicon.Sim.TableStore!
+Economicon.Sim.TableStore.Shape.get -> Economicon.Sim.GridShape?
+Economicon.Sim.TableStore.TableStore(Economicon.Core.NamespacedId id, int rowCount, Economicon.Sim.GridShape shape, params System.ReadOnlySpan<System.Type!> columnTypes) -> void
+override Economicon.Sim.GridShape.GetHashCode() -> int
+static Economicon.Sim.GridShape.operator !=(Economicon.Sim.GridShape left, Economicon.Sim.GridShape right) -> bool
+static Economicon.Sim.GridShape.operator ==(Economicon.Sim.GridShape left, Economicon.Sim.GridShape right) -> bool
+~override Economicon.Sim.GridShape.Equals(object obj) -> bool
+~override Economicon.Sim.GridShape.ToString() -> string
+Economicon.Sim.GridStoreImage
+static Economicon.Sim.GridStoreImage.Of(Economicon.Core.FieldRasterizer! rasterizer, Economicon.Sim.World! world, Economicon.Core.NamespacedId store, int column) -> Economicon.Core.FieldImage

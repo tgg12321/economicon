@@ -6,7 +6,9 @@ namespace Economicon.Cli;
 
 /// <summary>
 /// What the measured ticks of one pass of a benchmark scenario cost: the time of a tick in nanoseconds, the
-/// ticks longer than the scenario's maximum budget, and the bytes allocated on the thread that ran them.
+/// ticks longer than the scenario's maximum budget, and the bytes allocated on the thread that ran them,
+/// with the bytes the scenario counted on its other threads where it counts them
+/// (<see cref="BenchmarkScenario.AllocatedOnOtherThreads"/>).
 /// </summary>
 public sealed record ScenarioMeasurement(
     long MedianNanoseconds, long Percentile99Nanoseconds, long MaximumNanoseconds, int Hitches, long AllocatedBytes)
@@ -16,18 +18,24 @@ public sealed record ScenarioMeasurement(
     /// <summary>
     /// Makes the scenario new, runs its warm-up ticks and then its measured ticks, each timed alone with
     /// <paramref name="time"/>: the host's clock, which the scenario is handed too. The times are the first
-    /// pass's; the byte count is only reported once a second pass of the same ticks has read it too.
+    /// pass's; the byte count is only reported once a second pass of the same ticks has read it too, except
+    /// for a scenario that may allocate, which is measured in one pass because no rule judges its bytes.
     /// </summary>
     public static ScenarioMeasurement Of(BenchmarkScenario scenario, TimeProvider time)
     {
         var pass = PassOf(scenario, time);
-        if (pass.AllocatedBytes == 0)
+
+        // A thread's byte counter only ever rises, so nothing can make a reading too low: a pass within what
+        // the scenario allows is proof that its ticks kept to it, and a scenario that allows nothing is this
+        // same test at zero.
+        if (scenario.MayAllocate || pass.AllocatedBytes <= ScenarioJudgement.BytesAllowedOf(scenario))
         {
+            // Neither reading of the count is a verdict on a scenario that may allocate, so a second pass of
+            // one would load all its content again to confirm a number nothing judges.
             return pass;
         }
 
-        // A thread's byte counter only ever rises, so nothing can make a reading of zero too low and zero is
-        // proof that the ticks allocated nothing. Above zero it is not proof of the opposite: the runtime
+        // Over the allowance it is not proof of the opposite: the runtime
         // charges the thread that happens to be casting when a table it shares between threads grows (3,120
         // to 98,352 bytes, one rung per size of it), and a background collection leaves up to 8 KB of a
         // dropped allocation buffer on the count. Both are races that catch a pass now and then, while ticks
@@ -48,6 +56,10 @@ public sealed record ScenarioMeasurement(
             runTick(tick);
         }
 
+        // A scenario that hands work to other threads counts their bytes itself, since no thread can read
+        // another's count. Its count is read outside this thread's two readings, so reading it costs this
+        // thread's count nothing.
+        var onOtherThreads = scenario.AllocatedOnOtherThreads?.Invoke() ?? 0;
         var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
         for (var tick = 0; tick < tickTimes.Length; tick++)
         {
@@ -57,6 +69,7 @@ public sealed record ScenarioMeasurement(
         }
 
         allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBytes;
+        allocatedBytes += (scenario.AllocatedOnOtherThreads?.Invoke() ?? 0) - onOtherThreads;
 
         // The times stay in the clock's own units until here, and become nanoseconds in whole numbers: the
         // same tick reads the same on a clock of any frequency, with nothing rounded through a double.

@@ -87,6 +87,30 @@ public class ScenarioJudgementTests
         Assert.That(judgement.Failures[0], Does.Contain(Scenario.Name).And.Contains("24").And.Contains("bytes"));
     }
 
+    // Loading is the one kind of work econ bench measures that may allocate: it runs as a background job and
+    // not in a tick (docs/design, section 4.2), so the scenario says so and the zero-byte rule says nothing
+    // about it. Its bytes are still reported, which is the whole of what a reader gets about them.
+    [Test]
+    public void Of_TicksOfAScenarioThatMayAllocate_PassesAndStillReportsTheBytes()
+    {
+        var loads = new BenchmarkScenario(
+            "economicon:pack-order",
+            warmUpTicks: 1,
+            measuredTicks: 5,
+            Scenario.Budget,
+            static _ => static _ => { })
+        {
+            MayAllocate = true,
+        };
+        var measurement = Measured with { AllocatedBytes = 4_000_000 };
+
+        var judgement = ScenarioJudgement.Of(loads, measurement, Baseline);
+
+        Assert.That(judgement.Failures, Is.Empty);
+        Assert.That(judgement.Passes, Is.True);
+        Assert.That(judgement.Measurement.AllocatedBytes, Is.EqualTo(4_000_000));
+    }
+
     // The stored baseline is information and not a verdict: a difference beyond the tolerance says so in the
     // report and leaves the run passing (goal.md, *Done when*, item 4). --against <commit> is what judges a
     // slowdown.
@@ -220,5 +244,164 @@ public class ScenarioJudgementTests
 
         Assert.That(judgement.Failures, Has.Exactly(2).Items);
         Assert.That(judgement.Failures, Has.One.Contains("median").And.One.Contains("bytes"));
+    }
+
+    // The one scenario the zero-byte rule is relaxed for states the bytes a tick of it may allocate, which
+    // every other scenario leaves at none (work/m2-field-images/questions.md, Q1: .NET 10 has no deflater
+    // that can be reused for a second image, so making a picture cannot reach zero).
+    private static readonly BenchmarkScenario WithAnAllowance = new(
+        "economicon:field-image",
+        warmUpTicks: 5,
+        measuredTicks: 101,
+        new TickBudget(
+            Median: TimeSpan.FromMilliseconds(500),
+            Percentile99: TimeSpan.FromMilliseconds(500),
+            Maximum: TimeSpan.FromMilliseconds(500)),
+        static _ => static _ => { })
+    {
+        BytesAllowedPerTick = 512,
+    };
+
+    // The engine's diagnostics variants: the same eight worlds with the diagnostics switched on, whose
+    // median may add a fifth of the median the worlds measured without them (the owner's answer to Q1,
+    // work/m1-jobs/questions.md). They have no tick budget of their own, so the allowance is the only
+    // limit either of them is held to.
+    private const string WithoutTheDiagnostics = "economicon:core-load-8-worlds-no-diagnostics";
+    private const int AFifth = 20;
+
+    private static readonly BenchmarkScenario WithTheDiagnostics = new(
+        "economicon:core-load-8-worlds-capture-on",
+        warmUpTicks: 5,
+        measuredTicks: 21,
+        new TickBudget(TimeSpan.MaxValue, TimeSpan.MaxValue, TimeSpan.MaxValue),
+        static _ => static _ => { })
+    {
+        AddedCostLimit = new AddedCostLimit(WithoutTheDiagnostics, AFifth),
+    };
+
+    // The worlds without the diagnostics at the median this shape measured on the owner's PC
+    // (work/m1-jobs/progress.md, T10), rounded to whole milliseconds so a fifth of it is a whole number.
+    private static readonly ScenarioMeasurement Unwatched = new(
+        MedianNanoseconds: 18_000_000,
+        Percentile99Nanoseconds: 20_000_000,
+        MaximumNanoseconds: 30_000_000,
+        Hitches: 0,
+        AllocatedBytes: 0);
+
+    [TestCase(19, TestName = "{m}(a point under the allowance)")]
+    [TestCase(20, TestName = "{m}(exactly the allowance)")]
+    public void Of_AMedianThatAddsWithinTheScenariosAllowance_Passes(int percentAdded)
+    {
+        var measurement = Watched(percentAdded);
+
+        var judgement = ScenarioJudgement.Of(
+            WithTheDiagnostics, measurement, BaselineOf(measurement), addedCostOver: Unwatched);
+
+        Assert.That(judgement.Failures, Is.Empty);
+        Assert.That(judgement.Passes, Is.True);
+    }
+
+    // A fifth is 4.6x what the engine's diagnostics cost this shape today, so only a real change to what
+    // they cost a tick brings a run here (questions.md, Q1).
+    [Test]
+    public void Of_AMedianThatAddsPastTheScenariosAllowance_FailsNamingTheScenarioTheCostAndTheAllowance()
+    {
+        var measurement = Watched(percentAdded: 21);
+
+        var judgement = ScenarioJudgement.Of(
+            WithTheDiagnostics, measurement, BaselineOf(measurement), addedCostOver: Unwatched);
+
+        Assert.That(judgement.Failures, Has.Exactly(1).Items);
+        Assert.That(
+            judgement.Failures[0],
+            Is.EqualTo(
+                $"{WithTheDiagnostics.Name}: its median adds 3780000 ns over {WithoutTheDiagnostics}'s median "
+                + "of 18000000 ns, more than the 20 % of it that it may add, which is 3600000 ns."));
+    }
+
+    // The allowance is a budget, so one with nothing to be read against fails the scenario as a median limit
+    // does: an allowance quietly not checked would read as one that held.
+    [Test]
+    public void Of_AnAllowanceOverAScenarioThatDidNotRunBeforeIt_FailsSayingSo()
+    {
+        var judgement = ScenarioJudgement.Of(
+            WithTheDiagnostics, Unwatched, BaselineOf(Unwatched), addedCostOver: null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(judgement.AddedCost, Is.Null);
+            Assert.That(judgement.Failures, Has.Exactly(1).Items);
+            Assert.That(
+                judgement.Failures[0],
+                Is.EqualTo(
+                    $"{WithTheDiagnostics.Name}: its median may add 20 % of {WithoutTheDiagnostics}'s, which "
+                    + "did not run before it in this pass, so nothing says whether it is within the "
+                    + "allowance."));
+        });
+    }
+
+    // What a reader and an agent come to the pair for: the three differences and the margin left on the
+    // median.
+    [Test]
+    public void Of_AMedianWithinTheAllowance_ReadsTheThreeDifferencesAndTheAllowance()
+    {
+        var measurement = Watched(percentAdded: 19);
+
+        var judgement = ScenarioJudgement.Of(
+            WithTheDiagnostics, measurement, BaselineOf(measurement), addedCostOver: Unwatched);
+
+        Assert.That(
+            judgement.AddedCost,
+            Is.EqualTo(
+                new AddedCost(
+                    WithoutTheDiagnostics,
+                    MedianNanoseconds: 3_420_000,
+                    Percentile99Nanoseconds: 0,
+                    MaximumNanoseconds: 0,
+                    AllowedMedianNanoseconds: 3_600_000)));
+    }
+
+    // The worlds with the diagnostics on: the same times but for a median that adds the stated percent of
+    // the unwatched median, so the allowance is what decides the pass.
+    private static ScenarioMeasurement Watched(int percentAdded) =>
+        Unwatched with
+        {
+            MedianNanoseconds =
+                Unwatched.MedianNanoseconds + (Unwatched.MedianNanoseconds * percentAdded / 100),
+        };
+
+    // A baseline of the pass's own times: the difference from a baseline is information and never a failure,
+    // so one that matches keeps these tests about the allowance alone.
+    private static ScenarioBaseline BaselineOf(ScenarioMeasurement measurement) =>
+        new(
+            measurement.MedianNanoseconds, measurement.Percentile99Nanoseconds, measurement.MaximumNanoseconds);
+
+    [TestCase(280 * 101, TestName = "{m}(what an image really costs)")]
+    [TestCase(512 * 101, TestName = "{m}(exactly the whole allowance)")]
+    public void Of_TicksThatAllocatedWithinTheScenariosAllowance_Passes(long allocated)
+    {
+        var measurement = Measured with { AllocatedBytes = allocated };
+
+        var judgement = ScenarioJudgement.Of(
+            WithAnAllowance, measurement, new ScenarioBaseline(54_600, 139_500, 532_000));
+
+        Assert.That(judgement.Failures, Is.Empty);
+        Assert.That(judgement.Passes, Is.True);
+    }
+
+    // A regression that allocated per pixel, per row or on the large object heap is far past the allowance,
+    // which is what keeps the relaxed rule worth running.
+    [Test]
+    public void Of_TicksThatAllocatedPastTheScenariosAllowance_FailsNamingTheAllowanceAndTheBytes()
+    {
+        var measurement = Measured with { AllocatedBytes = (512 * 101) + 1 };
+
+        var judgement = ScenarioJudgement.Of(
+            WithAnAllowance, measurement, new ScenarioBaseline(54_600, 139_500, 532_000));
+
+        Assert.That(judgement.Failures, Has.Exactly(1).Items);
+        Assert.That(
+            judgement.Failures[0],
+            Does.Contain(WithAnAllowance.Name).And.Contains("51713").And.Contains("512").And.Contains("51712"));
     }
 }
