@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using Economicon.Core;
 using SampleBasePack;
 using TestMod;
@@ -24,7 +25,8 @@ internal sealed record DefTypeUnderTest(
     string List,
     string Nested,
     string NestedFraction,
-    string NestedWhole)
+    string NestedWhole,
+    string Optional)
 {
     /// <summary>The base pack's def type, brought by the engine's own sample content.</summary>
     public static readonly DefTypeUnderTest Sample = new(
@@ -39,7 +41,8 @@ internal sealed record DefTypeUnderTest(
         List: "steps",
         Nested: "measure",
         NestedFraction: "weight",
-        NestedWhole: "limit");
+        NestedWhole: "limit",
+        Optional: "note");
 
     /// <summary>The same, for the def type the stand-in mod brings.</summary>
     public static readonly DefTypeUnderTest Mod = new(
@@ -54,7 +57,8 @@ internal sealed record DefTypeUnderTest(
         List: "trail",
         Nested: "grade",
         NestedFraction: "weight",
-        NestedWhole: "limit");
+        NestedWhole: "limit",
+        Optional: "note");
 
     public string PackId => TypeId.Pack;
 
@@ -68,6 +72,29 @@ internal sealed record DefTypeUnderTest(
 
     /// <summary>The one field a patch of this def type writes, and the value it writes.</summary>
     public string OneField => $"\"{Whole}\": 42";
+
+    /// <summary>An ID of this def type's own pack that no file declares a def under.</summary>
+    public string Nobody => $"{TypeId.Pack}:nobody";
+
+    /// <summary>
+    /// Text with everything this def type calls its own - its pack, its name, its fields' names - replaced
+    /// by the role each plays, so that what two def types' files and reports say can be compared character
+    /// for character. The replacements need not read well; they need to be the same for either def type.
+    /// </summary>
+    public string ByRole(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return text
+            .Replace($"\"{Whole}\"", "\"<whole>\"", StringComparison.Ordinal)
+            .Replace($"\"{Fraction}\"", "\"<fraction>\"", StringComparison.Ordinal)
+            .Replace($"\"{Truth}\"", "\"<truth>\"", StringComparison.Ordinal)
+            .Replace($"\"{Words}\"", "\"<words>\"", StringComparison.Ordinal)
+            .Replace($"\"{Reference}\"", "\"<reference>\"", StringComparison.Ordinal)
+            .Replace($"\"{List}\"", "\"<list>\"", StringComparison.Ordinal)
+            .Replace($"\"{Nested}\"", "\"<nested>\"", StringComparison.Ordinal)
+            .Replace($"{TypeId.Pack}:", "<pack>:", StringComparison.Ordinal)
+            .Replace(TypeId.Name, "<type>", StringComparison.Ordinal);
+    }
 
     /// <summary>A def of this type under <paramref name="id"/>, on one line, with whatever is added to it.</summary>
     public string DefOf(string id, string extra = "") =>
@@ -87,6 +114,32 @@ internal sealed record DefTypeUnderTest(
         };
         return $"{{ \"type\": \"{TypeId}\", \"id\": \"{id}\", \"{operation}\": {{ {body} }} }}";
     }
+
+    /// <summary>
+    /// A def that inherits from another and writes one field of its own, on one line: everything else about
+    /// it, its def type's required fields included, comes from the def above it.
+    /// </summary>
+    public string ChildOf(string id, string parent) =>
+        $"{{ \"type\": \"{TypeId}\", \"id\": \"{id}\", \"parent\": \"{parent}\", \"{Words}\": \"its own\" }}";
+
+    /// <summary>
+    /// A chain of defs of this type, each inheriting from the one before it and the first from nothing, so
+    /// the def at a given depth is the one named for it.
+    /// </summary>
+    public string[] Chain(int defs)
+    {
+        var chain = new string[defs];
+        for (var at = 0; at < defs; at++)
+        {
+            chain[at] = at == 0 ? DefOf(InTheChain(0)) : ChildOf(InTheChain(at), InTheChain(at - 1));
+        }
+
+        return chain;
+    }
+
+    /// <summary>The name the def at a depth of the chain is written under.</summary>
+    public string InTheChain(int at) =>
+        $"{TypeId.Pack}:link-{at.ToString("00", CultureInfo.InvariantCulture)}";
 
     /// <summary>What a def writes to name the def it inherits from.</summary>
     public static string Inheriting(string id) => $", \"parent\": \"{id}\"";

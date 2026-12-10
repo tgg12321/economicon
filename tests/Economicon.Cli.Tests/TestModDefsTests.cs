@@ -126,7 +126,9 @@ public class TestModDefsTests
             Assert.That(inTheMod.Stage, Is.EqualTo(inTheBasePack.Stage));
             Assert.That(inTheMod.Line, Is.EqualTo(fault.Line));
             Assert.That(inTheMod.Line, Is.EqualTo(inTheBasePack.Line));
-            Assert.That(inTheMod.WhatTheColumnPointsAt, Is.EqualTo(inTheBasePack.WhatTheColumnPointsAt));
+            Assert.That(
+                inTheMod.WhatTheColumnPointsAt(Mod.SeededWith(fault.Seed)),
+                Is.EqualTo(inTheBasePack.WhatTheColumnPointsAt(Sample.SeededWith(fault.Seed))));
             Assert.That(inTheMod.Path, Is.EqualTo(Defs));
             Assert.That(inTheMod.Path, Is.EqualTo(inTheBasePack.Path));
             Assert.That(inTheMod.Pack, Is.EqualTo("testmod"), "the mod's own pack, not the engine's");
@@ -138,7 +140,7 @@ public class TestModDefsTests
 
     // The one fault a seeded file gives, read out of the verb's own JSON so that what the test compares is
     // what a modder would see (.claude/rules/visibility.md).
-    private static Fault OnlyFaultOf(DefTypeUnderTest type, string seed)
+    private static ReportedFault OnlyFaultOf(DefTypeUnderTest type, string seed)
     {
         using var folder = PackFolder.Create();
         var pack = folder.Pack(type.PackId, PackFolder.Manifest(type.PackId), (Defs, type.SeededWith(seed)));
@@ -149,7 +151,7 @@ public class TestModDefsTests
         var errors = report.RootElement.GetProperty("errors");
         Assert.That(run.ExitCode, Is.EqualTo(ContentFaults), run.Error);
         Assert.That(errors.GetProperty("total").GetInt32(), Is.EqualTo(1), run.Output);
-        return Fault.Of(errors.GetProperty("shown")[0], type.SeededWith(seed));
+        return ReportedFault.Of(errors.GetProperty("shown")[0]);
     }
 
     /// <summary>
@@ -172,43 +174,5 @@ public class TestModDefsTests
         TestContext.Out.WriteLine($"econ content validate {pack} --json -> {exitCode}");
         TestContext.Out.WriteLine(output.ToString());
         return (exitCode, output.ToString(), error.ToString());
-    }
-
-    /// <summary>
-    /// One reported fault, as the verb's JSON holds it, with what its line and column point at in the file
-    /// it was found in. The column itself cannot be compared between the two def types - it moves with the
-    /// length of the field's name - but what it lands on is the value both files wrote, character for
-    /// character.
-    /// </summary>
-    private sealed record Fault(
-        string Kind,
-        string Stage,
-        string Pack,
-        string Path,
-        int Line,
-        string WhatTheColumnPointsAt,
-        string[] Ids)
-    {
-        public static Fault Of(JsonElement fault, string file)
-        {
-            var line = fault.GetProperty("line").GetInt32();
-            var column = fault.GetProperty("column").GetInt32();
-            var text = file.Split('\n')[line - 1];
-            return new(
-                fault.GetProperty("kind").GetString()!,
-                fault.GetProperty("stage").GetString()!,
-                fault.GetProperty("pack").GetString()!,
-                fault.GetProperty("path").GetString()!,
-                line,
-                text[(column - 1)..].TrimEnd('\r'),
-                IdsOf(fault));
-        }
-
-        // A fault about no def at all - a file nobody can parse - names no IDs, and the verb leaves the
-        // array out rather than writing an empty one.
-        private static string[] IdsOf(JsonElement fault) =>
-            fault.TryGetProperty("ids", out var ids)
-                ? [.. ids.EnumerateArray().Select(id => id.GetString()!)]
-                : [];
     }
 }
