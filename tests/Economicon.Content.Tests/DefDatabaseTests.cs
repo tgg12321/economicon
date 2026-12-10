@@ -46,6 +46,8 @@ public class DefDatabaseTests
 
         var database = ContentLoad.Of(packs, Things.Registered(), NoValues).Database!;
 
+        // Written out so that whoever reads the run sees the slots themselves and not only that they held.
+        TestContext.Out.WriteLine(string.Join(", ", LabelsBySlot(database).Select((id, slot) => $"{slot} {id}")));
         Assert.Multiple(() =>
         {
             Assert.That(database.Count, Is.EqualTo(3));

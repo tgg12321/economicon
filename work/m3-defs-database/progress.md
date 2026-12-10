@@ -342,3 +342,90 @@ public bool TryGetSlot(NamespacedId id, out int slot)
   first def type that does, not a change here.
 - `content-read`'s four def types declare `IReadOnlyList<T>`. If a later goal wants `defs-lookup` to read a
   list item inside the budget, those records would have to declare arrays instead.
+
+## T2: the defs database (2026-12-10)
+
+The store T1 chose, built: one array over every def of every pack indexed by its slot, one frozen
+`pack:name` index beside it, and the slots handed out pack by pack in load order and by the def's own ID
+inside a pack (A4). A load exposes it when every one of its stages found nothing, and nothing can change it
+afterwards.
+
+**What changed.**
+- `src/Economicon.Content/DefDatabase.cs` (new, 150 lines): `Count`, `Get<TDef>(slot)` and
+  `TryGetSlot(id, out slot)`, built by an internal `Of(defs)`. The read is a bounds check, one array load
+  and a type check (layout B of T1); the index is `FrozenDictionary<NamespacedId, int>`, asked once per name
+  while content loads and never on a read path, and never enumerated. A slot no def has is an
+  `ArgumentOutOfRangeException` naming the slot and how many defs there are; a def asked for as another def
+  type is an `InvalidOperationException` naming the slot and both record types, and the slot still holds its
+  own def.
+- `src/Economicon.Content/ContentLoad.cs`: `Database`, which is null when any stage reported a fault -
+  no database at all rather than an empty one - and is built from the bound defs once every stage, including
+  the ones a caller attached, found nothing.
+- `src/Economicon.Content/PublicAPI.Unshipped.txt`: the five members above. **Reason for the note for
+  review:** the database and its two lookups are the goal's public surface (goal.md, *Owner files this goal
+  may change*); nothing was removed or changed, five lines were appended.
+- `tests/Economicon.Content.Tests/Economicon.Content.Tests.csproj`: `PredefinedCulturesOnly=false` so a
+  `tr-TR` culture object can be made at all, and `WhileTheCultureIs` and `CallerThreads` linked from
+  `Economicon.Core.Tests` rather than copied. **Reason:** the culture and the eight-thread tests this task
+  owes need those two helpers; linking them keeps one copy of each in the repo.
+- `tests/Economicon.Content.Tests/DefDatabaseTests.cs` (new): 14 tests, listed below.
+- `tests/Economicon.Cli.Tests/TestModDefsTests.cs`: one test
+  (`Load_ThePacksOfBothDefTypes_GivesTheModsDefASlotAsItGivesTheBasePacksDefOne`), where the stand-in mod's
+  def type and the base pack's are loaded together and both get slots through the one registry.
+
+**Each acceptance item against the test that proves it** (all in `DefDatabaseTests` unless named otherwise):
+- a database after stage (b), and no database at all from a faulted load:
+  `Database_ALoadOfTwoPacks_GivesEverySlotToADefAndFindsEachOneByItsName`,
+  `Database_ALoadAStageFoundAFaultIn_IsNoDatabaseAtAll`,
+  `Database_ALaterStageFoundAFaultIn_IsNoDatabaseAtAll`.
+- the slots are a function of the content alone:
+  `Database_TheSameDefsWrittenIntoTheOppositeFiles_GivesEveryDefTheSameSlot` (the same three defs written
+  into the pack's two def files the other way round, so the file order hands them over reversed) and
+  `Database_ALoadUnderATurkishCulture_GivesEveryDefTheSameSlot`, both comparing all slots folded into one
+  number with the IDs they were given to.
+- lookup by `pack:name`, and an ID nobody loaded: the first test above (every def and its slot) and
+  `TryGetSlot_AnIdNobodyLoaded_IsNotFound`, which also holds that the slot handed back is not 0.
+- the key confirmed against the whole ID:
+  `TryGetSlot_TwoIdsWhoseKeysCollide_FindsEachOnesOwnDefAndNeverTheOthers`, over the pair T1 found
+  (`pack:n96371` and `pack:n104470`, equal through `NamespacedId.GetHashCode`, which is the index's own key
+  function); the test asserts that premise before it asserts the two lookups.
+- a slot out of range and a def asked for as another type:
+  `Get_ASlotNoDefHas_ThrowsNamingTheSlotAndHowManyDefsThereAre` (3 and -1) and
+  `Get_ADefTypeOtherThanTheDefsOwn_ThrowsNamingTheSlotAndBothTypes`.
+- 8 threads, several holders, nothing that changes it, and a mod's def type:
+  `Get_EveryFieldOfEveryDefFromEightThreadsAtOnce_ReadsWhatOneThreadReads` (every field kind of every def
+  folded into one number, eight threads against one),
+  `Database_HandedToSeveralHoldersAtOnce_IsTheOneDatabaseAndEachReadsTheSameDefs`,
+  `Database_HasNoPublicMemberThatCouldChangeItAfterItIsBuilt` (the declared public API is the other half of
+  that one: a new public member fails the build until the API file names it), and the `TestModDefsTests` test
+  above.
+- the repeated ID: `Database_ADefIdALaterPackDeclaresAgain_HoldsTheLaterPacksDefAlone` (questions.md, A8).
+
+**What the new tests catch, each run red against a rejected alternative before the choice was kept:**
+- slots by the def's ID across the whole load, ignoring the pack's place in the load order (T1's rejected
+  global ordinal order): 3 of 14 failed.
+- slots left in the order the defs arrived, which is the order the files were listed: 4 of 14 failed.
+- the slot's def cast rather than type-checked: the wrong-type test cannot pass (an `InvalidCastException`
+  is not the `InvalidOperationException` it asserts), and the build itself refuses the unused message
+  (IDE0051).
+
+**Decisions.** The layout, the index and the slot order are T1's records above; T2 built what they chose and
+measured nothing new. The one choice T2 made is questions.md A8: a def whose ID a later pack declares again
+is replaced by that pack's and has no slot, which is design section 7 as the epic already read it, and the
+only resolution the ID table's round trip (T8) can hold under.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 23.3s` (build 9.5s, tests (fast) 11.6s, guard scan
+  2.2s), with one note for review, the declared public API, reasoned above.
+- `dotnet test tests/Economicon.Content.Tests --filter "FullyQualifiedName~DefDatabaseTests"`: 14 passed in
+  332 ms, the whole fixture inside the fast gate's 1 s.
+- Looked at: the slot table itself, which the first test now writes out, over a base pack of two defs and a
+  mod pack loading after it - `0 base:thing-b, 1 base:thing-c, 2 amod:thing-a`. The mod's def is last
+  although its ID sorts before both of the base pack's, which is A4's order in the output rather than in an
+  assertion. Printing a def by name through `econ content` is T6, so there is no CLI view of a database yet;
+  the verb reaches a database only in process (goal.md, *Done when*).
+
+**Follow-ups noticed.**
+- `ContentCheck` hands a stage the bound defs and nothing else, so T3's reference stage has no index to check
+  a name against. T3 decides how it gets one - the database built before the attached stages run and handed
+  to them, or the stage given the IDs - which is a change to one delegate and one call either way.

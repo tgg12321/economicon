@@ -101,3 +101,21 @@ needs: base defs refer to a mod's defs there. One check over the whole load is a
 the stage pipeline, where a stage sees every bound def at once.
 **To change it later:** the reference stage would have to know each pack's dependencies and would report a new
 fault kind; packs that cross-reference freely today would start failing.
+
+## A8 (T2, 2026-12-10): A mod declaring a content item the base game already has replaces it
+**Question:** The loader lets two packs declare a def of the same ID - that is how a data mod changes the
+base game - and leaves resolving it to the database. The named operations (`parent`, add, replace, patch,
+remove) are `m3-inheritance-patching`'s, so what does the database itself do with a repeated ID today?
+**Options:** (a) The last def of that ID in load order gets the slot and the earlier one gets none, which is
+the replace the epic already read design section 7 as ("a def declared again by ID in a later pack replaces
+the earlier one"; epic, *Decisions already made*). (b) Give both a slot: the ID table would then map one
+`pack:name` to two dense IDs and the round trip the ID table owes (T8) could not hold. (c) Report it as a
+fault: a pack set that `m3-inheritance-patching` will load would be refused today, and the fault kind would
+have to be withdrawn when it lands.
+**Chosen:** (a), in about five lines of the builder, with a test. It is the epic's decision implemented where
+the loader left it, not a new one, and it is the only option the ID table's round trip holds under. Nothing
+about `parent`, add, patch or remove is built here, and an explicit replace operation still belongs to
+`m3-inheritance-patching`.
+**To change it later:** the builder's "last of an ID wins" and its test. `m3-inheritance-patching` extends it
+rather than replacing it: the operations decide what a def's final value is, and the database still numbers
+one def per ID.

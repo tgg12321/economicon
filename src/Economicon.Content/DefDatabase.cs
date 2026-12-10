@@ -119,13 +119,9 @@ public sealed class DefDatabase
         // load order is where its first def arrived: the defs come pack by pack in load order (DefSet.Defs).
         var packs = new Dictionary<string, int>(StringComparer.Ordinal);
         var latestWithId = new Dictionary<NamespacedId, int>(defs.Length);
-        foreach (var def in defs)
-        {
-            packs.TryAdd(def.Where.Pack, packs.Count);
-        }
-
         for (var at = 0; at < defs.Length; at++)
         {
+            packs.TryAdd(defs[at].Where.Pack, packs.Count);
             latestWithId[defs[at].Id] = at;
         }
 
