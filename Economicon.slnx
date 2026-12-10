@@ -9,6 +9,7 @@
     <Project Path="src/Economicon.Render/Economicon.Render.csproj" />
     <Project Path="src/Economicon.RenderSmoke/Economicon.RenderSmoke.csproj" />
     <Project Path="src/Economicon.Content/Economicon.Content.csproj" />
+    <Project Path="src/Economicon.Persistence/Economicon.Persistence.csproj" />
     <Project Path="src/Economicon.Net/Economicon.Net.csproj" />
     <Project Path="src/Economicon.Session/Economicon.Session.csproj" />
   </Folder>
@@ -35,6 +36,7 @@
     <Project Path="tests/Economicon.Render.Tests/Economicon.Render.Tests.csproj" />
     <Project Path="tests/Economicon.RenderSmoke.Tests/Economicon.RenderSmoke.Tests.csproj" />
     <Project Path="tests/Economicon.Content.Tests/Economicon.Content.Tests.csproj" />
+    <Project Path="tests/Economicon.Persistence.Tests/Economicon.Persistence.Tests.csproj" />
     <Project Path="tests/Economicon.Net.Tests/Economicon.Net.Tests.csproj" />
     <Project Path="tests/Economicon.Session.Tests/Economicon.Session.Tests.csproj" />
   </Folder>
