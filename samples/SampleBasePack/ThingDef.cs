@@ -33,6 +33,9 @@ public sealed record ThingDef
     /// <summary>A nested record.</summary>
     public required MeasureDef Measure { get; init; }
 
+    /// <summary>A nested record holding a reference, which a def file may leave out.</summary>
+    public SourceDef? Source { get; init; }
+
     /// <summary>
     /// A formula giving a fixed-point number, which the rules stage parses, checks and compiles at load. A
     /// def file may leave it out.
