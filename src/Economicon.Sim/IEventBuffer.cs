@@ -28,4 +28,10 @@ internal interface IEventBuffer
     /// so nothing is copied and no array is taken.
     /// </summary>
     public void ClearForTheNextTick();
+
+    /// <summary>
+    /// The tick threw: its events are of a tick that did not happen, so they go without being handed to the
+    /// host, which goes on reading the last tick that ran to its end.
+    /// </summary>
+    public void DropTheFailedTicksEvents();
 }

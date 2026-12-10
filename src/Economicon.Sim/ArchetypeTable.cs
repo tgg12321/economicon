@@ -87,6 +87,12 @@ internal sealed class ArchetypeTable
         return new StagedSpawn(Number, _stagedCount++);
     }
 
+    /// <summary>
+    /// Drops every row staged and not yet merged, which a tick that threw before its batch leaves: the
+    /// values stay in the staging rows and the next tick stages over them.
+    /// </summary>
+    internal void DropStaged() => _stagedCount = 0;
+
     /// <summary>Adds the removal of <paramref name="row"/> to the batch.</summary>
     internal void Remove(int row)
     {

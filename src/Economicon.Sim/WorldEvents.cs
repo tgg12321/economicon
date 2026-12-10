@@ -170,6 +170,19 @@ internal sealed class WorldEvents
         return published;
     }
 
+    /// <summary>
+    /// Drops the events of a tick that threw, which <see cref="World.Advance"/> does where that tick would
+    /// have closed: the queue is empty at every tick boundary (design section 4.7), the next tick reads none
+    /// of a tick that did not happen, and the host goes on reading the last tick that ran to its end.
+    /// </summary>
+    internal void DropTheFailedTicksEvents()
+    {
+        foreach (var buffer in _buffers)
+        {
+            buffer.DropTheFailedTicksEvents();
+        }
+    }
+
     /// <summary>Why <paramref name="publisher"/> may not publish an event of <paramref name="type"/> here.</summary>
     /// <exception cref="InvalidOperationException">Always.</exception>
     [DoesNotReturn]

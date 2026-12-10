@@ -162,6 +162,19 @@ internal sealed class EntityTables
         }
     }
 
+    /// <summary>
+    /// Drops every row staged since the last batch, which a tick that threw before its batch leaves staged:
+    /// nothing holds a staged row once the commands that named it are dropped, and a world whose ticks keep
+    /// failing would otherwise grow the staging of every table it stages into.
+    /// </summary>
+    internal void DropStaged()
+    {
+        foreach (var table in _tables)
+        {
+            table.DropStaged();
+        }
+    }
+
     /// <summary>The components <paramref name="entity"/> has: those of its archetype.</summary>
     /// <exception cref="ArgumentException"><paramref name="entity"/> has no row in this world.</exception>
     internal ReadOnlySpan<Component> ComponentsOf(EntityId entity) => _tables[Locate(entity).Table].Components;

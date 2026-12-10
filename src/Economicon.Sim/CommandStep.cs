@@ -111,31 +111,40 @@ internal sealed partial class CommandStep : ISystem
     {
         var applied = 0;
         var rejected = 0;
-        while (applied + rejected < _queue.Count)
+        try
         {
-            var command = _queue[applied + rejected];
-            if (command.TargetTick != context.Tick)
+            while (applied + rejected < _queue.Count)
             {
-                break;
-            }
+                var command = _queue[applied + rejected];
+                if (command.TargetTick != context.Tick)
+                {
+                    break;
+                }
 
-            var verdict = VerdictOn(in context, in command);
-            if (verdict.IsAccepted)
-            {
-                applied++;
-            }
-            else
-            {
-                rejected++;
-                Report(in context, in command, verdict.Reason);
+                var verdict = VerdictOn(in context, in command);
+                if (verdict.IsAccepted)
+                {
+                    applied++;
+                }
+                else
+                {
+                    rejected++;
+                    Report(in context, in command, verdict.Reason);
+                }
             }
         }
-
-        // Once a tick with the tick's counts: a counter's sample is what the ticks it covers added, so a
-        // tick that had no command still costs a count and nothing is recorded per command.
-        _applied.Add(applied);
-        _rejected.Add(rejected);
-        _queue.RemoveFirst(applied + rejected);
+        finally
+        {
+            // Also when an action threw: a command this tick applied is not the tick that runs again to
+            // apply once more, and the command the action threw on is left at the front of the queue, so
+            // that tick applies it and the ones behind it exactly once each.
+            //
+            // Once a tick with the tick's counts: a counter's sample is what the ticks it covers added, so a
+            // tick that had no command still costs a count and nothing is recorded per command.
+            _applied.Add(applied);
+            _rejected.Add(rejected);
+            _queue.RemoveFirst(applied + rejected);
+        }
     }
 
     // The reason an agent reads for every refused command: the tick and this step come from the log itself,

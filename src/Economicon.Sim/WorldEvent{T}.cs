@@ -131,4 +131,8 @@ public sealed class WorldEvent<T> : IEventBuffer
 
         _count = 0;
     }
+
+    // Without the swap an outbound type makes: what the host reads stays the last tick that closed, so a
+    // failed tick's half of a tick's events never reaches presentation.
+    void IEventBuffer.DropTheFailedTicksEvents() => _count = 0;
 }

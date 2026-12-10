@@ -241,6 +241,19 @@ public sealed partial class World
             // Also when a system threw: nothing may publish into a world no tick of which is running, and a
             // host that looks at a world whose tick failed is nobody's system.
             _events.NoPublishing();
+
+            // A tick that threw never reached its own close, so the world's tick number is still the one
+            // that was running: that is what says the tick failed. What it published and what its systems
+            // recorded are of a tick that did not happen, and are dropped rather than carried over the
+            // boundary, so the event queue is empty at every boundary (design section 4.7) and the next
+            // Advance runs the tick over on a world whose per-tick state is empty. The commands it applied
+            // left the queue in the command step's own finally. What its systems wrote to the stores stays
+            // written: nothing short of a snapshot takes a failed tick's writes back.
+            if (Tick == tick)
+            {
+                _events.DropTheFailedTicksEvents();
+                _entityCommands.DropTheFailedTicksRecords();
+            }
         }
     }
 
