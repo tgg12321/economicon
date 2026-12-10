@@ -1,0 +1,166 @@
+{
+  "goal": "m1-table-stores-hashing",
+  "outcomes": [
+    "**1. One store interface, and table stores.** `Economicon.Sim` declares a public store interface (design §4.3's `IStateStore`, or the name recorded in progress.md). Every store has a `NamespacedId`, writes its fixed byte form and gives its 64-bit hash through it. `m1-entities` and M2's snapshots will use the same interface. A public table store type keeps dense columns as struct-of-arrays, one plain array per column. Its row count is set when it is created, and it hands out a column as a span without copying. Column element types come from a fixed list recorded in progress.md that holds at least `long` and `Fixed64`. Creating a table with any other element type throws an exception naming the type and the store's ID, with a test. After warm-up, reading and writing columns allocates exactly 0 bytes (`Allocation.Measure` from `Economicon.Testing`).",
+    "**2. Fixed byte form and xxHash3.** progress.md has a decision record for the byte form, per the workflow doc's *Decide with evidence*. It compares at least two real options, including design §6's form (blittable column blocks copied as they are in memory), and measures each on `hash-load`'s shape. It cites sources opened in this goal and states how M2's snapshots reuse the form. The form's byte order is little-endian on every machine. Every supported target (x64 and ARM64) is little-endian, so design §6's copy-as-is form meets this; on a big-endian host the engine fails loudly instead of writing other bytes. The form depends only on the store's layout and row values, never on spare capacity or write history, and its row count and column layout are part of it. A store's hash is xxHash3 from `System.IO.Hashing`, computed over exactly the bytes the form writes, and a test shows the two agree. Fixed-input tests compare a small table's bytes and hash with constants in the test. CI runs them on Windows x64, Linux x64 and macOS ARM64, and all three are green with the same constants. Tests show that changing one value in any column, the row count, or the column layout changes the hash. progress.md shows the hash test turning red when one byte of one column changes. No `PublicAPI.*.txt` line names a `System.IO.Hashing` type (this goal's decision, so the hash can be replaced without changing the public API). After warm-up, hashing a store allocates exactly 0 bytes.",
+    "**3. An unwritten store is not hashed again.** A store counts how many times it was actually hashed, and the count is readable through the public API. Tests show the following. A store with no write since its last hash returns that hash on 100 more requests, and its count does not move. A store written through each of the store's own write calls is hashed again, and the new hash equals the hash of a freshly built store holding the same values, so no stale hash is returned. Writes that outlive the call that granted them (for example, a span kept after its write was over) are item 5's subject, inside a world; the decision record says what a caller using a store outside a world must do.",
+    "**4. `hash-load` and its budget.** `EngineSuite` has the `engine:hash-load` scenario from *Performance*. Every tick it writes every row of a table store of 1,000,000 rows × 4 columns of 8 bytes and hashes it, and it also asks for the hash of a second table store that no tick writes. On the owner's PC in Release, `econ bench` runs it within budget at exactly 0 bytes per tick against a committed baseline for that PC. The numbers are in progress.md. Under `econ bench --json`, the scenario's `Produced` text is the last tick's hash, written as `0x` and 16 uppercase hex digits like `rng-draws` and `entity-ids`. The unwritten store's hash count over the measured ticks, which is 0, is in a report field of its own.",
+    "**5. Stores in a world, and declared reads and writes** *(needs `m1-world-schedule` on main)*. A module registers table stores by ID through the module builder `m1-world-schedule` ships (design §4.6, the same call for engine and mod code), and the built `World` owns them. Two worlds built from the same inputs share no store. Registering two stores under one ID fails the world build with an error naming the ID and both modules, with a test. Each system declares the stores it reads and writes. Tests show that a system fails, with an exception naming the system's ID, the store's ID and the access, when it reads a store it did not declare, writes a store it declared only for reading, or writes a store it never declared. The check runs in Debug builds and in every test run, whatever the build configuration (including the Release tests of `check.ps1 -Full`). It is off in `econ bench`'s Release runs, and every budget is measured with it off. A store is marked written from the declared writes of the systems that ran (design §6), so item 3's skip works inside a world. Inside a world, a write that reaches a store outside the run of the system that was granted it (for example, through a span kept past that system's run) is either impossible or caught. The decision record says which, and a test shows it (for a compile-time guarantee, progress.md records the compiler error the offending code gets).",
+    "**6. The hash trail** *(needs `m1-world-schedule` on main)*. In `Publish` (design §4.4), the world records every store's hash at every hash tick in a trail. The trail is a ring whose capacity, like the hash interval, is passed in by whoever builds the world. The interval defaults to every tick. A public read gives the trail's entries (tick, store ID, hash) in one fixed order recorded in progress.md. Tests show the following: Two worlds built from the same seed, modules and inputs give identical trails over 100 ticks, run one after the other and interleaved tick by tick on one thread. In a world where one store gets one different value at tick k, the first difference in the trail is at tick k, on that store's entry. A store no system writes appears in the trail at every tick with an unchanged hash while its hash count stays still. With an interval above 1, entries are recorded only on hash ticks, and a write made between two hash ticks still makes the store hashed again at the next one. A full ring drops its oldest entries first, and the read order stays the fixed order. After warm-up, a tick with stores, hashing and the trail allocates exactly 0 bytes, with the access check on and with it off. `engine:schedule-load` still meets its budget against its stored baseline, which is not re-recorded. For each scenario that runs a world, `econ bench --json` reports, in report fields of their own, the final state hash (the store hashes of the last tick combined in the trail's order) and each store's last hash, in the same `0x` text form as item 4.",
+    "**7. A mod can use it** *(needs `m1-world-schedule` on main)*. `testmods/TestMod` registers its own table store (`testmod:...`) through the public API alone, with a system of its own that declares and writes it. A test of TestMod's code shows three things. The store's entries appear in the world's hash trail. Its hash changes on the ticks the system writes. A TestMod system that writes a store it did not declare fails the same way an engine system does. No engine file names the mod.",
+    "**8. Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is also green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs and the NativeAOT job. The NativeAOT job publishes only `econ`, and the trimmer drops code nothing reaches, so it proves that `System.IO.Hashing` passes the build games ship as only because `econ` references `Economicon.Sim` and `hash-load` in `EngineSuite` reaches the hashing code. Once `m1-determinism-analyzers` is on `main`, `Economicon.Sim` and TestMod build clean under its six rules, with no suppression."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Spike: xxHash3 from tier L in the build games ship as, and the byte form measured on `hash-load`'s shape",
+      "acceptance": [
+        "After merging `origin/main` (the empty `Economicon.Sim` is there, or the task is marked blocked with \"waits on the empty `Economicon.Sim` project reaching main\"), `System.IO.Hashing` is in `quality/Packages.props` at a 10.0.x version matching the runtime the `global.json` SDK brings and is referenced by `Economicon.Sim` alone, `econ` references `Economicon.Sim`, and a first `engine:hash-load` in `EngineSuite` hashes a 32 MB buffer (1,000,000 rows × 4 columns × 8 bytes) through `Economicon.Sim` every tick under the provisional budget; a test shows that tick allocates exactly 0 bytes after warm-up, and progress.md gives the one-line reason for each settings file changed and for any change to `econ info --json`. No baseline is recorded for this first version (questions.md, A2).",
+        "The pushed commit's CI is green on the three OS jobs and the NativeAOT job, with the run link in progress.md and a note that the NativeAOT publish reaches the hashing code through `hash-load` (trim and AOT warnings are errors there).",
+        "progress.md holds the decision record for the byte form: at least two real options, one of them design §6's form (blittable column blocks copied as they are in memory), each measured in Release on the owner's PC on `hash-load`'s shape (time per tick against the 6.9 ms median, bytes per tick), with sources opened in this session and how M2's snapshots reuse the form. It fixes the header (row count, column layout, whether a layout version is in it), alignment, little-endian byte order with a loud failure on a big-endian host, the xxHash3 seed, and the list of column element types (at least `long` and `Fixed64`) with why each one's bytes are the same on every machine. If the evidence points away from design §6's form, it is parked as an owner question with the measurements and T3 is blocked on it.",
+        "The record says how each of a store's own write calls marks it written, and what a caller using a store outside a world must do about a write that outlives the call that granted it (a span kept after its write was over); how such a write is prevented or caught inside a world is left to T6."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "The store interface and the table store: struct-of-arrays columns handed out as spans",
+      "acceptance": [
+        "`Economicon.Sim` has a public store interface (design §4.3's `IStateStore`, or the name recorded in progress.md) through which every store gives its `NamespacedId`, and a public sealed table store type that implements it and keeps one plain array per column; its members are declared in `src/Economicon.Sim/PublicAPI.Unshipped.txt`, and progress.md records the API chosen (how columns are declared, read and written, following T1's record) and what else was considered. The byte form and the hash join the interface in T3.",
+        "A table's row count is set when it is created and cannot change, and a column is handed out as a span over the table's own array without copying: tests show a value written through a column's write call is read back through a later read of the same column, and that two columns of one table do not overlap.",
+        "Column element types come from T1's recorded list, which holds at least `long` and `Fixed64`, with a test per listed type; creating a table with any other element type throws an exception naming the type and the store's ID, with a test.",
+        "A test shows that after warm-up, reading and writing columns allocates exactly 0 bytes (`Allocation.Measure` from `Economicon.Testing`)."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "The fixed byte form and the xxHash3 hash, with constants the three CI machines agree on",
+      "acceptance": [
+        "A store writes its fixed byte form through the store interface exactly as T1's record defines it: fixed-input tests compare a small table's bytes with constants in the test, the row count and the column layout are part of the bytes, two tables that reach the same values through different write histories write identical bytes, the byte order is little-endian, and on a big-endian host the engine throws naming the reason instead of writing other bytes (progress.md says where that check sits).",
+        "A store gives its 64-bit hash through the store interface; it is xxHash3 from `System.IO.Hashing` over exactly the bytes the form writes: a test hashes the written bytes with the package directly and gets the store's hash, and a fixed-input test compares a small table's hash with a constant in the test.",
+        "Tests show that changing one value in any column, the row count, or the column layout changes the hash, and progress.md shows the hash test turning red when one byte of one column changes: the change, and the message the test printed.",
+        "A test fails if any `PublicAPI.*.txt` line names a `System.IO.Hashing` type, and a test shows that after warm-up, hashing a store allocates exactly 0 bytes; the new members are declared in `src/Economicon.Sim/PublicAPI.Unshipped.txt`.",
+        "The pushed commit's CI is green on Windows x64, Linux x64 and macOS ARM64 with the same constants, with the run link in progress.md."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Skip an unwritten store, and `engine:hash-load` in its final shape with its budget and first baseline",
+      "acceptance": [
+        "A store counts how many times it was actually hashed and the count is readable through the public API (declared in `PublicAPI.Unshipped.txt`): a test shows a store with no write since its last hash returns that hash on 100 more requests while its count does not move.",
+        "A store written through each of the store's own write calls is hashed again, with a test case per write call showing the count moves by one and the new hash equals the hash of a freshly built store holding the same values.",
+        "`engine:hash-load` writes every row of a table store of 1,000,000 rows × 4 columns of 8 bytes and hashes it every tick, and asks every tick for the hash of a second table store that no tick writes; under `econ bench --json` its `Produced` text is the last tick's hash as `0x` and 16 uppercase hex digits, and the unwritten store's hash count over the measured ticks, which is 0, is in a report field of its own. progress.md records the field's name and shape and the one-line reason for each public API, JSON or golden file the field changes; `EngineSuiteTests` and the JSON report tests cover the scenario and the field.",
+        "A test shows the scenario's tick allocates exactly 0 bytes after warm-up (in the slow tier if it needs more than the fast tier's 1 s).",
+        "A Release run of `econ bench engine` on the owner's PC, with the exact command and the `--json` report in progress.md, shows `hash-load` within its budget at exactly 0 bytes per tick: the median at or below 6.9 ms (tightened from measurements if they allow, never loosened), and the 99th percentile and maximum set from measurements with a reason. Its first baseline for that PC is committed and no existing baseline entry changes. A miss measured while other lanes run is measured again on a quieter PC before it counts; a budget that still cannot be met is parked as an owner question with the measurements."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Stores in a world: modules register table stores by ID and the built world owns them",
+      "acceptance": [
+        "After merging `origin/main` (with `m1-world-schedule` there, under the names it shipped), a module registers table stores by ID through the module builder, the same call for engine and mod code, and the built `World` owns them and gives a store by its ID through the public API; progress.md records what `m1-world-schedule` had already shipped of this and what this task added, and the new members are declared in `PublicAPI.Unshipped.txt`.",
+        "Two worlds built from the same inputs share no store: a test writes a store in one world and shows the same store in the other world keeps its values and its hash.",
+        "Registering two stores under one ID fails the world build with an error naming the ID and both modules, with a test.",
+        "Registration and the duplicate check run at world build and never in a tick: a test shows a tick of a world with registered stores allocates exactly 0 bytes after warm-up."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Systems declare the stores they read and write; the access check, and written marks from declared writes",
+      "acceptance": [
+        "progress.md holds the decision record, with at least two options each and sources opened in this session, for: how a system declares its reads and writes and whether a write implies a read; how the access check is on in Debug builds and in every test run whatever the build configuration and off in `econ bench`'s Release runs, at a cost of at most one check per store access and no allocation when off (a Debug-only compile switch is ruled out by goal.md); and whether a write outside the granted system's run is made impossible or caught.",
+        "Tests show a system fails with an exception naming the system's ID, the store's ID and the access when it reads a store it did not declare, writes a store it declared only for reading, and writes a store it never declared; the new members are declared in `PublicAPI.Unshipped.txt`.",
+        "A test that runs in the Release tests of `check.ps1 -Full` as well as in Debug shows the check is on in a test run, and a test shows the worlds `econ bench` builds in its Release runs have it off.",
+        "A store is marked written from the declared writes of the systems that ran: tests show that in a world a store a system declared for writing is hashed again after that system ran, and a store no system declared for writing keeps its hash count still, so the skip works inside a world.",
+        "A write that reaches a store outside the run of the system that was granted it (for example, through a span kept past that system's run) is impossible or caught, as the record says, with a test showing it; for a compile-time guarantee, progress.md records the compiler error the offending code gets."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "The hash trail: every store's hash at every hash tick, in a ring read in one fixed order",
+      "acceptance": [
+        "In `Publish`, the world records every store's hash at every hash tick in a ring whose capacity and hash interval are passed in by whoever builds the world, the interval defaulting to every tick; a public read gives the entries (tick, store ID, hash) in one fixed order. progress.md holds the decision record for the trail's layout, its default capacity and the order (default: ordinal ID order, independent of registration order, with a test registering the same stores in two orders), and the new members are declared in `PublicAPI.Unshipped.txt`.",
+        "Tests show two worlds built from the same seed, modules and inputs give identical trails over 100 ticks, run one after the other and interleaved tick by tick on one thread, and that in a world where one store gets one different value at tick k the first difference in the trail is at tick k, on that store's entry.",
+        "Tests show a store no system writes appears in the trail at every tick with an unchanged hash while its hash count stays still, and that with an interval above 1 entries are recorded only on hash ticks and a write made between two hash ticks still makes the store hashed again at the next one.",
+        "A test shows a full ring drops its oldest entries first and the read order stays the fixed order.",
+        "Tests show that after warm-up a tick with stores, hashing and the trail allocates exactly 0 bytes, with the access check on and with it off."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "The final state hash and each store's last hash in `econ bench --json`, with `schedule-load` still in budget",
+      "acceptance": [
+        "The world gives a final state hash through the public API: the store hashes of the last hash tick combined in the trail's order. progress.md records how they are combined and why, and tests show it is the same for two worlds with identical trails, differs when one store's hash differs, and allocates exactly 0 bytes.",
+        "For each scenario that runs a world, `econ bench --json` reports in report fields of their own the final state hash and each store's last hash by its `pack:name` ID, as `0x` and 16 uppercase hex digits; the JSON report tests cover them, a scenario that runs no world reports neither, and progress.md records the fields' names and shape and the one-line reason for each public API, JSON or golden file they change.",
+        "A Release run of `econ bench engine --json` on the owner's PC, with the exact command and the report in progress.md, shows `engine:schedule-load` within its budget against its stored baseline at exactly 0 bytes per tick, and `git diff` shows no existing baseline entry changed. A miss measured while other lanes run is measured again on a quieter PC before it counts; one that stands is parked as an owner question with the measurements."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "A mod registers its own table store and system, and the sibling game repo still builds green",
+      "acceptance": [
+        "`testmods/TestMod` registers its own table store (`testmod:...`) and a system of its own that declares and writes it, through the public API alone (no `InternalsVisibleTo`; a project reference TestMod needs for this is named in progress.md with its reason).",
+        "A test of TestMod's code shows the store's entries appear in the world's hash trail and its hash changes on the ticks the system writes and stays on the ticks it does not.",
+        "A test shows a TestMod system that writes a store it did not declare fails with the same exception an engine system gets, naming the system's ID, the store's ID and the access.",
+        "A test fails if any file under `src/` names the mod (`testmod` or `TestMod`), or an existing test that already holds this is named in progress.md.",
+        "`pwsh scripts/check.ps1 -Full` is green in `../tradegame-game` built against this worktree with that repo's `git status` clean, and progress.md holds the full gate's time here before and after the goal, the follow-ups found on the way, and whether `m1-determinism-analyzers` is on `main`: if it is, `Economicon.Sim` and TestMod build clean under its six rules with no suppression."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Adversary round 1: a store a system names in both its reads and its writes is its to write, with a test",
+      "acceptance": [
+        "A test in `tests/Economicon.Sim.Tests` (the adversary's probe `Advance_WhenASystemDeclaredAStoreBothToReadAndToWrite_MayWriteIt`, or a case on `WorldStoreAccessTests.Advance_WhenASystemReadsAndWritesOnlyWhatItDeclared_RunsAndAWriteLetsItReadToo`) builds a world with the access check on whose system names one store in both `reads` and `writes`, advances it, and shows the system's write to that store went through.",
+        "progress.md shows that test turning red when the two loops in `SystemStoreAccess.Grant` are swapped (writes granted before reads: a `StoreAccessException` out of `Advance`) and green again with the swap reverted; the swap is not committed.",
+        "No change under `src/` unless the test finds a real defect; `pwsh -NoProfile -File scripts/check.ps1` is green."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

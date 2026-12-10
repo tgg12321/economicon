@@ -11,14 +11,15 @@ namespace Economicon.Cli;
 /// </summary>
 public static class RandomRows
 {
-    // The systems a key names, as RandomFingerprintTests names them: the two the engine's own scenarios use,
-    // the test mod's, and the shortest ID the rule allows, whose key is as short a piece of text as the
-    // engine will ever hash. Four of them, so the seed word's top two bits name one exactly.
+    // The systems a key names: the two the engine's own scenarios use, the trail's own ID (where
+    // RandomFingerprintTests names a mod's system, which no engine file does), and the shortest ID the rule
+    // allows, whose key is as short a piece of text as the engine will ever hash. Four of them, so the seed
+    // word's top two bits name one exactly.
     private static readonly NamespacedId[] Systems =
     [
         new("engine:rng-draws"),
         new("engine:entity-ids"),
-        new("testmod:pricing"),
+        new("engine:hash-trail"),
         new("a:b"),
     ];
 

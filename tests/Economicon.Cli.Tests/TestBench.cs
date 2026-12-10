@@ -58,11 +58,13 @@ internal static class TestBench
 
     /// <summary>
     /// 100 measured ticks of 50 microseconds: every number of this scenario is 50,000 ns. With
-    /// <paramref name="produced"/> it also says what its pass produced, as a scenario may.
+    /// <paramref name="produced"/> it also says what its pass produced, and with <paramref name="counts"/>
+    /// what it counted, as a scenario may.
     /// </summary>
     public static BenchmarkScenario FiftyMicrosecondTicks(
-        FakeClock clock, string name, Func<string>? produced = null) =>
-        ScenarioOf(clock, name, static _ => 50, produced);
+        FakeClock clock, string name, Func<string>? produced = null,
+        Func<IReadOnlyDictionary<string, long>>? counts = null) =>
+        ScenarioOf(clock, name, static _ => 50, produced, counts);
 
     /// <summary>
     /// 99 measured ticks of 10 microseconds and a last one of 100: the median and the 99th percentile are
@@ -77,9 +79,11 @@ internal static class TestBench
     /// takes that length between the reading before it and the reading after it (ScenarioMeasurementTests).
     /// </summary>
     public static BenchmarkScenario ScenarioOf(
-        FakeClock clock, string name, Func<long, long> microsecondsOfTick, Func<string>? produced = null) =>
+        FakeClock clock, string name, Func<long, long> microsecondsOfTick, Func<string>? produced = null,
+        Func<IReadOnlyDictionary<string, long>>? counts = null) =>
         new(name, WarmUpTicks, MeasuredTicks, Budget, _ => tick => clock.Advance(microsecondsOfTick(tick) - 1))
         {
             Produced = produced,
+            Counts = counts,
         };
 }

@@ -14,9 +14,13 @@ internal sealed class Schedule
     private readonly NamespacedId[] _ids;
     private readonly SystemPhase[] _phases;
     private readonly string[] _names;
+    private readonly SystemRegistration[] _registrations;
 
-    private Schedule(ISystem[] systems, NamespacedId[] ids, SystemPhase[] phases, string[] names)
+    private Schedule(
+        ISystem[] systems, NamespacedId[] ids, SystemPhase[] phases, string[] names,
+        SystemRegistration[] registrations)
     {
+        _registrations = registrations;
         _systems = systems;
         _ids = ids;
         _phases = phases;
@@ -38,6 +42,12 @@ internal sealed class Schedule
     internal string NameAt(int order) => _names[order];
 
     /// <summary>
+    /// The system at <paramref name="order"/> as it was registered: what it declared and which module
+    /// brought it. For the world's build, never a tick.
+    /// </summary>
+    internal SystemRegistration RegistrationAt(int order) => _registrations[order];
+
+    /// <summary>
     /// The schedule the registered systems give, in the one order <see cref="SystemOrder"/> works out.
     /// </summary>
     /// <exception cref="WorldLoadException">
@@ -55,15 +65,17 @@ internal sealed class Schedule
         var inRunOrder = new NamespacedId[order.Length];
         var phasesInRunOrder = new SystemPhase[order.Length];
         var names = new string[order.Length];
+        var registrations = new SystemRegistration[order.Length];
         for (var i = 0; i < order.Length; i++)
         {
+            registrations[i] = declared[order[i]];
             systems[i] = declared[order[i]].Declaration.System;
             inRunOrder[i] = ids[order[i]];
             phasesInRunOrder[i] = phases[order[i]];
             names[i] = ids[order[i]].ToString();
         }
 
-        return new Schedule(systems, inRunOrder, phasesInRunOrder, names);
+        return new Schedule(systems, inRunOrder, phasesInRunOrder, names, registrations);
     }
 
     // Sorted by system ID first, so "the lowest ID that is ready" is just "the first index that is ready", a

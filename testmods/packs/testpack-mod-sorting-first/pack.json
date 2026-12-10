@@ -1,0 +1,10 @@
+// A mod whose ID sorts before the base pack's and that depends on it, so the dependency and the ID tie-break
+// disagree and the dependency has to win. It also holds the base pack's data/shared.json, which it replaces
+// because it loads later.
+{
+  "id": "testpack.a-mod",
+  "version": "2.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["testpack.base"],
+  "carriesCode": false
+}

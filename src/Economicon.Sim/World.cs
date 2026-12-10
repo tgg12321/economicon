@@ -11,6 +11,8 @@ namespace Economicon.Sim;
 public sealed class World
 {
     private readonly Schedule _schedule;
+    private readonly WorldStores _stores;
+    private readonly SystemStoreAccess _access;
     private readonly TimeProvider _time;
 
     // A ring of the latest ticks' per-system times, tick-major so a tick fills one run of it in run order.
@@ -18,9 +20,11 @@ public sealed class World
     private readonly long[] _times;
     private int _nextTimedTick;
 
-    internal World(Schedule schedule, WorldBuilder built)
+    internal World(Schedule schedule, WorldStores stores, SystemStoreAccess access, WorldBuilder built)
     {
         _schedule = schedule;
+        _stores = stores;
+        _access = access;
         _time = built.Time;
         TimedTickCapacity = built.TimedTickCapacity;
         _times = new long[schedule.Count * built.TimedTickCapacity];
@@ -29,6 +33,8 @@ public sealed class World
         Metrics = built.Metrics;
         Profiler = built.Profiler;
         Entities = new EntityIdAllocator(built.MaximumLiveEntityIds);
+        HashInterval = built.HashInterval;
+        HashTrail = new HashTrail(stores, built.HashTickCapacity);
     }
 
     /// <summary>The world's random root: every draw its systems take is keyed by it.</summary>
@@ -76,6 +82,35 @@ public sealed class World
     /// </exception>
     public SystemPhase GetPhase(int order) => _schedule.PhaseAt(InRunOrder(order));
 
+    /// <summary>The store a module registered under <paramref name="id"/>.</summary>
+    /// <exception cref="ArgumentException">No module registered a store under <paramref name="id"/>.</exception>
+    public IStateStore GetStore(NamespacedId id) =>
+        _stores.Find(id) ?? throw new ArgumentException($"The world has no store '{id}'.", nameof(id));
+
+    /// <summary>
+    /// Whether the world fails a system that touches a store it did not declare: what its host built it
+    /// with (<see cref="WorldBuilder.ChecksStoreAccess"/>).
+    /// </summary>
+    public bool ChecksStoreAccess => _access.Checks;
+
+    /// <summary>
+    /// How many ticks apart the world's hash ticks are: a tick whose number is a multiple of this is one,
+    /// tick 0 first. What its host built it with (<see cref="WorldBuilder.HashInterval"/>).
+    /// </summary>
+    public int HashInterval { get; }
+
+    /// <summary>Every store's hash at each of the world's latest hash ticks.</summary>
+    public HashTrail HashTrail { get; }
+
+    /// <summary>
+    /// The world's state as one number: the hashes its stores had when its latest hash tick closed, combined
+    /// in the <see cref="HashTrail"/>'s order. Two worlds that give the same number held the same store hashes
+    /// at that tick; when they give different ones, the trail says at which tick and in which store they
+    /// first differ.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The world has closed no hash tick yet.</exception>
+    public ulong FinalStateHash() => HashTrail.HashOfTheLatestTick();
+
     /// <summary>How many of the latest ticks the world keeps every system's time for.</summary>
     public int TimedTickCapacity { get; }
 
@@ -108,8 +143,9 @@ public sealed class World
     /// <summary>
     /// Runs one tick: the six phases in their fixed order, and the systems of each phase one after another,
     /// all on the thread that called this. Every line a system writes carries this tick and that system's ID.
-    /// The tick ends by closing the tick on the world's metrics, so what any phase recorded is in that tick's
-    /// sample (design section 4.4).
+    /// The tick ends by recording every store's hash in the <see cref="HashTrail"/> when it is a hash tick,
+    /// and by closing the tick on the world's metrics, so what any phase recorded is in that tick's sample
+    /// (design section 4.4).
     /// </summary>
     public void Advance()
     {
@@ -125,9 +161,19 @@ public sealed class World
             Log.Tick = tick;
             Log.System = name;
             var context = new SystemContext(tick, Seed, _schedule.IdAt(order));
-            using (Profiler.OpenZone(name))
+            _access.Grant(order);
+            try
             {
-                _schedule.SystemAt(order).Run(in context);
+                using (Profiler.OpenZone(name))
+                {
+                    _schedule.SystemAt(order).Run(in context);
+                }
+            }
+            finally
+            {
+                // Also when the system threw: a host that looks at the stores of a world whose tick failed
+                // is nobody's system, and may read them.
+                _access.Revoke(order);
             }
 
             var closed = _time.GetTimestamp();
@@ -137,6 +183,15 @@ public sealed class World
 
         // A line written between two ticks belongs to no system, so the tick takes its system back off the log.
         Log.System = "";
+
+        // The close of the tick is where Publish takes the hashes (design section 4.4): after the last
+        // system, so a hash is of everything the tick did. The hash tick is worked out from the tick's
+        // number, so the world holds no countdown a save would have to keep.
+        if (tick % HashInterval == 0)
+        {
+            HashTrail.Record(tick);
+        }
+
         Metrics.Sample(tick);
         _nextTimedTick = _nextTimedTick + 1 == TimedTickCapacity ? 0 : _nextTimedTick + 1;
         Tick = tick + 1;

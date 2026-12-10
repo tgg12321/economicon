@@ -63,9 +63,10 @@ public class EngineTrailTests
         "chunk-next-bits", "chunk-next-long", "chunk-next-fraction",
     ];
 
-    // The IDs whose keys are a line of their own, the fixed list RandomFingerprintTests already folds: the
-    // names the engine and the test mod give parts, two names a character apart, a pack and a name of one
-    // character, every character class the rule allows, and both ways to reach the 128-character limit.
+    // The IDs whose keys are a line of their own, the fixed list RandomFingerprintTests already folds with the
+    // trail's own ID where that list names a mod's system: the names the engine gives parts, two names a
+    // character apart, a pack and a name of one character, every character class the rule allows, and both
+    // ways to reach the 128-character limit.
     private static readonly string[] Ids =
     [
         "a:b",
@@ -77,7 +78,7 @@ public class EngineTrailTests
         "diag:system0.series0",
         "diag:system9.series9",
         "my_pack-2.0:some.name_1-x",
-        "testmod:pricing",
+        "engine:hash-trail",
         "0:0",
         new string('z', 64) + ":" + new string('z', 63),
         "pack:" + new string('a', 123),

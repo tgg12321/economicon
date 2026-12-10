@@ -14,11 +14,13 @@ public sealed class ModuleBuilder
 {
     private readonly List<SystemRegistration> _systems;
     private readonly List<PartRegistration> _parts;
+    private readonly List<StoreRegistration> _stores;
 
     internal ModuleBuilder(
         NamespacedId module,
         List<SystemRegistration> systems,
         List<PartRegistration> parts,
+        List<StoreRegistration> stores,
         JsonLinesLog log,
         MetricSampler metrics,
         Profiler profiler)
@@ -26,6 +28,7 @@ public sealed class ModuleBuilder
         Module = module;
         _systems = systems;
         _parts = parts;
+        _stores = stores;
         Log = log;
         Metrics = metrics;
         Profiler = profiler;
@@ -54,6 +57,47 @@ public sealed class ModuleBuilder
     {
         ArgumentNullException.ThrowIfNull(system);
         _systems.Add(new SystemRegistration(system, Module));
+    }
+
+    /// <summary>
+    /// Makes a table store for the world being built and registers it under <paramref name="id"/>: the world
+    /// owns it and gives it by that ID (<see cref="World.GetStore"/>), and the module hands the store it gets
+    /// back to the systems it registers. The builder makes the store, not the module, so every world gets a
+    /// store of its own however often the same module object registers. Two stores under one ID fail the
+    /// world's load once every module has registered, naming both modules.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// A column type is not one a table holds, or <paramref name="rowCount"/> is negative (see
+    /// <see cref="TableStore"/>). Thrown out of <see cref="IModule.Register"/>, it fails the load naming the
+    /// module.
+    /// </exception>
+    public TableStore AddTableStore(NamespacedId id, int rowCount, params ReadOnlySpan<Type> columnTypes)
+    {
+        var store = new TableStore(id, rowCount, columnTypes);
+        _stores.Add(new StoreRegistration(store, Module));
+        return store;
+    }
+
+    /// <summary>
+    /// The same registration, with <paramref name="shape"/> saying the store's rows are a grid, so a column
+    /// of it can be drawn as a picture. The shape is registration data: it changes no byte of the store's
+    /// form and no hash.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="shape"/> has a width or a height under 1, or <paramref name="rowCount"/> is negative.
+    /// Thrown out of <see cref="IModule.Register"/>, it fails the load naming the module.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="shape"/> has cells that are not exactly <paramref name="rowCount"/>, or a column type
+    /// is not one a table holds (see <see cref="TableStore"/>). Thrown out of
+    /// <see cref="IModule.Register"/>, it fails the load naming the module.
+    /// </exception>
+    public TableStore AddTableStore(
+        NamespacedId id, int rowCount, GridShape shape, params ReadOnlySpan<Type> columnTypes)
+    {
+        var store = new TableStore(id, rowCount, shape, columnTypes);
+        _stores.Add(new StoreRegistration(store, Module));
+        return store;
     }
 
     /// <summary>

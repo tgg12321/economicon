@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.ObjectModel;
+using Economicon.Core;
+
 namespace Economicon.Cli;
 
 /// <summary>
@@ -7,8 +10,10 @@ namespace Economicon.Cli;
 /// it, whether it passed, what failed, the baseline it was read against and what it said about this pass,
 /// which are none and nothing when this machine has no baseline for it yet, what <c>--record</c> stored
 /// for it, which is none when nothing was recorded, what the pass produced, which is none when the
-/// scenario says nothing beyond its times, and what each system of the world it ran took, which is none
-/// when the scenario runs no world.
+/// scenario says nothing beyond its times, what the scenario counted in the pass, each count a field of
+/// its own under the scenario's name for it, which is none when it counts nothing, what each system of
+/// the world it ran took, and that world's final state hash and each of its stores' last hash, in the order
+/// the final state hash combines them in, which are all none when the scenario runs no world.
 /// </summary>
 internal sealed record ScenarioReport(
     string Scenario,
@@ -18,12 +23,16 @@ internal sealed record ScenarioReport(
     long MaximumNanoseconds,
     int Hitches,
     long AllocatedBytes,
+    long BytesAllowed,
     ScenarioBaseline? Baseline,
     IReadOnlyList<string> Failures,
     IReadOnlyList<string> AgainstTheBaseline,
     RecordedRun? Recorded,
     string? Produced,
-    IReadOnlyList<SystemReport>? Systems)
+    IReadOnlyDictionary<string, long>? Counts,
+    IReadOnlyList<SystemReport>? Systems,
+    string? FinalStateHash,
+    IReadOnlyList<StoreHashReport>? StoreHashes)
 {
     /// <summary>
     /// As wide as the verdict a scenario's line starts with, so the reasons it failed sit under its name.
@@ -33,7 +42,8 @@ internal sealed record ScenarioReport(
 
     public static ScenarioReport Of(
         ScenarioJudgement judgement, RecordedRun? recorded, string? produced = null,
-        IReadOnlyList<SystemReport>? systems = null) =>
+        IReadOnlyDictionary<string, long>? counts = null, IReadOnlyList<SystemReport>? systems = null,
+        ScenarioStateHashes? stateHashes = null) =>
         new(
             judgement.Scenario,
             judgement.Passes,
@@ -42,12 +52,16 @@ internal sealed record ScenarioReport(
             judgement.Measurement.MaximumNanoseconds,
             judgement.Measurement.Hitches,
             judgement.Measurement.AllocatedBytes,
+            judgement.BytesAllowed,
             judgement.Baseline,
             judgement.Failures,
             judgement.AgainstTheBaseline,
             recorded,
             produced,
-            systems);
+            counts is null ? null : ByName(counts),
+            systems,
+            stateHashes is null ? null : StoreHashReport.Text(stateHashes.Final),
+            stateHashes is null ? null : StoreHashReport.Of(stateHashes.Stores));
 
     /// <summary>
     /// Writes the scenario's line of the text report and, under it, each reason it failed and what
@@ -61,7 +75,12 @@ internal sealed record ScenarioReport(
         output.WriteLine(
             $"{(Passes ? "ok" : "FAILED"),-8}{Scenario}: median {MedianNanoseconds} ns, "
             + $"99th percentile {Percentile99Nanoseconds} ns, maximum {MaximumNanoseconds} ns, "
-            + $"hitches {Hitches}, bytes {AllocatedBytes}");
+            + $"hitches {Hitches}, bytes {AllocatedBytes}"
+
+            // Said only where there is an allowance to say: without this a reader of a scenario that
+            // allocated could not tell a byte count the bench allowed from one that failed it, and every
+            // other scenario's line is the line it always was.
+            + (BytesAllowed == 0 ? string.Empty : $" of {BytesAllowed} allowed"));
         // A run that was recorded has one complaint, that this machine had no baseline for the scenario, and
         // the line below answers it: the advice to record it would be stale, and a run is never judged
         // against the baseline it recorded itself.
@@ -87,13 +106,40 @@ internal sealed record ScenarioReport(
             output.WriteLine($"{ReasonIndent}produced {made}");
         }
 
-        // One bounded line for a world of any size: the JSON carries every system (progress.md, T8).
+        foreach (var (name, count) in Counts ?? ReadOnlyDictionary<string, long>.Empty)
+        {
+            output.WriteLine($"{ReasonIndent}counted {name} {count}");
+        }
+
+        WriteWhatItsWorldDid(output);
+        WriteWhatRecordingDid(output, recording);
+    }
+
+    // What a scenario that ran a world says about it, each in one bounded line for a world of any size: the
+    // JSON carries every system (progress.md, T8) and every store's hash.
+    private void WriteWhatItsWorldDid(TextWriter output)
+    {
         if (Systems is { Count: > 0 } systems)
         {
             output.WriteLine(ReasonIndent + SystemReport.TheLineOf(systems));
         }
 
-        WriteWhatRecordingDid(output, recording);
+        if (FinalStateHash is { } final)
+        {
+            output.WriteLine($"{ReasonIndent}final state hash {final}, stores {StoreHashes?.Count ?? 0}");
+        }
+    }
+
+    // By name, whatever order the scenario's own dictionary keeps: two runs print the same report.
+    private static SortedDictionary<string, long> ByName(IReadOnlyDictionary<string, long> counts)
+    {
+        var byName = new SortedDictionary<string, long>(StringComparer.Ordinal);
+        foreach (var (name, count) in counts)
+        {
+            byName.Add(name, count);
+        }
+
+        return byName;
     }
 
     // The last line of a scenario's report: what --record stored for it, how far it got, or why a run of it
@@ -116,8 +162,8 @@ internal sealed record ScenarioReport(
         else if (recording && Baseline is null)
         {
             output.WriteLine(
-                $"{ReasonIndent}not recorded: {Scenario} must be within its own budget and allocate "
-                + "nothing before a run of it may become its baseline.");
+                $"{ReasonIndent}not recorded: {Scenario} must be within its own budget and within the bytes "
+                + "it is allowed before a run of it may become its baseline.");
         }
     }
 }

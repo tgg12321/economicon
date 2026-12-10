@@ -47,6 +47,8 @@ public static class Program
             case ["info", ..]:
                 error.WriteLine($"Usage: econ info [--json]. Got: econ {string.Join(' ', args)}");
                 return ExitCode.UsageError;
+            case ["content", .. var options]:
+                return ContentCommand.Run(options, output, error);
             case ["diag", .. var options]:
                 return Diag(options, output, error, time, mods);
             case ["hash-trail", .. var options]:
@@ -54,7 +56,8 @@ public static class Program
             case ["rules", .. var options]:
                 return Rules(options, output, error);
             default:
-                error.WriteLine($"Unknown command '{args[0]}'. Commands: bench, diag, hash-trail, info, rules");
+                error.WriteLine(
+                    $"Unknown command '{args[0]}'. Commands: bench, content, diag, hash-trail, info, rules");
                 return ExitCode.UsageError;
         }
     }
