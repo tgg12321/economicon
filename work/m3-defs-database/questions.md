@@ -140,3 +140,23 @@ where the goal asks for them, and the cost is seconds of a bench pass, which the
 worth a question of its own.
 **To change it later:** the scenario, its load and its baseline line come out together, and `content-read`
 carries the whole load's budget alone. Nothing outside the bench suite would move.
+
+## A10 (T6, 2026-12-10): The check for an item whose values come from two files reads the printed values, not the printed text
+**Question:** goal.md asks for a test that prints a def assembled from two files and reads each field's own
+file and line back out of the JSON. A def whose fields come from two files cannot be loaded from disk yet -
+assembling one is `m3-inheritance-patching`'s work - so it has to be built in a test, and only
+`Economicon.Content.Tests` can build one (the loader's assembly hands its internals to that project alone).
+That project cannot run the command-line verb. Where does the test live and what does it read?
+**Options:** (a) The merged def is built and printed in `Economicon.Content.Tests`, which reads each field's
+own pack, file and line out of the engine's printed fields - the very values the verb's JSON is built from,
+one for one - while the JSON shape itself is read out of the verb's own output by the command-line tests over
+loaded packs, `TestMod`'s def included. (b) Make the loader hand its internals to the command-line test
+project as well, so one test can build a merged def and run the verb: a second assembly would see every
+internal type of the loader, and a test already checks which assemblies do. (c) Give `BoundDef` a public
+constructor so any test can assemble one: a public member with no caller outside tests
+(`.claude/rules/code-quality.md`), and it would let anyone build a def the loader never checked.
+**Chosen:** (a). Nothing of the printed def is left unproven: the two-file case proves each field keeps the
+file it came from, and the verb's JSON is proven to carry a field's path, kind, value, pack, file and line
+over real packs. (b) and (c) both widen what the engine exposes to get one test into one project.
+**To change it later:** when `m3-inheritance-patching` can assemble a merged def from real packs on disk, the
+same case becomes a command-line test over a pack set, reading the JSON; the test built by hand then goes.

@@ -213,6 +213,8 @@ public class ContentDefCommandTests
             Assert.That(run.Output, Does.Contain($"{Thing} sample:thing slot 1"));
             Assert.That(run.Output, Does.Contain("13 fields"));
             Assert.That(run.Output, Does.Contain($"needs reference {Thing} at base {Things}:9"));
+            Assert.That(run.Output, Does.Contain($"measure record at base {Things}:11"),
+                "a record holds its parts and no value of its own");
         });
     }
 

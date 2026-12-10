@@ -50,6 +50,44 @@ public class DefPrinterTests
         ("part.limit", "whole", "9"),
     ];
 
+    private const string DefThatCarriesRules = """
+        [
+          {
+            "base": 1.5,
+            "minimum": 2,
+            "closed": false,
+            "label": "ruled",
+            "output": "self.base * 2",
+            "modifiers": [{ "target": "world.rate", "kind": "add", "value": "1" }],
+            "effects": [{ "target": "world.rate", "kind": "set", "value": "2", "when": "self.closed" }]
+          }
+        ]
+        """;
+
+    /// <summary>
+    /// Every field of that def: a rule prints as the text its file wrote, and a modifier and an effect as
+    /// the records they are, each of their parts under its own path.
+    /// </summary>
+    private static readonly (string Path, string Kind, string Value)[] EveryFieldOfTheRuledDef =
+    [
+        ("base", "step", "1.5000000000"),
+        ("minimum", "whole", "2"),
+        ("closed", "truth", "false"),
+        ("label", "text", "ruled"),
+        ("output", "rule", "self.base * 2"),
+        ("modifiers", "list", "1"),
+        ("modifiers[0]", "modifier", ""),
+        ("modifiers[0].target", "text", "world.rate"),
+        ("modifiers[0].kind", "text", "add"),
+        ("modifiers[0].value", "rule", "1"),
+        ("effects", "list", "1"),
+        ("effects[0]", "effect", ""),
+        ("effects[0].target", "text", "world.rate"),
+        ("effects[0].kind", "text", "set"),
+        ("effects[0].value", "rule", "2"),
+        ("effects[0].when", "rule", "self.closed"),
+    ];
+
     [Test]
     public void FieldsOf_ADefOfEveryFieldKind_GivesEveryFieldItsPathKindAndValue()
     {
@@ -95,6 +133,20 @@ public class DefPrinterTests
                 "a nested record's fields come from the file that record was written in");
             Assert.That(Where(printed, "steps[1]").Path, Is.EqualTo("defs/base.json"));
         });
+    }
+
+    // A rule, a modifier and an effect are fields like any other: a rule prints as its own text and the two
+    // records as their parts, so a modder sees what a def really carries and where each part was written.
+    [Test]
+    public void FieldsOf_ADefCarryingARuleAModifierAndAnEffect_PrintsEachOfThemAndTheirParts()
+    {
+        var def = Rules.Bind(DefThatCarriesRules, new List<ContentError>())!;
+
+        var printed = DefPrinter.FieldsOf(def, Rules.Registered());
+
+        Assert.That(
+            printed.Select(field => (field.Path, field.Kind, field.Value)).ToArray(),
+            Is.EqualTo(EveryFieldOfTheRuledDef));
     }
 
     [Test]

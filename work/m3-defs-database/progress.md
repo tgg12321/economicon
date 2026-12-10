@@ -900,3 +900,161 @@ this task's `--record` runs), and the thirteen passes above.
   passes on a quiet machine (254 to 261 ms measured here) and fails on a loaded one, where it used to pass,
   so its headroom is now thin. It is `m3-defs-binding`'s budget and it is met, so nothing is changed; the
   finish gate's quiet full run is where to look again.
+
+## 2026-12-10, T6: one def printed by `pack:name`, with the pack, file and line of every value
+
+`econ content def --id <pack:name> <pack>...` prints one def of a loaded pack set: its def type, its ID, its
+slot and the place it was declared, then every field it was written with - its path, what it holds, its value
+as text and the pack, file and line that value came from. A reference prints the target's `pack:name`. The
+fields are one bounded list with a total, a skip and a limit, as the verb's other lists are. An ID nobody
+loaded exits 4 naming it; a pack set with a fault reports the fault and prints no def.
+
+**What changed.**
+- `src/Economicon.Content/DefPrinter.cs` and `PrintedDefField.cs` (new, public): the def's fields walked off
+  the def type's own metadata, in the order the record declares them, each with its value as invariant text
+  and the position the binder recorded for it. The def type's record is looked up in the registry that bound
+  it; a def type the registry does not know throws, naming the def type (the boundary).
+- `src/Economicon.Cli/ContentCommand.Def.cs` (new partial of the verb), `DefPrinted.cs`, `FieldListing.cs`,
+  `FieldListed.cs`: the `def` sub-option, its JSON shape and its one-line-per-field text form.
+  `ContentCommand.cs` grew the verb, the new exit code's branch and the usage lines; `Run` was split so the
+  printing and the exit code sit in `Written` (`MA0051`: a method holds 50 lines).
+- `ExitCode.NothingOfThatName = 4`, documented in the verb's usage text beside the three codes it had.
+- `src/Economicon.Content/PublicAPI.Unshipped.txt`: `DefPrinter.FieldsOf` and `PrintedDefField`. **Reason for
+  the note for review:** the printing is engine API, as goal.md's *Owner files this goal may change* allows.
+
+### Decision: how a printed def is shaped (T6, 2026-12-10)
+
+**The question.** goal.md leaves the JSON shape to this task. A def is a tree - fields, lists, nested
+records - and every value has a position. What shape does the verb print?
+
+**Options:**
+- **(a) One flat list of fields, each with its own path** (chosen): `count`, `steps[1]`, `measure.weight`,
+  one entry per field the def file wrote, a list and a nested record included (a list's value is how many
+  items it holds, a record's is nothing, because its parts follow). The paths are the ones the repo already
+  uses for a field: `BoundField.Path`, `BoundDef.WhereOf` and the field path a broken reference reports
+  (`DefReferences.FieldPath`), so a fault and a printed def name the same field the same way. One list is
+  also the only shape the verb's own paging form fits: a total, a skip, a limit and a page of entries, which
+  is what goal.md asks for over a long list.
+- **(b) JSON mirroring the def's own tree, with each value replaced by a value-and-position pair.** Rejected:
+  the paging goal.md asks for would have to be invented per nesting level (which list of which record is the
+  page over?), the shape would differ from every other list the verb prints, and a tool reading it would
+  have to walk a tree to find one field rather than match a path it already knows from a fault report.
+- **(c) The def as the def file would be written, with positions beside it in a second list.** Rejected: two
+  lists to join on paths is what (a) already is, with a second copy of the values.
+
+**Sources (opened in this session):** `src/Economicon.Cli/ContentCommand.cs` (the `PackListing`,
+`RuleListing` and `FaultListing` shapes and the `Counted` line that bounds each),
+`src/Economicon.Content/BoundDef.cs` and `BoundField.cs` (a position per written field, paths as
+`part.weight` and `steps[2]`), `DefBinding.cs` and `DefBinding.Values.cs` (which fields get a position: every
+member, every list item and every part of a nested record), `DefReferences.cs` (the field path a fault
+names), `src/Economicon.Content/Rules/RulePrinter.cs` and `src/Economicon.Cli/PrintedRuleJson.cs` (how the
+repo prints an engine value for a tool).
+
+**Chosen:** (a).
+
+### Decision: where the printing lives (T6, 2026-12-10)
+
+**The question.** The walk needs the def type's metadata and the field kinds, both internal to
+`Economicon.Content`; the paging and the JSON shape belong to the verb. Which side does what?
+
+**Options:**
+- **(a) The engine gives the fields as data, the verb shapes and pages them** (chosen): `DefPrinter.FieldsOf`
+  returns a field's path, kind, value and `ContentLocation`; the verb turns a page of them into its JSON and
+  its text lines. One printer, and the verb's text form is built from the same values as its JSON.
+- **(b) The engine writes the whole def as JSON, as `RulePrinter.ToJson` writes a rule, and the verb embeds
+  it raw** (the shape `PrintedRuleJson` already supports). Rejected: the page to print would have to be
+  handed into the engine - a skip and a limit are the verb's, not the engine's - and the verb's text form
+  would then need the values as well, so the engine would have to give both the JSON and the data.
+- **(c) The verb walks the def itself.** Not possible without making the registry's reading options, the
+  field kinds and the metadata public, which is engine API nobody asked for.
+
+**Sources (opened in this session):** `src/Economicon.Content/DefTypeRegistry.cs` (`Reading()` and
+`DefTypes` are internal), `DefFieldType.cs` and `DefFieldKind.cs` (internal), `DefReferencePlace.cs` (the
+same walk for references), `src/Economicon.Content/Rules/RulePrinter.cs`,
+`src/Economicon.Cli/PrintedRuleJson.cs`, `src/Economicon.Cli/ContentCommand.cs`.
+
+**Chosen:** (a).
+
+### Decision: what a run exits with for an ID nobody loaded (T6, 2026-12-10)
+
+**The question.** goal.md asks for a non-zero code "following the verb's existing codes". The verb had 0 no
+faults, 1 content faults, 2 usage error, 3 engine error (design section 9).
+
+**Options:**
+- **(a) A code of its own, 4** (chosen): a sound pack set can still hold no def of the name asked for, which
+  is neither a fault of a pack (1), a mistake in the command line (2) - the name is a well-formed
+  `pack:name`, and one that is not exits 2 - nor an engine failure (3). An agent or a script can tell "your
+  packs are broken" from "nothing is called that", which is the whole use of the verb. Written into the
+  usage text beside the other four.
+- **(b) Reuse 1, content faults.** Rejected: a script could not tell a broken pack set from a name it got
+  wrong, and the report would say `ok: true` with no fault in it beside an exit code that says there are
+  faults.
+- **(c) Exit 0 and print no def**, as `content file --path` does for a path in no pack. Rejected: goal.md
+  asks for non-zero.
+
+**Sources (opened in this session):** `src/Economicon.Cli/ExitCode.cs`, `ContentCommand.cs` (the usage text
+and how `file` answers for a path nothing holds), `docs/design/2026-12-04-engine-design.md` section 9's exit
+codes, goal.md's *Printing a def*.
+
+**Chosen:** (a).
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 26.9s` (build 14.8s, tests (fast) 9.3s, guard scan
+  2.7s). The one note for review is the declared public API, reasoned above.
+- `dotnet test tests/Economicon.Content.Tests --filter "FullyQualifiedName~DefPrinterTests"`: 7 passed in
+  103 ms. `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~ContentDefCommandTests"`: 19
+  passed in 420 ms. `--filter "FullyQualifiedName~TestModDefsTests"`: 17 passed in 1 s.
+- Each behaviour was run red first: the printer's tests against an engine with no `DefPrinter` at all, and
+  the verb's tests against a verb with no `def` sub-option (a usage error, so the JSON could not even be
+  parsed).
+- The tests that pin each acceptance item: every field's path, kind and value
+  (`FieldsOf_ADefOfEveryFieldKind_GivesEveryFieldItsPathKindAndValue`,
+  `ContentDef_AFieldOfTheDef_PrintsItsValueAndThePackFileAndLineItCameFrom`, ten cases over every field kind
+  the sample def type holds); rules, modifiers and effects
+  (`FieldsOf_ADefCarryingARuleAModifierAndAnEffect_PrintsEachOfThemAndTheirParts`); the def's own type, ID
+  and slot (`ContentDef_ADefOfTheLoadedPacks_PrintsItsDefTypeItsIdAndItsSlot`); a list longer than a page
+  (`ContentDef_ADefWhoseListIsLongerThanThePage_PrintsOnePageOfFieldsAndTheTotal` and
+  `ContentDef_ThePageAfterTheFirst_PrintsTheFieldsTheFirstPagePassedOver`, 80 members over a 50-field page);
+  an ID nobody loaded (`ContentDef_AnIdNobodyLoaded_ExitsWithTheVerbsOwnCodeNamingTheId`); a def assembled
+  from two files (`FieldsOf_ADefAssembledFromTwoFiles_GivesEachFieldTheFileItsValueCameFrom`, A10);
+  `TestMod`'s own def type (`ContentDef_ADefOfTheModsOwnDefType_PrintsAsTheBasePacksDefOfTheSameShapeDoes`,
+  which compares the mod's printed def field for field against the base pack's def of the same shape, and
+  `ContentDef_ADefOfTheModsOwnDefType_PrintsItsOwnDefTypeIdAndSlot`).
+- Looked at, not only tested: the verb's own text and JSON output for a def of every field kind, read out of
+  a test run's console (`dotnet test --logger "console;verbosity=detailed"`), because the shipped `econ`
+  binary is handed no def types until the mod loader exists (M6):
+
+```
+sample:thing-001 sample:thing slot 1 at base defs/things.json:2
+13 fields
+  count whole 1 at base defs/things.json:5
+  rate step 0.5000000000 at base defs/things.json:6
+  enabled truth true at base defs/things.json:7
+  label text one at base defs/things.json:8
+  needs reference sample:thing-001 at base defs/things.json:9
+  steps list 2 at base defs/things.json:10
+  steps[0] whole 1 at base defs/things.json:10
+  steps[1] whole 2 at base defs/things.json:10
+  measure record at base defs/things.json:11
+  measure.weight step 0.2500000000 at base defs/things.json:11
+  measure.limit whole 4 at base defs/things.json:11
+  source record at base defs/things.json:12
+  source.from reference sample:group-001 at base defs/things.json:12
+no faults
+```
+
+  and the same run's `--json`: `def` with `type`, `id`, `slot`, `pack`, `file`, `line` and `fields` as
+  `{ total: 13, skipped: 0, limit: 50, shown: [ { path, kind, value, pack, file, line }, ... ] }`.
+
+**Decisions and assumptions.** The three decision records above; A10 in questions.md (where the two-file case
+is proven, and why).
+
+**Follow-ups noticed.**
+- `dotnet format Economicon.slnx`, the command CLAUDE.md gives for formatting, rewrites files far outside the
+  change: it added nullable annotations across `tests/Economicon.Render.Tests` (leaving that project not
+  compiling), dropped `this.` in `src/Economicon.Analyzers` and touched six more files. They were reverted
+  and the gate is green. Whoever formats next should format the project they changed
+  (`dotnet format src/Economicon.Cli`), not the solution, until that is sorted out.
+- A printed def says nothing yet about the def type's fields the file left out: they are absent from the
+  list rather than listed as absent. Nothing in the goal asks for it, and `m3-inheritance-patching` will
+  have to say where an inherited value came from anyway, which is the same place to decide it.

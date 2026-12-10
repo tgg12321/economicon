@@ -58,8 +58,11 @@ internal static partial class ContentCommand
         output.WriteLine(Counted(def.Fields.Total, "field", def.Fields.Skipped, def.Fields.Shown.Length));
         foreach (var field in def.Fields.Shown)
         {
+            // A list and a nested record hold their parts and no value of their own, so the line says what
+            // the field is and where it was written and leaves no gap where a value would be.
+            var value = field.Value.Length == 0 ? string.Empty : $" {field.Value}";
             output.WriteLine(FormattableString.Invariant(
-                $"  {field.Path} {field.Kind} {field.Value} at {field.Pack} {field.File}:{field.Line}"));
+                $"  {field.Path} {field.Kind}{value} at {field.Pack} {field.File}:{field.Line}"));
         }
     }
 
