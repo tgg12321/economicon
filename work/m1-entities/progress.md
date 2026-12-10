@@ -1791,3 +1791,15 @@ Follow-ups noticed (not tasks):
 - `Workbench` reads its orders' `PlacedOnTick` to find the finished ones, which is a scan of the bench a
   tick. At the three-orders-a-tick size of the stand-in mod that is nothing; a mod that wanted this at scale
   would keep its own index. Nothing in the repo needs one.
+
+### CI on the pushed commit
+- `9a18338`, run https://github.com/TrentonGoins/economicon/actions/runs/48450502714: **green on all five
+  jobs** - check (ubuntu-latest), check (windows-latest), check (macos-latest), native-aot and
+  compare-trails. The same for `713ad24` (the merge and its test changes), run
+  https://github.com/TrentonGoins/economicon/actions/runs/48448900987, and for `89e4e4b` (the mod's
+  entities), run https://github.com/TrentonGoins/economicon/actions/runs/48446683693.
+- `66728da`, run https://github.com/TrentonGoins/economicon/actions/runs/48445785416, was red before the
+  merge and is not this goal's: a docs-only commit whose Windows job failed on
+  `Of_TheSameCommitTwice_ReusesTheBuildWithoutBuildingAgain` (`Economicon.Cli.Tests`), which asks a reused
+  build to take under a quarter of a build and measured 4.94 s against 4.16 s on the hosted runner. The two
+  runs after it hold the same code plus this task's, on the same job, green.
