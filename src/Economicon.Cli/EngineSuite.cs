@@ -181,6 +181,7 @@ public sealed partial class EngineSuite : IDisposable
         FieldImageScenario(),
         SerializeLoadScenario(),
         PackOrderScenario(),
+        ContentReadScenario(),
     ];
 
     public void Dispose()
