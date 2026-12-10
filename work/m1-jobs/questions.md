@@ -446,9 +446,8 @@ costs time. A limit keeps that cost small; too tight a limit would fail runs on 
   see failures that are only the machine being busy.
 - **No limit, keep the numbers**: the measured times are stored and compared run to run, so a slowdown still
   shows; nothing fails on its own.
-**Recommendation:** Watching costs about a twentieth of the tick today, and on this machine the same work
-swings by about a tenth from one run to the next. A fifth sits above that swing and still catches a real
-regression.
+**Recommendation:** Watching costs about a twentieth of the tick today, and the same work swings by about a
+tenth from one run to the next here. A fifth sits above that swing and still catches a real slowdown.
 **Question:** What budget, if any, should the three `core-load` 8-world diagnostics variants' added cost be
 held to, and against which of the three times?
 **Context:** The three scenarios are `engine:core-load-8-worlds-no-diagnostics`, `...-capture-off` and
