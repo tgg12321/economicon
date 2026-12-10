@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.Net</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt, which the package
+         finds beside the project: an undeclared, removed or changed public member fails the build. Private,
+         so projects that reference Economicon.Net are not checked. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Net sits on Persistence in design section 3 (Core, Content, Sim, Persistence, Net, Session); until
+         Persistence exists, the layer below is Sim. It sets no tier: it carries bytes and decides nothing. -->
+    <ProjectReference Include="../Economicon.Sim/Economicon.Sim.csproj" />
+  </ItemGroup>
+</Project>
