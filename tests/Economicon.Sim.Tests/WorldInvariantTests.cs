@@ -7,9 +7,6 @@ namespace Economicon.Sim.Tests;
 
 public class WorldInvariantTests
 {
-    // Long enough that a world checking at any interval this repo uses would have checked many times over.
-    private const int HundredTicks = 100;
-
     // Three invariants in two modules, with IDs that no module registers in ID order: check order is the
     // engine's, not the one the modules happened to add them in.
     private static readonly string[] InCheckOrder = ["core:money", "engine:bounds", "mod:stock"];
@@ -72,31 +69,6 @@ public class WorldInvariantTests
     }
 
     [Test]
-    public void Build_WithNoCheckInterval_GivesTheWorldAWorldThatNeverChecks()
-    {
-        using var host = new WorldHost();
-
-        var world = host.Build(TwoModules());
-
-        Assert.That(world.CheckInterval, Is.EqualTo(0));
-    }
-
-    [Test]
-    public void Advance_WithNoCheckInterval_ChecksNoInvariantEvenOneThatWouldFail()
-    {
-        using var host = new WorldHost();
-        var broken = new BrokenInvariant();
-        var world = host.Build(
-            [new InvariantsModule("a:mod", [InvariantsModule.Invariant("core:money", broken)])]);
-
-        Assert.Multiple(() =>
-        {
-            Assert.DoesNotThrow(() => Advance(world, HundredTicks));
-            Assert.That(broken.Checks, Is.EqualTo(0));
-        });
-    }
-
-    [Test]
     public void GetInvariant_PastTheLastInvariant_IsRefused()
     {
         using var host = new WorldHost();
@@ -119,14 +91,6 @@ public class WorldInvariantTests
             inReverse);
         var other = new InvariantsModule("b:other", [InvariantsModule.Invariant("engine:bounds")]);
         return inReverse ? [other, mod] : [mod, other];
-    }
-
-    private static void Advance(World world, int ticks)
-    {
-        for (var tick = 0; tick < ticks; tick++)
-        {
-            world.Advance();
-        }
     }
 
     private static string[] CheckOrder(World world)

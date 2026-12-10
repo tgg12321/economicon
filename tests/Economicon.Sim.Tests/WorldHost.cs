@@ -30,7 +30,7 @@ internal sealed class WorldHost : IDisposable
     private readonly int _commandPayloadBytes;
     private readonly int _commandPayloadByteLimit;
     private readonly int _eventCapacity;
-    private readonly int _checkInterval;
+    private readonly int? _checkInterval;
 
     // The host's own scheduler; none when the test handed in a pool several worlds share, which stays the
     // test's to dispose.
@@ -41,7 +41,7 @@ internal sealed class WorldHost : IDisposable
         int hashInterval = 1, int hashTicks = 128, int threads = 1, int chunkSize = 16, int ticksPerSample = 1,
         JobScheduler? sharedJobs = null, int? logLinesPerTick = null, int startingEntityRows = 16,
         int startingEntityCommands = 16, int commands = 64, int commandPayloadBytes = 1024,
-        int commandPayloadByteLimit = 64, int eventCapacity = 64, int checkInterval = 0)
+        int commandPayloadByteLimit = 64, int eventCapacity = 64, int? checkInterval = null)
     {
         _eventCapacity = eventCapacity;
         _checkInterval = checkInterval;

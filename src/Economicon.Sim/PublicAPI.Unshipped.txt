@@ -121,7 +121,7 @@ Economicon.Sim.World.TimedTickCount.get -> int
 Economicon.Sim.World.TimestampFrequency.get -> long
 Economicon.Sim.WorldBuilder
 Economicon.Sim.WorldBuilder.Build() -> Economicon.Sim.World!
-Economicon.Sim.WorldBuilder.CheckInterval.get -> int
+Economicon.Sim.WorldBuilder.CheckInterval.get -> int?
 Economicon.Sim.WorldBuilder.CheckInterval.init -> void
 Economicon.Sim.WorldBuilder.Log.get -> Economicon.Core.JsonLinesLog!
 Economicon.Sim.WorldBuilder.Log.init -> void

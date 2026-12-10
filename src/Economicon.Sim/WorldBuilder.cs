@@ -31,6 +31,11 @@ public sealed partial class WorldBuilder
     // As small as the tables start: a world that spawns a handful a tick pays for a handful.
     private const int DefaultStartingEntityCommands = 16;
 
+    // Every tick of a debug run: a rule broken on the tick that broke it is what a developer or an agent
+    // chasing it needs, and the checks are off in the runs a budget is measured on
+    // (work/m2-invariants-bundles/progress.md, T5).
+    private const int DefaultCheckIntervalOfADebugRun = 1;
+
     private readonly IReadOnlyList<IModule> _modules;
 
     /// <summary>Declares a world's modules; nothing registers until <see cref="Build"/> is called.</summary>
@@ -101,10 +106,13 @@ public sealed partial class WorldBuilder
 
     /// <summary>
     /// How many ticks apart the world checks its invariants: every tick at 1, every seventh at 7, and never
-    /// at 0, which is what a world built without one does. Whoever builds the world passes it in, so a game
-    /// or a scenario chooses how often its rules are checked without the engine holding a constant.
+    /// at 0. Whoever builds the world passes it in, so a game or a scenario chooses how often its rules are
+    /// checked without the engine holding a constant. A world built without one checks every tick while it
+    /// checks store access and never otherwise: a debug run is a run that checks both
+    /// (<see cref="ChecksStoreAccess"/>), and a scenario that wants its rules checked in a measured run
+    /// passes an interval in here.
     /// </summary>
-    public int CheckInterval { get; init; }
+    public int? CheckInterval { get; init; }
 
     /// <summary>
     /// Whether the world fails a system that reads or writes a store it did not declare
@@ -145,6 +153,14 @@ public sealed partial class WorldBuilder
     /// event type its modules registered.
     /// </summary>
     public int EventCapacity { get; init; } = WorldEvents.DefaultCapacity;
+
+    /// <summary>
+    /// How many ticks apart the world being built really checks its invariants: what its host asked for, or
+    /// the debug run's default when it asked for nothing. The one switch a debug run has is
+    /// <see cref="ChecksStoreAccess"/>, so the rules are checked exactly where the stores are.
+    /// </summary>
+    internal int CheckIntervalOfTheWorld =>
+        CheckInterval ?? (ChecksStoreAccess ? DefaultCheckIntervalOfADebugRun : 0);
 
     /// <summary>
     /// Registers every module in dependency order and returns the world they built.

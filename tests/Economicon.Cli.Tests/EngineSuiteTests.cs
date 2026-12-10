@@ -359,11 +359,13 @@ public class EngineSuiteTests
         Assert.That(exitCode, Is.Zero);
     }
 
-    // A budget is a promise about the tick players get, and that tick does not check which stores a system
-    // touches: the worlds the verb measures are built with the check off, where every test's world has it on
-    // (work/m1-table-stores-hashing/goal.md, *Done when*, item 5).
+    // A budget is a promise about the tick players get, and that tick checks neither which stores a system
+    // touches nor the world's own rules: the worlds the verb measures are built with the one switch of a
+    // debug run off, where every test's world has it on (work/m1-table-stores-hashing/goal.md, *Done when*,
+    // item 5; work/m2-invariants-bundles/goal.md, *Done when*, "On in debug runs"). A scenario that wants
+    // its rules checked asks for a check interval of its own.
     [Test]
-    public void Scenarios_ThatRunAWorld_BuildItNotToCheckStoreAccess()
+    public void Scenarios_ThatRunAWorld_BuildItToCheckNeitherStoreAccessNorItsRules()
     {
         using var engine = new EngineSuite();
         var scenarios = engine.Scenarios();
@@ -375,6 +377,8 @@ public class EngineSuiteTests
         Assert.That(nothingStartedYet, Is.EqualTo(((bool?)null, (bool?)null)));
         Assert.That(engine.DiagLoadChecksStoreAccess, Is.False);
         Assert.That(engine.ScheduleLoadChecksStoreAccess, Is.False);
+        Assert.That(engine.DiagLoadCheckInterval, Is.Zero);
+        Assert.That(engine.ScheduleLoadCheckInterval, Is.Zero);
     }
 
     [Test]

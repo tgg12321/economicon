@@ -67,7 +67,7 @@ public sealed partial class World
         _jobs = built.Jobs;
         ChunkSize = built.ChunkSize;
         TimedTickCapacity = built.TimedTickCapacity;
-        CheckInterval = built.CheckInterval;
+        CheckInterval = built.CheckIntervalOfTheWorld;
         _times = new long[schedule.Count * built.TimedTickCapacity];
         Seed = built.Seed;
         Log = built.Log;

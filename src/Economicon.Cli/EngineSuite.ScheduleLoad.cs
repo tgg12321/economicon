@@ -31,6 +31,12 @@ public sealed partial class EngineSuite
     /// </summary>
     public bool? ScheduleLoadChecksStoreAccess => _scheduleLoadWorld?.ChecksStoreAccess;
 
+    /// <summary>
+    /// How many ticks apart the world of the latest pass of <c>schedule-load</c> checks its rules; nothing
+    /// until it has started. Never, as <c>diag-load</c>'s does not.
+    /// </summary>
+    public int? ScheduleLoadCheckInterval => _scheduleLoadWorld?.CheckInterval;
+
     // The scenario as the suite hands it over, as entity-load's is.
     private BenchmarkScenario ScheduleLoadScenario() =>
         new($"{Name}:schedule-load", ScheduleLoadWarmUpTicks, ScheduleLoadMeasuredTicks, ScheduleLoadBudget,

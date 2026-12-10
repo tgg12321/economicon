@@ -22,7 +22,7 @@ public sealed partial class WorldBuilder
                 $"A world's chunk size must be 1 element or more, not {ChunkSize}."));
         }
 
-        if (CheckInterval < 0)
+        if (CheckInterval is < 0)
         {
             throw new WorldLoadException(FormattableString.Invariant(
                 $"A world's check interval is a number of ticks, 0 for one that never checks, not {CheckInterval}."));

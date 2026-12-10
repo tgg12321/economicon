@@ -65,6 +65,13 @@ public sealed partial class EngineSuite : IDisposable
     /// </summary>
     public bool? DiagLoadChecksStoreAccess => _diagLoadWorld?.ChecksStoreAccess;
 
+    /// <summary>
+    /// How many ticks apart the world of the latest pass of <c>diag-load</c> checks its rules; nothing until
+    /// it has started. Never: the switch a debug run has is off in a measured pass, and this scenario asks
+    /// for no interval of its own.
+    /// </summary>
+    public int? DiagLoadCheckInterval => _diagLoadWorld?.CheckInterval;
+
     /// <summary>The log lines the latest pass of <c>diag-load</c> wrote; none until it has run.</summary>
     public long DiagLoadLinesWritten => _diagLoadLog?.LinesWritten ?? 0;
 

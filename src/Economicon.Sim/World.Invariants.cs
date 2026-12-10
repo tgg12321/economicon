@@ -9,8 +9,9 @@ namespace Economicon.Sim;
 public sealed partial class World
 {
     /// <summary>
-    /// How many ticks apart the world checks its invariants, as it was built: every tick at 1, every seventh
-    /// at 7, and never at 0.
+    /// How many ticks apart the world checks its invariants: every tick at 1, every seventh at 7, and never
+    /// at 0. What its host built it with (<see cref="WorldBuilder.CheckInterval"/>), or, where the host
+    /// asked for no interval, every tick in a run that checks store access and never in one that does not.
     /// </summary>
     public int CheckInterval { get; }
 
