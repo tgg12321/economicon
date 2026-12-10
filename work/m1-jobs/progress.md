@@ -2214,3 +2214,98 @@ a stuck process; or let the suite's heaviest scenarios run at a smaller size on 
 **One round of review, and the session ends here** (`finish-goal`, step 4: a review session that also builds
 outgrows its context). Round 1's verdict stands at SHIP; no summary is written and no pull request is opened
 until T11 is done and CI on the branch head is green.
+
+## T11: how long a pass may run is read off the suite it measures (2026-12-10)
+
+**What was wrong.** Three tests run a real pass of the whole `engine` suite as a process behind a flat
+two-minute stuck-detector: `PassBaselinesTests.APass_GivenABaselineFileNothingIsAt_…` and
+`BaseBuildCacheTests`' two tests that assert a base build measures (through `BenchPass`, whose timeout its
+caller hands in). This goal took the suite from eleven scenarios to sixteen, and the flat two minutes stopped
+healthy passes on hosted runners: CI 48470932850 (`8eb289e`) and 48475148671 (`de5b54c`) on macOS, and
+48476775119 (`fdd2dce`) on **both** macOS and ubuntu, the Linux job failing in `PassBaselinesTests` and in
+`BaseBuildCacheTests.Of_ACommitWithTheCacheFolderReachedThroughALink_BuildsAnEconThatMeasures`
+("did not finish its pass within 00:02:00 and was stopped"). So it is not one slow macOS runner: a flat limit
+that knew nothing about the suite was the defect.
+
+**The probe (the margin as numbers, not a guess).** On the owner's PC, Release, with CI and another lane
+running beside it:
+
+| Run | Pass of `econ bench engine --json` |
+|-----|-----|
+| every core | 14.3 s, exit 0 |
+| pinned to 2 logical processors | 23.1 s, exit 1 (a scenario over its own budget on two cores) |
+| pinned to 2 logical processors with 3 busy loops on the same two | 16.6 s, exit 0 |
+
+And what the same work costs on the runners that failed: the gate's `build` step measured 64.9 s on the
+ubuntu runner and 67.2 s on the macOS one against 6.2 s here, 10.5x. A pass 10.5x this PC's is about 150 s,
+which is why 120 s stopped it; and the same suite passed inside 120 s on the green run 48469546530, so the
+pass straddles the old limit rather than sitting far over it. Whole-suite `tests (all)` times for the three
+red runs: 589.3 s, 541.1 s (macOS), 535.1 s (macOS) and 464.9 s (ubuntu).
+
+**What changed.** `src/Economicon.Cli/PassTimeLimit.cs`: `PassTimeLimit.OfAPassOf(scenarios)` derives the
+limit from the suite handed in - two minutes for the runtime's cold start and whatever the scenarios build in
+their own setup (what the flat limit allowed every suite, so nothing is allowed less than before), plus three
+times what the scenarios' own budgets allow their ticks. `BenchComparison` reads it in production in place of
+its `PassLimit` constant, and the two test fixtures read it through one `EngineSuitePass.Limit` for the suite
+they measure, so the number is in one place and grows when the suite does. For the `engine` suite today: the scenarios declare 110.0 s of ticks,
+so one pass may run 7 min 30 s - 31x the pass measured here and about 3x what a runner 10.5x slower takes.
+Nothing was loosened: no baseline re-recorded, no budget widened, no test skipped, and the detector still
+stops a stuck process and says so ("did not finish its pass within …"), as `BenchPassTests`' two spin tests
+still prove.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 26.1s (build 14.1s, tests (fast) 8.3s,
+guard scan 3.7s), with the same eight "Notes for review" the branch already explains and no new one.
+`PassTimeLimitTests` (6 fast tests, 15 ms) pins the derivation: a suite whose ticks declare almost nothing is
+still allowed the cold start; a suite whose budgets allow more than that is allowed more than its budgets do;
+a suite with one more scenario is allowed more than without it; a scenario whose budget allows a tick any time
+(`TimeSpan.MaxValue`, which three of the engine suite's scenarios declare) is allowed a tick all the same
+rather than overflowing; a suite declaring more than a detector could wait for gets the longest limit
+(1 hour); and the engine's own suite is allowed more than the two minutes that stopped it. The three
+diagnostics variants' own tests (`CoreLoadWorldsTests`, `EngineSuiteTests`) are untouched and still pass: the
+suite's sizes did not change, only how long a pass of it may run.
+
+**What I looked at, not only the tests.** `econ bench engine --json` run three times through the CLI (16
+scenarios each, the three runs above), and the failing CI jobs' own messages for both fixtures.
+
+### Decision: how long one pass may run before it is called stuck (T11, 2026-12-10)
+
+**Options:**
+- *Derive the limit from the suite handed in* (chosen). The suite already declares, per scenario, how many
+  ticks a pass runs and the most a tick may cost (`BenchmarkScenario.WarmUpTicks`, `MeasuredTicks`,
+  `TickBudget.Maximum`), so the detector can be read off it: the sum is what the suite itself says a healthy
+  pass cannot exceed on the machine its budgets were set on. It costs one new file and no change to what any
+  scenario measures. The two numbers it still needs are stated with their sources (the cold start, and the
+  multiple for a machine slower than the budgets' machine), and a scenario that declares no maximum needs a
+  tick of its own: two frames at 144 fps, the most any frame may cost during play (docs/design, section 9).
+- *Run the heaviest scenarios at a smaller size on build machines*, from the `CI` variable, as
+  `CoreLoadThreadSweepTests` does (tests/Economicon.Cli.Tests/CoreLoadThreadSweepTests.cs:35). It would cut
+  the pass on a runner, but it puts an environment variable into `EngineSuite`, which is production: the same
+  scenario name would measure different work on different machines, so a baseline, a comparison and a report
+  would quietly mean something else on a build machine. A test reading `CI` to choose how much of a sweep to
+  run is not the same thing as the engine's own suite doing it.
+- *Raise the flat number again.* Rejected by the task: the suite will keep growing, and the next goal that
+  adds a scenario pays for it again. It is also what the acceptance forbids.
+
+**Sources:** the failing CI jobs (48470932850, 48475148671, 48476775119) and the green one (48469546530) read
+in this session, with the per-job `build` and `tests (all)` times above; the three timed passes above, run
+here; `BenchComparison.cs` and `BenchPass.cs`'s own notes that the limit is a stuck-detector and not a budget;
+docs/design section 9 for two frames at 144 fps as the most a frame may cost.
+
+**Chosen:** derive it. `OfAPassOf` sums each scenario's `(warm-up + measured) x maximum`, in seconds so an
+absurd declaration cannot overflow a `TimeSpan`, allows it three times over for a slower machine, and adds
+the two minutes a pass gets before any tick of it is measured. Three times over, rather than twice: the
+runner that failed is 10.5x this PC on the same build, the green macOS run's pass fit in 120 s and the red
+one's did not, so the spread between runners is the risk, and a detector that waits 7.5 minutes once on a
+genuinely stuck pass costs less than a red CI run on a healthy one. A limit over an hour is answered with an
+hour, which is the boundary a mod's suite reaches rather than an overflow, with a test.
+
+**Follow-ups.**
+- Three full passes of the `engine` suite run in the slow tier (`PassBaselinesTests` once,
+  `BaseBuildCacheTests` twice), each of which now finishes on a hosted runner instead of being cut off at two
+  minutes, so `tests (all)` on those runners should get slower before it gets faster. If that becomes the
+  gate's longest pole, what those two `BaseBuildCacheTests` tests need is "a build that measures something",
+  which a one-scenario suite would prove as well as sixteen.
+- The next flat stuck-detector on the same path is `BuildTimeout`, two minutes for one base build of econ in
+  both fixtures: the hosted runners' whole-solution build took 64.9 s and 67.2 s in these runs, and a cold
+  base build that has to restore packages first is the one this covers. Nothing has failed on it; it is a
+  constant and not derived, so when it bites the fix is the same shape as this one.
