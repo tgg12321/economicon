@@ -44,7 +44,8 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
       "hitchBudgetMicroseconds": 13900,
       "hitchLimit": 64,
       "pageSize": 20,
-      "maximumEntities": 1
+      "maximumEntities": 1,
+      "workerThreads": 8
     }
   },
   "hashTrail": [
@@ -96,7 +97,7 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
 | `formatVersion` | The format the file is written in, read before anything else, as the scenario file's is. This engine writes `1`. |
 | `engine` | The engine's name and the version of the data contract it exposes to games (bumped on breaking changes). |
 | `run` | The run's ID, the folder it wrote into, and the files it holds. `trace` is `null` when the run was not asked for one. |
-| `scenario` | The scenario as the run read it: its `pack:name`, the file it came from, the seed, the tick count, its modules with the exact versions the run used, and the settings that were in force (the file's, or the engine's default where the file was silent). |
+| `scenario` | The scenario as the run read it: its `pack:name`, the file it came from, the seed, the tick count, its modules with the exact versions the run used, and the settings that were in force (the file's, or the engine's default where the file was silent). `settings.workerThreads` is the count the run really ran on, which is the verb's `--threads` where it was given, so the times beside it say which threads they were measured on. |
 | `hashTrail` | The world's state as one number at every checkpoint tick and at the run's last tick, oldest first. A checkpoint tick is one whose number is a multiple of `checkpointInterval`, tick 0 first. `hash` is the sixteen lower-case hexadecimal digits of a 64-bit xxHash3 of every store's hash, which is what `econ hash-trail` writes too. |
 | `pass` | Whether the run held: no engine error stopped it, and every assertion it made was true. |
 | `assertions` | Every claim the scenario made, in the order it made them (the scenario file's format has the claims themselves). `select` is the claim's selector, or `hash` for a claim about the world hash; `tick` is the tick it was judged at; `expected` and `actual` are written as the field's own type - a whole number, a decimal to ten places, or a hash's sixteen digits. A claim about a tick the run never reached, and one about an entity that was not in the world at its tick, both have `actual` `null` and `pass` `false`. A run with any `pass` `false` here and no error exits 1. |

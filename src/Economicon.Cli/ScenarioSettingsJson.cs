@@ -20,4 +20,6 @@ internal sealed record ScenarioSettingsJson
     public int? PageSize { get; init; }
 
     public int? MaximumEntities { get; init; }
+
+    public int? WorkerThreads { get; init; }
 }

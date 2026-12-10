@@ -63,8 +63,8 @@ internal sealed class ScenarioRun : IDisposable
 
     private ScenarioRun(
         ScenarioFile scenario, RunFolder folder, TimeProvider time, bool writesTrace, bool capturesHitches,
-        FileStream logFile, JsonLinesLog log, MetricSampler metrics, Profiler profiler, World world,
-        ScenarioAssertions claims)
+        int workerThreads, FileStream logFile, JsonLinesLog log, MetricSampler metrics, Profiler profiler,
+        World world, ScenarioAssertions claims)
     {
         _scenario = scenario;
         _claims = claims;
@@ -87,7 +87,7 @@ internal sealed class ScenarioRun : IDisposable
         _metricRanges = new MetricRange[_metrics.SeriesCount];
         _metricsInNameOrder = SeriesInNameOrder(_metrics);
         _reportFile = folder.CreateFile(RunFiles.Report);
-        _report = RunReport.Opened(_reportFile, scenario, folder, writesTrace);
+        _report = RunReport.Opened(_reportFile, scenario, folder, writesTrace, workerThreads);
         _hitches = capturesHitches
             ? new HitchCapture(
                 folder.CreateFile(RunFiles.Hitches, FileAccess.ReadWrite),
@@ -164,8 +164,8 @@ internal sealed class ScenarioRun : IDisposable
             // and its folder holds its log alone, as one whose modules cannot build a world does.
             var claims = ScenarioAssertions.Over(scenario, world);
             return new ScenarioRun(
-                scenario, folder, time, writesTrace, capturesHitches, logFile, log, metrics, profiler, world,
-                claims);
+                scenario, folder, time, writesTrace, capturesHitches, jobs.ThreadCount, logFile, log, metrics,
+                profiler, world, claims);
         }
         catch
         {

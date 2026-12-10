@@ -179,7 +179,10 @@ internal sealed record ScenarioFile(
                 AtLeast(path, "settings.pageSize", read.PageSize, 1, ScenarioSettings.DefaultPageSize),
                 AtLeast(
                     path, "settings.maximumEntities", read.MaximumEntities, 1,
-                    ScenarioSettings.DefaultMaximumEntities));
+                    ScenarioSettings.DefaultMaximumEntities),
+                read.WorkerThreads is null
+                    ? ScenarioSettings.DefaultWorkerThreads
+                    : AtLeast(path, "settings.workerThreads", read.WorkerThreads, least: 1));
 
     private static ScenarioAssertion[] AssertionsOf(string path, ScenarioAssertionJson[]? read, int ticks)
     {

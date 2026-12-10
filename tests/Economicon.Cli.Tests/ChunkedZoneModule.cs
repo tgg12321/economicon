@@ -12,8 +12,18 @@ namespace Economicon.Cli.Tests;
 /// recorded under the number of the thread that ran it, which the profiler must have a ring for: a run with
 /// more threads than the machine's default is what proves it does.
 /// </summary>
-internal sealed class ChunkedZoneModule : IModule
+/// <param name="chunksPerThread">
+/// Counted one per chunk under the number of the thread that ran it, so a test can hold the zones a hitch
+/// reports against the chunks that were really run there. Each thread writes its own slot alone, and the
+/// test reads them once the run is over. Empty where a test does not count them.
+/// </param>
+internal sealed class ChunkedZoneModule(long[] chunksPerThread) : IModule
 {
+    public ChunkedZoneModule()
+        : this([])
+    {
+    }
+
     public const string Named = "chunkmod:mod";
 
     public const string SystemId = "chunkmod:chunked";
@@ -35,18 +45,26 @@ internal sealed class ChunkedZoneModule : IModule
         ArgumentNullException.ThrowIfNull(builder);
 
         builder.AddSystem(new SystemDeclaration(
-            new NamespacedId(SystemId), SystemPhase.Update, new ChunkedSystem(builder.Profiler)));
+            new NamespacedId(SystemId), SystemPhase.Update,
+            new ChunkedSystem(builder.Profiler, chunksPerThread)));
     }
 
-    private sealed class ChunkedSystem(Profiler profiler) : ISystem
+    private sealed class ChunkedSystem(Profiler profiler, long[] chunksPerThread) : ISystem
     {
-        private readonly ChunkZones _chunks = new(profiler);
+        private readonly ChunkZones _chunks = new(profiler, chunksPerThread);
 
         public void Run(in SystemContext context) => context.Jobs.Run(_chunks, Chunks, chunkSize: 1);
     }
 
-    private sealed class ChunkZones(Profiler profiler) : ChunkJob
+    private sealed class ChunkZones(Profiler profiler, long[] chunksPerThread) : ChunkJob
     {
-        public override void RunChunk(in Chunk chunk) => profiler.OpenZone(ZoneName, chunk).Dispose();
+        public override void RunChunk(in Chunk chunk)
+        {
+            profiler.OpenZone(ZoneName, chunk).Dispose();
+            if (chunk.ThreadNumber < chunksPerThread.Length)
+            {
+                chunksPerThread[chunk.ThreadNumber]++;
+            }
+        }
     }
 }

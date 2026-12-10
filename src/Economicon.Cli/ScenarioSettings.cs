@@ -11,7 +11,8 @@ namespace Economicon.Cli;
 /// </summary>
 [StructLayout(LayoutKind.Auto)]
 internal readonly record struct ScenarioSettings(
-    int CheckpointInterval, int HitchBudgetMicroseconds, int HitchLimit, int PageSize, int MaximumEntities)
+    int CheckpointInterval, int HitchBudgetMicroseconds, int HitchLimit, int PageSize, int MaximumEntities,
+    int? WorkerThreads)
 {
     /// <summary>How many ticks apart the world's hash goes into the hash trail.</summary>
     public const int DefaultCheckpointInterval = 100;
@@ -37,5 +38,12 @@ internal readonly record struct ScenarioSettings(
 
     public static ScenarioSettings Default => new(
         DefaultCheckpointInterval, DefaultHitchBudgetMicroseconds, DefaultHitchLimit, DefaultPageSize,
-        DefaultMaximumEntities);
+        DefaultMaximumEntities, DefaultWorkerThreads);
+
+    /// <summary>
+    /// What a file that says nothing about worker threads leaves standing: nothing, so the host's own
+    /// default decides (<see cref="JobThreads"/>). How many threads are worth using is a fact about the
+    /// machine and the engine reads none; a thread count may not reach a result, so a file may say nothing.
+    /// </summary>
+    public static int? DefaultWorkerThreads => null;
 }

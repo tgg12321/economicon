@@ -39,10 +39,10 @@ internal static class RunCommand
     }
 
     private static int RunTheScenario(
-        ScenarioFile scenario, IModule[] modules, RunCommandLine line, TextWriter output, TextWriter error,
+        ScenarioFile scenario, IModule[] modules, RunOptions line, TextWriter output, TextWriter error,
         TimeProvider time)
     {
-        using var jobs = new JobScheduler(line.JobThreads);
+        using var jobs = new JobScheduler(line.JobThreads ?? scenario.Settings.WorkerThreads ?? JobThreads.Default);
         var folder = RunFolder.New(line.RunsFolder, time);
         ScenarioRun run;
 
@@ -147,65 +147,21 @@ internal static class RunCommand
             : FormattableString.Invariant($"was never judged: the run did not reach tick {claim.Tick}");
     }
 
-    private static bool TheCommandLine(string[] options, out RunCommandLine line)
+    private static bool TheCommandLine(string[] options, out RunOptions line)
     {
-        var path = "";
-        var runsFolder = Program.DefaultRunsFolder;
-        var jobThreads = JobThreads.Default;
-        var writesTrace = false;
-
-        // On unless the command line says otherwise, as the world's store access check is: a run of econ run
-        // is a development run, and a run whose numbers are being measured turns it off (goal.md, Debug runs).
-        var capturesHitches = true;
-        var answersInJson = false;
+        line = new RunOptions();
         var rest = options.AsSpan();
         while (rest.Length > 0)
         {
-            switch (rest)
+            var took = line.Take(rest);
+            if (took == 0)
             {
-                case ["--json", ..]:
-                    answersInJson = true;
-                    rest = rest[1..];
-                    break;
-                case ["--trace", ..]:
-                    writesTrace = true;
-                    rest = rest[1..];
-                    break;
-                case ["--hitches", ..]:
-                    capturesHitches = true;
-                    rest = rest[1..];
-                    break;
-                case ["--no-hitches", ..]:
-                    capturesHitches = false;
-                    rest = rest[1..];
-                    break;
-                case ["--runs", var folder, ..]:
-                    runsFolder = folder;
-                    rest = rest[2..];
-                    break;
-                case ["--threads", var count, ..] when Program.IsAThreadCount(count, out jobThreads):
-                    rest = rest[2..];
-                    break;
-                case [var named, ..] when !named.StartsWith('-') && path.Length == 0:
-                    path = named;
-                    rest = rest[1..];
-                    break;
-                default:
-                    line = default;
-                    return false;
+                return false;
             }
+
+            rest = rest[took..];
         }
 
-        line = new RunCommandLine(path, runsFolder, jobThreads, writesTrace, capturesHitches, answersInJson);
-        return path.Length > 0;
+        return line.Scenario.Length > 0;
     }
-
-    /// <summary>
-    /// What the verb was told: the scenario file, where to write its run folder, how many threads its
-    /// systems may split their work across, whether to leave a trace, whether to capture the ticks that go
-    /// over the scenario's hitch budget, and whether to answer in JSON.
-    /// </summary>
-    private readonly record struct RunCommandLine(
-        string Scenario, string RunsFolder, int JobThreads, bool WritesTrace, bool CapturesHitches,
-        bool AnswersInJson);
 }

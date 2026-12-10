@@ -26,7 +26,8 @@ catalog, which until the mod loader exists (M6) is a host that hands it in.
     "checkpointInterval": 100,
     "hitchBudgetMicroseconds": 13900,
     "hitchLimit": 64,
-    "pageSize": 20
+    "pageSize": 20,
+    "workerThreads": 8
   },
   "assertions": []
 }
@@ -53,6 +54,7 @@ catalog, which until the mod loader exists (M6) is a host that hands it in.
 | `hitchLimit` | 64 | 0 | How many hitches the report holds in full. Past it, hitches are only counted. |
 | `pageSize` | 20 | 1 | How many entries of a list a verb prints before it says how many there are in all. |
 | `maximumEntities` | 1 | 1 | The most entities the world may hold at once. A scenario whose modules spawn entities says how many it needs; one whose modules spawn none pays for none. |
+| `workerThreads` | the host's | 1 | How many threads the world's systems may split their work across, counting the thread that ticks. Left out, the host decides (one fewer than the machine's logical processors). `econ run --threads` and `econ sweep --threads` override it. A thread count never reaches a result: a run of one scenario reaches the same hash trail and the same claims on 1 thread and on 8. |
 
 ### `assertions`
 

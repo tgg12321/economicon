@@ -53,14 +53,15 @@ internal sealed class RunReport : IDisposable
     /// format, the engine, the run folder and its files, and the scenario with its modules and settings.
     /// The hash trail is left open for <see cref="HashTick"/>.
     /// </summary>
-    public static RunReport Opened(Stream output, ScenarioFile scenario, RunFolder folder, bool writesTrace)
+    public static RunReport Opened(
+        Stream output, ScenarioFile scenario, RunFolder folder, bool writesTrace, int workerThreads)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(folder);
 
         var report = new RunReport(output);
-        report.WriteTheHead(scenario, folder, writesTrace);
+        report.WriteTheHead(scenario, folder, writesTrace, workerThreads);
         return report;
     }
 
@@ -275,7 +276,7 @@ internal sealed class RunReport : IDisposable
         }
     }
 
-    private void WriteTheHead(ScenarioFile scenario, RunFolder folder, bool writesTrace)
+    private void WriteTheHead(ScenarioFile scenario, RunFolder folder, bool writesTrace, int workerThreads)
     {
         _writer.WriteStartObject();
         _writer.WriteNumber("formatVersion", Format);
@@ -301,13 +302,13 @@ internal sealed class RunReport : IDisposable
 
         _writer.WriteEndObject();
 
-        WriteTheScenario(scenario);
+        WriteTheScenario(scenario, workerThreads);
         _writer.WriteStartArray("hashTrail");
         _trailIsOpen = true;
         Flush();
     }
 
-    private void WriteTheScenario(ScenarioFile scenario)
+    private void WriteTheScenario(ScenarioFile scenario, int workerThreads)
     {
         _writer.WriteStartObject("scenario");
         _writer.WriteString("name", scenario.Name.ToString());
@@ -330,6 +331,10 @@ internal sealed class RunReport : IDisposable
         _writer.WriteNumber("hitchLimit", scenario.Settings.HitchLimit);
         _writer.WriteNumber("pageSize", scenario.Settings.PageSize);
         _writer.WriteNumber("maximumEntities", scenario.Settings.MaximumEntities);
+
+        // The count the run really ran on, which is the setting unless the command line said otherwise: the
+        // times beside it were measured on these threads, so a reader of the report is told which.
+        _writer.WriteNumber("workerThreads", workerThreads);
         _writer.WriteEndObject();
         _writer.WriteEndObject();
     }
