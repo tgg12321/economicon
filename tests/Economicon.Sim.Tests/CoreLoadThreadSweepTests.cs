@@ -15,25 +15,10 @@ public class CoreLoadThreadSweepTests
 {
     private const int Ticks = 100;
 
-    // The size the sweep runs where nothing says it is a hosted runner: the epic's own shape.
-    private const int HostedEntities = 10_000;
-    private const int HostedFieldRows = 8_192;
-
     // The stores a tick hashes: the three components, the field and its fold, and the entity IDs.
     private const int Stores = 6;
 
     private HashTrailEntry[] _onOneThread = [];
-
-    /// <summary>
-    /// The world the sweep runs. In CI it is smaller than the scenario's own shape: the three hosted runners
-    /// have four cores, so thirty-two threads over 100,000 entities would take minutes there for a result
-    /// that does not depend on the size. Equality, not speed, is what CI proves (work/m1-jobs/goal.md,
-    /// <c>Thread-count sweep</c>); the owner's PC, where CI is not set, runs the full shape.
-    /// </summary>
-    private static CoreLoadModule TheWorldsLoad() =>
-        string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CI"))
-            ? new CoreLoadModule()
-            : new CoreLoadModule(HostedEntities, CoreLoadModule.ScenarioChurnPerTick, HostedFieldRows);
 
     // Once for the fixture: the trail every thread count is compared against costs a run of its own.
     [OneTimeSetUp]
@@ -52,7 +37,7 @@ public class CoreLoadThreadSweepTests
     [Test]
     public void Advance_OfTheCoreLoadWorld_HashesEveryStoreEveryTick_AndNoTickLikeAnother()
     {
-        var load = TheWorldsLoad();
+        var load = CoreLoadSize.TheWorldsLoad();
         var ticks = load.FillTicks + Ticks;
 
         // Every store at every tick, and no tick's field like another's: a world whose systems wrote nothing,
@@ -69,7 +54,7 @@ public class CoreLoadThreadSweepTests
 
     private static HashTrailEntry[] TrailOn(int threads)
     {
-        var load = TheWorldsLoad();
+        var load = CoreLoadSize.TheWorldsLoad();
         using var host = new CoreLoadWorld(
             load, threads, CoreLoadModule.ScenarioChunkSize, hashTicks: load.FillTicks + Ticks);
         var world = host.Filled();
