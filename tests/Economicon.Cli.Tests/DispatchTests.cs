@@ -253,6 +253,31 @@ public class DispatchTests
         });
     }
 
+    /// <summary>
+    /// The mod's own payload struct, read by the reader the build generated into it: bytes that are not one
+    /// of its dispatches are rejected with the engine's reason and change nothing, so a peer or an old
+    /// command log cannot fail a tick of the mod's world. The mod writes no check of its own.
+    /// </summary>
+    [TestCase(Dispatch.ByteCount - 1, TestName = "cut short of its last byte")]
+    [TestCase(Dispatch.ByteCount + 1, TestName = "with a byte after it")]
+    public void World_GivenBytesThatAreNotOneOfTheModsDispatches_ChangesNothingAndReportsTheEnginesReason(
+        int bytes)
+    {
+        using var run = new DispatchRun();
+
+        run.World.Submit(new Command(
+            DispatchModule.Dispatch, playerSlot: 0, targetTick: 0, sequence: 0, new byte[bytes]));
+        run.World.Advance();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                run.Dispatched(DispatchModule.LaneTheModFills),
+                Is.EqualTo(DispatchModule.CratesATickByDefault));
+            Assert.That(run.Reasons(), Is.EqualTo(new[] { CommandRejections.UnreadablePayload }));
+        });
+    }
+
     private static void Advance(World world, int ticks)
     {
         for (var tick = 0; tick < ticks; tick++)

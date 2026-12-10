@@ -1283,3 +1283,176 @@ tunables are state, read off the store and off `World.GetTunable`, not a per-tic
   capacity, the payload limit) are still constructor arguments of `WorldBuilder`, as the epic's *Moddability*
   says they should be until M3 moves them into content. Making them tunables would mean a value that changes
   mid-run, which those capacities cannot.
+
+## 2026-12-10 — T8: command payloads through the binary format
+
+`origin/main` merged first (`m2-binary-format` is there, with `m1-jobs` and `m3-defs-binding`): the fast
+check was green on the merge before any change of this task.
+
+**What changed.** Every command payload is now written and read by the engine's one binary format, and a host
+that holds the action's input can submit without bytes of its own.
+
+- **The seam T2 left.** `CommandPayloadReader<TInput>` was
+  `delegate bool (ReadOnlySpan<byte> payload, out TInput input)` — each command type's own hand-written
+  reader, which checked a length and pulled members out with `BinaryPrimitives`. It is now
+  `delegate TInput (ref ByteReader reader)`, the shape `[ByteFormat]` generates into a marked struct, so a
+  module registers its struct's generated `Read` itself. `CommandType<TInput>` calls it inside one `try`,
+  follows it with `ByteReader.ExpectEnd()` and turns `ByteFormatException` into the rejection for
+  `engine:unreadable-payload`. That `catch` is the only one in the file and the only place payload bytes
+  become a value (decision A22).
+- **A typed submit.** `World.Submit<TInput>(type, playerSlot, targetTick, sequence, in input, write)` takes
+  the struct's generated `Write` as a `CommandPayloadWriter<TInput>`, writes into one `ByteWriter` the world
+  keeps (limit: the world's per-command payload byte limit) and hands those bytes to the queue, which copies
+  them as it copies any (decision A23). The untyped `Submit(in Command)` is unchanged: sessions, command
+  logs, saves and peers still hand bytes in.
+- **Every command type built before this task is on that format.** `SetTunable` (the engine's), `Posting` and
+  the new `NamedPosting` (the test modules'), and `Dispatch` (TestMod's) — `Dispatch` and `Posting` through
+  generated code, `SetTunable` and `NamedPosting` through the format's own calls, because the generator takes
+  only the kinds with a fixed size and those two hold an enum and an ID's text. `SetTunable.TryRead`,
+  `SetTunable.ToBytes`, `Posting.TryRead`, `Posting.ToBytes`, `Dispatch.TryRead` and `Dispatch.ToBytes` are
+  gone.
+- **`SetTunableCommandType` is gone too.** It existed because passing `SetTunable.TryRead` as a delegate made
+  Roslyn cache it in a static field of `Economicon.Sim` (T7's note). `WorldTunables.ReadSet`, an instance
+  method of the world's tunables, carries the same call with no static to cache, so the engine's command type
+  is now a `CommandType<SetTunable>` like any other and the class and its file went away.
+  `SimStaticStateTests.EconomiconSim_HoldsNoStaticStateAWorldCouldReachOrChange` still passes.
+- **`World.cs` was split.** Adding the overload took it to 437 lines, over the guard's 400. The command
+  surface (`QueuedCommandCount`, `GetQueuedCommand`, both `Submit`s) moved to `World.Commands.cs` as a
+  partial; `World.cs` is 336 lines.
+- **Two test actions now check their input.** The fuzz test found that `PostingAction` and
+  `EmptyRowPostingAction` reached `ledger[input.Row]` for whatever row the payload held: with fuzzed bytes
+  that is an index out of range, which would fail the tick. Both now reject a row the ledger does not have
+  for `a:no-such-row`. Nothing in the engine changed for it — an action validating its own input is what the
+  design asks of every action.
+- **`Posting` gained a flag** (`bool Negated`, default false), which the action honours by subtracting
+  instead of adding. It is what makes "a value no writer produces" provable through the *generated* reader:
+  the format refuses a bool byte that is neither 0 nor 1, and no other member of any payload here has a byte
+  form that can be wrong.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 18.7s` (build, fast tests, guard scan).
+Key tests:
+- The four refusals, one test each (`tests/Economicon.Sim.Tests/CommandPayloadTests.cs`):
+  `Advance_WithAPayloadCutShortOfItsLastByte_RejectsItAndChangesNothing`,
+  `Advance_WithAPayloadThatHasAByteAfterTheValue_RejectsItAndChangesNothing` (what `ExpectEnd` adds),
+  `Advance_WithAPayloadWhoseFlagByteIsNeitherZeroNorOne_RejectsItAndChangesNothing` (an out-of-range value
+  through the generated reader) and `Advance_WithAPayloadWhoseAccountIsNotAnId_RejectsItAndChangesNothing`
+  (the ID rule). Beside them: `Advance_WithAPayloadWhoseAccountIsCutShortOfItsText_RejectsItAndChangesNothing`,
+  `Advance_WithANamedPostingOfTheAccountTheModuleKeeps_PostsItsAmount` (the ID reaches the action whole),
+  `Advance_WithANamedPostingOfAnotherAccount_RejectsItForTheActionsOwnReason` (the action's own reason, not
+  unreadable bytes) and `Advance_WithANegatedPosting_TakesTheAmountOutOfTheRow`.
+  In `WorldSetTunableTests`: `Advance_WithASetWhoseTypeByteNamesNoType_RejectsItForTheEnginesUnreadablePayload`.
+- The typed submit (`WorldCommandRefusalTests`):
+  `Submit_WithATypedPayloadOverTheLimitOfOneCommand_IsRefusedNamingTheLimit`. The two refusals whose
+  messages quote a payload's size now derive it from `Posting.ByteCount` (12 bytes to 13, the flag), so they
+  cannot drift again.
+- The mod (`tests/Economicon.Cli.Tests/DispatchTests.cs`):
+  `World_GivenBytesThatAreNotOneOfTheModsDispatches_ChangesNothingAndReportsTheEnginesReason`, two cases (cut
+  short, a byte after it) — the mod's own marked struct refusing bad bytes through the public API alone, with
+  no check written in the mod.
+- The fuzz run (`tests/Economicon.Sim.Tests/CommandPayloadFuzzTests.cs`): a case submits one command of each
+  of the world's five command types (`a:post`, `a:post-to-an-empty-row`, `a:post-to-an-account`, `b:emit`,
+  `engine:set-tunable`) with the same payload bytes to two worlds built alike, advances both and refuses the
+  case if more were rejected than submitted, if the tick left a command queued, if the two worlds rejected
+  different commands, or if they reached different state. Inputs: one in four bytes of no meaning, the rest a
+  whole payload of one of the six shapes with a bit flipped, its end cut off, bytes added, bytes lost, or
+  nothing. 200 cases in the fast tier (1,000 commands, 112 applied), 50,000 in the slow one (250,000
+  commands, 25,218 applied). Fast tier 0.2 s, slow tier 1.0 s.
+- 0 bytes: `SubmitTypedAndAdvance_WithTheCommandQueueFilledToCapacityAfterWarmUp_AllocateNothing` (10,000
+  ticks, 16 typed submits a tick with the queue full: 0 bytes) and
+  `AdvanceWithASetTunableCommandEveryTickAfterWarmUp_AllocatesNothing`, now a case each for the typed and the
+  bytes submit. The three that were already there (the bytes submit, a system calling an action beside the
+  commands, every command rejected) still read 0.
+- Red first, and each new mechanism proven by taking it out again. With `reader.ExpectEnd()` removed, exactly
+  `Advance_WithAPayloadThatHasAByteAfterTheValue_RejectsItAndChangesNothing` failed. With `SetTunable.Read`'s
+  type-byte check removed, exactly `Advance_WithASetWhoseTypeByteNamesNoType_...` failed (the existing
+  `TunableValueType.None` case still passed: a byte naming a declared value is a set of the wrong type, not
+  unreadable bytes). With the `catch (ByteFormatException)` narrowed so it does not fire, exactly the 9 tests
+  that submit bytes no reader accepts failed, and nothing else.
+
+**What a refused payload costs.** The format refuses by throwing, so the rejection path for bad bytes
+allocates one exception. Measured on the owner's PC with `Allocation.Measure` (1,000 commands each, a world
+of TestMod alone, git-ignored `tmp/t8-host`):
+
+| payload | bytes a command |
+|---------|-----------------|
+| whole | 0 |
+| cut short | 1,304 |
+| bytes of no meaning | 1,288 |
+
+Bounded, and the same whatever the bytes claim, which is what the goal's "unbounded allocation" was about
+(decision A24). The budget that must hold at exactly 0 is a tick of valid commands with a tenth refused by an
+action's validation, which is what the allocation tests measure and what `engine:command-load` (T10) submits.
+
+**The greps item 6 asks for.** No decoding of payload bytes remains outside the format:
+
+```
+$ git grep -n -E "BinaryPrimitives|BitConverter\.(To|Try)|MemoryMarshal\.(Read|Cast)" -- "*Posting*" \
+    "*Dispatch*" "*SetTunable*" "*CommandType*" "*CommandQueue*" "*Command.cs" "*CommandStep*"
+(no match, exit 1)
+$ git grep -n "ReadOnlySpan<byte> payload" -- src testmods tests
+src/Economicon.Sim/Command.cs:23:    public Command(NamespacedId type, int playerSlot, long targetTick, long sequence, ReadOnlySpan<byte> payload)
+src/Economicon.Sim/CommandQueue.cs:180:    private int Keep(ReadOnlySpan<byte> payload)
+src/Economicon.Sim/CommandType.cs:22:    internal abstract ActionVerdict Apply(in SystemContext context, ReadOnlySpan<byte> payload);
+src/Economicon.Sim/CommandType{TInput}.cs:20:    internal override ActionVerdict Apply(in SystemContext context, ReadOnlySpan<byte> payload) =>
+src/Economicon.Sim/CommandType{TInput}.cs:28:    private bool TryRead(ReadOnlySpan<byte> payload, out TInput input)
+```
+
+`Command` carries the bytes, `CommandQueue.Keep` copies them, and `CommandType<TInput>.TryRead` is the one
+place they become a value — through `ByteReader` and nothing else. The `BinaryPrimitives` and
+`MemoryMarshal` calls left in `Economicon.Sim` are the byte forms of the *stores* (`TableStore`,
+`Component`, `EntityIdStore`, `HashTrail`), which this goal does not touch.
+
+**Looked at.** A host program of its own (git-ignored `tmp/t8-host`), a world of TestMod alone: one typed
+submit of the mod's own struct for tick 1, then for tick 2 the same dispatch as whole bytes and four payloads
+a peer could send.
+
+```
+tick 2 sequence 0: whole (12 bytes 000000000300000000000000)
+tick 2 sequence 1: cut short (11 bytes 0000000003000000000000)
+tick 2 sequence 2: a byte added (13 bytes 00000000030000000000000000)
+tick 2 sequence 3: bytes of no meaning (3 bytes 090909)
+tick 2 sequence 4: a type no module registered (12 bytes 000000000300000000000000)
+
+tick 0: the mod's lane went 0 -> 1 crates
+tick 1: the mod's lane went 1 -> 4 crates
+tick 2: the mod's lane went 4 -> 8 crates
+{"world":1,"tick":2,"system":"engine:apply-commands",...,"message":"Rejected command 'testmod:dispatch' from
+ player slot 0 with sequence 1: engine:unreadable-payload"}
+{"world":1,"tick":2,"system":"engine:apply-commands",...,"message":"Rejected command 'testmod:dispatch' from
+ player slot 0 with sequence 2: engine:unreadable-payload"}
+{"world":1,"tick":2,"system":"engine:apply-commands",...,"message":"Rejected command 'testmod:dispatch' from
+ player slot 0 with sequence 3: engine:unreadable-payload"}
+{"world":1,"tick":2,"system":"engine:apply-commands",...,"message":"Rejected command 'testmod:nobodys' from
+ player slot 0 with sequence 4: engine:no-such-command-type"}
+```
+
+That is goal.md item 6 end to end: the typed submit applies in the tick it targets; each of the three
+payloads the format refuses leaves one line naming the tick, the step and `engine:unreadable-payload` and
+changes nothing; an unknown type keeps its own reason; no tick failed.
+`dotnet run --project src/Economicon.Cli -- diag --json --runs tmp/t8-look`: exit code 0. There is still no
+`econ` verb that submits a command (goal.md, *Out*), so the host program is where this path is looked at.
+
+**Notes for review, and the reasons for them.**
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: three lines gone (`CommandPayloadReader.Invoke`'s old shape,
+  `SetTunable.TryRead`, `SetTunable.ToBytes`) and six added (`CommandPayloadWriter` and its `Invoke`, the
+  reader's new `Invoke`, `SetTunable.Write`, `SetTunable.Read`, `World.Submit<TInput>`).
+- `tests/Economicon.Sim.Tests/Economicon.Sim.Tests.csproj`: a `PackageReference` to CsCheck, the fuzz tool
+  design section 11 already lists and `quality/Packages.props` already versions, for the apply-path fuzz run.
+- No test was removed or skipped. Two were renamed or rewritten because this task changed what they assert:
+  the two payload-size refusals in `WorldCommandRefusalTests` now derive their numbers from
+  `Posting.ByteCount` rather than quoting 12.
+
+**Follow-ups noticed.**
+- A `NamespacedId` in a payload reads as text and so allocates (`NamedPosting` measures it by being the one
+  payload that does it). Nothing on a hot path names anything that way — `SetTunable` carries a key — but
+  nothing stops a mod from doing it either. If `m2-play-sessions` or `m2-control-api` wants an ID in a
+  payload on the tick path, the pattern to offer is the one `SetTunable` uses: an ID's key, resolved by the
+  host before it submits.
+- `SetTunable.Of(id, 5)` still does not compile (T7's follow-up): the `long` and `Fixed64` overloads are both
+  one conversion from an `int` literal. The format does not change that.
+- A payload the format refuses costs about a kilobyte (above). If a hostile peer ever has to be cheap to
+  refuse, that is `m2-multi-peer-checks`' concern and would need a reading mode of the format that answers
+  instead of throwing.
+- `ByteWriter` grows its buffer to what it is written, so the world's payload writer settles at the largest
+  payload a host has submitted and never shrinks. With the per-command limit as its ceiling that is bounded
+  by a number the host chose.
