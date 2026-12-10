@@ -1597,6 +1597,12 @@ and `diag-load` at median 53,000 ns against its stored 59,400 ns baseline (T8's 
   the two systems with their phases, the four store hashes, the live count, and `0 bytes`.
 
 ### CI on the pushed commit
+- `8bbbfec`, run https://github.com/TrentonGoins/economicon/actions/runs/48444319520: **green on all five
+  jobs** - check (ubuntu-latest), check (windows-latest), check (macos-latest), native-aot and
+  compare-trails. The same code as `e9800c9` below, so the macOS red there was the runner: this run's macOS
+  test step took 398.2 s against that one's 509.1 s. The three machines also hold the world hash this task
+  pinned (`EntityLoadTests`, `0xE1C471D0D68F15D8`) and the native-aot job publishes the scenario's code with
+  trim and AOT warnings as errors.
 - `e9800c9`, run https://github.com/TrentonGoins/economicon/actions/runs/48440851352: **native-aot green**,
   **check (ubuntu-latest) green**, **check (windows-latest) green**, check (macos-latest) **red** and
   `compare-trails` red after it (that job needs all four trail files and three arrived).
@@ -1609,7 +1615,7 @@ and `diag-load` at median 53,000 ns against its stored 59,400 ns baseline (T8's 
   about 1.6 times slower than the one that passed, where that command is 2.3 s of work on the owner's PC and
   the test gives a child process 30 s. The three passes of `entity-load` this task adds to a Release test run
   are about 1 s of work on the owner's PC (1,401 ticks each at 231 µs), which cannot account for 185 s.
-- The commit below was pushed for the next run; its result is the line above it in this file.
+- The commit after it was pushed for the next run, which is the green one above.
 
 ### The existing test this task changed, and why
 `Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated` runs the whole suite against
