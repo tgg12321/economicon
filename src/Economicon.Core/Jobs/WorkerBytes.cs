@@ -78,7 +78,10 @@ public sealed class WorkerBytes
         // Far more looks than a thread needs to wake on the busiest machine, and only ever used up by a
         // pool that cannot run a chunk on every thread: a reading that answers never spends them. Counted
         // in looks and not in time, because a simulation assembly reads no clock (the determinism rule).
-        private const int LooksForTheOtherThreads = 300_000;
+        // A reading of 8 threads took 0.06 ms and of 32 threads 0.33 ms with the workers asleep on this PC
+        // (work/m1-acceptance/progress.md, T4), while these looks are seconds of waiting: the margin is for
+        // a hosted runner of two cores, which runs the same tests on a pool of eight.
+        private const int LooksForTheOtherThreads = 3_000_000;
 
         private readonly long[] _bytes = new long[threadCount * SlotsPerChunk];
 

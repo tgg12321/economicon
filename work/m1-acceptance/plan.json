@@ -72,7 +72,7 @@
         "T1",
         "T2"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

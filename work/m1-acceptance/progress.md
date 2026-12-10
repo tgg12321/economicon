@@ -612,3 +612,156 @@ proofs compare are the world's own `HashTrail`, the same one `econ hash-trail` w
 - `WorldThreadSweepTests`, the stores sweep `m1-jobs` shipped, runs a fixed 10,000 rows everywhere and does
   not read the new variable. It needs no size from the machine today; if it ever grows, it reads
   `CoreLoadSize` rather than a flag of its own.
+
+## 2026-12-10 - T4: allocation counted on every thread a core-load tick runs on
+
+**What changed.** The `Economicon.Testing` helper and `econ bench` now hold a tick to allocating nothing on
+the worker threads as well as on the thread that runs it:
+
+- `Economicon.Core.Jobs.WorkerBytes` (new, public): the bytes a `JobScheduler`'s worker threads have
+  allocated. One chunk for each thread of the pool; each thread writes its own
+  `GC.GetAllocatedBytesForCurrentThread()` into its chunk's slot and waits there for the others, so no thread
+  runs two chunks and no thread is left out. The calling thread's slot stays at nothing, because whoever
+  measures reads that count itself.
+- `Economicon.Testing.Allocation.MeasureEveryThread` (new, declared public) and
+  `Economicon.Testing.AllocatedBytes`: the same measurement as `Measure`, with a reading of the other
+  threads handed in, answering the bytes of the calling thread and of those threads separately. `Measure` is
+  now that call with nothing to add, so both share one body and both keep both refusals (a host that
+  collects in the background, a fixture NUnit may run beside others).
+- `engine:core-load` counts the suite's eight pool threads: `AllocatedOnOtherThreads` on the scenario, read
+  by `ScenarioMeasurement` before and after the measured ticks, so the report's `allocatedBytes` is every
+  thread that ran the tick. A fresh reading is made in each pass's start, as its world, log and sampler are.
+
+### Decision: how worker-thread allocation is counted, in the helper and in the bench (T4, 2026-12-10)
+
+**Options:**
+
+- **(A) The whole process's count.** `GC.GetTotalAllocatedBytes(precise: true)` around the measured runs.
+  The docs: "Gets a count of the bytes allocated over the lifetime of the process. The returned value does
+  not include any native allocations", and `precise` "If `true`, gather a precise number; otherwise, gather
+  an approximate count. Gathering a precise value entails a significant performance penalty." Measured here:
+  a reading costs 1,479 ns, and with one 1 MB array allocated on a thread outside the pool between two
+  readings it rose by 1,049,296 B while the pool's own threads had allocated nothing. So it cannot tell the
+  measured work's bytes from another thread's unrelated work - a test host, a game's own threads or the
+  runtime's all land on it - which is the one thing the goal's risk section names.
+- **(B) Counting inside the work itself.** What `m1-jobs` shipped for `jobs-load`
+  (`src/Economicon.Cli/JobsLoad.cs:91`, `DrawnAmounts.AllocatedOnWorkers`): each chunk body reads its own
+  thread's count at that thread's first chunk and at the end of every chunk. Exact, and it cannot catch
+  another thread's work, but every load has to carry the reading inside its own chunk bodies. For
+  `core-load` that would put measurement machinery inside the ten visit systems and the fold, in the tier L
+  simulation assembly, and the `Economicon.Testing` helper could not offer it at all: the helper never sees
+  the chunk bodies.
+- **(C) A reading job over the pool's own threads.** The chosen one, above. Measured here: 0 B while a
+  thread outside the pool allocated 1 MB; a reading costs 0.06 ms on 8 threads and 0.33 ms on 32 with the
+  workers asleep (longest of 200 readings: 0.28 ms and 0.45 ms), and a measurement takes two of them, not one
+  per tick.
+
+**Sources:** `GC.GetTotalAllocatedBytes` and `GC.GetAllocatedBytesForCurrentThread` on learn.microsoft.com,
+opened this session (https://learn.microsoft.com/en-us/dotnet/api/system.gc.gettotalallocatedbytes,
+https://learn.microsoft.com/en-us/dotnet/api/system.gc.getallocatedbytesforcurrentthread: the second "Gets
+the total number of bytes allocated to the current thread since the beginning of its lifetime", which is why
+no thread can read another's); `src/Economicon.Cli/JobsLoad.cs` and
+`tests/Economicon.Core.Tests/Jobs/ThreadAllocations.cs` for what `m1-jobs` shipped; and the two experiments
+whose numbers are above, run in this worktree while other lanes ran on the PC.
+
+**Chosen:** (C). It is exact for three reasons, each pinned by a test: every number comes from the thread
+itself, the only thread that can read it; the sum is over the pool's own threads alone
+(`Read_WhileAThreadOutsideThePoolAllocated_CountsNoneOfIt`); and the reading itself allocates nothing on
+them, so two readings around the work differ by exactly what the work allocated
+(`Read_TwiceWithNoChunkInBetween_CountsNothingOfItsOwn`, and
+`MeasureEveryThread_OfAJobWhoseWorkersAllocate_AnswersTheirBytesAndNoneOfItsOwn`, which reads the answer
+against the arrays the workers' chunks made: 4,120 B each, to the byte). It also serves both callers from
+one mechanism - the helper cannot be used by `econ bench`, which must not reference NUnit - and it leaves
+both the sim assembly and the scheduler alone. The route the goal says to park, the scheduler reading its
+own workers around a call, would have changed `JobScheduler`'s public surface (goal.md, *Scope*, Out); it was
+not needed, because `WorkerBytes` uses the scheduler's public `Run` and nothing else.
+
+**What a reading refuses.** A reading made for more threads than the pool has never sees its last thread
+arrive, and says so with the number that did (`Read_MadeForMoreThreadsThanThePoolHas_RefusesSayingWhoArrived`);
+one made for fewer is refused as soon as a chunk lands on a thread past its slots
+(`RunChunk_OnAThreadPastTheThreadsTheReadingWasMadeFor_RefusesNamingBoth`, which hands the chunk over as the
+scheduler would, since which thread takes which chunk is chance). The wait is a bounded spin of
+`Thread.Yield()` and not a clock or a sleep: a tier L assembly reads no clock, and `Thread.Sleep` is banned
+repo-wide ("Never sleep; wait on a real condition").
+
+**The mutation that proves the count is of the workers.** `Waste = new byte[64]` added to a `core-load` visit
+chunk (`src/Economicon.Sim/CoreLoadVisit.cs`) turned the new fast tests red with **18,792,840 B on the
+workers and 3,207,160 B on the tick thread at 8 threads**, and **22,000,000 B all on the tick thread at 1
+thread**: 22,000 B a tick either way, which is 250 chunks (ten visit passes of 25) x 88 B, an array of 64
+bytes and its 24-byte header. The line was reverted (`git checkout --`) and both tests are green again.
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 15.7s` (build 5.0s, tests (fast) 8.2s, guard scan
+  1.5s), green on four runs in a row after the test size below was settled.
+- New tests: `WorkerBytesTests` (nine, `tests/Economicon.Core.Tests/Jobs`), `AllocationTests` and
+  `AllocationBesideOtherFixturesTests` and the background-collection fixture's `AllocationTests` (four
+  between them, for the new member and its two refusals), `CoreLoadAllocationTests` (the two below), and
+  `BenchParallelScenarioTests.Bench_AScenarioWhoseChunksAllocateOnItsWorkers_FailsOnThoseBytes_AndExitsOne`.
+- `CoreLoadAllocationTests.Advance_OfTheCoreLoadWorldAfterWarmUp_AllocatesNothingOnTheTickThreadOrAnyWorker`
+  at 1 and 8 threads: 1,000 measured ticks after 100 warm-up ticks, **0 B on the tick thread and 0 B on every
+  worker**, in **245 ms** and **59 ms**. The size is 160 entities over the four archetypes, 16 removed and 16
+  spawned a tick in each, a field store of 64 rows, chunks of 16. It started at 400 entities, where the
+  one-thread run measured 468 ms alone but reached the gate's one-second limit inside a loaded
+  `check.ps1` run (`tests (fast)` red once in ten runs); at 160 it is 245 ms with four times that margin.
+- The bench counts a byte allocated on a worker:
+  `Bench_AScenarioWhoseChunksAllocateOnItsWorkers_FailsOnThoseBytes_AndExitsOne` (added here; the test that
+  was already there, `Bench_AScenarioThatCountedBytesOnOtherThreadsInItsMeasuredTicks_FailsOnThem_AndExitsOne`,
+  hands the verb a number rather than allocating on a real thread). Its scenario's chunks allocate only when
+  they run on a worker, so every byte the verb reports is a worker's; the verb fails the scenario, says the
+  bytes were "on the tick's thread and the threads the scenario counts itself", exits 1, and ran the whole
+  scenario twice, which is its rule that a count above zero is confirmed by a second pass.
+- `BenchJson_TheEnginesSuite_RunsEveryTickOfCoreLoad_AndCarriesItsSystemsHashesAndLiveCount` (slow tier,
+  full size, 29 s): `allocatedBytes` 0 with the eight pool threads counted.
+
+**`econ bench engine --json` at full size, Release, on the owner's PC.** `engine:core-load` reports
+**0 bytes per tick with the eight pool threads counted**, and keeps its budget: median 2,137,200 ns, 99th
+percentile 2,407,200 ns, maximum 2,587,400 ns, 0 hitches, 100,000 entities left alive, +3.9 % on its median
+against the baseline T2 recorded. The counted zero is the whole report's story too: every world scenario and
+every tick scenario reads 0 bytes, and the only two that read more are the two that are allowed to
+(`engine:field-image` 28,280 B and `engine:pack-order` 23,272,536 B, both loading content rather than
+ticking a world).
+
+The PC was busy, so the run was taken three times: once while this session's own test loops ran, twice with
+nothing of this session beside it. Each time the verb exited 1 on **one** scenario of another child, and a
+different one each time, always on a single long tick rather than a median:
+`engine:jobs-load-1-thread`'s 99th percentile at 7,617,400 ns and then 7,223,600 ns against its 6,900,000 ns
+budget (its median 7,116,100 ns, then 3,977,100 ns, then 4,834,300 ns, against a baseline of 3,168,500 ns),
+and on the third run `engine:serialize-load`'s maximum at 324,900 ns against 300,000 ns while jobs-load
+passed. That is the shape of a busy machine, not a regression: nothing here touches those scenarios, their
+worlds or their budgets, which are another child's and the owner's to change (goal.md, *Owner decides*).
+`core-load` itself kept its budget on all three runs with 0 hitches and 0 bytes: medians 2,423,700 ns,
+2,137,200 ns and 2,029,600 ns against a 4,000,000 ns budget. The *Benchmarks* item's "exits 0" is confirmed
+at finish, on the quietest window the PC gives.
+
+**How long a reading waits before it refuses.** 3,000,000 looks, each a `Thread.Yield()`. A reading that
+answers spends almost none of them (0.06 ms on 8 threads, 0.33 ms on 32, with the workers asleep), while the
+bound itself is 0.4 s of waiting on this PC and more on a hosted runner of two cores, which runs the same
+fast tests on a pool of eight. The one test that spends the whole bound,
+`Read_MadeForMoreThreadsThanThePoolHas_RefusesSayingWhoArrived`, is in the slow tier for that reason; every
+other test of the reading is fast.
+
+**Notes for review this task added, with their reasons.**
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares `WorkerBytes` and its two members, the mechanism
+  the bench and the tests both read the pool's threads through (goal.md, *Owner files this goal may change*).
+- `src/Economicon.Testing/PublicAPI.Unshipped.txt`: declares `Allocation.MeasureEveryThread` and
+  `AllocatedBytes`, the helper extension goal.md's *Allocation* item asks for.
+- No test was removed, renamed or skipped, no suppression added and no setting changed.
+
+**What was looked at, beyond the tests.**
+`dotnet run -c Release --project src/Economicon.Cli -- bench engine --json` (the report above): `core-load`'s
+line read back from the JSON, with its bytes at 0, its twelve systems' times and the live entity count, which
+is how an agent sees that the counting is on and what it says.
+
+**Follow-ups noticed in T4** (none is a task here):
+- `JobScheduler` does not say how many threads it was made with, so `WorkerBytes` is handed the count, as
+  `Profiler` is. A reading made for the wrong count is refused rather than wrong, but a thread count on the
+  scheduler would make the mismatch impossible. It is the scheduler's own public surface, so it is the
+  owner's call (goal.md, *Scope*, Out).
+- The three eight-world diagnostics scenarios `m1-jobs` shipped count no worker bytes
+  (`AllocatedOnOtherThreads` is none on them), so their reported bytes are their tick thread's alone. They
+  could read their shared pool through `WorkerBytes` as `core-load` now does; their world and budget are
+  another child's, so this goal leaves them as shipped.
+- `engine:jobs-load-1-thread`'s 99th-percentile budget sits at 6.9 ms over a baseline of 3.27 ms, and one
+  long tick in a thousand trips it on a busy PC. Either the budget or the hitch is worth a look by whoever
+  owns that scenario.

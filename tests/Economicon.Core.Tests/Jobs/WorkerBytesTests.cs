@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core.Jobs;
+using Economicon.Testing;
 using NUnit.Framework;
 
 namespace Economicon.Core.Tests.Jobs;
@@ -16,6 +17,16 @@ namespace Economicon.Core.Tests.Jobs;
 public class WorkerBytesTests
 {
     private const int Threads = 4;
+
+    // Ten warm-up calls and a hundred measured ones over sixteen chunks each, so every thread of the pool
+    // takes chunks of the measured calls and the answer is tens of arrays rather than one.
+    private const int WarmUpRuns = 10;
+    private const int MeasuredRuns = 100;
+    private const int ChunksOfACall = 16;
+
+    // What one of the arrays below costs its thread's count: its bytes and an array's 24-byte header, which
+    // is what the runtime charges for it (measured in work/m1-acceptance/progress.md, T4).
+    private const long ArrayAndItsHeader = ArrayBytes + 24;
 
     // A chunk of this array is held until the test ends, so the collector cannot take it back before the
     // second reading: what a worker allocated is on its count whether the object lives or not, but a live
@@ -113,7 +124,10 @@ public class WorkerBytesTests
 
     // A count made for more threads than the pool has would leave the measurement waiting for a thread that
     // does not exist; it says so instead of answering a count that is not of every thread.
+    // Slow tier: it is the one test that spends the whole wait for the missing thread, 0.4 s on this PC and
+    // more on a hosted runner of two cores, where the fast tier's second is the limit.
     [Test]
+    [Category("Slow")]
     public void Read_MadeForMoreThreadsThanThePoolHas_RefusesSayingWhoArrived()
     {
         using var jobs = new JobScheduler(threadCount: 2);
@@ -122,6 +136,36 @@ public class WorkerBytesTests
         Assert.That(
             () => workers.Read(),
             Throws.InvalidOperationException.With.Message.Contains("2 of the 3 threads"));
+    }
+
+    // The two together, which is how a tick is held to allocating nothing: the helper counts the thread it
+    // runs the code on and reads the pool's threads through this reading, so bytes allocated on a worker are
+    // on the answer even though the measuring thread cannot see them - and exactly those bytes, since the
+    // answer is the arrays the workers' own chunks made and nothing else.
+    [Test]
+    public void MeasureEveryThread_OfAJobWhoseWorkersAllocate_AnswersTheirBytesAndNoneOfItsOwn()
+    {
+        using var jobs = new JobScheduler(Threads);
+        var workers = new WorkerBytes(jobs, Threads);
+        var job = new AllocatingOnTheWorkers(Threads, ArrayBytes);
+
+        var allocated = Allocation.MeasureEveryThread(
+            WarmUpRuns,
+            MeasuredRuns,
+            run =>
+            {
+                // Only the measured runs' chunks are counted, as only their bytes are on the answer.
+                job.Counting = run >= WarmUpRuns;
+                jobs.Run(job, ChunksOfACall, chunkSize: 1);
+            },
+            workers.Read);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated.OnOtherThreads, Is.EqualTo(job.ChunksCounted * ArrayAndItsHeader));
+            Assert.That(job.ChunksCounted, Is.Positive);
+            Assert.That(allocated.OnTheCallingThread, Is.Zero);
+        });
     }
 
     // A reading made for fewer threads than the pool has would read some of them and answer a count that
@@ -135,6 +179,40 @@ public class WorkerBytesTests
         Assert.That(
             () => reading.RunChunk(new Chunk(index: 0, start: 0, end: 1, threadNumber: 2)),
             Throws.InvalidOperationException.With.Message.Contains("thread 2 of the pool, past the 2 threads"));
+    }
+
+    // An array in every chunk a worker runs, and nothing in the chunks the calling thread runs: every byte
+    // of a call is then one a worker allocated. Each chunk writes only its own element, as a chunk may.
+    private sealed class AllocatingOnTheWorkers(int threads, int bytes) : ChunkJob
+    {
+        private readonly Rendezvous _meeting = new(threads);
+        private readonly byte[]?[] _kept = new byte[ChunksOfACall][];
+        private int _chunksCounted;
+
+        /// <summary>Whether the chunks from here on are counted: the measured runs' are.</summary>
+        public bool Counting { get; set; }
+
+        /// <summary>The chunks a worker ran while they were counted, one array each.</summary>
+        public int ChunksCounted => Volatile.Read(ref _chunksCounted);
+
+        public override void RunChunk(in Chunk chunk)
+        {
+            // The first call's chunks wait for each other, so every thread of the pool runs some of the
+            // work; later calls find every thread arrived and wait for nothing. Which thread then takes
+            // which chunk is chance, which is why the answer is read against the chunks counted here.
+            _meeting.Arrive(chunk.ThreadNumber);
+            if (chunk.ThreadNumber == 0)
+            {
+                return;
+            }
+
+            if (Counting)
+            {
+                Interlocked.Increment(ref _chunksCounted);
+            }
+
+            _kept[chunk.Index] = new byte[bytes];
+        }
     }
 
     // Arrays made inside a chunk, one for each thread of the pool, so every thread's count rises by the
