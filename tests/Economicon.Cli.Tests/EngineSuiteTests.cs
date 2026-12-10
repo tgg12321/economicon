@@ -1266,6 +1266,80 @@ public class EngineSuiteTests
         Assert.That(exitCode, Is.Zero);
     }
 
+    // The verb handed this scenario alone, as the passes above are: the twelve systems of the full-size
+    // world in the order they ran with each one's times, the state its last tick left, the entities it left
+    // alive and not one byte allocated on its own thread (goal.md, *Done when*, "`core-load` exists at full
+    // size" and "Speed").
+    [Test]
+    [Category("Slow")]
+    public void BenchJson_TheEnginesSuite_RunsEveryTickOfCoreLoad_AndCarriesItsSystemsHashesAndLiveCount()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--json", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [Named(engine.Scenarios(), CoreLoad)]);
+
+        using var report = JsonDocument.Parse(output.ToString());
+        var scenario = report.RootElement.GetProperty("scenarios")[0];
+        var systems = scenario.GetProperty("systems");
+        var stores = scenario.GetProperty("storeHashes");
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(scenario.GetProperty("scenario").GetString(), Is.EqualTo(CoreLoad));
+
+        // The fold first, then the ten visits in order, then the churn: the schedule the module declared.
+        Assert.That(
+            systems.EnumerateArray().Select(system => system.GetProperty("system").GetString()),
+            Is.EqualTo(new[]
+            {
+                CoreLoadModule.FoldSystemId.ToString(),
+                CoreLoadModule.VisitId(0).ToString(), CoreLoadModule.VisitId(1).ToString(),
+                CoreLoadModule.VisitId(2).ToString(), CoreLoadModule.VisitId(3).ToString(),
+                CoreLoadModule.VisitId(4).ToString(), CoreLoadModule.VisitId(5).ToString(),
+                CoreLoadModule.VisitId(6).ToString(), CoreLoadModule.VisitId(7).ToString(),
+                CoreLoadModule.VisitId(8).ToString(), CoreLoadModule.VisitId(9).ToString(),
+                CoreLoadModule.ChurnId.ToString(),
+            }));
+
+        // Every store of the world is in the trail of its last tick, since every one of them was written in
+        // that tick and the world hashes them all every tick.
+        Assert.That(
+            stores.EnumerateArray().Select(store => store.GetProperty("store").GetString()),
+            Is.EquivalentTo(new[]
+            {
+                CoreLoadModule.LevelId.ToString(), CoreLoadModule.ExtentId.ToString(),
+                CoreLoadModule.WeightId.ToString(), CoreLoadModule.FieldId.ToString(),
+                CoreLoadModule.TotalId.ToString(), NoEntities.StoreId.ToString(),
+            }));
+        Assert.That(scenario.GetProperty("finalStateHash").GetString(), Is.Not.Empty);
+        Assert.That(engine.CoreLoadHashInterval, Is.EqualTo(1));
+
+        // Every tick removed as many entities as it spawned, so the pass ends at the size it churns at: a
+        // lost spawn or removal shows here.
+        Assert.That(engine.CoreLoadLiveCount, Is.EqualTo(CoreLoadModule.ScenarioEntities));
+        Assert.That(
+            scenario.GetProperty("counts").GetProperty(LiveEntityCount).GetInt64(),
+            Is.EqualTo(CoreLoadModule.ScenarioEntities));
+
+        // The tick thread's own bytes. Its workers' are counted in T4, which extends the bench to them.
+        Assert.That(scenario.GetProperty("allocatedBytes").GetInt64(), Is.Zero);
+        Assert.That(
+            scenario.GetProperty("parallelWork").GetProperty("threadCount").GetInt32(),
+            Is.EqualTo(CoreLoadThreads));
+        Assert.That(exitCode, Is.Zero);
+    }
+
     // Every number of the scenario is one the suite passes in and none is read off the machine: the size,
     // the churn and the field store are the module's own constants, and the threads and the chunk size the
     // scenario hands its world are in the parallel work it reports (goal.md, *Done when*, "`core-load`
