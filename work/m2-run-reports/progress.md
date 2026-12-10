@@ -1859,3 +1859,33 @@ games ship as.
   over its archetypes would take a quarter of it.
 - `SweepTotals.Pass` is still serialized twice (T9's note), and a sweep of a very wide seed range is still
   unbounded (T9's note).
+
+### T10, after the first CI run: the gates it turned red, and the one it found already red
+
+The NativeAOT job of run 48643277452 is **green**, both new steps included: "Run the core-load scenario on
+both" and "The two core-load hash trails are byte-identical". The three OS jobs were red, for three separate
+reasons, none of them the scenario or the sweep:
+
+- `EconProcessTests.UnknownVerb_ExitsTwo_…` was **already red on this branch**, and only in the full tier,
+  which no session of this goal had run: it holds the usage line a real `econ` process prints against a string
+  written out by hand, and T4 and T9 added `help` and `sweep` to the one list that message is built from. The
+  string now names all nine commands. The drift-proof version of the same check is in the fast tier
+  (`DiagCommandTests`, built from `Verbs.Names`); this one runs the real process, where only a literal can say
+  what it expected.
+- `EngineSuiteTests.Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated` records a
+  baseline for every scenario of the suite by hand and asks the pass for exit 0, so this task's three
+  scenarios had to be added to it. The task adds the scenarios, which is what the list is for.
+- `BaseBuildCacheTests.Of_TwoCommitsOfThisRepo_…` builds `HEAD` and `HEAD~1` and measures a pass of each:
+  `HEAD~1` was 9230a35, the commit whose sweep scenario still held its worlds' ticks to "not one byte more
+  than the same worlds run alone" and threw on a 20 KB difference in 119 MB (dropped in a7f2e86 for being
+  the machine and not the work; questions.md, A15). It is green from the commit after that one on, and worth
+  remembering: every commit has to be able to run a clean `econ bench engine` pass, because the next commit's
+  CI builds it.
+
+**The full gate here: GREEN in 350.9 s** (5 m 51 s wall, including the build). One finding on the way: the
+full tier was red here for a reason that has nothing to do with the code - a leftover empty
+`tmp/Directory.Build.props`, from T5's spike, which stops MSBuild walking up to the repository's own settings
+and so leaves every fixture project the quality tests write under `tmp/` with no `TargetFramework` (NETSDK1013,
+ten failures). Removed; it is git-ignored, so CI never had one. Anyone whose `tmp/` holds one sees the same ten
+failures. The whole-suite Debug test is 3 m 36 s of the gate, and this task's 66 worlds are most of its growth;
+`econ bench engine` in Release went from about 23 s to 31.9 s.
