@@ -22,6 +22,12 @@ internal sealed class WorldHost : IDisposable
 
     internal WorldHost() => _profiler = new Profiler(new StillClock(), capacity: 8);
 
+    /// <summary>
+    /// The pool whose threads the worlds of this host hand their chunks to: what an allocation test reads the
+    /// bytes of the threads beside the tick's own from (<c>WorkerBytes</c>).
+    /// </summary>
+    internal JobScheduler Jobs => _jobs;
+
     /// <summary>A world of <paramref name="modules"/> with everything this host hands one.</summary>
     internal World Build(params IReadOnlyList<IModule> modules) =>
         new WorldBuilder(modules)
