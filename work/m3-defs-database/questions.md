@@ -43,3 +43,61 @@ ordering nothing in goal.md asks for.
 **Chosen:** (a). T3 revisits it only if an ordering requirement turns up that (a) cannot meet.
 **To change it later:** cheap while nothing outside the repo reads the output; after that it changes a public
 enum and the text of every fault report.
+
+## A4 (T1, 2026-12-10): Content items are numbered mod by mod in load order, and by name inside a mod
+**Question:** Every loaded def gets a dense integer, and the order they are given in decides which of them
+change when content is added or removed - which is what every save made before the change has to remap. Which
+order?
+**Options:** (a) Pack by pack in load order, then by the def's own `pack:name` inside the pack. (b) By
+`pack:name` across the whole load. (c) By def type, then by `pack:name` inside the type (the only order that
+gives one contiguous run of slots per def type, which the fastest read layout needs). Measured on the
+`content-read` shape (20,000 defs of 4 types), how many dense IDs move when a mod loading after the base pack
+adds one def: (a) 0, (b) 0 or 20,000 depending on how the mod's pack ID happens to sort, (c) 15,000. Every
+layout met the 2 ms read budget, so the read path does not decide this: (a) with the chosen layout reads a
+field in 0.69 ns against (c)'s 0.44 ns, both against a 2 ns budget.
+**Chosen:** (a). A mod added to a game changes no existing content ID at all, so a save made before it needs
+no remapping of content the mod did not touch; 0.25 ns a read on a 2 ns budget is a small price. The epic's
+save proof still holds: the sample mod removes a def of the base pack, which moves every base def after it.
+Measurements and the full table are in progress.md (T1, the slot-order decision).
+**To change it later:** the builder's sort and its tests; nothing else reads the order. Costly only once saves
+exist in the wild, because a save's dense IDs were assigned under the old order and the remap reads them
+through the save's own ID table - which is what makes the remap work across a change of order too.
+
+## A5 (T1, 2026-12-10): One number space for every content item, not one per kind of item
+**Question:** Is a def's dense integer unique across the whole load, or only within its def type?
+**Options:** (a) One number space over every def of every pack and every def type: a dense ID names a def on
+its own. (b) One space per def type: a reference in the state is a pair, the def type and the number within
+it, and the ID table has a section per def type.
+**Chosen:** (a). The ID table M2 defines maps one dense ID to one `pack:name`, and the state holds one
+integer per content reference with nothing beside it saying which kind of content it is; (b) would widen every
+content reference in every store and every snapshot to a pair for no gain. The chosen layout indexes one array
+of every def by that one number, and asking for a def through the wrong def type throws rather than returning
+another def's data.
+**To change it later:** the content-reference type, the ID table's shape, every store holding a content
+reference and the whole remap. Expensive once saves exist.
+
+## A6 (T1, 2026-12-10): A link between content items may point at any item, and is checked when it is read
+**Question:** Does a reference field say which kind of def it points to, so that pointing at the wrong kind is
+a fault at load?
+**Options:** (a) No: a reference holds a def's `pack:name`, the load checks only that a def of that name is
+loaded, and reading the def through the wrong def type throws then and there, naming the position and both
+kinds. (b) Yes: each reference field declares the def type it points to, the load checks it and reports a
+pointer to another kind with the pack, file and line.
+**Chosen:** (a). Nothing in the engine, the sample pack or the mod has a reference that needs it, and the type
+M2 defines for a content reference may not be able to carry a target type; building (b) now would be guessing
+at M2's shape and adding a feature with no caller (`.claude/rules/code-quality.md`). goal.md makes it the
+agents' choice and asks for the boundary error only if reference fields do name their target type.
+**To change it later:** each def type's reference fields would declare their target, the registry and binder
+would read it, the reference stage would gain the check and a boundary error, and a pack that today points a
+reference at another kind of def would start failing. Cheap while no def type declares one.
+
+## A7 (T1, 2026-12-10): Content from any mod can link to content from any other, whichever loads first
+**Question:** May a reference point to a def of another pack, including one that loads later?
+**Options:** (a) Any loaded def, whichever pack it is in and whichever of the two packs loads first: the check
+runs once over every def of every pack, after all of them are bound. (b) Only defs of the same pack or of a
+pack it depends on, which would make a reference from the base game to a mod's def a fault.
+**Chosen:** (a), which goal.md names as the agents' under the delegation and which the epic's Mods proof
+needs: base defs refer to a mod's defs there. One check over the whole load is also the only shape that fits
+the stage pipeline, where a stage sees every bound def at once.
+**To change it later:** the reference stage would have to know each pack's dependencies and would report a new
+fault kind; packs that cross-reference freely today would start failing.

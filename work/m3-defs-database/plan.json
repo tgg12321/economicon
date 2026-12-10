@@ -23,7 +23,7 @@
         "The prototype is throwaway: it lives under a git-ignored scratch folder and nothing of it is committed. The record carries the measured loop's source and every number a later task needs, so T2, T4 and T5 can be built from the record alone."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
