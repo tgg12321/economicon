@@ -562,3 +562,178 @@ proof it runs them.
 ## Merge hygiene (orchestrator note, 2026-12-10T12:56Z)
 
 Three lanes merge into main in parallel. Put any new benchmark scenario in its own `src/Economicon.Cli/EngineSuite.<Scenario>.cs` partial, and keep edits to shared lists (engine suite scenario list, PublicAPI files, baselines.jsonl, .github/macos-gate.slnf) to appended lines.
+
+## 2026-12-10: T3, keys and the mouse in the frame's input state
+
+Done. The pump now drains key and mouse events into the frame's state: keys held, pressed and released;
+the mouse's position, its movement, its buttons held, pressed and released, and the wheel. Injection covers a
+key down, up and the system's own repeat, mouse movement, a button down and up, and wheel motion.
+`pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 41.1s` (build, fast tests, guard scan), with the two
+"Notes for review" lines T2 already explained.
+
+### Decision: key identity - physical key, layout key, or both (T3, 2026-12-10)
+**Options:**
+- (a) **The physical key alone, as a `Key` enum mirroring the USB keyboard usage page.** SDL's own guidance
+  splits keyboard use four ways and puts a game's controls squarely in the first: "Many games just want to
+  treat a keyboard not as a way to input text, but just as a joystick that has a *lot* of buttons... you want
+  the *physical* location of a key, regardless of what symbol is printed on the key. After all, on a French
+  keyboard, instead of 'WASD', you'd press 'ZQSD', and on a Hiragana keyboard 'てちとし'. Same locations on
+  the keyboard, totally different symbols. For these, you want SDL_Scancodes" (BestKeyboardPractices, read
+  this session). That is exactly what a binding stored in pack data has to survive: the player who switches
+  layout, or plays the same install on a second keyboard, keeps their controls where their fingers are. The
+  same document names the two things this goal does *not* need: the symbol on a key ("press I for inventory",
+  its `SDL_Keycode`) and text entry, which it says must never be built from key events at all
+  ("Unicode is hard!... you should *not* be using key press events"); text entry is M5's and out of scope here.
+  The cost is that showing a player the symbol their own keyboard prints needs a second step, which the same
+  document gives: `SDL_GetKeyFromScancode` then `SDL_GetKeyName`, both read on demand and never per frame.
+- (b) **Both identities in the state**, every event recorded under its physical key and its layout key.
+  Twice the sets to clear and fill each frame, twice the width in the JSON T5 writes, and a binding def would
+  have to say which of the two it means - a modder-facing choice (goal.md: "The binding def is modder-facing.
+  Its shape is costly to change once mods ship it; keep it small"). Nothing in the goal reads the layout key:
+  the one *Done when* item about names is T7's "a binding def with an unknown key or button name", which
+  names the engine's own key names, not a layout's. Rejected as the larger, costlier shape for a reader that
+  does not exist.
+- (c) **The layout key alone.** A binding saved as "W" would move to another physical key the moment the
+  player switched layout, and on a French keyboard the player's own saved controls would land under their
+  right hand. Rejected: it is the failure the SDL document opens with.
+**Sources:** `https://raw.githubusercontent.com/libsdl-org/sdlwiki/main/SDL3/BestKeyboardPractices.md`
+(SDL3's "Best keyboard practices", fetched this session); `SDL_scancode.h` (fetched this session): "An SDL
+scancode is the physical representation of a key on the keyboard, independent of language and keyboard
+mapping... The values in this enumeration are based on the USB usage page standard", and
+`SDL_SCANCODE_COUNT = 512`; `SDL_events.h` (`tmp/t1/sdl`), `SDL_KeyboardEvent` carrying `scancode` ("SDL
+physical key code") and `key` ("SDL virtual key code") side by side, so either is free to read from the event;
+`SDL_keyboard.h:210-231`, `:333` for the on-demand name path.
+**Chosen:** (a). `Key` (`src/Economicon.Platform/Key.cs`) names every key of the USB keyboard usage page -
+`Key.Unknown` plus scancodes 4 to 231 - with each member's value equal to the scancode, so no translation
+table exists to go wrong. The members are the engine's own words (`Key.Digit1`, `Key.Keypad1`,
+`Key.LeftControl`, `Key.NonUsBackslash`), which is also what T7's binding defs will parse, and no SDL type
+appears in the public API.
+**Where the mirror stops, and why there:** at `Key.RightGui` (231), the end of the usage page. Everything SDL
+numbers above it is SDL's own addition - media transport, browser buttons, a phone's call keys
+(`SDL_SCANCODE_MEDIA_PLAY` 262 through `SDL_SCANCODE_ENDCALL` 290) - which goal.md puts out of scope and no
+game binds. The whole page is mirrored rather than a hand-picked part of it, including the keys only a
+Japanese, Korean or Brazilian keyboard has (`International1` to `Language9`): any cut inside the page would
+leave some player's real key unbindable, and each key costs one line of data. A key outside the page is in no
+set at all - held, pressed and released all read false - which `KeySet.IsAKey` is the single place deciding
+(`PressKey_ForAKeyTheEngineDoesNotName_ChangesNoKeyInTheState`).
+
+### Decision: mouse coordinates and how the display scale applies (T3, 2026-12-10)
+**Options:**
+- (a) **The window's own units, as the system reports them.** SDL's high-DPI document states the rule for
+  every interface it offers: "Interfaces provided by SDL uses the platform's native coordinates unless
+  otherwise specified", and the mouse events say "X coordinate, relative to window" - the same space
+  `SDL_GetWindowSize` reports, which `Window.Width` already hands over. So the position needs no conversion
+  at all, and a caller laying an interface out in logical units compares the two directly.
+- (b) **Pixels, converted in the pump.** The same document forbids the obvious conversion: "Do not attempt to
+  calculate the pixel size manually by using the value returned by `SDL_GetWindowPixelDensity()` and
+  multiplying it by the window dimensions. Doing so can result in subtle rounding errors, as SDL's video
+  backends use platform-specific calculations"; there is no per-event pixel coordinate to read instead, so the
+  pump would do exactly the multiplication the document warns against, every event, and hand a caller numbers
+  that do not line up with `Window.WidthInPixels`. Rejected.
+**How the scale applies, exactly.** The factor between a mouse position and a pixel is the window's *pixel
+density* (`WidthInPixels / Width`), not its display scale. The document separates them: for a 3840x2160
+monitor at 200%, a macOS window with the high-density flag has pixel density 2.0 and display scale 2.0, while
+the same window on Windows has pixel density **1.0** and display scale 2.0 - "The Windows and Android
+coordinate system always deals in physical device pixels... The macOS and iOS coordinate system always deals
+in window coordinates". So a caller wanting the mouse in pixels multiplies by `WidthInPixels / Width`, which
+is said on `InputState.MouseX`; the display scale `Window.DisplayScale` already reports is for how large to
+draw, not for where the mouse is. No new member is needed for either.
+**Position comes from motion events only**, as it does inside SDL: a button and a wheel event carry a position
+too, but SDL fills those from the last motion it saw, so a frame that saw no motion has no new position to
+take. The position therefore carries over between frames (it is where the pointer still is) while the movement
+and the wheel belong to their frame alone and read zero in the next.
+**Sources:** `https://raw.githubusercontent.com/libsdl-org/SDL/main/docs/README-highdpi.md` (fetched this
+session, quoted above, with its macOS/Windows table); `SDL_events.h` (`tmp/t1/sdl`), `SDL_MouseMotionEvent`
+(`x`, `y` "relative to window", `xrel`, `yrel` "relative motion"), `SDL_MouseButtonEvent` and
+`SDL_MouseWheelEvent`; `SDL_mouse.c:789-793` (`tmp/t1/sdl`), where SDL computes `xrel` for absolute motion as
+`x - mouse->last_x` - which is why `InjectedInput.MoveMouse` takes the movement as its own argument instead of
+working it out: the two differ when something clamped the pointer at the window's edge
+(`ConstrainMousePosition`, `SDL_mouse.c:715-727`).
+**Chosen:** (a), in floats, as `MouseX`, `MouseY`, `MouseMovementX`, `MouseMovementY`, `WheelX`, `WheelY`.
+Separate numbers rather than a vector type: presentation is free to use floats (goal.md *Decisions already
+made*), and plain numbers keep T5's JSON and the public API free of a type nobody asked for yet.
+
+### Decision: the layout that holds keys and buttons at zero bytes a frame (T3, 2026-12-10)
+**Options:**
+- (a) **One bit a key, in a four-word set (`KeySet`), and one bit a button in a `uint`.** Three sets of 32
+  bytes for the keyboard and three numbers for the mouse, all created once with the state and never again, so
+  a frame allocates nothing and touches 96 bytes rather than scattered memory. Clearing what belongs to one
+  frame is `Array.Clear` over four words, and the focus-loss rule ("every held key reads released") is four
+  `|=` and a clear - the same shape as the mouse's `_buttonsReleased |= _buttonsHeld`, so keyboard and mouse
+  read alike.
+- (b) **`bool[232]` a set.** Simpler indexing with no bit arithmetic, and the clearing cost is still nothing
+  against the budget (two 232-byte clears a frame). But the sets grow to 1,392 bytes from 96, and the
+  focus-loss rule becomes a 232-step loop where the bit set does it in four steps - and the mouse would still
+  want a mask, so the two halves of one state would be written two different ways.
+**Measured** (this PC, Release, the owner's machine in normal use): the allocation test over 1,024 frames with
+a burst of 14 injected events a frame reads **exactly 0 bytes**
+(`NextFrame_WithKeysMouseAndWheelWaitingEveryFrame_AllocatesNothing`). The same burst through the public API
+in a scratch Release program over 4,096 frames: **0 bytes, 0 generation-0 collections**, median **0.0008 ms** a
+frame, 99th percentile 0.0012 ms, maximum 0.0104 ms under the system's own `windows` driver, and median
+0.0010 ms, maximum 0.0063 ms under `offscreen`. That is about 1/100th of the 0.1 ms the epic allows a frame,
+with T4's pads and T7's action resolution still to come.
+**Chosen:** (a). `KeySet` is `internal`, so no bit layout appears in the public API and it can change without
+a declared-API change.
+
+### What the look through the public API showed (T3, 2026-12-10)
+A scratch Release program (`tmp/t3/look`, not committed) drives the engine through its public API with the
+system's real `windows` video driver and a hidden 640x360 window, injects the burst above, and prints the
+state each frame. It read:
+
+```
+SDL 3.5.0 (SDL-3.5.0-ea7a2da), video driver asked for: windows
+window 640x360 logical, 640x360 pixels, display scale 1
+before the pump: keys held [] pressed [] released []
+the frame after the burst: keys held [W] pressed [W,Space,LeftShift] released [Space,LeftShift]
+the frame after the burst: mouse 64,28 moved 8,4 buttons [Left] wheel 0,2 focused True closeRequested False
+the next quiet frame: keys held [W] pressed [] released []
+the next quiet frame: mouse 64,28 moved 0,0 buttons [Left] wheel 0,0 focused True closeRequested False
+after losing the keyboard: keys held [] pressed [] released [W]
+after losing the keyboard: mouse 64,28 moved 0,0 buttons [] wheel 0,0 focused False closeRequested False
+```
+
+Every rule of the goal item is visible in those lines: the burst is absent until the pump runs; `W` is pressed
+once and then only held; `Space` pushed and let go inside the frame is pressed and released and never held;
+the repeat of `W` is no second press; three motions add up to a movement of 8 by 4 and leave the pointer where
+it ended; the movement and the wheel are zero in the quiet frame while the position stays; and losing the
+keyboard reads `W` and the held button as released. The same run under `offscreen` printed the same state.
+
+### Evidence
+- `scripts/check.ps1`: `GREEN in 41.1s`.
+- `KeyboardInputTests`, 18 tests (the cross-thread one below among them): the next-frame rule for a key ("absent from every input state until the
+  pump runs"), press, hold, release, a press and release inside one frame, the system's key repeat (both in a
+  later frame and in the same frame as the press), two keys told apart, five keys across the page each holding
+  alone, a key the engine does not name changing nothing, focus loss releasing every held key, and a key
+  injected between two frames landing in the first frame after it and never later.
+- `MouseInputTests`, 21 tests: the same next-frame rule for movement, a click and the wheel; position and
+  movement; several motions in one frame adding up; movement zero in a quiet frame while the position stays;
+  button press, hold, release and a click inside one frame; each of the five named buttons alone; a button the
+  engine does not name; wheel notches adding up and clearing; focus loss releasing a held button; and a click
+  injected between two frames.
+- `PressKey_InjectedFromAnotherThreadWhileThePumpRuns_LandsEveryKeyInExactlyOneFrame`: a thread of its own
+  presses and releases all 213 named keys while the pump runs; each key is counted pressed exactly once and
+  released exactly once, so nothing was lost and nothing seen twice. **Proved it can fail**: with
+  `_keysPressed.Clear()` taken out of `BeginFrame`, it reports 999 presses a key and stops at its frame cap
+  ("Expected: less than 1000, But was: 1000"). The cap is why that mutation fails the test rather than
+  hanging it.
+- `EventPumpAllocationTests`, 3 tests, the new one with keys, a key repeat, three mouse motions, two buttons
+  and two wheel notches a frame: 0 bytes over 1,024 measured frames.
+- The red runs: 15 of 17 keyboard tests failed on their assertions before the pump translated key events
+  (`WasKeyPressed(Key.W)` "Expected: True But was: False"), and 14 of 21 mouse tests before it translated
+  mouse events (`MouseX` "Expected: 120, But was: 0"). One of those reds was a real finding rather than
+  missing behavior: `IsKeyHeld` threw `IndexOutOfRangeException` for a key outside the page, which is why the
+  range rule lives in `KeySet` and the read side answers false instead of throwing on a frame path.
+
+### Reason for the "Notes for review" line this task added
+- `src/Economicon.Platform/PublicAPI.Unshipped.txt`: declares `Key` and `MouseButton`, the frame's key and
+  mouse reads, and the key, mouse and wheel injection. (The `.github/macos-gate.slnf` note is T2's.)
+
+### Follow-ups noticed
+- The mouse's position is not reported in pixels by the engine; the conversion is one multiplication a caller
+  makes, said on `InputState.MouseX`. If `m4-render-core` or the UI wants it often, a `MouseXInPixels` pair or
+  a `Window.PixelDensity` would be the place, and `SDL_GetWindowPixelDensity` is the call for it.
+- Nothing yet reads a key's or button's printed symbol. The path is `SDL_GetKeyFromScancode` then
+  `SDL_GetKeyName`, on demand and never per frame; whichever goal shows a player their bindings builds it.
+- `InputState` ignores which mouse or keyboard an event came from (`which`), so two keyboards on one PC are
+  one keyboard to the engine. That is what a game wants; a local-multiplayer goal that wants otherwise would
+  key the sets by device.

@@ -59,7 +59,7 @@
       "depends": [
         "T2"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 2, 4, 5 and 6. Merge `origin/main` first and clear `blocked_by` as T2's note says. goal.md *Rejected* rules out reading SDL's own keyboard and mouse state arrays: injected events would bypass them and a press and release inside one frame would be lost, so the state is built from the events the pump drains. The cross-thread test is the risk 'each event lands in exactly one frame': it needs the thread rule T1 recorded, and what it finds is what `m4-game-host` builds its threads on. Text entry, IME, clipboard and key-repeat as text are out (M5). Open file: `src/Economicon.Platform/PublicAPI.Unshipped.txt` (added lines, reason in progress.md)."
     },

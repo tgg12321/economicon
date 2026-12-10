@@ -66,3 +66,40 @@ showing a window without stealing the keyboard - would never run at all.
 this PC is in progress.md.
 **To change it later:** the test would be split in two, one for each kind of driver, if a system is ever found
 where the rule above does not hold.
+
+## A5 (T3, 2026-12-10): Controls follow where a key sits, not the letter printed on it
+**Question:** Does the engine identify a key by its place on the keyboard, by the symbol the layout prints on
+it, or by both?
+**Options:** (a) The place on the keyboard alone. SDL's own "Best keyboard practices" puts a game's controls
+here: the same three keys are "WASD" on a US keyboard, "ZQSD" on a French one and "てちとし" on a Japanese
+one, so a binding saved by place keeps the player's controls under the same fingers whatever keyboard or
+layout they use. Showing the player the symbol on their own key is a second step, read on demand and never per
+frame. (b) Both identities in every frame's state: twice the sets to clear and fill a frame, twice the width
+in the input state's JSON, and a binding def would have to say which of the two it means - a modder-facing
+choice, and goal.md asks for that shape to stay small. Nothing in this goal reads the layout key.
+(c) The layout key alone: a binding saved as "W" moves to a different physical key the moment the player
+switches layout, which is the failure SDL's document opens with.
+**Chosen:** (a). `Key` mirrors the USB keyboard usage page, each member's value equal to the scancode, so no
+translation table exists to go wrong; the mirror stops at the end of that page, because everything above it is
+media, browser and phone keys that goal.md puts out of scope. Keys outside the page are in no set at all. The
+record with the sources is in progress.md, T3.
+**To change it later:** adding the layout key would be a second set of members on the input state and a field
+on T7's binding def; the physical identity already stored would keep working, so it is an addition rather than
+a change. Going the other way - dropping the physical identity - would invalidate every binding already saved.
+
+## A6 (T3, 2026-12-10): The mouse is reported in the window's own units, not in pixels
+**Question:** In which units does the frame's input state report the mouse position and its movement, and
+where does the display scale come in?
+**Options:** (a) The window's own units, which is what the system reports in the events and the same units
+`Window.Width` already uses, so no conversion happens in the pump and the two line up directly. A caller
+wanting pixels multiplies by the window's pixel density (`WidthInPixels / Width`), which is one
+multiplication and is said on the member. (b) Pixels, converted in the pump: SDL's high-DPI document
+explicitly forbids the only conversion available per event ("Do not attempt to calculate the pixel size
+manually... subtle rounding errors"), so the pump would hand back numbers that do not line up with the
+window's own pixel size.
+**Chosen:** (a), in floats, as separate numbers rather than a vector type. The display scale is not the factor
+between the mouse and a pixel: on Windows a scaled window has pixel density 1 and display scale 2, on macOS
+the same window has both at 2. The scale says how large to draw; the pixel density says where a pixel is.
+Sources and the macOS/Windows table are in progress.md, T3.
+**To change it later:** a pixel pair on the input state, or a pixel density on the window, would be an
+addition; the units already reported would not change.

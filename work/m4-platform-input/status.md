@@ -1,3 +1,3 @@
-**Now:** A window opens, resizes and closes on its own; the keyboard and mouse come next
+**Now:** The keyboard and mouse are read every frame; gamepads come next
 **Health:** on-track
-**Updated:** 2026-12-09T19:59:38Z
+**Updated:** 2026-12-10T13:26:00Z
