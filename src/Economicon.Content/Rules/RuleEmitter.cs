@@ -136,9 +136,26 @@ internal sealed class RuleEmitter
     {
         RuleLongLiteral literal => Constant(literal.Value),
         RuleBoolLiteral literal => Constant(literal.Value ? 1 : 0),
-        RuleReference reference => Value(reference),
+        RuleReference reference => OperandOfReference(reference),
         _ => Constant(Converted((RuleFixedLiteral)leaf)),
     };
+
+    // A field of the def that carries the rule is fixed once the content has loaded, so it is folded in as a
+    // constant: the evaluator asks the value access for nothing a def has already decided (progress.md, T8).
+    private Operand OperandOfReference(RuleReference reference) =>
+        reference.Name.StartsWith(RuleReference.OwnFieldPrefix, StringComparison.Ordinal)
+            ? Constant(OwnField(reference))
+            : Value(reference);
+
+    // The type checker found the field already, so one that reaches here is one the def has.
+    private long OwnField(RuleReference reference)
+    {
+        var name = reference.Name[RuleReference.OwnFieldPrefix.Length..];
+        return _rule.Catalogue.DefFields is { } def && def.TryFind(name, out var field)
+            ? field.Raw
+            : throw new InvalidOperationException(
+                $"{RulePrinter.Place(reference.Position)}: '{reference.Name}' was compiled without being checked.");
+    }
 
     // The type checker converted it already, so a literal that reaches here is one the parser reads.
     private static long Converted(RuleFixedLiteral literal) => literal.TryConvert(out var value, out _)

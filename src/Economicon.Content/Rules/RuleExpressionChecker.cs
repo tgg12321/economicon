@@ -87,6 +87,11 @@ internal sealed class RuleExpressionChecker
 
     private RuleValueType? TypeOfReference(RuleReference reference)
     {
+        if (reference.Name.StartsWith(RuleReference.OwnFieldPrefix, StringComparison.Ordinal))
+        {
+            return TypeOfOwnField(reference);
+        }
+
         if (!_catalogue.TryFind(reference.Name, out var value))
         {
             return Fault(RuleTypeErrorKind.UnknownName, reference.Position, $"no value named '{reference.Name}' is registered");
@@ -98,6 +103,33 @@ internal sealed class RuleExpressionChecker
                 RuleTypeErrorKind.NotReadable,
                 reference.Position,
                 $"'{reference.Name}' is registered, but rules may not read it");
+    }
+
+    // A field of the def that carries the rule. It is checked against that def type, so a name no field
+    // carries, and a field of a kind no rule can read, each name the field and the def.
+    private RuleValueType? TypeOfOwnField(RuleReference reference)
+    {
+        var name = reference.Name[RuleReference.OwnFieldPrefix.Length..];
+        if (_catalogue.DefFields is not { } def)
+        {
+            return Fault(
+                RuleTypeErrorKind.FieldNotAValue,
+                reference.Position,
+                $"'{reference.Name}' names a field of the def that carries the rule, and this rule is in no def");
+        }
+
+        if (!def.TryFind(name, out var field))
+        {
+            return Fault(
+                RuleTypeErrorKind.UnknownName,
+                reference.Position,
+                $"'{def.Id}' has no field '{name}', so there is nothing for '{reference.Name}' to read");
+        }
+
+        return field.Type ?? Fault(
+            RuleTypeErrorKind.FieldNotAValue,
+            reference.Position,
+            $"the field '{name}' of '{def.TypeId}' is not a Fixed64, a long or a bool, so no rule can read it");
     }
 
     private RuleValueType? TypeOfUnary(RuleUnary unary)

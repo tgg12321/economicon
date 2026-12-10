@@ -8,6 +8,10 @@ namespace Economicon.Content;
 /// </summary>
 public sealed class RuleReference : RuleSyntax
 {
+    /// <summary>What a name of a field of the def that carries the rule starts with.</summary>
+    internal const string OwnFieldPrefix = "self.";
+
+
     internal RuleReference(RulePosition position, string name)
         : base(position) => Name = name;
 

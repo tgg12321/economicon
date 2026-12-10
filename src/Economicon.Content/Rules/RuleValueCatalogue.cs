@@ -32,11 +32,30 @@ public sealed class RuleValueCatalogue
         Values = inOrder.ToImmutable();
     }
 
+    // The same values under the same numbers, with the fields of one def added: what a rule in that def is
+    // checked and compiled against. The numbering is shared, so a rule of any def names a value by the same
+    // number and the catalogue is built once for a whole load.
+    private RuleValueCatalogue(RuleValueCatalogue values, RuleDefFields fields)
+    {
+        _numbers = values._numbers;
+        Values = values.Values;
+        DefFields = fields;
+    }
+
     /// <summary>
     /// Every value, in the order they were given. A value's place here is its number: what a compiled rule
     /// asks <see cref="IRuleValues"/> for.
     /// </summary>
     public ImmutableArray<RuleValue> Values { get; }
+
+    /// <summary>
+    /// The fields of the def whose rules this catalogue checks, or null when the rule is in no def: a rule
+    /// that names <c>self.</c> anything is then a type error rather than a reference to nothing.
+    /// </summary>
+    internal RuleDefFields? DefFields { get; }
+
+    /// <summary>The same catalogue for the rules of one def, which may also name that def's own fields.</summary>
+    internal RuleValueCatalogue ForDef(RuleDefFields fields) => new(this, fields);
 
     public bool TryFind(string name, [NotNullWhen(true)] out RuleValue? value)
     {
@@ -53,7 +72,7 @@ public sealed class RuleValueCatalogue
         {
             throw new ArgumentException(
                 $"'{value.Name}' is not a name a rule can write: words of letters, digits and '_' joined by "
-                + "dots, not a reserved word and not starting with 'self.'.",
+                + $"dots, not a reserved word and not starting with '{RuleReference.OwnFieldPrefix}'.",
                 nameof(value));
         }
 
@@ -74,5 +93,5 @@ public sealed class RuleValueCatalogue
         RuleParser.TryParse(name, NoFile, out var tree, out _)
         && tree is RuleReference reference
         && string.Equals(reference.Name, name, StringComparison.Ordinal)
-        && !name.StartsWith("self.", StringComparison.Ordinal);
+        && !name.StartsWith(RuleReference.OwnFieldPrefix, StringComparison.Ordinal);
 }
