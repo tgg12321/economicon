@@ -43,3 +43,29 @@ one file means the same thing on every machine and in every later session. Nothi
 part did to the result.
 **To change it later:** one comparison in the catalog and the two tests that hold it, plus whatever rule
 replaced it would have to hold for recorded runs and shared sessions too.
+
+## A4 (T4, 2026-12-10): The list of commands is built from the program's own list, so the two cannot disagree
+
+**Question:** Where does the list of commands the program can tell you about come from?
+**Options:** Build it from the one list the program already uses to decide which command you typed, so a
+command that runs is always in the list and a list entry always runs. Keep a second list written out by hand
+beside it, which is what the program did before and what quietly went out of date. Add an outside library
+that builds both from the commands you declare, which would be your decision and brings nothing else this
+needs.
+**Chosen:** the first. Every command now carries its own name, what it does, what you can pass it and what
+each answer it gives back means, all in one place, and both the readable list and the machine-readable one
+are printed from it. A word that is not a command tells you the commands there are. A test runs every entry
+of the list to prove it is a command the program really has.
+**To change it later:** one file holds the list and the tests that hold the two lists equal; the commands
+themselves would not move.
+
+## A5 (T4, 2026-12-10): The command for running many worlds at once joins the list when it is built
+
+**Question:** Should the list name the many-worlds command before that command exists?
+**Options:** Name it only once it is built, which is the later step that builds it. Name it now, which would
+put an entry in the list that nothing can run - the one thing the list's own test refuses, because an entry
+you can read but not run is worse than no entry.
+**Chosen:** the first. The list holds the eight commands the program has today, including three the plan did
+not name because they were built before this work started. The many-worlds command and its entry arrive
+together.
+**To change it later:** nothing: it is one more entry, added by the step that builds the command.

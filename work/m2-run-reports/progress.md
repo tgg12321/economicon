@@ -668,3 +668,163 @@ claim whose failure is a judgement call, and `m2-queries-watches` is where a wat
 - Two claims about one tick are judged in the order the file wrote them, which costs a comparison delegate
   once per run at setup. A scenario of very many claims would sort them faster with keys, which nothing
   reaches.
+
+## 2026-12-10: T4 - one table the binary dispatches by, which `econ help` prints, and `econ run --json`
+
+Every verb of `econ` is now an entry in one table, and that table is both what `Program` looks a verb up in
+and what `econ help` prints. A verb that runs and a verb help names are the same list by construction - the
+drift a help text kept beside a dispatch has is no longer available. `econ run` answers in JSON too, with
+both its lists bounded, and the run that broke leaves files a tool can read.
+
+**What changed**
+
+- `src/Economicon.Cli/Verbs.cs`: the table. One `CommandVerb` per verb - name, summary, what it takes, its
+  options, the exit codes it can leave behind and the code that runs it - in ordinal order of the names, plus
+  the file formats this goal defines with their versions.
+- `src/Economicon.Cli/CommandVerb.cs`, `VerbOption.cs`, `VerbExit.cs`: one verb, one option, one exit code.
+  `CommandVerb.Usage` is built from the name, what the verb takes and its options, so a verb's usage line and
+  the help entry for it are the same text.
+- `src/Economicon.Cli/VerbHost.cs`: what a verb is handed - the writers, the clock, the module catalog, and
+  the things only a host knows (a mod's module, its benchmark scenario, its trail section, its def types).
+  The five public `Program.Run` overloads now each fill in their own field of it and call one dispatcher.
+- `src/Economicon.Cli/Program.cs`: the switch over verbs is gone. One lookup in the table, and a word the
+  table has not is answered with the names it does have.
+- `src/Economicon.Cli/InfoCommand.cs`, `RulesCommand.cs`, `DiagCommand.cs`: `info`, `rules` and `diag` moved
+  out of `Program` into verbs of their own, so `Program` is the dispatcher and nothing else. Pure moves; the
+  usage lines they print now come from the table's entry.
+- `src/Economicon.Cli/HelpCommand.cs`, `HelpReport.cs`, `FileFormat.cs`: the verb. `--json` is the table
+  serialized through the source-generated context; without it the same facts are printed for a person.
+- `src/Economicon.Cli/JsonAnswer.cs`: how every verb ends a `--json` line - the one byte, never the writer's
+  or the platform's newline. `info`, `rules`, `help` and `run` all go through it now.
+- `src/Economicon.Cli/RunSummary.cs`, `RunClaims.cs`, `RunErrors.cs`, `FailedClaim.cs`: what `econ run --json`
+  prints. Both lists are cut to the scenario's `pageSize` with the total beside them.
+- `src/Economicon.Cli/AssertedValue.cs`: how a claimed value is written for a reader, in one place now, so
+  the printed line and the JSON summary say a value the same way (it was private to `RunCommand`).
+- `src/Economicon.Cli/RunCommand.cs`: `--json`, and its usage line read from the table.
+- `tests/Economicon.Cli.Tests/ThrowingModule.cs`: the throwing test module moved out of `RunReportTests` so
+  two test classes share it, and it now writes a log line before it throws.
+- `docs/formats/report-file.md`: what the verb prints, with the summary's example, and that `econ help --json`
+  lists the verb's options and exit codes.
+
+**Evidence**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 32.0s` (build 16.7s, fast tests 9.4s, guard scan 6.0s).
+  Its one note for review is T2's declared-API line; this task added no note of its own.
+- `tests/Economicon.Cli.Tests/HelpCommandTests.cs`, 23 cases. The two lists are one list:
+  `Run_OfAVerbTheTableNames_ReachesThatVerb_AndNotTheUnknownCommandLine` (one case per entry: handed its name
+  and an option no verb has, the binary answers with that verb's own usage and never the unknown-command
+  line, so an entry nothing dispatches fails it) and
+  `Run_OfAWordTheTableHasNot_ExitsTwo_NamingEveryVerbTheTableHas`. Then
+  `Help_WithJson_ListsEveryVerbOfTheTableInItsOrder`,
+  `Help_WithJson_GivesEveryVerbItsSummaryOptionsAndExitCodes` (one case per verb),
+  `Help_WithJson_GivesTheRunVerbEveryOptionItTakes`,
+  `Help_WithJson_ListsTheFileFormatsWithTheirVersionsAndWhereTheyAreDocumented`,
+  `Help_WithoutJson_PrintsEveryVerbWithItsOptionsAndItsExitCodes`,
+  `Help_WithAnOptionItDoesNotKnow_ExitsTwo_NamingItsUsage`,
+  `Help_WithJson_NamesTheEngineAndItsContractVersion`, `Help_WithJson_EndsItsLineWithTheOneByte`.
+- `tests/Economicon.Cli.Tests/RunSummaryTests.cs`, 7 cases:
+  `Run_WithJson_SaysWhatRanThatItPassedWhereItsFolderIsAndTheCounts`,
+  `Run_WithJson_AndAClaimThatDoesNotHold_ExitsOne_AndNamesTheClaimWithBothValues`,
+  `Run_WithJson_AndMoreFailedClaimsThanAPage_ListsAPageAndCountsThemAll` (5 failures, page of 2),
+  `Run_WithJson_AndAnEngineError_ExitsThree_AndNamesTheTickTheSystemItsModuleAndTheMessage`,
+  `Run_WithoutJson_SaysTheSameFactsAsTheJsonSummary`, `Run_WithJson_EndsItsLineWithTheOneByte`,
+  `RunErrors_OfMoreErrorsThanAPage_ListsAPageAndCountsThemAll`.
+- `tests/Economicon.Cli.Tests/RunReportTests.cs`, 2 new cases:
+  `Run_OfAModuleWhoseSystemThrows_LeavesEveryFileOfTheRunFolderCompleteJson` (the report, the trace and every
+  line of the log parse whole) and
+  `Run_OfAModuleWhoseSystemThrows_HoldsEveryLineWrittenBeforeTheErrorIncludingTheFailedTicks` (ticks 0 to 3
+  are all in the log of a run that broke on tick 3).
+- Every exit code each verb can return has a test: `econ run` 0
+  (`Run_WithAScenarioOfTheEnginesOwnModules_ExitsZero_AndSaysWhatItRan`), 1
+  (`Run_WithAClaimOnATableFieldThatDoesNotHold_ExitsOne_AndTheReportHoldsBothValues`), 2
+  (`Run_WithAnOptionItDoesNotKnow_ExitsTwo_AndPrintsTheUsage` and the file, module and selector refusals of
+  T1 and T3), 3 (`Run_OfAModuleWhoseSystemThrows_ExitsThree_...`); `econ help` 0
+  (`Help_WithoutJson_...`, `Help_WithJson_...`) and 2 (`Help_WithAnOptionItDoesNotKnow_...`).
+- Looked at by hand, through the binary, not only the tests
+  (`dotnet src/Economicon.Cli/bin/Debug/net10.0/econ.dll`):
+  - `help` prints all eight verbs with their options, their meanings and their exit codes, then the two file
+    formats with `format 1` and the file each is described in.
+  - `help --json` lists `["bench","content","diag","hash-trail","help","info","rules","run"]` and
+    `[{"name":"report.json","formatVersion":1,"documented":"docs/formats/report-file.md"},
+    {"name":"scenario file","formatVersion":1,"documented":"docs/formats/scenario-file.md"}]`, exit 0.
+  - `sweep` (no such verb): `Unknown command 'sweep'. Commands: bench, content, diag, hash-trail, help,
+    info, rules, run`, exit 2.
+  - `help --all`: `Usage: econ help [--json]. Got: econ help --all`, exit 2.
+  - `run tmp/t4/claims.json --jsno`: `Usage: econ run <scenario> [--json] [--runs <folder>] [--threads
+    <count>] [--trace]. Got: econ run tmp/t4/claims.json --jsno`, exit 2.
+  - `run tmp/t4/claims.json --runs tmp/t4/runs --threads 1 --json` on a scenario of three wrong hash claims
+    with `pageSize` 2, exit 1:
+    `{"scenario":"test:by-hand","pass":false,"runId":"20261210-174636-670414","folder":"...","report":"report.json","seed":1,"ticksRun":10,"ticks":10,"systems":10,"assertions":{"total":3,"failed":3,"listed":[{"select":"hash","tick":0,"expected":"0000000000000000","actual":"e4f564b215f1ab88"},{"select":"hash","tick":5,"expected":"1111111111111111","actual":"e4f564b215f1ab88"}]},"errors":{"total":0,"listed":[]}}`
+    - two of three listed, as the page size says, with the total beside them.
+  - `econ` with no verb still prints what `econ info` prints.
+
+### Decision: how do help and the dispatch share one table? (T4, 2026-12-10)
+
+**Options:** (a) One array of entries, each holding the verb's name, its description and the function that
+runs it; the dispatcher looks a name up in it and help prints the same entries. (b) Objects built per run - a
+root command with its options and subcommands attached, parsed and invoked from that same tree, as
+System.CommandLine works. (c) A help text kept beside the dispatch by hand, which is what the binary had
+(the `Commands: bench, content, ...` line in `Program`'s unknown-verb message was written out separately
+from the switch it described).
+**Sources** (both opened this session): git's own `git.c` - `struct cmd_struct { const char *cmd; int
+(*fn)(int, const char **, const char *, struct repository *); unsigned int option; };` with
+`static struct cmd_struct commands[] = { { "add", cmd_add, RUN_SETUP | NEED_WORK_TREE }, ... }`, dispatched
+by `get_builtin(s)` ("for (size_t i = 0; i < ARRAY_SIZE(commands); i++) { ... if (!strcmp(s, p->cmd)) return
+p; } return NULL;") and listed from the same array by `list_builtins`, `is_builtin` and
+`load_builtin_commands` - three readers, one table; that is option (a) in a shipped tool of this size.
+Microsoft's System.CommandLine pages (https://learn.microsoft.com/en-us/dotnet/standard/commandline/ and
+.../commandline/syntax) for option (b): a command is built up at run time
+(`rootCommand.Subcommands.Add(sub1Command)`, `rootCommand.Options.Add(delayOption)`) and then
+`rootCommand.Parse(args).Invoke()`; the library "lets you focus on writing your app code, since you don't
+have to write code to parse command-line input or produce a help page", and an argument's name "is not used
+for parsing, but it can be used for getting parsed values by name or displaying help". The pages never say
+in so many words that help is generated from the parsed tree, so that part is an inference from their
+examples and not a quotation.
+**Chosen:** (a). A static array of `CommandVerb`, in ordinal order of the names, read by `Program.Dispatch`
+and by `HelpCommand`. It needs no package (option (b) is one, which is the owner's decision, and the engine
+reads no reflection-based serializer anyway, principle 8); it allocates nothing at startup, because the table
+is a static readonly array rather than a tree built per process; and a verb's usage line, the help entry for
+it and the name the dispatcher matches are one thing, so (c)'s drift cannot happen. (b)'s parsing was not the
+point: each verb already parses its own options, and this goal needed the *list*, not another parser.
+**To change it later:** one file (`Verbs.cs`) and the `HelpCommandTests` cases that hold the two lists equal;
+the verbs themselves would not move.
+
+### Assumption carried: `sweep` is not in the list yet
+
+Done when, item 4 names `sweep` among the verbs help lists. The binary has no `sweep` verb until T9, and an
+entry for a verb nothing dispatches is exactly what
+`Run_OfAVerbTheTableNames_ReachesThatVerb_AndNotTheUnknownCommandLine` fails on. T9 adds the entry and the
+verb together, which is the point of the table. The other three verbs the binary has and that item does not
+name - `content`, `hash-trail` and `rules` - are listed, because the item's rule is "every verb the binary
+has" and the parenthetical beside it was written before those verbs existed.
+
+### Assumption carried: the error list's bound is proved at the type, not through a run
+
+Done when, item 4 asks the bound on both printed lists to be proved "by a run with more of each than that
+number". A run of `econ run` meets at most one engine error: the tick a system threw on ends the run
+(`ScenarioRun.AdvanceTick` answers false and `RunCommand`'s loop stops), because the ticks after a broken one
+mean nothing. So the failed-claim bound is proved through a run (5 failures, a page of 2) and the error
+bound is proved at the type that applies it (`RunErrors_OfMoreErrorsThanAPage_ListsAPageAndCountsThemAll`,
+5 errors, a page of 2), which is the same code path the run uses. T9's sweep is where a reader meets more
+than one error in one report, and it will prove the bound end to end.
+
+**Test changes (reasons)**
+
+- `DiagCommandTests.UnknownVerb_ListsTheCommands` held the verb list as written-out text; it now reads
+  `Verbs.Names`, because this task makes that table the only list of verbs there is, and the task adds `help`
+  to it. A list written out beside the table is the drift the table exists to prevent.
+- `RunReportTests.ThrowingModule` moved to a file of its own (same name, same namespace) so `RunSummaryTests`
+  can use it too, and its system now writes a log line before it throws, which is what the new log test reads.
+
+**Follow-ups noticed** (not tasks)
+
+- `CommandVerb.Usage` is serialized into `help --json` as well, because it is a public getter. That is useful
+  (a caller gets the usage line without assembling it), but it means the JSON holds the same facts twice,
+  once structured and once as text. Whether to drop one is a reader's-convenience question for whoever adds
+  the next verb.
+- The claims a run never reached (an engine error stopped it) are in the summary's `failed` count with
+  `actual` null. T3 noted that a reader has to know a run which exited 3 says nothing about those ticks; the
+  summary's `ticksRun` beside `ticks` now says how far the run got, which is as far as this goal takes it.
+  Marking such a claim "not reached" rather than "did not hold" is still open.
+- `econ help` prints every verb in full; there is no `econ help <verb>` for one of them. Nothing in this goal
+  needs it, and the list is 60 lines.
