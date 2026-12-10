@@ -661,3 +661,23 @@ collection runs - the same line `Economicon.Sim.Tests` and `Economicon.Net.Tests
   the message rather than the history. The seed it prints beside the case runs the same cases in the same
   order, which is what reproduces a failure; it is written in the test's own remarks. A session per case would
   make the print exact and cost a world per case (about 100,000 worlds at the slow size).
+
+### The fast tier's one-second limit on a busy PC (seen at the end of T4, 2026-12-10)
+
+With a clean tree and T4 committed, `scripts/check.ps1` came back green in 53.0s, then red twice, then green
+again in 37.4s. Each red was a different pair of fast tests breaching the gate's 1 s a test, none of them in a
+project this goal touches and none of them failing an assertion:
+
+| Run | What breached the second |
+|---|---|
+| 1 | `Advance_OfTwoWorldsOnOneSharedPoolFromTwoThreads_...` (1.0s), `Run_TimesTheMeasuredTicks_...` (1.9s) |
+| 2 | `On_ASmallTarget_ReportsTheFenceWaitMethodAndBothTimes...` (1.1s), `On_ASmallTarget_ReportsTheSdl...` (1.0s) |
+| 3 | none: green |
+
+The machine was carrying a QEMU virtual machine, Steam, a game and Docker at the time, and the build stage
+itself went from 17s to 104s across the same runs. The goal's own 45 tests passed in every run, and the three
+tests that breached are timing-sensitive ones of other children (two worlds on one job pool, the bench
+harness's own timing, and the two render-target reports). It is the case the workflow doc warns about - "a
+check that only holds on an idle PC is wrong" - but the fix is either to make those three tests cheaper or to
+raise the gate's limit, and both belong to whoever owns them: raising a limit is the owner's call, and the
+tests are not this goal's. Recorded here so `finish-goal` carries it to the owner with the rest.
