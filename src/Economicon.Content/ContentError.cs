@@ -65,10 +65,13 @@ public sealed record ContentError
         "reserved-field-name",
         "list-too-long",
         "text-too-long",
+        "rule-syntax",
+        "rule-type",
     ];
 
     // Indexed by ContentStage, for the same reason.
-    private static readonly ImmutableArray<string> StageNames = ["none", "reading", "ordering", "binding"];
+    private static readonly ImmutableArray<string> StageNames =
+        ["none", "reading", "ordering", "binding", "rules"];
 
     /// <summary>Reports a fault.</summary>
     /// <param name="kind">What is wrong.</param>

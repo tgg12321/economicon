@@ -135,7 +135,7 @@ public sealed class ContentReadLoad
     public void RunTick()
     {
         using var packs = PackSet.Open(Sources);
-        var load = ContentLoad.Of(packs, _defTypes);
+        var load = ContentLoad.Of(packs, _defTypes, new RuleValueCatalogue([]));
         if (!load.Ok)
         {
             throw new InvalidOperationException(

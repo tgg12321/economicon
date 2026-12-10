@@ -584,7 +584,6 @@ Economicon.Content.ContentLoad.Defs.get -> System.Collections.Immutable.Immutabl
 Economicon.Content.ContentLoad.DefsChecked.get -> bool
 Economicon.Content.ContentLoad.Errors.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentError!>
 Economicon.Content.ContentLoad.Ok.get -> bool
-static Economicon.Content.ContentLoad.Of(Economicon.Content.PackSet! packs, Economicon.Content.DefTypeRegistry! defTypes, params System.ReadOnlySpan<Economicon.Content.ContentCheck!> later) -> Economicon.Content.ContentLoad!
 virtual Economicon.Content.ContentCheck.Invoke(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
 Economicon.Content.ContentErrorKind.DefIdTwiceInPack = 44 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.ReservedFieldName = 45 -> Economicon.Content.ContentErrorKind
@@ -640,3 +639,69 @@ static Economicon.Content.RuleEffect.operator !=(Economicon.Content.RuleEffect? 
 static Economicon.Content.RuleEffect.operator ==(Economicon.Content.RuleEffect? left, Economicon.Content.RuleEffect? right) -> bool
 static Economicon.Content.RuleModifier.operator !=(Economicon.Content.RuleModifier? left, Economicon.Content.RuleModifier? right) -> bool
 static Economicon.Content.RuleModifier.operator ==(Economicon.Content.RuleModifier? left, Economicon.Content.RuleModifier? right) -> bool
+Economicon.Content.CompiledRules
+Economicon.Content.CompiledRules.Count.get -> int
+Economicon.Content.CompiledRules.Effects.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.DefEffect!>
+Economicon.Content.CompiledRules.Modifiers.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.DefModifier!>
+Economicon.Content.CompiledRules.Rules.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.DefRule!>
+Economicon.Content.ContentErrorKind.RuleSyntax = 48 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.RuleType = 49 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentLoad.Rules.get -> Economicon.Content.CompiledRules!
+Economicon.Content.ContentStage.Rules = 4 -> Economicon.Content.ContentStage
+Economicon.Content.DefEffect
+Economicon.Content.DefEffect.<Clone>$() -> Economicon.Content.DefEffect!
+Economicon.Content.DefEffect.Deconstruct(out Economicon.Core.NamespacedId Def, out string! Field, out Economicon.Content.RulePosition Where, out Economicon.Content.CompiledEffect! Effect) -> void
+Economicon.Content.DefEffect.Def.get -> Economicon.Core.NamespacedId
+Economicon.Content.DefEffect.Def.init -> void
+Economicon.Content.DefEffect.DefEffect(Economicon.Core.NamespacedId Def, string! Field, Economicon.Content.RulePosition Where, Economicon.Content.CompiledEffect! Effect) -> void
+Economicon.Content.DefEffect.Effect.get -> Economicon.Content.CompiledEffect!
+Economicon.Content.DefEffect.Effect.init -> void
+Economicon.Content.DefEffect.Equals(Economicon.Content.DefEffect? other) -> bool
+Economicon.Content.DefEffect.Field.get -> string!
+Economicon.Content.DefEffect.Field.init -> void
+Economicon.Content.DefEffect.Where.get -> Economicon.Content.RulePosition
+Economicon.Content.DefEffect.Where.init -> void
+Economicon.Content.DefModifier
+Economicon.Content.DefModifier.<Clone>$() -> Economicon.Content.DefModifier!
+Economicon.Content.DefModifier.Deconstruct(out Economicon.Core.NamespacedId Def, out string! Field, out Economicon.Content.RulePosition Where, out Economicon.Content.CompiledModifier! Modifier) -> void
+Economicon.Content.DefModifier.Def.get -> Economicon.Core.NamespacedId
+Economicon.Content.DefModifier.Def.init -> void
+Economicon.Content.DefModifier.DefModifier(Economicon.Core.NamespacedId Def, string! Field, Economicon.Content.RulePosition Where, Economicon.Content.CompiledModifier! Modifier) -> void
+Economicon.Content.DefModifier.Equals(Economicon.Content.DefModifier? other) -> bool
+Economicon.Content.DefModifier.Field.get -> string!
+Economicon.Content.DefModifier.Field.init -> void
+Economicon.Content.DefModifier.Modifier.get -> Economicon.Content.CompiledModifier!
+Economicon.Content.DefModifier.Modifier.init -> void
+Economicon.Content.DefModifier.Where.get -> Economicon.Content.RulePosition
+Economicon.Content.DefModifier.Where.init -> void
+Economicon.Content.DefRule
+Economicon.Content.DefRule.<Clone>$() -> Economicon.Content.DefRule!
+Economicon.Content.DefRule.Deconstruct(out Economicon.Core.NamespacedId Def, out string! Field, out Economicon.Content.RuleFieldKind Kind, out Economicon.Content.RulePosition Where, out Economicon.Content.CompiledRule! Rule) -> void
+Economicon.Content.DefRule.Def.get -> Economicon.Core.NamespacedId
+Economicon.Content.DefRule.Def.init -> void
+Economicon.Content.DefRule.DefRule(Economicon.Core.NamespacedId Def, string! Field, Economicon.Content.RuleFieldKind Kind, Economicon.Content.RulePosition Where, Economicon.Content.CompiledRule! Rule) -> void
+Economicon.Content.DefRule.Equals(Economicon.Content.DefRule? other) -> bool
+Economicon.Content.DefRule.Field.get -> string!
+Economicon.Content.DefRule.Field.init -> void
+Economicon.Content.DefRule.Kind.get -> Economicon.Content.RuleFieldKind
+Economicon.Content.DefRule.Kind.init -> void
+Economicon.Content.DefRule.Rule.get -> Economicon.Content.CompiledRule!
+Economicon.Content.DefRule.Rule.init -> void
+Economicon.Content.DefRule.Where.get -> Economicon.Content.RulePosition
+Economicon.Content.DefRule.Where.init -> void
+override Economicon.Content.DefEffect.Equals(object? obj) -> bool
+override Economicon.Content.DefEffect.GetHashCode() -> int
+override Economicon.Content.DefEffect.ToString() -> string!
+override Economicon.Content.DefModifier.Equals(object? obj) -> bool
+override Economicon.Content.DefModifier.GetHashCode() -> int
+override Economicon.Content.DefModifier.ToString() -> string!
+override Economicon.Content.DefRule.Equals(object? obj) -> bool
+override Economicon.Content.DefRule.GetHashCode() -> int
+override Economicon.Content.DefRule.ToString() -> string!
+static Economicon.Content.ContentLoad.Of(Economicon.Content.PackSet! packs, Economicon.Content.DefTypeRegistry! defTypes, Economicon.Content.RuleValueCatalogue! values, params System.ReadOnlySpan<Economicon.Content.ContentCheck!> later) -> Economicon.Content.ContentLoad!
+static Economicon.Content.DefEffect.operator !=(Economicon.Content.DefEffect? left, Economicon.Content.DefEffect? right) -> bool
+static Economicon.Content.DefEffect.operator ==(Economicon.Content.DefEffect? left, Economicon.Content.DefEffect? right) -> bool
+static Economicon.Content.DefModifier.operator !=(Economicon.Content.DefModifier? left, Economicon.Content.DefModifier? right) -> bool
+static Economicon.Content.DefModifier.operator ==(Economicon.Content.DefModifier? left, Economicon.Content.DefModifier? right) -> bool
+static Economicon.Content.DefRule.operator !=(Economicon.Content.DefRule? left, Economicon.Content.DefRule? right) -> bool
+static Economicon.Content.DefRule.operator ==(Economicon.Content.DefRule? left, Economicon.Content.DefRule? right) -> bool

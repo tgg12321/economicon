@@ -67,6 +67,15 @@ public sealed class DefTypeRegistry
     internal DefBinder Binder() => new(ReadWith(JsonTypeInfoResolver.Combine([.. _metadata])), _inOrder);
 
     /// <summary>
+    /// How every def file of this load is read, for the stage after binding that reads the rules a def
+    /// carries: the same options the binder bound through, so a field's kind is the one it was bound as.
+    /// </summary>
+    internal JsonSerializerOptions Reading() => ReadWith(JsonTypeInfoResolver.Combine([.. _metadata]));
+
+    /// <summary>Every def type of this load, in registration order.</summary>
+    internal IReadOnlyList<(NamespacedId TypeId, Type Record)> DefTypes => _inOrder;
+
+    /// <summary>
     /// Why no def file could be bound to this record, or null when one can: a field of a C# type the binder
     /// cannot hold, a field under a reserved name, or a field that is neither required nor nullable - which a
     /// file could leave out and which would then bind to nothing at all, because a property initializer does
@@ -134,6 +143,13 @@ public sealed class DefTypeRegistry
                 var reason = ReasonAFieldCannotBind(defType, fieldType, options, inside, field);
                 inside.Remove(fieldType);
                 return reason;
+
+            // A rule belongs to the def that carries it, which is what its own fields and its errors name,
+            // so it is a field of the def or an item of one of the def's own lists. A nested record holding
+            // one is refused rather than quietly left uncompiled.
+            case DefFieldKind.Rule or DefFieldKind.Modifier or DefFieldKind.Effect when inside.Count > 1:
+                return $"{defType.Name} has a field '{field}' holding a rule inside a nested record. A rule " +
+                    $"is a field of the def itself, or an item of a list the def holds.";
 
             // A rule field says what its rule must give, and a TargetFormula takes that from the value a
             // modifier or an effect changes, so outside one there is nothing for it to take it from.

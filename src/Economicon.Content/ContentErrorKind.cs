@@ -154,4 +154,14 @@ public enum ContentErrorKind
 
     /// <summary>A text field holds more bytes than <see cref="DefSet.MaxTextBytes"/>.</summary>
     TextTooLong = 47,
+
+    /// <summary>A rule a def carries is not written the way a rule is written.</summary>
+    RuleSyntax = 48,
+
+    /// <summary>
+    /// A rule a def carries is written the way a rule is, but says something it cannot mean: types that do
+    /// not go together, a function or a name that is not there, a field of its def no rule can read, or a
+    /// kind its target does not accept.
+    /// </summary>
+    RuleType = 49,
 }

@@ -53,8 +53,11 @@ internal static class ContentCommand
         {
             // Stage (b) only where the def types are known, and only for validate: the layered answer for one
             // path is about the files of a pack set and says nothing about its defs.
+            // The values a rule may name are a game's modules' to register, and this verb runs no game, so
+            // the catalogue it hands in is empty: a pack whose rules name only their own def's fields loads,
+            // and a modifier or an effect is reported as naming a value nothing registered (goal.md, Risks).
             var load = defTypes is not null && asked.Verb == ContentVerb.Validate
-                ? ContentLoad.Of(packs, defTypes)
+                ? ContentLoad.Of(packs, defTypes, new RuleValueCatalogue([]))
                 : null;
 
             var report = Reported(asked, packs, load);

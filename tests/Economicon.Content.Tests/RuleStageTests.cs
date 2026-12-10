@@ -1,0 +1,251 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+using NUnit.Framework;
+
+namespace Economicon.Content.Tests;
+
+/// <summary>
+/// Stage (d) of a content load, through the one public call a game makes: the rules the defs carry are parsed,
+/// checked and compiled at load, every fault names the pack, the file, the line and the def it is about, and
+/// the compiled rules are held with the loaded content.
+/// </summary>
+public class RuleStageTests
+{
+    private const string Defs = "defs/ruled.json";
+
+    private static readonly string[] TheThreeRuleFields = ["output", "amount", "active"];
+
+    private static readonly string[] TheOneModifier = ["modifiers[0]"];
+
+    private static readonly string[] TheOneEffect = ["effects[0]"];
+
+    private static readonly string[] TheDefTypeTheDefAndTheField =
+        ["sample:ruled", "sample:ruled-001", "output"];
+
+    private static readonly string[] TheSecondFileThenTheFirst = ["defs/more.json", Defs];
+
+    private static readonly RuleValueCatalogue Registered = new(
+    [
+        new RuleValue("sample.rate", RuleValueType.Fixed64) { Readable = true, AcceptsAdd = true, AcceptsMultiply = true },
+        new RuleValue("sample.stock", RuleValueType.Whole) { Readable = true, Writable = true, AcceptsAdd = true },
+        new RuleValue("sample.closed", RuleValueType.Bool) { Readable = true, Writable = true },
+        new RuleValue("sample.secret", RuleValueType.Whole) { Writable = true },
+    ]);
+
+    [Test]
+    public void Of_ADefWithEveryKindOfRule_CompilesThemAllAndKeepsThemWithTheContent()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = Opened(folder, ADefWith(EveryKindOfRule));
+
+        var load = ContentLoad.Of(packs, Rules.Registered(), Registered);
+
+        Assert.That(load.Errors, Is.Empty, Faults(load));
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Rules.Count, Is.EqualTo(5), "two formulas, a condition, a modifier and an effect");
+            Assert.That(load.Rules.Rules.Select(rule => rule.Field), Is.EqualTo(TheThreeRuleFields));
+            Assert.That(load.Rules.Rules[0].Kind, Is.EqualTo(RuleFieldKind.Formula));
+            Assert.That(load.Rules.Rules[2].Kind, Is.EqualTo(RuleFieldKind.Condition));
+            Assert.That(load.Rules.Rules[0].Def, Is.EqualTo(new NamespacedId("sample:ruled-001")));
+            Assert.That(load.Rules.Modifiers.Select(each => each.Field), Is.EqualTo(TheOneModifier));
+            Assert.That(load.Rules.Effects.Select(each => each.Field), Is.EqualTo(TheOneEffect));
+        });
+    }
+
+    [Test]
+    public void Of_ADefWithRules_KeepsWhereEachOneWasWritten()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = Opened(folder, ADefWith(EveryKindOfRule));
+
+        var load = ContentLoad.Of(packs, Rules.Registered(), Registered);
+
+        Assert.That(load.Errors, Is.Empty, Faults(load));
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Rules.Rules[0].Where, Is.EqualTo(new RulePosition("base", Defs, 8, 14)));
+            Assert.That(load.Rules.Modifiers[0].Modifier.Target.Name, Is.EqualTo("sample.rate"));
+            Assert.That(load.Rules.Effects[0].Effect.Kind, Is.EqualTo(RuleEffectKind.Add));
+        });
+    }
+
+    [Test]
+    public void Of_ADefWhoseRuleIsNotWrittenAsARuleIs_ReportsOneSyntaxFaultAtTheFaultyCharacter()
+    {
+        var load = Loaded(@"""output"": ""self.base * % 2.0""");
+
+        Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
+        var fault = load.Errors[0];
+        Assert.Multiple(() =>
+        {
+            Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.RuleSyntax));
+            Assert.That(fault.Stage, Is.EqualTo(ContentStage.Rules));
+            Assert.That(fault.Where, Is.EqualTo(new ContentLocation("base", Defs, 8, 26)));
+            Assert.That(fault.Ids, Is.EqualTo(TheDefTypeTheDefAndTheField));
+            Assert.That(fault.Message, Is.Not.Empty);
+        });
+    }
+
+    [Test]
+    public void Of_ADefWhoseRuleMixesTypes_ReportsOneTypeFaultAtTheOperator()
+    {
+        var load = Loaded(@"""output"": ""self.base * 2""");
+
+        Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
+        var fault = load.Errors[0];
+        Assert.Multiple(() =>
+        {
+            Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.RuleType));
+            Assert.That(fault.Stage, Is.EqualTo(ContentStage.Rules));
+            Assert.That(fault.Where, Is.EqualTo(new ContentLocation("base", Defs, 8, 24)));
+            Assert.That(fault.Ids, Is.EqualTo(TheDefTypeTheDefAndTheField));
+        });
+    }
+
+    [TestCase(@"""output"": ""self.nope * 2.0""", "has no field 'nope'")]
+    [TestCase(@"""output"": ""self.label""", "the field 'label' of 'sample:ruled'")]
+    [TestCase(@"""amount"": ""sample.secret + 1""", "rules may not read it")]
+    [TestCase(@"""modifiers"": [{ ""target"": ""sample.stock"", ""kind"": ""multiply"", ""value"": ""1"" }]",
+        "does not accept 'multiply'")]
+    [TestCase(@"""modifiers"": [{ ""target"": ""sample.rate"", ""kind"": ""scale"", ""value"": ""1.0"" }]",
+        "is not a kind here")]
+    [TestCase(@"""effects"": [{ ""target"": ""sample.rate"", ""kind"": ""set"", ""value"": ""1.0"" }]",
+        "effects may not change it")]
+    [TestCase(@"""effects"": [{ ""target"": ""sample.stock"", ""kind"": ""set"", ""value"": ""1.0"" }]",
+        "but 'sample.stock' is a long")]
+    [TestCase(@"""active"": ""sample.stock""", "a condition must be a bool")]
+    public void Of_ADefWhoseRuleCannotMeanWhatItSays_ReportsATypeFaultSayingWhy(string written, string said)
+    {
+        var load = Loaded(written);
+
+        Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.RuleType));
+            Assert.That(load.Errors[0].Message, Does.Contain(said));
+            Assert.That(load.Errors[0].Where.Line, Is.EqualTo(8));
+        });
+    }
+
+    // A fault in a rule means nothing loads, as a fault of any stage does.
+    [Test]
+    public void Of_ADefWithAFaultyRule_LoadsNoDefAndNoRule()
+    {
+        var load = Loaded(@"""output"": ""self.base * 2""");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Defs, Is.Empty);
+            Assert.That(load.Rules.Count, Is.Zero);
+            Assert.That(load.DefsChecked, Is.True);
+        });
+    }
+
+    // Stage (d) runs only when binding found nothing: a def that did not bind has no fields for its own
+    // rules to read, so a rule fault of it would be a follow-on of the binding fault.
+    [Test]
+    public void Of_ADefWithABindingFaultAndARuleFaultToo_ReportsOnlyTheBindingFault()
+    {
+        var load = Loaded(@"""output"": ""self.base * 2"", ""nope"": 1");
+
+        Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
+        Assert.That(load.Errors[0].Stage, Is.EqualTo(ContentStage.Binding));
+    }
+
+    [Test]
+    public void Of_TwoDefsEachWithAFaultyRule_ReportsBothInOneRun()
+    {
+        using var folder = TestFolder.Create();
+        folder.Write("base/pack.json", Manifest);
+        folder.Write($"base/{Defs}", $"[{ADefWith(@"""output"": ""self.base * 2""")}]");
+        folder.Write(
+            "base/defs/more.json",
+            $"[{ADefWith(@"""active"": ""self.base""").Replace("ruled-001", "ruled-002", StringComparison.Ordinal)}]");
+        using var packs = PackSet.Open([folder.PathOf("base")]);
+
+        var load = ContentLoad.Of(packs, Rules.Registered(), Registered);
+
+        Assert.That(load.Errors.Select(fault => fault.Kind), Is.All.EqualTo(ContentErrorKind.RuleType));
+        Assert.That(load.Errors.Select(fault => fault.Where.Path), Is.EqualTo(TheSecondFileThenTheFirst));
+    }
+
+    // With no value registered, a rule that reads only its own def's fields still loads: that is what the
+    // econ tool validates packs with (goal.md, *Risks*).
+    [Test]
+    public void Of_ARuleOfTheDefsOwnFieldsWithAnEmptyCatalogue_Loads()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = Opened(folder, ADefWith(@"""output"": ""self.base * 2.0"""));
+
+        var load = ContentLoad.Of(packs, Rules.Registered(), new RuleValueCatalogue([]));
+
+        Assert.That(load.Errors, Is.Empty, Faults(load));
+        Assert.That(load.Rules.Count, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void Of_AModifierWithAnEmptyCatalogue_ReportsTheTargetAsAValueNothingRegistered()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = Opened(
+            folder,
+            ADefWith(@"""modifiers"": [{ ""target"": ""sample.rate"", ""kind"": ""add"", ""value"": ""1.0"" }]"));
+
+        var load = ContentLoad.Of(packs, Rules.Registered(), new RuleValueCatalogue([]));
+
+        Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.RuleType));
+            Assert.That(load.Errors[0].Message, Does.Contain("no value named 'sample.rate' is registered"));
+        });
+    }
+
+    private const string Manifest = """
+        {
+          "id": "base",
+          "version": "1.0.0",
+          "gameVersions": "(,)"
+        }
+        """;
+
+    private const string EveryKindOfRule = """
+        "output": "self.base * 2.0",
+          "amount": "self.minimum + 1",
+          "active": "not self.closed and sample.stock > 0",
+          "modifiers": [{ "target": "sample.rate", "kind": "add", "value": "self.base" }],
+          "effects": [{ "target": "sample.stock", "kind": "add", "value": "-self.minimum", "when": "sample.closed" }]
+        """;
+
+    private static ContentLoad Loaded(string rules)
+    {
+        using var folder = TestFolder.Create();
+        using var packs = Opened(folder, ADefWith(rules));
+        return ContentLoad.Of(packs, Rules.Registered(), Registered);
+    }
+
+    private static PackSet Opened(TestFolder folder, string def)
+    {
+        folder.Write("base/pack.json", Manifest);
+        folder.Write($"base/{Defs}", $"[{def}]");
+        return PackSet.Open([folder.PathOf("base")]);
+    }
+
+    // The rules go on line 8 onwards, after the fields every def of this type must write.
+    private static string ADefWith(string rules) => $$"""
+        {
+          "type": "sample:ruled",
+          "id": "sample:ruled-001",
+          "base": 2.5,
+          "minimum": 4,
+          "closed": false,
+          "label": "a thing",
+          {{rules}}
+        }
+        """;
+
+    private static string Faults(ContentLoad load) =>
+        string.Join("; ", load.Errors.Select(fault => fault.ToString()));
+}

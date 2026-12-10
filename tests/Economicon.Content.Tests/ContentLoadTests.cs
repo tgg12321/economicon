@@ -24,7 +24,7 @@ public class ContentLoadTests
         folder.Write($"base/{Defs}", $"[{ADefWith("\"count\": 1.5")}]");
         using var packs = PackSet.Open([folder.PathOf("base")]);
 
-        var load = ContentLoad.Of(packs, Things.Registered());
+        var load = ContentLoad.Of(packs, Things.Registered(), NoValues);
 
         Assert.Multiple(() =>
         {
@@ -42,7 +42,7 @@ public class ContentLoadTests
         using var packs = Opened(folder, ADefWith("\"count\": 1.5"));
         var later = new StandInStage();
 
-        var load = ContentLoad.Of(packs, Things.Registered(), later.Run);
+        var load = ContentLoad.Of(packs, Things.Registered(), NoValues, later.Run);
 
         Assert.Multiple(() =>
         {
@@ -59,7 +59,7 @@ public class ContentLoadTests
         using var packs = Opened(folder, ADefWith("\"count\": 7"));
         var later = new StandInStage();
 
-        var load = ContentLoad.Of(packs, Things.Registered(), later.Run);
+        var load = ContentLoad.Of(packs, Things.Registered(), NoValues, later.Run);
 
         Assert.That(load.Errors, Is.Empty, Faults(load));
         Assert.Multiple(() =>
@@ -79,7 +79,7 @@ public class ContentLoadTests
         var faulty = new StandInStage(ContentErrorKind.MissingField);
         var after = new StandInStage();
 
-        var load = ContentLoad.Of(packs, Things.Registered(), faulty.Run, after.Run);
+        var load = ContentLoad.Of(packs, Things.Registered(), NoValues, faulty.Run, after.Run);
 
         Assert.Multiple(() =>
         {
@@ -97,7 +97,7 @@ public class ContentLoadTests
         var first = new StandInStage();
         var second = new StandInStage();
 
-        var load = ContentLoad.Of(packs, Things.Registered(), first.Run, second.Run);
+        var load = ContentLoad.Of(packs, Things.Registered(), NoValues, first.Run, second.Run);
 
         Assert.That(load.Errors, Is.Empty, Faults(load));
         Assert.Multiple(() =>
@@ -106,6 +106,9 @@ public class ContentLoadTests
             Assert.That(second.Ran, Is.True);
         });
     }
+
+    /// <summary>The def type these tests load carries no rule, so the values a rule may name play no part.</summary>
+    private static RuleValueCatalogue NoValues => new([]);
 
     private static PackSet Opened(TestFolder folder, string def)
     {

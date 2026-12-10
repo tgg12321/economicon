@@ -78,7 +78,7 @@ public class TestModDefsTests
         var pack = folder.Pack("testmod", PackFolder.Manifest("testmod"), (Defs, Mod.File()));
         using var packs = PackSet.Open([pack]);
 
-        var load = ContentLoad.Of(packs, Registered());
+        var load = ContentLoad.Of(packs, Registered(), new RuleValueCatalogue([]));
 
         Assert.That(load.Errors, Is.Empty, string.Join("; ", load.Errors.Select(fault => fault.ToString())));
         var widget = (WidgetDef)load.Defs.Single().Value;
@@ -103,7 +103,7 @@ public class TestModDefsTests
         var pack = folder.Pack("testmod", PackFolder.Manifest("testmod"), (Defs, Mod.File()));
         using var packs = PackSet.Open([pack]);
 
-        var bound = ContentLoad.Of(packs, Registered()).Defs.Single();
+        var bound = ContentLoad.Of(packs, Registered(), new RuleValueCatalogue([])).Defs.Single();
 
         Assert.Multiple(() =>
         {
