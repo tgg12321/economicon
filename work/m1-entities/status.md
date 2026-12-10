@@ -1,3 +1,3 @@
-**Now:** Every step is done; the mod adds its own things and the checks are green
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-10T01:46:00Z
+**Updated:** 2026-12-10T02:00:00Z
