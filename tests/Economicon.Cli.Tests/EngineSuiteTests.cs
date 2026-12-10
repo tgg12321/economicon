@@ -615,7 +615,7 @@ public class EngineSuiteTests
             error,
             new StandingClock(),
             TestBench.Host,
-            engine.Scenarios().AsSpan(7));
+            [Named(engine.Scenarios(), JobsLoadOnOneThread), Named(engine.Scenarios(), JobsLoadOnEightThreads)]);
 
         Assert.That(error.ToString(), Is.Empty);
         using var report = JsonDocument.Parse(output.ToString());
@@ -760,18 +760,17 @@ public class EngineSuiteTests
     // its own store of its entity IDs, which nothing in them ever spawns into: the final state hash is that
     // one store's (work/m1-table-stores-hashing/goal.md, *Done when*, item 6; work/m1-entities/progress.md,
     // T6).
-    [TestCase(0, DiagLoad)]
-    [TestCase(5, ScheduleLoad)]
-    public void Scenarios_ThatRunAWorld_GiveItsStateHashesOnceATickHasRun(int index, string name)
+    [TestCase(DiagLoad)]
+    [TestCase(ScheduleLoad)]
+    public void Scenarios_ThatRunAWorld_GiveItsStateHashesOnceATickHasRun(string name)
     {
         using var engine = new EngineSuite();
-        var scenario = engine.Scenarios()[index];
+        var scenario = Named(engine.Scenarios(), name);
         var tick = scenario.Start(new StandingClock());
         tick(0);
 
         var hashes = scenario.StateHashes?.Invoke();
 
-        Assert.That(scenario.Name, Is.EqualTo(name));
         Assert.That(hashes?.Final, Is.EqualTo(NoEntities.FinalStateHashOfAWorldWithNoOtherStore));
         Assert.That(
             hashes?.Stores.Select(store => (store.Store, store.Hash)),
@@ -779,12 +778,12 @@ public class EngineSuiteTests
     }
 
     // Before a pass there is no world, and so no hash to hand over: the report reads the hashes after a pass.
-    [TestCase(0)]
-    [TestCase(5)]
-    public void Scenarios_ThatRunAWorld_HaveNoStateHashesToGiveBeforeAPass(int index)
+    [TestCase(DiagLoad)]
+    [TestCase(ScheduleLoad)]
+    public void Scenarios_ThatRunAWorld_HaveNoStateHashesToGiveBeforeAPass(string name)
     {
         using var engine = new EngineSuite();
-        var scenario = engine.Scenarios()[index];
+        var scenario = Named(engine.Scenarios(), name);
 
         var failure = Assert.Throws<InvalidOperationException>(() => scenario.StateHashes?.Invoke());
 

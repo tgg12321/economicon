@@ -1768,7 +1768,8 @@ byte allowance and this goal's "on the threads the scenario counts itself" wordi
 - `EngineSuiteTests`: scenarios are looked up by name (`Named`), not by position, since both sides appended
   scenarios; the asserts that a looked-up scenario had the name it was looked up by were dropped as
   tautological, and the full name order is still asserted in the first test. The world-less list holds both
-  sides' scenarios.
+  sides' scenarios. The jobs-load JSON pass (slow) is handed its two scenarios by name, not the slice from
+  index 7, which after the merge began at field-image; the two state-hash test cases take a name, not an index.
 - `LogRateLimitTests`, `ChunkLogTests`: expected lines gain `"entity":""`, the field main added to every line.
 - `WorldSharedPoolTests`: a world's trail now also holds its entity-ID store, so 3 entries a tick, not 2.
 - `WidgetInspectionTests`: the trail is filtered to the mod's store, for the same reason.
