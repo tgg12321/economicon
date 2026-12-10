@@ -1135,3 +1135,147 @@ that neither logs nor serializes input never pays for it.
 - `InputStateJson` writes the keys by walking every key the engine names (231 of them) and asking each set.
   It is on demand, not per frame, so it has never shown up in a measurement; a state asked for every frame by
   a frame report would want `KeySet` to walk its own words instead.
+
+## 2026-12-10: T6, the presentation bench suite, SDL kept out of other verbs, and the architecture test
+
+Merged `origin/main` first (32 commits, `694ddbf`), as T2's note asks, and looked there for
+`m4-render-core`'s versions of the four pieces this task shares with it: `main` holds
+`tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs` and `PresentationAssembly.cs` from
+`m4-gpu-spike`, and nothing of a presentation bench suite, of keeping SDL unloaded, or of `econ info`'s
+presentation listing (`git ls-tree -r origin/main src/Economicon.Cli tests/Economicon.Cli.Tests`, and
+`git grep -il presentation origin/main -- src tests`, which names only the analyzer, the architecture test and
+its helper). So this lane builds the suite, the listing and the SDL rule, and extends the architecture test
+that is already there rather than writing a second one.
+
+### Decision: what the presentation suite is called (T6, 2026-12-10)
+**Options:**
+- (a) **`presentation`.** The word the design doc and this goal use for everything that is not the
+  simulation: `docs/design/2026-12-04-engine-design.md` section 5 splits the engine into simulation tiers and
+  presentation, and goal.md calls it "the presentation suite" in *Scope*, *Visibility* and *Agents decide*.
+  It is also the word the pieces already on `main` use for exactly this set of assemblies
+  (`PresentationArchitectureTests.PresentationAssemblies`, which lists `Economicon.Platform` and
+  `Economicon.Render`), and `m4-render-core` will put its own frame scenarios in the same suite.
+- (b) **`platform`.** The assembly this task's one scenario lives in. It names the suite after a project
+  rather than after what the scenarios measure, and `m4-render-core`'s drawing scenarios are not
+  `Economicon.Platform`'s, so the suite would be misnamed as soon as the other lane lands.
+- (c) **`frame`.** What a scenario of it measures (a frame, where the engine suite measures a tick). It reads
+  well on its own but says nothing about why these scenarios are apart from the engine's, which is that they
+  need a window and SDL, and `econ bench frame` invites a frame scenario that has nothing to do with
+  presentation.
+**Sources:** `docs/design/2026-12-04-engine-design.md` section 5 (the simulation and presentation split);
+`work/m4-platform-input/goal.md`, *Scope* and *Agents decide*;
+`tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs:16` on `origin/main`; the `pack:name` rule
+every scenario name is held to (`src/Economicon.Core/BenchmarkScenario.cs:31`, which rejects anything
+`NamespacedId` rejects).
+**Chosen:** (a) `presentation`, so the scenario is `presentation:input-frame`. It is the word the design, the
+goal and the test already on `main` use for this set of assemblies, and it is the one suite name that still
+fits when the drawing lane adds its own scenarios.
+
+### Decision: the shape of the `input-frame` scenario (T6, 2026-12-10)
+**Options:**
+- (a) **A hidden window, one injected gamepad plugged in before the pass, and a burst of 34 injected events
+  of every kind a frame of play reaches, pushed between frames.** The burst is the one the allocation test
+  already runs with, grown past the 32 the goal asks for: the window's four (focus gained, display scale
+  changed, close requested, focus lost), 14 key events including a system repeat and keys pressed and
+  released inside the one frame, 6 mouse motions, 3 mouse buttons, 2 wheel notches, and the pad's button and
+  four axes. A gamepad arriving or leaving is not in it: a pad arrives once and reading its name is the one
+  managed string a device costs, so a pad plugged in every frame would allocate and would measure a device's
+  arrival rather than a frame of play
+  (`tests/Economicon.Platform.WindowAndInput.Tests/EventPumpAllocationTests.cs:57`).
+- (b) **Several frames' worth of events pushed once before the pass.** Rejected on what the pump is: one
+  frame drains everything waiting (`src/Economicon.Platform/EventPump.cs`), so the first frame would eat the
+  whole queue and every frame after it would measure an empty pump.
+- (c) **A thread injecting while the pump runs.** It is what the goal's own next-frame item does for
+  correctness, but as a measurement it gives each frame whatever happened to be waiting, so the burst is no
+  longer the same frame to frame and the median says less; the injecting thread's own bytes would also have
+  to be counted (`BenchmarkScenario.AllocatedOnOtherThreads`).
+**Sources:** `src/Economicon.Platform/EventPump.cs` (a frame drains every pending event);
+`tests/Economicon.Platform.WindowAndInput.Tests/EventPumpAllocationTests.cs` (the burst, the pad plugged in
+before the measured frames, and why a device's name is read once); goal.md, *Performance* (at least a hidden
+window, one connected injected gamepad and at least 32 injected events of every kind a frame, injected outside
+the timed span); the measurements under *Evidence* below.
+**Chosen:** (a), with 64 warm-up and 1,024 measured frames, the counts the allocation test runs, so the
+scenario and the test measure the same frames. The burst is injected through
+`BenchmarkScenario.BeforeEachTick`, which this task adds: it runs before every warm-up and measured frame,
+outside the two clock readings the frame is timed by and inside the byte count, so the time is the pump and
+the input state alone and nothing the frame's thread does may allocate. Without it the only way to keep
+injection out of the measured span was (c).
+
+### Decision: how `econ` keeps SDL unloaded for verbs that do not render (T6, 2026-12-10)
+**Options:**
+- (a) **Make a suite only once the command line has named it, and anchor the presentation assembly on a type
+  whose own code calls nothing** (`BenchSuites.Bench`, `EngineAssembly.OfPresentationHolding(typeof(Key))`).
+  The runtime loads a managed assembly when its metadata is first wanted and binds a native library only when
+  a function of it is first called, so naming `Economicon.Platform` in `econ info` loads that assembly and
+  nothing else; SDL comes in when a frame scenario's load starts, which is where an App starts SDL and opens
+  the window. Measured below: `econ info --json` and `econ bench engine` leave the process with no SDL module
+  and no SDL assembly loaded.
+- (b) **A second program for presentation benchmarks** (`econ-present bench`, as `Economicon.RenderSmoke` is
+  its own program). It keeps econ itself free of the reference, but it splits one verb in two for a reader and
+  for the owner's own check, and goal.md's T6 note says the suite lives beside `EngineSuite` in
+  `src/Economicon.Cli` and that econ gains the reference.
+- (c) **Load the suite by name through reflection** so the compiler never sees presentation from econ.
+  Refused: principle 8 keeps the engine AOT-compatible and reflection-based code out
+  (`.claude/rules/code-quality.md`, goal.md *Decisions already made*), and it would hide the dependency from
+  the architecture test that is meant to see it.
+**Sources:** `src/Economicon.Cli/BenchCommand.cs` (the verb reads the suite from the command line before
+anything is measured); `src/Economicon.Cli/EngineDescription.cs` and `EngineAssembly.Holding`, which reach an
+assembly through a type it defines; the experiment in `tmp/t6` (not committed), which printed the process's
+SDL modules and assemblies at four points and is what the test now asserts:
+`at the start: modules [] assemblies [...]`,
+`after info --json: modules [] assemblies [..., Economicon.Platform]`,
+`after bench engine: modules [] assemblies [..., Economicon.Platform]`,
+`after one input frame: modules [SDL3-CS.dll, SDL3.DLL] assemblies [..., Economicon.Platform, SDL3-CS]`.
+**Chosen:** (a). `BenchSuites.Bench` matches the suite name before it makes either suite and reports an
+unknown suite itself, so the message names both of the engine's suites; `econ info` anchors on the `Key`
+enumeration rather than on the `App`, because reading `App.SdlVersion` would load the native library to ask
+it. The mutation proving the test sees it: with the anchor changed to `App.SdlVersion`,
+`SdlStaysUnloadedTests` reports `econ info --json loaded SDL / Expected: <empty> / But was: < "SDL3-CS.dll",
+"SDL3.DLL", "SDL3-CS" >`.
+
+### Decision: how the test reads what SDL the process has loaded (T6, 2026-12-10)
+**Options:**
+- (a) **The process's own loaded native modules, and the managed binding assembly beside them.**
+  `Process.GetCurrentProcess().Modules` is implemented on Windows and on Linux (`ProcessManager.NonApple.cs`
+  parses the process's `/proc` mappings), but on macOS it answers with the executable alone - the runtime's
+  own comment is "We don't have a good way of getting all of the modules of the particular process" - so
+  there the modules say nothing and the loaded assembly is what says SDL came in. Nothing of SDL can run
+  without the binding assembly, so the pair holds on all three systems this goal's CI runs.
+- (b) **A `DllImportResolver` on `Economicon.Platform`**, counting the native loads the bindings ask for.
+  Tried in `tmp/t6` and dropped on the measurement: the resolver was never called, because SDL's
+  `DllImport`s are in the `SDL3-CS` assembly and not in `Economicon.Platform`, and a resolver is set per
+  assembly (the probe printed `after app: loads []` while the modules already held `SDL3.DLL`).
+- (c) **Ask SDL** (`SDL_WasInit`). Refused: asking is itself the first call into the native library, so the
+  test would load the very thing it is checking is not loaded.
+**Sources:** `https://raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.Diagnostics.Process/src/System/Diagnostics/Process.cs`
+(the `Modules` getter, which carries no platform attribute and delegates to `ProcessManager.GetModules`);
+`https://raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.Diagnostics.Process/src/System/Diagnostics/ProcessManager.NonApple.cs`
+(`GetModules` on Linux returns `Interop.procfs.ParseMapsModules`);
+`https://raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.Diagnostics.Process/src/System/Diagnostics/ProcessManager.OSX.cs`
+(`GetModules(int processId) => GetModulesBsd(processId)`) and
+`https://raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.Diagnostics.Process/src/System/Diagnostics/ProcessManager.BSD.cs`
+(`GetModulesBsd`, a collection of one - the executable's path - with that comment); the probe in `tmp/t6`.
+**Chosen:** (a). The test reads both at four points in one process, because what it reads is of the process:
+SDL loaded by an earlier verb would still be there for the next one.
+
+### Decision: how `econ info --json` marks a presentation assembly (T6, 2026-12-10)
+**Options:**
+- (a) **A field on the assembly's own line, left out where it is false**:
+  `{"name":"Economicon.Platform","tier":null,"presentation":true}`. Every assembly stays one object in the
+  one array a reader already knows, the tier is there beside it (null, as a presentation assembly carries
+  none), and because the field is written only when true, every line a headless assembly wrote before this
+  task is byte for byte what it was - which the NativeAOT job depends on: it greps
+  `{"name":"Economicon.Core","tier":"L"}` out of the native binary's output and compares the whole line
+  between the two builds (`.github/workflows/ci.yml:131`).
+- (b) **A second array**, `"presentationAssemblies":[...]`. A reader then has two places to look for an
+  assembly and the engine's own list is no longer the list of what econ carries; the tier field would have to
+  be repeated in it or left out of it.
+- (c) **A tier of its own**, say `"tier":"presentation"`. Refused: the tier is the determinism stamp the build
+  puts on a simulation assembly (`SimAssemblyAttribute`), and a presentation assembly carries none - saying
+  "presentation" there would make the one field answer two questions and would break the greps above.
+**Sources:** `src/Economicon.Cli/EngineDescription.cs` and `EngineAssembly.cs`;
+`.github/workflows/ci.yml:124-134` (the greps and the byte comparison of `info --json` between the JIT and
+NativeAOT builds); `src/Economicon.Cli/ContentReport.cs:33` (the `JsonIgnore` condition this follows,
+already used where a field is only sometimes worth a line).
+**Chosen:** (a). `econ info --json` now reads
+`"assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"Economicon.Platform","tier":null,"presentation":true},{"name":"econ","tier":null}]`.

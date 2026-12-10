@@ -1,3 +1,3 @@
-**Now:** Every key, click and button is readable as text without a window; 5 of 9 steps done
+**Now:** Measuring a frame of input on your PC, once the other work finishes using the machine
 **Health:** on-track
-**Updated:** 2026-12-10T14:59:44Z
+**Updated:** 2026-12-10T15:48:00Z
