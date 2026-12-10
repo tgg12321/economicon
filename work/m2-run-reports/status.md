@@ -1,3 +1,3 @@
-**Now:** Every step is done; the last check of the whole thing is running
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-10T21:40:00Z
+**Updated:** 2026-12-10T22:05:00Z
