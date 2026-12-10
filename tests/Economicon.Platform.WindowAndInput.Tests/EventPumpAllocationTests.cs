@@ -26,6 +26,11 @@ public class EventPumpAllocationTests(LogLevel level)
 
     private const string PadName = "Economicon allocation test pad";
 
+    private static readonly NamespacedId Walk = new($"{BindingPack.Id}:walk");
+    private static readonly NamespacedId Select = new($"{BindingPack.Id}:select");
+    private static readonly NamespacedId Fire = new($"{BindingPack.Id}:fire");
+    private static readonly NamespacedId Steer = new($"{BindingPack.Id}:steer");
+
     // Enough frames that a stray allocation of a few bytes a frame cannot hide in the count, and few enough
     // that the test stays far inside a fast test's 1 s: T1 measured a frame at 0.0013 ms.
     private const int WarmUpFrames = 64;
@@ -37,6 +42,7 @@ public class EventPumpAllocationTests(LogLevel level)
     private EventPump _pump;
     private InjectedInput _injected;
     private InjectedDevice _pad;
+    private InputBindings _bindings;
 
     [OneTimeSetUp]
     public void CreateTheAppTheLogAHiddenWindowThePumpAndAGamepad()
@@ -52,6 +58,7 @@ public class EventPumpAllocationTests(LogLevel level)
         _pump = new EventPump(_app, logger);
         _injected = new InjectedInput(_window);
         _pad = new InjectedDevice(_app, PadName);
+        _bindings = LoadedBindings();
 
         // The pad has to have arrived before the measured frames: the frame it arrives in reads its name,
         // which is one managed string, and a device arrives once rather than every frame.
@@ -147,6 +154,36 @@ public class EventPumpAllocationTests(LogLevel level)
         Assert.That(allocated, Is.Zero);
     }
 
+    // The actions a pack bound, resolved from every frame's state: the table and the states are built when
+    // the content loads, so a frame reads them and writes nothing new.
+    [Test]
+    public void NextFrame_WithTheBoundActionsResolvedEveryFrame_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(
+            WarmUpFrames,
+            MeasuredFrames,
+            frame =>
+            {
+                InjectAFrameOfPlay(frame);
+                _bindings.Resolve(_pump.Input);
+            });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+
+            // The last frame's actions: proof the measured frames really resolved what was injected. The
+            // last frame is an odd-numbered one, which lets the pad's button go and pushes its stick right
+            // over.
+            Assert.That(_bindings.Action(Walk).IsHeld, Is.True, "W is held every frame");
+            Assert.That(_bindings.Action(Walk).WasPressed, Is.False, "it was already on the frame before");
+            Assert.That(_bindings.Action(Select).IsHeld, Is.True);
+            Assert.That(_bindings.Action(Fire).WasReleased, Is.True);
+            Assert.That(_bindings.Action(Fire).IsHeld, Is.False);
+            Assert.That(_bindings.Action(Steer).Value, Is.EqualTo(1f).Within(1f / 32767f));
+        });
+    }
+
     // A device that only ever reports the same thing sends nothing, so the pad's button and stick move with
     // the frame number: every measured frame carries a real button and axis event.
     private void InjectAFrameOfPlay(int frame)
@@ -184,5 +221,29 @@ public class EventPumpAllocationTests(LogLevel level)
         _pad.MoveAxis(GamepadAxis.RightTrigger, down ? 0f : 1f);
 
         _pump.NextFrame();
+    }
+
+    // A pack of bindings of every kind, loaded before the measured frames as a game loads its content: two
+    // keys on one action, a mouse button, a gamepad button and a stick, so every branch of resolving runs.
+    private static InputBindings LoadedBindings()
+    {
+        using var pack = BindingPack.Holding($$"""
+            [
+              { "type": "{{InputBindings.DefType}}", "id": "{{BindingPack.Id}}:walk-on-w",
+                "action": "{{Walk}}", "device": "keyboard", "input": "W" },
+              { "type": "{{InputBindings.DefType}}", "id": "{{BindingPack.Id}}:walk-on-up",
+                "action": "{{Walk}}", "device": "keyboard", "input": "Up" },
+              { "type": "{{InputBindings.DefType}}", "id": "{{BindingPack.Id}}:select-on-click",
+                "action": "{{Select}}", "device": "mouse", "input": "Left" },
+              { "type": "{{InputBindings.DefType}}", "id": "{{BindingPack.Id}}:fire-on-south",
+                "action": "{{Fire}}", "device": "gamepad", "input": "South" },
+              { "type": "{{InputBindings.DefType}}", "id": "{{BindingPack.Id}}:steer-on-left-x",
+                "action": "{{Steer}}", "device": "gamepad", "input": "LeftX" }
+            ]
+            """);
+        var bindings = new InputBindings();
+        var load = pack.LoadInto(bindings);
+        Assert.That(load.Errors, Is.Empty, string.Join("; ", load.Errors.Select(fault => fault.ToString())));
+        return bindings;
     }
 }

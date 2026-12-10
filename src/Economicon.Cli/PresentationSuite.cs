@@ -52,6 +52,12 @@ public sealed class PresentationSuite : IDisposable
     /// <summary>The name of the gamepad the frame scenario plugs in, which its frame's state reads back.</summary>
     public static string InputFramePadName => InputFrameLoad.PadName;
 
+    /// <summary>The pack the frame scenario's bindings and the actions they name are declared in.</summary>
+    public static string InputFrameActionPack => InputFrameBindings.PackId;
+
+    /// <summary>How many bindings a frame of the frame scenario resolves.</summary>
+    public static int InputFrameBindingCount => InputFrameBindings.Count;
+
     /// <summary>The frames one pass of the frame scenario pumps, warm-up and measured together.</summary>
     public static int InputFrameFrames => InputFrameWarmUpFrames + InputFrameMeasuredFrames;
 

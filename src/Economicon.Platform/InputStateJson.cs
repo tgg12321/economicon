@@ -11,7 +11,22 @@ namespace Economicon.Platform;
 /// </summary>
 public static class InputStateJson
 {
-    public static void Write(InputState state, Stream output)
+    /// <summary>The frame's keyboard, mouse, gamepads and window, with no bindings loaded to read.</summary>
+    public static void Write(InputState state, Stream output) => WriteState(state, null, output);
+
+    /// <summary>
+    /// The same, with the actions <paramref name="bindings"/> resolved from this frame: every action that is
+    /// on, came on or went off in it, or whose stick or trigger is pushed. The ones that are off are left
+    /// out, so a line stays short however many a game binds.
+    /// </summary>
+    public static void Write(InputState state, InputBindings bindings, Stream output)
+    {
+        ArgumentNullException.ThrowIfNull(bindings);
+
+        WriteState(state, bindings, output);
+    }
+
+    private static void WriteState(InputState state, InputBindings? bindings, Stream output)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(output);
@@ -23,7 +38,38 @@ public static class InputStateJson
         WriteKeys(writer, state);
         WriteMouse(writer, state);
         WriteGamepads(writer, state);
+        if (bindings is not null)
+        {
+            WriteActions(writer, bindings);
+        }
+
         writer.WriteEndObject();
+    }
+
+    // Only the actions this frame did something with: an agent reading a line is looking for what is going
+    // on, and a game may bind hundreds (visibility rule: output is bounded).
+    private static void WriteActions(Utf8JsonWriter writer, InputBindings bindings)
+    {
+        writer.WriteStartArray("actions");
+        for (var at = 0; at < bindings.ActionCount; at++)
+        {
+            var id = bindings.ActionAt(at);
+            var action = bindings.Action(id);
+            if (!action.IsHeld && !action.WasPressed && !action.WasReleased && action.Value == 0)
+            {
+                continue;
+            }
+
+            writer.WriteStartObject();
+            writer.WriteString("id", id.ToString());
+            writer.WriteBoolean("held", action.IsHeld);
+            writer.WriteBoolean("pressed", action.WasPressed);
+            writer.WriteBoolean("released", action.WasReleased);
+            writer.WriteNumber("value", action.Value);
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
     }
 
     private static void WriteWindow(Utf8JsonWriter writer, InputState state)

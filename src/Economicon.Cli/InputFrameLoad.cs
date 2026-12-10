@@ -8,9 +8,10 @@ namespace Economicon.Cli;
 
 /// <summary>
 /// The load the <c>input-frame</c> scenario measures: a hidden window, a gamepad plugged in before the first
-/// measured frame, and a frame of play's burst of events waiting for every pump. The burst is injected
-/// between frames, outside the time a frame is measured by; one frame is one call of the pump, which drains
-/// everything waiting into that frame's input state.
+/// measured frame, a pack of bindings loaded before it, and a frame of play's burst of events waiting for
+/// every pump. The burst is injected between frames, outside the time a frame is measured by; one frame is
+/// one call of the pump, which drains everything waiting into that frame's input state, and then the
+/// resolving of every bound action from it.
 /// </summary>
 internal sealed class InputFrameLoad : IDisposable
 {
@@ -42,6 +43,7 @@ internal sealed class InputFrameLoad : IDisposable
     private readonly EventPump _pump;
     private readonly InjectedInput _injected;
     private readonly InjectedDevice _pad;
+    private readonly InputBindings _bindings;
 
     private long _frames;
 
@@ -61,6 +63,9 @@ internal sealed class InputFrameLoad : IDisposable
         _injected = new InjectedInput(_window);
         _pad = new InjectedDevice(_app, PadName);
 
+        // The bindings are loaded here, where nothing is timed: a frame resolves the table the load built.
+        _bindings = InputFrameBindings.Loaded();
+
         // The pad has to have arrived before the measured frames: the frame it arrives in reads its name,
         // which is one managed string a device costs once rather than every frame.
         _pump.NextFrame();
@@ -76,7 +81,7 @@ internal sealed class InputFrameLoad : IDisposable
     public string LastFrameJson()
     {
         using var line = new MemoryStream();
-        InputStateJson.Write(_pump.Input, line);
+        InputStateJson.Write(_pump.Input, _bindings, line);
         return System.Text.Encoding.UTF8.GetString(line.GetBuffer(), 0, (int)line.Length);
     }
 
@@ -101,10 +106,14 @@ internal sealed class InputFrameLoad : IDisposable
         _injected.LoseFocus();
     }
 
-    /// <summary>One frame: the pump drains everything waiting into this frame's input state.</summary>
+    /// <summary>
+    /// One frame: the pump drains everything waiting into this frame's input state, and the bindings the
+    /// pack declared are resolved from it, which is what a host does once a frame.
+    /// </summary>
     public void RunFrame()
     {
         _pump.NextFrame();
+        _bindings.Resolve(_pump.Input);
         _frames++;
     }
 

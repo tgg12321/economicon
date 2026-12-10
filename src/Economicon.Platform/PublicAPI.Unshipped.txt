@@ -358,3 +358,4 @@ override Economicon.Platform.InputBindingDef.ToString() -> string!
 static Economicon.Platform.InputBindingDef.operator !=(Economicon.Platform.InputBindingDef? left, Economicon.Platform.InputBindingDef? right) -> bool
 static Economicon.Platform.InputBindingDef.operator ==(Economicon.Platform.InputBindingDef? left, Economicon.Platform.InputBindingDef? right) -> bool
 static Economicon.Platform.InputBindings.DefType.get -> Economicon.Core.NamespacedId
+static Economicon.Platform.InputStateJson.Write(Economicon.Platform.InputState! state, Economicon.Platform.InputBindings! bindings, System.IO.Stream! output) -> void

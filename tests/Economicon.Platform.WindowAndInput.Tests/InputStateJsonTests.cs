@@ -239,6 +239,53 @@ public class InputStateJsonTests
         });
     }
 
+    [Test]
+    public void Write_AFrameWithTheBoundActionsResolved_HoldsTheActiveOnesAndLeavesTheRestOut()
+    {
+        var bindings = new InputBindings();
+        using var pack = BindingPack.Holding($$"""
+            [
+              { "type": "{{InputBindings.DefType}}", "id": "{{BindingPack.Id}}:walk-on-w",
+                "action": "{{BindingPack.Id}}:walk", "device": "keyboard", "input": "W" },
+              { "type": "{{InputBindings.DefType}}", "id": "{{BindingPack.Id}}:fire-on-space",
+                "action": "{{BindingPack.Id}}:fire", "device": "keyboard", "input": "Space" }
+            ]
+            """);
+        Assert.That(pack.LoadInto(bindings).Errors, Is.Empty);
+
+        _injected.PressKey(Key.W);
+        _pump.NextFrame();
+        bindings.Resolve(_pump.Input);
+        using var state = JsonDocument.Parse(JsonWith(bindings));
+
+        var actions = state.RootElement.GetProperty("actions");
+        Assert.That(actions.GetArrayLength(), Is.EqualTo(1), "the action nothing pressed is left out");
+        var walk = actions[0];
+        Assert.Multiple(() =>
+        {
+            Assert.That(walk.GetProperty("id").GetString(), Is.EqualTo($"{BindingPack.Id}:walk"));
+            Assert.That(walk.GetProperty("held").GetBoolean(), Is.True);
+            Assert.That(walk.GetProperty("pressed").GetBoolean(), Is.True);
+            Assert.That(walk.GetProperty("released").GetBoolean(), Is.False);
+            Assert.That(walk.GetProperty("value").GetSingle(), Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void Write_AFrameWithNoBindingsToRead_HoldsNoActionsAtAll()
+    {
+        using var state = StateOfTheFrame();
+
+        Assert.That(state.RootElement.TryGetProperty("actions", out _), Is.False);
+    }
+
+    private string JsonWith(InputBindings bindings)
+    {
+        using var output = new MemoryStream();
+        InputStateJson.Write(_pump.Input, bindings, output);
+        return Encoding.UTF8.GetString(output.ToArray());
+    }
+
     private void InjectAFrame()
     {
         _injected.PressKey(Key.W);

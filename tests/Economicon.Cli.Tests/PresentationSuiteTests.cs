@@ -128,6 +128,11 @@ public class PresentationSuiteTests
             Assert.That(produced, Does.Contain("\"keys\":{\"held\":[],\"pressed\":[\"A\",\"D\",\"Q\",\"S\",\"W\",\"Space\",\"LeftShift\"]"));
             Assert.That(produced, Does.Contain("\"x\":64,\"y\":28").And.Contain("\"wheelY\":2"));
             Assert.That(produced, Does.Contain($"\"name\":\"{PresentationSuite.InputFramePadName}\"").And.Contain("\"leftX\":1"));
+
+            // The actions the pack bound, resolved from that same frame: the keys of moving about were
+            // pressed and let go of in it, and the pad's stick is right over.
+            Assert.That(produced, Does.Contain($"{{\"id\":\"{PresentationSuite.InputFrameActionPack}:back\",\"held\":false,\"pressed\":true,\"released\":true,\"value\":0}}"));
+            Assert.That(produced, Does.Contain($"{{\"id\":\"{PresentationSuite.InputFrameActionPack}:steer-x\",\"held\":false,\"pressed\":false,\"released\":false,\"value\":1}}"));
         });
     }
 }
