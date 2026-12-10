@@ -2564,3 +2564,89 @@ measures - so nothing else about it changed.
   `PassTimeLimitTests` pins that the shipped suite derives more than two minutes.
 
 No budget, baseline or process file touched; no test removed or skipped; no new "Notes for review" line.
+
+## Adversary round 4 (2026-12-10)
+
+**Verdict: SHIP, no findings.** Round 4 was run because T13 (round 3's one finding) landed after round 3, so
+no round had seen it. Its scope was T13, anything T13's change could have broken around it, a re-check of
+every item round 3 left open, and the guardrails since round 3. It ran the full gate in its own detached
+worktree at `577a25a`: GREEN in 347.9 s, exit 0, with the same eight notes this branch explains and no ninth,
+while the full gate for the same head ran here (GREEN in 237.7 s, exit 0).
+
+**T13 holds, and its acceptance is met item by item.** The red step reproduces exactly as T13 recorded it:
+mutating `src/Economicon.Cli/BenchComparison.cs:87` from `PassTimeLimit.OfAPassOf(scenarios)` to
+`TimeSpan.FromMinutes(2)` fails `Against_ACommitish_IsAComparisonOfThatCommitCarryingTheMachineAndItsProcessors`
+with `Expected: 00:13:00 But was: 00:02:00`, 1 failed and 579 passed, so exactly one test is red and no other
+test's meaning changed; unmutated, 580 passed. The assertion re-derives through `PassTimeLimit.OfAPassOf`, but
+the regression it exists for is a literal in the production line, and the mutation shows it discriminates
+(13:00 against 02:00); the derivation itself is pinned separately by `PassTimeLimitTests` (the cold-start
+floor, growth with the suite, `TimeSpan.MaxValue` budgets, the one-hour cap, and the engine suite over two
+minutes). The fixture's new budget weakened nothing: `TwoSecondsATick` and `TheSuite` are `private static` to
+`BenchComparisonTests` (no other file names `TheSuite`), the fixture's other three tests return before a pass
+is measured, and replacing `TwoSecondsATick` with a day-a-tick budget still leaves all four green, so no
+assertion in the fixture reads the budget except through the derived limit. `TestBench.Budget` is untouched,
+so the thirteen other Cli fixtures that read it are unaffected.
+
+**Around it, nothing broken.** `tests/Economicon.Quality.Tests/EngineSuitePass.cs:22` derives its limit from
+the real `EngineSuite().Scenarios()` rather than from the Cli fixture, so T13 cannot reach it;
+`BaseBuildCacheTests` reads `EngineSuitePass.Limit`, and `BenchPassTests` and `ComparedBuildsTests` declare
+their own 30 s. The production path still runs: `econ bench engine --against nosuchcommit` gives the
+commit-ish message and exit 2, and `econ info --json` reads `"jobThreads": 15`, exit 0.
+
+**Round 3's open items are all still correctly follow-ups.** `git diff ea999cb..577a25a --stat` is four files
+(the one test file plus plan.json, progress.md, status.md). `AddedCostLimit.cs`, `MedianLimit.cs` and
+`BenchCommand.cs` last changed in T12's commits, before round 3, so the null-key message hole, the
+single-field `AddedCostLimit` and the floored `AllowedMedianNanoseconds` are untouched and still unreachable
+from anything in the repo. The 8-world-over-baseline reading is unchanged behaviour on a loaded PC. PR #19's
+stale body is rewritten in this session.
+
+**Guardrails since round 3 are clean.** The diff against the merge base matches nothing under `.claude/`,
+`scripts/`, `docs/agents/`, `quality/`, `CLAUDE.md`, `LICENSE` or `CLA.md`; nothing named `baseline*` or
+`*.verified.*` changed since `ea999cb`; the T13 diff adds one field and one assertion and removes, renames or
+skips no test (`Skipped: 0` in every run); the guard scan prints the same eight notes in the fast and the full
+run. All 13 plan tasks read `passes: true` with no `blocked_by`.
+
+**Follow-ups round 4 adds** (true, but nothing the goal's own use reaches; none is a task).
+- Lowering `PassTimeLimit.TimesOverForASlowerMachine` from 3 to 1 leaves `PassTimeLimitTests` and
+  `BenchComparisonTests` green (10 passed), because every test there is an inequality or a cap. That would
+  take the engine suite's limit from ~7.5 min to ~2.8 min, near the two minutes that broke CI. One assertion
+  ("the engine suite's own derived limit is at least five minutes") would pin the margin as well as the shape.
+  The constant has a measurement behind it and nothing automatic lowers it. (This sharpens the same follow-up
+  round 1 recorded about that constant.)
+- The other half of the same chain is unpinned too, but is pre-existing code from the `bench-ab` goal rather
+  than this one: `src/Economicon.Cli/BenchComparison.cs:171` `PassOf` hands `PassTimeout` to `BenchPass`
+  (introduced in `77c7e4f`). A literal there would survive, because the only fixture that runs real passes
+  through a comparison (`ComparedBuildsTests`, 30 s against ~0.1 s passes) cannot tell the two apart and has
+  no stuck-pass case.
+- T13's assertion is insensitive to the fixture's declared budget, since it re-derives it, so the "13 minutes"
+  in the test's doc comment is documentation rather than an asserted number. What protects the production line
+  is the literal-against-derived difference, which the mutation proves. No change needed.
+
+**Round 4 could not review the closing text.** `work/m1-jobs/summary.md` does not exist at the head it
+reviewed; this session writes it, and the rewritten PR body, after the round.
+
+## CI on the branch head: one red push run, a pre-existing flake, not a task (2026-12-10)
+
+The head `577a25a` has two CI runs, both on the identical commit. The pull_request run 48496357379 is **green
+on all five jobs** (windows, ubuntu, macos, native-aot, compare-trails; windows's full gate in 7 m 22 s). The
+push run 48496316436 is **red**: its windows job failed, and `compare-trails` then failed only because that
+job never uploaded its trail (`Expected 4 trail files, 3 arrived`) - a cascade, not a second failure.
+
+The windows failure is one test, and it is not this goal's:
+`RepoCopyTests.Create_CopiesTheTrackedFilesIntoACleanGitRepositoryOutsideTheWorktree` ended
+`System.TimeoutException : git add --all was stopped after 00:01:00`. That minute is `RepoCopy.GitTimeout`
+(`tests/Economicon.Quality.Tests/RepoCopy.cs:11`), a wall-clock limit on a `git add --all` over the whole
+repo. `git diff <merge-base> HEAD` shows `RepoCopy.cs`, `RepoCopyTests.cs` and `Command.cs` byte-identical to
+`main`: this goal never touched the test, its helper or its timeout, and nothing the goal built runs in it.
+
+Why it is a flake and not a real failure: the same commit passed the same windows full gate in the
+pull_request run minutes earlier, and the red job took 9 m 54 s against the green one's 7 m 22 s, which is two
+full gates for one commit competing for a hosted runner's I/O. The three earlier red runs on this branch
+(48470932850, 48475148671, 48476775119) were the flat two-minute pass timeout T11 fixed; every push since T11
+has been green. `gh run rerun` is outside the agent command set, so the owner is the one who can re-run the
+job; it is listed for him under *Before you merge*.
+
+**Follow-up (not a task, and not this goal's code).** `RepoCopy`'s flat one-minute `git add --all` is the next
+wall-clock constant of the shape T11 and A40 replaced, on a hosted Windows runner that can be slower than
+that under load. It belongs to the quality fixtures, not to this goal; the same reading applies to
+`BuildTimeout`, already a follow-up from round 1.
