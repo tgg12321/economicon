@@ -14,10 +14,13 @@ public class LayerDependencyTests
 {
     private const string EnginePrefix = "Economicon.";
 
-    // The headless stack, bottom to top (Economicon.Persistence goes between Sim and Net when it exists).
-    // Checked here because Economicon.Session, the top, brings every layer into this project's output folder.
+    // The headless stack, bottom to top. Checked here because Economicon.Session, the top, brings every layer
+    // into this project's output folder.
     private static readonly string[] HeadlessStack =
-        ["Economicon.Core", "Economicon.Content", "Economicon.Sim", "Economicon.Net", "Economicon.Session"];
+    [
+        "Economicon.Core", "Economicon.Content", "Economicon.Sim", "Economicon.Persistence", "Economicon.Net",
+        "Economicon.Session",
+    ];
 
     [TestCaseSource(nameof(HeadlessStack))]
     public void CompiledReferences_OfAHeadlessStackAssembly_AreOnlyEngineAssembliesBelowIt(string assemblyName)
