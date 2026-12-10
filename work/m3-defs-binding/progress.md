@@ -1149,3 +1149,167 @@ and `ClearAndReadFrame_FrameAfterFrame_AllocatesNothing` - in a pass whose build
 15s of every other pass, so the machine was busy. The next pass with the same commit and a clean tree was
 `GREEN in 16.3s`. Nothing was changed for it: loosening a fast-tier threshold is the owner's
 (docs/agents/workflow.md). Worth watching as a follow-up if it recurs on CI, where the four are the same tests.
+
+## 2026-12-10 - T7: the boundary errors, the binder's limits and the def-file fuzz half
+
+The four faults the epic does not count as stage-(b) kinds are each reported now, with pack, file, line and a
+plain message, and both lines where a modder has two to look at. The two limits the binder had none of - how
+long a list may be and how much text one value may hold - are enforced and named in their rejection, beside
+the two already shipped (nesting depth and digit count). And the whole def path is fuzzed: ten thousand
+generated and mutated def files through a real pack.
+
+**What changed.**
+- `src/Economicon.Content/ContentErrorKind.cs`, `ContentError.cs`: four kinds, `def-id-twice-in-pack`,
+  `reserved-field-name`, `list-too-long` and `text-too-long`. Not new stage-(b) kinds (the epic's five are
+  unchanged): a tool that wants the epic's list reads those five, and these four are what a pack is refused
+  for outside them.
+- `src/Economicon.Content/DefSet.cs`: `MaxListLength` (4096) and `MaxTextBytes` (8192), and the def IDs each
+  pack has declared, so a second def of one name in one pack is a fault naming both the lines it was declared
+  on. By pack and not by set: a def of a later pack overriding one of the same name is how a mod changes the
+  base game.
+- `src/Economicon.Content/DefBinding.cs`: a field under one of the five names held back for inheritance and
+  patching is `reserved-field-name` rather than an unknown field; a list past `MaxListLength` and a text value
+  past `MaxTextBytes` are refused naming the limit and the size that passed it. The per-member half of `Check`
+  became `CheckField` (the method was over the length the analyzers allow once the reserved-name check went
+  in).
+- `tests/Economicon.Content.Tests/DefSetFuzzTests.cs` (new, slow tier): the def path over ten thousand files,
+  and the four limits over four hundred drawn shapes.
+- Tests: 4 in `DefSetTests`, 9 in `DefBinderTests` (and one widened to three cases), 8 cases in
+  `ContentValidateDefsTests`, 2 fuzz tests.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 17.2s` (build 7.6s, tests (fast) 7.6s, guard scan
+  1.8s).
+- Each acceptance item against the test that proves it. The boundary faults, one test each at the level the
+  fault is found and one case each through the verb
+  (`ContentValidate_APackSeededWithOneBoundaryFault_ExitsOne_AndReportsItAtItsLine`, eight cases): a field
+  written twice (`Of_AFieldWrittenTwiceInOneDef_SaysSoAndNamesBothLines`, both lines), a def ID the pack
+  already used (`Of_ADefIdWrittenTwiceInOnePack_SaysSoAndNamesBothLines`, both lines, and
+  `Of_TheSameDefIdInTwoPacks_IsNoFaultAtAll` for the pack boundary), a def type nobody registered
+  (`Of_ADefNamingATypeNobodyRegistered_SaysSoAtTheLineThatTypeIsNamedOn`, shipped with T5 and now also at the
+  verb), a field under a reserved name (`Bind_ADefWithAFieldUnderAReservedName_SaysSoNamingTheName`, five
+  cases, and `Bind_AReservedNameInsideANestedRecord_IsAnUnknownFieldLikeAnyOther`, three).
+- The limits, each named in its rejection: `Of_ADefFileNestedDeeperThanTheReaderAccepts_SaysSoNamingTheLimit`,
+  `Bind_AListLongerThanTheLimit_SaysSoNamingTheLimit`, `Bind_ATextValueLongerThanTheLimit_SaysSoNamingTheLimit`,
+  `Bind_ANumberOfMoreDigitsThanTheLimit_SaysSoNamingTheLimit`, and the limit itself accepted:
+  `Bind_AListExactlyAtTheLimit_Binds`, `Bind_ATextValueExactlyAtTheLimit_Binds` (the off-by-one is the bug
+  those two catch).
+- The fuzz half: `Of_AnyDefFileAtAll_BindsItOrReportsEveryFaultWithPackFileAndLine` over 10,000 files -
+  well-formed, mutated, drawn from a def file's own alphabet, and random bytes - and
+  `Of_ADefFilePastALimit_ReportsThatLimitAndNamesIt` over 400 drawn shapes past each of the four limits.
+  `dotnet test tests/Economicon.Content.Tests --filter "FullyQualifiedName~DefSetFuzzTests"`:
+  `Passed! - Failed: 0, Passed: 2, Duration: 30 s`. Both are one-thread runs with
+  `writeLine: TestContext.Out.WriteLine`, so a failing case prints the seed that replays it, as T2's number
+  fuzz does.
+- **The tests were red first**, and behaviourally so, not only for want of a name: with the reserved-name
+  check, the list limit and the text limit disabled in `DefBinding` (and the four kinds in place), the run was
+  `Failed: 8` - the five reserved-name cases, both limit tests and the fuzz limit test - and `Passed: 24`.
+  `Of_ADefIdWrittenTwiceInOnePack_...` and the verb cases would not compile against a repo without the kinds.
+- **What I looked at, beyond the tests passing.** The verb's JSON for all eight boundary faults, through
+  `dotnet test tests/Economicon.Cli.Tests --filter
+  "FullyQualifiedName~ContentValidate_APackSeededWithOneBoundaryFault" -l "console;verbosity=detailed"`. Each
+  is one error, exit 1, `"defsChecked":true`:
+  `{"stage":"binding","kind":"def-id-twice-in-pack","pack":"base","path":"defs/things.json","line":13,"column":3,"message":"this pack already has a def called 'sample:thing-001', so which of the two was meant is not knowable","also":{"pack":"base","path":"defs/things.json","line":2,"column":3},"ids":["sample:thing","sample:thing-001"]}`,
+  and then `repeated-key` at line 6 with `also` line 5, `unknown-def-type` at line 3,
+  `reserved-field-name` at line 5 ("'parent' is one of the field names kept for features still to come (type,
+  id, parent, add, replace, patch, remove), so a def may not have a field of its own under it"),
+  `nesting-too-deep` at line 1 ("objects and arrays may nest 64 deep; this one is deeper"), `list-too-long`
+  at line 10 ("a list holds at most 4096 items; this one holds 4097"), `text-too-long` at line 8 ("a text
+  value holds at most 8192 bytes; this one holds 8193") and `malformed-number` at line 6 ("... is not a
+  number here: a number holds at most 256 digits"). Reading those eight is what turned up that the
+  reserved-name message had to list the names rather than only the one written, so a modder learns the whole
+  set at once.
+
+### Decision: the four limits a def file is held to, and the number each one is (T7, 2026-12-10)
+**Question:** Nesting depth, list length, text length and digit count all have to be bounded, because a pack
+is untrusted input (design section 8). What is each number, and where is it enforced?
+**Options:** For each limit, a number generous enough that no real pack meets it against a number small
+enough that a deliberately large file cannot make the loader work for long or hold much. Two anchors were
+available: what the platform's own reader does, and what this repo's content actually measures.
+**Sources** (opened in this session, and measurements run here):
+- `src/Economicon.Content/ContentReader.cs:16-20`, shipped by `m3-content-packs`: nesting is capped at 64,
+  "the same number the platform's own JSON reader accepts by default".
+- `src/Economicon.Core/NumberText.cs:24` and `NumberTextFault.TooManyDigits`, shipped by T1 under
+  assumption A2: 256 digits, which the goal requires to be at least 100.
+- Measured over `samples/SampleBasePack/pack/defs/*.json` in this session: the longest text value any content
+  in this repo writes is 31 characters ("a thing that leaves nothing out"), and the longest list is 3 items.
+  The `content-read` shape of goal.md *Performance* writes no list longer than that either.
+**Chosen:**
+- **Nesting depth 64**, where it already is: in the reader, which is what stage (b) reads a def file with. A
+  def type's own record tree is at most a couple of levels deep and the registry refuses a def type that
+  contains itself, so the binder cannot recurse beyond the tree the reader handed it.
+- **List length 4096** (`DefSet.MaxListLength`), enforced while binding. Three orders of magnitude over the 3
+  items this repo's longest list holds, and it bounds what one def hands to the deserializer: 4096 numbers is
+  some 20 kB, so no single def of an untrusted pack can drive that buffer into the megabytes.
+- **Text 8192 bytes** (`DefSet.MaxTextBytes`), enforced while binding. Two orders of magnitude over the 31
+  characters this repo's longest text holds, and a couple of pages of the rule text `m3-rules-compile` will
+  parse out of a text field. Counted in bytes and not characters: bytes are what the reader already counted
+  and what the memory costs, so no string is built to measure one, and for the ASCII a content file is almost
+  all of the two are the same number.
+- **Digit count 256**, where it already is, in the number reader.
+Each is a `const`, not a value a host replaces, for the reason `ContentLimits.MaxPathLength` is one: a pack
+must load the same way on every machine, so a limit a host could loosen would make a pack's validity depend
+on who read it. `ContentLimits` stays what it is - the limits counted while a pack's bytes arrive.
+
+### Decision: the names are held back on a def, not inside its nested records (T7, 2026-12-10)
+**Question:** Assumption A5 holds seven field names back. Is a field under one of them an error anywhere in a
+def, or only on the def itself?
+**Options:**
+- *Anywhere in the def.* The strictest reading, but it changes nothing a pack can do: `DefTypeRegistry`
+  already refuses to register a def type with a field under a reserved name at any depth
+  (`ReasonAFieldCannotBind` walks nested records), so a nested `parent` is a field no def type has and is
+  already refused - as an unknown field.
+- *On the def itself.* The names are held back because inheritance and patching will read them off a def, and
+  that is where a pack writing one would otherwise have its value quietly taken as a field. Deeper down they
+  are ordinary names, reported as the unknown fields they are.
+**Sources** (in this session): `DefTypeRegistry.ReasonAFieldCannotBind`, which refuses a reserved name at any
+depth when a def type is registered; `DefBinding.IsTheLoaders`, which already treats `type` and `id` as the
+loader's on the def and as ordinary names inside a nested record, with a test of T5's for it; questions.md A5,
+whose reason is that a pack written today keeps loading when those features land.
+**Chosen:** on the def itself. No pack loses anything by it - a nested field under a reserved name is still
+refused, as an unknown field - and it keeps one rule in one place rather than two readings of the same list.
+Pinned by `Bind_AReservedNameInsideANestedRecord_IsAnUnknownFieldLikeAnyOther` over three of the names.
+
+### Decision: a def ID the pack already used is reported at the line the def opens on (T7, 2026-12-10)
+**Question:** Two defs of one pack call themselves the same thing. Where is that reported, and is the def
+still checked?
+**Options:**
+- *At the line the repeated ID is written on* (the `id` field's own line), which is the most precise place -
+  but it is a line or two past the line the def opens on, which is where a field the def lacks is reported.
+  One run could then report line 15 before line 13 for the same def, and the fixed order the whole load comes
+  out in (stage, pack, file, line, field path) would no longer hold.
+- *At the line the def opens on*, which is where `missing-field` is already reported, with the first
+  declaration's own opening line as the second place. Every fault of the def is then at that line or after it,
+  so found order is line order and the load's fixed order needs no second sort.
+**Sources** (in this session): `DefBinding.ReportMissing`, which reports a missing field at `written.Where`,
+the def's own position; `DefBinding.Faults()`, which sorts a def's faults by line and then by field path;
+goal.md *Stages*, which fixes that order.
+**Chosen:** the line the def opens on, with `Also` the first declaration's opening line. The def's fields are
+still checked and their faults still reported, so one run tells a modder everything about the def
+(`Of_ADefWithTwoDifferentFaults` is the rule this follows); the def is simply not bound into the set, because
+which of two things of one name was meant is not knowable (questions.md, A6). The first of the two is still in
+`DefSet.Defs`, which costs nothing: a faulted set loads no defs at all (`ContentLoad.Of`).
+
+**Gate time.** Both new tests are slow tier, so the fast gate is unchanged: `GREEN in 17.2s` / `24.7s` over
+two runs on this PC, tests (fast) 7.6s / 7.8s, against the 24.2s / 7.7s T6 left. Full gate with this task's
+slow tests: `GREEN in 214.8s`, tests (all) `191.4s`. Without them, measured in the same session by holding
+`DefSetFuzzTests.cs` out of the compile: `GREEN in 183.5s`, tests (all) `172.7s`. So the def-file fuzz half
+costs some 19s of the full gate - less than the 30s the two cost alone, because they share a test host with
+the rest of `Economicon.Content.Tests`.
+
+**Notes for review.** `src/Economicon.Content/PublicAPI.Unshipped.txt` gained the four `ContentErrorKind`
+values and `DefSet.MaxListLength` and `MaxTextBytes`, because a game showing a content fault matches on the
+kind and a tool telling a modder what a file may hold reads the limits, and goal.md grants
+`src/**/PublicAPI.*.txt`. (The note about `.github/macos-gate.slnf` and `src/Economicon.Core/PublicAPI.Unshipped.txt`
+is T1's and T6's; nothing here touches either.)
+
+**Follow-ups noticed (not tasks).**
+- The `malformed-number` message quotes the whole number it refused, so a number past the digit limit makes a
+  message some 270 characters long. Fine in JSON and in a log, long in a line of console output; whoever gives
+  the verb's text form a width is the one to shorten it.
+- `ContentLimits` is the limits counted while a pack's bytes arrive and `DefSet` now holds the two counted
+  while a def binds. If a third kind of limit appears they would be worth one home, named for what they all
+  are; two consts do not earn the move.
+- A def file is read into a tree whole before any def of it is bound, so a 64 MB def file of sound defs costs
+  that much memory at once. The file limit bounds it and the fuzz half found no case over a second, so
+  nothing here needs it; a pack of many large def files is what `m3-fingerprint`'s streaming would change.

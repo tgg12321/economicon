@@ -239,6 +239,34 @@ public class DefSetTests
     }
 
     [Test]
+    public void Of_OneIdOnTwoDefsOfDifferentTypes_IsStillOneNameUsedTwice()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = Opened(folder, "base", (Defs, """
+            [
+              {
+                "type": "sample:thing", "id": "sample:one",
+                "count": 1, "rate": 0.5, "enabled": true, "label": "one",
+                "needs": "sample:thing-002", "steps": [1], "measure": { "weight": 0.25, "limit": 4 }
+              },
+              {
+                "type": "sample:group", "id": "sample:one",
+                "members": [], "measures": [], "labels": [], "flags": [], "rates": []
+              }
+            ]
+            """));
+        var bothTypes = new DefTypeRegistry();
+        SampleBasePack.BasePack.Register(bothTypes);
+
+        var defs = DefSet.Of(packs.Lookup, bothTypes);
+
+        Assert.That(defs.Errors.Select(fault => fault.Kind),
+            Is.EqualTo(new[] { ContentErrorKind.DefIdTwiceInPack }),
+            "one name means one thing in a pack, whatever kind of thing it is: that is what lets everything "
+                + "else refer to a def by its ID alone");
+    }
+
+    [Test]
     public void Of_TheSameDefIdInTwoPacks_IsNoFaultAtAll()
     {
         using var folder = TestFolder.Create();

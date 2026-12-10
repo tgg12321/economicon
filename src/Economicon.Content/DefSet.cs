@@ -185,9 +185,12 @@ public sealed class DefSet
 
     /// <summary>
     /// Whether a def of this pack has already claimed this ID, reporting both places it was claimed when it
-    /// has. Neither def is bound: which of two things of one name was meant is not knowable (questions.md,
+    /// has. The repeat is not bound: which of two things of one name was meant is not knowable (questions.md,
     /// A6 of work/m3-defs-binding), so guessing at one is how a pack behaves differently from what its
-    /// author saw.
+    /// author saw. The first of the two stays bound, which costs nothing - a faulted set loads no defs at all
+    /// (<see cref="ContentLoad"/>) - and spares a second pass over the pack. The def type is no part of the
+    /// claim: one name means one thing in a pack, whatever kind of thing it is, which is what lets everything
+    /// else refer to a def by its ID alone.
     /// </summary>
     private static bool TakenAlready(
         ContentValue written,

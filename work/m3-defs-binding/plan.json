@@ -124,7 +124,7 @@
       "depends": [
         "T6"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "The boundary half of outcome 4 (*Precise field errors*) and the def-file half of outcome 6 (*Untrusted files*); goal.md *Approach* step 7 and the risk \"Untrusted files\". Blocked with T5. The limits land with the fuzz tests that prove them, as the workflow doc's boundary rule asks: handle what the repo uses and fail with a clear message naming the limit on anything else."
     },

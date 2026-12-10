@@ -23,8 +23,7 @@ public class ContentValidateDefsTests
 
     private const string Things = "defs/things.json";
 
-    private const string OneThing = """
-        [
+    private const string OneDef = """
           {
             "type": "sample:thing",
             "id": "sample:thing-001",
@@ -36,8 +35,9 @@ public class ContentValidateDefsTests
             "steps": [1, 2],
             "measure": { "weight": 0.25, "limit": 4 }
           }
-        ]
         """;
+
+    private const string OneThing = $"[\n{OneDef}\n]";
 
     /// <summary>Every fault kind stage (b) reports, each with a seeded def file of its own.</summary>
     private static readonly string[] EveryDefFault =
@@ -113,6 +113,44 @@ public class ContentValidateDefsTests
             Assert.That(Ids(only)[0], Is.EqualTo("sample:thing"), "the def type");
             Assert.That(Ids(only)[^1], Is.EqualTo(field), "the field path");
             Assert.That(only.GetProperty("message").GetString(), Is.Not.Empty);
+        });
+    }
+
+    // The faults outside the epic's stage-(b) kinds: a boundary error apiece, with pack, file, line and a
+    // plain message, and both lines where a modder has two to look at (goal.md, "Precise field errors").
+    [TestCase("a field written twice", "repeated-key", 6, 5)]
+    [TestCase("a def id the pack already used", "def-id-twice-in-pack", 13, 2)]
+    [TestCase("a def type nobody registered", "unknown-def-type", 3, null)]
+    [TestCase("a field under a reserved name", "reserved-field-name", 5, null)]
+    [TestCase("a file nested deeper than a file may be", "nesting-too-deep", 1, null)]
+    [TestCase("a list longer than a list may be", "list-too-long", 10, null)]
+    [TestCase("text longer than text may be", "text-too-long", 8, null)]
+    [TestCase("more digits than a number may have", "malformed-number", 6, null)]
+    public void ContentValidate_APackSeededWithOneBoundaryFault_ExitsOne_AndReportsItAtItsLine(
+        string seed, string kind, int line, int? alsoLine)
+    {
+        using var folder = PackFolder.Create();
+        var pack = folder.Pack("base", PackFolder.Manifest("base"), (Things, DefsSeededWith(seed)));
+
+        var run = Run(["content", "validate", pack, "--json"], Registered());
+
+        using var report = JsonDocument.Parse(run.Output);
+        var errors = report.RootElement.GetProperty("errors");
+        var only = Shown(errors, 0);
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(ContentFaults), run.Error);
+            Assert.That(errors.GetProperty("total").GetInt32(), Is.EqualTo(1), run.Output);
+            Assert.That(only.GetProperty("kind").GetString(), Is.EqualTo(kind));
+            Assert.That(only.GetProperty("stage").GetString(), Is.EqualTo("binding"));
+            Assert.That(only.GetProperty("pack").GetString(), Is.EqualTo("base"));
+            Assert.That(only.GetProperty("path").GetString(), Is.EqualTo(Things));
+            Assert.That(only.GetProperty("line").GetInt32(), Is.EqualTo(line));
+            Assert.That(only.GetProperty("message").GetString(), Is.Not.Empty);
+            Assert.That(
+                only.TryGetProperty("also", out var also) ? also.GetProperty("line").GetInt32() : (int?)null,
+                Is.EqualTo(alsoLine),
+                "a fault a modder has two lines to look at names both of them");
         });
     }
 
@@ -338,6 +376,20 @@ public class ContentValidateDefsTests
         "a rate past what a number holds" => Instead("\"rate\": 0.5", "\"rate\": 99999999999"),
         "two faults at once" => Instead("\"count\": 1", "\"count\": 1.5")
             .Replace("\"enabled\": true", "\"enabled\": \"yes\"", StringComparison.Ordinal),
+
+        // The boundary faults: outside the stage-(b) kinds, each still with its pack, file and line.
+        "a field written twice" => Instead("\"count\": 1,", "\"count\": 1,\n    \"count\": 2,"),
+        "a def id the pack already used" => $"[\n{OneDef},\n{OneDef}\n]",
+        "a def type nobody registered" => Instead("\"sample:thing\"", "\"sample:nobody\""),
+        "a field under a reserved name" =>
+            Instead("\"count\": 1,", "\"parent\": \"sample:thing-002\",\n    \"count\": 1,"),
+        "a file nested deeper than a file may be" =>
+            new string('[', ContentReader.MaxDepth + 2) + new string(']', ContentReader.MaxDepth + 2),
+        "a list longer than a list may be" =>
+            Instead("[1, 2]", $"[{string.Join(", ", Enumerable.Repeat('1', DefSet.MaxListLength + 1))}]"),
+        "text longer than text may be" => Instead("\"one\"", $"\"{new string('x', DefSet.MaxTextBytes + 1)}\""),
+        "more digits than a number may have" =>
+            Instead("\"rate\": 0.5", $"\"rate\": 0.{new string('5', Core.NumberText.MaxDigits + 1)}"),
         _ => throw new ArgumentOutOfRangeException(nameof(seed), seed, "no def file is seeded with that"),
     };
 
