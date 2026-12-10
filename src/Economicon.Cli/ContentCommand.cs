@@ -13,7 +13,7 @@ namespace Economicon.Cli;
 /// the rules its defs carry as they compiled, and every fault with its pack, file and line. This is how an
 /// agent looks at content without a game (.claude/rules/visibility.md).
 /// </summary>
-internal static class ContentCommand
+internal static partial class ContentCommand
 {
     /// <summary>
     /// Runs one <c>econ content</c> command line. <paramref name="defTypes"/> are the def types the packs'
@@ -61,33 +61,49 @@ internal static class ContentCommand
                 ? ContentLoad.Of(packs, defTypes, new RuleValueCatalogue([]))
                 : null;
 
-            var report = Reported(asked, packs, load);
-            if (asked.Json)
-            {
-                output.WriteLine(JsonSerializer.Serialize(report, EconJsonContext.Default.ContentReport));
-            }
-            else
-            {
-                WriteText(report, output);
-            }
-
-            return report.Ok ? ExitCode.Ok : ExitCode.ContentFaults;
+            return Written(asked, Reported(asked, packs, load, defTypes), output, error);
         }
     }
 
-    private static ContentReport Reported(ContentOptions asked, PackSet packs, ContentLoad? load) => new()
+    /// <summary>Writes what the run found, as JSON or as text, and says how the run ended.</summary>
+    private static int Written(
+        ContentOptions asked, ContentReport report, TextWriter output, TextWriter error)
     {
-        Ok = load?.Ok ?? packs.Ok,
-        GameVersion = asked.Game?.ToString(),
-        GameVersionsChecked = asked.Game is not null,
-        DefsChecked = load?.DefsChecked ?? false,
-        Packs = asked.Verb == ContentVerb.Validate ? Listed(packs.Packs, asked) : null,
+        if (asked.Json)
+        {
+            output.WriteLine(JsonSerializer.Serialize(report, EconJsonContext.Default.ContentReport));
+        }
+        else
+        {
+            WriteText(report, output);
+        }
 
-        // A pack set with a fault has no load order, so there is no layered view to answer over either.
-        File = asked.Verb == ContentVerb.File && packs.Ok ? Answered(asked, packs) : null,
-        Rules = asked.Verb == ContentVerb.Rules ? Listed(load?.Rules, asked) : null,
-        Errors = Reported(load?.Errors ?? packs.Errors, asked),
-    };
+        if (asked.Verb == ContentVerb.Def && report.Ok && report.Def is null)
+        {
+            return NoDefOfThatName(error, asked.Id!.Value, report.DefsChecked);
+        }
+
+        return report.Ok ? ExitCode.Ok : ExitCode.ContentFaults;
+    }
+
+    private static ContentReport Reported(
+        ContentOptions asked, PackSet packs, ContentLoad? load, DefTypeRegistry? defTypes) => new()
+        {
+            Ok = load?.Ok ?? packs.Ok,
+            GameVersion = asked.Game?.ToString(),
+            GameVersionsChecked = asked.Game is not null,
+            DefsChecked = load?.DefsChecked ?? false,
+            Packs = asked.Verb == ContentVerb.Validate ? Listed(packs.Packs, asked) : null,
+
+            // A pack set with a fault has no load order, so there is no layered view to answer over either.
+            File = asked.Verb == ContentVerb.File && packs.Ok ? Answered(asked, packs) : null,
+            Rules = asked.Verb == ContentVerb.Rules ? Listed(load?.Rules, asked) : null,
+
+            // A def nobody loaded is left out rather than reported as an empty one, and the run exits with the
+            // verb's own code for a name it could not find.
+            Def = asked.Verb == ContentVerb.Def ? Printed(asked, load, defTypes, asked.Id!.Value) : null,
+            Errors = Reported(load?.Errors ?? packs.Errors, asked),
+        };
 
     /// <summary>
     /// A page of the compiled rules. <paramref name="rules"/> is null where nothing said what fields a def
@@ -217,6 +233,11 @@ internal static class ContentCommand
             output.WriteLine(OneLineOf(file));
         }
 
+        if (report.Def is { } def)
+        {
+            WriteDef(def, output);
+        }
+
         if (report.Rules is { } rules)
         {
             WriteRules(rules, report.DefsChecked, output);
@@ -293,6 +314,7 @@ internal static class ContentCommand
             + "[--player-order <id,id,...>] [--limit <n>] [--skip <n>]");
         error.WriteLine("       econ content file --path <path> <pack>... [the same options]");
         error.WriteLine("       econ content rules <pack>... [the same options]");
+        error.WriteLine("       econ content def --id <pack:name> <pack>... [the same options]");
         error.WriteLine($"Got: econ content {string.Join(' ', options)}");
 
         // A pack's own kind and the game's version are things only the caller knows: the engine has no game
@@ -303,7 +325,8 @@ internal static class ContentCommand
             + "--player-order must name every pack exactly once and replaces the pack ID tie-break.");
         error.WriteLine(FormattableString.Invariant(
             $"--limit is at least 1 and {ContentOptions.DefaultLimit} by default; --skip pages through whichever list the verb prints."));
-        error.WriteLine("Exit codes: 0 no faults, 1 content faults, 2 usage error, 3 engine error.");
+        error.WriteLine(
+            "Exit codes: 0 no faults, 1 content faults, 2 usage error, 3 engine error, 4 no def of that name.");
         return ExitCode.UsageError;
     }
 

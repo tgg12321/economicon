@@ -13,4 +13,7 @@ internal enum ContentVerb
 
     /// <summary>List the rules the set's defs carry, compiled, each beside where it was written.</summary>
     Rules,
+
+    /// <summary>Print one def by its ID: its slot and every field beside where its value was written.</summary>
+    Def,
 }
