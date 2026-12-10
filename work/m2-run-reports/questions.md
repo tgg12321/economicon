@@ -99,3 +99,60 @@ one moment should not depend on when in the run it happened. The whole moment's 
 a part's share of it is plain to see.
 **To change it later:** the reports already written would read differently; it is one subtraction where each
 part is written, and the file's description would change with it.
+
+## A8 (T8, 2026-12-10): One thing in a test world is named one way, whether it is a row or a thing that comes and goes
+
+**Question:** How does a test world's file name a value belonging to one thing that comes and goes, given
+the same line already names a value in a fixed table of rows?
+
+**Options:** Keep the one line and let its middle part be either a row number or the name of a thing, which
+the program already prints for one wherever it mentions one, so the two can never be confused and nothing
+new has to be learnt. Add a second kind of line of its own, which would be two shapes to learn, two readers
+to keep and, later on, two ways to ask the same question. Name the thing by the order it was made in, which
+reads like a row number and would quietly point at whatever thing came along later and took that place.
+
+**Chosen:** the first. The middle part is a plain number for a row and the thing's own name for a thing - the
+same text the program prints in a message or a report - so which one a line means is plain to read, and
+naming a row where a thing belongs, or the other way round, is refused before the world runs, saying which
+of the two that part of the world has. Later work that asks questions of a running world grows this one line
+instead of a second.
+
+**To change it later:** one reader and the messages that quote the shape back, plus the file description and
+every file written in the meantime that names a thing.
+
+## A9 (T8, 2026-12-10): A claim about a thing the run never made is a run that did not hold, not a bad file
+
+**Question:** A test world has none of the things that come and go before its first step makes them, so when
+is a claim about a thing that is not there refused as a bad file, and when does it simply not hold?
+
+**Options:** Refuse before the run only what the file alone can be wrong about - a part of the world that is
+not there, a value of it that is not there, or a name no world could ever hand out - and let a claim about a
+thing the run never made be a claim that did not hold, reported with no value beside it, exactly as a claim
+about a step the run never reached is. Refuse every claim about a thing that is not there, which cannot be
+done before the run, since nothing exists then; or look for the things only once the run is over, which
+would report the wrong thing for a claim about an earlier step.
+
+**Chosen:** the first. A name no world can ever hand out is refused with the file and says why; a thing the
+run could have made but did not leaves a claim with nothing beside it, and the run says it did not hold. So
+a file that could never work is caught before anything runs, and a file that simply expected the wrong thing
+is answered by the run itself.
+
+**To change it later:** nothing already written changes: the claim is answered in one place, and the message
+and the empty value beside it are what would move.
+
+## A10 (T8, 2026-12-10): How many things a test world may hold at once is a number the file gives
+
+**Question:** Where does the limit on how many things a world may hold at once come from, now that a test
+world's own steps make them?
+
+**Options:** A number in the file beside the other numbers a game or a mod would tune, left at the smallest
+possible when the file is silent, so a world whose steps make nothing pays for none. One number fixed in the
+program, which every world would pay for whether it makes things or not and no file could raise. Work it out
+from the world as it runs, which the engine deliberately does not do: the room a world needs is set when it
+is built, so no step of it ever waits for more.
+
+**Chosen:** the first. It sits beside the other numbers of the file, the report says which number was in
+force, and a file that asks for too few is refused before the run with the number it gave.
+
+**To change it later:** one line of the file description, one number read from the file, and the files written
+in the meantime that give it.

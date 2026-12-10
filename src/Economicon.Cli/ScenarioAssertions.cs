@@ -121,8 +121,7 @@ internal sealed class ScenarioAssertions
                 store is Component
                     ? $"store '{selector.Store}' is an entity component: name an entity of it, "
                         + $"'{StateSelector.EntityForm}', and not a row"
-                    : $"store '{selector.Store}' is neither a table store nor an entity component, so it has "
-                        + "no row and no entity a claim can name");
+                    : NeitherKindOfStore(selector));
         }
 
         if (selector.Row >= table.RowCount)
@@ -161,8 +160,7 @@ internal sealed class ScenarioAssertions
                 store is TableStore
                     ? $"store '{selector.Store}' is a table store: name a row of it, '{StateSelector.Form}', "
                         + "and not an entity"
-                    : $"store '{selector.Store}' is neither a table store nor an entity component, so it has "
-                        + "no row and no entity a claim can name");
+                    : NeitherKindOfStore(selector));
         }
 
         var entity = selector.Entity!.Value;
@@ -260,6 +258,12 @@ internal sealed class ScenarioAssertions
                 scenario, selector,
                 $"its expected value '{text}' is not a number this field holds: {NumberText.SaidPlainly(reason)}");
     }
+
+    // A world's own store of entity IDs is neither kind: it is in the trail and the snapshot, and nothing a
+    // claim can name a row or an entity of.
+    private static string NeitherKindOfStore(StateSelector selector) =>
+        $"store '{selector.Store}' is neither a table store nor an entity component, so it has no row and no "
+        + "entity a claim can name";
 
     private static InvalidOperationException Refused(
         ScenarioFile scenario, StateSelector selector, string reason) =>

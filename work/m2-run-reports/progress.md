@@ -1268,3 +1268,214 @@ in that entry.
   `core-load` file faces the same question.
 - `log.jsonl` of this run is empty. Nothing is wrong with it - the stockroom writes no lines - but a mod
   proving the log path would need a module that logs, which `testmod:mod` does and T9's sweep could use.
+
+## 2026-12-10 - T8: an entity's component claimed by the same selector
+
+**What changed**
+
+`origin/main` merged first (`m1-entities` and the M2 command work are on it; *Approach* step 0). Both
+`PublicAPI.Unshipped.txt` conflicts were the union of two additive sides. Four tests of this branch were
+updated for main's engine command step, which every world now runs first as `engine:apply-commands` of module
+`engine:commands`: `WorldScheduleTests.GetModule_OfEverySystem_NamesTheModuleThatRegisteredIt` and
+`GetModule_PastTheLastSystem_Throws`, `RunReportTests.Report_OfARunThatPassed_TimesTheWholeTickAndEverySystemByItsModule`
+(11 systems now, the first the engine's) and `HitchCaptureTests.Report_OfATickTheClockMadeSlowerThanTheBudget_HoldsItWithItsDurationAndItsZones`
+(the command step's zone closes first). None of them was weakened: each states the same fact about a world
+that now has one more system.
+
+Then T8 itself, in three pieces.
+
+*The engine says what a component's values are made of.* `ComponentLayout.WhyNotHeld` already walked a
+component type's fields to refuse one whose bytes a value does not fill; it now gives those fields back as
+`ComponentField` (the type, the byte offset, the width, whether it is signed) in the same walk, so the one
+reflection the engine does over a component type happens once at registration and never again. `Component`
+carries them and adds three public members: `FieldCount`, `FieldTypeAt(int)` and
+`TryReadField(EntityId, int, out long)`, which gives the field widened to 64 bits as its own type says (a
+signed whole number keeps its sign, an unsigned one widens by zero, a `Fixed64` gives its step count, an
+`EntityId` its bits) and false, with no value, when the entity is not alive in the world or its archetype has
+not the component. `EntityTables.TryLocate` is the non-throwing lookup under it (`Locate` now calls it), so
+nothing uses an exception to ask whether an entity is there.
+
+*`EntityId.TryParse` and `EntityId.Form`.* `Parse` now calls `TryParse`, so the two cannot disagree about
+what text is an ID, and the selector asks rather than catching.
+
+*The selector names a row or an entity.* `StateSelector` carries an `EntityId?` beside its row. The middle
+part of `pack:name/.../field` is a plain number for a table store's row and `slot#reuse` for a component's
+entity; a `#` is what tells them apart, so no text is both. `ScenarioAssertions` splits into `OfATable` and
+`OfAComponent` over one `TheStore` lookup, and `JudgedAssertion` gained `OfAComponentField` and a `Reached`
+flag beside `Judged`: a claim may be reached and still hold no value, which is a claim about an entity that
+was not in the world then.
+
+*The entity bound became a scenario setting.* `ScenarioRun` had `MaximumLiveEntityIds = 1` with a comment
+naming T8; it is now `settings.maximumEntities`, default 1 (the fewest an allocator is built with), least 1,
+written into `report.json`'s settings block. A scenario whose modules spawn says how many it needs; one whose
+modules spawn none pays for none.
+
+**Evidence**
+
+`pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 25.6s` (build 14.3s, fast tests 8.4s, guard scan 2.8s).
+
+Tests, 36 new:
+
+- `ComponentFieldTests` (15, `Economicon.Sim.Tests`): `FieldCount_OfAComponentOfOneWholeNumber_IsOne`,
+  `FieldCount_OfAComponentOfAStruct_IsTheFieldsThatStructDeclares`,
+  `FieldTypeAt_OfEachFieldOfAStruct_IsTheTypeThatFieldHolds`,
+  `TryReadField_OfEachFieldOfAStruct_GivesThatFieldsOwnValue`,
+  `TryReadField_OfFieldsOfEveryWidth_WidensEachAsItsOwnTypeSays` (one component of eight fields, every width
+  signed and unsigned: a field read at the wrong width or signedness gives another number for at least one),
+  `TryReadField_OfAFieldOfExactFractions_GivesItsStepCount`,
+  `TryReadField_OfAnEntityThatWasRemoved_GivesFalseAndNoValue`,
+  `TryReadField_OfAnEntityNothingEverSpawned_GivesFalseAndNoValue`,
+  `TryReadField_OfAnEntityWhoseArchetypeHasNotTheComponent_GivesFalseAndNoValue`, and the two out-of-range
+  cases of `FieldTypeAt` and `TryReadField`.
+- `EntityIdTests` (9 more, `Economicon.Core.Tests`): `TryParse_OfTheTextAnIdPrints_GivesTrueAndAnEqualId` and
+  eight cases of `TryParse_OfTextThatIsNotASlotAndAReuseCounter_IsFalseAndGivesNoId`, the same texts `Parse`
+  throws for.
+- `EntitySelectorTests` (15, `Economicon.Cli.Tests`): a claim on a component field that holds and one that
+  does not, a claim on a second field, a claim on each of two entities, the seven refusal cases below, a
+  claim on an entity the run never spawned (exit 1, `actual` null, named in the printed summary), the run
+  that leaves no report, and the mod's two.
+- `RunAllocationTests.AdvanceTick_WithAClaimOnAnEntitysComponentEveryTick_AllocatesNothingOnTheThreadThatRunsTheTick`:
+  500 claims on one entity's component, 100 warm-up and 400 measured ticks, 0 bytes. The entity is on the
+  mod's bench for the first ticks and gone later, so both the read and the look for one that is gone are
+  measured.
+- `RunCommandTests`: two more cases, an entity bound under one and a selector whose entity is not
+  `slot#reuse`.
+
+Each refusal, one test per part, all exit 2 before a tick runs: a component the world has not; a store that
+is neither a table store nor a component, named either way (`engine:entity-ids`); a row named on a component;
+an entity named on a table store; an entity no world can hand out alive; a field past the component's
+fields; and a field holding an entity ID, which a claim's expected value cannot be.
+
+**What an agent looked at, not only the tests**
+
+A throwaway host under git-ignored `tmp/t8/` (nine lines, not committed) hands `Program.Run` a catalog of the
+stand-in mod's `testmod:workbench`, whose entities carry its own two-field `testmod:order` component. The
+claims are on the mod's component through the public API alone.
+
+Four claims, the fourth on an entity the run never spawned:
+
+```
+$ dotnet run --project tmp/t8/host.csproj -- run tmp/t8/orders.json --runs tmp/t8/runs --json
+{"scenario":"test:bench-of-orders","pass":false,...,"assertions":{"total":4,"failed":1,
+"listed":[{"select":"testmod:order/9#1/0","tick":2,"expected":"1","actual":null}]},...}
+exit=1
+```
+
+and its `report.json`, the claims and the settings block:
+
+```json
+"settings": { "checkpointInterval": 2, "hitchBudgetMicroseconds": 13900, "hitchLimit": 64,
+              "pageSize": 20, "maximumEntities": 16 },
+"assertions": [
+  { "select": "testmod:order/0#1/0", "tick": 0, "expected": 1, "actual": 1, "pass": true },
+  { "select": "testmod:order/0#1/1", "tick": 0, "expected": 0, "actual": 0, "pass": true },
+  { "select": "testmod:order/2#1/0", "tick": 0, "expected": 3, "actual": 3, "pass": true },
+  { "select": "testmod:order/9#1/0", "tick": 2, "expected": 1, "actual": null, "pass": false }
+]
+```
+
+The first order asks for one widget and carries the tick it was placed on in its second field; the third asks
+for three. With the fourth claim replaced by one about an order placed on tick 1, the same file exits 0:
+`Ran 'test:bench-of-orders': 3 of 3 ticks of 2 systems, seed 11. Pass.`
+
+The four refusals, by hand through the same host:
+
+```
+it claims 'testmod:order/0#0/0', and its entity '0#0' can never be alive in any world: a live entity's
+  reuse counter is odd, and 0 is even.
+it claims 'testmod:order/0#1/2', and component 'testmod:order' has fields 0 to 1, so it has no field 2.
+it claims 'testmod:order/0/0', and store 'testmod:order' is an entity component: name an entity of it,
+  'pack:name/slot#reuse/field', and not a row.
+it claims 'nope:order/0#1/0', and the world has no store 'nope:order'. It has: engine:entity-ids,
+  testmod:order.
+```
+
+all exit 2.
+
+### Decision: how does a selector name an entity, and how is an entity claim resolved? (T8, 2026-12-10)
+
+**Options:**
+
+- *One selector, the middle part either a row or an entity's `slot#reuse`.* The two can never be confused,
+  because `EntityId.ToString` puts a `#` in every ID it prints and a row is digits alone
+  (`src/Economicon.Core/EntityId.cs`, `NumberStyles.None` in `StateSelector`); `pack:name/3#1/0` and
+  `pack:name/3/0` are different claims about different kinds of store, and naming the wrong kind is refused
+  with which kind that store is. One reader, one form in every message, and `m2-queries-watches` grows one
+  form rather than two.
+- *A second selector kind of its own* (a prefix, or a separate `selectEntity` field). Two shapes to parse,
+  two to document, two to grow into the query form, and the report would carry two kinds of `select` text.
+- *Name the entity by its index among the live entities.* Reads exactly like a row and means something
+  different: the index of an entity changes whenever an earlier entity is removed, so the same file would
+  claim about another entity after a tick that churned. Entity storage does not even expose such an index -
+  rows move on every batch (`ArchetypeTable.Merge`, `RowMerge`).
+
+**Sources:** `src/Economicon.Core/EntityId.cs` (the `slot#reuse` text form, `Parse`, and the documented rule
+that a live ID's reuse counter is odd and a dead one's even); `src/Economicon.Sim/ComponentLayout.cs` (which
+types a component may hold, and the reflection walk at registration); `src/Economicon.Sim/EntityTables.cs`
+(`Locate` by slot with the ID in the row deciding, and rows moving on every applied batch);
+`src/Economicon.Cli/ScenarioRun.cs` (`MaximumLiveEntityIds = 1` with the comment naming this task);
+`docs/formats/scenario-file.md` (the selector as T3 left it); and the hand runs above.
+
+**Chosen:** the first. What settles it is that the thing's own printed name is already unambiguous against a
+row number, so one line serves both and a reader of a report never has to know which kind of store a
+selector came from to read it.
+
+On resolving an entity claim: a world has no entities before its first tick, so an entity cannot be looked
+for when the file is read. What is refused up front is what the file alone can be wrong about - the store,
+the kind of store, the field, and an ID no allocator can ever hand out alive (an even reuse counter, which
+includes the default `0#0`). An entity the run could have spawned but did not leaves the claim reached with
+no value: it does not hold, `report.json` carries `actual` as `null`, and the summary says the state was not
+in the world. That is the shape a claim about a tick an engine error never reached already has, so a reader
+has one rule for "no value" (questions.md, A9).
+
+### Decision: how is a component's field read without knowing its type? (T8, 2026-12-10)
+
+**Options:**
+
+- *The engine says the layout and gives the field as a 64-bit number.* `ComponentLayout`'s existing walk over
+  the value type's fields (already annotated `DynamicallyAccessedMembers` for the build games ship as) yields
+  offset, width and signedness once at registration; a read is a slice of the entity's bytes and one
+  `MemoryMarshal.Read`, so nothing reflects and nothing allocates per read. One widening rule, documented on
+  the member, and `FieldTypeAt` tells a caller how to read the number back.
+- *The engine hands out the field's raw bytes and the caller decodes.* No widening rule in the engine, but
+  every caller would have to carry the table of which width and signedness each type is - the table
+  `ComponentLayout` already owns - and a second copy of it would drift.
+- *A typed read, `Component<T>.Read(entity)`, through the generic type.* What a module already uses, and
+  useless here: the CLI has no `T` to name, and naming one per component type is what the design forbids
+  (no closed set over types a mod could add).
+
+**Sources:** `src/Economicon.Sim/ComponentLayout.cs` (the types a component may hold, and that sequential
+layout with no padding is enforced, so a field's offset is the sum of the widths before it);
+`src/Economicon.Sim/Component.cs` (`Bytes(table, rows)` and the byte form, which already reads columns where
+they lie); `src/Economicon.Sim/TableStore.cs:294` (`ColumnTypeAt`, the same shape for a table's columns, which
+T3's claims already use); the new `RunAllocationTests` case above, 0 bytes over 400 measured ticks.
+
+**Chosen:** the first. It keeps the one table of component types in the one place that owns it, costs no
+allocation and no reflection per read, and gives a claim the same two kinds of value a table's claim has.
+A field holding an `EntityId` is read as its bits by the engine and refused by a claim, because a claim's
+expected value is a JSON number and an entity ID is not one; that boundary has its own test.
+
+**Notes for review this change adds**
+
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: `EntityId.Form` and `EntityId.TryParse`, so the selector can
+  ask whether its middle part is an entity instead of catching what `Parse` throws.
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: `Component.FieldCount`, `Component.FieldTypeAt` and
+  `Component.TryReadField`, which is how anything naming state as text reaches an entity's component.
+
+Both files are also listed because the merge brought main's own additions to them.
+
+**Follow-ups noticed** (not tasks)
+
+- A claim cannot name a component field that holds an entity ID. Nothing in the repo has one, so the
+  boundary is a refusal with a test rather than a form for writing an entity ID as an expected value; if a
+  later child needs it, the form is `slot#reuse` in a JSON string and the claim's kind grows by one.
+- `testmod:workbench` is the module an entity claim is proved against here. T7's shipped `stockroom.json`
+  claims only table values, and nothing yet ships a scenario claiming a component; T10's `core-load` file
+  could, since `engine:core-load` registers three.
+- `maximumEntities` defaults to 1. Every scenario in the repo today spawns nothing, so no shipped file sets
+  it; `core-load` under `econ run` (T10) will.
+- `EngineSourcesNameNoModTests`' two cases took 1.2 s each on the first gate run after this session's build,
+  over the fast tier's 1 s, and 77 ms on every run after it. They walk every file under `src/`, which the
+  merge from main grew by about fifty, and the slow run was a cold read of files the build had just written.
+  Nothing in this task touched them and the gate is green; if a CI runner with a cold cache trips them, what
+  they really want is the repository's tracked files rather than a directory walk.

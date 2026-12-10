@@ -114,6 +114,45 @@ public class RunAllocationTests
         });
     }
 
+    // The same for a claim about one entity's component: the entity is looked up and its field read as the
+    // tick closes, and a run that claims something of every tick may not allocate on any of them. The
+    // entity the claims name is on the mod's bench for its first ticks and taken off it later, so both the
+    // reading and the looking for an entity that is gone are measured.
+    [Test]
+    public void AdvanceTick_WithAClaimOnAnEntitysComponentEveryTick_AllocatesNothingOnTheThreadThatRunsTheTick()
+    {
+        using var runs = RunsFolder.Create();
+        using var scenarios = ScenarioFolder.Create();
+        var scenario = ScenarioFile.ReadFrom(scenarios.Write(TheBenchClaimedEveryTick()));
+        var catalog = new ModuleCatalog(() => new TestMod.OrdersModule());
+        using var jobs = new JobScheduler(threadCount: 1);
+        using var run = ScenarioRun.Start(
+            scenario, catalog.Build(scenario), RunFolder.New(runs.Path, TimeProvider.System), TimeProvider.System,
+            jobs, writesTrace: false, capturesHitches: false);
+
+        var bytes = Allocation.Measure(warmUpRuns: 100, measuredRuns: 400, _ => run.AdvanceTick());
+
+        run.Finish();
+        Assert.That(bytes, Is.Zero);
+    }
+
+    private static string TheBenchClaimedEveryTick()
+    {
+        var claims = Enumerable.Range(0, TicksClaimed)
+            .Select(tick => $$"""{ "select": "testmod:order/0#1/0", "expected": 1, "tick": {{tick}} }""");
+        return $$"""
+            {
+              "formatVersion": 1,
+              "name": "test:bench-claimed",
+              "modules": [{ "id": "testmod:workbench", "version": "1.0.0" }],
+              "seed": 7,
+              "ticks": 1000,
+              "settings": { "checkpointInterval": 1, "maximumEntities": 64 },
+              "assertions": [{{string.Join(",", claims)}}]
+            }
+            """;
+    }
+
     private static string TheStockroomClaimedEveryTick()
     {
         var claims = Enumerable.Range(0, TicksClaimed).Select(tick => tick % 2 == 0

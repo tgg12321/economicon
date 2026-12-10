@@ -120,6 +120,8 @@ public class EntitySelectorTests
     [TestCase("cratemod:crate/0#1/2", "field", "2", TestName = "Run_WithAClaimOnAFieldTheComponentHasNot_ExitsTwo")]
     [TestCase("cratemod:floor/0#1/0", "cratemod:floor", "row", TestName = "Run_WithAnEntityNamedOnATableStore_ExitsTwo")]
     [TestCase("cratemod:crate/0/0", "cratemod:crate", "entity", TestName = "Run_WithARowNamedOnAComponent_ExitsTwo")]
+    [TestCase("engine:entity-ids/0#1/0", "engine:entity-ids", "neither", TestName = "Run_WithAnEntityNamedOnAStoreThatIsNeitherKind_ExitsTwo")]
+    [TestCase("cratemod:marked/0#1/1", "entity ID", "field 1", TestName = "Run_WithAClaimOnAComponentFieldHoldingAnEntityId_ExitsTwo")]
     public void Run_WithAnEntityClaimOnStateTheWorldCannotHave_ExitsTwo_NamingTheSelectorAndThePart(
         string selector, params string[] whatItMustSay)
     {
@@ -262,6 +264,7 @@ public class EntitySelectorTests
 
         private static readonly NamespacedId CrateId = new("cratemod:crate");
         private static readonly NamespacedId FloorId = new("cratemod:floor");
+        private static readonly NamespacedId MarkedId = new("cratemod:marked");
 
         public NamespacedId Id { get; } = new(Named);
 
@@ -275,6 +278,10 @@ public class EntitySelectorTests
 
             var floor = builder.AddTableStore(FloorId, rowCount: 1, typeof(long));
             var crate = builder.AddComponent<Crate>(CrateId);
+
+            // Registered and never spawned into: its second field is an entity ID, which is what shows a
+            // claim cannot name a field whose value is not a number.
+            builder.AddComponent<Marked>(MarkedId);
             var stacking = new Stacking(floor, crate, builder.AddArchetype(crate), builder.AddQuery(crate));
             builder.AddSystem(new SystemDeclaration(new NamespacedId("cratemod:stacking"), SystemPhase.Update, stacking)
             {
