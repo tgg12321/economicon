@@ -20,6 +20,11 @@ public class WorldCommandRejectionTests
     // Three hash ticks of the world's two stores: the ledger and the world's own store of its entity IDs.
     private const int ThreeTicksOfTrail = 3 * 2;
 
+    // The commands of the flooded tick below, and the lines its log has room for: the smallest numbers that
+    // tell a limited log from an unlimited one, with lines both written and dropped.
+    private const int RejectedCommands = 5;
+    private const int LinesPerTick = 2;
+
     private static readonly byte[] NotAPosting = [1, 2, 3];
 
     /// <summary>
@@ -214,6 +219,40 @@ public class WorldCommandRejectionTests
         {
             Assert.That(Commands.SamplesOf(host, Commands.AppliedSeries), Is.EqualTo(new long[] { 2, 0, 0 }));
             Assert.That(Commands.SamplesOf(host, Commands.RejectedSeries), Is.EqualTo(new long[] { 1, 0, 1 }));
+        });
+    }
+
+    /// <summary>
+    /// A tick of a thousand commands can refuse hundreds of them, so the rejection lines are a tick-path log
+    /// like any other and are held to the limit the world's log was built with (the limit m1-jobs ships; this
+    /// engine step adds none of its own). The lines over it are dropped and counted, by the log and by the
+    /// step's own metric series, so an agent reading a flooded tick still learns how many were refused.
+    /// </summary>
+    [Test]
+    public void Advance_WithMoreRejectedCommandsThanItsLogAllowsALine_CountsTheLinesOverTheLimitInsteadOfWritingThem()
+    {
+        using var host = new WorldHost(logLinesPerTick: LinesPerTick);
+        var world = host.Build([new PostingsModule()]);
+        Commands.Post(world, tick: 0, slot: 0, sequence: 0, row: 0, amount: 0);
+        Commands.Post(world, tick: 0, slot: 0, sequence: 1, row: 0, amount: 0);
+        Commands.Post(world, tick: 0, slot: 0, sequence: 2, row: 0, amount: 0);
+        Commands.Post(world, tick: 0, slot: 0, sequence: 3, row: 0, amount: 0);
+        Commands.Post(world, tick: 0, slot: 0, sequence: 4, row: 0, amount: 0);
+
+        // The second tick closes the first, which is when the log says how many lines that tick dropped.
+        world.Advance();
+        world.Advance();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(host.Log.LinesWritten, Is.EqualTo(LinesPerTick));
+            Assert.That(host.Log.LinesDropped, Is.EqualTo(RejectedCommands - LinesPerTick));
+            Assert.That(ReasonsOf(host)[..LinesPerTick], Is.All.EqualTo(PostingAction.AmountNotPositive));
+            Assert.That(
+                host.Lines()[LinesPerTick],
+                Does.Contain($"Lines dropped over the limit of {LinesPerTick} a tick: "
+                    + (RejectedCommands - LinesPerTick)));
+            Assert.That(Commands.SamplesOf(host, Commands.RejectedSeries)[0], Is.EqualTo(RejectedCommands));
         });
     }
 
