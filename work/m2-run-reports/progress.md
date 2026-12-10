@@ -2036,3 +2036,21 @@ The scratch folder was removed; `tmp/` is git-ignored and nothing of it is commi
 - Round 1's other follow-ups stand unchanged: `_log.Flush()` on failure is unpinned,
   `HitchCapture.BytesBeforeAFlush` is unpinned within one hitch, `--runs` on an existing file escapes as exit
   127, `settings.maximumEntities` has no upper bound, and `SweepTotals.Pass` is still written twice.
+
+## The gates at finish (2026-12-10, branch head 4759fc3)
+
+**`check.ps1 -Full` here: GREEN in 310.1 s** (build 23.8 s, tests (all) 282.6 s, guard scan 3.7 s). Three
+notes for review, each with its reason already recorded above: `.github/workflows/ci.yml` (T10's NativeAOT
+`econ run` and trail-comparison steps) and the `PublicAPI.Unshipped.txt` of `Economicon.Core` and
+`Economicon.Sim` (the members hitch capture, the selector and the shared pool's thread count declare; T6, T8,
+T9).
+
+**A pre-existing allocation test is flaky in the whole-suite run.** The pass before it came out RED in 387.3 s
+on one failure: `WorldAllocationTests.Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating` measured
+`withEventsToDrop - withNothingToDrop` at 240 bytes instead of 0. Alone it passes in 46 ms, the test file is
+byte-identical to `main` (`git diff main...HEAD -- tests/Economicon.Sim.Tests/WorldAllocationTests.cs` is
+empty), and this branch's only `src/Economicon.Sim/World.cs` change is four new public members
+(`GetModule`, `StoreCount`, `GetStore(int)`, `StateHashNow`) that a failing tick's reset never calls. The
+adversary's round 1 saw the same -240 bytes on the same test inside a quality fixture's nested gate while two
+full gates ran side by side. Four of this goal's five full-gate passes were green on the same code, so this
+is the pre-existing flake and not a regression; it is a follow-up below, not a task.
