@@ -77,6 +77,22 @@ public class EntityLoadTests
     }
 
     [Test]
+    public void EntityLoadModule_WithEntitiesThatDoNotSpreadOverItsArchetypes_FailsNamingTheNumbers()
+    {
+        var failure = Assert.Throws<ArgumentException>(() => new EntityLoadModule(1_002, ChurnPerTick));
+
+        Assert.That(failure.Message, Does.Contain("1002 entities churning 40"));
+    }
+
+    [Test]
+    public void EntityLoadModule_RemovingMoreRowsThanATablesLowestTenthHolds_FailsNamingTheRows()
+    {
+        var failure = Assert.Throws<ArgumentException>(() => new EntityLoadModule(40, ChurnPerTick));
+
+        Assert.That(failure.Message, Does.Contain("cannot remove 5 rows a tick").And.Contains("holds 1 rows"));
+    }
+
+    [Test]
     public void Advance_AfterWarmUp_AllocatesNothing()
     {
         var module = new EntityLoadModule(Entities, ChurnPerTick);
