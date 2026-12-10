@@ -116,7 +116,7 @@
         "T4",
         "T5"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 6 and 7. The sample base pack is samples/SampleBasePack (sample:thing, sample:group) registered through BasePack.Register; the mod is a second pack folder beside it, loaded through PackSet.Open in load order as any mod is. Later M3 children extend the mod, so keep its defs the smallest set that proves the five changes."
     },

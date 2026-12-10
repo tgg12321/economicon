@@ -644,3 +644,146 @@ None: no test was removed, renamed or skipped, no setting changed, and no public
 - `BoundDef.Where` of a def an explicit `replace` brought is the line of the replace body's opening brace
   rather than the entry's. Both are in the replacing pack's file a line or two apart, so a modder lands in
   the right place either way; naming the entry would read better and is one field on `DefEntry`.
+
+## 2026-12-10: T6 the sample data mod, the base-pack defs it needs, and TestMod under all of it
+
+There is now a mod in the repo that changes the base game's content without a line of code: a pack of two
+files under `samples/SampleDataMod`, depending on the sample base pack, which brings a def in, replaces one
+whole, writes one field of another, takes one away, and writes a field of the def two others build on. The
+base pack gained the defs it needs, in a file of its own (`samples/SampleBasePack/pack/defs/variants.json`):
+a def two others build on, one of those two writing the field the mod patches and the other leaving it out,
+a def with a note for the mod to bring whole instead, and a def nothing refers to for the mod to remove.
+
+What the five changes are, and what each proves:
+
+| The mod's entry | What it is about | What comes out |
+|-----------------|------------------|----------------|
+| `add` `sample.mod:thing-added` | a def under the mod's own name | every field from the mod's file |
+| `replace` `sample:thing-swap` | a def the base pack wrote with a note | the mod's fields, the note gone |
+| `patch` `sample:thing-001` | one field of the base pack's first def | that field the mod's, the rest the base pack's |
+| `remove` `sample:thing-spare` | the def nothing refers to | absent from the set |
+| `patch` `sample:thing-parent` | one field of the def two others build on | the child that leaves it out has it, the one that writes its own does not |
+
+Tests: `tests/Economicon.Content.Tests/SampleDataModTests.cs` (8 over `DefSet.Of`, 130 ms), three added to
+`SampleBasePackTests` for what the base pack alone now inherits, `tests/Economicon.Quality.Tests/
+SamplePackNamesTests.cs` (4), `tests/Economicon.Cli.Tests/TestModResolvingTests.cs` (10) and
+`SampleDataModValidateTests.cs` (1 through `Program.Run`).
+
+A def type a mod brings gets all of it: a pack inherits from, patches, replaces and removes `testmod:` defs
+and the bound `WidgetDef` records say so, and each of the five fault kinds this goal's stage reports is told
+about `testmod:widget` exactly as about `sample:thing` - the same kind, stage, pack, file and line, the same
+place in the line, and the same sentence with each def type's own names in it. The two pack sets are written
+from one description of a def type (`DefTypeUnderTest`, moved out of the stage-(b) tests into a file of its
+own and extended with the whole-def fields, the operation forms and a chain), so a difference between the two
+reports is a difference in how the two def types are treated and nothing else.
+
+Evidence: `pwsh -NoProfile -File scripts/check.ps1` GREEN in 16.0s (build 14.1s, fast tests 8.2s, guard scan
+2.1s), with no "Notes for review" line this task added beyond the four already standing. One gate run of this
+session went red on the fast tier's 1 s time limit and the next four were green with nothing changed; I did
+not capture which test it named, and the three scans this task added take 2, 31 and 41 ms, so it is the flake
+T4 already recorded (two older guard tests that walk `src/` through `bin/` and `obj/` before filtering them).
+The walker this task's scan uses skips those folders while walking instead.
+
+Each new test was checked for bite rather than only for green:
+
+- The mod's own tests all failed before the mod existed (8 red on the pack folder not being there).
+- Patching `sample:thing-own` instead of `sample:thing-parent` in the mod's file reddens both child tests
+  (`Of_TheChildThatLeavesThePatchedFieldOut_...`, `Of_TheChildThatWritesThePatchedFieldItself_...`).
+- Writing the mod's `replace` as a `patch` reddens `Of_TheDefTheModReplaces_...` and the two tests that read
+  the whole set. This is why the base pack's `sample:thing-swap` writes a note the mod's replace leaves out:
+  a replace that writes every field is indistinguishable from a patch that does (T5 found the same).
+- Making the engine report a missing parent at the def's own place for every def type but `sample:thing`
+  reddens the parity test (`ContentValidate_AResolvingFaultAboutTheModsDefType_...`); making it do so for
+  every def type reddens nothing there, which is what a parity test is for - the places themselves are pinned
+  by T4's tests.
+- Naming the mod in a base-pack file, an engine file or a test helper reddens one of the three scans apiece
+  (`samples/SampleBasePack/BasePack.cs: names 'sample.mod'`, `src/Economicon.Content/DefParent.cs: names
+  'SampleDataMod'`, `tests/Economicon.Content.Tests/TestPacks.cs: names 'sample.mod'`).
+
+Looked at, not only the tests. The verb a modder runs, over both pack folders as the owner will run it:
+
+```
+$ dotnet run --project src/Economicon.Cli -- content validate samples/SampleBasePack/pack samples/SampleDataMod/pack --json
+{"ok":true,...,"defsChecked":false,"packs":{"total":2,...,"shown":[
+  {"id":"sample","version":"1.0.0","dependencies":[],"reason":"id-tie-break","follows":null,...},
+  {"id":"sample.mod","version":"1.0.0","dependencies":["sample"],"reason":"follows-dependency","follows":"sample",...}]},
+ "errors":{"total":0,...}}
+```
+
+Exit 0, the mod after the pack it depends on, and `defsChecked` false because the command line registers no
+sample def types (T1's reason: the verb learns a def type in-process until the mod loader exists). The same
+two folders through `Program.Run` with the def types handed in - `SampleDataModValidateTests` - gives
+`"defsChecked":true`, `"ok":true` and no error, which is the run the owner's check 2 asks for.
+
+And every field of every def of that set with where its value came from, through `BoundDef.Fields` alone (the
+scratch test that printed it is not committed; T8 is where the print lands). The patched parent and its two
+children, which is the heart of the mod:
+
+```
+sample:thing-parent declared at sample/defs/variants.json:6:3
+    count           sample/defs/variants.json:9:14
+    rate            sample.mod/defs/changes.json:52:24     <- the mod's patch
+    measure.limit   sample/defs/variants.json:15:42
+    note            sample/defs/variants.json:16:13
+sample:thing-heir declared at sample/defs/variants.json:18:3
+    count           sample/defs/variants.json:9:14         <- its parent's line
+    rate            sample.mod/defs/changes.json:52:24     <- the patch's, not its parent's file
+    label           sample/defs/variants.json:23:14        <- its own
+sample:thing-own declared at sample/defs/variants.json:25:3
+    rate            sample/defs/variants.json:30:13        <- its own, which the patch does not reach
+sample:thing-001 declared at sample/defs/things.json:5:3
+    count           sample.mod/defs/changes.json:39:25     <- the mod's patch
+    rate            sample/defs/things.json:9:13           <- the base pack's, untouched
+sample.mod:thing-added declared at sample.mod/defs/changes.json:10:12
+sample:thing-002 declared at sample/defs/things.json:20:3 (every field the base pack's; the mod leaves it alone)
+sample:thing-swap declared at sample.mod/defs/changes.json:25:16  <- the replacing pack's file
+    count           sample.mod/defs/changes.json:26:16
+    note            nowhere: a replace brings the def whole, so the base pack's note is gone
+```
+
+`sample:thing-spare` is in no line of that listing: the mod removed it.
+
+### Decision: how the mod's files reach a test (T6, 2026-12-10)
+
+**Options:** (a) A project of its own with a class holding its folder, as the sample base pack has, and a
+project reference from each test project. (b) Copied beside the tests by a content line in each test project,
+as the committed test packs under `testmods/packs` already are, found at
+`AppContext.BaseDirectory`. (c) Read out of the checkout at the path it was committed at, as the quality
+tests read `src/` through their `Worktree.Root` helper.
+
+**Sources and measurement:** the two patterns already in this repo. `tests/Economicon.Content.Tests/
+Economicon.Content.Tests.csproj` copies `testmods/packs/**/*` and says why - "so a load reads the same bytes
+on every machine and from a path no checkout layout decides" - and `tests/Economicon.Quality.Tests/
+Worktree.cs` is the other way, used by tests that are about the checkout itself. Option (a) would make a data
+mod a C# project, which is the one thing this mod is proving it does not need: a pack of files alone. The
+glob's shape was measured rather than guessed, with a probe project over
+`samples/*/pack/**/*.json`: MSBuild's `RecursiveDir` came back `SampleBasePack\pack\defs\` for a def file, so
+the `*` is part of it and a `LinkBase` keeps each pack in a folder of its own.
+
+**Chosen:** (b), with the glob `samples/*/pack/**/*.json` excluding the base pack's own files, which arrive
+through its project reference because that is how its def types get here. The line names no mod, so the goal's
+"no engine file, test helper or base-pack file names the mod" holds for the build files too, and a sample data
+pack added later is copied the day it is written. The mod's own test is the one place its folder is named.
+
+### Notes for review this task added
+
+- `tests/Economicon.Content.Tests/SampleBasePackTests.cs`: `Load_TheSampleBasePack_HasNoFaultAndBindsEveryDefInIt`
+  counted three defs and now counts eight. The task adds defs to the pack that test is about, which is the
+  behavior it asserts; nothing else in it changed and no assertion was weakened. The guard scan gives no note
+  for it (no test was removed, renamed or skipped), so it is written down here.
+- `tests/Economicon.Cli.Tests/Economicon.Cli.Tests.csproj` and `tests/Economicon.Content.Tests/
+  Economicon.Content.Tests.csproj`: one content line each, copying the sample packs that bring no code beside
+  the tests (the decision record above).
+
+### Follow-ups noticed
+
+- `BoundDef.Fields` prints a nested record's own path and its fields' paths both (`measures[0]` and
+  `measures[0].weight`), so a print of a def of lists is longer than a reader needs. Whether a print shows
+  the record itself beside its fields is T8's to settle, where the print lands.
+- The sample base pack's `defs/variants.json` is the only file of the pack with no rule in it, so nothing
+  there exercises a rule under inheritance (a formula inherited from a parent, or one a patch writes). The
+  rules stage compiles what the resolved def holds, so it should already work; proving it is one def and one
+  test, and no *Done when* item asks for it.
+- `TestModDefsTests` keeps two one-line aliases (`Sample`, `Mod`) for the shared def type descriptions rather
+  than naming `DefTypeUnderTest.Sample` at each of its dozen uses. Either reads; the aliases are the smaller
+  diff.
