@@ -947,3 +947,18 @@ reads and why; `m3-content-packs`' own tests, which already write their test fil
 text, UI layouts, art, audio) and so says def loading cannot read all of it.
 **Chosen:** `defs/`, as `DefSet.Folder`, with `.json` after it at any depth. Recorded as assumption A7: it is
 part of what a modder writes.
+
+**CI on the pushed branch.** Run 48443479786, on the code commit of this task (b857529): `native-aot`
+**success** - `dotnet publish src/Economicon.Cli -c Release -r linux-x64 -p:PublishAot=true` restored and
+published `Economicon.Content` with the new binder in it, with AOT and trim warnings as errors - and
+`check (macos-latest)` success; its Windows and Linux jobs were cancelled by the docs push that followed.
+Run 48444111596, on the docs commit (c138c56): `check` green on Windows, Linux and macOS, and `native-aot`
+**red in a step of the hosted runner's own**: `sudo apt-get install mesa-vulkan-drivers` ended with
+`E: Package 'mesa-vulkan-drivers' has no installation candidate`, with only `packages.microsoft.com` refreshed
+by the `apt-get update` before it. The identical step ran four minutes earlier, in the run above, and
+installed fine; nothing in this task touches the render smoke test the driver is for, and `compare-trails`
+failed only because `native-aot` never produced its trail ("Expected 4 trail files, 3 arrived"), while the
+three that arrived are the same bytes. So this is the hosted apt mirror, not the workflow and not the code,
+and the workflow is left alone: `gh run rerun` needs the owner, so the next push to this branch is what
+re-runs it. If it fails the same way again, pinning that step is a CI change with a reason, not an owner
+question.
