@@ -580,3 +580,176 @@ references, inside the scenario's 300 ms budget. No budget was loosened and no b
   `DefFieldType.Of` does not recognise, so a def type wanting a reference it may leave out has to hold it in
   an optional nested record (which is what the sample pack's `source` is). Nothing in the repo needs one, so
   this is a note for whoever first does.
+
+## T4: reading by slot allocates nothing, and the `defs-lookup` scenario (2026-12-10)
+
+The read path proved and measured: a read by slot allocates nothing for every field kind a def type can
+hold, it never touches the `pack:name` index, and `econ bench engine` now has `engine:defs-lookup` -
+1,000,000 reads of a def field by slot a tick - with its first baseline on the owner's PC. The read itself
+got 3.2x faster on the way: the measurement found `DefDatabase.Get` too long for the compiler to put it in
+its caller, which is the decision record below.
+
+**What changed.**
+- `tests/Economicon.Content.Tests/DefDatabaseTests.cs`: two tests and the fixture marked
+  `[NonParallelizable]` (one of them measures allocation). `Folded(ThingDef)`, which the eight-thread test
+  already used, now walks the text and the list by index rather than by enumerator, so it allocates nothing
+  and both tests read every field of every def through the one helper.
+- `src/Economicon.Cli/DefsLookupLoad.cs` (new, 180 lines): the scenario's tick. Its start reads
+  `content-read`'s pack from the machine's fixture folder, binds it and keeps the database; it asks the
+  database for the slot of each of the 5,000 defs of one def type by `pack:name` once, there and never in a
+  tick, and draws 1,000,000 of those slots in a fixed scattered order. A tick reads one whole-number field of
+  each, folds the values and the tick number, and counts the reads.
+- `src/Economicon.Cli/EngineSuite.DefsLookup.cs` (new): the scenario, a tick and not a load, so the
+  zero-byte rule judges it; `DefsLookupReads` and `DefsLookupAccumulated` for the report and the tests.
+- `src/Economicon.Cli/EngineSuite.cs`: the scenario added to the suite, after `rules-load`.
+- `src/Economicon.Cli/ContentReadPack.cs`: `DefId` is no longer private, so the lookup scenario can ask the
+  database for the slot of each def of the pack it reads.
+- `src/Economicon.Content/DefDatabase.cs`: the out-of-range message moved into a method of its own, which is
+  what made the read inline (the decision record below). Nothing about what it throws changed.
+- `tests/Economicon.Cli.Tests/DefsLookupLoadTests.cs` (new): 9 tests over the load.
+- `tests/Economicon.Cli.Tests/EngineSuiteTests.cs`: the scenario in the suite's order, its size and budget,
+  and a pass of its own that reports no byte allocated.
+- `benchmarks/baselines.jsonl`: one line appended, the first baseline of `engine:defs-lookup` on the owner's
+  PC. Nothing else in the file changed and no baseline was re-recorded.
+
+**Each acceptance item against the test that proves it.**
+- 0 bytes after warm-up for every field kind - `long`, `Fixed64`, `bool`, text, a reference, an element of a
+  list and a field of a nested record: `DefDatabaseTests.Get_EveryFieldKindOfEveryDefByItsSlotAfterWarmUp_
+  AllocatesNothing`, which folds all seven kinds of all three defs through `FoldedFields`, at three defs and
+  in 211 ms of the fast tier. The scenario's own million-read tick is covered by
+  `DefsLookupLoadTests.RunTick_AfterWarmUp_AllocatesNothing` (slow tier) and by the bench's own zero-byte
+  rule, which the pass below passes at `bytes 0`.
+- no text compared and no `pack:name` hashed on the read path:
+  `DefDatabaseTests.Get_TheCodeThatReadsADefByItsSlot_NeverReachesThePackNameIndex`. The index is the one
+  place a def's name lives in the database, so the test reads the compiled code of both public lookups for
+  the index's field: absent from `Get`, present in `TryGetSlot`, which is the control that says the check can
+  tell the two apart. `DefsLookupLoad` resolves its 5,000 names in its start and none in a tick.
+- the scenario: `EngineSuiteTests.Scenarios_TheEnginesSuite_HoldDefsLookupAtAMillionReadsATickAndItsBudget`
+  (a million reads, 5 warm-up and 101 measured ticks, `MayAllocate` false, no bytes allowed, the budget) and
+  `Bench_TheEnginesSuite_RunsEveryTickOfDefsLookup_AndReportsItWithNoByteAllocated` (every tick of a pass
+  read, `bytes 0`, and the report's `produced` line). The tick runs on the thread that calls it and hands
+  nothing to a scheduler, so it is the one-thread measurement the goal asks for.
+- the `Produced` line: `DefsLookupLoadTests.Produced_AfterATick_SaysHowManyReadsThePassDidAndWhatTheyFoldedTo`,
+  and the pass below printed
+  `produced 106000000 fields read, fold 0x000030FAB84DD377` - 106 ticks of a million.
+
+**The measurement, on the owner's PC (Ryzen 9 9950X3D, x64, Windows, 16 logical processors of the agent
+job's CCD), Release, inside the agent job, with the owner's own game, a virtual machine and a browser running
+beside it.** Command: `dotnet run -c Release --project src/Economicon.Cli -- bench engine` (`--record` for
+the five baseline runs, `--json` for the last).
+
+| Run | median | 99th percentile | maximum | bytes | hitches |
+|---|---|---|---|---|---|
+| before the inlining fix (this task's first measurement) | 6.401 ms | 8.776 ms | 9.032 ms | 0 | 12 |
+| after it, run 1 | 1.272 ms | 1.733 ms | 1.738 ms | 0 | 0 |
+| run 2 | 1.612 ms | 1.961 ms | 2.024 ms | 0 | 0 |
+| run 3 | 1.421 ms | 1.615 ms | 1.889 ms | 0 | 0 |
+| run 4 | 1.667 ms | 1.967 ms | 1.973 ms | 0 | 0 |
+| the five `--record` runs | 1.305, 1.440, 1.590, 1.043, 1.008 ms | 1.678, 1.655, 1.781, 1.508, 1.771 ms | 1.856, 1.693, 1.799, 1.531, 1.830 ms | 0 | 0 |
+| **baseline recorded** (median of those five) | **1.3048 ms** | **1.678 ms** | **1.7986 ms** | - | - |
+| the judged run after it (`--json`) | 1.159 ms | 1.723 ms | 1.746 ms | 0 | 0 |
+
+The judged run: `"passes": true`, `-11.2 %` on the median against the baseline and `+2.7 %` on the 99th
+percentile, `"allocatedBytes": 0` of `"bytesAllowed": 0`, and the whole suite `19 scenarios: 19 passed,
+0 failed`, exit code 0. The budget: the median stays at the goal's provisional 2 ms (1.9x the slowest median
+measured is past it, so there is nothing to tighten it to); the 99th percentile is 2.5x the worst measured
+(1.967 ms), the multiplier the suite's other budgets use; the slowest tick is the whole frame at 144 fps, as
+the suite's other millisecond ticks have. Nothing was loosened: the goal named only the median, and these are
+the first numbers this scenario ever had.
+
+### Decision: why a read by slot cost 3.4 ns and what it costs now (T4, 2026-12-10)
+
+**The question.** T1 measured the chosen layout at 0.69 ns a read over `content-read`'s 20,000 defs and set
+the scenario's budget from it. The scenario's first Release pass measured 6.4 ns a read. Which of the two is
+the read path, and why?
+
+**Options considered, each measured.** A throwaway probe in git-ignored `tmp/t4/probe/` (A2) loaded the
+bench's own pack through `PackSet.Open` and `ContentLoad.Of` and timed 1,000,000 reads six ways, median of 11
+runs after 3 warm-up runs, in the agent job on the owner's PC:
+
+| What was read, 1,000,000 times | before the fix | after it |
+|---|---|---|
+| the database, scattered over all 5,000 defs of the type (the scenario) | 3.45 ns | 1.09 ns |
+| the database, scattered over 100 defs of the type | 3.40 ns | 0.57 ns |
+| the database, the same def a million times | 3.39 ns | 0.59 ns |
+| the database, the type's slots in order, round and round | 3.40 ns | 0.99 ns |
+| the def records themselves in an array, scattered, no database | 0.41 ns | 0.50 ns |
+| the same records copied out in slot order, scattered, no database | 0.37 ns | 0.44 ns |
+
+- **The defs sit badly in memory** (the first guess, rejected by the second and third rows): reading *one*
+  def a million times cost the same 3.39 ns as reading 5,000 scattered. A cache or page cost would have
+  shown as a difference between those rows, and it did not. It does show after the fix - 0.59 ns for one def
+  against 1.09 ns for 5,000 - which is the half-nanosecond the real heap's layout costs, and it is inside
+  the budget.
+- **`DefDatabase.Get` was not being put into its caller** (the cause): the method held the whole
+  out-of-range message, an interpolated string built in place, which makes its compiled body far longer than
+  the compiler will inline. Every read then paid a call and, because the method is generic over the def's
+  record type, a lookup of that type at run time instead of a compare the caller already knew. T1's own
+  measured shape had both throws in methods of their own (`throw OutOfRange(slot)`, `throw
+  NotThisType<TDef>(slot)` in the spike's source, recorded in T1's entry); the engine's version written in T2
+  inlined one of the two messages, which is the whole difference.
+- **Giving up the type check** (`Unsafe.As`, T1's floor at 0.39 ns): not an option. A lookup that asks for
+  the wrong def type must throw and never hand back another def's data (goal.md, *The database*), and the
+  measurement above shows the check is not what costs anything.
+
+**Sources (opened in this session):** `src/Economicon.Content/DefDatabase.cs`, `src/Economicon.Cli/
+EngineSuite.cs`, `EngineSuite.ContentRead.cs`, `EngineSuite.Budgets.cs`, `RulesLoad.cs`, `ContentReadLoad.cs`,
+`ContentReadPack.cs`, `src/Economicon.Core/BenchmarkScenario.cs`, `BaselineRecording.cs`, T1's entry above,
+and the probe's six measurements, twice over.
+
+**Chosen:** the out-of-range message moves into a method of its own beside the other throw's, leaving `Get` a
+bounds check, an array load and a type check. 3.45 ns to 1.09 ns a read over the scenario's own shape, 1.59 ms
+to about 1.3 ms a tick of a million, inside the 2 ms budget on a machine the owner is gaming on. What it
+costs: nothing a caller sees; the comment beside the two helpers says why they are methods and must stay so.
+
+### Decision: what the `defs-lookup` scenario reads (T4, 2026-12-10)
+
+**Options.** The goal defines the scenario as 1,000,000 reads of a def field by slot a tick, and leaves the
+content to the agents (goal.md, *Agents decide*).
+- **`content-read`'s own pack, one def type's 5,000 defs, one whole-number field, slots drawn in a fixed
+  scattered order** (chosen): the shape T1 measured every layout on, so the budget and the numbers are about
+  the same work; the pack is already on the machine and its start is not timed; and a scattered order is how
+  a store column of content references reaches the defs.
+- A list item rather than a scalar: rejected on T1's measurement. An item of a field declared
+  `IReadOnlyList<T>` costs about 1.6 ns more a read through the interface, which is 2.6 ms a million and
+  misses the budget - so the budget's own reads are of a scalar, and every field kind including a list item is
+  covered by the allocation test instead, which is exact and not timed (T1's follow-up).
+- A pack of its own for the lookup: rejected. It would measure the same reads over content nothing else uses,
+  and two packs on the machine where one does.
+
+**Sources:** T1's entry above (the layouts and the field kinds), `EngineSuite.ContentRead.cs` and
+`ContentReadLoad.cs` (what the pack is and how its fixture is kept), the probe's rows above.
+
+**Chosen:** as the first option. A tick reads `ContentReadThing.Count`, folds it and the tick number, and
+counts its reads, so the report says which ticks really ran.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 87.2s` (build 57.8s, tests (fast) 23.0s, guard scan
+  6.4s) - a busy machine; `GREEN in 15.2s` and `26.0s` earlier in the session. The one note for review is
+  T2's declared public API, unchanged by this task; nothing of this task's own is listed.
+- `dotnet test tests/Economicon.Content.Tests --filter "FullyQualifiedName~DefDatabaseTests"`: 16 passed in
+  211 ms, the whole fixture inside the fast gate's 1 s.
+  `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~DefsLookupLoadTests"`: 9 passed in 3 s
+  (slow tier: its start writes and loads 20,000 defs).
+  `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~EngineSuiteTests"`: 48 passed,
+  2 m 42 s with the slow tier.
+- Both new tests were run red before they were kept: the allocation test against a fold that reads the list
+  through its enumerator (`Expected: 0, But was: 360`), and the read-path test against a `Get` that touches
+  the index (`reading a def by its slot never looks at the pack:name index: Expected: False, But was: True`).
+- Looked at: the scenario's own JSON out of `bench engine --json`, quoted above - `"passes": true`, the
+  baseline it is judged against, `"allocatedBytes": 0` and `"produced": "106000000 fields read, fold
+  0x000030FAB84DD377"` - and the probe's six rows, which is what the decision above rests on. The probe is
+  not committed and its folder is gone.
+
+**Follow-ups noticed.**
+- The median budget has thin headroom on a busy PC: 2 ms against medians of 1.0 to 1.67 ms measured while the
+  owner's game ran, so a pass under heavier load than any seen here could miss it. The budget is the owner's
+  provisional and is met, so nothing is changed; whoever sees a miss should read it against the other
+  scenarios of the same pass before treating it as a regression, as T2 did.
+- A method on the read path has to stay short enough to be put into its caller, and nothing in the repo
+  checks that. The cost of losing it is 3x, and only a benchmark catches it. A test that reads a method's
+  compiled length, as the index test reads its code, would catch it at the fast tier; nothing else in the
+  engine has that problem today, so it is a note rather than a task.
+- `defs-lookup`'s start reads and binds `content-read`'s 20,000 defs, about half a second, for every pass of
+  the suite and twice per pair of an `--against` comparison. Nothing is measured in it; it is seconds of a
+  comparison run.
