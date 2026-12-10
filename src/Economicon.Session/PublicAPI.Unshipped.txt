@@ -7,6 +7,7 @@ Economicon.Session.PlaySession.Submit(int playerSlot, Economicon.Core.Namespaced
 Economicon.Session.PlaySession.Tick.get -> long
 Economicon.Session.PlaySession.TryAdvance() -> bool
 Economicon.Session.PlaySession.TurnDelay.get -> int
+Economicon.Session.PlaySession.WaitingOnTurnForTick.get -> long
 Economicon.Session.PlaySessionBuilder
 Economicon.Session.PlaySessionBuilder.Build() -> Economicon.Session.PlaySession!
 Economicon.Session.PlaySessionBuilder.CommandPayloadByteLimit.get -> int

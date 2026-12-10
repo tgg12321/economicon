@@ -84,6 +84,13 @@ public sealed class PlaySession
     /// </summary>
     public long LastGatheredTurnTick => _ordering?.LastGatheredTurnTick ?? -1;
 
+    /// <summary>
+    /// The tick whose turn the session polled for and did not find, or -1 when it waits on nothing: what a
+    /// host shows or logs while a peer's turn is late. A tick that runs clears it, and a session that has not
+    /// polled yet waits on nothing.
+    /// </summary>
+    public long WaitingOnTurnForTick { get; private set; } = -1;
+
     /// <summary>The sequence number the next command of <paramref name="playerSlot"/> will carry.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The session has no such slot.</exception>
     public long NextSequenceFor(int playerSlot)
@@ -132,7 +139,7 @@ public sealed class PlaySession
         _command.WriteByte(PeerMessage.CommandKind);
         _command.WriteUInt64(type.Key);
         _command.WriteInt32(playerSlot);
-        _command.WriteInt64(_world.Tick - 1 + TurnDelay);
+        _command.WriteInt64(TargetTick());
         _command.WriteInt64(_nextSequence[playerSlot]);
         _command.WriteBlock(payload);
         _transport.Send(_orderingPeer, _command.Written);
@@ -159,14 +166,24 @@ public sealed class PlaySession
 
         if (_turnByteCount == 0)
         {
+            WaitingOnTurnForTick = tick;
             return false;
         }
 
         SubmitTheTurn(tick);
         _turnByteCount = 0;
+        WaitingOnTurnForTick = -1;
         _world.Advance();
         return true;
     }
+
+    // The turn delay past the last tick run (World.Tick is the tick to run next, so the last run is one
+    // before it), and never a tick whose turn has been gathered already: while a session waits on a turn it
+    // has gathered, the tick the delay points at can no longer carry a command, and the first tick that can
+    // is the one after the turn it waits on. A session that is not waiting gathers a tick's turn in the call
+    // that runs it, so the delay alone decides and k means what it says.
+    private long TargetTick() =>
+        long.Max(_world.Tick - 1 + TurnDelay, (_ordering?.LastGatheredTurnTick ?? _world.Tick - 1) + 1);
 
     private static void RefuseASessionNoPlayCanHave(PlaySessionBuilder setup, ITransport transport)
     {
