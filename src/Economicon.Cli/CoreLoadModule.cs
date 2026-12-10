@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+using Economicon.Sim;
+
+namespace Economicon.Cli;
+
+/// <summary>
+/// The engine module that runs the <c>core-load</c> world: 100,000 entities in four archetypes, ten systems
+/// that each visit every entity once in parallel chunks with fixed-point arithmetic and one random draw, one
+/// table store of 65,536 rows written in parallel and folded in chunk order, and 1,000 spawns and 1,000
+/// removals a tick, with every store hashed every tick (the epic's <c>Performance</c> shape). A host builds a
+/// world from it at the scenario's size or at any other; a mod that wants to run beside it names this
+/// module's ID as a dependency and its systems' IDs in a constraint.
+/// </summary>
+public sealed class CoreLoadModule : IModule
+{
+    /// <summary>The entities the scenario's world holds (work/m1-jobs/goal.md, <c>Performance</c>).</summary>
+    public const int ScenarioEntities = 100_000;
+
+    /// <summary>How many of them one of its ticks removes, and how many it spawns in their place.</summary>
+    public const int ScenarioChurnPerTick = 1_000;
+
+    /// <summary>The rows of the table store the scenario's field pass writes and folds.</summary>
+    public const int ScenarioFieldRows = 65_536;
+
+    /// <summary>The archetypes the load spreads its entities over: four sets of its three components.</summary>
+    public const int Archetypes = 4;
+
+    /// <summary>The systems that each visit every entity once in parallel chunks.</summary>
+    public const int VisitSystems = 10;
+
+    /// <summary>The pack the scenario, this module, its systems, components and stores are all named in.</summary>
+    private const string Pack = EngineSuite.Name;
+
+    /// <summary>The scenario's own size.</summary>
+    public CoreLoadModule()
+        : this(ScenarioEntities, ScenarioChurnPerTick, ScenarioFieldRows)
+    {
+    }
+
+    /// <summary>
+    /// A load of <paramref name="entities"/> entities that removes and spawns <paramref name="churnPerTick"/>
+    /// of them a tick and folds a table store of <paramref name="fieldRows"/> rows, for a caller that wants
+    /// the scenario's shape without its size: a tick visits, spawns, removes, folds and hashes the same way at
+    /// any size.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Too few entities or too little churn to spread over the archetypes, or a field store of no rows.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// The entities do not spread evenly over the archetypes, the churn does not spread evenly over them, or
+    /// the entities are not a whole number of fill ticks.
+    /// </exception>
+    public CoreLoadModule(int entities, int churnPerTick, int fieldRows)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(entities, Archetypes);
+        ArgumentOutOfRangeException.ThrowIfLessThan(churnPerTick, Archetypes);
+        ArgumentOutOfRangeException.ThrowIfLessThan(fieldRows, 1);
+        CheckTheSizeSpreads(entities, churnPerTick);
+
+        Entities = entities;
+        ChurnPerTick = churnPerTick;
+        FieldRows = fieldRows;
+    }
+
+    /// <summary>The ID of the fixed-point level every visit pass reads and writes: the one component every archetype has.</summary>
+    public static NamespacedId LevelId { get; } = new($"{Pack}:core-load-level");
+
+    /// <summary>The ID of the sixteen-byte component two of the archetypes have.</summary>
+    public static NamespacedId ExtentId { get; } = new($"{Pack}:core-load-extent");
+
+    /// <summary>The ID of the second eight-byte component two of the archetypes have.</summary>
+    public static NamespacedId WeightId { get; } = new($"{Pack}:core-load-weight");
+
+    /// <summary>The ID of the table store the field pass writes in parallel chunks.</summary>
+    public static NamespacedId FieldId { get; } = new($"{Pack}:core-load-field");
+
+    /// <summary>The ID of the one-row store the field pass's ordered reduction folds the field into.</summary>
+    public static NamespacedId TotalId { get; } = new($"{Pack}:core-load-total");
+
+    /// <summary>The ID of the system that writes the field store and folds it in chunk order.</summary>
+    public static NamespacedId FoldSystemId { get; } = new($"{Pack}:core-load-fold");
+
+    /// <summary>The ID of the system that records the tick's removals and spawns.</summary>
+    public static NamespacedId ChurnId { get; } = new($"{Pack}:core-load-churn");
+
+    /// <summary>The module's ID: what a mod names to depend on it.</summary>
+    public NamespacedId Id { get; } = new($"{Pack}:core-load");
+
+    public ModuleVersion Version => new(1, 0, 0);
+
+    /// <summary>Nothing: the load is the engine's own and reads no other module's parts.</summary>
+    public IReadOnlyList<NamespacedId> DependsOn => [];
+
+    /// <summary>The entities the load's world holds once it is filled.</summary>
+    public int Entities { get; }
+
+    /// <summary>How many of them one tick removes, and how many it spawns in their place.</summary>
+    public int ChurnPerTick { get; }
+
+    /// <summary>The rows of the table store the field pass writes and folds.</summary>
+    public int FieldRows { get; }
+
+    /// <summary>
+    /// The entities of each archetype, which is the rows of each of the world's tables: a world built with
+    /// this many starting rows never grows a table.
+    /// </summary>
+    public int EntitiesPerArchetype => Entities / Archetypes;
+
+    /// <summary>
+    /// The ticks a new world takes to reach <see cref="Entities"/>, each spawning <see cref="ChurnPerTick"/>
+    /// entities and removing none. They are a world's setup and not a tick a pass measures.
+    /// </summary>
+    public int FillTicks => Entities / ChurnPerTick;
+
+    /// <summary>The ID of the <paramref name="visit"/>th system that visits every entity, from 0.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">There is no such visit system.</exception>
+    public static NamespacedId VisitId(int visit)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(visit);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(visit, VisitSystems);
+        return new NamespacedId($"{Pack}:core-load-visit-{visit}");
+    }
+
+    /// <summary>
+    /// Makes the load for the world being built - its components, tables and stores are that world's - and
+    /// adds its systems: the field pass and the ten visits in <see cref="SystemPhase.Update"/> and the churn
+    /// in <see cref="SystemPhase.PostUpdate"/>, all before the world applies the tick's structural changes.
+    /// </summary>
+    public void Register(ModuleBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        var load = new CoreLoad(builder, ChurnPerTick / Archetypes, FillTicks);
+
+        // A spawn and a removal write every component of their entity's archetype, and the churn reaches all
+        // four archetypes, so it declares all three components.
+        builder.AddSystem(
+            new SystemDeclaration(ChurnId, SystemPhase.PostUpdate, new ChurnSystem(load))
+            {
+                Writes = [LevelId, ExtentId, WeightId],
+            });
+    }
+
+    private static void CheckTheSizeSpreads(int entities, int churnPerTick)
+    {
+        if (entities % Archetypes != 0 || churnPerTick % Archetypes != 0 || entities % churnPerTick != 0)
+        {
+            throw new ArgumentException(
+                $"A load of {entities} entities churning {churnPerTick} of them a tick does not spread: the "
+                + $"entities and the churn must both be a multiple of {Archetypes} archetypes, and the "
+                + "entities a whole number of ticks of the churn.",
+                nameof(entities));
+        }
+    }
+
+    // The system that records the tick's removals and spawns.
+    private sealed class ChurnSystem(CoreLoad load) : ISystem
+    {
+        public void Run(in SystemContext context) => load.Churn(in context);
+    }
+}
