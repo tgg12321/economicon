@@ -12,6 +12,9 @@ namespace Economicon.Sim.Tests;
 /// </summary>
 internal static class Commands
 {
+    /// <summary>Room for the payload of any of the test modules' commands, none of which is large.</summary>
+    private const int MostPayloadBytes = 256;
+
     /// <summary>The engine's series of how many commands a tick applied.</summary>
     internal const string AppliedSeries = "engine:commands.applied";
 
@@ -24,17 +27,34 @@ internal static class Commands
     /// <summary>Submits a command of the test module's posting type.</summary>
     internal static void Post(World world, long tick, int slot, long sequence, int row, long amount) =>
         world.Submit(
-            new Command(new NamespacedId(PostingsModule.Post), slot, tick, sequence, new Posting(row, amount).ToBytes()));
+            new NamespacedId(PostingsModule.Post), slot, tick, sequence, new Posting(row, amount), Posting.Write);
 
     /// <summary>Submits a command of the test module's post-to-an-empty-row type.</summary>
     internal static void PostToAnEmptyRow(World world, long tick, int slot, long sequence, int row, long amount) =>
-        world.Submit(new Command(
-            new NamespacedId(PostingsModule.PostToAnEmptyRow), slot, tick, sequence, new Posting(row, amount).ToBytes()));
+        world.Submit(
+            new NamespacedId(PostingsModule.PostToAnEmptyRow),
+            slot,
+            tick,
+            sequence,
+            new Posting(row, amount),
+            Posting.Write);
 
     /// <summary>Submits a command of the signalling module's type, whose action publishes a sim event.</summary>
     internal static void Emit(World world, long tick, int slot, long sequence, int row, long amount) =>
-        world.Submit(new Command(
-            new NamespacedId(SignallingModule.Emit), slot, tick, sequence, new Posting(row, amount).ToBytes()));
+        world.Submit(
+            new NamespacedId(SignallingModule.Emit), slot, tick, sequence, new Posting(row, amount), Posting.Write);
+
+    /// <summary>
+    /// The payload bytes of <paramref name="input"/>, for a test that submits bytes rather than a value:
+    /// what a peer, an old command log or a save hands in.
+    /// </summary>
+    internal static byte[] PayloadOf<TInput>(in TInput input, CommandPayloadWriter<TInput> write)
+        where TInput : unmanaged
+    {
+        var writer = new ByteWriter(MostPayloadBytes);
+        write(writer, in input);
+        return writer.Written.ToArray();
+    }
 
     /// <summary>Submits the postings of <paramref name="orders"/> at the indices given, in that order.</summary>
     internal static void PostAll(World world, PostingOrder[] orders, params ReadOnlySpan<int> submitted)
@@ -70,7 +90,7 @@ internal static class Commands
         string.Create(
             CultureInfo.InvariantCulture,
             $"{PostingsModule.Post} slot {slot} tick {tick} sequence {sequence} "
-            + $"payload {Convert.ToHexString(new Posting(row, amount).ToBytes())}");
+            + $"payload {Convert.ToHexString(PayloadOf(new Posting(row, amount), Posting.Write))}");
 
     /// <summary>
     /// A system of the ApplyCommands phase, constrained against nothing, that notes what the ledger's first

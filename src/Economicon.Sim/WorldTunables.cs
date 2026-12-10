@@ -123,8 +123,15 @@ internal sealed class WorldTunables
         });
 
         var action = new WorldAction<SetTunable>(id, index, new SetTunableAction(this));
-        commands.Types.Add(new SetTunableCommandType(id, module, action, commands.UnreadablePayload));
+        commands.Types.Add(
+            new CommandType<SetTunable>(id, module, action, ReadSet, commands.UnreadablePayload));
     }
+
+    // The payload reader of the engine's own command type, as a method of this world's tunables rather than
+    // a static one: Roslyn keeps the delegate it makes of a static method in a static field of the assembly
+    // the conversion is written in, and a simulation assembly holds no static state a world could reach
+    // (the determinism rule). A mod's own assembly is free to hand in its struct's generated Read.
+    private SetTunable ReadSet(ref ByteReader reader) => SetTunable.Read(ref reader);
 
     /// <summary>
     /// Makes the world's tunables store once every module has registered: one row per tunable, in ordinal ID

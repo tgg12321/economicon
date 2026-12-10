@@ -69,5 +69,5 @@ public class CommandRegistrationTests
     }
 
     private static void AddPostingCommand(ModuleBuilder builder, string ledger, string action) =>
-        builder.AddCommandType(new NamespacedId(SharedId), AddPosting(builder, ledger, action), Posting.TryRead);
+        builder.AddCommandType(new NamespacedId(SharedId), AddPosting(builder, ledger, action), Posting.Read);
 }

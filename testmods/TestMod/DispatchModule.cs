@@ -85,7 +85,7 @@ public sealed class DispatchModule : IModule
         var cratesATick = builder.AddTunable(
             CratesATick, FewestCratesATick, MostCratesATick, CratesATickByDefault);
 
-        builder.AddCommandType(Dispatch, dispatch, TestMod.Dispatch.TryRead);
+        builder.AddCommandType(Dispatch, dispatch, TestMod.Dispatch.Read);
         builder.AddSystem(
             new SystemDeclaration(System, SystemPhase.Update, new Dispatcher(dispatch, cratesATick))
             {

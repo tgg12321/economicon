@@ -6,7 +6,8 @@ namespace Economicon.Sim.Tests;
 
 /// <summary>
 /// Posts an amount to a row of the ledger as the row's next decimal digit, so a row reads as the amounts it
-/// was given in the order they were applied: 123 is 1, then 2, then 3. An amount under 1 is not valid.
+/// was given in the order they were applied: 123 is 1, then 2, then 3. A posting marked as taken out again
+/// is subtracted instead. An amount under 1 is not valid.
 /// </summary>
 internal sealed class PostingAction(TableStore ledger) : IAction<Posting>
 {
@@ -28,6 +29,6 @@ internal sealed class PostingAction(TableStore ledger) : IAction<Posting>
     public void Apply(in SystemContext context, in Posting input)
     {
         var rows = ledger.Write<long>(PostingsModule.Column);
-        rows[input.Row] = ((rows[input.Row] * DigitBase) + input.Amount) % DigitsKept;
+        rows[input.Row] = ((rows[input.Row] * DigitBase) + input.Change) % DigitsKept;
     }
 }

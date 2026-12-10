@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics.Metrics;
-using System.Globalization;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 
@@ -11,7 +10,7 @@ namespace Economicon.Sim;
 /// One simulated world: the unit of simulation (design section 4.1). Built by <see cref="WorldBuilder"/> from
 /// modules, and owning everything its ticks touch, so many worlds run in one process sharing nothing mutable.
 /// </summary>
-public sealed class World
+public sealed partial class World
 {
     private const int NoSystem = -1;
 
@@ -30,6 +29,10 @@ public sealed class World
     private readonly TimeProvider _time;
     private readonly JobScheduler _jobs;
     private readonly EntityCommands _entityCommands;
+
+    // Where a typed submit writes its payload before the queue copies it in. One writer for the world, kept
+    // between submits: its buffer grows once to what a payload needs and a submit then allocates nothing.
+    private readonly ByteWriter _payload;
 
     // A ring of the latest ticks' per-system times, tick-major so a tick fills one run of it in run order.
     // Taken once: a tick writes into it and never grows it, which is what the world's 0 bytes a tick needs.
@@ -54,6 +57,7 @@ public sealed class World
         _stores = stores;
         _access = access;
         _commandQueue = commandQueue;
+        _payload = new ByteWriter(built.CommandPayloadByteLimit);
         _events = events;
         _tunables = tunables;
         _time = built.Time;
@@ -154,9 +158,6 @@ public sealed class World
     /// <exception cref="InvalidOperationException">The world has closed no hash tick yet.</exception>
     public ulong FinalStateHash() => HashTrail.HashOfTheLatestTick();
 
-    /// <summary>How many commands are queued for ticks the world has not run yet.</summary>
-    public int QueuedCommandCount => _commandQueue.Count;
-
     /// <summary>How many tunables the world's modules registered.</summary>
     public int TunableCount => _tunables.Count;
 
@@ -182,62 +183,6 @@ public sealed class World
     /// </summary>
     public bool EventQueueIsEmpty => _events.NoneQueued;
 
-    /// <summary>
-    /// The queued command that applies <paramref name="index"/>th: by target tick, then player slot, then
-    /// sequence, whatever order the commands were submitted in. Its payload is over the queue's own bytes,
-    /// good until the next <see cref="Submit"/> or <see cref="Advance"/>. A new world built from the same
-    /// inputs and handed every queued command goes on as this one does.
-    /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="index"/> is negative or is not under <see cref="QueuedCommandCount"/>.
-    /// </exception>
-    public Command GetQueuedCommand(int index)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(index);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _commandQueue.Count);
-        return _commandQueue[index];
-    }
-
-    /// <summary>
-    /// Queues a command for the tick it targets: the one way anything outside the world changes it (design
-    /// section 4.7). The host calls it between two ticks; a command for <see cref="Tick"/> applies on the next
-    /// <see cref="Advance"/>. The world copies the payload. Nothing is checked against the world's state
-    /// here: the command's own action validates it in the tick that applies it, so every machine decides the
-    /// same way whenever the command arrived.
-    /// </summary>
-    /// <exception cref="ArgumentException">
-    /// The command targets a tick that has already run, another command with its target tick, player slot
-    /// and sequence is queued, or its payload is over <see cref="WorldBuilder.CommandPayloadByteLimit"/>.
-    /// </exception>
-    /// <exception cref="InvalidOperationException">
-    /// The queue holds <see cref="WorldBuilder.CommandCapacity"/> commands or has no room left in its
-    /// <see cref="WorldBuilder.CommandPayloadByteCapacity"/> bytes, or a tick is running: a system changes
-    /// the world by calling an action, never by submitting a command.
-    /// </exception>
-    public void Submit(in Command command)
-    {
-        if (_running != NoSystem)
-        {
-            throw new InvalidOperationException(string.Create(
-                CultureInfo.InvariantCulture,
-                $"System '{_schedule.IdAt(_running)}' submitted a command of type '{command.Type}' while tick "
-                + $"{Tick} runs: commands come from the host between two ticks, and a system calls an action "
-                + $"directly."));
-        }
-
-        if (command.TargetTick < Tick)
-        {
-            throw new ArgumentException(
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"The command of type '{command.Type}' from player slot {command.PlayerSlot} with sequence "
-                    + $"{command.Sequence} targets tick {command.TargetTick}, which has already run: the "
-                    + $"world's next tick is {Tick}."),
-                nameof(command));
-        }
-
-        _commandQueue.Submit(in command);
-    }
 
     /// <summary>
     /// How many elements a chunk of a system's parallel work holds: what its host built it with

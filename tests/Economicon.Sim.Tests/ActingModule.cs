@@ -52,7 +52,7 @@ internal sealed class ActingModule(
             });
 
         Made = made;
-        builder.AddCommandType(new NamespacedId(Act), made, Posting.TryRead);
+        builder.AddCommandType(new NamespacedId(Act), made, Posting.Read);
 
         // A second action, which no command type runs: what it declared is part of what the engine's command
         // step declares, so a test of the first action's declarations sees whether the action is held to its

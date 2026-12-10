@@ -246,7 +246,6 @@ Economicon.Sim.WorldBuilder.CommandPayloadByteCapacity.get -> int
 Economicon.Sim.WorldBuilder.CommandPayloadByteCapacity.init -> void
 Economicon.Sim.WorldBuilder.CommandPayloadByteLimit.get -> int
 Economicon.Sim.WorldBuilder.CommandPayloadByteLimit.init -> void
-virtual Economicon.Sim.CommandPayloadReader<TInput>.Invoke(System.ReadOnlySpan<byte> payload, out TInput input) -> bool
 Economicon.Sim.ActionVerdict
 Economicon.Sim.ActionVerdict.ActionVerdict() -> void
 Economicon.Sim.ActionVerdict.IsAccepted.get -> bool
@@ -296,7 +295,6 @@ Economicon.Sim.SetTunable.Deconstruct(out ulong TunableKey, out Economicon.Sim.T
 Economicon.Sim.SetTunable.Equals(Economicon.Sim.SetTunable other) -> bool
 Economicon.Sim.SetTunable.SetTunable() -> void
 Economicon.Sim.SetTunable.SetTunable(ulong TunableKey, Economicon.Sim.TunableValueType Type, long Value) -> void
-Economicon.Sim.SetTunable.ToBytes() -> byte[]!
 Economicon.Sim.SetTunable.TunableKey.get -> ulong
 Economicon.Sim.SetTunable.TunableKey.init -> void
 Economicon.Sim.SetTunable.Type.get -> Economicon.Sim.TunableValueType
@@ -342,7 +340,6 @@ override Economicon.Sim.SetTunable.GetHashCode() -> int
 override Economicon.Sim.TunableSetting.GetHashCode() -> int
 static Economicon.Sim.SetTunable.Of(Economicon.Core.NamespacedId tunable, Economicon.Core.Fixed64 value) -> Economicon.Sim.SetTunable
 static Economicon.Sim.SetTunable.Of(Economicon.Core.NamespacedId tunable, long value) -> Economicon.Sim.SetTunable
-static Economicon.Sim.SetTunable.TryRead(System.ReadOnlySpan<byte> payload, out Economicon.Sim.SetTunable set) -> bool
 static Economicon.Sim.SetTunable.operator !=(Economicon.Sim.SetTunable left, Economicon.Sim.SetTunable right) -> bool
 static Economicon.Sim.SetTunable.operator ==(Economicon.Sim.SetTunable left, Economicon.Sim.SetTunable right) -> bool
 static Economicon.Sim.TunableSetting.operator !=(Economicon.Sim.TunableSetting left, Economicon.Sim.TunableSetting right) -> bool
@@ -351,3 +348,9 @@ static Economicon.Sim.TunableSetting.operator ==(Economicon.Sim.TunableSetting l
 ~override Economicon.Sim.SetTunable.ToString() -> string
 ~override Economicon.Sim.TunableSetting.Equals(object obj) -> bool
 ~override Economicon.Sim.TunableSetting.ToString() -> string
+Economicon.Sim.CommandPayloadWriter<TInput>
+virtual Economicon.Sim.CommandPayloadReader<TInput>.Invoke(ref Economicon.Core.ByteReader reader) -> TInput
+virtual Economicon.Sim.CommandPayloadWriter<TInput>.Invoke(Economicon.Core.ByteWriter! writer, in TInput input) -> void
+static Economicon.Sim.SetTunable.Write(Economicon.Core.ByteWriter! writer, in Economicon.Sim.SetTunable value) -> void
+static Economicon.Sim.SetTunable.Read(ref Economicon.Core.ByteReader reader) -> Economicon.Sim.SetTunable
+Economicon.Sim.World.Submit<TInput>(Economicon.Core.NamespacedId type, int playerSlot, long targetTick, long sequence, in TInput input, Economicon.Sim.CommandPayloadWriter<TInput>! write) -> void

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using Economicon.Core;
 
@@ -25,14 +24,23 @@ namespace Economicon.Sim;
 /// The value, as its type's <see cref="long"/> bits: a <see cref="TunableValueType.Fixed"/> value is a
 /// <see cref="Fixed64.Raw"/>.
 /// </param>
+/// <remarks>
+/// Its writer and reader are hand-written through the byte format's own calls rather than generated into it
+/// (<see cref="ByteFormatAttribute"/>): the generator writes the kinds with a fixed size, and
+/// <see cref="TunableValueType"/> is an enum, whose byte form needs the check below that the byte names one
+/// of its values. Everything else about the bytes is the format's: the key, the value and the end of the
+/// input.
+/// </remarks>
 [StructLayout(LayoutKind.Auto)]
 public readonly record struct SetTunable(ulong TunableKey, TunableValueType Type, long Value)
 {
     /// <summary>How many bytes one set is as a command's payload.</summary>
-    public const int ByteCount = sizeof(ulong) + sizeof(long) + 1;
+    public const int ByteCount = sizeof(ulong) + sizeof(byte) + sizeof(long);
 
-    private const int ValueOffset = sizeof(ulong);
-    private const int TypeOffset = ValueOffset + sizeof(long);
+    // The type byte follows the key, and names what a refusal of it was reading, the way every read of the
+    // format names what it reads.
+    private const int TypeOffset = sizeof(ulong);
+    private const string TypeRead = "SetTunable.Type (TunableValueType)";
 
     /// <summary>Sets the tunable <paramref name="tunable"/> names to the whole number <paramref name="value"/>.</summary>
     public static SetTunable Of(NamespacedId tunable, long value) =>
@@ -42,33 +50,35 @@ public readonly record struct SetTunable(ulong TunableKey, TunableValueType Type
     public static SetTunable Of(NamespacedId tunable, Fixed64 value) =>
         new(tunable.Key, TunableValueType.Fixed, value.Raw);
 
-    /// <summary>
-    /// The set <paramref name="payload"/> holds, or false when those bytes are not one. A payload reaches a
-    /// world from a player, a peer or a save, so bytes that are not a set are refused here and the command
-    /// is rejected rather than failing the tick.
-    /// </summary>
-    public static bool TryRead(ReadOnlySpan<byte> payload, out SetTunable set)
+    /// <summary>Writes every member of <paramref name="value"/>, in the order SetTunable declares them.</summary>
+    public static void Write(ByteWriter writer, in SetTunable value)
     {
-        if (payload.Length != ByteCount || payload[TypeOffset] > (byte)TunableValueType.Fixed)
-        {
-            set = default;
-            return false;
-        }
-
-        set = new SetTunable(
-            BinaryPrimitives.ReadUInt64LittleEndian(payload),
-            (TunableValueType)payload[TypeOffset],
-            BinaryPrimitives.ReadInt64LittleEndian(payload[ValueOffset..]));
-        return true;
+        ArgumentNullException.ThrowIfNull(writer);
+        writer.WriteUInt64(value.TunableKey);
+        writer.WriteByte((byte)value.Type);
+        writer.WriteInt64(value.Value);
     }
 
-    /// <summary>The set as a command's payload bytes, as a host, a console or a peer sends them.</summary>
-    public byte[] ToBytes()
+    /// <summary>Reads one set, member by member in the order <see cref="Write"/> wrote them.</summary>
+    /// <exception cref="ByteFormatException">
+    /// The input is cut short, or its type byte names no <see cref="TunableValueType"/>.
+    /// </exception>
+    public static SetTunable Read(ref ByteReader reader)
     {
-        var bytes = new byte[ByteCount];
-        BinaryPrimitives.WriteUInt64LittleEndian(bytes, TunableKey);
-        BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(ValueOffset), Value);
-        bytes[TypeOffset] = (byte)Type;
-        return bytes;
+        var key = reader.ReadUInt64("SetTunable.TunableKey");
+        var type = reader.ReadByte("SetTunable.Type");
+
+        // Refused here rather than rejected for Tunables.WrongType: a byte that names no type at all is not
+        // a set of the wrong type, it is bytes that are not a set.
+        if (type > (byte)TunableValueType.Fixed)
+        {
+            throw new ByteFormatException(
+                FormattableString.Invariant(
+                    $"At byte {TypeOffset}, reading {TypeRead}: a type byte must be 0 for a whole number or 1 for a rate, found {type}."),
+                TypeOffset,
+                TypeRead);
+        }
+
+        return new SetTunable(key, (TunableValueType)type, reader.ReadInt64("SetTunable.Value"));
     }
 }

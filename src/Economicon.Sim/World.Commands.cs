@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+using Economicon.Core;
+
+namespace Economicon.Sim;
+
+/// <summary>
+/// What a world's commands reach it through: the one way anything outside a world changes it (design
+/// section 4.7). The queue itself is <see cref="CommandQueue"/>; these are the calls a host, a console, a
+/// peer or a test submits and reads back by.
+/// </summary>
+public sealed partial class World
+{
+    /// <summary>How many commands are queued for ticks the world has not run yet.</summary>
+    public int QueuedCommandCount => _commandQueue.Count;
+
+    /// <summary>
+    /// The queued command that applies <paramref name="index"/>th: by target tick, then player slot, then
+    /// sequence, whatever order the commands were submitted in. Its payload is over the queue's own bytes,
+    /// good until the next <see cref="Submit"/> or <see cref="Advance"/>. A new world built from the same
+    /// inputs and handed every queued command goes on as this one does.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="index"/> is negative or is not under <see cref="QueuedCommandCount"/>.
+    /// </exception>
+    public Command GetQueuedCommand(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _commandQueue.Count);
+        return _commandQueue[index];
+    }
+
+    /// <summary>
+    /// Queues a command for the tick it targets: the one way anything outside the world changes it (design
+    /// section 4.7). The host calls it between two ticks; a command for <see cref="Tick"/> applies on the next
+    /// <see cref="Advance"/>. The world copies the payload. Nothing is checked against the world's state
+    /// here: the command's own action validates it in the tick that applies it, so every machine decides the
+    /// same way whenever the command arrived.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// The command targets a tick that has already run, another command with its target tick, player slot
+    /// and sequence is queued, or its payload is over <see cref="WorldBuilder.CommandPayloadByteLimit"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The queue holds <see cref="WorldBuilder.CommandCapacity"/> commands or has no room left in its
+    /// <see cref="WorldBuilder.CommandPayloadByteCapacity"/> bytes, or a tick is running: a system changes
+    /// the world by calling an action, never by submitting a command.
+    /// </exception>
+    public void Submit(in Command command)
+    {
+        if (_running != NoSystem)
+        {
+            throw new InvalidOperationException(string.Create(
+                CultureInfo.InvariantCulture,
+                $"System '{_schedule.IdAt(_running)}' submitted a command of type '{command.Type}' while tick "
+                + $"{Tick} runs: commands come from the host between two ticks, and a system calls an action "
+                + $"directly."));
+        }
+
+        if (command.TargetTick < Tick)
+        {
+            throw new ArgumentException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The command of type '{command.Type}' from player slot {command.PlayerSlot} with sequence "
+                    + $"{command.Sequence} targets tick {command.TargetTick}, which has already run: the "
+                    + $"world's next tick is {Tick}."),
+                nameof(command));
+        }
+
+        _commandQueue.Submit(in command);
+    }
+
+    /// <summary>
+    /// Queues a command whose payload is <paramref name="input"/>, written through the byte format: the call
+    /// a host, a console or a mod makes when it has the action's input in hand rather than bytes off a wire.
+    /// <paramref name="write"/> is the <c>Write</c> the build generated into the input's struct
+    /// (<see cref="ByteFormatAttribute"/>), so the bytes that reach the queue are the ones the command type's
+    /// reader reads back. Everything else is <see cref="Submit(in Command)"/>.
+    /// </summary>
+    /// <param name="type">The command type a module registered, <c>pack:name</c>.</param>
+    /// <param name="playerSlot">The slot of the player the command comes from.</param>
+    /// <param name="targetTick">The tick that applies the command.</param>
+    /// <param name="sequence">The command's number among those of its player slot.</param>
+    /// <param name="input">What the command tells its action.</param>
+    /// <param name="write">The input's generated <c>Write</c>.</param>
+    /// <exception cref="ArgumentException">
+    /// The command targets a tick that has already run, or another command with its target tick, player slot
+    /// and sequence is queued.
+    /// </exception>
+    /// <exception cref="ArgumentNullException"><paramref name="write"/> is null.</exception>
+    /// <exception cref="ByteFormatException">
+    /// The input takes more than <see cref="WorldBuilder.CommandPayloadByteLimit"/> bytes, the most a command
+    /// of this world may carry.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The queue holds <see cref="WorldBuilder.CommandCapacity"/> commands or has no room left in its
+    /// <see cref="WorldBuilder.CommandPayloadByteCapacity"/> bytes, or a tick is running.
+    /// </exception>
+    public void Submit<TInput>(
+        NamespacedId type,
+        int playerSlot,
+        long targetTick,
+        long sequence,
+        in TInput input,
+        CommandPayloadWriter<TInput> write)
+        where TInput : unmanaged
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        _payload.Clear();
+        write(_payload, in input);
+        Submit(new Command(type, playerSlot, targetTick, sequence, _payload.Written));
+    }
+}

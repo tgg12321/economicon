@@ -53,7 +53,7 @@ internal sealed class PostingsModule(
                 Writes = [new NamespacedId(Ledger)],
             });
         Action = post;
-        builder.AddCommandType(new NamespacedId(Post), post, Posting.TryRead);
+        builder.AddCommandType(new NamespacedId(Post), post, Posting.Read);
 
         var postToAnEmptyRow = builder.AddAction(
             new ActionDeclaration<Posting>(
@@ -61,7 +61,7 @@ internal sealed class PostingsModule(
             {
                 Writes = [new NamespacedId(Ledger)],
             });
-        builder.AddCommandType(new NamespacedId(PostToAnEmptyRow), postToAnEmptyRow, Posting.TryRead);
+        builder.AddCommandType(new NamespacedId(PostToAnEmptyRow), postToAnEmptyRow, Posting.Read);
 
         foreach (var system in systems?.Invoke(ledger, post) ?? [])
         {

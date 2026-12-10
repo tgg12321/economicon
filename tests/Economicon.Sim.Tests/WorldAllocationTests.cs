@@ -163,7 +163,7 @@ public class WorldAllocationTests
         var postings = new PostingsModule();
         var world = host.Build([postings]);
         var post = new NamespacedId(PostingsModule.Post);
-        var payload = new Posting(Row: 0, Amount: 1).ToBytes();
+        var payload = Commands.PayloadOf(new Posting(Row: 0, Amount: 1), Posting.Write);
         SubmitATicksCommands(world, post, targetTick: 0, payload);
         SubmitATicksCommands(world, post, targetTick: 1, payload);
         SubmitATicksCommands(world, post, targetTick: 2, payload);
@@ -204,7 +204,7 @@ public class WorldAllocationTests
         // A row of its own, so what the system's call posts is not what the tick's commands post.
         var (world, caller) = Commands.CallingWorld(host, new Posting(Row: 1, Amount: 1));
         var post = new NamespacedId(PostingsModule.Post);
-        var payload = new Posting(Row: 0, Amount: 1).ToBytes();
+        var payload = Commands.PayloadOf(new Posting(Row: 0, Amount: 1), Posting.Write);
         SubmitATicksCommands(world, post, targetTick: 0, payload);
         SubmitATicksCommands(world, post, targetTick: 1, payload);
         SubmitATicksCommands(world, post, targetTick: 2, payload);
@@ -242,7 +242,7 @@ public class WorldAllocationTests
         var post = new NamespacedId(PostingsModule.Post);
 
         // An amount of 0 is what the posting action refuses, so every command of every tick is rejected.
-        var refused = new Posting(Row: 0, Amount: 0).ToBytes();
+        var refused = Commands.PayloadOf(new Posting(Row: 0, Amount: 0), Posting.Write);
         SubmitATicksCommands(world, post, targetTick: 0, refused);
         SubmitATicksCommands(world, post, targetTick: 1, refused);
         SubmitATicksCommands(world, post, targetTick: 2, refused);
@@ -359,7 +359,7 @@ public class WorldAllocationTests
         var post = new NamespacedId(PostingsModule.Post);
 
         // An amount of 0 is what the posting action refuses, so every command of every tick is rejected.
-        var refused = new Posting(Row: 0, Amount: 0).ToBytes();
+        var refused = Commands.PayloadOf(new Posting(Row: 0, Amount: 0), Posting.Write);
         SubmitATicksCommands(world, post, targetTick: 0, refused);
         SubmitATicksCommands(world, post, targetTick: 1, refused);
         SubmitATicksCommands(world, post, targetTick: 2, refused);
@@ -398,7 +398,8 @@ public class WorldAllocationTests
         var module = new TunablesModule();
         var world = host.Build([module]);
         var type = new NamespacedId(Tunables.CommandType);
-        var set = SetTunable.Of(new NamespacedId(TunablesModule.Rate), TunablesModule.HighestRate).ToBytes();
+        var set = Commands.PayloadOf(
+            SetTunable.Of(new NamespacedId(TunablesModule.Rate), TunablesModule.HighestRate), SetTunable.Write);
 
         SubmitATicksCommands(world, type, targetTick: 0, set);
         SubmitATicksCommands(world, type, targetTick: 1, set);

@@ -25,6 +25,6 @@ internal sealed class SignallingModule : IModule
         var posted = builder.GetEventType<Signal>(new NamespacedId(SignalsModule.Posted));
         var emit = builder.AddAction(
             new ActionDeclaration<Posting>(new NamespacedId(Emit), new SignallingAction(posted)));
-        builder.AddCommandType(new NamespacedId(Emit), emit, Posting.TryRead);
+        builder.AddCommandType(new NamespacedId(Emit), emit, Posting.Read);
     }
 }

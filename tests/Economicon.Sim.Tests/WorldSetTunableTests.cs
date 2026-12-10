@@ -105,6 +105,20 @@ public class WorldSetTunableTests
         });
     }
 
+    /// <summary>
+    /// A type byte that names no type at all is bytes that are not a set, not a set of the wrong type: the
+    /// payload is refused where it is read, before any tunable is looked up.
+    /// </summary>
+    [Test]
+    public void Advance_WithASetWhoseTypeByteNamesNoType_RejectsItForTheEnginesUnreadablePayload()
+    {
+        var bytes = Commands.PayloadOf(
+            SetTunable.Of(new NamespacedId(TunablesModule.Rate), 1L), SetTunable.Write);
+        bytes[sizeof(ulong)] = (byte)TunableValueType.Fixed + 1;
+
+        AssertIsRejectedFor(CommandRejections.UnreadablePayload, bytes);
+    }
+
     [Test]
     public void Advance_WithASetWhoseBytesAreNotOne_RejectsItForTheEnginesUnreadablePayload()
     {
@@ -123,6 +137,27 @@ public class WorldSetTunableTests
             Assert.That(
                 seen.ConvertAll(static entry => entry.Rejection.ReasonKey),
                 Is.EqualTo(new[] { new NamespacedId(CommandRejections.UnreadablePayload).Key }));
+        });
+    }
+
+    // A set the engine refuses for `reason`, submitted as the bytes a peer or an old command log hands in.
+    private static void AssertIsRejectedFor(string reason, byte[] payload)
+    {
+        var seen = new List<(long Tick, CommandRejected Rejection)>();
+        using var host = new WorldHost();
+        var module = new TunablesModule(withASystem: false);
+        var world = host.Build([module, new RejectionsModule(seen)]);
+
+        world.Submit(new Command(
+            new NamespacedId(Tunables.CommandType), playerSlot: 0, targetTick: 0, sequence: 0, payload));
+        world.Advance();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(module.RateOfTheWorld!.Value, Is.EqualTo(TunablesModule.DefaultRate));
+            Assert.That(
+                seen.ConvertAll(static entry => entry.Rejection.ReasonKey),
+                Is.EqualTo(new[] { new NamespacedId(reason).Key }));
         });
     }
 
@@ -172,7 +207,7 @@ public class WorldSetTunableTests
         {
             var action = module.AddAction(
                 new ActionDeclaration<Posting>(new NamespacedId("e:set"), new TouchingAction()));
-            module.AddCommandType(new NamespacedId(Tunables.CommandType), action, Posting.TryRead);
+            module.AddCommandType(new NamespacedId(Tunables.CommandType), action, Posting.Read);
         })]);
 
         var refusal = Assert.Throws<WorldLoadException>(() => builder.Build());
@@ -183,7 +218,7 @@ public class WorldSetTunableTests
     }
 
     private static void Set(World world, long tick, int slot, long sequence, SetTunable set) =>
-        world.Submit(new Command(new NamespacedId(Tunables.CommandType), slot, tick, sequence, set.ToBytes()));
+        world.Submit(new NamespacedId(Tunables.CommandType), slot, tick, sequence, set, SetTunable.Write);
 
     private static int IndexOf(World world, string tunable)
     {

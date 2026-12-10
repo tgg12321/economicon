@@ -302,17 +302,23 @@ public class DispatchTests
         internal World World { get; }
 
         internal void Dispatch(long tick, int lane, long crates) =>
-            World.Submit(new Command(
-                DispatchModule.Dispatch, playerSlot: 0, tick, sequence: 0, new Dispatch(lane, crates).ToBytes()));
+            World.Submit(
+                DispatchModule.Dispatch,
+                playerSlot: 0,
+                tick,
+                sequence: 0,
+                new Dispatch(lane, crates),
+                TestMod.Dispatch.Write);
 
         /// <summary>Sets the mod's tunable for <paramref name="tick"/>, as a host or a console does.</summary>
         internal void SetCratesATick(long tick, long crates) =>
-            World.Submit(new Command(
+            World.Submit(
                 new NamespacedId(Tunables.CommandType),
                 playerSlot: 0,
                 tick,
                 sequence: 0,
-                SetTunable.Of(DispatchModule.CratesATick, crates).ToBytes()));
+                SetTunable.Of(DispatchModule.CratesATick, crates),
+                SetTunable.Write);
 
         internal long Dispatched(int lane) =>
             ((TableStore)World.GetStore(DispatchModule.Desk)).Read<long>(DispatchModule.CratesColumn)[lane];

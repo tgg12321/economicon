@@ -90,12 +90,13 @@ public class WorldCommandRefusalTests
         AssertGoesOnAsItsTwin(world, twin);
     }
 
-    // Room for one posting's 12 bytes and 11 more: the second posting is the one that does not fit.
+    // Room for one posting and one byte short of a second: the second posting is the one that does not fit.
     [Test]
     public void Submit_WhenThePayloadDoesNotFitTheQueuesBytes_IsRefusedNamingTheCommandAndTheBytes()
     {
-        using var host = new WorldHost(commandPayloadBytes: 23);
-        using var twinHost = new WorldHost(commandPayloadBytes: 23);
+        const int capacity = (2 * Posting.ByteCount) - 1;
+        using var host = new WorldHost(commandPayloadBytes: capacity);
+        using var twinHost = new WorldHost(commandPayloadBytes: capacity);
         var world = WithOnePostingQueued(host);
         var twin = WithOnePostingQueued(twinHost);
 
@@ -103,26 +104,53 @@ public class WorldCommandRefusalTests
             () => Commands.Post(world, tick: 1, slot: 3, sequence: 4, row: 0, amount: 9));
 
         Assert.That(refused!.Message, Does.Contain("'a:post'").And.Contain("player slot 3")
-            .And.Contain("sequence 4").And.Contain("tick 1").And.Contain("payload of 12 bytes")
-            .And.Contain("12 of the 23 payload bytes"));
+            .And.Contain("sequence 4").And.Contain("tick 1")
+            .And.Contain($"payload of {Posting.ByteCount} bytes")
+            .And.Contain($"{Posting.ByteCount} of the {capacity} payload bytes"));
         AssertGoesOnAsItsTwin(world, twin);
     }
 
     [Test]
     public void Submit_WithAPayloadOverTheLimitOfOneCommand_IsRefusedNamingTheCommandAndTheLimit()
     {
-        using var host = new WorldHost(commandPayloadByteLimit: 12);
-        using var twinHost = new WorldHost(commandPayloadByteLimit: 12);
+        using var host = new WorldHost(commandPayloadByteLimit: Posting.ByteCount);
+        using var twinHost = new WorldHost(commandPayloadByteLimit: Posting.ByteCount);
         var world = WithOnePostingQueued(host);
         var twin = WithOnePostingQueued(twinHost);
 
-        var refused = Assert.Throws<ArgumentException>(() => world.Submit(
-            new Command(new NamespacedId(PostingsModule.Post), playerSlot: 3, targetTick: 1, sequence: 4, new byte[13])));
+        var refused = Assert.Throws<ArgumentException>(() => world.Submit(new Command(
+            new NamespacedId(PostingsModule.Post),
+            playerSlot: 3,
+            targetTick: 1,
+            sequence: 4,
+            new byte[Posting.ByteCount + 1])));
 
         Assert.That(refused!.Message, Does.Contain("'a:post'").And.Contain("player slot 3")
-            .And.Contain("sequence 4").And.Contain("tick 1").And.Contain("payload of 13 bytes")
-            .And.Contain("limit of 12 bytes"));
+            .And.Contain("sequence 4").And.Contain("tick 1")
+            .And.Contain($"payload of {Posting.ByteCount + 1} bytes")
+            .And.Contain($"limit of {Posting.ByteCount} bytes"));
         AssertGoesOnAsItsTwin(world, twin);
+    }
+
+    /// <summary>
+    /// A typed submit writes the payload through the byte format into the room one command of the world may
+    /// take, so an input that does not fit is refused by the format, naming the limit, before anything is
+    /// queued.
+    /// </summary>
+    [Test]
+    public void Submit_WithATypedPayloadOverTheLimitOfOneCommand_IsRefusedNamingTheLimit()
+    {
+        using var host = new WorldHost(commandPayloadByteLimit: Posting.ByteCount - 1);
+        var world = host.Build([new PostingsModule()]);
+
+        var refused = Assert.Throws<ByteFormatException>(
+            () => Commands.Post(world, tick: 1, slot: 3, sequence: 4, row: 0, amount: 9));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused!.Message, Does.Contain($"the limit is {Posting.ByteCount - 1}"));
+            Assert.That(world.QueuedCommandCount, Is.Zero);
+        });
     }
 
     // A system changes the world by calling an action, which a replay regenerates; a command it submitted

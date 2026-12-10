@@ -191,9 +191,13 @@ public class WorldActionAccessTests
     }
 
     private static void Act(World world, long tick) =>
-        world.Submit(new Command(
-            new NamespacedId(ActingModule.Act), playerSlot: 0, tick, sequence: 0,
-            new Posting(Row: 0, Amount: 1).ToBytes()));
+        world.Submit(
+            new NamespacedId(ActingModule.Act),
+            playerSlot: 0,
+            tick,
+            sequence: 0,
+            new Posting(Row: 0, Amount: 1),
+            Posting.Write);
 
     private static void Write(TableStore store) => store.Write<long>(ActingModule.Column)[0] = 1;
 
