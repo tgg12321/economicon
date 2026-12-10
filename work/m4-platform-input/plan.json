@@ -110,7 +110,7 @@
       "depends": [
         "T5"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 6 and 7, and goal.md *Visibility*. Merge `origin/main` first and clear `blocked_by` as T2's note says. These four pieces are shared with `m4-render-core`: whichever lane lands first builds them, so check `origin/main` before building and reuse what is there (goal.md *Dependencies*). The suite lives beside `EngineSuite` in `src/Economicon.Cli` (`EngineSuite.cs`, `BenchCommand.Run` already takes any suite's scenarios), so `Economicon.Cli` gains a reference to `Economicon.Platform`: that is the architecture-test line this task changes, and the dependency rule goal.md states does not forbid it. `econ info`'s listing goes through `EngineAssembly.Holding(typeof(...))` (`src/Economicon.Cli/EngineDescription.cs`), which loads the managed assembly and must not touch `App.SdlVersion` or anything else that calls SDL. Baselines: one lane at a time across all epics records one (the epic's rule), so wait for any other lane's baseline run. Open files with a reason in progress.md: `benchmarks/baselines.jsonl`, the architecture test's list."
     },

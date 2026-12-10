@@ -1279,3 +1279,117 @@ NativeAOT builds); `src/Economicon.Cli/ContentReport.cs:33` (the `JsonIgnore` co
 already used where a field is only sometimes worth a line).
 **Chosen:** (a). `econ info --json` now reads
 `"assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"Economicon.Platform","tier":null,"presentation":true},{"name":"econ","tier":null}]`.
+
+### What T6 built
+- `src/Economicon.Cli/PresentationSuite.cs` and `InputFrameLoad.cs`: the suite `presentation` and its one
+  scenario `presentation:input-frame`, which opens a hidden window (320 by 180, the offscreen video driver,
+  no GPU device), plugs an injected gamepad in before the pass and pumps 512 warm-up and 1,024 measured
+  frames, with the burst of 34 events injected before each of them through `BeforeEachTick`.
+- `src/Economicon.Core/BenchmarkScenario.cs` and `src/Economicon.Cli/ScenarioMeasurement.cs`:
+  `BeforeEachTick`, what a scenario puts in place before each tick, run outside the two clock readings the
+  tick is timed by and inside its byte count.
+- `src/Economicon.Cli/BenchSuites.cs`: which of the engine's two suites a command line asked for, read before
+  either is made, with the unknown-suite message naming both. `BenchCommand` keeps the pass itself, and its
+  `OfTheEnginesSuite` is gone (the file was at its 400-line limit).
+- `src/Economicon.Cli/EngineAssembly.cs` and `EngineDescription.cs`: `econ info --json` names
+  `Economicon.Platform` as a presentation assembly with no tier, anchored on the `Key` enumeration.
+- `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs`: the tier rule, the line for econ, and
+  the benchmark program's; `ProjectReferences.DirectlyFrom` beside `ReachedFrom`.
+- `tests/Economicon.Quality.Tests/SdlStaysUnloadedTests.cs`: what the process has loaded, read at four
+  points.
+
+### Evidence
+- **Fast check:** `GREEN in 23.1s` (build 8.6 s, fast tests 12.0 s, guard scan 2.5 s).
+- **Full check on this branch:** `pwsh -NoProfile -File scripts/check.ps1 -Full` is `GREEN in 368.4s`
+  (build 30.5 s, all tests 334.8 s, guard scan 3.1 s). The same command at this task's starting commit
+  (`694ddbf`, the merge of `origin/main`) is `GREEN in 541.7s` (build 43.0 s, all tests 490.9 s): the gate is
+  dominated by what else the machine is doing - four other lanes were building and measuring throughout both
+  runs - so the honest number for what this task costs the gate is its own tests, measured directly in
+  Release: `PresentationSuiteTests` (5 tests, 3 of them slow) takes 2 s and `SdlStaysUnloadedTests` 1 s, so
+  about 3 s of a six-minute full gate. No fast test was added that takes more than the tier's 1 s.
+- **Tests, 23 of them new or changed:** `PresentationSuiteTests` (the suite's scenario list; the engine
+  suite naming none of it; the epic's budget and no byte allowed; `econ bench presentation --json` reporting
+  the four numbers against a stored baseline; and one real pass, which reads 0 bytes and the last frame's
+  input state), `ScenarioMeasurementTests.Of_AScenarioWithWorkBeforeEachTick_RunsItBeforeEveryTickAndTimesNoneOfIt`,
+  `PresentationArchitectureTests` (the tier rule over every project that stamps one - `Economicon.Content`,
+  `Economicon.Core`, `Economicon.Sim`, `TestMod` - econ's own reference, and the benchmark program reaching
+  presentation only through econ), `SdlStaysUnloadedTests`, and the lines of `InfoCommandTests` and
+  `EconProcessTests` that read the assemblies econ names.
+- **Proved the tests can fail**, by mutation, each run this session:
+  - `econ info` anchored on `App.SdlVersion` instead of the `Key` enumeration:
+    `SdlStaysUnloadedTests` reports `econ info --json loaded SDL / Expected: <empty> / But was: < "SDL3-CS.dll",
+    "SDL3.DLL", "SDL3-CS" >`, and the same test's line for the presentation assembly reads
+    `{"name":"3.5.0 (SDL-3.5.0-ea7a2da)","tier":null,"presentation":true}`.
+  - The frame scenario put in the engine suite: `Scenarios_OfTheEnginesSuite_NameNoPresentationScenario`
+    reports `Expected: no item String starting with "presentation:" / But was: < "engine:diag-load", ...,
+    "presentation:input-frame", ... >`.
+  - A reference to `Economicon.Platform` added by hand to `src/Economicon.Sim/Economicon.Sim.csproj` (the
+    architecture test shown able to fail, as the task asks): `SimTierProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother`
+    reports it for `Economicon.Sim` and for `TestMod`, which reaches it through `Economicon.Sim`:
+    `Expected: <empty> / But was: < "Economicon.Platform" >`. The reference was reverted at once with
+    `git checkout -- src/Economicon.Sim/Economicon.Sim.csproj` and never committed.
+- **The measurements on the owner's PC** (AMD Ryzen 9 9950X3D, x64, windows, the agent job's 16 of 32
+  processors, mask 0xFFFF0000), Release, with four other lanes working the machine throughout:
+  `dotnet build -c Release src/Economicon.Cli` then
+  `./src/Economicon.Cli/bin/Release/net10.0/econ.exe bench presentation --json`, seven passes before the
+  budget was set: medians 2,600 to 4,400 ns, 99th percentiles 4,200 to 10,900 ns, slowest frames 4,900 to
+  29,800 ns, **0 bytes a frame and 0 hitches in every one**.
+  - **The 64-frame warm-up was too short.** With it, every pass read a maximum of 708,200 to 953,200 ns
+    against a median of 2,600: something of SDL's or the runtime's is paid once between the 64th and the
+    512th frame. With 512 warm-up frames the same passes read maximums of 4,900 to 13,200 ns, so the warm-up
+    is 512 and the measured frames stay 1,024.
+  - **The budget**, tightened from the epic's provisional median of 0.1 ms and never loosened: median
+    0.02 ms (4.5 times the slowest median measured), 99th percentile 0.05 ms (4.5 times the worst measured),
+    maximum 6.9 ms - one frame at 144 fps. The maximum keeps the frame rather than the microseconds, because
+    over the task's runs it read anywhere from 4,900 ns to 1,714,400 ns by how loaded the machine was: a
+    maximum in microseconds would fail on the load of the moment and not on a slower pump.
+  - **The baseline for this PC**, `benchmarks/baselines.jsonl` (an open file; the reason is this line): five
+    `--record` runs, as the verb asks, gave `presentation:input-frame` a baseline of median 4,400 ns, 99th
+    percentile 7,800 ns, maximum 47,300 ns. It was recorded while the other lanes worked the machine, which
+    is how every baseline of this PC has been recorded so far (`m3-defs-database` recorded two of its own
+    this afternoon); the baseline is information and fails no run.
+  - **The owner's own command**, `dotnet run -c Release --project src/Economicon.Cli -- bench presentation --json`:
+    **exit 0**, `presentation:input-frame` passing with median 4,100 ns, 99th percentile 9,900 ns, maximum
+    1,067,300 ns, 0 hitches, **0 bytes**, judged against the baseline above (the report's lines about it:
+    `the median of 4,300 ns is -2.3 % against its baseline of 4,400 ns` and, on a noisier pass,
+    `the 99th percentile of 11,500 ns is +47.4 % against its baseline of 7,800 ns, more than the 25 %
+    tolerance`, which is information and not a failure).
+- **Looked at it, not only at the tests.** `econ info --json` on this PC reads
+  `{"engine":"Economicon","contractVersion":0,"assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"Economicon.Platform","tier":null,"presentation":true},{"name":"econ","tier":null}],"jobThreads":15}`.
+  `econ bench nosuchsuite` reads `Unknown suite 'nosuchsuite'. Suites: engine, presentation` and exits 2.
+  `econ bench presentation` prints the scenario's line and, under it, the frames of the pass and the last
+  frame's input state, which is where the burst can be read back:
+  `produced 1536 frames, {"frame":1537,"window":{"focused":false,"closeRequested":true},"keys":{"held":[],"pressed":["A","D","Q","S","W","Space","LeftShift"],"released":["A","D","Q","S","W","Space","LeftShift"]},"mouse":{"x":64,"y":28,"movementX":24,"movementY":6,"wheelX":0,"wheelY":2,"held":[],"pressed":["Left","Right"],"released":["Left","Right"]},"gamepads":[{"id":3,"name":"Economicon input-frame pad","connected":true,"added":false,"buttons":{"held":[],"pressed":[],"released":["South"]},"axes":{"leftX":1,"leftY":-1,"rightX":1,"rightY":0,"leftTrigger":0,"rightTrigger":1}}]}`
+  - every kind of the burst is in it: the window lost the keyboard and was asked to close, seven keys were
+  pressed and released in the one frame, the mouse is where its six motions left it with two wheel notches
+  and both buttons clicked, and the pad's stick is right over with its trigger down.
+- **CI on the branch:** the NativeAOT job of the push before this one is green
+  (`gh run view 48582244503`: `native-aot: completed success`), which is the one that publishes econ with
+  NativeAOT - now with `Economicon.Platform` and the SDL bindings in it, trim and AOT warnings as errors -
+  and compares its `info --json` byte for byte with the regular build's.
+
+### Reasons for the lines this task added under "Notes for review"
+- `tests/Economicon.Cli.Tests/InfoCommandTests.cs:29` and
+  `tests/Economicon.Quality.Tests/EconProcessTests.cs:36`: the one line each test compares `econ info --json`
+  against now holds the presentation assembly, which is what this task adds to that output. (The guard scan
+  reads a changed string as "skips or retries a test"; nothing is skipped or retried.)
+- `tests : test removed or renamed: Bench_ASuiteNothingBelongsTo_NamesTheEnginesSuiteAsTheOneTheVerbRuns`:
+  renamed to `..._NamesBothSuitesTheVerbRuns` and its expectation widened to `Suites: engine, presentation`,
+  because the verb now knows two suites. What it was written to catch is unchanged.
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares `BenchmarkScenario.BeforeEachTick`, which a
+  scenario needs to put a frame's events in place outside the time the frame is measured by.
+- `benchmarks/baselines.jsonl`: the `presentation:input-frame` baseline for the owner's PC, which the task
+  asks for (above).
+- (`.github/macos-gate.slnf` and `src/Economicon.Platform/PublicAPI.Unshipped.txt` are T2's to T5's notes.)
+
+### Follow-ups noticed
+- **What is paid once between the 64th and the 512th frame** is not identified, only warmed up: the cost is
+  0.7 to 0.95 ms, once per process, and whatever it is (SDL's first device scan, a page fault storm, the
+  runtime's) a game pays it in its first second. A goal that cares about the first frames a player sees
+  should find it rather than warm it away.
+- The suite holds one scenario. `m4-render-core` adds the drawing ones beside it, and `m4-game-host`'s frame
+  loop would be the scenario that measures a frame with drawing and input together.
+- `econ bench presentation` opens its window with the offscreen video driver, because that is the App's
+  default. A scenario measuring what a player's window costs would ask for the system's own driver.
+- `PresentationSuite.Scenarios()` is public and makes a new scenario object each call, as `EngineSuite`'s
+  does; a caller that calls it twice gets two scenarios sharing one load. Nothing in the repo does.
