@@ -20,14 +20,21 @@ namespace Economicon.Session;
 /// not read is a <see cref="ByteFormatException"/>. The order a tick's commands apply in is the world's
 /// command queue's doing - (player slot, sequence) - and the session never reorders them.
 /// </remarks>
-public sealed class PlaySession
+public sealed partial class PlaySession
 {
+    // Below every sequence number a command can carry, so the first record of a slot in a turn rises above it.
+    private const long NoCommandYet = -1;
+
     private readonly World _world;
     private readonly ITransport _transport;
     private readonly int _orderingPeer;
     private readonly int _payloadByteLimit;
     private readonly int _gatheredCommandCapacity;
     private readonly long[] _nextSequence;
+
+    // The sequence of the last record each slot had in the turn being read, reset for every turn: what a
+    // record of that slot has to rise above (see RefuseASequenceThatDoesNotRise).
+    private readonly long[] _lastSequenceInTurn;
 
     // The command types this session carries, by key, sorted so a key off the transport resolves by a binary
     // search with nothing allocated. The key is the same number in every process (NamespacedId), so a peer,
@@ -60,6 +67,7 @@ public sealed class PlaySession
         SlotCount = setup.SlotCount;
         TurnDelay = setup.TurnDelay;
         _nextSequence = new long[setup.SlotCount];
+        _lastSequenceInTurn = new long[setup.SlotCount];
         (_typeKeys, _types) = SortedByKey(setup.CommandTypes);
         _command = new ByteWriter(transport.MessageByteLimit);
         _received = new byte[transport.MessageByteLimit];
@@ -170,8 +178,12 @@ public sealed class PlaySession
             return false;
         }
 
-        SubmitTheTurn(tick);
+        // Taken off the session before it is read: a turn the session refuses is a message that has been
+        // delivered and judged, so the next poll reads the next turn rather than those bytes again.
+        var turnBytes = _turnByteCount;
         _turnByteCount = 0;
+        RefuseATurnNoPeerSent(tick, turnBytes);
+        SubmitTheTurn(tick, turnBytes);
         WaitingOnTurnForTick = -1;
         _world.Advance();
         return true;
@@ -288,105 +300,5 @@ public sealed class PlaySession
         }
 
         return (keys, sorted);
-    }
-
-    // Takes messages off the transport until there are none or a turn is reached. Commands go to the
-    // ordering peer's pile; the turn is kept whole and whatever was sent behind it stays in the inbox, so
-    // the order a sender sent its messages in survives.
-    private void ReceiveUpToATurn()
-    {
-        while (_turnByteCount == 0 && _transport.TryReceive(_received, out var fromPeer, out var byteCount))
-        {
-            var reader = new ByteReader(_received.AsSpan(0, byteCount));
-            var kind = reader.ReadByte("message kind");
-            switch (kind)
-            {
-                case PeerMessage.TurnKind:
-                    _received.AsSpan(0, byteCount).CopyTo(_turn);
-                    _turnByteCount = byteCount;
-                    break;
-                case PeerMessage.CommandKind when _ordering is { } ordering:
-                    ordering.Keep(ref reader, fromPeer);
-                    break;
-                case PeerMessage.CommandKind:
-                    throw new ByteFormatException(
-                        string.Create(
-                            CultureInfo.InvariantCulture,
-                            $"Peer {fromPeer} sent a command to peer {_transport.LocalPeer}, and peer "
-                            + $"{_orderingPeer} is the one that gathers the turns."),
-                        0,
-                        "message kind");
-                default:
-                    throw new ByteFormatException(
-                        string.Create(
-                            CultureInfo.InvariantCulture,
-                            $"Peer {fromPeer} sent peer {_transport.LocalPeer} a message of kind {kind}, "
-                            + $"which is neither a command nor a turn."),
-                        0,
-                        "message kind");
-            }
-        }
-    }
-
-    // The commands of this tick's turn into the world's queue, in the order the turn lists them.
-    private void SubmitTheTurn(long tick)
-    {
-        var reader = new ByteReader(_turn.AsSpan(0, _turnByteCount));
-        reader.ReadByte("message kind");
-        var turnTick = reader.ReadInt64("turn tick");
-        if (turnTick != tick)
-        {
-            throw new ByteFormatException(
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"The turn that reached peer {_transport.LocalPeer} is for tick {turnTick}, and the tick "
-                    + $"it waits to run is {tick}."),
-                sizeof(byte),
-                "turn tick");
-        }
-
-        var count = reader.ReadCount("turn commands", _gatheredCommandCapacity, PeerMessage.SmallestRecordBytes);
-        for (var i = 0; i < count; i++)
-        {
-            var at = _turnByteCount - reader.Remaining;
-            var type = TypeOf(reader.ReadUInt64("command type"), at);
-            var playerSlot = SlotIn(reader.ReadInt32("player slot"), at);
-            var sequence = reader.ReadInt64("sequence");
-            var payload = reader.ReadBlock("payload", _payloadByteLimit);
-            _world.Submit(new Command(type, playerSlot, tick, sequence, payload));
-        }
-
-        reader.ExpectEnd();
-    }
-
-    private NamespacedId TypeOf(ulong key, int at)
-    {
-        var found = Array.BinarySearch(_typeKeys, key);
-        if (found < 0)
-        {
-            throw new ByteFormatException(
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"No command type of this session has the key {key}."),
-                at,
-                "command type");
-        }
-
-        return _types[found];
-    }
-
-    private int SlotIn(int playerSlot, int at)
-    {
-        if ((uint)playerSlot >= (uint)SlotCount)
-        {
-            throw new ByteFormatException(
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"Player slot {playerSlot} is not one of the {SlotCount} slots this session holds."),
-                at,
-                "player slot");
-        }
-
-        return playerSlot;
     }
 }

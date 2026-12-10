@@ -22,6 +22,10 @@ public class PlaySessionTests
     // The amounts as decimal digits in (player slot, sequence) order: 2, then 4, then 3, then 1.
     private const long InSlotThenSequenceOrder = 2431;
 
+    // The kind byte, the tick and a count of 0 (work/m2-play-sessions/progress.md, T1).
+    private static readonly string[] TheEmptyTurnForTickZero =
+        ["turn for tick 0 with 0 commands in 13 bytes"];
+
     // Two commands of each of two slots, each slot's second behind the other slot's first.
     private static readonly int[] SlotsThatSubmitInTurn = [1, 0, 0, 1];
 
@@ -74,6 +78,20 @@ public class PlaySessionTests
         Plays.Run(session, TicksRunFirst);
 
         Assert.That(Plays.TrailOf(played), Is.EqualTo(Plays.TrailOf(advanced)));
+    }
+
+    [Test]
+    public void TryAdvance_OfATickWithNoCommands_SendsThatTicksTurnAsAnEmptyMessage()
+    {
+        using var host = new WorldHost();
+        var network = Plays.Network(peerCount: 2);
+        var session = Plays.Builder(host.Build(new OrdersModule()), network.PeerAt(0), Slots).Build();
+
+        Plays.Run(session, 1);
+
+        // With nothing on the wire a peer could not tell "no commands this tick" from "the turn has not
+        // arrived", so a tick with no commands is gated by an empty turn like any other.
+        Assert.That(Plays.TurnsSentTo(network.PeerAt(1)), Is.EqualTo(TheEmptyTurnForTickZero));
     }
 
     [Test]

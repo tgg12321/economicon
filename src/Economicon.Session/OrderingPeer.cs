@@ -24,6 +24,7 @@ internal sealed class OrderingPeer
     private readonly ITransport _transport;
     private readonly ulong[] _typeKeys;
     private readonly int _slotCount;
+    private readonly int _turnDelay;
     private readonly int _payloadByteLimit;
     private readonly ByteWriter _turn;
     private readonly Gathered[] _commands;
@@ -40,6 +41,7 @@ internal sealed class OrderingPeer
         _transport = transport;
         _typeKeys = typeKeys;
         _slotCount = setup.SlotCount;
+        _turnDelay = setup.TurnDelay;
         _payloadByteLimit = setup.CommandPayloadByteLimit;
         _turn = new ByteWriter(transport.MessageByteLimit);
         _commands = new Gathered[setup.GatheredCommandCapacity];
@@ -152,6 +154,24 @@ internal sealed class OrderingPeer
                     CultureInfo.InvariantCulture,
                     $"targets tick {targetTick}, and the turn for tick {LastGatheredTurnTick} was gathered "
                     + $"already"),
+                "target tick",
+                fromPeer);
+        }
+
+        // No peer in lockstep can target a tick further out than the turn delay reaches: it cannot have run a
+        // tick whose turn this peer has not gathered, so the furthest it can be is one tick ahead of the turn
+        // that comes next, plus k. The bound is what keeps the pile below bounded by the ticks in flight: a
+        // peer could otherwise fill it with commands for a tick that never comes, and every tick after that
+        // would walk over them.
+        var furthestTick = LastGatheredTurnTick + 1 + _turnDelay;
+        if (targetTick > furthestTick)
+        {
+            throw Refusal(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"targets tick {targetTick}, and the furthest tick a command can reach is {furthestTick}: "
+                    + $"a turn delay of {_turnDelay} ticks past tick {LastGatheredTurnTick + 1}, the tick the "
+                    + $"turn that comes next is for"),
                 "target tick",
                 fromPeer);
         }

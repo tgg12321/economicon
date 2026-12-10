@@ -192,6 +192,72 @@ public class PlaySessionRefusalTests
                 .Contains("targets tick 0, and the turn for tick 1 was gathered already"));
     }
 
+    [Test]
+    public void TryAdvance_AfterAPeerSentACommandForATickFurtherOutThanTheTurnDelayReaches_NamesThatTick()
+    {
+        using var host = new WorldHost();
+        var session = SessionSentByPeerOne(
+            host,
+            Plays.CommandMessage(Plays.PostType.Key, playerSlot: 0, targetTick: 99, sequence: 0),
+            out _);
+
+        Assert.That(
+            session.TryAdvance,
+            Throws.InstanceOf<ByteFormatException>().With.Message
+                .Contains("targets tick 99, and the furthest tick a command can reach is 1"));
+    }
+
+    [Test]
+    public void TryAdvance_AfterAPeerSentATurnWithTwoRecordsOfOneSlotAndSequence_SaysASlotsCommandsRise()
+    {
+        using var host = new WorldHost();
+        var session = SessionSentByPeerOne(
+            host, Plays.TurnMessage(tick: 0, (Slot: 1, Sequence: 4L), (Slot: 1, Sequence: 4L)), out _);
+
+        Assert.That(
+            session.TryAdvance,
+            Throws.InstanceOf<ByteFormatException>().With.Message
+                .Contains("player slot 1 with sequence 4 after one with sequence 4"));
+    }
+
+    [Test]
+    public void TryAdvance_AfterAPeerSentATurnWhoseLastRecordIsWrong_QueuesNoneOfIt()
+    {
+        using var host = new WorldHost();
+        var network = Plays.Network(peerCount: 2);
+        var world = host.Build(new OrdersModule());
+        var session = Plays.Builder(world, network.PeerAt(0), Slots).Build();
+        network.PeerAt(1)
+            .Send(0, Plays.TurnMessage(tick: 0, (Slot: 0, Sequence: 0L), (Slot: Slots, Sequence: 0L)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(session.TryAdvance, Throws.InstanceOf<ByteFormatException>());
+
+            // The good record of the turn reached the world's queue no more than the bad one did: a turn is
+            // read whole, or none of it is taken, so a refused message leaves the world where it was.
+            Assert.That(world.QueuedCommandCount, Is.Zero);
+            Assert.That(session.Tick, Is.Zero);
+        });
+    }
+
+    [Test]
+    public void TryAdvance_AfterTheTurnItRefused_ReadsTheNextTurnInsteadOfThoseBytesAgain()
+    {
+        using var host = new WorldHost();
+        var session = SessionSentByPeerOne(
+            host, Plays.TurnMessage(tick: 0, (Slot: Slots, Sequence: 0L)), out _);
+        Assert.That(session.TryAdvance, Throws.InstanceOf<ByteFormatException>());
+
+        var ran = session.TryAdvance();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ran, Is.True);
+            Assert.That(session.Tick, Is.EqualTo(1));
+        });
+    }
+
     // A session on peer 0 of a two-peer network, with peer 1's bytes already sent to it: what a peer puts on
     // a wire, which the session has to refuse rather than trust.
     private static PlaySession SessionSentByPeerOne(

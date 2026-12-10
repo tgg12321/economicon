@@ -20,6 +20,12 @@ internal static class Plays
     /// <summary>The kind byte of a turn message.</summary>
     internal const byte TurnKind = 2;
 
+    // The documented sizes, written out here rather than read from the session, so a change to the layout
+    // fails these tests rather than hiding behind it: the fewest bytes one record of a turn takes, and room
+    // for a turn of a handful of records.
+    private const int SmallestRecordBytes = sizeof(ulong) + sizeof(int) + sizeof(long) + sizeof(uint);
+    private const int TurnWritingBytes = 256;
+
     /// <summary>The command type of <see cref="OrdersModule"/>, read once as a host reads it.</summary>
     internal static readonly NamespacedId PostType = new(OrdersModule.Post);
 
@@ -78,6 +84,49 @@ internal static class Plays
         writer.WriteInt64(sequence);
         writer.WriteBlock(PayloadOf(new Order(Row: 0, Amount: 1)));
         return writer.Written.ToArray();
+    }
+
+    /// <summary>
+    /// A turn message as the peer that gathers sends one, written by hand so a test can send one the session
+    /// must refuse. Every record carries the orders module's command type and one order as its payload.
+    /// </summary>
+    internal static byte[] TurnMessage(long tick, params (int Slot, long Sequence)[] records)
+    {
+        var writer = new ByteWriter(TurnWritingBytes);
+        writer.WriteByte(TurnKind);
+        writer.WriteInt64(tick);
+        writer.WriteCount(records.Length);
+        foreach (var (slot, sequence) in records)
+        {
+            writer.WriteUInt64(PostType.Key);
+            writer.WriteInt32(slot);
+            writer.WriteInt64(sequence);
+            writer.WriteBlock(PayloadOf(new Order(Row: 0, Amount: 1)));
+        }
+
+        return writer.Written.ToArray();
+    }
+
+    /// <summary>
+    /// The turns waiting for <paramref name="peer"/>, each read back as one line of text: the tick it is for
+    /// and how many commands it carries, which is what the peer that gathers puts on the wire.
+    /// </summary>
+    internal static string[] TurnsSentTo(ITransport peer)
+    {
+        var read = new List<string>();
+        var into = new byte[peer.MessageByteLimit];
+        while (peer.TryReceive(into, out _, out var byteCount))
+        {
+            var reader = new ByteReader(into.AsSpan(0, byteCount));
+            Assert.That(reader.ReadByte("message kind"), Is.EqualTo(TurnKind));
+            var tick = reader.ReadInt64("turn tick");
+            var count = reader.ReadCount("turn commands", int.MaxValue, SmallestRecordBytes);
+            read.Add(string.Create(
+                CultureInfo.InvariantCulture,
+                $"turn for tick {tick} with {count} commands in {byteCount} bytes"));
+        }
+
+        return [.. read];
     }
 
     /// <summary>
