@@ -50,7 +50,6 @@ public sealed partial class EngineSuite : IDisposable
     private HashLoad? _hashLoad;
     private FieldImageLoad? _fieldImage;
     private SerializeLoad? _serializeLoad;
-    private RulesLoad? _rulesLoad;
 
     /// <summary>
     /// The ticks the latest pass of <c>diag-load</c> ran, warm-up and measured, counted by the zones each
@@ -137,13 +136,6 @@ public sealed partial class EngineSuite : IDisposable
     /// and that every read of every one of them was checked.
     /// </summary>
     public long SerializeLoadRecordsReadBack => _serializeLoad?.RecordsReadBack ?? 0;
-
-    /// <summary>
-    /// The fold of every rule result the latest pass of <c>rules-load</c> evaluated; zero until it has run. A
-    /// tick's evaluations are the pass's whole work, so the fold says which ticks really ran: no evaluation
-    /// can be dropped while its result is read here.
-    /// </summary>
-    public ulong RulesLoadAccumulated => _rulesLoad?.Accumulated ?? 0;
 
     /// <summary>The suite's scenarios, in the order one pass of the suite runs them (questions.md, A8).</summary>
     public BenchmarkScenario[] Scenarios() =>
@@ -235,16 +227,6 @@ public sealed partial class EngineSuite : IDisposable
             // which ticks really ran (work/m2-binary-format/goal.md, *Agents decide*, on whether a scenario
             // reports extra numbers).
             Produced = () => FormattableString.Invariant($"{SerializeLoadRecordsReadBack}"),
-        };
-
-    // rules-load's size and budget are written beside its load (RulesLoad), not above with the others'.
-    private BenchmarkScenario RulesLoadScenario() =>
-        new($"{Name}:rules-load", RulesLoad.WarmUpTicks, RulesLoad.MeasuredTicks, RulesLoad.Budget, StartRulesLoad)
-        {
-            // The fold of the pass's rule results, in the 16 hex digits the other folds are written in: the
-            // report then says which ticks really ran, and carries the one number a reader can compare
-            // between two machines, or between a regular and a NativeAOT build, without running a test.
-            Produced = () => FormattableString.Invariant($"0x{RulesLoadAccumulated:X16}"),
         };
 
     // What a world scenario's latest pass took per system, and nothing before it has run. Every world
@@ -400,16 +382,6 @@ public sealed partial class EngineSuite : IDisposable
     {
         var load = new SerializeLoad();
         _serializeLoad = load;
-
-        return load.RunTick;
-    }
-
-    // A pass of its own for every start, as the loads above have. The start is where the pass's table is
-    // drawn and its two rules are compiled, so a tick evaluates and does nothing else.
-    private Action<long> StartRulesLoad(TimeProvider time)
-    {
-        var load = new RulesLoad();
-        _rulesLoad = load;
 
         return load.RunTick;
     }

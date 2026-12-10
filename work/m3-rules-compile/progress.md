@@ -1674,3 +1674,24 @@ written (goal.md *Approach* step 0).
 
 **To restart:** when `m3-content-packs` and then `m3-defs-binding` are on `main`, clear `blocked_by` on T8 and
 T9 and run the autopilot for this goal.
+
+## Merge of main with content packs (2026-12-09)
+
+**In one line:** `origin/main` merged (`e2d0970`: `m3-content-packs`, `m2-binary-format`, `m2-field-images`,
+`m1-table-stores-hashing`); T8 and T9 no longer wait on `m3-content-packs`. `m3-defs-binding` is still not on
+`main` (only its goal.md is), so T8 checks that first, as its notes say.
+
+**Conflicts, each kept from both sides**
+- `PublicAPI.Unshipped.txt` (Content and Core): union of both sides' lines; neither side removed one.
+- `Program.cs` and the three unknown-verb tests (`DiagCommandTests`, `EconProcessTests`): both verbs, so the
+  usage line lists `bench, content, diag, hash-trail, info, rules`.
+- `EngineSuite.cs`: main's four new scenarios kept, `rules-load` appended after `pack-order`. The file went past
+  the 400-line limit, so `rules-load`'s field, fold, scenario and start moved to `EngineSuite.RulesLoad.cs`, as
+  main put `pack-order` in `EngineSuite.PackOrder.cs`.
+- `EngineSuiteTests.cs`: main's version plus this goal's constants, the name in the suite's list, the
+  zero baseline in the whole-suite test, and the two rules-load tests, now finding the scenario by name
+  (`RulesLoadOf`) rather than by index 6, which main's hash-load now holds. No expectation changed.
+- `Economicon.Content.Tests.csproj`: main's CsCheck reference and test packs plus the Testing reference both had.
+
+**Evidence:** fast check `GREEN in 14.0s` with the same three notes for review as before (reasons under T3 to
+T7). `EngineSuiteTests`, `RulesLoad*`, `RulesCommand*` and `DiagCommandTests` including the slow ones: 66 passed.
