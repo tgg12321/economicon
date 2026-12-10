@@ -17,22 +17,28 @@ public sealed class PresentationSuite : IDisposable
     /// <summary>The suite's name: the pack part of every scenario name below.</summary>
     public const string Name = "presentation";
 
-    // Frames enough that a stray allocation of a few bytes a frame cannot hide in the count and the median
-    // sits on a frame of its own, and few enough that a pass is milliseconds: a frame was measured at
-    // 0.0013 ms (work/m4-platform-input/progress.md, T1). The counts the allocation test runs with
-    // (EventPumpAllocationTests), so the pass and the test measure the same frames.
-    private const int InputFrameWarmUpFrames = 64;
+    // Measured frames enough that a stray allocation of a few bytes a frame cannot hide in the count and the
+    // median sits on a frame of its own, which is the count the allocation test runs with
+    // (EventPumpAllocationTests). Eight times its warm-up, because something of SDL's or the runtime's is
+    // paid once somewhere between the 64th and the 512th frame: with 64 warm-up frames every pass on the
+    // owner's PC read a maximum of 0.70 to 0.95 ms against a median of 0.0026 ms, and with 512 the maximum
+    // is 0.0049 to 0.0132 ms (progress.md, T6). A pass is 1,536 frames either way, which is milliseconds.
+    private const int InputFrameWarmUpFrames = 512;
     private const int InputFrameMeasuredFrames = 1_024;
 
-    // The epic's budget for a frame of input: a median of a tenth of a millisecond, which is a seventieth of
-    // the 6.9 ms frame a game at 144 fps has (goal.md, *Performance*; design section 9). The 99th percentile
-    // and the maximum are this task's, measured on the owner's PC (progress.md, T6): a frame of input is
-    // microseconds, so both are far under a frame, and the maximum leaves room for the scheduler to take the
-    // thread away once in a pass on a machine the owner is playing on. A provisional budget may be tightened
-    // from a measurement and never loosened.
+    // The epic's provisional budget was a median of 0.1 ms, a seventieth of the 6.9 ms frame a game at
+    // 144 fps has (goal.md, *Performance*; design section 9). Seven Release passes on the owner's PC, while
+    // another lane was measuring beside them, read medians of 0.0026 to 0.0044 ms, 99th percentiles of
+    // 0.0042 to 0.0109 ms and a slowest frame of 0.0298 ms (progress.md, T6), so the median is tightened to
+    // four and a half times the slowest median measured and the 99th percentile to four and a half times the
+    // worst, which leaves room for the owner's own game beside a run. The slowest frame keeps the frame
+    // instead: on the same PC it read between 0.0049 and 1.07 ms over the task's runs, by how loaded the
+    // machine was, so a maximum in microseconds would fail on the load of the moment rather than on a slower
+    // pump, while a frame of input that cost a whole frame at 144 fps is a hitch whatever the load (design
+    // section 9). A provisional budget may be tightened from a measurement and never loosened.
     private static readonly TickBudget InputFrameBudget = new(
-        Median: TimeSpan.FromMilliseconds(0.1),
-        Percentile99: TimeSpan.FromMilliseconds(0.2),
+        Median: TimeSpan.FromMilliseconds(0.02),
+        Percentile99: TimeSpan.FromMilliseconds(0.05),
         Maximum: TimeSpan.FromMilliseconds(6.9));
 
     private InputFrameLoad? _inputFrame;
