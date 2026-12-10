@@ -206,10 +206,11 @@ internal sealed partial class DefBinding
             return;
         }
 
-        // An ID holds no character that JSON escapes, so what is written here is what the file wrote.
+        // An ID holds no character that JSON escapes, so what is written here is what the file wrote: its
+        // own bytes, quotes included, so nothing is encoded a second time.
         if (IsClean)
         {
-            writer.WriteStringValue(written);
+            writer.WriteRawValue(value.QuotedText);
         }
     }
 
