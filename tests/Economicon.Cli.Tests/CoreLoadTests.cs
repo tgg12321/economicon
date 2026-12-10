@@ -2,6 +2,7 @@
 
 using Economicon.Core;
 using Economicon.Sim;
+using Economicon.Testing;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -11,6 +12,8 @@ namespace Economicon.Cli.Tests;
 /// that size, the ten systems that visit every entity in parallel chunks, and the table store its field pass
 /// writes and folds in chunk order.
 /// </summary>
+// Apart from the fixtures that run in parallel: this one measures allocation (Allocation.Measure).
+[NonParallelizable]
 public class CoreLoadTests
 {
     // The size these tests run. What a tick visits, spawns, removes and folds is the same shape at any size,
@@ -23,6 +26,10 @@ public class CoreLoadTests
     // Four chunks of the field pass and sixteen of a visit: enough that a chunk folded out of place is
     // another number and that eight threads each get chunks.
     private const int ChunkSize = 64;
+
+    // Enough ticks that a byte allocated once a tick shows, and few enough to stay well inside the second.
+    private const int WarmUpTicks = 2;
+    private const int MeasuredTicks = 4;
 
     private static readonly NamespacedId EntityIds = new(NoEntities.StoreId);
 
@@ -65,6 +72,21 @@ public class CoreLoadTests
     public void CoreLoadModule_WithAFieldStoreOfNoRows_Fails()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new CoreLoadModule(Entities, ChurnPerTick, fieldRows: 0));
+    }
+
+    [TestCase(1)]
+    [TestCase(8)]
+    public void Advance_AfterWarmUp_AllocatesNothingOnTheTicksOwnThread(int threads)
+    {
+        using var host = new CoreLoadWorld(TheModule(), threads, ChunkSize);
+        var world = host.Filled();
+
+        // The tick's own thread: what a worker allocates is held to zero by the scheduler's own allocation
+        // tests (tests/Economicon.Core.Tests/Jobs), which read every thread's count.
+        var allocated = Allocation.Measure(WarmUpTicks, MeasuredTicks, _ => world.Advance());
+
+        Assert.That(allocated, Is.Zero);
+        Assert.That(world.Entities.LiveCount, Is.EqualTo(Entities));
     }
 
     // The latest hash the world took of one of its stores, which it takes at the end of every tick.

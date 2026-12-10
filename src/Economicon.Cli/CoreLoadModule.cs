@@ -24,6 +24,13 @@ public sealed class CoreLoadModule : IModule
     /// <summary>The rows of the table store the scenario's field pass writes and folds.</summary>
     public const int ScenarioFieldRows = 65_536;
 
+    /// <summary>
+    /// The elements a chunk of the scenario's parallel work holds: the number measured fastest for this world
+    /// (work/m1-jobs/progress.md, T9). A world is handed its chunk size by whoever builds it; this is only the
+    /// number the scenario and its tests pass.
+    /// </summary>
+    public const int ScenarioChunkSize = 1_024;
+
     /// <summary>The archetypes the load spreads its entities over: four sets of its three components.</summary>
     public const int Archetypes = 4;
 
