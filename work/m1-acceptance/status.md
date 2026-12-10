@@ -1,3 +1,3 @@
-**Now:** The speed report now shows every part of a tick and the state it left; 5 of 8 steps done
+**Now:** The big world gives every machine the same result; 6 of 8 steps done
 **Health:** on-track
-**Updated:** 2026-12-10T11:30:29Z
+**Updated:** 2026-12-10T12:04:44Z

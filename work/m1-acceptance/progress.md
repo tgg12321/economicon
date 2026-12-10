@@ -925,3 +925,132 @@ per-tick work outside the timed systems. `core-load`'s own median was 2.06 ms ag
 
 The two scenarios that allocate are unchanged: `field-image` 28,280 bytes of the 51,712 its pass is allowed,
 and `pack-order`, which may allocate at all because loading runs as a background job and never in a tick.
+
+## 2026-12-10 - T6: the `core-load` trail reaches the cross-machine comparison
+
+**What changed.** `econ hash-trail engine` now writes a sixth section, `engine:core-load`: every store's hash
+at the end of every one of 128 ticks of one `core-load` world, a line per store per tick, in tick order. The
+section is declared in `EngineTrail.Sections()` beside the five that were there, so the comparing job in CI
+needed no change at all - it compares whatever trails arrived, byte for byte, and holds no list of sections
+(`.github/compare-trails.ps1`, header). `CoreLoadTrail` holds the world: the load's shape at 10,000 entities,
+1,000 churned a tick, a field store of 8,192 rows, chunks of 1,024, two worker threads, seed 1. Nothing of it
+is read from the machine.
+
+A line reads `engine:core-load <store id> <tick> ok <hash>`, for example
+`engine:core-load engine:core-load-level 10 ok bcea790087e1ec08`. The ticks run from the world's eleventh (the
+ten fill ticks are its setup) to its 138th, and within a tick the stores come in the trail's own order, which
+is their IDs'. Tick-major, so the first line two machines differ in is the earliest tick that moved and not
+merely the first one listed, and it names the store.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 40.2s`. New and changed tests:
+
+- `CoreLoadTrailTests` (fast, 0.3 s for the fixture), new:
+  `Section_OverAPrefixOfItsTicks_HoldsEveryStoresHashOfEveryTick_InTickThenStoreOrder` builds a world of the
+  section's own load, seed and chunk size beside it, keeps every tick in that world's own hash trail, and
+  holds the section's lines against it word for word - the store IDs, the tick numbers, the hashes and their
+  order. `..._NamesTheTickAndTheStoreOnEveryLine` holds that a line names both.
+  `Section_WrittenTwiceInOneProcess_HoldsTheSameLines` is the same-machine agreement the comparison rests on.
+  `Trail_TheWorldItsCoreLoadSectionAdvances_IsTheSizeTicksAndSeedTheSectionNames` reads the world's inputs
+  back and holds the tick count at or above the hundred the goal asks for.
+- `EngineTrailTests.Trail_HoldsEverySectionTheEngineDeclares_InTheOrderTheyAreDeclaredIn` and
+  `HashTrailJsonTests.HashTrailJson_TheSections_AreTheEnginesInTheOrderTheyWereWritten` now name six
+  sections, the new one last. Those two lists are what lets the comparing job hold no list of its own.
+- `EngineTrailTests` and `TestModTrailTests` pass a small tick count to `EngineTrail.Sections`, as they
+  already pass a small input count: those fixtures read the trail's shape, which holds at any number of
+  ticks, and a world of the section's size costs the fast tier more than every row they fold.
+- Slow tier, unchanged and green with the section in: `HashTrailCommandTests`
+  (`HashTrail_OverTheWholeInputSet_WritesNoCarriageReturnAndStaysInsideTheBound`, no carriage return and
+  inside the 1 MB bound, and `HashTrail_RunTwiceInOneProcess_WritesTheSameBytes`), `EngineTrailTests`'
+  culture cases, and `EconProcessTests.HashTrail_WrittenByTwoProcesses_IsTheSameBytes` - two real processes,
+  the same bytes.
+
+**What it looks like from the CLI.** `dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll hash-trail
+engine --out <file>`: `Trail engine written to <file> (458945 bytes)`, with 768 `engine:core-load` lines (128
+ticks x 6 stores: the load's five and the world's own store of entity IDs) and ticks 10 to 137. `--json`
+lists the six sections with their line counts and fingerprints, `engine:core-load` last at 768 lines.
+
+### Decision: how the `core-load` trail reaches the comparison (T6, 2026-12-10)
+
+**Options:**
+- **A sixth section of the engine trail** (chosen): `engine:core-load`, written by the verb that already
+  exists and compared by the job that already runs. `EngineTrail`'s own header says this is the route it was
+  built for - "a later goal adds a section here and changes nothing in CI" - and `compare-trails.ps1` holds
+  no list of sections or files, so nothing in `.github/` changes. The four producers (Windows x64, Linux
+  x64, macOS ARM64 and the NativeAOT binary) each write one file and the comparing job demands all four.
+- **A trail of its own**, `econ hash-trail core-load --out <file>`, uploaded as a fifth to eighth artifact.
+  It would separate the world's hashes from the number and draw rows, but it costs a step in each of the four
+  producing jobs and raises the comparing job's expected file count to eight - four changes to an owner file
+  for a separation the section name already gives, since every line names its section and the summary
+  reports per section.
+- **A new output read from `econ bench --json`** (the report's final state hash). Rejected: the bench is not
+  run in the comparing jobs, the number is one fold of one tick rather than every store of 128 ticks, so a
+  divergence would not say which tick or store moved, and goal.md's own risk note asks for the smallest
+  route and not an M2 verb.
+
+**Sources:** `src/Economicon.Cli/EngineTrail.cs` lines 12-20; `.github/compare-trails.ps1` lines 1-13 (no
+list of sections, no list of files, and it reports the first differing line); `.github/workflows/ci.yml`
+lines 88-102 (the producing step, kept its own step "so the job log times it against the 60 s budget") and
+lines 209-230 (the comparing job, four files expected); `tests/Economicon.Cli.Tests/HashTrailCommandTests.cs`
+line 18 (the 1 MB bound).
+
+**Chosen:** the section. Measured on the owner's PC (Release, busy with the owner's games and other lanes),
+four runs of the whole verb: 3.40, 3.48, 3.51 and 3.52 s of the 60 s the step is given, writing 458,945 bytes
+of the 1,048,576-byte bound (44%). The section's share of the file is exact: the same verb with the section
+cut to one tick wrote 411,092 bytes, so a tick costs 377 bytes and the section 48,230 (4.6% of the bound).
+Its share of the time is under the measurement's own noise - those one-tick runs read 3.72, 5.63, 6.09 and
+6.60 s, the PC having got busier - and T3's numbers for this size (a 2 s sweep of about 440 ticks in the test
+host) put the section's 138 ticks at about 0.6 s.
+
+### Decision: the section's world - size, seed, ticks, threads and what a row holds (T6, 2026-12-10)
+
+**Options:**
+- **10,000 entities, 1,000 churned a tick, 8,192 field rows, chunks of 1,024, two threads, seed 1, 128
+  ticks, every tick written in full** (chosen).
+- **The scenario's full size** (100,000 entities, 65,536 field rows). The comparison is about results and not
+  speed, and the full size costs ten times the ticks' work and ten times the fill (100 setup ticks against
+  10) on every runner, including the hosted ones, where T3 measured a factor of about 10.5 against this PC.
+  It would also put a world of 100 fill ticks in the fast test that reads the section's rows, which the 1 s
+  rule does not hold at.
+- **Fewer ticks (100, the goal's floor)**, or **a sample of ticks with a fold line per store** as the number
+  rows do. A sample would hide exactly what the section is for: the tick a divergence first shows in. At 377
+  bytes a tick, writing every tick costs 4.6% of the file bound, so sampling buys nothing.
+- **The machine's thread count** instead of two. Rejected: nothing about the trail may be read from the
+  machine, or a runner of two cores and a PC of sixteen would be comparing different runs. Two makes a chunk
+  run beside another chunk, which one would not; that the count changes no result is the thread sweep's
+  proof (`CoreLoadThreadSweepTests`), not this section's.
+
+**Sources:** `tests/Economicon.Sim.Tests/CoreLoadSize.cs` (10,000 entities and 8,192 field rows are the size
+the hosted equality proofs run at, and 10,000 is the floor goal.md sets); progress.md, T3 (the hosted factor,
+and the 2 s sweep at this size); docs/design, section 1 (10,000 is the bottom of the world sizes the engine
+is built for); `src/Economicon.Cli/EngineSuite.CoreLoad.cs` (the suite's own world, which this one is built
+like). Measured here: the file and time numbers in the decision above, and the fast fixture at 0.3 s.
+
+**Chosen:** the first. Ten chunks of entities for each visit system and eight of field rows still split the
+work several ways, so the ordered reduction and the parallel visits are what the comparison covers; 128 ticks
+is above the goal's hundred and inside both bounds with room; and a row holding one store's hash for one tick
+is what makes a red CI log say where to look. A row carries the outcome word `ok` where another section's
+carries an operation's outcome, so every line of the file is one shape.
+
+### The CI run: the trail compared across the three systems and the native build (T6)
+
+CI 48539802796 on this branch
+(`45fb0b4`), with the `core-load` section in the trail: **green**, all five jobs - the three OS jobs, the
+NativeAOT job and `compare-trails`. **Seed 1, 10,000 entities, 1,000 churned a tick, 8,192 field rows, chunks
+of 1,024, two worker threads, 128 ticks.** The comparing job's verdict: `All 4 trails are the same bytes.`
+
+| Producer | Trail file | Bytes | SHA256 | The write step |
+|---|---|---|---|---|
+| Windows x64 | `trail-windows-x64.txt` | 458,945 | `D7589B6F...F43E6EF4` | 5.7 s |
+| Linux x64 | `trail-linux-x64.txt` | 458,945 | `D7589B6F...F43E6EF4` | 4.6 s |
+| macOS ARM64 | `trail-macos-arm64.txt` | 458,945 | `D7589B6F...F43E6EF4` | 7.7 s |
+| Linux x64, NativeAOT | `trail-linux-x64-aot.txt` | 458,945 | `D7589B6F...F43E6EF4` | 4.9 s |
+| The owner's PC (Release, busy) | written here | 458,945 | `D7589B6F...F43E6EF4` | 3.4 s |
+
+Every write is inside the step's 60 s budget with over 50 s to spare, the slowest being macOS ARM64 at
+7.7 s, and the file is 44% of its 1 MB bound. The whole hash of the file is the same on five machines and
+builds, this PC's own run included, so the section's hashes of a `core-load` world's six stores over 128
+ticks are byte-identical on Windows, Linux, macOS ARM64 and the build games ship as.
+
+**Follow-up noticed.** `EngineTrail`'s header says 128 sample lines a row leave the file "at about 0.4 MB of
+the 1 MB bound - room for the section a later goal adds". That room is now taken (0.44 MB): a reader adding a
+seventh section has about 0.56 MB, which the line no longer says. One line of comment, no behaviour.
