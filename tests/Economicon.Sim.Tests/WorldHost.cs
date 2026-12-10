@@ -24,6 +24,8 @@ internal sealed class WorldHost : IDisposable
     private readonly int _hashInterval;
     private readonly int _hashTicks;
     private readonly int _chunkSize;
+    private readonly int _startingEntityRows;
+    private readonly int _startingEntityCommands;
 
     // The host's own scheduler; none when the test handed in a pool several worlds share, which stays the
     // test's to dispose.
@@ -32,7 +34,8 @@ internal sealed class WorldHost : IDisposable
     internal WorldHost(
         ulong seed = 20_261_209, int timedTicks = 8, long clockStep = 0, bool checksStoreAccess = true,
         int hashInterval = 1, int hashTicks = 128, int threads = 1, int chunkSize = 16, int ticksPerSample = 1,
-        JobScheduler? sharedJobs = null, int? logLinesPerTick = null)
+        JobScheduler? sharedJobs = null, int? logLinesPerTick = null, int startingEntityRows = 16,
+        int startingEntityCommands = 16)
     {
         Seed = new WorldSeed(seed);
         Time = new FakeTime { Step = clockStep };
@@ -48,6 +51,8 @@ internal sealed class WorldHost : IDisposable
         _hashInterval = hashInterval;
         _hashTicks = hashTicks;
         _chunkSize = chunkSize;
+        _startingEntityRows = startingEntityRows;
+        _startingEntityCommands = startingEntityCommands;
         _ownJobs = sharedJobs is null ? new JobScheduler(threads) : null;
         Jobs = sharedJobs ?? _ownJobs!;
         Metrics = new MetricSampler(capacity: 8, ticksPerSample);
@@ -81,6 +86,8 @@ internal sealed class WorldHost : IDisposable
             ChecksStoreAccess = _checksStoreAccess,
             HashInterval = _hashInterval,
             HashTickCapacity = _hashTicks,
+            StartingEntityRows = _startingEntityRows,
+            StartingEntityCommands = _startingEntityCommands,
         };
 
     internal World Build(IReadOnlyList<IModule> modules) => Builder(modules).Build();

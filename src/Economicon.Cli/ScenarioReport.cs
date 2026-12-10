@@ -23,6 +23,7 @@ internal sealed record ScenarioReport(
     long MaximumNanoseconds,
     int Hitches,
     long AllocatedBytes,
+    long BytesAllowed,
     ScenarioBaseline? Baseline,
     IReadOnlyList<string> Failures,
     IReadOnlyList<string> AgainstTheBaseline,
@@ -63,6 +64,7 @@ internal sealed record ScenarioReport(
             judgement.Measurement.MaximumNanoseconds,
             judgement.Measurement.Hitches,
             judgement.Measurement.AllocatedBytes,
+            judgement.BytesAllowed,
             judgement.Baseline,
             judgement.Failures,
             judgement.AgainstTheBaseline,
@@ -85,10 +87,7 @@ internal sealed record ScenarioReport(
     {
         ArgumentNullException.ThrowIfNull(output);
 
-        output.WriteLine(
-            $"{(Passes ? "ok" : "FAILED"),-8}{Scenario}: median {MedianNanoseconds} ns, "
-            + $"99th percentile {Percentile99Nanoseconds} ns, maximum {MaximumNanoseconds} ns, "
-            + $"hitches {Hitches}, bytes {AllocatedBytes}");
+        WriteItsTimes(output);
         // A run that was recorded has one complaint, that this machine had no baseline for the scenario, and
         // the line below answers it: the advice to record it would be stale, and a run is never judged
         // against the baseline it recorded itself.
@@ -129,6 +128,18 @@ internal sealed record ScenarioReport(
         WriteWhatItsWorldDid(output);
         WriteWhatRecordingDid(output, recording);
     }
+
+    // The scenario's own line: its verdict, its times and its bytes.
+    private void WriteItsTimes(TextWriter output) =>
+        output.WriteLine(
+            $"{(Passes ? "ok" : "FAILED"),-8}{Scenario}: median {MedianNanoseconds} ns, "
+            + $"99th percentile {Percentile99Nanoseconds} ns, maximum {MaximumNanoseconds} ns, "
+            + $"hitches {Hitches}, bytes {AllocatedBytes}"
+
+            // Said only where there is an allowance to say: without this a reader of a scenario that
+            // allocated could not tell a byte count the bench allowed from one that failed it, and every
+            // other scenario's line is the line it always was.
+            + (BytesAllowed == 0 ? string.Empty : $" of {BytesAllowed} allowed"));
 
     // What a scenario that ran a world says about it, each in one bounded line for a world of any size: the
     // JSON carries every system (progress.md, T8) and every store's hash.
@@ -177,8 +188,8 @@ internal sealed record ScenarioReport(
         else if (recording && Baseline is null)
         {
             output.WriteLine(
-                $"{ReasonIndent}not recorded: {Scenario} must be within its own budget and allocate "
-                + "nothing before a run of it may become its baseline.");
+                $"{ReasonIndent}not recorded: {Scenario} must be within its own budget and within the bytes "
+                + "it is allowed before a run of it may become its baseline.");
         }
     }
 }

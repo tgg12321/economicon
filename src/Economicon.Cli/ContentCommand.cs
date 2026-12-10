@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Collections.Immutable;
+using System.Text.Json;
+using Economicon.Content;
+
+namespace Economicon.Cli;
+
+/// <summary>
+/// <c>econ content</c>: loads a set of packs through the public loading API a game uses and shows what it
+/// found - the packs in load order with the reason for each place, the answer for one path over that order,
+/// and every fault with its pack, file and line. This is how an agent looks at content without a game
+/// (.claude/rules/visibility.md).
+/// </summary>
+internal static class ContentCommand
+{
+    public static int Run(string[] options, TextWriter output, TextWriter error)
+    {
+        if (ContentOptions.Parse(options) is not { } asked)
+        {
+            return Usage(error, options);
+        }
+
+        PackSet packs;
+        try
+        {
+            packs = PackSet.Open(asked.Sources, asked.Game, asked.PlayerOrder);
+        }
+        catch (ArgumentException notARearrangement)
+        {
+            // A player order that is not a rearrangement of the packs being loaded is a mistake in what was
+            // asked for, not a fault of any pack (goal.md, *Load order*).
+            error.WriteLine(notARearrangement.Message);
+            return Usage(error, options);
+        }
+        catch (IOException cannotRead)
+        {
+            return AnEngineError(error, cannotRead.Message);
+        }
+        catch (UnauthorizedAccessException cannotRead)
+        {
+            return AnEngineError(error, cannotRead.Message);
+        }
+
+        using (packs)
+        {
+            var report = Reported(asked, packs);
+            if (asked.Json)
+            {
+                output.WriteLine(JsonSerializer.Serialize(report, EconJsonContext.Default.ContentReport));
+            }
+            else
+            {
+                WriteText(report, output);
+            }
+
+            return packs.Ok ? ExitCode.Ok : ExitCode.ContentFaults;
+        }
+    }
+
+    private static ContentReport Reported(ContentOptions asked, PackSet packs) => new()
+    {
+        Ok = packs.Ok,
+        GameVersion = asked.Game?.ToString(),
+        GameVersionsChecked = asked.Game is not null,
+        Packs = asked.Verb == ContentVerb.Validate ? Listed(packs.Packs, asked) : null,
+
+        // A pack set with a fault has no load order, so there is no layered view to answer over either.
+        File = asked.Verb == ContentVerb.File && packs.Ok ? Answered(asked, packs) : null,
+        Errors = Reported(packs.Errors, asked),
+    };
+
+    private static PackListing Listed(ImmutableArray<OrderedPack> packs, ContentOptions asked)
+    {
+        var shown = ImmutableArray.CreateBuilder<PackListed>();
+        for (var at = asked.Skipped; at < packs.Length && shown.Count < asked.Limit; at++)
+        {
+            var pack = packs[at];
+            shown.Add(new PackListed(
+                pack.Manifest.Id,
+                pack.Manifest.Version.ToString(),
+                [.. pack.Manifest.Dependencies.Select(each => each.Id)],
+                NameOf(pack.Reason),
+                pack.Reason == PackOrderReason.FollowsDependency ? pack.Follows : null,
+                pack.Manifest.CarriesCode));
+        }
+
+        return new PackListing(packs.Length, asked.Skipped, asked.Limit, shown.DrainToImmutable());
+    }
+
+    private static FaultListing Reported(ImmutableArray<ContentError> faults, ContentOptions asked)
+    {
+        var shown = ImmutableArray.CreateBuilder<ContentError>();
+        for (var at = asked.Skipped; at < faults.Length && shown.Count < asked.Limit; at++)
+        {
+            shown.Add(faults[at]);
+        }
+
+        return new FaultListing(faults.Length, asked.Skipped, asked.Limit, shown.DrainToImmutable());
+    }
+
+    private static LayeredFileAnswer Answered(ContentOptions asked, PackSet packs)
+    {
+        var found = packs.Lookup.Find(asked.Path);
+        return new LayeredFileAnswer(
+            asked.Path, found.Ok, found.File?.Pack.Pack, found.Ok ? found.Overrides : []);
+    }
+
+    /// <summary>The name a pack's place is reported under, which a tool reading this output matches on.</summary>
+    private static string NameOf(PackOrderReason reason) => reason switch
+    {
+        PackOrderReason.FollowsDependency => "follows-dependency",
+        PackOrderReason.IdTieBreak => "id-tie-break",
+        PackOrderReason.PlayerOrder => "player-order",
+        _ => "none",
+    };
+
+    private static void WriteText(ContentReport report, TextWriter output)
+    {
+        if (report.Packs is { } packs)
+        {
+            output.WriteLine(Counted(packs.Total, "pack", packs.Skipped, packs.Shown.Length) + " in load order");
+            for (var at = 0; at < packs.Shown.Length; at++)
+            {
+                output.WriteLine($"  {packs.Skipped + at + 1} {OneLineOf(packs.Shown[at])}");
+            }
+
+            output.WriteLine(report.GameVersion is { } version
+                ? $"game versions: checked against {version}"
+                : "game versions: not checked, no game version was given");
+        }
+
+        if (report.File is { } file)
+        {
+            output.WriteLine(OneLineOf(file));
+        }
+
+        WriteFaults(report.Errors, output);
+    }
+
+    private static void WriteFaults(FaultListing faults, TextWriter output)
+    {
+        if (faults.Total == 0)
+        {
+            output.WriteLine("no faults");
+            return;
+        }
+
+        output.WriteLine(Counted(faults.Total, "fault", faults.Skipped, faults.Shown.Length));
+        foreach (var fault in faults.Shown)
+        {
+            output.WriteLine($"  {ContentError.NameOf(fault.Stage)} {fault}");
+        }
+    }
+
+    private static string OneLineOf(PackListed pack)
+    {
+        var place = pack.Follows is { } follows ? $"{pack.Reason} {follows}" : pack.Reason;
+        var needs = pack.Dependencies.IsEmpty ? "-" : string.Join(",", pack.Dependencies);
+        return $"{pack.Id} {pack.Version} {place} code:{(pack.CarriesCode ? "yes" : "no")} needs:{needs}";
+    }
+
+    private static string OneLineOf(LayeredFileAnswer file) => file.Found
+        ? $"{file.Path}: {file.Pack}{(file.Overrides.IsEmpty ? string.Empty : $", over {string.Join(",", file.Overrides)}")}"
+        : $"{file.Path}: in no pack of the load order";
+
+    // Bounded output says what it holds in all and which part of it this is (.claude/rules/visibility.md).
+    private static string Counted(int total, string thing, int skipped, int shown)
+    {
+        var counted = FormattableString.Invariant($"{total} {thing}{(total == 1 ? string.Empty : "s")}");
+        if (shown == total)
+        {
+            return counted;
+        }
+
+        // Paged past the end of the list: saying "showing 201 to 200" would be a line nobody can read.
+        return shown == 0
+            ? counted + FormattableString.Invariant($" (none shown, {skipped} passed over)")
+            : counted + FormattableString.Invariant($" (showing {skipped + 1} to {skipped + shown})");
+    }
+
+    private static int Usage(TextWriter error, string[] options)
+    {
+        error.WriteLine(
+            "Usage: econ content validate <pack>... [--json] [--game <version>] "
+            + "[--player-order <id,id,...>] [--limit <n>] [--skip <n>]");
+        error.WriteLine("       econ content file --path <path> <pack>... [the same options]");
+        error.WriteLine($"Got: econ content {string.Join(' ', options)}");
+
+        // A pack's own kind and the game's version are things only the caller knows: the engine has no game
+        // version of its own, and without one no pack's compatible game versions are checked.
+        error.WriteLine(
+            "A pack is a folder or a zip archive. --game <version> is the version of the game that is "
+            + "running, as major.minor.patch; without it the compatible-game-version check is not run. "
+            + "--player-order must name every pack exactly once and replaces the pack ID tie-break.");
+        error.WriteLine(FormattableString.Invariant(
+            $"--limit is at least 1 and {ContentOptions.DefaultLimit} by default; --skip pages through both lists."));
+        error.WriteLine("Exit codes: 0 no faults, 1 content faults, 2 usage error, 3 engine error.");
+        return ExitCode.UsageError;
+    }
+
+    private static int AnEngineError(TextWriter error, string message)
+    {
+        error.WriteLine(message);
+        return ExitCode.EngineError;
+    }
+}

@@ -96,11 +96,11 @@ public class DiagLoadTests
         var lines = Encoding.UTF8.GetString(output.ToArray()).Split('\n');
         Assert.That(lines, Has.Length.EqualTo(101));
         Assert.That(lines[0], Is.EqualTo(
-            """{"world":1,"tick":0,"system":"diag:system0","level":"info","category":"diag.load","message":"Step reached"}"""));
+            """{"world":1,"tick":0,"system":"diag:system0","entity":"","level":"info","category":"diag.load","message":"Step reached"}"""));
         Assert.That(lines[1], Is.EqualTo(
-            """{"world":1,"tick":0,"system":"diag:system0","level":"info","category":"diag.load","message":"Step 10 of system0 done"}"""));
+            """{"world":1,"tick":0,"system":"diag:system0","entity":"","level":"info","category":"diag.load","message":"Step 10 of system0 done"}"""));
         Assert.That(lines[99], Is.EqualTo(
-            """{"world":1,"tick":0,"system":"diag:system9","level":"info","category":"diag.load","message":"Step 90 of system9 done"}"""));
+            """{"world":1,"tick":0,"system":"diag:system9","entity":"","level":"info","category":"diag.load","message":"Step 90 of system9 done"}"""));
         Assert.That(lines.Count(line => line.EndsWith("done\"}", StringComparison.Ordinal)), Is.EqualTo(50));
         Assert.That(lines[100], Is.Empty);
     }

@@ -202,7 +202,7 @@ public class LogRateLimitTests
         {
             Assert.That(lines, Has.Length.EqualTo(ChunkLimit + 1));
             Assert.That(lines[..ChunkLimit], Is.All.EqualTo(
-                """{"world":7,"tick":5,"system":"pricing","level":"info","category":"testmod.pricing","message":"Market cleared"}"""));
+                """{"world":7,"tick":5,"system":"pricing","entity":"","level":"info","category":"testmod.pricing","message":"Market cleared"}"""));
             Assert.That(lines[^1], Is.EqualTo(
                 CountLine(tick: 5, dropped: 24, limit: ChunkLimit)));
             Assert.That(log.LinesDropped, Is.EqualTo(ChunkCount - ChunkLimit));
@@ -243,10 +243,10 @@ public class LogRateLimitTests
     }
 
     private static string TradeLine(long tick, int line, string system = "") =>
-        $$"""{"world":7,"tick":{{tick}},"system":"{{system}}","level":"info","category":"testmod.trade","message":"Trade {{line}} cleared"}""";
+        $$"""{"world":7,"tick":{{tick}},"system":"{{system}}","entity":"","level":"info","category":"testmod.trade","message":"Trade {{line}} cleared"}""";
 
     private static string CountLine(long tick, int dropped, int limit = Limit) =>
-        $$"""{"world":7,"tick":{{tick}},"system":"","level":"warn","category":"economicon.log","message":"Lines dropped over the limit of {{limit}} a tick: {{dropped}}"}""";
+        $$"""{"world":7,"tick":{{tick}},"system":"","entity":"","level":"warn","category":"economicon.log","message":"Lines dropped over the limit of {{limit}} a tick: {{dropped}}"}""";
 
     private static string[] LinesOf(MemoryStream output) =>
         Encoding.UTF8.GetString(output.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries);

@@ -40,10 +40,10 @@ public class ChunkLogTests
 
         Assert.That(TextOf(output), Is.EqualTo(
             """
-            {"world":7,"tick":42,"system":"pricing","level":"info","category":"testmod.pricing","message":"Priced 12 widgets"}
-            {"world":7,"tick":42,"system":"pricing","level":"info","category":"testmod.pricing","message":"Market cleared"}
-            {"world":7,"tick":1,"system":"market","level":"info","category":"testmod.trade","message":"Market cleared"}
-            {"world":7,"tick":43,"system":"pricing","level":"info","category":"testmod.pricing","message":"Priced 13 widgets"}
+            {"world":7,"tick":42,"system":"pricing","entity":"","level":"info","category":"testmod.pricing","message":"Priced 12 widgets"}
+            {"world":7,"tick":42,"system":"pricing","entity":"","level":"info","category":"testmod.pricing","message":"Market cleared"}
+            {"world":7,"tick":1,"system":"market","entity":"","level":"info","category":"testmod.trade","message":"Market cleared"}
+            {"world":7,"tick":43,"system":"pricing","entity":"","level":"info","category":"testmod.pricing","message":"Priced 13 widgets"}
 
             """.ReplaceLineEndings("\n")));
     }

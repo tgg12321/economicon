@@ -171,8 +171,12 @@ public class WidgetInspectionTests
         return table.Hash();
     }
 
+    // The trail's entries for the mod's store, oldest tick first; the world's own store of its entity IDs is
+    // in the trail too, and is not the mod's result.
     private static HashTrailEntry[] TrailOf(World world) =>
-        [.. Enumerable.Range(0, world.HashTrail.Count).Select(index => world.HashTrail[index])];
+        [.. Enumerable.Range(0, world.HashTrail.Count)
+            .Select(index => world.HashTrail[index])
+            .Where(entry => entry.Store == InspectionModule.Tally)];
 
     private static void Advance(World world, int ticks)
     {

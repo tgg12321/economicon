@@ -162,23 +162,12 @@ internal sealed class LogMethod(
             space: method.ContainingNamespace.IsGlobalNamespace
                 ? null
                 : method.ContainingNamespace.ToDisplayString(),
-            types: [.. node.Ancestors().OfType<TypeDeclarationSyntax>().Select(Header).Reverse()],
+            types: [.. node.Ancestors().OfType<TypeDeclarationSyntax>().Select(PartialTypeSource.Header).Reverse()],
             declaration: $"{node.Modifiers} void {method.Name}({Parameters(method)})",
             logger: Named(method.Parameters[0]),
             level: $"{LevelType}.{level}",
             template: SymbolDisplay.FormatLiteral(template, quote: true),
             values: [.. values.Select(Named)]);
-    }
-
-    // The enclosing type's own declaration, repeated from the source rather than rebuilt from the symbol, so
-    // the generated part cannot disagree with the written one over a modifier or a kind.
-    private static string Header(TypeDeclarationSyntax type)
-    {
-        var keyword = type is RecordDeclarationSyntax { ClassOrStructKeyword.RawKind: not 0 } record
-            ? $"{record.Keyword.ValueText} {record.ClassOrStructKeyword.ValueText}"
-            : type.Keyword.ValueText;
-
-        return $"{type.Modifiers} {keyword} {type.Identifier.ValueText}";
     }
 
     private static string Parameters(IMethodSymbol method) =>
@@ -222,7 +211,7 @@ internal sealed class LogMethod(
     }
 
     // The rest of the declaration: the types around the method, and the parameters it takes. The types are
-    // read from the declaration rather than from the symbol because Header repeats that declaration verbatim:
+    // read from the declaration rather than from the symbol because PartialTypeSource.Header repeats that declaration verbatim:
     // whatever the generated part cannot carry has to be refused here, and nothing else.
     private static string? WhereItSitsOrWhatItTakes(
         IMethodSymbol method, MethodDeclarationSyntax node, Compilation compilation)

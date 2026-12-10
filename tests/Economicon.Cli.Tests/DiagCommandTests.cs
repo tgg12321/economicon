@@ -33,7 +33,7 @@ public class DiagCommandTests
     // The lines the quiet mod's system writes: the world names its system, so it carries that ID without the
     // mod setting anything.
     private static IEnumerable<string> QuietModLines => Enumerable.Range(0, Ticks).Select(tick =>
-        $$"""{"world":1,"tick":{{tick}},"system":"{{QuietMod.SystemId}}","level":"info","category":"{{QuietMod.Category}}","message":"Ran in tick {{tick}}"}""");
+        $$"""{"world":1,"tick":{{tick}},"system":"{{QuietMod.SystemId}}","entity":"","level":"info","category":"{{QuietMod.Category}}","message":"Ran in tick {{tick}}"}""");
 
     [Test]
     public void Diag_WritesEveryLogLineAsOneJsonObjectWithWorldTickSystemLevelAndMessage()
@@ -341,7 +341,11 @@ public class DiagCommandTests
 
         Program.Run(["frobnicate"], output, error);
 
-        Assert.That(error.ToString(), Is.EqualTo("Unknown command 'frobnicate'. Commands: bench, diag, hash-trail, info" + error.NewLine));
+        Assert.That(
+            error.ToString(),
+            Is.EqualTo(
+                "Unknown command 'frobnicate'. Commands: bench, content, diag, hash-trail, info"
+                + error.NewLine));
     }
 
     /// <summary>

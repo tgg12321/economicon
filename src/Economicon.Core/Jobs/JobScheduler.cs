@@ -137,13 +137,21 @@ public sealed class JobScheduler : IDisposable
     // Written so that no step can pass what an int holds, whatever the count.
     internal static int ChunkCount(int count, int chunkSize) => count == 0 ? 0 : ((count - 1) / chunkSize) + 1;
 
-    // A worker runs nothing but chunks, and a thread that holds a call is running that call's chunks. A
-    // nested call would wait for threads that are waiting for the chunk it was made from. Known from what
-    // the scheduler already holds, so no thread carries a flag of its own (progress.md, T2).
-    private void RefuseACallFromInsideAChunk()
+    /// <summary>
+    /// Whether the calling thread is running a chunk of this scheduler: a worker runs nothing but chunks, and
+    /// a thread that holds a call is running that call's chunks until the call returns. Known from what the
+    /// scheduler already holds, so no thread carries a flag of its own (progress.md, T2).
+    /// </summary>
+    internal bool RunsAChunkOnThisThread()
     {
         var thread = Thread.CurrentThread;
-        if (Array.IndexOf(_workers, thread) >= 0 || IsInsideACall(thread))
+        return Array.IndexOf(_workers, thread) >= 0 || IsInsideACall(thread);
+    }
+
+    // A nested call would wait for threads that are waiting for the chunk it was made from.
+    private void RefuseACallFromInsideAChunk()
+    {
+        if (RunsAChunkOnThisThread())
         {
             throw new InvalidOperationException(
                 "A parallel call was made from inside a chunk of the same scheduler. A chunk is already one "

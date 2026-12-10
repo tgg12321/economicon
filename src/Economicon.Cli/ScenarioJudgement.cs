@@ -14,6 +14,7 @@ namespace Economicon.Cli;
 public sealed record ScenarioJudgement(
     string Scenario,
     ScenarioMeasurement Measurement,
+    long BytesAllowed,
     ScenarioBaseline? Baseline,
     IReadOnlyList<string> Failures,
     IReadOnlyList<string> AgainstTheBaseline)
@@ -99,7 +100,8 @@ public sealed record ScenarioJudgement(
                 baseline.Percentile99Nanoseconds, Percentile99PercentOfBaseline);
         }
 
-        return new ScenarioJudgement(name, measurement, baseline, failures, againstTheBaseline)
+        return new ScenarioJudgement(
+            name, measurement, BytesAllowedOf(scenario), baseline, failures, againstTheBaseline)
         {
             MedianLimit = medianLimit,
         };
@@ -158,13 +160,23 @@ public sealed record ScenarioJudgement(
     /// <summary>
     /// What the zero-byte rule makes of one pass: the line saying how much the measured ticks allocated, and
     /// nothing where they allocated nothing. Exact: zero bytes on the tick's thread, no tolerance (goal.md,
-    /// *Decisions already made*). The bytes of a scenario that counts its other threads' are the sum over
-    /// all of them (<see cref="BenchmarkScenario.AllocatedOnOtherThreads"/>), and the line says so: whoever
-    /// reads it should not look for them on the tick's thread alone.
+    /// *Decisions already made*). A scenario that states a
+    /// <see cref="BenchmarkScenario.BytesAllowedPerTick"/> is read against that allowance over its measured
+    /// ticks instead, and the line then says both numbers so a reader sees what was allowed as well as what
+    /// was spent. Nothing either way for a scenario that may allocate, which measures loading rather than a
+    /// tick (<see cref="BenchmarkScenario.MayAllocate"/>): its bytes are reported and judged by no rule. The
+    /// bytes of a scenario that counts its other threads' are the sum over all of them
+    /// (<see cref="BenchmarkScenario.AllocatedOnOtherThreads"/>), and the line says so: whoever reads it
+    /// should not look for them on the tick's thread alone.
     /// </summary>
-    internal static string? WhatTheZeroByteRuleSays(BenchmarkScenario scenario, ScenarioMeasurement measurement)
+    internal static string? WhatTheZeroByteRuleSays(
+        BenchmarkScenario scenario, ScenarioMeasurement measurement)
     {
-        if (measurement.AllocatedBytes == 0)
+        ArgumentNullException.ThrowIfNull(scenario);
+        ArgumentNullException.ThrowIfNull(measurement);
+
+        var allowed = BytesAllowedOf(scenario);
+        if (scenario.MayAllocate || measurement.AllocatedBytes <= allowed)
         {
             return null;
         }
@@ -172,7 +184,22 @@ public sealed record ScenarioJudgement(
         var where = scenario.AllocatedOnOtherThreads is null
             ? "on the tick's thread"
             : "on the tick's thread and the threads the scenario counts itself";
-        return $"the measured ticks allocated {measurement.AllocatedBytes} bytes {where}, where the budget is zero.";
+        return allowed == 0
+            ? $"the measured ticks allocated {measurement.AllocatedBytes} bytes {where}, where the budget is zero."
+            : $"the measured ticks allocated {measurement.AllocatedBytes} bytes {where}, where "
+                + $"{scenario.MeasuredTicks} ticks allowed {scenario.BytesAllowedPerTick} bytes each, "
+                + $"which is {allowed}.";
+    }
+
+    /// <summary>
+    /// The bytes a whole pass of <paramref name="scenario"/> may allocate: its stated allowance over its
+    /// measured ticks, and zero for every scenario that states none, which is the bench's rule.
+    /// </summary>
+    internal static long BytesAllowedOf(BenchmarkScenario scenario)
+    {
+        ArgumentNullException.ThrowIfNull(scenario);
+
+        return (long)scenario.BytesAllowedPerTick * scenario.MeasuredTicks;
     }
 
     private static void AddIfOverBudget(

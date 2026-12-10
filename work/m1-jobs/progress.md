@@ -1717,3 +1717,65 @@ is workable; `status.md` says `stuck`. A later session fetches, and clears the m
 `main` (questions.md, A3).
 
 **Not run.** The full check and the Release benchmarks: this session changed no code.
+
+## Merge of `origin/main` with `m1-entities` on it (2026-12-09)
+**What came in.** `m1-entities` (archetype tables, components, spawns and removals recorded through
+`SystemContext` into the world's command buffer and applied where `ApplyStructuralChanges` begins, the entity
+ID allocator hashed as a store), `m2-binary-format`, `m2-field-images` and `m3-content-packs`.
+
+**World and SystemContext.** Both goals' changes kept: the context carries this goal's scheduler, chunk size
+and chunk streams and main's run order, command buffer and log; the world runs the systems before the engine's
+phase, applies the buffer, runs the rest, then closes the tick (hashes, `Metrics.EndTick`, this goal's name for
+main's `Sample`). Systems still run one after another on the tick's thread, so the buffer's sort key (system
+order, then entity ID for removals, then recording order for spawns) is the same with any thread count for every
+command recorded on a system's own thread.
+
+### Decision: a spawn or removal recorded from inside a chunk fails (merge, 2026-12-09)
+**Question.** A system's job keeps a copy of its context, so a chunk on a worker could call `Spawn` or
+`Remove`. The buffer is not safe for that, and a spawn's place in the sort is how many commands came before it,
+which from several threads follows whichever thread came first: the IDs the spawns get, and so the hash trail,
+would differ between runs and thread counts.
+**Options.** (a) Refuse it: the scheduler already knows whether the calling thread is running one of its
+chunks (the check that refuses a nested parallel call, T2), and a refusal is the same with any number of
+threads, since the calling thread's chunks are refused too. (b) Let chunks record: a buffer per thread number
+and a sort key of (system order, call within the system, chunk index, order within the chunk), which needs a
+way for a chunk to say which chunk it is (`Spawn(in Chunk, ...)` on the public API) and a call count the world
+cannot see today. m1-entities kept the buffer internal for exactly this, so per-thread buffers can come later
+with no public change (work/m1-entities/progress.md, T5, option d).
+**Chosen.** (a). Nothing in the repo records from a chunk, and goal.md's `core-load` asks for 1,000 spawns and
+1,000 removals a tick, not for chunks that record them: a system records on its own thread before or after its
+parallel call, and a chunk that decides what to spawn can hand that back through an ordered reduction. (b)
+stays open to T9 if its measurements show recording on one thread is the bottleneck; lifting a refusal changes
+no behaviour a game relies on. The check costs a scan of the scheduler's workers and calls (none for the
+1-thread scheduler the bench worlds use). Tests: `EntityCommandThreadTests` (spawn and removal from a chunk fail
+with 1 and 8 threads; recording after a parallel call is applied).
+`Economicon.Core.csproj` gains `InternalsVisibleTo Economicon.Sim` for that one question
+(`JobScheduler.RunsAChunkOnThisThread`), which no game or mod needs to ask.
+
+**The log's entity.** Main put the entity a line is about on the log; this goal gave a job's chunks a
+`LogContext` of their own. The entity now lives in the log's own context (internal on `LogContext`), so a job's
+logger carries none: an entity one chunk set would land on another chunk's lines.
+
+**Other conflicts.** Bench scenarios, budgets, `PublicAPI.Unshipped.txt` (Core, Sim) and
+`benchmarks/baselines.jsonl` are the union of both sides; no recorded number changed. `EngineSuite.cs` went over
+400 lines, so jobs-load (`EngineSuite.JobsLoad.cs`) and field-image (`EngineSuite.FieldImage.cs`) moved to partial
+files, as main had done for entity-load and pack-order; `ScenarioReport.WriteTo` went over 50 lines and its first
+line moved to `WriteItsTimes`. The entity-load bench world is handed the suite's 1-thread scheduler and its log is
+now disposed with the suite (a log has a thread of its own since T6). `ScenarioJudgement` keeps both main's
+byte allowance and this goal's "on the threads the scenario counts itself" wording.
+
+**Test changes, one line each.**
+- `EngineSuiteTests`: scenarios are looked up by name (`Named`), not by position, since both sides appended
+  scenarios; the asserts that a looked-up scenario had the name it was looked up by were dropped as
+  tautological, and the full name order is still asserted in the first test. The world-less list holds both
+  sides' scenarios.
+- `LogRateLimitTests`, `ChunkLogTests`: expected lines gain `"entity":""`, the field main added to every line.
+- `WorldSharedPoolTests`: a world's trail now also holds its entity-ID store, so 3 entries a tick, not 2.
+- `WidgetInspectionTests`: the trail is filtered to the mod's store, for the same reason.
+- `EntityLoadTests`, `FloorPictureTests`, `WorkbenchTests` (main's): their worlds are handed a 1-thread
+  scheduler and chunk size 1, now required by `WorldBuilder`.
+- `WorldHost`, `WorldLogContextTests`: both sides' parameters and tests kept.
+
+**Notes for review after the merge.** The check lists main's own changes against the old merge base until the
+merge commit lands (removed or renamed tests, CI, golden files, `PartialTypeSource.cs`); each has its reason in
+its own goal's progress.md. The `Sample_*` renames are T7's (`EndTick`).

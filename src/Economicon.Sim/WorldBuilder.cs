@@ -20,6 +20,12 @@ public sealed class WorldBuilder
     // (work/m1-table-stores-hashing/progress.md, T7).
     private const int DefaultHashTickCapacity = 256;
 
+    // As small as the entity ID allocator starts, so a world with a handful of entities pays for a handful.
+    private const int DefaultStartingEntityRows = 16;
+
+    // As small as the tables start: a world that spawns a handful a tick pays for a handful.
+    private const int DefaultStartingEntityCommands = 16;
+
     private readonly IReadOnlyList<IModule> _modules;
 
     /// <summary>Declares a world's modules; nothing registers until <see cref="Build"/> is called.</summary>
@@ -68,6 +74,20 @@ public sealed class WorldBuilder
     public required int MaximumLiveEntityIds { get; init; }
 
     /// <summary>
+    /// How many rows each archetype table of the world starts with. A table doubles when it fills, up to
+    /// <see cref="MaximumLiveEntityIds"/>, so a host that knows its world's size sets this to keep the
+    /// growing out of play.
+    /// </summary>
+    public int StartingEntityRows { get; init; } = DefaultStartingEntityRows;
+
+    /// <summary>
+    /// How many spawns, and as many removals, the world's command buffer starts with room for. It doubles
+    /// when the systems of one tick record more, so a host that knows its world's churn sets this to keep
+    /// the growing out of play.
+    /// </summary>
+    public int StartingEntityCommands { get; init; } = DefaultStartingEntityCommands;
+
+    /// <summary>
     /// How many of the latest ticks the world keeps every system's time for, read back through
     /// <see cref="World.GetSystemTime"/>. The world takes the memory for all of them once, so a long run
     /// times its systems without ever allocating.
@@ -107,8 +127,17 @@ public sealed class WorldBuilder
     /// its systems' times or <see cref="HashTickCapacity"/> hash ticks of its stores' hashes, or
     /// <see cref="HashInterval"/> or <see cref="ChunkSize"/> is under 1. Nothing is built: the world does not exist to be half-loaded.
     /// </exception>
+    /// <exception cref="PlatformNotSupportedException">The machine is big-endian.</exception>
     public World Build()
     {
+        // A store's byte form is its values as they are in memory, and that form is little-endian: a world
+        // that cannot give those bytes is never built, and the tick pays nothing for the check.
+        if (!BitConverter.IsLittleEndian)
+        {
+            throw new PlatformNotSupportedException(
+                "A world cannot be built on a big-endian machine: its stores' byte forms are little-endian.");
+        }
+
         // Before any module runs: what the host itself got wrong is not worth running a mod's code for.
         RefuseSettingsNoWorldCanHave();
 
@@ -116,9 +145,10 @@ public sealed class WorldBuilder
         var systems = new List<SystemRegistration>();
         var parts = new List<PartRegistration>();
         var stores = new List<StoreRegistration>();
+        var entities = new EntityTables(StartingEntityRows, MaximumLiveEntityIds);
         foreach (var module in ordered)
         {
-            var builder = new ModuleBuilder(module.Id, systems, parts, stores, Log, Metrics, Profiler);
+            var builder = new ModuleBuilder(module.Id, systems, parts, stores, entities, Log, Metrics, Profiler);
 
             // The load boundary for a mod's code: whatever a module throws, the host is told which module it
             // was (the moddability rule: a bad mod fails loudly at load, naming its pack).
@@ -133,7 +163,12 @@ public sealed class WorldBuilder
             }
         }
 
-        var worldStores = WorldStores.Of(stores);
+        var entityIds = new EntityIdStore(new EntityIdAllocator(MaximumLiveEntityIds));
+        var worldStores = WorldStores.Of(stores, entities.Components, entityIds);
+
+        // After the ID check: the tables are ordered by their components' IDs, which only then are known to
+        // be one component each.
+        entities.Build();
         RefuseAHashTrailTheWorldCannotHold(worldStores.All.Length);
         BuildEveryPart(parts, systems);
         var schedule = Schedule.Of(systems);
@@ -142,7 +177,7 @@ public sealed class WorldBuilder
         // Last, so a store is checked only once it is a world's: a module fills its stores while it
         // registers, before any system could have declared anything.
         var access = SystemStoreAccess.Of(schedule, worldStores, ChecksStoreAccess);
-        return new World(schedule, worldStores, access, this);
+        return new World(schedule, worldStores, access, entities, entityIds, this);
     }
 
     private void RefuseSettingsNoWorldCanHave()
@@ -163,6 +198,18 @@ public sealed class WorldBuilder
         {
             throw new WorldLoadException(FormattableString.Invariant(
                 $"A world must take its stores' hashes every 1 or more ticks, not {HashInterval}."));
+        }
+
+        if (StartingEntityRows < 0)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world's archetype tables cannot start with {StartingEntityRows} rows."));
+        }
+
+        if (StartingEntityCommands < 0)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world's command buffer cannot start with room for {StartingEntityCommands} spawns."));
         }
 
         if (HashTickCapacity < 1)

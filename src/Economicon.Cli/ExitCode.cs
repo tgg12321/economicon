@@ -7,6 +7,9 @@ internal static class ExitCode
 {
     public const int Ok = 0;
     public const int ScenarioFailed = 1;
+
+    /// <summary>Content faults: the work's own failure, which is the same code as a failed scenario.</summary>
+    public const int ContentFaults = 1;
     public const int UsageError = 2;
     public const int EngineError = 3;
 }

@@ -113,6 +113,25 @@ public sealed class JsonLinesLog : IDisposable
     public JsonLinesLogger CreateLogger(string category) => CreateLogger(category, _own);
 
     /// <summary>
+    /// The entity the lines of the same loggers carry from now on. The default ID, which no allocator hands
+    /// out, is the "no entity" of a line about the world rather than about one thing in it. Set through
+    /// <see cref="ForEntity"/> rather than by hand, so what is set is always taken back. A logger made with a
+    /// context of a job's carries no entity: a job's context is shared by chunks on several threads, and an
+    /// entity one of them set would land on another's lines.
+    /// </summary>
+    public EntityId Entity
+    {
+        get => _own.Entity;
+        set => _own.Entity = value;
+    }
+
+    /// <summary>
+    /// The scope in which the lines written carry <paramref name="entity"/>:
+    /// <c>using var _ = log.ForEntity(cart);</c>. A system reaches it through its context.
+    /// </summary>
+    public LoggedEntity ForEntity(EntityId entity) => new(this, entity);
+
+    /// <summary>
     /// A logger whose lines carry <paramref name="category"/> and the tick and system of
     /// <paramref name="context"/>, whichever thread writes them: what a job hands its chunks, so that a line
     /// from a worker carries its job's context and not one another thread set.
@@ -183,7 +202,7 @@ public sealed class JsonLinesLog : IDisposable
                 return;
             }
 
-            BeginLine(level, category, context.Tick, context.System);
+            BeginLine(level, category, context.Tick, context.System, context.Entity);
             _lines.WriteText(message);
             if (exceptionText is not null)
             {
@@ -220,7 +239,7 @@ public sealed class JsonLinesLog : IDisposable
                 return;
             }
 
-            BeginLine(level, category, context.Tick, context.System);
+            BeginLine(level, category, context.Tick, context.System, context.Entity);
             var rest = template.AsSpan();
             foreach (var value in values)
             {
@@ -260,7 +279,7 @@ public sealed class JsonLinesLog : IDisposable
     {
         if (_droppedThisTick > 0)
         {
-            BeginLine(LogLevel.Warning, OwnCategory, _own.Tick, system: "");
+            BeginLine(LogLevel.Warning, OwnCategory, _own.Tick, system: "", entity: default);
             _lines.WriteRaw("Lines dropped over the limit of "u8);
             _lines.WriteNumber(_linesPerTick);
             _lines.WriteRaw(" a tick: "u8);
@@ -272,7 +291,7 @@ public sealed class JsonLinesLog : IDisposable
         _droppedThisTick = 0;
     }
 
-    private void BeginLine(LogLevel level, string category, long tick, string system)
+    private void BeginLine(LogLevel level, string category, long tick, string system, EntityId entity)
     {
         _lines.WriteRaw("{\"world\":"u8);
         _lines.WriteNumber(_world);
@@ -280,6 +299,15 @@ public sealed class JsonLinesLog : IDisposable
         _lines.WriteNumber(tick);
         _lines.WriteRaw(",\"system\":\""u8);
         _lines.WriteText(system);
+
+        // The one place the entity reaches a line (work/m1-entities/progress.md, T8): the ID's own two
+        // numbers, never a text a caller formatted, and nothing at all for the default ID.
+        _lines.WriteRaw("\",\"entity\":\""u8);
+        if (entity != default)
+        {
+            entity.WriteTo(_lines);
+        }
+
         _lines.WriteRaw("\",\"level\":\""u8);
         _lines.WriteRaw(LevelText(level));
         _lines.WriteRaw("\",\"category\":\""u8);

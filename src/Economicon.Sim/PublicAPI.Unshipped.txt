@@ -162,3 +162,55 @@ Economicon.Sim.WorldBuilder.ChunkSize.get -> int
 Economicon.Sim.WorldBuilder.ChunkSize.init -> void
 Economicon.Sim.WorldBuilder.Jobs.get -> Economicon.Core.Jobs.JobScheduler!
 Economicon.Sim.WorldBuilder.Jobs.init -> void
+Economicon.Sim.Component
+Economicon.Sim.Component.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.Component<T>
+Economicon.Sim.ModuleBuilder.AddComponent<T>(Economicon.Core.NamespacedId id) -> Economicon.Sim.Component<T>!
+Economicon.Sim.Archetype
+Economicon.Sim.ModuleBuilder.AddArchetype(params System.ReadOnlySpan<Economicon.Sim.Component!> components) -> Economicon.Sim.Archetype!
+Economicon.Sim.Component<T>.Read(Economicon.Core.EntityId entity) -> T
+Economicon.Sim.Component<T>.Write(Economicon.Core.EntityId entity) -> T
+Economicon.Sim.WorldBuilder.StartingEntityRows.get -> int
+Economicon.Sim.WorldBuilder.StartingEntityRows.init -> void
+Economicon.Sim.EntityQuery
+Economicon.Sim.EntityQuery.Enumerator
+Economicon.Sim.EntityQuery.Enumerator.Current.get -> Economicon.Sim.EntityRows
+Economicon.Sim.EntityQuery.Enumerator.Enumerator() -> void
+Economicon.Sim.EntityQuery.Enumerator.MoveNext() -> bool
+Economicon.Sim.EntityQuery.GetEnumerator() -> Economicon.Sim.EntityQuery.Enumerator
+Economicon.Sim.EntityRows
+Economicon.Sim.EntityRows.EntityRows() -> void
+Economicon.Sim.EntityRows.Ids.get -> System.ReadOnlySpan<Economicon.Core.EntityId>
+Economicon.Sim.Component<T>.Read(Economicon.Sim.EntityRows rows) -> System.ReadOnlySpan<T>
+Economicon.Sim.Component<T>.Write(Economicon.Sim.EntityRows rows) -> System.Span<T>
+Economicon.Sim.ModuleBuilder.AddQuery(params System.ReadOnlySpan<Economicon.Sim.Component!> components) -> Economicon.Sim.EntityQuery!
+Economicon.Sim.NewEntity
+Economicon.Sim.NewEntity.NewEntity() -> void
+Economicon.Sim.NewEntity.Set<T>(Economicon.Sim.Component<T>! component, in T value) -> void
+Economicon.Sim.SystemContext.Remove(Economicon.Core.EntityId entity) -> void
+Economicon.Sim.SystemContext.Spawn(Economicon.Sim.Archetype! archetype) -> Economicon.Sim.NewEntity
+Economicon.Sim.WorldBuilder.StartingEntityCommands.get -> int
+Economicon.Sim.WorldBuilder.StartingEntityCommands.init -> void
+Economicon.Sim.Component.Hash() -> ulong
+Economicon.Sim.Component.HashCount.get -> long
+Economicon.Sim.Component.WriteBytes(System.Buffers.IBufferWriter<byte>! writer) -> void
+Economicon.Sim.SystemContext.LogAbout(Economicon.Core.EntityId entity) -> Economicon.Core.LoggedEntity
+Economicon.Sim.GridShape
+Economicon.Sim.GridShape.Deconstruct(out int Width, out int Height) -> void
+Economicon.Sim.GridShape.Equals(Economicon.Sim.GridShape other) -> bool
+Economicon.Sim.GridShape.GridShape() -> void
+Economicon.Sim.GridShape.GridShape(int Width, int Height) -> void
+Economicon.Sim.GridShape.Height.get -> int
+Economicon.Sim.GridShape.Height.init -> void
+Economicon.Sim.GridShape.Width.get -> int
+Economicon.Sim.GridShape.Width.init -> void
+Economicon.Sim.ModuleBuilder.AddTableStore(Economicon.Core.NamespacedId id, int rowCount, Economicon.Sim.GridShape shape, params System.ReadOnlySpan<System.Type!> columnTypes) -> Economicon.Sim.TableStore!
+Economicon.Sim.TableStore.Shape.get -> Economicon.Sim.GridShape?
+Economicon.Sim.TableStore.TableStore(Economicon.Core.NamespacedId id, int rowCount, Economicon.Sim.GridShape shape, params System.ReadOnlySpan<System.Type!> columnTypes) -> void
+override Economicon.Sim.GridShape.GetHashCode() -> int
+static Economicon.Sim.GridShape.operator !=(Economicon.Sim.GridShape left, Economicon.Sim.GridShape right) -> bool
+static Economicon.Sim.GridShape.operator ==(Economicon.Sim.GridShape left, Economicon.Sim.GridShape right) -> bool
+~override Economicon.Sim.GridShape.Equals(object obj) -> bool
+~override Economicon.Sim.GridShape.ToString() -> string
+Economicon.Sim.GridStoreImage
+static Economicon.Sim.GridStoreImage.Of(Economicon.Core.FieldRasterizer! rasterizer, Economicon.Sim.World! world, Economicon.Core.NamespacedId store, int column) -> Economicon.Core.FieldImage

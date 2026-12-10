@@ -39,8 +39,9 @@ public class WorldSharedPoolTests
         Assert.That(secondTrail, Is.EqualTo(TrailOfAWorldAlone(seed: 2)));
         Assert.That(firstTrail, Is.Not.EqualTo(secondTrail));
 
-        // Both stores at every tick: a world that had recorded nothing would pass the comparisons above.
-        Assert.That(firstTrail, Has.Length.EqualTo(Ticks * 2));
+        // Both of the module's stores and the world's own store of its entity IDs at every tick: a world that
+        // had recorded nothing would pass the comparisons above.
+        Assert.That(firstTrail, Has.Length.EqualTo(Ticks * 3));
     }
 
     private static WorldHost HostOf(ulong seed, JobScheduler? pool = null) =>

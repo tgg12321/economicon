@@ -15,6 +15,12 @@ public static class Program
     /// </summary>
     public const string AllocationOnlyFlag = "--allocation-only";
 
+    /// <summary>
+    /// Runs <see cref="SerializeLoadCheck"/> and not <c>diag-load</c>: the byte format's generated code, which
+    /// CI's NativeAOT job runs in the native build beside the benchmark.
+    /// </summary>
+    public const string SerializeLoadFlag = "--serialize-load";
+
     private const int WarmUpTicks = 100;
     private const int MeasuredTicks = 10_000;
 
@@ -24,6 +30,11 @@ public static class Program
 
     public static int Main(string[] args)
     {
+        if (RunsTheSerializeLoadCheck(args))
+        {
+            return SerializeLoadCheck.Run(Console.Out, Console.Error);
+        }
+
         // Before the run, so a mistyped flag is said in a moment and not in a minute.
         var judgesTheTime = JudgesTheTime(args);
         var cost = DiagLoadBenchmark.Run(WarmUpTicks, MeasuredTicks);
@@ -33,13 +44,16 @@ public static class Program
         return ExitCodeFor(cost, judgesTheTime);
     }
 
+    /// <summary>Whether the run as asked for is the check of the byte format and not the benchmark.</summary>
+    public static bool RunsTheSerializeLoadCheck(string[] args) => args is [SerializeLoadFlag];
+
     /// <summary>Whether the run as asked for judges a tick's time as well as what it allocated.</summary>
     public static bool JudgesTheTime(string[] args) => args switch
     {
         [] => true,
         [AllocationOnlyFlag] => false,
         _ => throw new ArgumentException(
-            $"run it with no argument to judge the whole budget, or with {AllocationOnlyFlag} to judge only what a tick allocated",
+            $"run it with no argument to judge the whole budget, with {AllocationOnlyFlag} to judge only what a tick allocated, or with {SerializeLoadFlag} alone to check the byte format's generated code",
             nameof(args)),
     };
 

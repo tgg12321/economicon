@@ -13,6 +13,9 @@ namespace Economicon.Core.Tests;
 [NonParallelizable]
 public class JsonLinesLogTests
 {
+    private static readonly string[] TheCartThenNoEntity = ["3#5", ""];
+    private static readonly string[] TheKegThenTheCart = ["40#1", "3#5"];
+
     [Test]
     public void Log_GeneratedMethodOnANamedCategory_WritesOneLineCarryingContextLevelCategoryAndMessage()
     {
@@ -34,6 +37,81 @@ public class JsonLinesLogTests
         Assert.That(root.GetProperty("level").GetString(), Is.EqualTo("info"));
         Assert.That(root.GetProperty("category").GetString(), Is.EqualTo("testmod.trade"));
         Assert.That(root.GetProperty("message").GetString(), Is.EqualTo("Market cleared"));
+    }
+
+    [Test]
+    public void Write_WithNoEntitySet_CarriesTheEntityFieldEmpty()
+    {
+        using var output = new MemoryStream();
+        var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
+        var logger = log.CreateLogger("testmod.trade");
+
+        logger.Write(LogLevel.Information, "Market cleared");
+        log.Flush();
+
+        using var line = JsonDocument.Parse(TextOf(output));
+        Assert.That(line.RootElement.GetProperty("entity").GetString(), Is.Empty);
+    }
+
+    [Test]
+    public void Write_InsideAnEntityScope_CarriesThatEntityAsItsSlotAndReuse()
+    {
+        var cart = EntityId.Parse("3#5");
+        using var output = new MemoryStream();
+        var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
+        var logger = log.CreateLogger("testmod.trade");
+
+        using (log.ForEntity(cart))
+        {
+            logger.Write(LogLevel.Information, "Market cleared");
+        }
+
+        log.Flush();
+
+        using var line = JsonDocument.Parse(TextOf(output));
+        Assert.That(line.RootElement.GetProperty("entity").GetString(), Is.EqualTo(cart.ToString()));
+    }
+
+    [Test]
+    public void Write_AfterAnEntityScopeClosed_CarriesTheEntityFieldEmptyAgain()
+    {
+        using var output = new MemoryStream();
+        var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
+        var logger = log.CreateLogger("testmod.trade");
+
+        using (log.ForEntity(EntityId.Parse("3#5")))
+        {
+            logger.Write(LogLevel.Information, "Market cleared");
+        }
+
+        logger.Write(LogLevel.Information, "Market cleared");
+        log.Flush();
+
+        Assert.That(EntityOnEachLine(output), Is.EqualTo(TheCartThenNoEntity));
+    }
+
+    // A scope puts back the entity of the scope around it, not "no entity", so a line written after an inner
+    // scope is still about the entity the system was working on.
+    [Test]
+    public void Write_InsideAnEntityScopeWithinAnother_CarriesTheInnerEntityAndThenTheOuterAgain()
+    {
+        using var output = new MemoryStream();
+        var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
+        var logger = log.CreateLogger("testmod.trade");
+
+        using (log.ForEntity(EntityId.Parse("3#5")))
+        {
+            using (log.ForEntity(EntityId.Parse("40#1")))
+            {
+                logger.Write(LogLevel.Information, "Market cleared");
+            }
+
+            logger.Write(LogLevel.Information, "Market cleared");
+        }
+
+        log.Flush();
+
+        Assert.That(EntityOnEachLine(output), Is.EqualTo(TheKegThenTheCart));
     }
 
     [Test]
@@ -93,7 +171,7 @@ public class JsonLinesLogTests
         log.Flush();
 
         Assert.That(TextOf(output), Is.EqualTo(
-            """{"world":7,"tick":42,"system":"market","level":"info","category":"testmod.trade","message":"Built 12 widgets for Ana é ☃"}""" + "\n"));
+            """{"world":7,"tick":42,"system":"market","entity":"","level":"info","category":"testmod.trade","message":"Built 12 widgets for Ana é ☃"}""" + "\n"));
     }
 
     [Test]
@@ -216,8 +294,8 @@ public class JsonLinesLogTests
 
         Assert.That(TextOf(output), Is.EqualTo(
             """
-            {"world":7,"tick":1,"system":"market","level":"info","category":"testmod.trade","message":"Market cleared"}
-            {"world":7,"tick":2,"system":"transport","level":"info","category":"testmod.trade","message":"Market cleared"}
+            {"world":7,"tick":1,"system":"market","entity":"","level":"info","category":"testmod.trade","message":"Market cleared"}
+            {"world":7,"tick":2,"system":"transport","entity":"","level":"info","category":"testmod.trade","message":"Market cleared"}
 
             """.ReplaceLineEndings("\n")));
     }
@@ -327,7 +405,7 @@ public class JsonLinesLogTests
         log.Flush();
 
         Assert.That(TextOf(output), Is.EqualTo(
-            """{"world":7,"tick":42,"system":"market","level":"error","category":"testmod.trade","message":"Trade failed","exception":"System.InvalidOperationException: No \"stock\""}""" + "\n"));
+            """{"world":7,"tick":42,"system":"market","entity":"","level":"error","category":"testmod.trade","message":"Trade failed","exception":"System.InvalidOperationException: No \"stock\""}""" + "\n"));
     }
 
     [Test]
@@ -358,6 +436,22 @@ public class JsonLinesLogTests
 
         Assert.That(allocated, Is.Zero);
         Assert.That(output.Position, Is.EqualTo(11_000 * WidgetsBuiltLineBytes));
+    }
+
+    [Test]
+    public void Write_WithAnEntitySetAfterWarmUp_AllocatesNothingPerCall()
+    {
+        using var output = new MemoryStream(new byte[2 * 1024 * 1024]);
+        var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
+        var logger = log.CreateLogger("testmod.trade");
+        var cart = EntityId.Parse("3#5");
+
+        var allocated = Allocation.Measure(
+            warmUpRuns: 1_000, measuredRuns: 10_000, _ => WriteAboutTheCart(log, logger, cart));
+        log.Flush();
+
+        Assert.That(allocated, Is.Zero);
+        Assert.That(output.Position, Is.EqualTo(11_000 * CartClearedLineBytes));
     }
 
     [Test]
@@ -405,16 +499,38 @@ public class JsonLinesLogTests
 
     /// <summary>What a line of world 7, tick 42, system <c>market</c> and category <c>testmod.trade</c> holds before its message.</summary>
     private const string MessageStart =
-        "{\"world\":7,\"tick\":42,\"system\":\"market\",\"level\":\"info\",\"category\":\"testmod.trade\",\"message\":\"";
+        "{\"world\":7,\"tick\":42,\"system\":\"market\",\"entity\":\"\",\"level\":\"info\",\"category\":\"testmod.trade\",\"message\":\"";
 
     /// <summary><see cref="long.MinValue"/> as a line carries it: no other number takes as many bytes.</summary>
     private const string LongestNumber = "-9223372036854775808";
 
     /// <summary>The bytes of the line <see cref="LogMessages.MarketCleared"/> writes, its line feed included.</summary>
-    private const int MarketClearedLineBytes = 109;
+    private const int MarketClearedLineBytes = 121;
 
     /// <summary>The bytes of the line <see cref="WriteWidgetsBuilt"/> writes, its line feed included.</summary>
-    private const int WidgetsBuiltLineBytes = 119;
+    private const int WidgetsBuiltLineBytes = 131;
+
+    /// <summary>The bytes of the line <see cref="WriteAboutTheCart"/> writes, its line feed included.</summary>
+    private const int CartClearedLineBytes = 124;
+
+    private static void WriteAboutTheCart(JsonLinesLog log, JsonLinesLogger logger, EntityId cart)
+    {
+        using var _ = log.ForEntity(cart);
+        logger.Write(LogLevel.Information, "Market cleared");
+    }
+
+    private static string[] EntityOnEachLine(MemoryStream output)
+    {
+        var lines = TextOf(output).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var entities = new string[lines.Length];
+        for (var i = 0; i < lines.Length; i++)
+        {
+            using var line = JsonDocument.Parse(lines[i]);
+            entities[i] = line.RootElement.GetProperty("entity").GetString() ?? "";
+        }
+
+        return entities;
+    }
 
     private static void WriteWidgetsBuilt(JsonLinesLogger logger) =>
         logger.Write(LogLevel.Information, "Built {Count} widgets for {Owner}", 12, "Ana");

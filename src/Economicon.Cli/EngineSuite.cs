@@ -55,8 +55,7 @@ public sealed partial class EngineSuite : IDisposable
     private RngDrawsLoad? _rngDraws;
     private EntityIdsLoad? _entityIds;
     private HashLoad? _hashLoad;
-    private JobsLoad? _jobsLoadOnOneThread;
-    private JobsLoad? _jobsLoadOnEightThreads;
+    private SerializeLoad? _serializeLoad;
 
     /// <summary>
     /// The ticks the latest pass of <c>diag-load</c> ran, warm-up and measured, counted by the zones each
@@ -139,11 +138,19 @@ public sealed partial class EngineSuite : IDisposable
     /// </summary>
     public long HashLoadUnwrittenStoreHashCount => _hashLoad?.UnwrittenStoreHashCount ?? 0;
 
+    /// <summary>
+    /// How many records the latest pass of <c>serialize-load</c> read back as they were written; none until
+    /// it has run. A tick throws on the first record that is not, so the count says which ticks really ran
+    /// and that every read of every one of them was checked.
+    /// </summary>
+    public long SerializeLoadRecordsReadBack => _serializeLoad?.RecordsReadBack ?? 0;
+
     /// <summary>The suite's scenarios, in the order one pass of the suite runs them (questions.md, A8).</summary>
     public BenchmarkScenario[] Scenarios() => [.. ScenariosOnTheTickThread(), .. JobsLoadOnOneThreadAndOnEight()];
 
     // The scenarios whose tick runs on the thread that calls it and no other. Apart from the two that hand
-    // their tick to a job scheduler, below, so neither list outgrows the length the build allows a method.
+    // their tick to a job scheduler (EngineSuite.JobsLoad.cs), so neither list outgrows the length the build
+    // allows a method.
     private BenchmarkScenario[] ScenariosOnTheTickThread() =>
     [
         new($"{Name}:diag-load", DiagLoadWarmUpTicks, DiagLoadMeasuredTicks, DiagLoadBudget, StartDiagLoad)
@@ -183,6 +190,30 @@ public sealed partial class EngineSuite : IDisposable
             Systems = () => SystemTimesOf(_scheduleLoadWorld),
             StateHashes = () => StateHashesOf(_scheduleLoadWorld),
         },
+        HashLoadScenario(),
+        FieldImageScenario(),
+        SerializeLoadScenario(),
+        PackOrderScenario(),
+        EntityLoadScenario(),
+    ];
+
+    // A pass's schedulers and its logs have threads of their own, which end with the suite.
+    public void Dispose()
+    {
+        _diagLoadMetrics?.Dispose();
+        _diagLoadLog?.Dispose();
+        _scheduleLoadMetrics?.Dispose();
+        _scheduleLoadLog?.Dispose();
+        _entityLoadMetrics?.Dispose();
+        _entityLoadLog?.Dispose();
+        _fieldImage?.Dispose();
+        DisposeJobsLoad();
+        _worldJobs.Dispose();
+    }
+
+    // The three newest scenarios are each made by a method of their own: written in place, the nine of them
+    // took Scenarios() past the length the build allows, and the next one added there costs one line.
+    private BenchmarkScenario HashLoadScenario() =>
         new($"{Name}:hash-load", HashLoadWarmUpTicks, HashLoadMeasuredTicks, HashLoadBudget, StartHashLoad)
         {
             // The last tick's hash, in the same 16 hex digits: the report then says which ticks really ran,
@@ -193,44 +224,17 @@ public sealed partial class EngineSuite : IDisposable
             // How many times the pass's ticks hashed the store no tick writes, a number in a field of its
             // own: 0 says a large store that did not change cost the pass nothing (goal.md, item 4).
             Counts = HashLoadCounts,
-        },
-    ];
+        };
 
-    // The one-thread run first: the eight-thread run's limit is read against the median it measured in the
-    // same pass.
-    private BenchmarkScenario[] JobsLoadOnOneThreadAndOnEight() =>
-    [
-        JobsLoadOn(JobsLoadOnOneThread, threadCount: 1, () => _jobsLoadOnOneThread, StartJobsLoadOnOneThread),
-        JobsLoadOn(
-            JobsLoadOnEightThreads, JobsLoadThreads, () => _jobsLoadOnEightThreads, StartJobsLoadOnEightThreads,
-            new MedianLimit(JobsLoadOnOneThread, HalfTheOneThreadMedian)),
-    ];
-
-    // A pass's scheduler and its logs have threads of their own, which end with the suite.
-    public void Dispose()
-    {
-        _diagLoadMetrics?.Dispose();
-        _diagLoadLog?.Dispose();
-        _scheduleLoadMetrics?.Dispose();
-        _scheduleLoadLog?.Dispose();
-        _jobsLoadOnOneThread?.Dispose();
-        _jobsLoadOnEightThreads?.Dispose();
-        _worldJobs.Dispose();
-    }
-
-    // One run of jobs-load. The report carries its thread count, chunk size and chunk count, the bytes of
-    // every thread that ran the work (the tick thread's from the verb, the workers' from the load itself)
-    // and the sum the pass folded, in the 16 hex digits rng-draws writes its own in: the same digits on any
-    // number of threads, so a reader of the report sees the two runs agree (goal.md, *Done when*, "Visible").
-    private static BenchmarkScenario JobsLoadOn(
-        string name, int threadCount, Func<JobsLoad?> latestPass, Func<TimeProvider, Action<long>> start,
-        MedianLimit? limit = null) =>
-        new(name, JobsLoadWarmUpTicks, JobsLoadMeasuredTicks, JobsLoadBudget, start)
+    private BenchmarkScenario SerializeLoadScenario() =>
+        new(
+            $"{Name}:serialize-load", SerializeLoadWarmUpTicks, SerializeLoadMeasuredTicks, SerializeLoadBudget,
+            StartSerializeLoad)
         {
-            ParallelWork = JobsLoad.ScenarioWorkOn(threadCount),
-            MedianLimit = limit,
-            AllocatedOnOtherThreads = () => latestPass()?.AllocatedOnWorkers ?? 0,
-            Produced = () => FormattableString.Invariant($"0x{latestPass()?.Accumulated ?? 0:X16}"),
+            // The records the pass read back as they were written, a thousand a tick: the report then says
+            // which ticks really ran (work/m2-binary-format/goal.md, *Agents decide*, on whether a scenario
+            // reports extra numbers).
+            Produced = () => FormattableString.Invariant($"{SerializeLoadRecordsReadBack}"),
         };
 
     // What a world scenario's latest pass took per system, and nothing before it has run. Every world
@@ -379,19 +383,13 @@ public sealed partial class EngineSuite : IDisposable
         return load.RunTick;
     }
 
-    private Action<long> StartJobsLoadOnOneThread(TimeProvider time) =>
-        ANewPassOf(ref _jobsLoadOnOneThread, threadCount: 1).RunTick;
-
-    private Action<long> StartJobsLoadOnEightThreads(TimeProvider time) =>
-        ANewPassOf(ref _jobsLoadOnEightThreads, JobsLoadThreads).RunTick;
-
-    // A pass of its own for every start, as the scenarios above have: a scheduler and its workers, the
-    // reduction and the sum. The pass before it is disposed first, so its workers end and are not left
-    // asleep beside the ones being measured.
-    private static JobsLoad ANewPassOf(ref JobsLoad? latestPass, int threadCount)
+    // A pass of its own for every start, as the ones above have: the records and the buffer a pass writes
+    // into are made in its own start, and the count read after a pass is that pass's alone.
+    private Action<long> StartSerializeLoad(TimeProvider time)
     {
-        latestPass?.Dispose();
-        latestPass = new JobsLoad(threadCount);
-        return latestPass;
+        var load = new SerializeLoad();
+        _serializeLoad = load;
+
+        return load.RunTick;
     }
 }

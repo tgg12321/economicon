@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Economicon.Content;
+
+/// <summary>
+/// What is wrong, as one name a game can show, a tool can match on and a modder can look up. Later loading
+/// stages add their own kinds here; <see cref="ContentError.NameOf(ContentErrorKind)"/> gives each one its name.
+/// </summary>
+public enum ContentErrorKind
+{
+    /// <summary>No fault: the default value.</summary>
+    None = 0,
+
+    /// <summary>The file holds no value at all.</summary>
+    EmptyDocument = 1,
+
+    /// <summary>The file holds a second value after the first one ended.</summary>
+    TwoTopLevelValues = 2,
+
+    /// <summary>A character where a value cannot start.</summary>
+    StrayCharacter = 3,
+
+    /// <summary>A member of an object does not start with a name in quotes.</summary>
+    ExpectedMemberName = 4,
+
+    /// <summary>No colon after a member name.</summary>
+    MissingColon = 5,
+
+    /// <summary>A member name and colon with no value after them.</summary>
+    MissingValue = 6,
+
+    /// <summary>No comma between two members or two items.</summary>
+    MissingComma = 7,
+
+    /// <summary>An object that the file never closes.</summary>
+    UnclosedObject = 8,
+
+    /// <summary>An array that the file never closes.</summary>
+    UnclosedArray = 9,
+
+    /// <summary>A string that the file never closes.</summary>
+    UnclosedString = 10,
+
+    /// <summary>A block comment that the file never closes.</summary>
+    UnclosedComment = 11,
+
+    /// <summary>A backslash escape that JSON does not allow.</summary>
+    InvalidEscape = 12,
+
+    /// <summary>A <c>\u</c> escape for half of a surrogate pair, which is not a character.</summary>
+    UnpairedSurrogate = 13,
+
+    /// <summary>A raw control character inside a string, which must be written as an escape.</summary>
+    ControlCharacterInString = 14,
+
+    /// <summary>A number JSON does not allow, such as a leading zero or an exponent with no digits.</summary>
+    MalformedNumber = 15,
+
+    /// <summary>The file's bytes are not valid UTF-8 text.</summary>
+    InvalidUtf8 = 16,
+
+    /// <summary>More levels of objects and arrays than the reader accepts.</summary>
+    NestingTooDeep = 17,
+
+    /// <summary>One object names the same member twice, so which value was meant is not knowable.</summary>
+    RepeatedKey = 18,
+
+    /// <summary>There is no folder or archive for the pack to read.</summary>
+    PackNotFound = 19,
+
+    /// <summary>The pack holds no file at the path that was asked for.</summary>
+    FileNotInPack = 20,
+
+    /// <summary>A path that is not a path inside a pack: it leaves the pack, or no pack could hold it.</summary>
+    PathNotInsidePack = 21,
+
+    /// <summary>The pack holds a symbolic link or a junction, which a pack may not.</summary>
+    PackHoldsLink = 22,
+
+    /// <summary>Two files of one pack have paths that differ only in case.</summary>
+    PathsDifferOnlyInCase = 23,
+
+    /// <summary>One file of the pack holds more bytes than a pack's file may.</summary>
+    FileTooLarge = 24,
+
+    /// <summary>The pack holds no manifest, so nothing says what pack it is.</summary>
+    ManifestMissing = 25,
+
+    /// <summary>The manifest names a field no manifest has.</summary>
+    UnknownField = 26,
+
+    /// <summary>A field of the manifest holds something of the wrong kind.</summary>
+    WrongFieldType = 27,
+
+    /// <summary>The manifest leaves out a field every pack must declare.</summary>
+    MissingField = 28,
+
+    /// <summary>A pack ID that does not follow the rule every engine and mod name follows.</summary>
+    MalformedPackId = 29,
+
+    /// <summary>A version that is not written as three numbers.</summary>
+    MalformedVersion = 30,
+
+    /// <summary>A range of game versions that is not written as a range, or that no version could match.</summary>
+    MalformedGameVersions = 31,
+
+    /// <summary>A content pack claims a pack ID the engine keeps for itself.</summary>
+    ReservedPackId = 32,
+
+    /// <summary>Two packs of one set call themselves the same thing.</summary>
+    DuplicatePackId = 33,
+
+    /// <summary>The pack's archive, or an entry of it, is not an archive a reader can make sense of.</summary>
+    ArchiveCorrupt = 34,
+
+    /// <summary>Everything read out of the pack's archive unpacks to more bytes than a pack may.</summary>
+    ArchiveTooLarge = 35,
+
+    /// <summary>The pack's archive holds more entries than a pack may.</summary>
+    TooManyEntries = 36,
+
+    /// <summary>An entry unpacks to more bytes for each byte read than any real content file does.</summary>
+    CompressesTooWell = 37,
+
+    /// <summary>Two files of one pack have the same path, which no folder could hold.</summary>
+    PathTwiceInPack = 38,
+
+    /// <summary>A pack depends on a pack the set it loads with has not.</summary>
+    MissingDependency = 39,
+
+    /// <summary>Packs depend on each other in a circle, so no order can put each after the others.</summary>
+    DependencyCycle = 40,
+
+    /// <summary>A pack works with game versions that do not include the game that is running.</summary>
+    GameVersionMismatch = 41,
+
+    /// <summary>The player's own order puts a pack before a pack it depends on.</summary>
+    PlayerOrderBreaksDependency = 42,
+}
