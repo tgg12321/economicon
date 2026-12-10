@@ -3,6 +3,7 @@
 using System.Globalization;
 using Economicon.Core;
 using Economicon.Net;
+using Economicon.Persistence;
 using Economicon.Sim;
 
 namespace Economicon.Session;
@@ -53,6 +54,9 @@ public sealed partial class PlaySession
     // Only the session whose own peer gathers the turns has one.
     private readonly OrderingPeer? _ordering;
 
+    // Where every command of every turn is written, or null for a session that records none.
+    private readonly CommandLogWriter? _commandLog;
+
     private int _turnByteCount;
 
     internal PlaySession(World world, ITransport transport, PlaySessionBuilder setup)
@@ -75,6 +79,7 @@ public sealed partial class PlaySession
         _ordering = transport.LocalPeer == setup.OrderingPeer
             ? new OrderingPeer(transport, setup, _typeKeys)
             : null;
+        _commandLog = setup.CommandLog;
     }
 
     /// <summary>How many player slots the session holds.</summary>
@@ -186,9 +191,33 @@ public sealed partial class PlaySession
         _turnByteCount = 0;
         RefuseATurnNoPeerSent(tick, turnBytes);
         SubmitTheTurn(tick, turnBytes);
+        RecordTheCommandsOf(tick);
         WaitingOnTurnForTick = -1;
         _world.Advance();
         return true;
+    }
+
+    // The tick's commands into the command log, read back off the world's own queue so that they are
+    // recorded in the order that tick applies them - target tick, then player slot, then sequence - and not
+    // in the order the turn happened to list them. The commands the tick rejects are among them: the queue
+    // holds every command submitted, and rejection is a no-op inside the tick (design section 4.7). A tick
+    // with no commands writes nothing.
+    private void RecordTheCommandsOf(long tick)
+    {
+        if (_commandLog is null)
+        {
+            return;
+        }
+
+        var queued = _world.QueuedCommandCount;
+        for (var i = 0; i < queued; i++)
+        {
+            var command = _world.GetQueuedCommand(i);
+            if (command.TargetTick == tick)
+            {
+                _commandLog.Record(command);
+            }
+        }
     }
 
     // The turn delay past the last tick run (World.Tick is the tick to run next, so the last run is one
@@ -235,6 +264,18 @@ public sealed partial class PlaySession
 
     private static void RefuseCapacitiesNoSessionCanHave(PlaySessionBuilder setup, ITransport transport)
     {
+        if (setup.CommandLog is { } log && log.CommandPayloadByteLimit < setup.CommandPayloadByteLimit)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(setup),
+                log.CommandPayloadByteLimit,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The command log takes a command of {log.CommandPayloadByteLimit} payload bytes, and "
+                    + $"this session carries commands of up to {setup.CommandPayloadByteLimit}: a command "
+                    + $"over the log's limit would be refused in the middle of a run."));
+        }
+
         if (setup.GatheredCommandCapacity < 1)
         {
             throw new ArgumentOutOfRangeException(

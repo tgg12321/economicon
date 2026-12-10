@@ -2,6 +2,7 @@
 
 using Economicon.Core;
 using Economicon.Net;
+using Economicon.Persistence;
 using Economicon.Sim;
 
 namespace Economicon.Session;
@@ -77,10 +78,18 @@ public sealed class PlaySessionBuilder
     /// <summary>The most payload bytes one command may carry, the bound a peer's payload is read under.</summary>
     public int CommandPayloadByteLimit { get; init; } = DefaultCommandPayloadByteLimit;
 
+    /// <summary>
+    /// Where the session records every command of every turn, in the order the ticks apply them (design
+    /// section 4.7), or null for a session that records none: a test of the session itself, or a world
+    /// stepped for a benchmark. The writer stays the host's to flush and dispose.
+    /// </summary>
+    public CommandLogWriter? CommandLog { get; init; }
+
     /// <summary>The session these things describe. Every byte it needs is taken here.</summary>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// There is no player slot, no tick of turn delay, no command type, no room for a command, or the
-    /// ordering peer is not a peer of the transport's network.
+    /// There is no player slot, no tick of turn delay, no command type, no room for a command, the ordering
+    /// peer is not a peer of the transport's network, or the command log carries less payload than the
+    /// session does.
     /// </exception>
     /// <exception cref="ArgumentException">Two of the command types have one key.</exception>
     public PlaySession Build() => new(_world, _transport, this);

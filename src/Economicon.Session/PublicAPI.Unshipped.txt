@@ -10,6 +10,8 @@ Economicon.Session.PlaySession.TurnDelay.get -> int
 Economicon.Session.PlaySession.WaitingOnTurnForTick.get -> long
 Economicon.Session.PlaySessionBuilder
 Economicon.Session.PlaySessionBuilder.Build() -> Economicon.Session.PlaySession!
+Economicon.Session.PlaySessionBuilder.CommandLog.get -> Economicon.Persistence.CommandLogWriter?
+Economicon.Session.PlaySessionBuilder.CommandLog.init -> void
 Economicon.Session.PlaySessionBuilder.CommandPayloadByteLimit.get -> int
 Economicon.Session.PlaySessionBuilder.CommandPayloadByteLimit.init -> void
 Economicon.Session.PlaySessionBuilder.CommandTypes.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!

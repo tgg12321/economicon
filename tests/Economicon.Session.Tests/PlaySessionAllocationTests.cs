@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core.Jobs;
+using Economicon.Persistence.Tests;
 using Economicon.Testing;
 using NUnit.Framework;
 
@@ -84,6 +85,45 @@ public class PlaySessionAllocationTests
             Assert.That(ticksRun, Is.EqualTo(WarmUpTicks + MeasuredTicks));
             Assert.That(orders.Amount, Has.All.Not.Zero);
             Assert.That(session.NextSequenceFor(Slots - 1), Is.EqualTo(ticksRun));
+        });
+    }
+
+    [Test]
+    public void TryAdvance_OfATickWhoseCommandsTheLogRecordsAfterWarmUp_AllocatesNothingOnAnyThread()
+    {
+        using var host = new WorldHost();
+        var orders = new OrdersModule();
+        var workers = new WorkerBytes(host.Jobs, Threads);
+        var into = new CountedBytes();
+        using var log = Plays.LogWriter(into);
+        var session = Plays.Loopback(host.Build(orders), Slots, commandLog: log);
+        var payloads = PayloadForEverySlot();
+        var ticksRun = 0;
+
+        var allocated = Allocation.MeasureEveryThread(
+            WarmUpTicks,
+            MeasuredTicks,
+            _ =>
+            {
+                for (var slot = 0; slot < Slots; slot++)
+                {
+                    session.Submit(slot, Plays.PostType, payloads[slot]);
+                }
+
+                ticksRun += session.TryAdvance() ? 1 : 0;
+            },
+            workers.Read);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated.OnTheCallingThread, Is.Zero);
+            Assert.That(allocated.OnOtherThreads, Is.Zero);
+
+            // Every command of every tick was recorded, and the records reached the stream as the run went
+            // on rather than piling up in the writer: the flushes are inside what was measured.
+            Assert.That(ticksRun, Is.EqualTo(WarmUpTicks + MeasuredTicks));
+            Assert.That(log.RecordedCommandCount, Is.EqualTo((long)ticksRun * Slots));
+            Assert.That(into.WriteCount, Is.GreaterThan(1));
         });
     }
 

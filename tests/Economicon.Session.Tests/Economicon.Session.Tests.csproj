@@ -13,6 +13,9 @@
     <!-- The damage a fuzz case does to a message, shared with the other projects that fuzz bytes: it lives
          in the lowest test project that uses it, the way WhileTheCultureIs.cs does. -->
     <Compile Include="../Economicon.Core.Tests/MessageDamage.cs" Link="MessageDamage.cs" />
+    <!-- A stream that counts the bytes a command log puts in it and keeps none, so an allocation test can
+         see the log reach a stream without a buffer that grows with the run. -->
+    <Compile Include="../Economicon.Persistence.Tests/CountedBytes.cs" Link="CountedBytes.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Session/Economicon.Session.csproj" />

@@ -3,6 +3,7 @@
 using System.Globalization;
 using Economicon.Core;
 using Economicon.Net;
+using Economicon.Persistence;
 using Economicon.Sim;
 using NUnit.Framework;
 
@@ -44,7 +45,8 @@ internal static class Plays
         int turnDelay = 1,
         int orderingPeer = 0,
         IReadOnlyList<NamespacedId>? commandTypes = null,
-        int payloadByteLimit = PlaySessionBuilder.DefaultCommandPayloadByteLimit) =>
+        int payloadByteLimit = PlaySessionBuilder.DefaultCommandPayloadByteLimit,
+        CommandLogWriter? commandLog = null) =>
         new(world, transport)
         {
             SlotCount = slotCount,
@@ -52,11 +54,54 @@ internal static class Plays
             OrderingPeer = orderingPeer,
             CommandTypes = commandTypes ?? [PostType],
             CommandPayloadByteLimit = payloadByteLimit,
+            CommandLog = commandLog,
         };
 
     /// <summary>A session whose own peer gathers the turns, over a loopback network of its own.</summary>
-    internal static PlaySession Loopback(World world, int slotCount = 1, int turnDelay = 1) =>
-        Builder(world, Network().PeerAt(0), slotCount, turnDelay).Build();
+    internal static PlaySession Loopback(
+        World world, int slotCount = 1, int turnDelay = 1, CommandLogWriter? commandLog = null) =>
+        Builder(world, Network().PeerAt(0), slotCount, turnDelay, commandLog: commandLog).Build();
+
+    /// <summary>A writer of the command log of a run carrying the orders module's command type.</summary>
+    internal static CommandLogWriter LogWriter(
+        Stream into, int payloadByteLimit = PlaySessionBuilder.DefaultCommandPayloadByteLimit) =>
+        new(into, [PostType], payloadByteLimit, CommandLogWriter.DefaultBufferByteCapacity);
+
+    /// <summary>
+    /// Every command of <paramref name="log"/> as one line of text: the tick, the player slot, the sequence,
+    /// the command type and the payload, which is everything a record of the log holds.
+    /// </summary>
+    internal static string[] CommandsLoggedIn(byte[] log)
+    {
+        var read = new List<string>();
+        var reader = new CommandLogReader(log);
+        while (reader.TryReadNext(out var command))
+        {
+            read.Add(string.Create(
+                CultureInfo.InvariantCulture,
+                $"tick {command.TargetTick} slot {command.PlayerSlot} sequence {command.Sequence} "
+                + $"{command.Type} payload {Convert.ToHexString(command.Payload)}"));
+        }
+
+        return [.. read];
+    }
+
+    /// <summary>
+    /// Runs <paramref name="ticks"/> ticks with one command from every slot the session holds submitted
+    /// before each: the shape of a run whose hash trail a log must not change.
+    /// </summary>
+    internal static void PostAndRun(PlaySession session, int ticks)
+    {
+        for (var tick = 0; tick < ticks; tick++)
+        {
+            for (var slot = 0; slot < session.SlotCount; slot++)
+            {
+                Post(session, slot, row: slot, amount: slot + 1);
+            }
+
+            Run(session, ticks: 1);
+        }
+    }
 
     /// <summary>Submits an order of the orders module's command type from <paramref name="slot"/>.</summary>
     internal static void Post(PlaySession session, int slot, int row, long amount) =>
