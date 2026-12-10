@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text;
 using Economicon.Core;
 using NUnit.Framework;
+using SampleBasePack;
 
 namespace Economicon.Content.Tests;
 
@@ -29,6 +30,23 @@ public class DefBinderTests
             "needs": "sample:thing-002",
             "steps": [1, 2, 3],
             "part": { "weight": 2.5, "limit": 9 }
+          }
+        ]
+        """;
+
+    // A def type of the sample pack, whose list holds nested records: the one shape a def type of this
+    // assembly has none of, and the shape a required field left out has to be held in as well.
+    private const string GroupOfTwoMeasures = """
+        [
+          {
+            "members": ["sample:thing-001"],
+            "measures": [
+              { "weight": 0.5, "limit": 1 },
+              { "weight": 1.5, "limit": 2 }
+            ],
+            "labels": ["one"],
+            "flags": [true],
+            "rates": [0.25]
           }
         ]
         """;
@@ -255,6 +273,38 @@ public class DefBinderTests
         });
     }
 
+    [Test]
+    public void Bind_ANestedRecordWithoutARequiredField_ReportsItAtTheLineThatRecordStartsOn()
+    {
+        var faults = new List<ContentError>();
+
+        var bound = Bind(WholeDef.Replace(", \"limit\": 9", string.Empty, StringComparison.Ordinal), faults);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(faults.Select(fault => (fault.Kind, Field(fault))),
+                Is.EqualTo(new[] { (ContentErrorKind.MissingField, "part.limit") }));
+            Assert.That(faults[0].Where.Line, Is.EqualTo(9), "the line the record that lacks it opens on");
+            Assert.That(bound, Is.Null, "a def with a fault is never half built");
+        });
+    }
+
+    [Test]
+    public void Bind_ANestedRecordOfAListWithoutARequiredField_ReportsItAtThatItemsOwnLine()
+    {
+        var faults = new List<ContentError>();
+
+        var bound = BindGroup(GroupOfTwoMeasures.Replace(", \"limit\": 2", string.Empty, StringComparison.Ordinal), faults);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(faults.Select(fault => (fault.Kind, Field(fault))),
+                Is.EqualTo(new[] { (ContentErrorKind.MissingField, "measures[1].limit") }));
+            Assert.That(faults[0].Where.Line, Is.EqualTo(6), "the line the second item opens on, not the first");
+            Assert.That(bound, Is.Null, "a def with a fault is never half built");
+        });
+    }
+
     // The reason in the words the modder reads, not the name the parser gives it (NumberText.SaidPlainly).
     [TestCase("\"count\": 7", "\"count\": 1.5", NumberTextFault.PointInAWholeNumber, TestName = "a count written with a point")]
     [TestCase("\"rate\": 0.1", "\"rate\": 3000000000", NumberTextFault.OutOfRange, TestName = "a step past the range")]
@@ -419,6 +469,16 @@ public class DefBinderTests
 
     private static BoundDef? Bind(string text, ICollection<ContentError> faults)
         => BindWith(new WrittenFields(ContentFiles.ReadWithoutFault(text).Root.Child(0)), faults);
+
+    /// <summary>The first def of a file, bound as the sample pack's group type, whose list holds records.</summary>
+    private static BoundDef? BindGroup(string text, ICollection<ContentError> faults)
+    {
+        var registry = new DefTypeRegistry();
+        BasePack.Register(registry);
+        return registry.Binder().Bind(
+            BasePack.GroupType, new NamespacedId("sample:group-001"),
+            new WrittenFields(ContentFiles.ReadWithoutFault(text).Root.Child(0)), faults);
+    }
 
     /// <summary>The first def of a file read under a pack and path of its own.</summary>
     private static ContentValue Def(string pack, string path, string text)
