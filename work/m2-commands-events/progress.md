@@ -443,3 +443,130 @@ appended lines.
 - `tests : test removed or renamed: Build_WithNoSystems_SchedulesNone`: T2's rename to
   `Build_WithNoSystems_SchedulesOnlyTheEnginesCommandStep`, because every world now schedules the command step.
 - `src/Economicon.Sim/PublicAPI.Unshipped.txt : changed`: T2's public command API, unioned with main's lines.
+
+## T3 — Validation at apply time and rejection (2026-12-10)
+
+Validation now answers with a verdict instead of a boolean, every refusal carries an ID of its own pack, and
+every refused command leaves one log line and a count on the world's metrics. The rejection *event* is still
+T6's (questions.md, A3).
+
+### Decision: how an action's input is passed and how its verdict is returned (T3, 2026-12-10)
+**Options:**
+- **(a) The input alone, `in TInput`, and a verdict struct back.** `IAction<TInput>.Validate(in SystemContext,
+  in TInput) -> ActionVerdict`, a `readonly struct` holding one `NamespacedId`: `ActionVerdict.Accepted` is
+  the default value, `ActionVerdict.RejectedBecause(reason)` carries the reason, `IsAccepted` is "no reason".
+  A system that calls the action directly (T4) is handed the same verdict, and nothing about a command is in
+  the signature, so the same call is the command's and the system's. Measured below: 0 bytes a command.
+- **(b) A bare `NamespacedId` back, the default meaning accepted.** Two fewer members, but
+  `return default;` then means "accepted" by accident as readily as on purpose, and the name of the thing a
+  mod author returns says nothing.
+- **(c) The acting player slot beside the input** (`Validate(in context, int playerSlot, in input)`), or a
+  wrapper struct carrying both. Nothing this goal builds validates by who acted: slot numbering is
+  `m2-play-sessions`' to define (goal.md, *Out*), and goal.md item 2 asks that a system calling the action
+  "with the same input" get the same verdict, which a second parameter would make a system invent a value for.
+  The code-quality rule forbids a parameter no caller needs.
+- **(d) An exception from `Validate`.** Untrusted input must never throw (goal.md, *Decisions already made*),
+  and an exception on the tick path allocates.
+**Sources:** this repository (`ISystem.Run(in SystemContext)` and `IAction`'s shape from T2),
+<https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/struct> (opened in this
+session: a `readonly struct` passed and returned by value allocates nothing), and the allocation test below,
+which measures 16 rejected commands a tick over 10,000 ticks at exactly 0 bytes.
+**Chosen:** (a). Follow-up: when a game's action needs to know who acted, the acting player slot is added
+then, as (c) describes, with the "no player" value `m2-play-sessions` defines.
+
+### Decision: the form of a rejection reason and the engine's own reason IDs (T3, 2026-12-10)
+**Options:**
+- **(a) A `NamespacedId`, `pack:name`, held by the action and by `CommandRejections`.** Goal.md asks for
+  `pack:name`; a mod's reason (`testmod:too-poor`) and the engine's sit in one space with no registry, a host
+  compares reasons without reading text, and the ID's `ToString` hands back the text it was read from, so a
+  log line costs nothing. The engine's two, as `const string` on the public static class
+  `CommandRejections`: `engine:no-such-command-type` (no module registered the command's type) and
+  `engine:unreadable-payload` (the type's reader refused the bytes). Each world reads them into IDs once at
+  build, because `Economicon.Sim` may hold no static state a world could reach (SimStaticStateTests).
+- **(b) An `enum` of reasons.** A closed set a mod cannot add to, which the moddability rule forbids.
+- **(c) A string message.** Nothing can be compared or counted, and building one on the tick path allocates.
+- **(d) A dense integer registered per reason.** A registry, and a number that means nothing outside the run
+  that assigned it: what is written out carries the string ID (the moddability rule).
+**Sources:** this repository (`NamespacedId`, which keeps the text it was read from and compares ordinally;
+`MetricSampler.CreateSeries`, which holds a pack's series names to the same rule), `.claude/rules/moddability.md`,
+and the allocation test below.
+**Chosen:** (a).
+
+### Decision: the names of the engine's command metric series (T3, 2026-12-10)
+**Options:**
+- **(a) `engine:commands.applied` and `engine:commands.rejected`, two `Counter<long>` on a meter named
+  `engine`.** The sampler holds every series name to the `pack:name` rule, and `.` inside a name is what the
+  engine's other load series already use (`diag:system0.series0`), so the pack reads as the owner of the
+  group and the name as the measure. A counter's sample is what the ticks it covers added, which is exactly
+  "per tick" (MetricSampler), so the step records each tick's two totals once, not once per command.
+- **(b) One series with a tag for accepted or rejected.** `MetricSampler` throws on a tagged measurement on
+  purpose ("a series is one instrument: folding tagged values into it would hide them").
+- **(c) Gauges holding the latest tick's counts.** A gauge's sample is the last value recorded in or before
+  the sample, so a sampler of every tenth tick would report one tick of ten and hide the rest.
+**Sources:** this repository (`src/Economicon.Core/MetricSampler.cs`, its `CreateSeries` name rule and its
+counter/gauge sampling; `src/Economicon.Cli/DiagLoad.cs` for the existing series names), and `econ diag --json`
+below.
+**Chosen:** (a).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 27.7s` (build, fast tests, guard scan).
+Key tests, in `tests/Economicon.Sim.Tests`:
+- Shared IDs (`CommandRegistrationTests`): `Build_WithTwoActionsOfTheSameId_FailsNamingThatIdAndBothModules`,
+  `Build_WithTwoCommandTypesOfTheSameId_FailsNamingThatIdAndBothModules`, and
+  `Build_WithAnActionAndACommandTypeOfTheSameId_IsBuilt` (the two kinds are counted apart, as every module
+  writes them: `a:post` runs `a:post`).
+- Validation at apply time (`WorldCommandRejectionTests`):
+  `Advance_WithACommandTheEarlierCommandOfItsTickRefuses_RejectsItWhateverTheSubmissionOrder` (both
+  submission orders; the second command's action refuses a row the first one wrote), with
+  `Advance_WithACommandNoEarlierCommandOfItsTickRefuses_AppliesIt` as its other half.
+- A rejection changes no store: `Advance_WithACommandItsActionRefuses_LeavesTheTrailOfAWorldThatNeverReceivedIt`
+  (the refused command's apply step would have written the row it names, so an ignored verdict would show in
+  the hashes) and `Advance_WithACommandOfAnAmountItsActionRefuses_ChangesNoStore`.
+- The engine's own reasons: `Advance_WithACommandOfATypeNoModuleRegistered_RejectsItForTheEnginesOwnReason`
+  (no exception; the trail equals a twin world's) and
+  `Advance_WithACommandWhosePayloadItsTypeCannotRead_RejectsItForTheEnginesOwnReason`.
+- Visible: `Advance_WithARejectedCommand_WritesOneLineNamingTheTickTheStepAndTheCommand` and
+  `Advance_WithCommandsAppliedAndRejected_SamplesHowManyOfEachTheTickHad` (3 ticks of a world given 4
+  commands: applied 2, 0, 0 and rejected 1, 0, 1).
+- 0 bytes: `WorldAllocationTests.Advance_WithEveryTicksCommandsRejectedAfterWarmUp_AllocatesNothing` (16
+  commands a tick, every one refused, 10,000 measured ticks after 100 of warm-up, 161,600 log lines written and none dropped).
+- Red first: the two shared-ID tests failed against a build that took both registrations
+  (`Expected: <Economicon.Sim.WorldLoadException> But was: null`). The rest were run against the code with
+  their behavior taken out and all of them failed there: with the line and the count gone, 7 of the 9
+  rejection tests failed; with `WorldAction.Run` applying whatever the verdict, 4 failed (the two order
+  cases and the two no-store cases); with the line's command type built by interpolation instead of the ID's
+  own text, the allocation test read `6,400,000` bytes instead of 0.
+
+**Looked at.** `dotnet run --project src/Economicon.Cli -- diag --json --runs tmp/t3-look`: exit code 0, and
+the run's `metrics.json` lists 102 series, the last two
+`{"name":"engine:commands.applied",...}` and `{"name":"engine:commands.rejected",...}`, both 0 at every tick
+(the diag load takes no command). A real rejection line, as the log writes it:
+`{"world":1,"tick":1,"system":"engine:apply-commands","entity":"","level":"info","category":"engine:commands","message":"Rejected command 'a:post' from player slot 3 with sequence 4: a:amount-not-positive"}`
+— the tick, the step that applied it, the type, the player slot, the sequence and the reason. There is still
+no `econ` verb for commands (goal.md, *Out*).
+
+**Notes for review, and the tests this task rewrote.**
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: `ActionVerdict`, `CommandRejections` and the new shape of
+  `IAction<TInput>.Validate`; the boolean `Validate` line is gone because the member it named no longer
+  exists.
+- Every world now registers the engine's two command series, so a world needs a metric sampler of its own
+  (questions.md, A10). Six tests built two worlds from one `WorldHost` for convenience and now take a host
+  each, with no assertion changed: `ArchetypeTableTests` (1), `EntityCommandTests` (2), `EntityQueryTests`
+  (1), `WorldOwnThingsTests` (1), `WorldStoreTests` (1).
+- Expectations changed because every world has two more metric series, with no assertion dropped: in
+  `tests/Economicon.Cli.Tests`, `NamesAlreadyInUseTests` (1), `DiagCommandTests` (1), `DiagLoadTests` (1) and
+  the slow `CoreLoadWorldsTests`' `MetricSeriesOfAWorld` (100 to 102). `DiagWorld.EngineSeries` names the two
+  in one place, and the two tests that read the load's last series now take it by offset from the end rather
+  than as the last of the report.
+- `tests/Economicon.Sim.Tests/PostingAction.cs`: its validation returns a verdict with the reason
+  `a:amount-not-positive` instead of a boolean, because the task changes that behavior.
+
+**Follow-ups noticed.**
+- The acting player slot still does not reach an action (the decision record above); add it when an action
+  validates by who acted, with the "no player" value `m2-play-sessions` defines.
+- `CommandStep` declares every action's stores as its own (T2's follow-up, still open): a store an action
+  declares to write is marked written, and hashed again, on every tick whether or not a command applied.
+- A rejection line is written at `Information`. If `command-load`'s 100 rejections a tick prove noisy for a
+  host that wants only its own lines, the level is the one knob to turn; `m1-jobs`' per-tick limit already
+  bounds it (goal.md item 8, T10).
+- `RegisteredCommands.RefuseAnIdTwoRegistrationsHave` builds one array of the command types to check them;
+  `WorldStores` does the same for stores. If a third kind needs it, the sort-and-scan is worth sharing.

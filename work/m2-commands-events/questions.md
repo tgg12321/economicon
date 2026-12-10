@@ -106,3 +106,18 @@ commands a tick the engine is budgeted for at 16 bytes each, for about 0.4 MB a 
 test that builds a world would have to choose numbers it has no view on.
 **Chosen:** (a). All three are settings of `WorldBuilder`, so a game or a session passes its own.
 **To change it later:** Three constants in `WorldBuilder`; nothing is saved that depends on them.
+
+## A10 (T3, 2026-12-10): Each world keeps its own count of refused orders, so each needs its own collector
+**Question:** The engine registers two metric series of fixed name in every world (commands applied and
+commands rejected). A sampler refuses a second series of a name it already holds, so two worlds handed one
+sampler cannot both register them. Is that right, or should the names carry the world?
+**Options:** (a) One sampler a world, which is already what the engine's own eight-world host does
+(`src/Economicon.Cli/CoreLoadWorlds.cs` makes a sampler per world) and what any module registering a counter
+already needs, since a module's series names are fixed too. The series are then named once and mean the same
+thing in every world's report. (b) Names carrying the world number: a series name that differs per run and per
+world, which no report could compare, and which breaks the `pack:name` rule the sampler holds names to.
+(c) Sharing one pair of instruments between the worlds of a sampler: two worlds' counts folded into one
+number, which hides both.
+**Chosen:** (a). Six tests built two worlds from one `WorldHost` for convenience and now take a host each; no
+assertion changed.
+**To change it later:** Nothing a world saves depends on it; it is where a host makes its sampler.

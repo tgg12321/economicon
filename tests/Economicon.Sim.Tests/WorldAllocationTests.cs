@@ -183,6 +183,46 @@ public class WorldAllocationTests
         Assert.That(world.QueuedCommandCount, Is.EqualTo(CommandsATick * (TicksQueuedAhead - 1)));
     }
 
+    /// <summary>
+    /// Rejections are on the same tick path as the commands that apply: a tick of a busy session rejects
+    /// what a peer or a mod got wrong, and each rejection writes a log line and is counted on the world's
+    /// metrics. A byte here is a byte a tick, so the reason's ID must be read at registration, the line
+    /// written through the engine's own typed call and the counts recorded once a tick.
+    /// </summary>
+    [Test]
+    public void Advance_WithEveryTicksCommandsRejectedAfterWarmUp_AllocatesNothing()
+    {
+        using var host = new WorldHost(
+            timedTicks: 64,
+            hashTicks: HashTicksKept,
+            commands: CommandsATick * TicksQueuedAhead,
+            commandPayloadBytes: CommandsATick * TicksQueuedAhead * Posting.ByteCount);
+        var postings = new PostingsModule();
+        var world = host.Build([postings]);
+        var post = new NamespacedId(PostingsModule.Post);
+
+        // An amount of 0 is what the posting action refuses, so every command of every tick is rejected.
+        var refused = new Posting(Row: 0, Amount: 0).ToBytes();
+        SubmitATicksCommands(world, post, targetTick: 0, refused);
+        SubmitATicksCommands(world, post, targetTick: 1, refused);
+        SubmitATicksCommands(world, post, targetTick: 2, refused);
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ =>
+        {
+            SubmitATicksCommands(world, post, world.Tick + TicksQueuedAhead - 1, refused);
+            world.Advance();
+        });
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every tick rejected every one of its commands, each leaving a line, and the
+        // ledger the action would have written is untouched.
+        Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+        Assert.That(postings.Values, Is.All.Zero);
+        Assert.That(host.Log.LinesWritten, Is.EqualTo((long)(WarmUpRuns + MeasuredRuns) * CommandsATick));
+        Assert.That(host.Log.LinesDropped, Is.Zero);
+    }
+
     // The tick's commands, last in apply order first.
     private static void SubmitATicksCommands(World world, NamespacedId type, long targetTick, byte[] payload)
     {
