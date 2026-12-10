@@ -246,3 +246,96 @@ code.
 - `Economicon.Sim` publishes no read-back of a world's registered command types. This goal does not need one
   (the session is handed the types), but `m2-multi-peer-checks` has to refuse differing module lists and
   `econ inspect` would show them. Worth a task in the child that needs it.
+
+## 2026-12-10 — T2: `ITransport` and the loopback transport
+
+`src/Economicon.Net/` now holds the public `ITransport` (`PeerCount`, `LocalPeer`, `MessageByteLimit`,
+`Send(int toPeer, ReadOnlySpan<byte>)`, `TryReceive(Span<byte>, out int fromPeer, out int byteCount)`) and the
+public `LoopbackNetwork`, built with `(peerCount, messageByteLimit, inboxByteCapacity)` and handing out one
+peer's view through `PeerAt(int peer)`. `Inbox` is internal: one byte array a peer, each message stored as
+`[i32 length][i32 sender][bytes]`, packed to the front when the tail cannot take a message the capacity still
+can. The shapes are T1's, unchanged by the build.
+
+**Names and defaults.** `LoopbackNetwork.DefaultMessageByteLimit` = 65,536 and
+`LoopbackNetwork.DefaultInboxByteCapacity` = 1,048,576 (1 MiB a peer), the numbers and reasons of T1's
+decision record, as public constants beside the type that takes them — a host passes them in and nothing in
+the transport reads them, so a game or a mod can hand in its own. The word "inbox" is the one `Inbox` and the
+constructor use for the queue capacity goal.md names.
+
+**What the build added to T1's shapes** (every one driven by a test first):
+- `PeerAt` and `Send` refuse a peer number the network does not have (`ArgumentOutOfRangeException`), rather
+  than an index-out-of-range from an array.
+- `TryReceive` into a buffer smaller than the waiting message is an `ArgumentException` naming both sizes. A
+  caller holding a buffer of `MessageByteLimit` never meets it; a caller that trims its buffer learns why.
+- The constructor refuses an inbox too small for one message of the limit (`messageByteLimit` + 8), so the
+  "does not fit that peer's inbox" refusal is always about traffic and never about the host's own numbers.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 28.8s** (build 8.1s, fast tests 18.1s,
+guard scan 2.4s). 25 tests in `tests/Economicon.Net.Tests`, all passing:
+- order and exactly-once with 1, 2 and 4 peers: `TryReceive_OnTheOnlyPeerOfANetwork_GivesBackWhatThatPeerSentItself`,
+  `TryReceive_OfSeveralMessagesFromOnePeer_GivesThemInTheOrderTheyWereSent`,
+  `TryReceive_OfInterleavedSendsFromThreePeers_GivesEveryMessageOnceInSendOrder`,
+  `TryReceive_OfAMessageSentToAnotherPeer_IsFalseOnThePeerItWasNotSentTo`,
+  `TryReceive_WhenNothingIsWaiting_IsFalseAndReportsNoPeer`,
+  `TryReceive_OnceTheInboxIsDrained_IsFalseAgain`,
+  `Send_OfManyMoreBytesThanTheInboxHolds_DeliversThemAllOverSeveralRounds` (100 rounds through an inbox two
+  messages wide: the pack path);
+- refusals: `Send_OfAMessageOverTheLimit_NamesTheSizeThePeerAndTheLimit`,
+  `Send_PastTheInboxCapacity_NamesTheSizeThePeerAndTheCapacity`,
+  `TryReceive_AfterASendWasRefused_StillGivesTheMessagesAlreadyQueued`,
+  `TryReceive_IntoABufferSmallerThanTheMessage_NamesTheMessageAndTheBuffer`, and the four argument refusals;
+- allocation: `SendAndTryReceive_AfterWarmUp_AllocateNothing` and
+  `TryReceive_OnAnEmptyInboxAfterWarmUp_AllocatesNothing`, 2,000 measured rounds each after 100 of warm-up,
+  **exactly 0 bytes** (`Allocation.Measure`), with the inbox sized so the pack runs inside the measurement;
+- no static state and no leaking between networks:
+  `EconomiconNet_HoldsNoStaticStateANetworkCouldReachOrChange` and
+  `TryReceive_OnAPeerOfAnotherNetwork_DoesNotSeeThatNetworksMessages`.
+
+**Looked at it, not only the tests.** `Economicon.Net` has no CLI surface yet (`econ run` comes with
+`m2-run-reports`), so a throwaway console program outside the repo's build settings, referencing only the
+public API (git-ignored `tmp/t2-look/`, questions.md A2), drove a four-peer network: three peers' commands
+interleaved into the ordering peer in send order, one turn sent back to all four peers and polled once each
+(the second poll `False`), then the three refusals as a host sees them:
+
+```
+peers=4 local=0 limit=65536
+  peer 0 received from 1: "command from slot 1, round 0" (28 bytes)
+  ... (6 commands, in the order the three peers sent them)
+  peer 1 polled: True from 0: "turn for tick 11: 6 commands"
+  peer 1 polls again: False
+  refused: A message of 65537 bytes to peer 1 is over the 65536 bytes a message of this transport may carry.
+  refused: toPeer ('9') must be less than '4'. (Parameter 'toPeer')
+  refused: A message of 40 bytes to peer 0 does not fit that peer's inbox, which holds 48 of the 72 bytes
+           that are its capacity. That peer has not polled for what was sent to it.
+  this network's peer 0 polls: False; the other network's peer 0 polls: True
+```
+
+**The static-state check is a shared helper now, with its own mutation check.** The metadata walk that
+`SimStaticStateTests` held privately moved to `Economicon.Testing.StaticState.FieldsThatCouldChange`, because
+`Economicon.Net` sets no tier (`quality/Economicon.props` gives the determinism analyzers to tier-stamped
+assemblies only), so this test is the whole of its no-static-state guard and a second copy of the walk would
+be a near-duplicate (the code-quality rule). `SimStaticStateTests` was rewritten to call it: same assembly,
+same rule, same pass. Proof the test can fail: a temporary `internal static readonly int[] Shared` in
+`Economicon.Net` made it red (`But was: < "Shared" >`), and the field was deleted again.
+
+**Notes for review (both reasons):**
+- `src/Economicon.Net/PublicAPI.Unshipped.txt`: declares `ITransport`, `LoopbackNetwork`, its constructor,
+  `PeerAt` and the two defaults — the public API this task's acceptance asks for.
+- `src/Economicon.Testing/PublicAPI.Unshipped.txt`: declares `StaticState.FieldsThatCouldChange`, the shared
+  static-state check two test projects now use.
+
+**One flake seen and not reproduced.** The first `check.ps1` of the task ran its fast tests while a 54s cold
+build of every project was still finishing on this PC and four tests of other projects came in over the 1 s
+fast-test limit (1.3 to 1.8 s: `Open_APathTheBasePackAndAModBothHold_FindsTheModsAndSaysWhatItOverrides`,
+`NoFileTheEngineShips_NamesATestPack`, `EngineSources_NameTheStandInModNowhere`,
+`Run_TimesTheMeasuredTicks_AndTheyAllocateNothingOnTheirThread`). It happened a second time at the end of the task
+(a 24s build, and `Advance_OfTwoWorldsOnOneSharedPoolFromTwoThreads_GivesEachTheTrailItsSeedGivesAlone`,
+`Advance_TheTickAfterTheFirstSpawns_LeavesEveryEntityTheLevelTenVisitsOfItsChunkGiveIt(8)`,
+`Run_WithTwoCallsInProgress_DealsTheWorkersChunksToBothInTurn` and the same timing test over the limit) - a
+different set each time, none of them touched by this task, all of them tests that time threaded work. Both
+times the next run was green with the whole fast suite in about 18s. Noted as a measurement taken while the
+PC was busy (goal.md, *Performance*), not as a finding.
+
+### Follow-ups noticed
+- Those timing-sensitive fast tests sit close to the 1 s limit when the PC is busy. If they go red again on an idle PC or
+  on CI, they belong in the slow tier; that is their own goal's call, not this one's.
