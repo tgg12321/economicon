@@ -1456,3 +1456,12 @@ changes nothing; an unknown type keeps its own reason; no tick failed.
 - `ByteWriter` grows its buffer to what it is written, so the world's payload writer settles at the largest
   payload a host has submitted and never shrinks. With the per-command limit as its ceiling that is bounded
   by a number the host chose.
+
+**One red gate run, re-measured.** A gate run while other lanes built failed
+`ClearAndReadFrame_FrameAfterFrame_AllocatesNothing` on the fast tier's one-second wall clock (its build step
+took 40.8 s against 11.6 s on a quiet PC). That test came in with the merge of `main` from
+`m4-render-core`, is a software-GPU test in `Economicon.Render.Tests` (which references only
+`Economicon.Render` and `Economicon.Testing`, nothing this task touches), and `main` already records the same
+rule tripping under load. Re-measured once the PC was quieter: 30, 34 and 28 ms over three runs, and
+`check.ps1` `GREEN in 25.4s`. Judged as the workflow doc says — a miss under load is re-measured before it
+counts.
