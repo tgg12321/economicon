@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
-using Economicon.Core;
 using Economicon.Sim;
 using NUnit.Framework;
 
@@ -44,6 +43,9 @@ public class RunReportTests
 
     // The files a passing run leaves, in ordinal order of their names.
     private static readonly string[] TheReportAndTheLog = ["log.jsonl", "report.json"];
+
+    // The files a run that was asked for a trace leaves, in ordinal order of their names.
+    private static readonly string[] TheReportTheLogAndTheTrace = ["log.jsonl", "report.json", "trace.json"];
 
     // The engine's diagnostics load: ten systems, each a hundredth of the load (DiagModule).
     private static readonly string[] DiagLoadModule = ["diag:load 1.0.0"];
@@ -294,6 +296,45 @@ public class RunReportTests
         });
     }
 
+    /// <summary>
+    /// A run that broke still leaves files a tool can read: the report closed as complete JSON and every
+    /// line of the log complete JSON of its own. Nothing is half-written, however the run ended.
+    /// </summary>
+    [Test]
+    public void Run_OfAModuleWhoseSystemThrows_LeavesEveryFileOfTheRunFolderCompleteJson()
+    {
+        var path = _scenarios.Write(ScenarioOfTheThrowingModule());
+
+        RunTheVerb(path, new FakeClock(Now), CatalogOfTheThrowingModule(), out _, out _, "--trace");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(FilesOfTheRun(), Is.EqualTo(TheReportTheLogAndTheTrace));
+            Assert.That(() => TheRunsFile("report.json"), Throws.Nothing);
+            Assert.That(() => TheRunsFile("trace.json"), Throws.Nothing);
+            Assert.That(() => TheLogLines(), Throws.Nothing);
+        });
+    }
+
+    /// <summary>
+    /// The log is flushed when a run breaks, so every line written before the error is in the file - the
+    /// failed tick's own line included, which is the one that says what the system was doing when it threw.
+    /// </summary>
+    [Test]
+    public void Run_OfAModuleWhoseSystemThrows_HoldsEveryLineWrittenBeforeTheErrorIncludingTheFailedTicks()
+    {
+        const int FailsAt = 3;
+        var path = _scenarios.Write(ScenarioOfTheThrowingModule());
+
+        RunTheVerb(path, new FakeClock(Now), new ModuleCatalog(() => new ThrowingModule(FailsAt)), out _, out _);
+
+        var ticksLogged = TheLogLines()
+            .Where(line => string.Equals(line.GetProperty("system").GetString(), ThrowingModule.SystemId, StringComparison.Ordinal))
+            .Select(line => line.GetProperty("tick").GetInt64())
+            .ToArray();
+        Assert.That(ticksLogged, Is.EqualTo(Enumerable.Range(0, FailsAt + 1).Select(tick => (long)tick)));
+    }
+
     // Only the ticks that ran are timed, and the hash trail stops where the run stopped.
     [Test]
     public void Run_OfAModuleWhoseSystemThrows_TimesTheTicksThatRanAndNoMore()
@@ -381,6 +422,8 @@ public class RunReportTests
         }
         """;
 
+    private static ModuleCatalog CatalogOfTheThrowingModule() => new(() => new ThrowingModule(failsAt: 3));
+
     private static string ScenarioOfTheThrowingModule() =>
         ScenarioOfTicks(6, checkpointInterval: 1, modules: $$"""
             { "id": "{{ThrowingModule.Named}}", "version": "1.0.0" }
@@ -418,39 +461,5 @@ public class RunReportTests
         output = written.ToString();
         error = problems.ToString();
         return exitCode;
-    }
-
-    /// <summary>
-    /// A test-only module whose one system throws on a tick of the test's choosing, so a test can see what a
-    /// run does with an engine error. No engine file names it: a test hands it in through the catalog.
-    /// </summary>
-    private sealed class ThrowingModule(int failsAt) : IModule
-    {
-        public const string Named = "failmod:mod";
-
-        public const string SystemId = "failmod:breaking";
-
-        public const string Said = "the workshop caught fire";
-
-        public NamespacedId Id { get; } = new(Named);
-
-        public ModuleVersion Version => new(1, 0, 0);
-
-        public IReadOnlyList<NamespacedId> DependsOn => [];
-
-        public void Register(ModuleBuilder builder) =>
-            builder.AddSystem(new SystemDeclaration(
-                new NamespacedId(SystemId), SystemPhase.Update, new BreakingSystem(failsAt)));
-
-        private sealed class BreakingSystem(int failsAt) : ISystem
-        {
-            public void Run(in SystemContext context)
-            {
-                if (context.Tick == failsAt)
-                {
-                    throw new InvalidOperationException(Said);
-                }
-            }
-        }
     }
 }

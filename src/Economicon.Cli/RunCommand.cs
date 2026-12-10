@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Globalization;
-using Economicon.Core;
+using System.Text.Json;
 using Economicon.Core.Jobs;
 using Economicon.Sim;
 
@@ -14,15 +13,12 @@ namespace Economicon.Cli;
 /// </summary>
 internal static class RunCommand
 {
-    /// <summary>The usage line, which is also what an option the verb does not know is answered with.</summary>
-    public const string Usage = "Usage: econ run <scenario> [--runs <folder>] [--threads <count>] [--trace]";
-
     internal static int Run(
         string[] options, TextWriter output, TextWriter error, TimeProvider time, ModuleCatalog catalog)
     {
         if (!TheCommandLine(options, out var line))
         {
-            error.WriteLine($"{Usage}. Got: econ run {string.Join(' ', options)}");
+            error.WriteLine($"Usage: {Verbs.Run.Usage}. Got: econ run {string.Join(' ', options)}");
             return ExitCode.UsageError;
         }
 
@@ -78,12 +74,22 @@ internal static class RunCommand
             }
 
             var exitCode = run.Finish();
-            Say(run, scenario, output);
+            if (line.AnswersInJson)
+            {
+                JsonAnswer.Write(
+                    output,
+                    JsonSerializer.Serialize(RunSummary.Of(run, scenario), EconJsonContext.Default.RunSummary));
+            }
+            else
+            {
+                Say(run, scenario, output);
+            }
+
             return exitCode;
         }
     }
 
-    // Without --json for now: T4 gives the verb its bounded JSON summary, and both print the same facts.
+    // The same facts the JSON summary holds, for a person to read, and bounded the same way.
     private static void Say(ScenarioRun run, ScenarioFile scenario, TextWriter output)
     {
         var ticks = FormattableString.Invariant(
@@ -129,15 +135,8 @@ internal static class RunCommand
     private static string Said(JudgedAssertion claim) =>
         claim.Judged
             ? FormattableString.Invariant(
-                $"at tick {claim.Tick}: expected {Written(claim.Kind, claim.Expected)}, was {Written(claim.Kind, claim.Actual)}")
+                $"at tick {claim.Tick}: expected {AssertedValue.Written(claim.Kind, claim.Expected)}, was {AssertedValue.Written(claim.Kind, claim.Actual)}")
             : FormattableString.Invariant($"was never judged: the run did not reach tick {claim.Tick}");
-
-    private static string Written(AssertedKind kind, long raw) => kind switch
-    {
-        AssertedKind.Hash => TrailRow.Hex(unchecked((ulong)raw)),
-        AssertedKind.WholeNumber => raw.ToString(CultureInfo.InvariantCulture),
-        _ => Fixed64.FromRaw(raw).ToString(),
-    };
 
     private static bool TheCommandLine(string[] options, out RunCommandLine line)
     {
@@ -145,11 +144,16 @@ internal static class RunCommand
         var runsFolder = Program.DefaultRunsFolder;
         var jobThreads = JobThreads.Default;
         var writesTrace = false;
+        var answersInJson = false;
         var rest = options.AsSpan();
         while (rest.Length > 0)
         {
             switch (rest)
             {
+                case ["--json", ..]:
+                    answersInJson = true;
+                    rest = rest[1..];
+                    break;
                 case ["--trace", ..]:
                     writesTrace = true;
                     rest = rest[1..];
@@ -171,14 +175,14 @@ internal static class RunCommand
             }
         }
 
-        line = new RunCommandLine(path, runsFolder, jobThreads, writesTrace);
+        line = new RunCommandLine(path, runsFolder, jobThreads, writesTrace, answersInJson);
         return path.Length > 0;
     }
 
     /// <summary>
     /// What the verb was told: the scenario file, where to write its run folder, how many threads its
-    /// systems may split their work across, and whether to leave a trace.
+    /// systems may split their work across, whether to leave a trace, and whether to answer in JSON.
     /// </summary>
     private readonly record struct RunCommandLine(
-        string Scenario, string RunsFolder, int JobThreads, bool WritesTrace);
+        string Scenario, string RunsFolder, int JobThreads, bool WritesTrace, bool AnswersInJson);
 }
