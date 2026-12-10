@@ -194,15 +194,16 @@ public class RunReportTests
         });
     }
 
-    // An interval that does not reach the last tick: ticks 0 and 3 are checkpoints of four, and 3 is the last.
+    // An interval that does not reach the last tick: of five ticks with an interval of three, ticks 0 and 3
+    // are checkpoints and the last tick 4 is neither, so only the last-tick entry puts it in the trail.
     [Test]
     public void Report_OfARunWhoseLastTickIsNoCheckpoint_HoldsThatTicksHashAllTheSame()
     {
-        RunScenario(ScenarioOfTicks(4, checkpointInterval: 3), out _, out _);
+        RunScenario(ScenarioOfTicks(5, checkpointInterval: 3), out _, out _);
 
         var trail = TheReport().GetProperty("hashTrail").EnumerateArray().ToArray();
 
-        Assert.That(trail.Select(entry => entry.GetProperty("tick").GetInt64()), Is.EqualTo(new long[] { 0, 3 }));
+        Assert.That(trail.Select(entry => entry.GetProperty("tick").GetInt64()), Is.EqualTo(new long[] { 0, 3, 4 }));
     }
 
     [Test]

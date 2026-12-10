@@ -273,6 +273,31 @@ public class SweepCommandTests
         Assert.That(sweptSeedThree, Is.EqualTo(TheTrailOf(_lastRun)).And.Not.Empty);
     }
 
+    /// <summary>
+    /// A swept world's final hash is the hash <c>econ run</c> leaves that seed alone, where the run's last
+    /// tick is no checkpoint: both come from the trail's last-tick entry, so a sweep of such a scenario
+    /// reports the state the world really ended on and not the last checkpoint before it.
+    /// </summary>
+    [Test]
+    public void Sweep_OfAScenarioWhoseLastTickIsNoCheckpoint_GivesEachWorldTheFinalHashRunGivesThatSeedAlone()
+    {
+        var path = _scenarios.Write(TheSeedAndSumScenario(seed: 3, ticks: 5, checkpointInterval: 3));
+
+        TheSweepOn(path, "1..3", "1", out _);
+        var sweptSeedThree = TheWorlds().Single(world => world.Seed == 3).FinalHash;
+        TheRunOn(path, "1");
+        var trailAlone = TheTrailOf(_lastRun);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                trailAlone.Select(entry => entry.Tick),
+                Is.EqualTo(new long[] { 0, 3, 4 }),
+                "the interval reaches ticks 0 and 3 of five, so tick 4 is in the trail as the last tick alone");
+            Assert.That(sweptSeedThree, Is.EqualTo(trailAlone[^1].Hash).And.Not.Empty);
+        });
+    }
+
     // Bounded output (.claude/rules/visibility.md): a page of the worlds, the total beside it, and what to
     // type for the next page. A sweep of a thousand worlds must not fill a shell.
     [Test]
@@ -406,7 +431,8 @@ public class SweepCommandTests
 
     // A scenario whose state depends both on the world's seed and on a parallel reduction, so neither the
     // thread count nor the worlds that ran before it may reach what a world comes to.
-    private static string TheSeedAndSumScenario(long seed) => FormattableString.Invariant($$"""
+    private static string TheSeedAndSumScenario(long seed, int ticks = Ticks, int checkpointInterval = 1) =>
+        FormattableString.Invariant($$"""
         {
           "formatVersion": 1,
           "name": "test:seed-and-sum",
@@ -415,8 +441,8 @@ public class SweepCommandTests
             { "id": "{{ChunkedSumModule.Named}}", "version": "1.0.0" }
           ],
           "seed": {{seed}},
-          "ticks": {{Ticks}},
-          "settings": { "checkpointInterval": 1 },
+          "ticks": {{ticks}},
+          "settings": { "checkpointInterval": {{checkpointInterval}} },
           "assertions": []
         }
         """);
