@@ -1,3 +1,3 @@
-**Now:** Fixing one problem the final review found: a failed step leaves leftovers behind
-**Health:** slowed
-**Updated:** 2026-12-10T16:45:00Z
+**Now:** The failed-step problem the review found is fixed; checks green and the branch is pushed
+**Health:** on-track
+**Updated:** 2026-12-10T16:52:00Z

@@ -338,3 +338,21 @@ one refused order a tick; the check is one comparison for a type that names noth
 **To change it later:** The argument is declared public API, so every registration of an order type that
 names a thing would move with it; the engine's reason is in command logs, saves and replays from the next
 child on.
+
+## A26 (T11, 2026-12-10): A step that fails is run again from the start, with nothing of it left waiting
+**Question:** A step can fail partway through: a mod's own code throws, or the step asks the world for more
+than it was built to hold. What does the world do with what that step had already started?
+**Options:** (a) Everything the failed step had only started is dropped where the step would have ended -
+what it told the rest of the step, the orders it had already carried out, the things it had asked to be made
+or taken away - so the next step starts the failed one over on a world holding none of it; what the failed
+step had already written down stays written. (b) The world refuses to run another step at all once one has
+failed, which is simpler to be sure about but makes a single bad step from one mod end the game, and would
+leave the orders waiting in the queue forever. (c) Leave it as it was: the failed step's leftovers stay, so
+the next step fails on the same limit even when it stays well inside it, and the orders it had carried out
+are carried out a second time.
+**Chosen:** (a). The world was already built to be gone on with after a failed step (a player's orders are
+taken between steps, and what the game shows still reads the last whole step), and (b) would throw that away.
+Measured: a step that fails and the step that runs it again cost nothing in memory, and the numbers the
+engine reports are the same in two runs of the same failure.
+**To change it later:** Little: the drop is in one place, where a step ends. Taking a failed step's writing
+back as well needs the saved-state work of the next child, which is where undoing a step belongs.

@@ -1934,3 +1934,83 @@ aliasing holds through a `PackThePayloads` swap. `git grep -n "TestMod" -- src/`
   (build 24.7s, tests (all) 330.8s, guard scan 3.7s), same three notes. The earlier red stands as a
   contention miss, not a failure (workflow doc, *Performance*: a miss measured while other lanes run is
   re-measured on a quieter PC before it counts).
+
+## 2026-12-10 — T11: a failed tick leaves nothing of itself behind the tick boundary
+
+Adversary round 1's finding 1, fixed. `World.Advance`'s `finally` now drops the failed tick's per-tick state,
+and `CommandStep.Run` removes the commands it consumed in a `finally` of its own.
+
+### Decision: what a world does with a tick that threw (T11, 2026-12-10)
+**Options:** (a) **Reset the tick's per-tick state where the tick would have closed**, and run the tick again
+on the next `Advance`: the events it published are dropped without being handed to the host, the commands it
+applied leave the queue (the one the action threw on stays at the front, so the tick that runs again applies
+it), and what its systems recorded is dropped. The tick number does not move, so the commands targeting that
+tick still apply when it runs again. (b) **Refuse every later `Advance`** on a world whose tick threw. One
+state to reason about, but it contradicts this task's own acceptance (items 2 and 3 require the next
+`Advance` to run), it would leave the failed tick's commands queued forever behind a target tick that can
+never come (`CommandStep.Run` breaks on the first command whose target tick is not the tick being run), and
+the repo already treats a failed tick as a state a host goes on from
+(`Submit_BetweenTicksAfterASystemThrew_IsTaken`, `Publish_AfterATickOneOfTheWorldsSystemsFailed_...`).
+**Sources:** No source: the question is this engine's own. The evidence is the experiment, run in this
+session as the adversary's probes were. Before the change, a world of event capacity 3 whose system publishes
+4 left `EventQueueIsEmpty` false at the boundary, and with capacity 4 the tick after a failed one failed on
+`published more than 4 events ... in tick 1` having published 3; three commands of amount 1 with an action
+throwing on the second left the row at 4 after the next `Advance` where once-each is 3; and a tick that threw
+with a spawn recorded spawned it twice (`LiveCount` 2 for one spawn). After it: empty queue, the next tick
+reads its 3 events, the row is 3 with the queue empty, and one spawn. Measured at **0 bytes** for the drop
+(below) and the same hash trail in two runs of the same failure.
+**Chosen:** (a). It is what the acceptance asks for, it is three fields set where a tick ends, and it leaves
+the one thing it cannot undo - what the failed tick already wrote to the stores - to `m2-snapshots`, which is
+the goal that owns rolling state back. The comment in `World.Advance` says so, so nobody reads the reset as a
+rollback.
+
+**What changed.** `World.Advance`'s `finally` asks whether the tick closed (`Tick == tick`: `RunTick`'s last
+statement is `Tick = tick + 1`, and nothing after it can throw) and, when it did not, calls
+`WorldEvents.DropTheFailedTicksEvents` (every buffer's count to 0, without the swap that hands an outbound
+type's events to the host) and `EntityCommands.DropTheFailedTicksRecords` (the command count to 0 and
+`EntityTables.DropStaged`, so a world whose ticks keep failing does not grow every table's staging).
+`CommandStep.Run` wraps its apply loop in `try`/`finally` and records the counts and `RemoveFirst` there.
+
+**Evidence.** `pwsh scripts/check.ps1` **GREEN in 17.7s** (build 6.2s, fast tests 8.0s, guard scan 3.5s),
+no new note. New tests, each red before the change for the reason above:
+`WorldFailedTickTests.Advance_OfATickThatPublishedPastTheEventCapacity_LeavesTheEventQueueEmpty`,
+`Advance_AfterATickThatFailedOnTheEventCapacity_RunsTheTickAgainAndReadsItsEvents`,
+`OutboundLastTick_AfterATickThatFailedOnTheEventCapacity_HoldsTheLastWholeTicksEvents`,
+`Advance_AfterATickWhoseActionThrew_AppliesEachOfTheTicksCommandsOnce` (against a reference world whose
+action never throws), `HashTrail_OfTwoWorldsWhoseTickFailedTheSameWay_IsTheSame`,
+`Advance_AfterATickThatFailedWithASpawnRecorded_SpawnsItOnce`, and
+`WorldAllocationTests.Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating`. The two tests the
+acceptance names stay green (`Submit_BetweenTicksAfterASystemThrew_IsTaken`,
+`Publish_AfterATickOneOfTheWorldsSystemsFailed_FailsSayingNoSystemOfItsWorldIsRunning`), as does
+`Publish_PastThePerTickCapacity_FailsTheTickNamingTheTypeTheSystemAndTheLimit`.
+
+**The allocation measurement, and what it can and cannot say.** A throw allocates (the exception and its
+stack trace), and no test can take that off an exact byte count. So the measurement is a difference: the same
+world, the same system, the same throw on the same line, failing 500 ticks with 8 events to drop and then 500
+with none - `withEventsToDrop - withNothingToDrop` is **0 bytes**. That isolates the bytes of the events
+dropped; the walk over the world's event types is the walk every tick that closes already makes, held at 0 by
+`Advance_PublishingAndReadingTenThousandEventsATickAfterWarmUp_AllocatesNothing`. The commands a failed tick
+applied leave the queue through the same `RemoveFirst` every passing tick calls (0 bytes in
+`SubmitAndAdvance_WithTheCommandQueueFilledToCapacityAfterWarmUp_AllocateNothing`), and the records drop is
+two counts set to 0.
+
+**Looked at.** `dotnet run -c Release --project src/Economicon.Cli -- bench engine --json`, which is the
+owner's own check 2 and the only agent-visible surface for the command path (there is still no `econ` verb
+for commands; goal.md, *Out*). First pass: **20 passed, 0 failed**, `engine:command-load` median
+1,957,900 ns (-13.3 % against its 2,258,500 ns baseline), **0 bytes**, 900,900 applied / 100,100 rejected /
+10,010,000 published and read, and `finalStateHash` **0xE0A5DD73B730D50C** - the same hash, the same counts
+and the same 0 bytes as T10 recorded, so the step's `try`/`finally` changed neither what it does nor what it
+costs. A second pass minutes later came back noisy (17 passed, 3 failed; `engine:core-load` p99 +1070 %,
+`engine:command-load` still passing at median 2,112,000 ns, 0 bytes and the same hash), and a `check.ps1` run
+in between was red on four timing-limited tests of other goals (1.1 to 1.6 s against their 1 s limits) with
+the build itself taking 21 s against 6 s. `javaw` (4 GB) and `qemu-system-x86_64` were running: the owner's
+machine, as the workflow doc says to expect. Re-run quiet, `check.ps1` was green in 17.7 s and the misses did
+not come back, so they are contention, not failures.
+
+**Follow-up noticed.** The drop reaches what a tick *recorded*, not what its batch had already done. A tick
+whose spawns go past the world's maximum live IDs throws inside `EntityCommands.Apply`
+(`EntityIdAllocator.Allocate`, `src/Economicon.Sim/EntityCommands.cs:139-157`) after that loop has already
+taken some IDs back and handed others out, and the loop stops partway: the records and the staged rows are
+dropped at the boundary, but those IDs stay taken back and handed out, and the tables never took the batch.
+Not T11's to fix - it is the same rollback question as a failed tick's writes, which is `m2-snapshots`', and
+the bound is a load-time number a host picks - but worth one line when that child looks at the entity side.
