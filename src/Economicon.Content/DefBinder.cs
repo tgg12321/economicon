@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Economicon.Core;
@@ -40,6 +41,12 @@ internal sealed class DefBinder : IDisposable
     // metadata once per def, and building the places again for every def, is work a pack of 20,000 defs
     // pays 20,000 times over for an answer that never changes (progress.md, T10).
     private readonly Dictionary<NamespacedId, DefKind> _defTypes = [];
+
+    // The same def types in registration order, to look one up by the bytes a def file names it with: a
+    // registered type ID is a well-formed ID already, so a def of a type the load knows costs neither a
+    // string nor an ID of its own (progress.md, T10). A load knows a handful of def types, so looking
+    // through them costs less than the string a dictionary of them would need.
+    private readonly List<DefKind> _inOrder = [];
     private readonly ArrayBufferWriter<byte> _handOff = new(InitialHandOffBytes);
 
     // One writer and one walk for every def of a load, reset between defs rather than made again. A pack of
@@ -60,13 +67,36 @@ internal sealed class DefBinder : IDisposable
         _binding = new DefBinding(options, _writer);
         foreach (var (typeId, record) in defTypes)
         {
-            _defTypes.Add(
-                typeId, new DefKind(options.GetTypeInfo(record), new DefBinding.FieldPath(string.Empty)));
+            var kind = new DefKind(
+                typeId, Encoding.UTF8.GetBytes(typeId.ToString()), options.GetTypeInfo(record),
+                new DefBinding.FieldPath(string.Empty));
+            _defTypes.Add(typeId, kind);
+            _inOrder.Add(kind);
         }
     }
 
     /// <summary>Gives back what the writer of the hand-off holds. One binder is one load.</summary>
     public void Dispose() => _writer.Dispose();
+
+    /// <summary>
+    /// The type ID a def file wrote in its type field, when a def type is registered under it. False for
+    /// anything else, whether it is an ID at all or not: the caller says what is wrong with it, which is
+    /// the one place a def type's name has to become a string.
+    /// </summary>
+    public bool TryTypeNamed(ReadOnlySpan<byte> written, out NamespacedId typeId)
+    {
+        foreach (var kind in _inOrder)
+        {
+            if (written.SequenceEqual(kind.Written))
+            {
+                typeId = kind.TypeId;
+                return true;
+            }
+        }
+
+        typeId = default;
+        return false;
+    }
 
     /// <summary>Whether a def type is registered under this type ID, which a def file may name anything in.</summary>
     public bool Knows(NamespacedId typeId) => _defTypes.ContainsKey(typeId);
@@ -105,7 +135,8 @@ internal sealed class DefBinder : IDisposable
             typeId, id, def.Where, JsonSerializer.Deserialize(ref reader, kind.Record)!, _binding.Positions);
     }
 
-    // One registered def type: the metadata its record binds through, and the place its own fields hang
-    // under, which is where every path of a def of it is kept.
-    private readonly record struct DefKind(JsonTypeInfo Record, DefBinding.FieldPath Fields);
+    // One registered def type: its ID and the bytes a def file names it with, the metadata its record binds
+    // through, and the place its own fields hang under, which is where every path of a def of it is kept.
+    private readonly record struct DefKind(
+        NamespacedId TypeId, byte[] Written, JsonTypeInfo Record, DefBinding.FieldPath Fields);
 }
