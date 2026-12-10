@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Economicon.RenderSmoke</RootNamespace>
+    <!-- The report says what a frame allocated, read from the thread's byte count. While a background
+         collection runs, that count can hold bytes nobody allocated (work/m1-measurement/progress.md, T2). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Economicon.Render/Economicon.Render.csproj" />
+  </ItemGroup>
+</Project>

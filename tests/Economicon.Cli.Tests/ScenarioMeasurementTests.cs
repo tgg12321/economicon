@@ -318,4 +318,41 @@ public class ScenarioMeasurementTests
     private static BenchmarkScenario ScenarioOf(
         FakeClock clock, int warmUpTicks, int measuredTicks, Func<long, long> microsecondsOfTick) =>
         new("test:ticks", warmUpTicks, measuredTicks, Budget, _ => tick => clock.Advance(microsecondsOfTick(tick) - 1));
+
+    // A scenario with an allowance of its own allocates on every pass by definition, so the second pass would
+    // be a pass every run of the bench paid for and learned nothing from. It is taken only where the first
+    // pass was over the allowance, which is where a race and a real regression still have to be told apart.
+    [Test]
+    public void Of_BytesWithinTheScenariosOwnAllowance_AreReportedWithoutASecondPass()
+    {
+        object? kept = null;
+        var clock = new FakeClock(default);
+        var passes = 0;
+        var ofOneArray = Allocation.Measure(warmUpRuns: 1, measuredRuns: 1, _ => kept = new byte[1_000]);
+        var scenario = new BenchmarkScenario(
+            "test:ticks",
+            warmUpTicks: 0,
+            measuredTicks: 100,
+            Budget,
+            _ =>
+            {
+                passes++;
+                return tick =>
+                {
+                    if (tick == 50)
+                    {
+                        kept = new byte[1_000];
+                    }
+                };
+            })
+        {
+            BytesAllowedPerTick = 1_024,
+        };
+
+        var measurement = ScenarioMeasurement.Of(scenario, clock);
+
+        Assert.That(measurement.AllocatedBytes, Is.EqualTo(ofOneArray));
+        Assert.That(passes, Is.EqualTo(1));
+        Assert.That(kept, Is.Not.Null);
+    }
 }

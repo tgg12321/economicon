@@ -10,6 +10,7 @@ namespace Economicon.Core;
 public sealed class BenchmarkScenario
 {
     private readonly Func<TimeProvider, Action<long>> _start;
+    private readonly int _bytesAllowedPerTick;
 
     /// <summary>Declares a scenario; nothing runs until it is started.</summary>
     /// <param name="name">The scenario's name, <c>pack:name</c>.</param>
@@ -55,6 +56,30 @@ public sealed class BenchmarkScenario
     public TickBudget Budget { get; }
 
     /// <summary>
+    /// The bytes a measured tick of this scenario may allocate on its own thread. None by default, which is
+    /// the bench's rule: a tick that allocates fails the scenario, exactly, with no tolerance. A scenario
+    /// states an allowance only where the work it measures cannot reach zero on the runtime the engine is
+    /// built for, and then only the bytes it cannot avoid - a regression that allocated per element, per row
+    /// or on the large object heap is far past such an allowance and still fails. The engine's field-image
+    /// scenario is the only one that states one (<c>EngineSuite</c>; Q1 of
+    /// work/m2-field-images/questions.md, chosen by the session under the owner's overnight delegation and
+    /// waiting on his review).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Fewer bytes than none, which would be stricter than the rule this is an exception to.
+    /// </exception>
+    public int BytesAllowedPerTick
+    {
+        get => _bytesAllowedPerTick;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+
+            _bytesAllowedPerTick = value;
+        }
+    }
+
+    /// <summary>
     /// What the latest pass of the scenario produced, as text for the report: the sum a measured loop left
     /// behind, say, which says the ticks really ran and nothing in them was elided. <c>econ bench</c> reads it
     /// once, after the pass, so nothing it does is measured. None when the scenario says nothing beyond its
@@ -65,10 +90,20 @@ public sealed class BenchmarkScenario
     /// <summary>
     /// Whether the scenario's measured ticks may allocate. A tick of a simulation allocates nothing, because
     /// a collection is a hitch, so this is <see langword="false"/> and <c>econ bench</c> fails a tick scenario
-    /// on a single byte. A scenario that measures loading sets it: loading runs as a background job and never
-    /// inside a tick (docs, design section 4.2), so its bytes are reported and no rule judges them.
+    /// on a single byte past its <see cref="BytesAllowedPerTick"/>. A scenario that measures loading sets it:
+    /// loading runs as a background job and never inside a tick (docs, design section 4.2), so its bytes are
+    /// reported and no rule judges them, whatever allowance it states.
     /// </summary>
     public bool MayAllocate { get; init; }
+
+    /// <summary>
+    /// Whole numbers the latest pass left behind, each under a name the scenario gives it: how often
+    /// something happened that the times do not show, such as how many times a store was hashed. Each is a
+    /// field of its own in the report, a number where <see cref="Produced"/> is text. <c>econ bench</c> reads
+    /// it once, after the pass, so nothing it does is measured. None when the scenario counts nothing, which
+    /// is the default.
+    /// </summary>
+    public Func<IReadOnlyDictionary<string, long>>? Counts { get; init; }
 
     /// <summary>
     /// What each system of the world the latest pass ran took, tick by tick, in the clock's own units.
@@ -78,6 +113,15 @@ public sealed class BenchmarkScenario
     /// (Economicon.Sim), whether it is the engine's or a mod's.
     /// </summary>
     public Func<IReadOnlyList<ScenarioSystemTimes>>? Systems { get; init; }
+
+    /// <summary>
+    /// What the world the latest pass ran held when the pass ended, as hashes: its final state hash and each
+    /// store's hash. <c>econ bench</c> reads it once after the pass, as it reads <see cref="Produced"/>, so
+    /// nothing it does is measured. None for a scenario that runs no world, which is the default; a scenario
+    /// that runs one answers with <c>WorldStateHashes.Of</c> (Economicon.Sim), whether it is the engine's or
+    /// a mod's.
+    /// </summary>
+    public Func<ScenarioStateHashes>? StateHashes { get; init; }
 
     /// <summary>Makes the scenario new for one pass and returns its tick.</summary>
     public Action<long> Start(TimeProvider time) => _start(time);

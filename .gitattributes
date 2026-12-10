@@ -3,3 +3,5 @@
 *.sln text eol=crlf
 *.png binary
 *.bin binary
+*.dxil binary
+*.spv binary
