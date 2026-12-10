@@ -474,3 +474,30 @@ is there to reuse.
   Documented in `docs/formats/report-file.md`.
 - `World.GetSystem(order).ToString()` allocates, so naming the module of a failed system walks the schedule
   building strings. It happens once, on failure, outside any tick.
+
+### T2, after the first gate run: the verb takes the thread count too
+
+The first full-suite run after T2 went red, and not on a test of this task: a fast test of the renderer and
+one of the entity chunks each took over the tier's 1 s. The cause was this task's own: every `econ run` test
+built a job scheduler of `JobThreads.Default`, which is 31 threads on the owner's PC, and the fixture of
+about fifty such runs had the whole fast suite contending for threads no scenario of them uses.
+
+`econ run` now takes `--threads <count>`, the option and the validation `econ diag` already has
+(`Program.IsAThreadCount`, now shared), and every test of the verb gives its run the one thread that calls
+it. In isolation the verb's 55 tests take 977 ms together, 6 to 70 ms each.
+`Run_WithTheThreadsItIsGiven_RunsTheScenarioOnThatManyThreads` covers the option and two more cases cover a
+count under one and a count that is no number. T9 still owns the worker-thread *scenario setting* and the
+proof that a run gives the same hash trail with 1 and with 8 threads.
+
+`pwsh -NoProfile -File scripts/check.ps1` after it: `GREEN in 19.3s`, then `GREEN in 35.3s`.
+
+**Follow-up noticed** (not a task): the fast tier's 1 s per-test limit misses now and then while the owner's
+game and the other lanes are on the PC, on tests nothing in this goal touches
+(`DrawQuadAndReadFrame_FrameAfterFrame_AllocatesNothing` at 1.0 s,
+`Remove_FromInsideAChunk_FailsSayingToRecordOnTheSystemsOwnThread(8)` at 1.1 s,
+`On_ASmallTarget_ReportsTheFenceWaitMethodAndBothTimesOfEveryMeasuredFrame` at 1.2 s,
+`Run_WithTwoCallsInProgress_DealsTheWorkersChunksToBothInTurn` at 1.2 s,
+`Section_WrittenTwiceInOneProcess_HoldsTheSameLines` at 1.0 s - a different pair each run, and the same
+suite green either side). A per-test wall-clock limit on a PC the owner games on is a check that only holds
+on a quiet machine, which the workflow doc says is the wrong kind of check; whether it should be measured
+some other way is the owner's call, not this goal's.

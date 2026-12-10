@@ -21,6 +21,12 @@ public class RunReportTests
 
     private const int Ticks = 5;
 
+    // No scenario in these tests splits its work, so each run is given the one thread that calls it rather
+    // than a pool of the machine's cores: a fixture of these runs would otherwise start one such pool per
+    // test, and the whole fast suite would be contending for threads nothing uses.
+    private const string OneThread = "1";
+
+
     // Five ticks of the engine's diagnostics load, whose systems log lines and record metrics every tick,
     // with the hash trail taking every other tick so the last tick is not a checkpoint.
     private const string DiagLoad = """
@@ -408,7 +414,7 @@ public class RunReportTests
         using var written = new StringWriter();
         using var problems = new StringWriter();
         var exitCode = Program.Run(
-            ["run", path, "--runs", _runs.Path, .. options], written, problems, time, catalog);
+            ["run", path, "--runs", _runs.Path, "--threads", OneThread, .. options], written, problems, time, catalog);
         output = written.ToString();
         error = problems.ToString();
         return exitCode;

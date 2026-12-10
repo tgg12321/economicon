@@ -13,12 +13,12 @@ namespace Economicon.Cli;
 internal static class RunCommand
 {
     /// <summary>The usage line, which is also what an option the verb does not know is answered with.</summary>
-    public const string Usage = "Usage: econ run <scenario> [--runs <folder>] [--trace]";
+    public const string Usage = "Usage: econ run <scenario> [--runs <folder>] [--threads <count>] [--trace]";
 
     internal static int Run(
         string[] options, TextWriter output, TextWriter error, TimeProvider time, ModuleCatalog catalog)
     {
-        if (!TheCommandLine(options, out var path, out var runsFolder, out var writesTrace))
+        if (!TheCommandLine(options, out var line))
         {
             error.WriteLine($"{Usage}. Got: econ run {string.Join(' ', options)}");
             return ExitCode.UsageError;
@@ -28,7 +28,7 @@ internal static class RunCommand
         IModule[] modules;
         try
         {
-            scenario = ScenarioFile.ReadFrom(path);
+            scenario = ScenarioFile.ReadFrom(line.Scenario);
             modules = catalog.Build(scenario);
         }
         catch (InvalidOperationException refused)
@@ -37,22 +37,22 @@ internal static class RunCommand
             return ExitCode.UsageError;
         }
 
-        return RunTheScenario(scenario, modules, runsFolder, writesTrace, output, error, time);
+        return RunTheScenario(scenario, modules, line, output, error, time);
     }
 
     private static int RunTheScenario(
-        ScenarioFile scenario, IModule[] modules, string runsFolder, bool writesTrace, TextWriter output,
-        TextWriter error, TimeProvider time)
+        ScenarioFile scenario, IModule[] modules, RunCommandLine line, TextWriter output, TextWriter error,
+        TimeProvider time)
     {
-        using var jobs = new JobScheduler(JobThreads.Default);
-        var folder = RunFolder.New(runsFolder, time);
+        using var jobs = new JobScheduler(line.JobThreads);
+        var folder = RunFolder.New(line.RunsFolder, time);
         ScenarioRun run;
 
         // A world that cannot be built from the modules the scenario named is a scenario that cannot run: the
         // modules are its own, so what is wrong with them is wrong with the file.
         try
         {
-            run = ScenarioRun.Start(scenario, modules, folder, time, jobs, writesTrace);
+            run = ScenarioRun.Start(scenario, modules, folder, time, jobs, line.WritesTrace);
         }
         catch (WorldLoadException cannotLoad)
         {
@@ -89,12 +89,12 @@ internal static class RunCommand
         }
     }
 
-    private static bool TheCommandLine(
-        string[] options, out string path, out string runsFolder, out bool writesTrace)
+    private static bool TheCommandLine(string[] options, out RunCommandLine line)
     {
-        path = "";
-        runsFolder = Program.DefaultRunsFolder;
-        writesTrace = false;
+        var path = "";
+        var runsFolder = Program.DefaultRunsFolder;
+        var jobThreads = JobThreads.Default;
+        var writesTrace = false;
         var rest = options.AsSpan();
         while (rest.Length > 0)
         {
@@ -108,15 +108,27 @@ internal static class RunCommand
                     runsFolder = folder;
                     rest = rest[2..];
                     break;
+                case ["--threads", var count, ..] when Program.IsAThreadCount(count, out jobThreads):
+                    rest = rest[2..];
+                    break;
                 case [var named, ..] when !named.StartsWith('-') && path.Length == 0:
                     path = named;
                     rest = rest[1..];
                     break;
                 default:
+                    line = default;
                     return false;
             }
         }
 
+        line = new RunCommandLine(path, runsFolder, jobThreads, writesTrace);
         return path.Length > 0;
     }
+
+    /// <summary>
+    /// What the verb was told: the scenario file, where to write its run folder, how many threads its
+    /// systems may split their work across, and whether to leave a trace.
+    /// </summary>
+    private readonly record struct RunCommandLine(
+        string Scenario, string RunsFolder, int JobThreads, bool WritesTrace);
 }

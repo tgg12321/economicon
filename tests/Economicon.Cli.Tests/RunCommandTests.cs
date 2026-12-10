@@ -25,6 +25,12 @@ public class RunCommandTests
 
     private const int Ticks = 3;
 
+    // No scenario in these tests splits its work, so each run is given the one thread that calls it rather
+    // than a pool of the machine's cores: a fixture of these runs would otherwise start one such pool per
+    // test, and the whole fast suite would be contending for threads nothing uses.
+    private const string OneThread = "1";
+
+
     // The scenario every test here starts from: the engine's own diagnostics load, three ticks of it.
     private const string DiagLoad = """
         {
@@ -235,7 +241,7 @@ public class RunCommandTests
         using var output = new StringWriter();
         using var error = new StringWriter();
 
-        var exitCode = Program.Run(["run", path, "--runs", _runs.Path], output, error, new FakeClock(Now));
+        var exitCode = Program.Run(["run", path, "--runs", _runs.Path, "--threads", OneThread], output, error, new FakeClock(Now));
 
         Assert.Multiple(() =>
         {
@@ -254,7 +260,7 @@ public class RunCommandTests
         using var output = new StringWriter();
         using var error = new StringWriter();
 
-        var exitCode = Program.Run(["run", path, "--runs", _runs.Path], output, error, new FakeClock(Now));
+        var exitCode = Program.Run(["run", path, "--runs", _runs.Path, "--threads", OneThread], output, error, new FakeClock(Now));
 
         Assert.That((exitCode, error.ToString()), Is.EqualTo((Ok, string.Empty)));
     }
@@ -288,7 +294,7 @@ public class RunCommandTests
         using var output = new StringWriter();
         using var error = new StringWriter();
 
-        var exitCode = Program.Run(["run", shipped, "--runs", _runs.Path], output, error, new FakeClock(Now));
+        var exitCode = Program.Run(["run", shipped, "--runs", _runs.Path, "--threads", OneThread], output, error, new FakeClock(Now));
 
         Assert.Multiple(() =>
         {
@@ -297,9 +303,29 @@ public class RunCommandTests
         });
     }
 
+    // A world's results may not depend on the machine's core count, so how many threads a run's systems may
+    // split their work across is the verb's to be told, as econ diag is told it.
+    [Test]
+    public void Run_WithTheThreadsItIsGiven_RunsTheScenarioOnThatManyThreads()
+    {
+        using var scenarios = ScenarioFolder.Create();
+        var path = scenarios.Write(DiagLoad);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["run", path, "--runs", _runs.Path, "--threads", "2"], output, error, new FakeClock(Now),
+            ModuleCatalog.OfTheEngine);
+
+        Assert.That((exitCode, error.ToString()), Is.EqualTo((Ok, string.Empty)));
+    }
+
     [TestCase(TestName = "Run_WithNoScenarioFile_ExitsTwo_AndPrintsTheUsage")]
     [TestCase("--jsno", TestName = "Run_WithAnOptionItDoesNotKnow_ExitsTwo_AndPrintsTheUsage")]
     [TestCase("one.json", "two.json", TestName = "Run_WithTwoScenarioFiles_ExitsTwo_AndPrintsTheUsage")]
+    [TestCase("one.json", "--threads", "0", TestName = "Run_WithAThreadCountUnderOne_ExitsTwo_AndPrintsTheUsage")]
+    [TestCase("one.json", "--threads", "many", TestName = "Run_WithAThreadCountThatIsNoNumber_ExitsTwo_AndPrintsTheUsage")]
+    [TestCase("one.json", "--runs", TestName = "Run_WithARunsFolderThatIsNotThere_ExitsTwo_AndPrintsTheUsage")]
     public void Run_WithACommandLineItDoesNotKnow_ExitsTwo_AndPrintsTheUsage(params string[] options)
     {
         using var output = new StringWriter();
@@ -346,7 +372,7 @@ public class RunCommandTests
         using var written = new StringWriter();
         using var problems = new StringWriter();
         var exitCode = Program.Run(
-            ["run", path, "--runs", _runs.Path], written, problems, new FakeClock(Now), catalog);
+            ["run", path, "--runs", _runs.Path, "--threads", OneThread], written, problems, new FakeClock(Now), catalog);
         output = written.ToString();
         error = problems.ToString();
         return exitCode;

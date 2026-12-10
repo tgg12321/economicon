@@ -187,7 +187,8 @@ public static class Program
         return ExitCode.Ok;
     }
 
-    // A job scheduler has at least the thread that calls it.
-    private static bool IsAThreadCount(string text, out int count) =>
+    // A job scheduler has at least the thread that calls it. Shared with econ run, which takes the same
+    // option: a verb that builds a world says how many threads its systems may split their work across.
+    internal static bool IsAThreadCount(string text, out int count) =>
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out count) && count >= 1;
 }

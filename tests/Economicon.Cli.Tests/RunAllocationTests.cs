@@ -34,7 +34,9 @@ public class RunAllocationTests
         using var runs = RunsFolder.Create();
         using var scenarios = ScenarioFolder.Create();
         var scenario = ScenarioFile.ReadFrom(scenarios.Write(DiagLoadHashedEveryTick));
-        using var jobs = new JobScheduler(JobThreads.Default);
+        // The one thread that calls it: no system of the load splits its work, and a pool of the machine's
+        // cores would have the measurement contending for threads nothing uses.
+        using var jobs = new JobScheduler(threadCount: 1);
         using var run = ScenarioRun.Start(
             scenario, ModuleCatalog.OfTheEngine.Build(scenario), RunFolder.New(runs.Path, TimeProvider.System),
             TimeProvider.System, jobs, writesTrace: false);
