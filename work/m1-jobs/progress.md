@@ -2116,3 +2116,59 @@ reach no simulation.
 
 Assumptions logged: questions.md A38 and A39. Parked for the owner: questions.md Q1 (the diagnostics budget),
 which this task delivers and is not blocked by.
+
+## Adversary round 1 (2026-12-10)
+
+**Verdict: SHIP.** No finding. The reviewer could not break a *Done when* item, a budget, determinism, a mod's
+reach, an agent's view or a guardrail. It re-ran `pwsh -NoProfile -File scripts/check.ps1 -Full` at `8eb289e`
+in its own detached worktree: GREEN in 348.3 s, exit 0, with the same eight "Notes for review" this branch
+already explains. Independently of it, the same gate ran green here (371.5 s, exit 0).
+
+**The probes that held** (the reviewer's, in its own worktree): eight mutations each turned tests red (the
+reduction's fold order, the log's per-tick limit off by one, metrics published every tick, zones recorded with
+the capture off, chunk zones on the caller's ring, the nested-call refusal weakened, the log's flush not
+waiting for its writer); `Reduce` at chunk counts below the thread count and at odd remainders; a caller whose
+every chunk throws beside 2,000 reductions from another caller; 8 callers × 20,000 reductions on one 8-thread
+pool; `Dispose` while 4 callers kept submitting; two worlds spawning and removing entities on their own threads
+while sharing one pool for 200 ticks; one world's trail at thread counts 1, 3 and 31 crossed with chunk sizes
+13 and 4,096; `jobs-load` at 1×, 8× and 32× its size (8-to-1 median ratios 0.146, 0.192, 0.233 against the 0.5
+limit, 0 bytes on the caller and on every worker at all three sizes); a mod that zones and logs from inside
+every chunk through the public API alone; `econ bench engine` 16/16 and `--json` carrying `parallelWork`,
+`medianLimit` and `addedCost`; `econ info --json` `"jobThreads":15`; three `econ diag` runs byte-identical;
+`CoreLoadThreadSweepTests` confirmed running at full size off CI; and the diff touching no process file.
+
+**Fixed in this session (an owner-text slip, no second review).** status.md read `on-track` with Q1 parked;
+the workflow doc puts a parked question at `slowed`. The health line now says `slowed` while Q1 waits.
+
+**The one note I disagree with.** goal.md's *Visible* asks `econ bench --json` for "bytes per tick" per
+`jobs-load` run and the JSON names the field `allocatedBytes`, the bytes the measured ticks allocated, beside
+`bytesAllowed`. Every scenario in the report has carried that field and that meaning since M0
+(`src/Economicon.Cli/ScenarioMeasurement.cs`, `ScenarioReport.cs`), the budget on it is zero, and both runs
+read 0, so per-tick and total are the same number: the owner sees the allocation the item asks him to see.
+Renaming the field for one scenario would make the report's one rule two. Recorded, not changed.
+
+**Follow-ups the round adds** (true, but nothing the goal's own use reaches; none is a task).
+- `ChunkReduction` refuses a second concurrent call, `ChunkJob` does not: one job object shared by two worlds
+  on two threads would interleave its chunks silently. Already a follow-up from T3; `econ sweep` (M2) is the
+  first caller that could do it.
+- `JobScheduler.Run` hands every caller `threadNumber: 0`, so two callers on one pool share slot 0. Per-thread
+  storage or one trace across many worlds needs a per-caller number; flagged at T5, and the change rewrites
+  `Run`, `Chunk` and the profiler's ring indexing together.
+- Nothing pairs a world's profiler ring count with its pool's thread count at build time, so a host that hands
+  an 8-thread pool and a 1-ring profiler gets a clear throw from a chunk zone at runtime instead of at load.
+  `WorldBuilder` is the one place to check it. No shipped host mismatches.
+- `SystemContext` hands out the pool, the chunk size and the chunk streams but no per-job log context and no
+  profiler, so a mod that logs or zones from chunks reaches them at registration and keeps its context's tick
+  in step itself. It works today; the world is the natural place to hand them out when M3 moves numbers into
+  content.
+- `ChromeTrace.Write` re-reads `profiler.RecordCount` in its loop condition and walks the rings per record, so
+  writing a trace is O(records × threads): fine at 10,740 records over 15 rings, worth knowing before a large
+  capture.
+- A tick's dropped-line count reaches the stream only when the log's tick moves on or the log is disposed, so
+  a host that flushes without disposing loses the last tick's count line. Every shipped host disposes.
+- `ChunkCall.Finish` resets `_failure` but not `_failedChunk`; harmless only because the `_failure is null`
+  check comes first.
+- `JobScheduler`'s `_calls` array grows to the peak number of simultaneous callers and is never trimmed, and
+  two callers racing to add can each add one. It is bounded and allocates only on growth (the 8-caller probe
+  found none in steady state), but a host that briefly fans out to hundreds of callers keeps that array for
+  the pool's life.
