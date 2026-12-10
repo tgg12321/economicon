@@ -986,6 +986,15 @@ run found about it.
   most of its 30 ms. A load order that long is already past what a player assembles, so nothing here wants a
   faster way to build one.
 
+### The one red CI run on this branch is the hosted macOS queue, not the code
+
+Run 48633904859 (T6's commit) is red, and only because `check (macos-latest)` was never picked up: "The job
+was not acquired by Runner of type hosted even after multiple attempts", with GitHub's own note that macOS
+arm64 runners may queue. The other three jobs - Windows x64, Linux x64 and NativeAOT - were green on that
+commit, and `compare-trails` failed downstream of it alone ("Expected 4 trail files, 3 arrived", the three
+that ran all the same bytes). Nothing to reproduce locally; the run on this task's commits was still in
+progress when it was written, and finish-goal judges CI.
+
 ### What is left of this goal
 
 Nothing is workable now: T8 (references to removed defs, the data mod in the database, provenance in the
