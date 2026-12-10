@@ -2235,12 +2235,15 @@ running beside it:
 | every core | 14.3 s, exit 0 |
 | pinned to 2 logical processors | 23.1 s, exit 1 (a scenario over its own budget on two cores) |
 | pinned to 2 logical processors with 3 busy loops on the same two | 16.6 s, exit 0 |
+| four passes at once, all four pinned to the same 3 logical processors | 25.7, 25.7, 26.1, 26.1 s |
 
-And what the same work costs on the runners that failed: the gate's `build` step measured 64.9 s on the
-ubuntu runner and 67.2 s on the macOS one against 6.2 s here, 10.5x. A pass 10.5x this PC's is about 150 s,
+So contention is not what makes a runner slow: four whole passes crowded onto three processors here still
+finished in 26 s, which is what the gate's own test run does to one. What the same work costs on the runners
+that failed is the machine itself: the gate's `build` step measured 64.9 s on the ubuntu runner and 67.2 s on
+the macOS one against 6.2 s here, 10.5x. A pass 10.5x this PC's is about 150 s,
 which is why 120 s stopped it; and the same suite passed inside 120 s on the green run 48469546530, so the
 pass straddles the old limit rather than sitting far over it. Whole-suite `tests (all)` times for the three
-red runs: 589.3 s, 541.1 s (macOS), 535.1 s (macOS) and 464.9 s (ubuntu).
+red runs: 589.3 s and 541.1 s and 535.1 s (macOS), 464.9 s (ubuntu).
 
 **What changed.** `src/Economicon.Cli/PassTimeLimit.cs`: `PassTimeLimit.OfAPassOf(scenarios)` derives the
 limit from the suite handed in - two minutes for the runtime's cold start and whatever the scenarios build in
@@ -2253,8 +2256,17 @@ Nothing was loosened: no baseline re-recorded, no budget widened, no test skippe
 stops a stuck process and says so ("did not finish its pass within …"), as `BenchPassTests`' two spin tests
 still prove.
 
-**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 26.1s (build 14.1s, tests (fast) 8.3s,
-guard scan 3.7s), with the same eight "Notes for review" the branch already explains and no new one.
+**CI, first green push** (`9d36aa9`, run 48479675071): green on all five jobs, the two that had been failing
+included. `tests (all)`: macOS 520.5 s (whole gate 577.0 s), ubuntu 479.1 s (545.2 s), windows 472.0 s
+(554.1 s). The passes now run to the end instead of being cut off at two minutes and the macOS suite still
+came in at the time the red runs took (520.5 s against 535.1 s and 541.1 s), so finishing them costs the gate
+nothing it was not already paying.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 17.6s. The full gate,
+`scripts/check.ps1 -Full`: GREEN in 225.5s (build 21.0s, tests (all) 201.4s, guard scan 3.1s), with the same
+eight "Notes for review" the branch already explains and no new one. The three fixtures that run a real pass
+behind the limit, in Release: 31 tests, 0 failed, 1 m 48 s (`PassBaselinesTests`, `BaseBuildCacheTests`,
+`BenchPassTests`).
 `PassTimeLimitTests` (6 fast tests, 15 ms) pins the derivation: a suite whose ticks declare almost nothing is
 still allowed the cold start; a suite whose budgets allow more than that is allowed more than its budgets do;
 a suite with one more scenario is allowed more than without it; a scenario whose budget allows a tick any time
@@ -2301,10 +2313,17 @@ hour, which is the boundary a mod's suite reaches rather than an overflow, with 
 
 **Follow-ups.**
 - Three full passes of the `engine` suite run in the slow tier (`PassBaselinesTests` once,
-  `BaseBuildCacheTests` twice), each of which now finishes on a hosted runner instead of being cut off at two
-  minutes, so `tests (all)` on those runners should get slower before it gets faster. If that becomes the
-  gate's longest pole, what those two `BaseBuildCacheTests` tests need is "a build that measures something",
-  which a one-scenario suite would prove as well as sixteen.
+  `BaseBuildCacheTests` twice). The first green run says they cost the gate nothing extra, but they are three
+  passes of sixteen scenarios to prove "a build measures something", which a one-scenario suite would prove as
+  well; if `tests (all)` ever becomes the gate's longest pole, that is where minutes are.
+- The gate's one-second fast-test limit is not sound while other lanes run: with two other worktrees' full
+  Release suites going beside it (82 `dotnet` processes), three gates in a row here failed on a different
+  fast test each time - `Reduce_WithACombineThatDependsOnTheOrder_…(8)` at 1.0 s,
+  `On_ASmallTarget_ReportsNoFrameShorterThanItsOwnSubmitTime` at 1.3 s,
+  `Run_WithTwoCallsInProgress_DealsTheWorkersChunksToBothInTurn` at 1.1 s - and the same code was green
+  before and after (17.6 s, then 34.4 s). Nothing was changed for it: the three are sub-second tests on a
+  quiet machine and the limit catches a test that has really grown. Worth the owner's eye if agents keep
+  tripping over each other's load.
 - The next flat stuck-detector on the same path is `BuildTimeout`, two minutes for one base build of econ in
   both fixtures: the hosted runners' whole-solution build took 64.9 s and 67.2 s in these runs, and a cold
   base build that has to restore packages first is the one this covers. Nothing has failed on it; it is a

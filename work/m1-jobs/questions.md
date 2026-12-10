@@ -482,3 +482,26 @@ reached +40 % and -29 %, which is the machine and not the work.
   between two builds. Nothing fails on its own, so a diagnostics change that doubled the cost would be a line
   in a report rather than a red gate.
 **Answer:** _(owner)_
+
+## A40 (T11, 2026-12-10): How long a measuring run may take is worked out from the work it was given
+
+**Question:** The tests that run a whole measuring pass as a process of its own, and the comparison of two
+builds in production, stopped it after a fixed two minutes if it had not come back. That number stopped
+healthy passes of the engine's suite on build machines three pushes in a row, once this goal had taken the
+suite from eleven scenarios to sixteen. What should the number be?
+**Options:** (a) Work it out from the suite the pass was handed: every scenario already declares how many
+ticks a pass of it runs and the most one tick may cost, so the sum is what the suite itself says a healthy
+pass cannot exceed on the machine its limits were set for; allow it several times over for a slower machine,
+and keep the two minutes the old number allowed for starting up and for the worlds a scenario builds before
+any tick of it is timed. (b) Let the heaviest scenarios run at a smaller size on build machines, from the
+same switch a thread-count sweep already reads: it would cut the time, but the same scenario name would then
+measure different work on different machines, so a stored number, a comparison between two builds and a
+report would quietly mean something else there. (c) Raise the fixed number again: the suite will keep
+growing, and the next piece of work that adds a scenario pays for it again.
+**Chosen:** (a). The engine's suite is now allowed 7.5 minutes against the 14.3 seconds a pass measures on
+this PC, which covers a build machine measured at ten times this PC on the same work, with about three times
+that again in hand. It is still a stuck-detector: a pass that never comes back is stopped and says so, and
+nothing a run is judged by changed - no stored number re-recorded, no limit widened, no test skipped.
+**To change it later:** one file holds the sum and the two numbers it needs (the starting-up allowance and
+the multiple for a slower machine); production and the three tests all read it, so a different rule is a
+change in that one place and the six tests that pin it.

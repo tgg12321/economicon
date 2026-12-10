@@ -1,3 +1,3 @@
-**Now:** The build machines are checking the fix; one choice still waits on you
+**Now:** The build machines are green again; waiting on one more clean run
 **Health:** slowed
-**Updated:** 2026-12-10T05:25:08Z
+**Updated:** 2026-12-10T05:41:50Z
