@@ -299,3 +299,7 @@ Per *Approach* step 0 the orchestrating session restarts the autopilot when `m1-
   the span and every caller (scenario file, defs, hash trail sections) compiles unchanged.
 - `RunCommand`: main's `WorldBuilder` now requires `Jobs` and `ChunkSize`; `run` hands its world a scheduler
   of the default job threads (profiler sized to match) and the jobs-load chunk size, as `diag` does.
+
+## Merge hygiene (orchestrator note, 2026-12-10T16:13Z)
+
+Three lanes merge into main in parallel. Put any new benchmark scenario in its own `src/Economicon.Cli/EngineSuite.<Scenario>.cs` partial, and keep edits to shared lists (engine suite scenario list, PublicAPI files, baselines.jsonl, .github/macos-gate.slnf) to appended lines.
