@@ -38,7 +38,7 @@ public class SampleBasePackTests
         Assert.Multiple(() =>
         {
             Assert.That(defs.Ok, Is.True);
-            Assert.That(defs.Defs, Has.Length.EqualTo(3), "two things and one group");
+            Assert.That(defs.Defs, Has.Length.EqualTo(7), "six things and one group");
             Assert.That(defs.Defs.Select(def => def.Where.Pack), Is.All.EqualTo("sample"));
         });
     }
@@ -85,6 +85,47 @@ public class SampleBasePackTests
         });
     }
 
+    // The pack holds a def two others build on, so what a def inherits is exercised by the base pack alone
+    // and not only by a pack set: a def that names a parent writes what differs from it and leaves the rest,
+    // its def type's required fields included, to the def above it.
+    [Test]
+    public void Load_TheSampleDefThatNamesAParent_HasTheFieldsItLeavesOutFromTheDefAboveIt()
+    {
+        var heir = (SampleBasePack.ThingDef)Named("sample:thing-heir").Value;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(heir.Rate, Is.EqualTo(Fixed64.FromRaw(3L << 30)), "its parent's three quarters");
+            Assert.That(heir.Count, Is.EqualTo(4), "its parent's");
+            Assert.That(heir.Measure.Limit, Is.EqualTo(6), "its parent's, nested record and all");
+            Assert.That(heir.Label, Does.StartWith("a def that"), "its own");
+        });
+    }
+
+    [Test]
+    public void Load_TheSampleDefThatWritesWhatItsParentWrites_KeepsItsOwnValue()
+    {
+        var own = (SampleBasePack.ThingDef)Named("sample:thing-own").Value;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(own.Rate, Is.EqualTo(Fixed64.FromRaw(5L << 31)), "its own two and a half");
+            Assert.That(own.Count, Is.EqualTo(4), "its parent's, which it leaves out");
+        });
+    }
+
+    [Test]
+    public void Load_AFieldOfASampleDefThatComesFromItsParent_NamesTheLineItsParentWroteItOn()
+    {
+        var heir = Named("sample:thing-heir");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(heir.WhereOf("rate")?.Path, Is.EqualTo("defs/variants.json"));
+            Assert.That(heir.WhereOf("rate")?.Line, Is.EqualTo(Named("sample:thing-parent").WhereOf("rate")?.Line));
+        });
+    }
+
     [Test]
     public void Load_ADefOfTheSamplePack_KeepsThePackFileAndLineEveryValueWasWrittenOn()
     {
@@ -94,6 +135,14 @@ public class SampleBasePackTests
         Assert.That(thing.WhereOf("count")?.Path, Is.EqualTo("defs/things.json"));
         Assert.That(thing.WhereOf("count")?.Line, Is.EqualTo(8),
             "the line that field is written on, three comment lines into the file");
+    }
+
+    private static BoundDef Named(string id)
+    {
+        var found = Loaded().Defs.SingleOrDefault(
+            def => string.Equals(def.Id.ToString(), id, StringComparison.Ordinal));
+        Assert.That(found, Is.Not.Null, $"no def called '{id}' was bound");
+        return found!;
     }
 
     private static List<SampleBasePack.ThingDef> Things() =>

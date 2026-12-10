@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// A third file of the same pack: a def two others build on, and a def nothing else refers to. A def that
+// names a parent writes only what differs from it; what it leaves out it takes from the def above it, its
+// def type's required fields included.
+[
+  {
+    "type": "sample:thing",
+    "id": "sample:thing-parent",
+    "count": 4,
+    "rate": 0.75,
+    "enabled": true,
+    "label": "the def the two below build on",
+    "needs": "sample:thing-001",
+    "steps": [1, 2],
+    "measure": { "weight": 0.5, "limit": 6 },
+    "note": "a def that is built on is a def like any other"
+  },
+  {
+    // Leaves the rate out, so whatever the parent's rate is - whoever last wrote it - is this def's too.
+    "type": "sample:thing",
+    "id": "sample:thing-heir",
+    "parent": "sample:thing-parent",
+    "label": "a def that takes its parent's rate"
+  },
+  {
+    // Writes a rate of its own, so nothing the parent's rate becomes reaches this def.
+    "type": "sample:thing",
+    "id": "sample:thing-own",
+    "parent": "sample:thing-parent",
+    "rate": 2.5,
+    "label": "a def that writes a rate of its own"
+  },
+  {
+    // No def of this pack names this one, in a reference or as a parent.
+    "type": "sample:thing",
+    "id": "sample:thing-spare",
+    "count": 1,
+    "rate": 0.25,
+    "enabled": false,
+    "label": "a def nothing else refers to",
+    "needs": "sample:thing-001",
+    "steps": [],
+    "measure": { "weight": 0.25, "limit": 2 }
+  }
+]
