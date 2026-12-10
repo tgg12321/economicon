@@ -33,12 +33,47 @@ public sealed unsafe class InjectedInput
     /// <summary>Injects the window gaining the keyboard focus.</summary>
     public void GainFocus() => Push(SDL_EventType.SDL_EVENT_WINDOW_FOCUS_GAINED);
 
+    /// <summary>Injects a key going down, as pushing it does.</summary>
+    public void PressKey(Key key) => PushKey(key, SDL_EventType.SDL_EVENT_KEY_DOWN, repeat: false);
+
+    /// <summary>Injects a key coming up, as letting go of it does.</summary>
+    public void ReleaseKey(Key key) => PushKey(key, SDL_EventType.SDL_EVENT_KEY_UP, repeat: false);
+
+    /// <summary>
+    /// Injects the system's own repeat of a key already down, as holding a key does: the system sends these
+    /// at its own pace while a key stays down, and they are not new presses.
+    /// </summary>
+    public void RepeatKey(Key key) => PushKey(key, SDL_EventType.SDL_EVENT_KEY_DOWN, repeat: true);
+
+    private void PushKey(Key key, SDL_EventType type, bool repeat)
+    {
+        var injected = new SDL_Event
+        {
+            key = new SDL_KeyboardEvent
+            {
+                type = type,
+                windowID = _window,
+                scancode = (SDL_Scancode)key,
+                down = type == SDL_EventType.SDL_EVENT_KEY_DOWN,
+                repeat = repeat,
+            },
+        };
+
+        Push(&injected, type);
+    }
+
     private void Push(SDL_EventType type)
     {
-        // The event SDL's own video backends push for this: nothing of ours stands between it and the pump
-        // (work/m4-platform-input/progress.md, T1).
         var injected = new SDL_Event { window = new SDL_WindowEvent { type = type, windowID = _window } };
-        if (!SDL_PushEvent(&injected))
+
+        Push(&injected, type);
+    }
+
+    // The event SDL's own backends push for this: nothing of ours stands between it and the pump
+    // (work/m4-platform-input/progress.md, T1).
+    private static void Push(SDL_Event* injected, SDL_EventType type)
+    {
+        if (!SDL_PushEvent(injected))
         {
             throw new PlatformException($"SDL would not take an injected {type}: {SDL_GetError()}");
         }
