@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Platform;
 using Economicon.Sim;
 
 namespace Economicon.Cli;
@@ -19,6 +20,10 @@ internal sealed record EngineDescription(
         [
             EngineAssembly.Holding(typeof(EngineInfo)),
             EngineAssembly.Holding(typeof(World)),
+
+            // Anchored on the key enumeration and not on the App: an enumeration's own code calls nothing,
+            // where reading the App's SDL version would load SDL's native library to ask it.
+            EngineAssembly.OfPresentationHolding(typeof(Key)),
             EngineAssembly.Holding(typeof(Program)),
         ],
         Cli.JobThreads.Default);

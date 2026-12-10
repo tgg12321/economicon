@@ -18,14 +18,60 @@ public class PresentationArchitectureTests
     [TestCase("src/Economicon.Core/Economicon.Core.csproj")]
     [TestCase("src/Economicon.Sim/Economicon.Sim.csproj")]
     [TestCase("src/Economicon.Testing/Economicon.Testing.csproj")]
-    [TestCase("src/Economicon.Cli/Economicon.Cli.csproj")]
-    [TestCase("benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj")]
     public void HeadlessProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother(string project)
     {
         var reached = ProjectReferences.ReachedFrom(Path.Combine(Worktree.Root, project));
 
         Assert.That(reached.Intersect(PresentationAssemblies, StringComparer.Ordinal), Is.Empty);
     }
+
+    /// <summary>
+    /// econ is the one program that reaches presentation: it runs the presentation bench suite, whose
+    /// scenarios open a window and pump input (<c>PresentationSuite</c>). It still starts no SDL in a verb
+    /// that does not render, which <c>SdlStaysUnloadedTests</c> shows by reading the loaded native modules.
+    /// </summary>
+    [Test]
+    public void Econ_ReachesPresentation_ForThePresentationBenchSuiteItRuns()
+    {
+        var reached = ProjectReferences.ReachedFrom(
+            Path.Combine(Worktree.Root, "src/Economicon.Cli/Economicon.Cli.csproj"));
+
+        Assert.That(reached, Contains.Item("Economicon.Platform"));
+    }
+
+    /// <summary>
+    /// The benchmark program reaches presentation only the way econ does, through econ: it runs the engine's
+    /// own loads against BenchmarkDotNet and names no window, input or drawing itself.
+    /// </summary>
+    [Test]
+    public void TheBenchmarkProgram_ReachesPresentationOnlyThroughEcon()
+    {
+        var project = Path.Combine(
+            Worktree.Root, "benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj");
+
+        Assert.That(
+            ProjectReferences.DirectlyFrom(project).Intersect(PresentationAssemblies, StringComparer.Ordinal),
+            Is.Empty);
+    }
+
+    /// <summary>
+    /// Every project in the repo that stamps a determinism tier, found by reading the project files: a tier L
+    /// or A assembly is simulation code, which never reaches presentation (design section 5). A project a
+    /// later goal stamps is held to the rule without being listed here.
+    /// </summary>
+    [TestCaseSource(nameof(SimTierProjects))]
+    public void SimTierProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother(string project)
+    {
+        var reached = ProjectReferences.ReachedFrom(project);
+
+        Assert.That(reached.Intersect(PresentationAssemblies, StringComparer.Ordinal), Is.Empty);
+    }
+
+    // Every project of the repo that stamps a tier, so the rule above needs no list of its own.
+    private static IEnumerable<string> SimTierProjects() =>
+        Directory.EnumerateFiles(Worktree.Root, "*.csproj", SearchOption.AllDirectories)
+            .Where(project => File.ReadAllText(project).Contains("<EconomiconSimTier>", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal);
 
     [Test]
     public void ProjectReferences_ReachedFromATestProject_IncludeWhatItsProjectReferencesInTurn()
