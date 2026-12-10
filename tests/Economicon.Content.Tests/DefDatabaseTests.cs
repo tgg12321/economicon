@@ -326,7 +326,7 @@ public class DefDatabaseTests
           "rate": 0.5,
           "enabled": true,
           "label": "{{id}}",
-          "needs": "base:thing-a",
+          "needs": "{{id}}",
           "steps": [1, 2],
           "part": { "weight": 0.25, "limit": 4 }
         }

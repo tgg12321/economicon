@@ -34,4 +34,11 @@ public enum ContentStage
     /// every pack bound, because a rule reads the fields of its own def and a def that did not bind has none.
     /// </summary>
     Rules = 4,
+
+    /// <summary>
+    /// Looking up what every def refers to among the defs the load has: a reference at the top level of a
+    /// def, inside a list or inside a nested record. It runs only when every def of every pack bound and
+    /// every rule compiled, because a def that did not bind is a reference nobody could resolve anyway.
+    /// </summary>
+    References = 5,
 }

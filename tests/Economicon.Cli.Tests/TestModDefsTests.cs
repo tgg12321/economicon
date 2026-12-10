@@ -29,7 +29,6 @@ public class TestModDefsTests
     private static readonly DefTypeUnderTest Sample = new(
         BasePack.ThingType,
         new NamespacedId("sample:thing-001"),
-        new NamespacedId("sample:thing-002"),
         Whole: "count",
         Fraction: "rate",
         Truth: "enabled",
@@ -44,7 +43,6 @@ public class TestModDefsTests
     private static readonly DefTypeUnderTest Mod = new(
         WidgetPack.WidgetType,
         new NamespacedId("testmod:widget-001"),
-        new NamespacedId("testmod:widget-002"),
         Whole: "batch",
         Fraction: "price",
         Truth: "sold",
@@ -88,7 +86,7 @@ public class TestModDefsTests
             Assert.That(widget.Price, Is.EqualTo(Fixed64.FromRaw(1L << 31)), "a half");
             Assert.That(widget.Sold, Is.True);
             Assert.That(widget.Name, Is.EqualTo("one"));
-            Assert.That(widget.MadeIn, Is.EqualTo(Mod.OtherId), "a reference, unresolved");
+            Assert.That(widget.MadeIn, Is.EqualTo(Mod.DefId), "a reference, resolved against the loaded defs");
             Assert.That(widget.Trail, Is.EqualTo(TheTrailOfTheWidget));
             Assert.That(widget.Grade.Weight, Is.EqualTo(Fixed64.FromRaw(1L << 30)), "a quarter");
             Assert.That(widget.Grade.Limit, Is.EqualTo(4L));
@@ -272,7 +270,6 @@ public class TestModDefsTests
     private sealed record DefTypeUnderTest(
         NamespacedId TypeId,
         NamespacedId DefId,
-        NamespacedId OtherId,
         string Whole,
         string Fraction,
         string Truth,
@@ -295,7 +292,7 @@ public class TestModDefsTests
                 "{{Fraction}}": 0.5,
                 "{{Truth}}": true,
                 "{{Words}}": "one",
-                "{{Reference}}": "{{OtherId}}",
+                "{{Reference}}": "{{DefId}}",
                 "{{List}}": [1, 2],
                 "{{Nested}}": { "{{NestedFraction}}": 0.25, "{{NestedWhole}}": 4 }
               }
@@ -314,7 +311,7 @@ public class TestModDefsTests
             "a field of the wrong type" => Instead($"\"{Truth}\": true", $"\"{Truth}\": \"yes\""),
             "a field written as null" => Instead($"\"{Words}\": \"one\"", $"\"{Words}\": null"),
             "a reference that is not a name" =>
-                Instead($"\"{Reference}\": \"{OtherId}\"", $"\"{Reference}\": \"Not A Name\""),
+                Instead($"\"{Reference}\": \"{DefId}\"", $"\"{Reference}\": \"Not A Name\""),
             "a def id that is not a name" => Instead($"\"id\": \"{DefId}\"", "\"id\": \"Not A Name\""),
             "a required field left out" => Instead($"\"{Truth}\": true,", string.Empty),
             "a whole number with a fraction" => Instead($"\"{Whole}\": 1", $"\"{Whole}\": 1.5"),

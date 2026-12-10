@@ -25,6 +25,15 @@ internal sealed record ThingDef
 
     public required PartDef Part { get; init; }
 
+    /// <summary>A list of references, which a file may leave out.</summary>
+    public IReadOnlyList<NamespacedId>? Uses { get; init; }
+
+    /// <summary>A nested record holding a reference, which a file may leave out.</summary>
+    public SourceDef? Source { get; init; }
+
+    /// <summary>A list of nested records holding references, which a file may leave out.</summary>
+    public IReadOnlyList<SourceDef>? Sources { get; init; }
+
     /// <summary>
     /// A field a file may leave out: not <c>required</c>, so it is nullable and absent reads as null. A
     /// default written here instead would be lost - the generated deserializer builds the record through its

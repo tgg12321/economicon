@@ -67,11 +67,12 @@ public sealed record ContentError
         "text-too-long",
         "rule-syntax",
         "rule-type",
+        "missing-reference",
     ];
 
     // Indexed by ContentStage, for the same reason.
     private static readonly ImmutableArray<string> StageNames =
-        ["none", "reading", "ordering", "binding", "rules"];
+        ["none", "reading", "ordering", "binding", "rules", "references"];
 
     /// <summary>Reports a fault.</summary>
     /// <param name="kind">What is wrong.</param>

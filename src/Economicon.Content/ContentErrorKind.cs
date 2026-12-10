@@ -164,4 +164,9 @@ public enum ContentErrorKind
     /// kind its target does not accept.
     /// </summary>
     RuleType = 49,
+
+    /// <summary>
+    /// A def refers to a def no pack of the load declares, so there is nothing for the reference to mean.
+    /// </summary>
+    MissingReference = 50,
 }

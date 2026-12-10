@@ -101,6 +101,16 @@ public sealed class ContentLoad
             return new ContentLoad([], CompiledRules.None(), null, faults.DrainToImmutable(), defsChecked: true);
         }
 
+        // The database is built before the references are checked and handed to that stage: its pack:name
+        // index is the one index of the load, so a reference is looked up in what the worlds will read
+        // rather than in a second index built beside it.
+        var database = DefDatabase.Of(defs.Defs);
+        DefReferences.Of(defs.Defs, defTypes, database, faults);
+        if (faults.Count > 0)
+        {
+            return new ContentLoad([], CompiledRules.None(), null, faults.DrainToImmutable(), defsChecked: true);
+        }
+
         foreach (var check in later)
         {
             check(defs.Defs, faults);
@@ -110,8 +120,7 @@ public sealed class ContentLoad
             }
         }
 
-        // Every stage found nothing, so the defs are content a world can be built from: they take their
-        // slots and the load's one database is built over them.
-        return new ContentLoad(defs.Defs, rules, DefDatabase.Of(defs.Defs), [], defsChecked: true);
+        // Every stage found nothing, so the defs are content a world can be built from.
+        return new ContentLoad(defs.Defs, rules, database, [], defsChecked: true);
     }
 }
