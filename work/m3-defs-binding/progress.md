@@ -773,3 +773,8 @@ is the registry, which refuses any field type but the six kinds - a `double` fie
 - and the tier L code is `Economicon.Content`, which reads these files. This is the right answer for a pack
 that is data and one registration call; it is **not** an answer for `TestMod`, which is tier L because it
 registers systems and cannot drop the stamp, so T8 is parked on Q1.
+
+## Merge of main after m3-content-packs landed (2026-12-10T00:32Z)
+
+- `.github/macos-gate.slnf`: added the sample base pack project, which this goal adds to the solution, so the macOS gate builds every project (GateSolutionTests).
+- Both PublicAPI.Unshipped.txt files: union of this goal's lines and main's; nothing removed.
