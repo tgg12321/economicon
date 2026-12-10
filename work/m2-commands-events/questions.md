@@ -304,7 +304,7 @@ it before submitting: three lines at every call site and a `Clear` the host must
 **Chosen:** (a). Measured at 0 bytes over 10,000 ticks of 16 typed submits a tick with the queue full.
 **To change it later:** (b) could be added beside it without moving (a); the overload is declared public API.
 
-## A24 (T8, 2026-12-10): Bytes that are not an order cost about a kilobyte each, and only to whoever sends them
+## A24 (T8, 2026-12-10): Bytes that are not an order cost about a kilobyte on every machine that runs them
 **Question:** The format refuses by throwing, so a payload that does not read back costs one exception on the
 tick path. Is that within the goal's "never an exception or an unbounded allocation"?
 **Options:** (a) Catch the format's exception at the apply boundary and accept its cost: measured 1,304 bytes
@@ -314,7 +314,10 @@ tick as an exception. (b) A reading mode that answers instead of throwing: a sec
 the format, in another goal's shipped code, against its own "every refusal is one exception".
 **Chosen:** (a). The budget that has to hold at 0 bytes is a tick of *valid* commands, a tenth of them
 refused by an action's validation; that is what the allocation tests measure and what `engine:command-load`
-(T10) must keep submitting. A peer that floods malformed payloads pays about a kilobyte each.
+(T10) must keep submitting. Nothing is read when an order is handed in, so the cost falls where the order runs: every machine
+running that world pays about a kilobyte and two and a half millionths of a second for each set of bytes
+that is not an order, and whoever sent them pays nothing. A machine fed a thousand such orders in one step
+would pay about a megabyte and two and a half thousandths of a second for that step.
 **To change it later:** Nothing in this goal; a non-throwing read would be a change to the format itself.
 
 ## A25 (T9, 2026-12-10): An order that acts on one thing says where in its contents that thing is named

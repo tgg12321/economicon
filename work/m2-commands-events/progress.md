@@ -1827,3 +1827,110 @@ The third note the check lists (`Build_WithNoSystems_SchedulesNone`) is T2's, ex
   verdict now taken against `AllowedMedianNanoseconds`, a negative percent would round towards zero where
   the old 128-bit product rounded down, so the two forms could differ by one nanosecond for an allowance
   that is nonsense anyway. Worth a guard in the constructor if anything ever passes one.
+
+## 2026-12-10 — Adversary round 1: FIX FIRST
+
+The `adversary` agent reviewed the whole goal at `2d15031` in its own worktree. Its own
+`pwsh scripts/check.ps1 -Full` there was **green in 338.4s** (build 27.0s, tests 307.1s, guard scan 4.3s) with
+the three review notes already reasoned below. **Verdict: FIX FIRST**, two findings.
+
+### Finding 1 (bug, becomes task T11): a failed tick leaves its tick half-finished
+
+`World.Advance`'s `finally` (`src/Economicon.Sim/World.cs:233-245`) calls only `_events.NoPublishing()`;
+`_events.CloseTick()` and `Tick = tick + 1` sit inside `RunTick`, and `CommandStep` calls
+`_queue.RemoveFirst` only after its apply loop (`src/Economicon.Sim/CommandStep.cs:132`). So a tick that throws
+leaves two things behind:
+
+- the failed tick's events stay in their buffers across the tick boundary, so goal.md item 3's clause "a public
+  check that the event queue is empty is true at every tick boundary" is **false**, and every later tick of that
+  world fails on the same capacity even when it stays well inside it. The adversary's probe:
+  capacity 3, one `Update` system publishing 4 events — `Advance` throws as specified, then
+  `world.EventQueueIsEmpty` is `False`. With capacity 4 and a reader: tick 0 publishes 3 and reads 3, the
+  over-capacity tick fails, and the *next* tick publishing 3 fails too with
+  `published more than 4 events ... in tick 1` — advice the tick cannot act on, it published 3 of 4.
+- a tick whose action apply step throws keeps its already-applied commands queued, and the next `Advance`
+  applies them again. Probe: three commands of amount 1, the apply step throwing on the second — after the
+  failed tick `queued 3, row 1`; after the next `Advance` `queued 0, row 4` for three commands of amount 1, so
+  the first applied twice.
+
+This is the goal's own path, not an unreached case: the repo already treats a failed tick as a state you go on
+from (`Submit_BetweenTicksAfterASystemThrew_IsTaken`,
+`Publish_AfterATickOneOfTheWorldsSystemsFailed_...`), and the capacity failure is behaviour this goal specifies
+and tests (`Publish_PastThePerTickCapacity_FailsTheTickNamingTheTypeTheSystemAndTheLimit`). Agreed and added to
+plan.json as **T11**, with the probes above as its acceptance. T11 may instead make a world whose tick threw
+refuse every later `Advance`, if that proves the better shape; what it may not do is leave today's silent
+corruption.
+
+### Finding 2 (owner text, fixed in this session): A24 said the wrong side pays
+
+A24's heading told the owner that bytes that are not an order cost "about a kilobyte each, and only to whoever
+sends them". Submitting reads nothing (`World.Submit` only queues the bytes, `World.Commands.cs:60-85`); the
+payload is read where the command applies (`CommandType{TInput}.cs:60-75`), which is where the
+`ByteFormatException` is thrown and caught. The cost therefore falls on **every machine that runs the world** —
+the local sim, and in lockstep every peer — and on the sender not at all. The adversary measured 1,296 bytes per
+malformed command on the apply path (41,472,464 bytes over 2,000 ticks x 16 truncated payloads, matching A24's
+own 1,304) and ~2.4 us each: a tick of 100 truncated payloads took 0.354 ms against 0.111 ms for 100 an action
+refuses (Debug). A24's heading and `**Chosen:**` now say who pays and what a thousand such orders in a step
+would cost, so the owner can weigh reversing it. The mechanism itself stands: the alternative is a non-throwing
+read mode in `m2-binary-format`'s shipped code, outside this goal's size.
+
+### Findings recorded as follow-ups, not tasks
+
+Each is true and each is outside what this goal's own use reaches (workflow doc, *Keep the goal the size it was
+approved at*):
+
+- A part's `WorldPartBuilder.AddStep` step in `ApplyCommands` is not ordered after the engine's command step:
+  `CommandStep.For` builds its `Before` list from module systems only (`CommandStep.cs:81-88`,
+  `WorldBuilder.cs:186-189`). No part adds a step to that phase today; a child that does would have to add the
+  constraint by hand.
+- No public enumeration of a world's command types, actions or event types (only `TunableCount`/`GetTunable`);
+  `m2-control-api` will need one when it lists what a world accepts.
+- `CommandRejected` names the refused command type by `NamespacedId.Key` alone, and command types have no
+  load-time refusal for two IDs sharing a 64-bit key, which tunables do
+  (`WorldTunables.RefuseAKeyTwoTunablesShare`). Two colliding command-type IDs would read as one in the
+  rejection event.
+- `Economicon.Sim`'s `PublicAPI.Unshipped.txt` pins the `command-load` constants' values, so changing the
+  scenario's size is a two-file edit.
+- Timing-limited tests not this goal's (`EngineSources_NameTheStandInModNowhere`,
+  `NoFileTheEngineShips_NamesATestPack`, `MeasureEveryThread_OfAJobWhoseWorkersAllocate...`) tripped their 1 s
+  limits while the adversary's own full gate and Release benches ran; each passes in ~100 ms alone. This goal
+  grew `Economicon.Sim.Tests` to ~590 tests and the full gate by 155 s, which plausibly contributes under load.
+
+### Probes that held
+
+Worth keeping as evidence for the owner's Details: `bench engine --json` in Release reproduced the committed
+baseline (`engine:command-load` median 2.2532 ms, adds 247,500 ns of its 1,000,000 ns allowance, **0 bytes**,
+900,900 applied / 100,100 rejected / 10,010,000 published and read). At **four times the size** (4,000 commands
+and 40,000 events a tick, rebuilt in Release) it adds **839,900 ns**, still inside the allowance, still 0 bytes,
+max/median 1.25 — 4x the work for 3.4x the added cost. Mutation testing killed every mutant tried: ordering by
+(sequence, slot) -> 3 tests; dropping the command step's `Before` constraint -> 2; unsorted tunable rows -> 2;
+ignoring the target tick -> 19; not clearing the typed submit's writer -> 20+; neutered tunable wrong-type check
+-> 2; neutered not-alive check -> 3. Negative player slots (-2..2) and negative sequences (-1..2), 80 commands
+over 4 ticks submitted scrambled, reach the same `FinalStateHash` as the same commands in apply order. A world
+built with every capacity and limit at 0 builds, ticks and refuses every submit naming the capacity. Payload
+aliasing holds through a `PackThePayloads` swap. `git grep -n "TestMod" -- src/` is empty, no suppression in
+`Economicon.Sim` or TestMod, and no process file changed on the branch. `econ diag --json` carries
+`engine:commands.applied`, `engine:commands.rejected` and `engine:events.published` among its series and the
+`engine:apply-commands` zone in `trace.json`. No budget was loosened and no baseline re-recorded: the only
+`benchmarks/baselines.jsonl` change is the new `engine:command-load` line.
+
+### Gates at this round
+
+- The full gate in the adversary's worktree at `2d15031`: green in 338.4s.
+- The full gate run here at the same time: **red** on `HashTrail_WrittenByTwoProcesses_IsTheSameBytes`, a
+  `TimeoutException` after 30 s on `econ hash-trail engine` — two full gates and Release benches on the PC at
+  once. Re-measured on a quiet PC (below).
+- CI on `2d15031` (run 48586999451): `native-aot` and `check (ubuntu-latest)` green;
+  `check (macos-latest)` never started ("The job was not acquired by Runner of type hosted even after multiple
+  attempts", hosted-capacity), which left `compare-trails` without its four trails;
+  `check (windows-latest)` red on `Of_ACommitWithTheCacheFolderReachedThroughALink_BuildsAnEconThatMeasures`,
+  where `engine:content-read` threw `IOException` on
+  `economicon-bench-content-read\defs` "being used by another process". That scenario's fixed temp folder is
+  `src/Economicon.Cli/ContentReadLoad.cs:38`, from `main` (`e9ec03a`) and untouched on this branch, and the same
+  job was green on this branch at `1ed9140`: a pre-existing clash between concurrent bench processes, not this
+  goal's. `gh run rerun` needs the owner, so T11's push starts a fresh run; if Windows repeats it, the shared
+  temp folder is a follow-up for `main`, not this goal.
+- Re-measured here on a quiet PC at the same commit: `pwsh scripts/check.ps1 -Full` **GREEN in 359.2s**
+  (build 24.7s, tests (all) 330.8s, guard scan 3.7s), same three notes. The earlier red stands as a
+  contention miss, not a failure (workflow doc, *Performance*: a miss measured while other lanes run is
+  re-measured on a quieter PC before it counts).

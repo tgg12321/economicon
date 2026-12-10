@@ -1,3 +1,3 @@
-**Now:** In final review before it comes to you
-**Health:** on-track
-**Updated:** 2026-12-10T16:20:00Z
+**Now:** Fixing one problem the final review found: a failed step leaves leftovers behind
+**Health:** slowed
+**Updated:** 2026-12-10T16:45:00Z
