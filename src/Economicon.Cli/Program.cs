@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Economicon.Core;
@@ -36,6 +37,7 @@ public static class Program
             case [] or ["info"]:
                 output.WriteLine($"{EngineInfo.Name} (contract v{EngineInfo.ContractVersion})");
                 output.WriteLine($"Runtime: {RuntimeInformation.FrameworkDescription}, {Environment.ProcessorCount} logical cores");
+                output.WriteLine($"Job threads by default: {JobThreads.Default} (the logical cores less one, at least one)");
                 return ExitCode.Ok;
             case ["info", "--json"]:
                 // The line ends with the one byte this program writes and not with the newline the writer or
@@ -47,12 +49,15 @@ public static class Program
             case ["info", ..]:
                 error.WriteLine($"Usage: econ info [--json]. Got: econ {string.Join(' ', args)}");
                 return ExitCode.UsageError;
+            case ["content", .. var options]:
+                return ContentCommand.Run(options, output, error);
             case ["diag", .. var options]:
                 return Diag(options, output, error, time, mods);
             case ["hash-trail", .. var options]:
                 return HashTrailCommand.Run(options, output, error, default);
             default:
-                error.WriteLine($"Unknown command '{args[0]}'. Commands: bench, diag, hash-trail, info");
+                error.WriteLine(
+                    $"Unknown command '{args[0]}'. Commands: bench, content, diag, hash-trail, info");
                 return ExitCode.UsageError;
         }
     }
@@ -85,6 +90,7 @@ public static class Program
     {
         var json = false;
         var runsFolder = DefaultRunsFolder;
+        var jobThreads = JobThreads.Default;
         var rest = options.AsSpan();
         while (rest.Length > 0)
         {
@@ -98,13 +104,17 @@ public static class Program
                     runsFolder = folder;
                     rest = rest[2..];
                     break;
+                case ["--threads", var count, ..] when IsAThreadCount(count, out jobThreads):
+                    rest = rest[2..];
+                    break;
                 default:
-                    error.WriteLine($"Usage: econ diag [--json] [--runs <folder>]. Got: econ diag {string.Join(' ', options)}");
+                    error.WriteLine(
+                        $"Usage: econ diag [--json] [--runs <folder>] [--threads <count>]. Got: econ diag {string.Join(' ', options)}");
                     return ExitCode.UsageError;
             }
         }
 
-        var run = DiagRun.Write(runsFolder, time, mods);
+        var run = DiagRun.Write(runsFolder, time, jobThreads, mods);
         if (json)
         {
             output.WriteLine(JsonSerializer.Serialize(run, EconJsonContext.Default.DiagRun));
@@ -117,4 +127,8 @@ public static class Program
 
         return ExitCode.Ok;
     }
+
+    // A job scheduler has at least the thread that calls it.
+    private static bool IsAThreadCount(string text, out int count) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out count) && count >= 1;
 }

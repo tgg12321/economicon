@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Core.Jobs;
 using Economicon.Sim;
 using Economicon.Testing;
 using Microsoft.Extensions.Logging;
@@ -73,10 +74,10 @@ public class ScheduleLoadTests
     public void Advance_AfterWarmUp_AllocatesNothing()
     {
         // Small rings, wrapped many times over, and a log nothing is written to.
-        var profiler = new Profiler(TimeProvider.System, capacity: 64);
+        var profiler = new Profiler(TimeProvider.System, capacity: 64) { Capturing = true };
         using var metrics = new MetricSampler(capacity: 64);
         using var output = new LineCountingStream();
-        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        using var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
         var world = TheWorld(profiler, metrics, log, timedTicks: 8);
 
         // The tick runs on this thread alone, so this thread's count is every byte it allocated.
@@ -113,6 +114,11 @@ public class ScheduleLoadTests
             Log = log,
             Metrics = metrics,
             Profiler = profiler,
+
+            // No system of this world splits its work: a scheduler of the calling thread alone makes no
+            // thread, so nothing is left to dispose.
+            Jobs = new JobScheduler(threadCount: 1),
+            ChunkSize = 1,
             MaximumLiveEntityIds = 1,
             TimedTickCapacity = timedTicks,
         }.Build();

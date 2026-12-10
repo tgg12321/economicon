@@ -42,7 +42,7 @@ internal static class JudgedRuns
                 brokenBudgets.Add(WhichRun(run, runs.Count, brokenBudget));
             }
 
-            if (ScenarioJudgement.WhatTheZeroByteRuleSays(runs[run]) is { } allocated)
+            if (ScenarioJudgement.WhatTheZeroByteRuleSays(scenario, runs[run]) is { } allocated)
             {
                 allocationFailures.Add(WhichRun(run, runs.Count, allocated));
             }

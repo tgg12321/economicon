@@ -1,0 +1,349 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text;
+using Economicon.Core;
+using NUnit.Framework;
+
+namespace Economicon.Content.Tests;
+
+/// <summary>
+/// A pack's one manifest: who it is, what it works with and what it needs. It is read through the same
+/// position-keeping reader every other content file goes through, so every field it declares keeps the line
+/// it was written on and a fault can name it.
+/// </summary>
+public class PackManifestTests
+{
+    private const string Pack = "testpack";
+
+    private static readonly string[] WholeDependencies = ["base", "other.pack"];
+
+    private const string Whole = """
+        {
+          "id": "tradegame",
+          "version": "1.4.2",
+          "gameVersions": "[1.0.0,2.0.0)",
+          "dependencies": ["base", "other.pack"],
+          "carriesCode": true,
+        }
+        """;
+
+    [Test]
+    public void Read_AWholeManifest_GivesEveryFieldItDeclares()
+    {
+        var manifest = Readable(Whole);
+
+        Assert.That(manifest.Id, Is.EqualTo("tradegame"));
+        Assert.That(manifest.Version, Is.EqualTo(new PackVersion(1, 4, 2)));
+        Assert.That(manifest.GameVersions.ToString(), Is.EqualTo("[1.0.0,2.0.0)"));
+        Assert.That(manifest.Dependencies.Select(each => each.Id), Is.EqualTo(WholeDependencies));
+        Assert.That(manifest.CarriesCode, Is.True);
+    }
+
+    [Test]
+    public void Read_OnlyTheRequiredFields_LeavesTheRestAtTheirDefaults()
+    {
+        var manifest = Readable("""{ "id": "a", "version": "0.1.0", "gameVersions": "(,)" }""");
+
+        Assert.That(manifest.Dependencies, Is.Empty);
+        Assert.That(manifest.CarriesCode, Is.False);
+    }
+
+    [Test]
+    public void Read_AManifest_NamesThePackAndTheManifestFileInEveryFieldsPlace()
+    {
+        var manifest = Readable(Whole);
+
+        Assert.That(manifest.Where.Pack, Is.EqualTo(Pack));
+        Assert.That(manifest.Where.Path, Is.EqualTo(PackManifest.FileName));
+        Assert.That(manifest.IdWhere.Path, Is.EqualTo(PackManifest.FileName));
+    }
+
+    // The load-order faults name the manifest line of the entry concerned, so each field keeps its own line.
+    [Test]
+    public void Read_AWholeManifest_GivesEachFieldTheLineItWasWrittenOn()
+    {
+        var manifest = Readable(Whole);
+
+        Assert.That(manifest.IdWhere.Line, Is.EqualTo(2));
+        Assert.That(manifest.GameVersionsWhere.Line, Is.EqualTo(4));
+        Assert.That(manifest.Dependencies[0].Where.Line, Is.EqualTo(5));
+        Assert.That(manifest.Dependencies[1].Where.Line, Is.EqualTo(5));
+    }
+
+    [Test]
+    public void Read_DependenciesOneToALine_GivesEachItsOwnLine()
+    {
+        var manifest = Readable("""
+            {
+              "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+              "dependencies": [
+                "first",
+                "second"
+              ]
+            }
+            """);
+
+        Assert.That(manifest.Dependencies[0].Where.Line, Is.EqualTo(4));
+        Assert.That(manifest.Dependencies[1].Where.Line, Is.EqualTo(5));
+    }
+
+    [Test]
+    public void ReadFrom_AFolderPackWithAManifest_ReadsIt()
+    {
+        using var folder = TestFolder.Create();
+        folder.Write(PackManifest.FileName, Whole);
+        var pack = FolderPack.Open(Pack, folder.Path).Pack!;
+
+        var read = PackManifest.ReadFrom(pack);
+
+        Assert.That(read.Error, Is.Null);
+        Assert.That(read.Manifest!.Id, Is.EqualTo("tradegame"));
+    }
+
+    [Test]
+    public void ReadFrom_AFolderPackWithNoManifest_IsManifestMissingNamingThePackAndTheFile()
+    {
+        using var folder = TestFolder.Create();
+        folder.Write("defs/thing.json", "{}");
+        var pack = FolderPack.Open(Pack, folder.Path).Pack!;
+
+        var fault = PackManifest.ReadFrom(pack).Error!;
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.ManifestMissing));
+        Assert.That(fault.Stage, Is.EqualTo(ContentStage.Reading));
+        Assert.That(fault.Where.Pack, Is.EqualTo(Pack));
+        Assert.That(fault.Where.Path, Is.EqualTo(PackManifest.FileName));
+    }
+
+    [Test]
+    public void Read_NotValidJson_IsTheReadersOwnFaultAtItsLine()
+    {
+        var fault = Fault("""
+            {
+              "id": "a"
+              "version": "0.1.0"
+            }
+            """);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.MissingComma));
+        Assert.That(fault.Where.Line, Is.EqualTo(3));
+    }
+
+    [Test]
+    public void Read_AFieldNoManifestHas_IsUnknownFieldAtItsLineNamingIt()
+    {
+        var fault = Fault("""
+            {
+              "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+              "autor": "someone"
+            }
+            """);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.UnknownField));
+        Assert.That(fault.Where.Line, Is.EqualTo(3));
+        Assert.That(fault.Ids.Single(), Is.EqualTo("autor"));
+    }
+
+    // A9: the reader keeps a string's escapes as written, so an escaped field name is not the field it spells.
+    [Test]
+    public void Read_AFieldNameWrittenWithAnEscape_IsUnknownField()
+    {
+        // The first field name is written with a \u escape that spells "id"; the backslash is a real one.
+        var fault = Fault("{ \"i\\u0064\": \"a\", \"version\": \"0.1.0\", \"gameVersions\": \"(,)\" }");
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.UnknownField));
+    }
+
+    [TestCase("""{ "id": 7, "version": "0.1.0", "gameVersions": "(,)" }""", "id")]
+    [TestCase("""{ "id": "a", "version": [], "gameVersions": "(,)" }""", "version")]
+    [TestCase("""{ "id": "a", "version": "0.1.0", "gameVersions": null }""", "gameVersions")]
+    [TestCase("""{ "id": "a", "version": "0.1.0", "gameVersions": "(,)", "dependencies": "base" }""", "dependencies")]
+    [TestCase("""{ "id": "a", "version": "0.1.0", "gameVersions": "(,)", "dependencies": [1] }""", "dependencies")]
+    [TestCase("""{ "id": "a", "version": "0.1.0", "gameVersions": "(,)", "carriesCode": "yes" }""", "carriesCode")]
+    public void Read_AFieldOfTheWrongType_IsWrongFieldTypeNamingTheField(string text, string field)
+    {
+        var fault = Fault(text);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.WrongFieldType));
+        Assert.That(fault.Ids.Single(), Is.EqualTo(field));
+    }
+
+    [Test]
+    public void Read_AManifestThatIsNotAnObject_IsWrongFieldType()
+    {
+        Assert.That(Fault("[]").Kind, Is.EqualTo(ContentErrorKind.WrongFieldType));
+    }
+
+    [TestCase("""{ "version": "0.1.0", "gameVersions": "(,)" }""", "id")]
+    [TestCase("""{ "id": "a", "gameVersions": "(,)" }""", "version")]
+    [TestCase("""{ "id": "a", "version": "0.1.0" }""", "gameVersions")]
+    public void Read_WithoutARequiredField_IsMissingFieldNamingIt(string text, string field)
+    {
+        var fault = Fault(text);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.MissingField));
+        Assert.That(fault.Ids.Single(), Is.EqualTo(field));
+        Assert.That(fault.Where.Line, Is.EqualTo(1));
+    }
+
+    [TestCase("Trade")]
+    [TestCase("trade game")]
+    [TestCase("")]
+    [TestCase("trade:game")]
+    public void Read_AMalformedPackId_IsMalformedPackIdAtItsLineNamingIt(string id)
+    {
+        var fault = Fault($$"""
+            {
+              "id": "{{id}}",
+              "version": "0.1.0", "gameVersions": "(,)"
+            }
+            """);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.MalformedPackId));
+        Assert.That(fault.Where.Line, Is.EqualTo(2));
+        Assert.That(fault.Ids.Single(), Is.EqualTo(id));
+    }
+
+    [Test]
+    public void Read_APackIdOverTheLengthLimit_IsMalformedPackId()
+    {
+        var id = new string('a', NamespacedId.MaxPackIdLength + 1);
+
+        Assert.That(
+            Fault($$"""{ "id": "{{id}}", "version": "0.1.0", "gameVersions": "(,)" }""").Kind,
+            Is.EqualTo(ContentErrorKind.MalformedPackId));
+    }
+
+    // The engine names its own systems, metrics and benchmark scenarios 'engine:...', so a pack with that ID
+    // could later declare a def whose whole ID is one of them.
+    [Test]
+    public void Read_ThePackIdEngine_IsReservedPackIdAtItsLine()
+    {
+        var fault = Fault("""
+            {
+              "id": "engine",
+              "version": "0.1.0", "gameVersions": "(,)"
+            }
+            """);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.ReservedPackId));
+        Assert.That(fault.Where.Line, Is.EqualTo(2));
+        Assert.That(fault.Ids.Single(), Is.EqualTo("engine"));
+    }
+
+    [Test]
+    public void Read_AMalformedDependencyId_IsMalformedPackIdAtTheEntrysLine()
+    {
+        var fault = Fault("""
+            {
+              "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+              "dependencies": [
+                "good",
+                "Bad One"
+              ]
+            }
+            """);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.MalformedPackId));
+        Assert.That(fault.Where.Line, Is.EqualTo(5));
+        Assert.That(fault.Ids.Single(), Is.EqualTo("Bad One"));
+    }
+
+    [TestCase("1.2")]
+    [TestCase("1.2.3-beta")]
+    [TestCase("01.2.3")]
+    [TestCase("")]
+    public void Read_AMalformedVersion_IsMalformedVersionAtItsLineNamingIt(string version)
+    {
+        var fault = Fault($$"""
+            {
+              "id": "a",
+              "version": "{{version}}",
+              "gameVersions": "(,)"
+            }
+            """);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.MalformedVersion));
+        Assert.That(fault.Where.Line, Is.EqualTo(3));
+        Assert.That(fault.Ids.Single(), Is.EqualTo(version));
+    }
+
+    [TestCase("1.0.0")]
+    [TestCase(">=1.0.0")]
+    [TestCase("[2.0.0,1.0.0]")]
+    [TestCase("")]
+    public void Read_AMalformedGameVersionRange_IsMalformedGameVersionsAtItsLineNamingIt(string range)
+    {
+        var fault = Fault($$"""
+            {
+              "id": "a", "version": "0.1.0",
+              "gameVersions": "{{range}}"
+            }
+            """);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.MalformedGameVersions));
+        Assert.That(fault.Where.Line, Is.EqualTo(3));
+        Assert.That(fault.Ids.Single(), Is.EqualTo(range));
+    }
+
+    // A fault names the first thing wrong, so a modder fixes one thing at a time rather than reading a list
+    // whose later entries the first fault may have caused.
+    [Test]
+    public void Read_SeveralFaults_ReportsTheFirstOneInTheFile()
+    {
+        var fault = Fault("""
+            {
+              "id": "Bad",
+              "version": "nope",
+              "gameVersions": "nope"
+            }
+            """);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.MalformedPackId));
+    }
+
+    [Test]
+    public void DuplicateIdFault_EveryPackWithItsOwnId_IsNull()
+    {
+        var one = Readable("""{ "id": "one", "version": "0.1.0", "gameVersions": "(,)" }""");
+        var other = Readable("""{ "id": "other", "version": "0.1.0", "gameVersions": "(,)" }""", "otherpack");
+
+        Assert.That(PackManifest.DuplicateIdFault([one, other]), Is.Null);
+    }
+
+    [Test]
+    public void DuplicateIdFault_TwoPacksClaimingOneId_NamesBothSources()
+    {
+        var text = """{ "id": "same", "version": "0.1.0", "gameVersions": "(,)" }""";
+        var one = Readable(text, "firstpack");
+        var other = Readable(text, "secondpack");
+
+        var fault = PackManifest.DuplicateIdFault([one, other])!;
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.DuplicatePackId));
+        Assert.That(fault.Stage, Is.EqualTo(ContentStage.Reading));
+        Assert.That(fault.Where.Pack, Is.EqualTo("firstpack"));
+        Assert.That(fault.Also!.Value.Pack, Is.EqualTo("secondpack"));
+        Assert.That(fault.Ids.Single(), Is.EqualTo("same"));
+    }
+
+    [Test]
+    public void DuplicateIdFault_NoPacksAtAll_IsNull()
+    {
+        Assert.That(PackManifest.DuplicateIdFault([]), Is.Null);
+    }
+
+    private static PackManifest Readable(string text, string pack = Pack)
+    {
+        var read = PackManifest.Read(pack, Encoding.UTF8.GetBytes(text));
+        Assert.That(read.Error, Is.Null, "expected no fault but got one");
+        return read.Manifest!;
+    }
+
+    private static ContentError Fault(string text)
+    {
+        var read = PackManifest.Read(Pack, Encoding.UTF8.GetBytes(text));
+        Assert.That(read.Error, Is.Not.Null, "expected a fault but the manifest was read");
+        return read.Error!;
+    }
+}

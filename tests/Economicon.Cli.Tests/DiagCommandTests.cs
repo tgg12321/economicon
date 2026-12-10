@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Text.Json;
 using Economicon.Core;
 using Economicon.Sim;
@@ -23,12 +24,21 @@ public class DiagCommandTests
     private const int FirstStep = 1;
     private const int FirstSystem = FirstStep + DiagWorld.StepsPerSystem;
 
+    // Beside it, the run's parallel part: a loop of 64 chunks a tick on the run's job scheduler, each chunk
+    // one zone on whichever thread ran it.
+    private const int ChunksPerTick = 64;
+    private const string ChunkZone = "diag.parallel";
+
+    // What a test that is not about threads runs on: the run then costs the same on any machine, and a
+    // machine whose cores are all busy does not make it wait for a default's worth of threads to wake.
+    private const string OneThread = "1";
+
     private static readonly DateTimeOffset Now = new(2026, 12, 6, 21, 5, 7, TimeSpan.Zero);
 
     // The lines the quiet mod's system writes: the world names its system, so it carries that ID without the
     // mod setting anything.
     private static IEnumerable<string> QuietModLines => Enumerable.Range(0, Ticks).Select(tick =>
-        $$"""{"world":1,"tick":{{tick}},"system":"{{QuietMod.SystemId}}","level":"info","category":"{{QuietMod.Category}}","message":"Ran in tick {{tick}}"}""");
+        $$"""{"world":1,"tick":{{tick}},"system":"{{QuietMod.SystemId}}","entity":"","level":"info","category":"{{QuietMod.Category}}","message":"Ran in tick {{tick}}"}""");
 
     [Test]
     public void Diag_WritesEveryLogLineAsOneJsonObjectWithWorldTickSystemLevelAndMessage()
@@ -92,16 +102,20 @@ public class DiagCommandTests
 
         using var trace = JsonDocument.Parse(File.ReadAllText(Path.Combine(runs.Runs().Single(), "trace.json")));
         var events = trace.RootElement.GetProperty("traceEvents").EnumerateArray().ToArray();
+        var ofTheBuiltInLoad = events.Where(zone => !zone.GetProperty("name").ValueEquals(ChunkZone)).ToArray();
         Assert.Multiple(() =>
         {
-            Assert.That(events, Has.Length.EqualTo(Ticks * ZonesPerTick));
+            Assert.That(events, Has.Length.EqualTo(Ticks * (ZonesPerTick + ChunksPerTick)));
             Assert.That(events.Select(zone => zone.GetProperty("ph").GetString()), Is.All.EqualTo("X"));
+            Assert.That(ofTheBuiltInLoad, Has.Length.EqualTo(Ticks * ZonesPerTick));
+            Assert.That(ofTheBuiltInLoad.Select(zone => zone.GetProperty("tid").GetInt32()), Is.All.EqualTo(1));
 
             // A zone is written when it closes, so the load's hundred steps come before the world's zone
-            // around the system they belong to.
+            // around the system they belong to. The run's last zones are its parallel part's, after the
+            // world's last tick, so the world's last is read from the built-in load's own.
             Assert.That(events[FirstStep].GetProperty("name").GetString(), Is.EqualTo("system0"));
             Assert.That(events[FirstSystem].GetProperty("name").GetString(), Is.EqualTo("diag:system0"));
-            Assert.That(events[^1].GetProperty("name").GetString(), Is.EqualTo("diag:system9"));
+            Assert.That(ofTheBuiltInLoad[^1].GetProperty("name").GetString(), Is.EqualTo("diag:system9"));
 
             // The fake clock is read when a zone opens and when it closes, a microsecond apart. The tick's
             // first readings are the world's own: the boundary its timing starts from, the opening and the
@@ -123,6 +137,47 @@ public class DiagCommandTests
         });
     }
 
+    // Every thread of the run's scheduler runs a chunk in the first tick, so each has zones in the trace
+    // however busy the machine is, on a track of its own: the calling thread's is 1, the workers' follow.
+    // With more threads than a tick has chunks, as many threads as there are chunks are sure to.
+    [TestCase(1)]
+    [TestCase(4)]
+    [TestCase(70, Category = "Slow")] // 40 ms on free cores, 2 s when other work holds them all.
+    public void Diag_OnAGivenNumberOfThreads_WritesAZoneForEveryChunk_EachThreadsUnderATidOfItsOwn(int threads)
+    {
+        using var runs = RunsFolder.Create();
+
+        RunDiag(runs, out _, threads.ToString(CultureInfo.InvariantCulture));
+
+        var tids = TidsOfTheChunkZones(runs);
+        Assert.Multiple(() =>
+        {
+            Assert.That(tids, Has.Length.EqualTo(Ticks * ChunksPerTick));
+            Assert.That(tids, Is.All.InRange(1, threads));
+            Assert.That(tids.Distinct().Count(), Is.InRange(int.Min(threads, ChunksPerTick), threads));
+        });
+    }
+
+    [Test]
+    [Category("Slow")] // 25 ms on free cores; 0.8 s on this PC's default of 15 threads when other work holds them.
+    public void Diag_ToldNoThreadCount_RunsItsChunksOnTheDefaultNumberOfThreads()
+    {
+        using var runs = RunsFolder.Create();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(["diag", "--runs", runs.Path], output, error, new FakeClock(Now));
+
+        var tids = TidsOfTheChunkZones(runs);
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, error.ToString()), Is.EqualTo((0, string.Empty)));
+            Assert.That(tids, Is.All.InRange(1, JobThreads.Default));
+            Assert.That(
+                tids.Distinct().Count(), Is.InRange(int.Min(JobThreads.Default, ChunksPerTick), JobThreads.Default));
+        });
+    }
+
     // The mod's module sets nothing on the log: the world does, so a tick or a system left over from the
     // built-in load would be the tick before and one of its systems.
     [Test]
@@ -133,7 +188,7 @@ public class DiagCommandTests
         using var error = new StringWriter();
 
         var exitCode = Program.Run(
-            ["diag", "--runs", runs.Path],
+            ["diag", "--runs", runs.Path, "--threads", OneThread],
             output,
             error,
             new FakeClock(Now),
@@ -154,7 +209,7 @@ public class DiagCommandTests
         using var error = new StringWriter();
 
         var exitCode = Program.Run(
-            ["diag", "--runs", runs.Path],
+            ["diag", "--runs", runs.Path, "--threads", OneThread],
             output,
             error,
             new FakeClock(Now),
@@ -169,8 +224,8 @@ public class DiagCommandTests
         Assert.That(lines.Where(line => line.Contains(QuietMod.Category, StringComparison.Ordinal)), Is.EqualTo(QuietModLines));
     }
 
-    [TestCase("--json", "--runs", "<folder>")]
-    [TestCase("--runs", "<folder>", "--json")]
+    [TestCase("--json", "--runs", "<folder>", "--threads", OneThread)]
+    [TestCase("--threads", OneThread, "--runs", "<folder>", "--json")]
     public void DiagJson_ExitsZero_AndPrintsOneJsonObjectWithTheRunIdAndThePathsOfTheThreeFiles(params string[] options)
     {
         using var runs = RunsFolder.Create();
@@ -239,7 +294,7 @@ public class DiagCommandTests
         using var runs = RunsFolder.Create();
         using var output = new StringWriter();
         using var error = new StringWriter();
-        string[] args = ["diag", "--runs", runs.Path];
+        string[] args = ["diag", "--runs", runs.Path, "--threads", OneThread];
 
         Program.Run(args, output, error, new FakeClock(Now.AddYears(-1)));
         Program.Run(args, output, error);
@@ -265,6 +320,10 @@ public class DiagCommandTests
     [TestCase("--jsno")]
     [TestCase("--json", "extra")]
     [TestCase("--runs")]
+    [TestCase("--threads")]
+    [TestCase("--threads", "0")]
+    [TestCase("--threads", "-1")]
+    [TestCase("--threads", "many")]
     public void Diag_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndRunsNothing(params string[] unknown)
     {
         using var runs = RunsFolder.Create();
@@ -278,7 +337,7 @@ public class DiagCommandTests
             Assert.That(exitCode, Is.EqualTo(UsageError));
             Assert.That(
                 error.ToString(),
-                Does.StartWith("Usage: econ diag [--json] [--runs <folder>]. Got: econ diag ").And.Contain(unknown[^1]));
+                Does.StartWith("Usage: econ diag [--json] [--runs <folder>] [--threads <count>]. Got: econ diag ").And.Contain(unknown[^1]));
             Assert.That(output.ToString(), Is.Empty);
             Assert.That(runs.Runs(), Is.Empty);
         });
@@ -292,7 +351,11 @@ public class DiagCommandTests
 
         Program.Run(["frobnicate"], output, error);
 
-        Assert.That(error.ToString(), Is.EqualTo("Unknown command 'frobnicate'. Commands: bench, diag, hash-trail, info" + error.NewLine));
+        Assert.That(
+            error.ToString(),
+            Is.EqualTo(
+                "Unknown command 'frobnicate'. Commands: bench, content, diag, hash-trail, info"
+                + error.NewLine));
     }
 
     /// <summary>
@@ -352,11 +415,23 @@ public class DiagCommandTests
         }
     }
 
-    private static int RunDiag(RunsFolder runs, out string output)
+    private static int[] TidsOfTheChunkZones(RunsFolder runs)
+    {
+        using var trace = JsonDocument.Parse(File.ReadAllText(Path.Combine(runs.Runs().Single(), "trace.json")));
+        return
+        [
+            .. trace.RootElement.GetProperty("traceEvents").EnumerateArray()
+                .Where(zone => zone.GetProperty("name").ValueEquals(ChunkZone))
+                .Select(zone => zone.GetProperty("tid").GetInt32()),
+        ];
+    }
+
+    private static int RunDiag(RunsFolder runs, out string output, string threads = OneThread)
     {
         using var written = new StringWriter();
         using var error = new StringWriter();
-        var exitCode = Program.Run(["diag", "--runs", runs.Path], written, error, new FakeClock(Now));
+        var exitCode = Program.Run(
+            ["diag", "--runs", runs.Path, "--threads", threads], written, error, new FakeClock(Now));
         output = written.ToString();
         Assert.That(error.ToString(), Is.Empty);
         return exitCode;

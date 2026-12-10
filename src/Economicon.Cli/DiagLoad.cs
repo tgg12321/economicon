@@ -22,6 +22,12 @@ internal sealed partial class DiagLoad
     /// <summary>The zones one tick of the load itself opens, beside the one the world opens per system.</summary>
     internal const int ZonesPerTick = SystemCount * StepsPerSystem;
 
+    /// <summary>
+    /// The log lines one tick of the load writes: what the limit of its world's log must allow for the load
+    /// to write them all.
+    /// </summary>
+    internal const int LinesPerTick = SystemCount * StepsPerSystem / StepsPerLogLine;
+
     private const int StepsPerSystem = 100;
     private const int SeriesPerSystem = 10;
     private const int StepsPerLogLine = 10;

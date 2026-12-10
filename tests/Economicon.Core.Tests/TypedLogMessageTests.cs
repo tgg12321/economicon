@@ -66,6 +66,29 @@ public class TypedLogMessageTests
         Assert.That(written, Is.EqualTo(byHand));
     }
 
+    // A line a generated method writes goes out through the typed call, so the entity of the scope around it
+    // reaches it the same way: the generator has nothing of its own to do for the field (design section 9).
+    [Test]
+    public void WidgetsBuilt_InsideAnEntityScope_CarriesThatEntityAsTheTypedCallDoes()
+    {
+        var cart = EntityId.Parse("3#5");
+        using var output = new MemoryStream();
+        var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
+        var logger = log.CreateLogger("testmod.workshop");
+
+        using (log.ForEntity(cart))
+        {
+            TypedLogMessages.WidgetsBuilt(logger, 12, "Ana");
+            logger.Write(LogLevel.Information, "Built {Count} widgets for {Owner}", 12, "Ana");
+        }
+
+        log.Flush();
+
+        var lines = Encoding.UTF8.GetString(output.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.That(lines[0], Does.Contain("\"entity\":\"3#5\""));
+        Assert.That(lines[0], Is.EqualTo(lines[1]));
+    }
+
     [Test]
     public void OffersConsidered_BelowTheEnabledLevel_WritesNothing()
     {

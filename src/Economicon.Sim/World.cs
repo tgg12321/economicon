@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using Economicon.Core;
+using Economicon.Core.Jobs;
 
 namespace Economicon.Sim;
 
@@ -16,8 +17,10 @@ public sealed class World
     private readonly Schedule _schedule;
     private readonly WorldStores _stores;
     private readonly SystemStoreAccess _access;
-    private readonly CommandQueue _commands;
+    private readonly CommandQueue _commandQueue;
     private readonly TimeProvider _time;
+    private readonly JobScheduler _jobs;
+    private readonly EntityCommands _entityCommands;
 
     // A ring of the latest ticks' per-system times, tick-major so a tick fills one run of it in run order.
     // Taken once: a tick writes into it and never grows it, which is what the world's 0 bytes a tick needs.
@@ -28,20 +31,31 @@ public sealed class World
     private int _running = NoSystem;
 
     internal World(
-        Schedule schedule, WorldStores stores, SystemStoreAccess access, CommandQueue commands, WorldBuilder built)
+        Schedule schedule,
+        WorldStores stores,
+        SystemStoreAccess access,
+        CommandQueue commandQueue,
+        EntityTables entities,
+        EntityIdStore entityIds,
+        WorldBuilder built)
     {
         _schedule = schedule;
         _stores = stores;
         _access = access;
-        _commands = commands;
+        _commandQueue = commandQueue;
         _time = built.Time;
+        _jobs = built.Jobs;
+        ChunkSize = built.ChunkSize;
         TimedTickCapacity = built.TimedTickCapacity;
         _times = new long[schedule.Count * built.TimedTickCapacity];
         Seed = built.Seed;
         Log = built.Log;
         Metrics = built.Metrics;
         Profiler = built.Profiler;
-        Entities = new EntityIdAllocator(built.MaximumLiveEntityIds);
+        Entities = entityIds.Ids;
+        EntityTables = entities;
+        _entityCommands = new EntityCommands(
+            entities, entityIds, schedule.StructuralChangesAt, built.StartingEntityCommands, access.Checks);
         HashInterval = built.HashInterval;
         HashTrail = new HashTrail(stores, built.HashTickCapacity);
     }
@@ -51,6 +65,9 @@ public sealed class World
 
     /// <summary>The entity IDs of this world, which no other world shares.</summary>
     public EntityIdAllocator Entities { get; }
+
+    /// <summary>The archetype tables this world's entities live in, which no other world shares.</summary>
+    internal EntityTables EntityTables { get; }
 
     /// <summary>The log this world's lines go to, with the tick and system of each line set by the world.</summary>
     public JsonLinesLog Log { get; }
@@ -121,7 +138,7 @@ public sealed class World
     public ulong FinalStateHash() => HashTrail.HashOfTheLatestTick();
 
     /// <summary>How many commands are queued for ticks the world has not run yet.</summary>
-    public int QueuedCommandCount => _commands.Count;
+    public int QueuedCommandCount => _commandQueue.Count;
 
     /// <summary>
     /// The queued command that applies <paramref name="index"/>th: by target tick, then player slot, then
@@ -135,8 +152,8 @@ public sealed class World
     public Command GetQueuedCommand(int index)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _commands.Count);
-        return _commands[index];
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _commandQueue.Count);
+        return _commandQueue[index];
     }
 
     /// <summary>
@@ -177,8 +194,14 @@ public sealed class World
                 nameof(command));
         }
 
-        _commands.Submit(in command);
+        _commandQueue.Submit(in command);
     }
+
+    /// <summary>
+    /// How many elements a chunk of a system's parallel work holds: what its host built it with
+    /// (<see cref="WorldBuilder.ChunkSize"/>).
+    /// </summary>
+    public int ChunkSize { get; }
 
     /// <summary>How many of the latest ticks the world keeps every system's time for.</summary>
     public int TimedTickCapacity { get; }
@@ -211,25 +234,63 @@ public sealed class World
 
     /// <summary>
     /// Runs one tick: the six phases in their fixed order, and the systems of each phase one after another,
-    /// all on the thread that called this. Every line a system writes carries this tick and that system's ID.
-    /// The tick ends by recording every store's hash in the <see cref="HashTrail"/> when it is a hash tick,
-    /// and by closing the tick on the world's metrics, so what any phase recorded is in that tick's sample
-    /// (design section 4.4).
+    /// each started on the thread that called this; a system may split its own work across the threads of
+    /// the scheduler its context hands it. Every line a system writes carries this tick and that system's ID.
+    /// The spawns and removals the systems recorded are applied where
+    /// <see cref="SystemPhase.ApplyStructuralChanges"/> begins, in the same order whatever the number of
+    /// threads. The tick ends by recording every store's hash in the <see cref="HashTrail"/> when it is a
+    /// hash tick, and by closing the tick on the world's metrics, so what any phase recorded is in that tick's
+    /// sample (design section 4.4).
     /// </summary>
     public void Advance()
     {
         var tick = Tick;
+        var changesAt = _schedule.StructuralChangesAt;
+        RunSystems(0, changesAt, tick);
+
+        // Where the engine's own phase begins (work/m1-entities/progress.md, T4): after the last system of
+        // the phases before it and before any step a part added to it, so the steps and the Publish systems
+        // run on the world the tick's spawns and removals made.
+        _entityCommands.Apply();
+        RunSystems(changesAt, _schedule.Count, tick);
+
+        // A line written between two ticks belongs to no system and to no entity, so the tick takes both
+        // back off the log.
+        Log.System = "";
+        Log.Entity = default;
+
+        // The close of the tick is where Publish takes the hashes (design section 4.4): after the last
+        // system, so a hash is of everything the tick did. The hash tick is worked out from the tick's
+        // number, so the world holds no countdown a save would have to keep.
+        if (tick % HashInterval == 0)
+        {
+            HashTrail.Record(tick);
+        }
+
+        Metrics.EndTick(tick);
+        _nextTimedTick = _nextTimedTick + 1 == TimedTickCapacity ? 0 : _nextTimedTick + 1;
+        Tick = tick + 1;
+    }
+
+    // The systems a tick runs from one order up to another, one after another, each timed.
+    private void RunSystems(int from, int until, long tick)
+    {
         var slot = _nextTimedTick * _schedule.Count;
 
         // One reading before the first system and one after each: a system's time is the span between the two
-        // readings around it, so a tick reads the clock once per system instead of twice.
+        // readings around it, so a run reads the clock once per system instead of twice. The reading is
+        // taken afresh for each run, so what the world does between two runs is in no system's time.
         var boundary = _time.GetTimestamp();
-        for (var order = 0; order < _schedule.Count; order++)
+        for (var order = from; order < until; order++)
         {
             var name = _schedule.NameAt(order);
             Log.Tick = tick;
             Log.System = name;
-            var context = new SystemContext(tick, Seed, _schedule.IdAt(order));
+
+            // A line of this system is about no entity until the system says so: whatever the system before
+            // it logged about is not this one's (work/m1-entities/progress.md, T8).
+            Log.Entity = default;
+            var context = ContextAt(order);
             _access.Grant(order);
             _running = order;
             try
@@ -251,22 +312,11 @@ public sealed class World
             _times[slot + order] = closed - boundary;
             boundary = closed;
         }
-
-        // A line written between two ticks belongs to no system, so the tick takes its system back off the log.
-        Log.System = "";
-
-        // The close of the tick is where Publish takes the hashes (design section 4.4): after the last
-        // system, so a hash is of everything the tick did. The hash tick is worked out from the tick's
-        // number, so the world holds no countdown a save would have to keep.
-        if (tick % HashInterval == 0)
-        {
-            HashTrail.Record(tick);
-        }
-
-        Metrics.Sample(tick);
-        _nextTimedTick = _nextTimedTick + 1 == TimedTickCapacity ? 0 : _nextTimedTick + 1;
-        Tick = tick + 1;
     }
+
+    /// <summary>What the system a tick runs <paramref name="order"/>th is told when the next tick runs it.</summary>
+    internal SystemContext ContextAt(int order) =>
+        new(Tick, Seed, _schedule.IdAt(order), order, _jobs, ChunkSize, _entityCommands, Log);
 
     private int InRunOrder(int order)
     {

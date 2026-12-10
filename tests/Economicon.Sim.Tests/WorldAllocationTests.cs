@@ -20,6 +20,11 @@ public class WorldAllocationTests
     // Rows a system writes each tick: enough to be a real column, few enough for the fast tier.
     private const int LedgerRows = 64;
 
+    // Sixteen chunks a call, and few enough ticks of them that eight threads meeting on a busy machine stay
+    // inside the fast tier's second.
+    private const int FieldRows = 256;
+    private const int FieldTicks = 500;
+
     // Fewer than the warm-up ticks, so every measured tick records into a full trail.
     private const int HashTicksKept = 16;
 
@@ -79,10 +84,35 @@ public class WorldAllocationTests
             bank.Made[0].Read<long>(LedgerModule.TickColumn).ToArray(),
             Is.All.EqualTo((long)(WarmUpRuns + MeasuredRuns)));
 
-        // Nor was the hashing: both stores were hashed at every tick, and the trail holds the last ticks'.
+        // Nor was the hashing: both stores were hashed at every tick, and the trail holds the last ticks'
+        // entries for them and for the world's own store of its entity IDs.
         Assert.That(bank.Made[0].HashCount, Is.EqualTo(WarmUpRuns + MeasuredRuns));
-        Assert.That(world.HashTrail.Count, Is.EqualTo(HashTicksKept * 2));
+        Assert.That(world.HashTrail.Count, Is.EqualTo(HashTicksKept * 3));
         Assert.That(world.HashTrail[world.HashTrail.Count - 1].Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns - 1));
+    }
+
+    /// <summary>
+    /// A system that splits its work is handed the scheduler, the chunk size and its chunks' streams in a
+    /// context that is a plain value, and its job keeps a copy: a byte here would mean handing them over, or
+    /// making a chunk's stream, allocates. The count is the calling thread's, which on one thread runs every
+    /// chunk; what a worker allocates between chunks is the scheduler's own test (Economicon.Core.Tests,
+    /// JobSchedulerAllocationTests).
+    /// </summary>
+    [TestCase(1)]
+    [TestCase(8)]
+    public void Advance_OfAWorldWhoseSystemsRunOnTheSchedulerAfterWarmUp_AllocatesNothing(int threads)
+    {
+        using var host = new WorldHost(hashTicks: HashTicksKept, threads: threads, chunkSize: 16);
+        var world = host.Build([new FieldsModule(FieldRows)]);
+
+        var allocated = Allocation.Measure(WarmUpRuns, FieldTicks, _ => world.Advance());
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: the last tick's fold of the levels is in the trail, and it is not the fold
+        // of levels nobody wrote.
+        Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + FieldTicks));
+        Assert.That(world.GetStore(FieldsModule.Total).HashCount, Is.EqualTo(WarmUpRuns + FieldTicks));
     }
 
     /// <summary>

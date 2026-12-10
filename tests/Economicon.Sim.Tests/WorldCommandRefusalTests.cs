@@ -191,7 +191,7 @@ public class WorldCommandRefusalTests
     private static World WithOnePostingQueued(WorldHost host, int ticksRun = 0)
     {
         var world = host.Build([new PostingsModule()]);
-        Commands.Advance(world, ticksRun);
+        Trail.AdvanceTicks(world, ticksRun);
         Commands.Post(world, tick: ticksRun + 1, slot: 0, sequence: 0, row: 0, amount: 5);
         return world;
     }
@@ -200,8 +200,8 @@ public class WorldCommandRefusalTests
     {
         Assert.That(Commands.Queued(world), Is.EqualTo(Commands.Queued(twin)).And.Length.EqualTo(1));
 
-        Commands.Advance(world, ticks: 2);
-        Commands.Advance(twin, ticks: 2);
-        Assert.That(Commands.Trail(world), Is.EqualTo(Commands.Trail(twin)));
+        Trail.AdvanceTicks(world, ticks: 2);
+        Trail.AdvanceTicks(twin, ticks: 2);
+        Assert.That(Trail.EntriesOf(world), Is.EqualTo(Trail.EntriesOf(twin)));
     }
 }

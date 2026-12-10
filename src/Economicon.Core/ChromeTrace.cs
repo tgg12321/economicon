@@ -11,10 +11,10 @@ public static class ChromeTrace
     private const string CompleteEvent = "X";
     private const string Category = "zone";
 
-    // The format puts every event on a thread of a process. A profiler is written by one thread, so all its
-    // zones share one track.
+    // The format puts every event on a thread of a process. A profiler is one process; each thread that
+    // closed zones is a track of its own, numbered from 1 for the thread the profiler belongs to.
     private const int OnlyProcess = 1;
-    private const int OnlyThread = 1;
+    private const int FirstThread = 1;
 
     // The format's times are in microseconds and may have a fraction; a zone is often shorter than one.
     private const decimal MicrosecondsPerSecond = 1_000_000m;
@@ -43,7 +43,7 @@ public static class ChromeTrace
         writer.WriteString("cat", Category);
         writer.WriteString("ph", CompleteEvent);
         writer.WriteNumber("pid", OnlyProcess);
-        writer.WriteNumber("tid", OnlyThread);
+        writer.WriteNumber("tid", FirstThread + zone.ThreadNumber);
         writer.WriteNumber("ts", Microseconds(zone.Start, frequency));
         writer.WriteNumber("dur", Microseconds(zone.Duration, frequency));
         writer.WriteEndObject();

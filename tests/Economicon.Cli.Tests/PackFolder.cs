@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.IO.Compression;
+using System.Text;
+
+namespace Economicon.Cli.Tests;
+
+/// <summary>
+/// A new folder under the machine's temporary folder holding the test packs of one test, removed on dispose.
+/// The packs are built here rather than committed, so nothing a checkout does to a file changes what
+/// <c>econ content</c> reads, and they carry no game meaning: the sample base pack and the sample data mod
+/// belong to later goals.
+/// </summary>
+internal sealed class PackFolder : IDisposable
+{
+    private const string Prefix = "economicon-content-cli-tests-";
+
+    private PackFolder(string path) => Path = path;
+
+    public string Path { get; }
+
+    public static PackFolder Create()
+    {
+        var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"{Prefix}{Guid.NewGuid():N}");
+        Directory.CreateDirectory(path);
+        return new PackFolder(path);
+    }
+
+    /// <summary>A manifest declaring a pack, as a modder would write one.</summary>
+    public static string Manifest(
+        string id, string dependencies = "", string gameVersions = "(,)", bool carriesCode = false)
+    {
+        var needs = string.Join(", ", dependencies.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(each => $"\"{each.Trim()}\""));
+        return $$"""
+            {
+              "id": "{{id}}",
+              "version": "1.0.0",
+              "gameVersions": "{{gameVersions}}",
+              "dependencies": [{{needs}}],
+              "carriesCode": {{(carriesCode ? "true" : "false")}}
+            }
+            """;
+    }
+
+    /// <summary>A folder pack named <paramref name="folderName"/> on disk, with no manifest when none is given.</summary>
+    public string Pack(string folderName, string? manifest, params (string Path, string Text)[] files)
+    {
+        if (manifest is not null)
+        {
+            Write($"{folderName}/pack.json", manifest);
+        }
+
+        foreach (var file in files)
+        {
+            Write($"{folderName}/{file.Path}", file.Text);
+        }
+
+        return PathOf(folderName);
+    }
+
+    /// <summary>The same pack as a zip archive, which loading must read exactly as it reads a folder.</summary>
+    public string Zip(string name, string manifest, params (string Path, string Text)[] files)
+    {
+        var full = PathOf($"{name}.zip");
+        (string Path, string Text)[] entries = [("pack.json", manifest), .. files];
+        using var archive = ZipFile.Open(full, ZipArchiveMode.Create);
+        foreach (var file in entries)
+        {
+            using var writing = archive.CreateEntry(file.Path, CompressionLevel.Optimal).Open();
+            writing.Write(Encoding.UTF8.GetBytes(file.Text));
+        }
+
+        return full;
+    }
+
+    /// <summary>A file that is not a folder and not an archive either, which loading must refuse as one.</summary>
+    public string NotAnArchive(string name)
+    {
+        var full = PathOf($"{name}.zip");
+        File.WriteAllText(full, "this is not an archive", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        return full;
+    }
+
+    /// <summary>The full path of something in this folder, whether or not it is there.</summary>
+    public string PathOf(string name) => System.IO.Path.Combine(Path, name);
+
+    public void Dispose()
+    {
+        // A recursive delete cannot be undone, so it runs only on a path this class made: under the
+        // machine's temporary folder, named with this class's own prefix.
+        var expected = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Prefix);
+        if (!Path.StartsWith(expected, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"Not deleting '{Path}': it is not a folder this test made.");
+        }
+
+        Directory.Delete(Path, recursive: true);
+    }
+
+    private void Write(string relativePath, string text)
+    {
+        var full = PathOf(relativePath);
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(full)!);
+        File.WriteAllText(full, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+    }
+}

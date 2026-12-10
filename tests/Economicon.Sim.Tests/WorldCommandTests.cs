@@ -14,6 +14,9 @@ public class WorldCommandTests
 {
     private const string CommandStep = "engine:apply-commands";
 
+    // Three hash ticks of the world's two stores: the ledger and the world's own store of its entity IDs.
+    private const int ThreeTicksOfTrail = 3 * 2;
+
     // Three ticks of postings, written down out of apply order. Applied by player slot and then sequence,
     // tick 0 posts 1, 2, 3 to row 0, tick 1 posts 4, 5, 6 to it, and tick 2 posts 9, 8 to row 1.
     private static readonly PostingOrder[] Orders =
@@ -118,18 +121,18 @@ public class WorldCommandTests
         Commands.PostAll(forward, Orders, 0, 1, 2, 3, 4, 5, 6, 7);
         Commands.PostAll(reversed, Orders, 7, 6, 5, 4, 3, 2, 1, 0);
         Commands.PostAll(interleaved, Orders, 6, 0, 3, 7, 1, 4, 2, 5);
-        Commands.Advance(forward, ticks: 3);
-        Commands.Advance(reversed, ticks: 3);
-        Commands.Advance(interleaved, ticks: 3);
+        Trail.AdvanceTicks(forward, ticks: 3);
+        Trail.AdvanceTicks(reversed, ticks: 3);
+        Trail.AdvanceTicks(interleaved, ticks: 3);
 
         Assert.Multiple(() =>
         {
             Assert.That(forwardPostings.Values, Is.EqualTo(OrdersApplied));
             Assert.That(reversedPostings.Values, Is.EqualTo(OrdersApplied));
             Assert.That(interleavedPostings.Values, Is.EqualTo(OrdersApplied));
-            Assert.That(Commands.Trail(forward), Has.Length.EqualTo(3));
-            Assert.That(Commands.Trail(reversed), Is.EqualTo(Commands.Trail(forward)));
-            Assert.That(Commands.Trail(interleaved), Is.EqualTo(Commands.Trail(forward)));
+            Assert.That(Trail.EntriesOf(forward), Has.Length.EqualTo(ThreeTicksOfTrail));
+            Assert.That(Trail.EntriesOf(reversed), Is.EqualTo(Trail.EntriesOf(forward)));
+            Assert.That(Trail.EntriesOf(interleaved), Is.EqualTo(Trail.EntriesOf(forward)));
         });
     }
 
@@ -177,14 +180,14 @@ public class WorldCommandTests
         Commands.PostAll(world, Orders, 6, 0, 3, 7, 1, 4, 2, 5);
 
         Resubmit(world, fresh);
-        Commands.Advance(world, ticks: 3);
-        Commands.Advance(fresh, ticks: 3);
+        Trail.AdvanceTicks(world, ticks: 3);
+        Trail.AdvanceTicks(fresh, ticks: 3);
 
         Assert.Multiple(() =>
         {
             Assert.That(freshPostings.Values, Is.EqualTo(OrdersApplied));
-            Assert.That(Commands.Trail(fresh), Is.EqualTo(Commands.Trail(world)));
-            Assert.That(Commands.Trail(fresh), Has.Length.EqualTo(3));
+            Assert.That(Trail.EntriesOf(fresh), Is.EqualTo(Trail.EntriesOf(world)));
+            Assert.That(Trail.EntriesOf(fresh), Has.Length.EqualTo(ThreeTicksOfTrail));
         });
     }
 
@@ -203,7 +206,7 @@ public class WorldCommandTests
 
         Commands.Post(world, tick: 2, slot: 0, sequence: 0, row: 2, amount: 4);
         var queued = Commands.Queued(world);
-        Commands.Advance(world, ticks: 2);
+        Trail.AdvanceTicks(world, ticks: 2);
 
         Assert.Multiple(() =>
         {

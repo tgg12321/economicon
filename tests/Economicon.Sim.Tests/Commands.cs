@@ -6,8 +6,8 @@ using Economicon.Core;
 namespace Economicon.Sim.Tests;
 
 /// <summary>
-/// What the command tests share: submitting a posting, reading a world's queue and trail back, and a system
-/// that looks at the ledger.
+/// What the command tests share: submitting a posting, reading a world's queue back, and a system that looks
+/// at the ledger.
 /// </summary>
 internal static class Commands
 {
@@ -51,26 +51,6 @@ internal static class Commands
             CultureInfo.InvariantCulture,
             $"{PostingsModule.Post} slot {slot} tick {tick} sequence {sequence} "
             + $"payload {Convert.ToHexString(new Posting(row, amount).ToBytes())}");
-
-    /// <summary>Every entry of the world's hash trail, oldest first.</summary>
-    internal static HashTrailEntry[] Trail(World world)
-    {
-        var entries = new HashTrailEntry[world.HashTrail.Count];
-        for (var i = 0; i < entries.Length; i++)
-        {
-            entries[i] = world.HashTrail[i];
-        }
-
-        return entries;
-    }
-
-    internal static void Advance(World world, int ticks)
-    {
-        for (var tick = 0; tick < ticks; tick++)
-        {
-            world.Advance();
-        }
-    }
 
     /// <summary>
     /// A system of the ApplyCommands phase, constrained against nothing, that notes what the ledger's first

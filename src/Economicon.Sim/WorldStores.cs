@@ -12,56 +12,97 @@ namespace Economicon.Sim;
 internal sealed class WorldStores
 {
     private readonly NamespacedId[] _ids;
-    private readonly TableStore[] _stores;
+    private readonly IWorldStore[] _stores;
 
-    private WorldStores(NamespacedId[] ids, TableStore[] stores)
+    private WorldStores(NamespacedId[] ids, IWorldStore[] stores)
     {
         _ids = ids;
         _stores = stores;
     }
 
     /// <summary>Every store of the world, in ordinal ID order.</summary>
-    internal ReadOnlySpan<TableStore> All => _stores;
+    internal ReadOnlySpan<IWorldStore> All => _stores;
 
     /// <summary>The store registered under <paramref name="id"/>, or null when there is none.</summary>
-    internal TableStore? Find(NamespacedId id)
+    internal IWorldStore? Find(NamespacedId id)
     {
         var at = Array.BinarySearch(_ids, id);
         return at < 0 ? null : _stores[at];
     }
 
-    /// <summary>The stores the modules registered, each under its own ID.</summary>
+    /// <summary>
+    /// The stores of a world: the tables and the entity components its modules registered (a component is
+    /// a store too, design section 4.3) and the world's own store of its entity IDs, each under its own ID
+    /// in the one ID space.
+    /// </summary>
     /// <exception cref="WorldLoadException">Two stores share an ID.</exception>
-    internal static WorldStores Of(IReadOnlyList<StoreRegistration> registered)
+    internal static WorldStores Of(
+        IReadOnlyList<StoreRegistration> tables, IReadOnlyList<Component> components, EntityIdStore entityIds)
     {
-        var ids = new NamespacedId[registered.Count];
-        var byId = new StoreRegistration[registered.Count];
-        for (var i = 0; i < registered.Count; i++)
+        RefuseAnIdTwoStoresHave(tables, components, entityIds.Id);
+
+        var stores = new IWorldStore[tables.Count + components.Count + 1];
+        for (var i = 0; i < tables.Count; i++)
         {
-            ids[i] = registered[i].Store.Id;
-            byId[i] = registered[i];
+            stores[i] = tables[i].Store;
+        }
+
+        for (var i = 0; i < components.Count; i++)
+        {
+            stores[tables.Count + i] = components[i];
+        }
+
+        stores[^1] = entityIds;
+        var ids = new NamespacedId[stores.Length];
+        for (var i = 0; i < stores.Length; i++)
+        {
+            ids[i] = stores[i].Id;
+        }
+
+        Array.Sort(ids, stores);
+        return new WorldStores(ids, stores);
+    }
+
+    private static void RefuseAnIdTwoStoresHave(
+        IReadOnlyList<StoreRegistration> tables, IReadOnlyList<Component> components, NamespacedId entityIds)
+    {
+        var ids = new NamespacedId[tables.Count + components.Count];
+        var modules = new NamespacedId[ids.Length];
+        for (var i = 0; i < tables.Count; i++)
+        {
+            ids[i] = tables[i].Store.Id;
+            modules[i] = tables[i].Module;
+        }
+
+        for (var i = 0; i < components.Count; i++)
+        {
+            ids[tables.Count + i] = components[i].Id;
+            modules[tables.Count + i] = components[i].Module;
         }
 
         // Sorted, so two stores sharing an ID land next to each other.
-        Array.Sort(ids, byId);
-        var stores = new TableStore[byId.Length];
-        for (var i = 0; i < byId.Length; i++)
+        Array.Sort(ids, modules);
+        var ofTheWorld = Array.BinarySearch(ids, entityIds);
+        if (ofTheWorld >= 0)
         {
-            if (i > 0 && ids[i] == ids[i - 1])
+            throw new WorldLoadException(
+                $"Module '{modules[ofTheWorld]}' registered a store under the store ID '{entityIds}', which is "
+                + "the ID of every world's own store of its entity IDs.");
+        }
+
+        for (var i = 1; i < ids.Length; i++)
+        {
+            if (ids[i] == ids[i - 1])
             {
                 // The two modules in ID order: equal IDs sort in either order, and what a host prints may not
                 // depend on which module happened to register first.
-                var left = byId[i - 1].Module;
-                var right = byId[i].Module;
+                var left = modules[i - 1];
+                var right = modules[i];
                 throw new WorldLoadException(
                     $"Two stores have the store ID '{ids[i]}': one from module " +
                     $"'{(left <= right ? left : right)}' and one from module " +
                     $"'{(left <= right ? right : left)}'.");
             }
-
-            stores[i] = byId[i].Store;
         }
-
-        return new WorldStores(ids, stores);
     }
 }

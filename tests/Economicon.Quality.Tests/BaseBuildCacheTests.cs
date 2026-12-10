@@ -23,9 +23,11 @@ public class BaseBuildCacheTests
 
     /// <summary>
     /// Long enough for a base build to start the runtime cold and measure the whole <c>engine</c> suite,
-    /// which took about a second on the owner's PC (work/bench-ab/progress.md, T3).
+    /// read off that suite itself, as <c>BenchComparison</c> reads it in production
+    /// (<see cref="EngineSuitePass"/>). A flat two minutes stopped a healthy pass of the suite here on a
+    /// hosted Linux runner once it had sixteen scenarios (work/m1-jobs/progress.md, T11).
     /// </summary>
-    private static readonly TimeSpan PassTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan PassTimeout = EngineSuitePass.Limit;
 
     private static readonly TimeSpan GitTimeout = TimeSpan.FromSeconds(30);
 

@@ -29,11 +29,25 @@ public class BenchComparisonTests
     private static readonly string AnEconThatExists = Path.Combine(AppContext.BaseDirectory, "econ.dll");
 
     /// <summary>
-    /// The suite the comparison holds the judged build's runs to. Never reached either: no test here
-    /// measures, so nothing looks up a scenario's budget.
+    /// A tick maximum far heavier than any real scenario's, so that the limit <see cref="PassTimeLimit"/>
+    /// derives from <see cref="TheSuite"/> is nowhere near the flat two minutes the verb used to hand over,
+    /// nor near the engine suite's own derived limit: 110 ticks of two seconds, three times over for a
+    /// slower machine, plus two minutes of cold start, is 13 minutes. With TestBench.Budget's 2 ms maximum
+    /// the derived limit would be 120.66 s, two thirds of a second from the old constant, and the assertion
+    /// below would hold against either of them.
+    /// </summary>
+    private static readonly TickBudget TwoSecondsATick = new(
+        Median: TimeSpan.FromSeconds(2),
+        Percentile99: TimeSpan.FromSeconds(2),
+        Maximum: TimeSpan.FromSeconds(2));
+
+    /// <summary>
+    /// The suite the comparison holds the judged build's runs to. Never run: no test here measures, so
+    /// nothing looks up a scenario's budget to judge a tick by. Its size and its maximum are read all the
+    /// same, by the stuck-detector the verb derives from the suite it was handed.
     /// </summary>
     private static readonly BenchmarkScenario[] TheSuite =
-        [new("engine:diag-load", TestBench.WarmUpTicks, TestBench.MeasuredTicks, TestBench.Budget, static _ => static _ => { })];
+        [new("engine:diag-load", TestBench.WarmUpTicks, TestBench.MeasuredTicks, TwoSecondsATick, static _ => static _ => { })];
 
     // The one link the end-to-end tests cannot see: they build a comparison themselves, so nothing else
     // would notice if the verb handed its own facts to the wrong parameters.
@@ -48,6 +62,10 @@ public class BenchComparisonTests
         Assert.That(comparison.AllowedProcessors, Is.EqualTo(TestBench.AllowedProcessors));
         Assert.That(comparison.Scenarios, Is.EqualTo(TheSuite));
         Assert.That(comparison.Pairs, Is.EqualTo(PairedRuns.DefaultPairs));
+
+        // The stuck-detector is read off the suite the verb was handed, and not a flat two minutes: that
+        // constant stopped healthy passes on hosted runners three pushes in a row (PassTimeLimit).
+        Assert.That(comparison.PassTimeout, Is.EqualTo(PassTimeLimit.OfAPassOf(TheSuite)));
     }
 
     [Test]

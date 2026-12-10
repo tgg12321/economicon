@@ -21,7 +21,10 @@ namespace Economicon.Cli.Tests;
 public class TestModTests
 {
     private const int Ticks = 10;
-    private const int ZonesOfTheBuiltInWorkload = Ticks * DiagWorld.ZonesPerTick;
+
+    // The 64 chunk zones of the run's parallel part, which every tick has beside the world's own.
+    private const int ChunkZonesPerTick = 64;
+    private const int ZonesOfTheBuiltInWorkload = Ticks * (DiagWorld.ZonesPerTick + ChunkZonesPerTick);
 
     // The mod's own zone around its work, and the world's around the system that does it.
     private const int ZonesOfTheModPerTick = 2;
@@ -179,7 +182,7 @@ public class TestModTests
         Assert.That(
             lines.Where(line => line.Contains("testmod", StringComparison.Ordinal)),
             Is.EqualTo(Enumerable.Range(0, Ticks).Select(tick =>
-                $$"""{"world":1,"tick":{{tick}},"system":"{{WorkshopModule.System}}","level":"info","category":"testmod.workshop","message":"Built {{tick + 1}} widgets"}""")));
+                $$"""{"world":1,"tick":{{tick}},"system":"{{WorkshopModule.System}}","entity":"","level":"info","category":"testmod.workshop","message":"Built {{tick + 1}} widgets"}""")));
     }
 
     [Test]
@@ -253,7 +256,8 @@ public class TestModTests
         using var error = new StringWriter();
 
         var exitCode = Program.Run(
-            ["diag", "--runs", runs.Path],
+            // One thread: nothing here is about threads, and the run then costs the same on any machine.
+            ["diag", "--runs", runs.Path, "--threads", "1"],
             output,
             error,
             new FakeClock(Now),
