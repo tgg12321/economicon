@@ -91,6 +91,37 @@ public class NumberTextRefusalTests
         Assert.That(ReasonsInTheTable(), Is.EquivalentTo(named));
     }
 
+    // A content error puts this clause in front of the modder who has to fix the file, so every reason has
+    // words of its own and none of them is a name out of the code.
+    [Test]
+    public void SaidPlainly_EveryReasonTheParserHas_IsASentenceAndNotTheNameOfTheReason()
+    {
+        var said = Enum.GetValues<NumberTextFault>()
+            .Where(reason => reason != NumberTextFault.None)
+            .Select(reason => (reason, said: NumberText.SaidPlainly(reason)))
+            .ToArray();
+
+        Assert.Multiple(() =>
+        {
+            foreach (var (reason, words) in said)
+            {
+                Assert.That(words, Does.Contain(" "), reason.ToString());
+                Assert.That(words, Is.Not.EqualTo(reason.ToString()));
+            }
+
+            Assert.That(said.Select(each => each.said).Distinct(StringComparer.Ordinal).Count(),
+                Is.EqualTo(said.Length),
+                "every reason says something of its own");
+        });
+    }
+
+    [Test]
+    public void SaidPlainly_TheReasonAWholeNumberFieldRefusesAFraction_SaysWhatIsWrongWithIt()
+    {
+        Assert.That(NumberText.SaidPlainly(NumberTextFault.PointInAWholeNumber),
+            Is.EqualTo("a count is a whole number, so it holds no decimal point"));
+    }
+
     // The point of a limit on digits is that an untrusted file cannot ask the parser to work through an
     // unbounded number of them. It still has to hold every digit of the longest tie and of the long fractions
     // the goal names, so the limit cannot fall below a hundred digits.

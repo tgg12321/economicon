@@ -83,8 +83,12 @@ public sealed record ContentError
     /// <summary>What is wrong.</summary>
     public ContentErrorKind Kind { get; }
 
-    /// <summary>The loading stage that found the fault.</summary>
-    public ContentStage Stage { get; }
+    /// <summary>
+    /// The loading stage that found the fault. Settable with <c>with</c> because reading a file's bytes and
+    /// its JSON is work a later stage also does: a def file is read on stage (b)'s behalf, so what is wrong
+    /// with it is stage (b)'s finding and not stage (a)'s.
+    /// </summary>
+    public ContentStage Stage { get; init; }
 
     /// <summary>Where the fault is.</summary>
     public ContentLocation Where { get; }

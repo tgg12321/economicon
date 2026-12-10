@@ -15,6 +15,7 @@ Economicon.Content.ContentError.Ids.init -> void
 Economicon.Content.ContentError.Kind.get -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentError.Message.get -> string!
 Economicon.Content.ContentError.Stage.get -> Economicon.Content.ContentStage
+Economicon.Content.ContentError.Stage.init -> void
 Economicon.Content.ContentError.Where.get -> Economicon.Content.ContentLocation
 Economicon.Content.ContentError.WriteJson(System.Text.Json.Utf8JsonWriter! writer) -> void
 Economicon.Content.ContentErrorKind

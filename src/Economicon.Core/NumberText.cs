@@ -23,6 +23,28 @@ public static class NumberText
     /// </summary>
     public const int MaxDigits = 256;
 
+    /// <summary>
+    /// What <paramref name="fault"/> says to the person who has to fix the file: a clause a content error puts
+    /// after the text it refused, in plain words rather than the name of the reason.
+    /// </summary>
+    public static string SaidPlainly(NumberTextFault fault) => fault switch
+    {
+        NumberTextFault.None => "it was read",
+        NumberTextFault.Empty => "there is no number here at all",
+        NumberTextFault.SignWithoutDigits => "a minus sign needs a number after it",
+        NumberTextFault.UnexpectedCharacter =>
+            "a number is a minus sign, digits and at most one point, and nothing else",
+        NumberTextFault.MoreThanOnePoint => "a number has at most one decimal point",
+        NumberTextFault.NoDigitBeforeThePoint => "a number starts with a digit, so write 0.5 and not .5",
+        NumberTextFault.NoDigitAfterThePoint => "a decimal point needs a digit after it",
+        NumberTextFault.LeadingZero => "a number of more than one digit does not start with a zero",
+        NumberTextFault.ExponentNotAccepted => "write the number out in full, not as a power of ten",
+        NumberTextFault.PointInAWholeNumber => "a count is a whole number, so it holds no decimal point",
+        NumberTextFault.TooManyDigits =>
+            FormattableString.Invariant($"a number holds at most {MaxDigits} digits"),
+        _ => "no value this field can hold is that large",
+    };
+
     // The decimal fraction is held in limbs of nine digits, the most a uint can double without carrying out
     // of itself: 2*(10^9-1)+1 is under 2^31.
     private const int DigitsPerLimb = 9;

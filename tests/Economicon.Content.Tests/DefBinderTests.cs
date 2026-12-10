@@ -251,10 +251,12 @@ public class DefBinderTests
         });
     }
 
-    [TestCase("\"count\": 7", "\"count\": 1.5", "PointInAWholeNumber", TestName = "a count written with a point")]
-    [TestCase("\"rate\": 0.1", "\"rate\": 3000000000", "OutOfRange", TestName = "a step past the range")]
-    [TestCase("\"rate\": 0.1", "\"rate\": 1e5", "ExponentNotAccepted", TestName = "a power-of-ten shorthand")]
-    public void Bind_ANumberTheReaderRefuses_NamesTheReason(string written, string instead, string reason)
+    // The reason in the words the modder reads, not the name the parser gives it (NumberText.SaidPlainly).
+    [TestCase("\"count\": 7", "\"count\": 1.5", NumberTextFault.PointInAWholeNumber, TestName = "a count written with a point")]
+    [TestCase("\"rate\": 0.1", "\"rate\": 3000000000", NumberTextFault.OutOfRange, TestName = "a step past the range")]
+    [TestCase("\"rate\": 0.1", "\"rate\": 1e5", NumberTextFault.ExponentNotAccepted, TestName = "a power-of-ten shorthand")]
+    public void Bind_ANumberTheReaderRefuses_NamesTheReason(
+        string written, string instead, NumberTextFault reason)
     {
         var faults = new List<ContentError>();
 
@@ -263,7 +265,7 @@ public class DefBinderTests
         Assert.Multiple(() =>
         {
             Assert.That(faults.Select(fault => fault.Kind), Is.EqualTo(new[] { ContentErrorKind.MalformedNumber }));
-            Assert.That(faults[0].Message, Does.Contain(reason));
+            Assert.That(faults[0].Message, Does.Contain(NumberText.SaidPlainly(reason)));
         });
     }
 

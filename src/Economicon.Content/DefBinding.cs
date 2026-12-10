@@ -71,8 +71,10 @@ internal sealed class DefBinding(
             var property = PropertyNamed(defType, name);
             if (property is null)
             {
+                // The def type as the file names it, not the name of the record it binds to: a modder has
+                // read the one and never the other. The field path says which record of the def it is in.
                 Fault(ContentErrorKind.UnknownField, value.Where, Join(path, name),
-                    $"'{name}' is not a field of {defType.Type.Name}");
+                    $"'{name}' is not a field of '{typeId}'");
                 continue;
             }
 
@@ -103,7 +105,7 @@ internal sealed class DefBinding(
             if (property.IsRequired && !WasWritten(property.Name, mark))
             {
                 Fault(ContentErrorKind.MissingField, written.Where, Join(path, property.Name),
-                    $"{defType.Type.Name} needs a field '{property.Name}' and this one has none");
+                    $"a def of '{typeId}' needs a field '{Join(path, property.Name)}' and this one has none");
             }
         }
     }
@@ -194,7 +196,7 @@ internal sealed class DefBinding(
         if (!NumberText.TryParseWhole(value.Text, out var whole, out var reason))
         {
             Fault(ContentErrorKind.MalformedNumber, value.Where, path,
-                $"'{value.Text}' is not a count: {reason}");
+                $"'{value.Text}' is not a count: {NumberText.SaidPlainly(reason)}");
             return;
         }
 
@@ -214,7 +216,7 @@ internal sealed class DefBinding(
         if (!NumberText.TryParseFixed64(value.Text, out var step, out var reason))
         {
             Fault(ContentErrorKind.MalformedNumber, value.Where, path,
-                $"'{value.Text}' is not a number here: {reason}");
+                $"'{value.Text}' is not a number here: {NumberText.SaidPlainly(reason)}");
             return;
         }
 

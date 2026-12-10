@@ -2,6 +2,7 @@
 
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
 
@@ -20,6 +21,19 @@ public static class Program
     /// <summary>Runs one command line, writing to the given streams, and returns its exit code.</summary>
     public static int Run(string[] args, TextWriter output, TextWriter error) =>
         Run(args, output, error, TimeProvider.System);
+
+    /// <summary>
+    /// Runs one command line with the def types <c>content</c> is to check the packs' defs against. Until the
+    /// mod loader exists (M6), this is where a sample pack's or a mod's def types are handed in, as a mod's
+    /// module is handed to <c>diag</c> and its scenario to <c>bench</c>; without them nothing says what fields
+    /// a def has, so the defs are reported as not checked rather than as a pack full of unknown types. Any
+    /// other command runs as above.
+    /// </summary>
+    public static int Run(
+        string[] args, TextWriter output, TextWriter error, DefTypeRegistry? defTypes) =>
+        args is ["content", .. var options]
+            ? ContentCommand.Run(options, output, error, defTypes)
+            : Run(args, output, error, TimeProvider.System);
 
     /// <summary>
     /// Runs one command line with the given clock. The engine reads no clock itself; this program is where

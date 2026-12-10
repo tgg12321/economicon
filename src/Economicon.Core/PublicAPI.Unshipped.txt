@@ -374,3 +374,4 @@ Economicon.Core.FieldImageDescription.Column.get -> int
 Economicon.Core.FieldImageDescription.Column.init -> void
 Economicon.Core.FieldImageDescription.Store.get -> Economicon.Core.NamespacedId
 Economicon.Core.FieldImageDescription.Store.init -> void
+static Economicon.Core.NumberText.SaidPlainly(Economicon.Core.NumberTextFault fault) -> string!

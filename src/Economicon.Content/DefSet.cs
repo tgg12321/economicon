@@ -68,7 +68,7 @@ public sealed class DefSet
             var (bytes, cannotRead) = file.Read();
             if (cannotRead is not null)
             {
-                faults.Add(cannotRead);
+                faults.Add(FoundHere(cannotRead));
                 continue;
             }
 
@@ -77,7 +77,7 @@ public sealed class DefSet
             {
                 // The one fault that stopped the read, and nothing after it: a file nobody can parse has no
                 // defs to report anything else about, and the pack's other files are still read.
-                faults.Add(broken);
+                faults.Add(FoundHere(broken));
                 continue;
             }
 
@@ -206,4 +206,11 @@ public sealed class DefSet
     private static ContentError Fault(
         ContentErrorKind kind, ContentLocation where, string message, ImmutableArray<string> ids) =>
         new(kind, ContentStage.Binding, where, message) { Ids = ids };
+
+    /// <summary>
+    /// A fault the file reader found, told as this stage's: a def file's bytes and its JSON are read here,
+    /// on behalf of the defs, and not when the pack was opened, so a run reports one stage's faults and not
+    /// two stages' at once.
+    /// </summary>
+    private static ContentError FoundHere(ContentError fault) => fault with { Stage = ContentStage.Binding };
 }
