@@ -133,6 +133,14 @@ public sealed class CoreLoadModule : IModule
         ArgumentNullException.ThrowIfNull(builder);
 
         var load = new CoreLoad(builder, ChurnPerTick / Archetypes, FillTicks);
+        for (var visit = 0; visit < VisitSystems; visit++)
+        {
+            builder.AddSystem(
+                new SystemDeclaration(VisitId(visit), SystemPhase.Update, new CoreLoadVisit(load))
+                {
+                    Writes = [LevelId],
+                });
+        }
 
         // A spawn and a removal write every component of their entity's archetype, and the churn reaches all
         // four archetypes, so it declares all three components.
