@@ -8,6 +8,12 @@ on:
 # look at. The comparing job holds no list of sections and no list of files.
 env:
   TRAIL: engine
+  # The entities the whole-world equality proofs over core-load build their worlds with here. The hosted
+  # runners have four logical CPUs, where the thread sweep's 32-thread run and eight such worlds on one pool
+  # take far longer than the ten minutes those two proofs are allowed (work/m1-acceptance/progress.md, T3).
+  # Equality is what CI proves, not speed. Unset anywhere else, and the proofs then run the scenario's own
+  # 100,000 entities.
+  ECONOMICON_CI_ENTITIES: 10000
 # Agents push at every green step, so a branch's older run is superseded by its newer one; cancelling it keeps
 # the hosted queue (macOS above all) short while several goals run at once.
 concurrency:

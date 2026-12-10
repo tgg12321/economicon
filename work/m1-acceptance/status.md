@@ -1,3 +1,3 @@
-**Now:** The big world is measured at full size and well inside its time limit; 2 of 8 steps done
+**Now:** Checking the big world gives the same result with any cores and with 8 worlds at once
 **Health:** on-track
-**Updated:** 2026-12-10T09:26:00Z
+**Updated:** 2026-12-10T09:49:00Z
