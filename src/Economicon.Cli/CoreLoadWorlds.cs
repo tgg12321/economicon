@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Runtime.InteropServices;
+using Economicon.Core;
+using Economicon.Core.Jobs;
+using Economicon.Sim;
+using Microsoft.Extensions.Logging;
+
+namespace Economicon.Cli;
+
+/// <summary>
+/// Eight full-size <c>core-load</c> worlds, seeds 1 to 8, advanced one after another on one shared job
+/// scheduler: the shape the engine's diagnostics are measured on (work/m1-jobs/goal.md, *Done when*,
+/// "Diagnostics budget measured and proposed"). Each world is built the way the benchmark suite builds one,
+/// and with <paramref name="withDiagnostics"/> it also carries the engine's own diagnostics load
+/// (<see cref="DiagModule"/>): the zones, metric values and log lines of a tick that is being watched. The
+/// scheduler stays the caller's; everything else here is disposed with the load.
+/// </summary>
+/// <param name="jobs">The pool every world's systems split their chunks across.</param>
+/// <param name="threadCount">
+/// The threads <paramref name="jobs"/> has, which each world's profiler is made for: a chunk zone is
+/// recorded under the number of the thread that ran it (<see cref="Profiler"/>).
+/// </param>
+/// <param name="time">The host's clock, the only one the worlds and their profilers read.</param>
+/// <param name="withDiagnostics">
+/// Whether each world makes the diagnostics load's zone, metric and log calls on top of its own work. With
+/// it off no system of a world makes one, which is what the two variants that do are measured against.
+/// </param>
+/// <param name="capturing">
+/// Whether each world's profiler records the zones it is asked for. Off, a zone costs the one check
+/// (<see cref="Profiler.Capturing"/>); on, every zone is recorded.
+/// </param>
+/// <param name="sampleCapacity">How many ticks of metric samples each world's sampler holds.</param>
+internal sealed class CoreLoadWorlds(
+    JobScheduler jobs, int threadCount, TimeProvider time, bool withDiagnostics, bool capturing,
+    int sampleCapacity)
+    : IDisposable
+{
+    /// <summary>The worlds one tick of the load advances (goal.md, *Done when*).</summary>
+    public const int Worlds = 8;
+
+    // What a world's log may write in a tick: twice what the diagnostics load writes, as diag-load's own
+    // world allows, so the lines are written below the limit rather than dropped at it
+    // (EngineSuite.Budgets.cs).
+    private const int LogLinesPerTick = 2 * DiagModule.LinesPerTick;
+
+    // The zones each world's profiler keeps per thread, the ring diag-load's world is measured with: a
+    // recorded zone overwrites the oldest, so the capacity is what the records cost and not what a zone does
+    // (EngineSuite.RingCapacity, kept here because this load's worlds are eight and their rings are per
+    // thread).
+    private const int ZoneRingCapacity = 4_096;
+
+    private readonly World[] _worlds = new World[Worlds];
+    private readonly Profiler[] _profilers = new Profiler[Worlds];
+    private readonly MetricSampler[] _samplers = new MetricSampler[Worlds];
+    private readonly JsonLinesLog[] _logs = new JsonLinesLog[Worlds];
+
+    // The module is the eight worlds' shape and their size, so the load reads its fill ticks and its numbers
+    // from one of them.
+    private readonly CoreLoadModule _module = new();
+    private bool _built;
+
+    /// <summary>
+    /// The zones every world's profiler has closed: none at all with the diagnostics off, and none with
+    /// them on while the capture is off, since a zone that records nothing closes nothing.
+    /// </summary>
+    public long ZonesClosed
+    {
+        get
+        {
+            var zones = 0L;
+            foreach (var profiler in _profilers)
+            {
+                zones += profiler?.ZonesClosed ?? 0;
+            }
+
+            return zones;
+        }
+    }
+
+    /// <summary>The log lines every world has written: none at all with the diagnostics off.</summary>
+    public long LinesWritten => OverTheLogs(static log => log.LinesWritten);
+
+    /// <summary>
+    /// The log lines every world has dropped for being over its log's limit: none, as long as the load runs
+    /// below the limit its logs are built with.
+    /// </summary>
+    public long LinesDropped => OverTheLogs(static log => log.LinesDropped);
+
+    /// <summary>
+    /// The metric series every world's sampler holds: none at all with the diagnostics off, since nothing
+    /// else in a <c>core-load</c> world records a metric.
+    /// </summary>
+    public int SeriesCount
+    {
+        get
+        {
+            var series = 0;
+            foreach (var sampler in _samplers)
+            {
+                series += sampler?.SeriesCount ?? 0;
+            }
+
+            return series;
+        }
+    }
+
+    /// <summary>
+    /// The parallel work one tick of the eight worlds does on a pool of <paramref name="threadCount"/>
+    /// threads: the chunk size every world is handed and the chunks a tick cuts its work into, which is each
+    /// world's ten visit passes over its entities and its one pass over its field store, eight times over.
+    /// </summary>
+    public static ParallelWork WorkOn(int threadCount)
+    {
+        var module = new CoreLoadModule();
+        var chunksOfAWorld =
+            (CoreLoadModule.VisitSystems * ChunksOf(module.Entities)) + ChunksOf(module.FieldRows);
+
+        return new ParallelWork(threadCount, CoreLoadModule.ScenarioChunkSize, Worlds * chunksOfAWorld);
+    }
+
+    /// <summary>
+    /// Builds the eight worlds and runs each one's fill ticks, which are its setup and no tick of a pass.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The load has already been built.</exception>
+    public CoreLoadWorlds Filled()
+    {
+        if (_built)
+        {
+            throw new InvalidOperationException("The load's worlds are built once; make another load for another pass.");
+        }
+
+        _built = true;
+        for (var world = 0; world < Worlds; world++)
+        {
+            Build(world);
+        }
+
+        // Every world filled after every world was built, so the eight share the pool from their first fill
+        // tick as they do from their first measured one.
+        for (var fill = 0; fill < _module.FillTicks; fill++)
+        {
+            RunTick();
+        }
+
+        return this;
+    }
+
+    /// <summary>Advances all eight worlds, in seed order. Each world numbers its own ticks.</summary>
+    public void RunTick()
+    {
+        foreach (var world in _worlds)
+        {
+            world.Advance();
+        }
+    }
+
+    /// <summary>
+    /// The eight worlds' final state hashes folded into one number, read after a pass. A world's state is
+    /// what its ticks did, so the same number from all three variants says the diagnostics touched no
+    /// simulation; a pass that skipped a tick reaches another number.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">A world has closed no hash tick yet.</exception>
+    public ulong FoldedStateHash()
+    {
+        var hashes = new ulong[Worlds];
+        for (var world = 0; world < hashes.Length; world++)
+        {
+            hashes[world] = _worlds[world].FinalStateHash();
+        }
+
+        // Hashed where they lie, which is how a world combines its own stores' hashes into its state hash
+        // (HashTrail): the fold then says which world each hash came from, and the engine has one rule for
+        // combining hashes rather than two.
+        return StateHash.Of(MemoryMarshal.AsBytes(hashes.AsSpan()));
+    }
+
+    public void Dispose()
+    {
+        // A sampler holds its meters and a log its own writing thread until each is disposed; the log goes
+        // after the stream it writes, so every line of a pass is in the stream first.
+        foreach (var sampler in _samplers)
+        {
+            sampler?.Dispose();
+        }
+
+        foreach (var log in _logs)
+        {
+            log?.Dispose();
+        }
+    }
+
+    // The last chunk holds the remainder, so the chunks are the elements over the chunk size, rounded up
+    // (JobsLoad).
+    private static int ChunksOf(int elements) => ((elements - 1) / CoreLoadModule.ScenarioChunkSize) + 1;
+
+    private void Build(int world)
+    {
+        var profiler = new Profiler(time, ZoneRingCapacity, threadCount) { Capturing = capturing };
+        var log = new JsonLinesLog(Stream.Null, world + 1, LogLevel.Information, LogLinesPerTick);
+        var sampler = new MetricSampler(sampleCapacity);
+        _profilers[world] = profiler;
+        _logs[world] = log;
+        _samplers[world] = sampler;
+        _worlds[world] = new WorldBuilder(Modules())
+        {
+            // Seeds 1 to 8: eight worlds of the same shape whose every draw differs (goal.md, *Done when*).
+            Seed = new WorldSeed((ulong)world + 1),
+            Time = time,
+            Log = log,
+            Metrics = sampler,
+            Profiler = profiler,
+            Jobs = jobs,
+            ChunkSize = CoreLoadModule.ScenarioChunkSize,
+            MaximumLiveEntityIds = _module.Entities,
+            StartingEntityRows = _module.EntitiesPerArchetype,
+            StartingEntityCommands = _module.ChurnPerTick,
+
+            // Nothing reads a system's time or a store's hash per tick here: the pass's number is the whole
+            // process's tick, and the trail is read once at the end through the world's final state hash.
+            TimedTickCapacity = 1,
+            HashTickCapacity = 1,
+
+            // A pass measures the tick players get, as every world of the suite does (EngineSuite).
+            ChecksStoreAccess = false,
+        }.Build();
+    }
+
+    // A module registers the parts of one world, so each world gets its own core-load module; the one the
+    // load keeps is for its numbers alone.
+    private IReadOnlyList<IModule> Modules()
+    {
+        var module = new CoreLoadModule();
+        return withDiagnostics ? [module, new DiagModule()] : [module];
+    }
+
+    private long OverTheLogs(Func<JsonLinesLog, long> of)
+    {
+        var lines = 0L;
+        foreach (var log in _logs)
+        {
+            lines += log is null ? 0 : of(log);
+        }
+
+        return lines;
+    }
+}

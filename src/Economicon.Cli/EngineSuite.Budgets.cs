@@ -251,6 +251,26 @@ public sealed partial class EngineSuite
     // on the large object heap is thousands of times past it and still fails the scenario.
     private const int FieldImageBytesAllowedPerTick = 512;
 
+    // The budget of a scenario that has none: the owner set no tick budget for the diagnostics variants, and
+    // the budget to be read against their numbers is the one he is asked for from them (goal.md,
+    // *Performance*, the diagnostics row, 2026-12-06; questions.md, Q1). A time nothing can be over, so the
+    // three variants report their numbers and the verb judges none of them - and counts no hitch, which is
+    // a tick over the maximum and would otherwise be every tick of a scenario with no maximum
+    // (ScenarioMeasurement).
+    private static readonly TickBudget NoTickBudget = new(
+        Median: TimeSpan.MaxValue,
+        Percentile99: TimeSpan.MaxValue,
+        Maximum: TimeSpan.MaxValue);
+
+    // The metric samples each of the eight worlds holds: the ticks of one pass, so a pass's samples are all
+    // there to be read and a long fill rolls through them as diag-load's ring does.
+    private const int SampleCapacity = CoreLoadWorldsWarmUpTicks + CoreLoadWorldsMeasuredTicks;
+
+    // The chunks one tick of the eight worlds cuts its work into, and the pool it cuts them for: each world's
+    // ten visit systems split its 100,000 entities, and its fold splits its 65,536-row field store, all at
+    // the chunk size the scenario hands in (CoreLoadModule.ScenarioChunkSize).
+    private static readonly ParallelWork CoreLoadWorldsWork = CoreLoadWorlds.WorkOn(CoreLoadWorldsThreads);
+
     // serialize-load's definition: a thousand command-sized records written and read back a tick
     // (work/m2-binary-format/goal.md, *Performance*). Its tick is microseconds, as entity-ids' is, so it has
     // that scenario's tick counts and for its reasons.

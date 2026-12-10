@@ -40,6 +40,10 @@ public class EngineSuiteTests
     private const string FieldImage = "engine:field-image";
     private const string SerializeLoad = "engine:serialize-load";
 
+    private const string WithNoDiagnostics = EngineSuite.CoreLoadWorldsWithNoDiagnostics;
+    private const string WithCaptureOff = EngineSuite.CoreLoadWorldsWithCaptureOff;
+    private const string WithCaptureOn = EngineSuite.CoreLoadWorldsWithCaptureOn;
+
     // Design section 9: 2 a usage error.
     private const int UsageError = 2;
 
@@ -147,6 +151,7 @@ public class EngineSuiteTests
             {
                 DiagLoad, FixedMath, DMath, RngDraws, EntityIds, ScheduleLoad, HashLoadScenario, FieldImage,
                 SerializeLoad, PackOrder, EntityLoad, JobsLoadOnOneThread, JobsLoadOnEightThreads,
+                WithNoDiagnostics, WithCaptureOff, WithCaptureOn,
             }));
         Assert.That(Named(scenarios, DiagLoad).WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(Named(scenarios, DiagLoad).MeasuredTicks, Is.EqualTo(MeasuredTicks));
@@ -741,18 +746,18 @@ public class EngineSuiteTests
 
     // Nothing but hash-load and entity-load counts anything beside its times.
     [Test]
-    public void Scenarios_TheOtherNine_CountNothing()
+    public void Scenarios_TheOthers_CountNothing()
     {
         using var engine = new EngineSuite();
 
         var scenarios = engine.Scenarios();
+        string[] thatCount = [HashLoadScenario, EntityLoad, WithNoDiagnostics, WithCaptureOff, WithCaptureOn];
 
-        var thatCountNothing = scenarios.Where(scenario =>
-            !string.Equals(scenario.Name, HashLoadScenario, StringComparison.Ordinal)
-            && !string.Equals(scenario.Name, EntityLoad, StringComparison.Ordinal));
+        var thatCountNothing = scenarios.Where(
+            scenario => !thatCount.Contains(scenario.Name, StringComparer.Ordinal));
 
         Assert.That(thatCountNothing.Select(scenario => scenario.Counts), Is.All.Null);
-        Assert.That(thatCountNothing.Count(), Is.EqualTo(scenarios.Length - 2));
+        Assert.That(thatCountNothing.Count(), Is.EqualTo(scenarios.Length - thatCount.Length));
     }
 
     // The two scenarios that run a world say what its state came to, through the path a mod's world scenario
