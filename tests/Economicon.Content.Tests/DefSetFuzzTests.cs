@@ -1,0 +1,242 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using CsCheck;
+using NUnit.Framework;
+
+namespace Economicon.Content.Tests;
+
+/// <summary>
+/// A pack players share is untrusted input (design section 8), so the whole def path - the file's bytes, its
+/// JSON, the defs in it and every field of each - is run over def files nobody wrote on purpose. Whatever
+/// comes in, the load either binds it or reports faults that each name a pack, a file and a line, in bounded
+/// time, and never throws and never runs out of stack. A file past one of the limits is told which limit it
+/// passed.
+/// </summary>
+[Category("Slow")]
+public class DefSetFuzzTests
+{
+    // The goal asks for at least ten thousand def files.
+    private const long FilesToTry = 10_000;
+
+    // A limit is a boundary and not a search, so each of the four shapes is drawn a few dozen ways rather
+    // than thousands: the shapes themselves are large, and one of each already reaches its rejection.
+    private const long LimitsToTry = 400;
+
+    // One case is a file written, read, parsed and bound, which is well under a millisecond here. A second is
+    // three orders of magnitude over that: it catches a load that stopped making progress, not a busy PC.
+    private static readonly TimeSpan PerCase = TimeSpan.FromSeconds(1);
+
+    private const string CaseFile = "defs/case.json";
+
+    // The bytes a def file is actually written from, so a random draw reaches real structure far more often
+    // than random noise does.
+    private static readonly byte[] DefAlphabet =
+        Encoding.UTF8.GetBytes("{}[]\",:0123456789.-truefalsn \t\n\r/*\\typeidcountrateenabledlabelneedsstepspartweightlimitsample:thing-");
+
+    // A fuzz run whose generators had stopped producing files the load accepts would still pass every
+    // assertion below, so the share that bound is asserted too: a tenth of the cases is far under the quarter
+    // the well-formed and mutated generators are drawn at, and far over nothing.
+    private const long LeastThatMustBind = FilesToTry / 10;
+
+    private static int _casesRun;
+
+    private static int _casesBound;
+
+    [Test]
+    public void Of_AnyDefFileAtAll_BindsItOrReportsEveryFaultWithPackFileAndLine()
+    {
+        _casesRun = 0;
+        _casesBound = 0;
+        using var pack = OpenedOverACaseFile(out var write);
+
+        Check.Sample(
+            Files(),
+            bytes =>
+            {
+                write(bytes);
+                var defs = Load(pack, bytes);
+                foreach (var fault in defs.Errors)
+                {
+                    Assert.Multiple(() =>
+                    {
+                        Assert.That(fault.Kind, Is.Not.EqualTo(ContentErrorKind.None), Shown(bytes));
+                        Assert.That(fault.Stage, Is.EqualTo(ContentStage.Binding), Shown(bytes));
+                        Assert.That(fault.Where.Pack, Is.EqualTo("fuzz"), Shown(bytes));
+                        Assert.That(fault.Where.Path, Is.EqualTo(CaseFile), Shown(bytes));
+                        Assert.That(fault.Where.Line, Is.GreaterThan(0), Shown(bytes));
+                        Assert.That(fault.Message, Is.Not.Empty, Shown(bytes));
+                    });
+                }
+
+                Assert.That(defs.Ok, Is.EqualTo(defs.Errors.Length == 0), Shown(bytes));
+                if (defs.Ok && defs.Defs.Length > 0)
+                {
+                    _casesBound++;
+                }
+            },
+            writeLine: TestContext.Out.WriteLine,
+            iter: FilesToTry,
+
+            // One thread: the time one case took is the time it took and not the time it waited for the one
+            // file every case writes, and a seed replays the run it came from.
+            threads: 1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_casesRun, Is.AtLeast(FilesToTry), "the fuzz target must drive the load with every case asked for");
+            Assert.That(_casesBound, Is.AtLeast(LeastThatMustBind), "the generators must still produce def files the load binds");
+        });
+    }
+
+    [Test]
+    public void Of_ADefFilePastALimit_ReportsThatLimitAndNamesIt()
+    {
+        using var pack = OpenedOverACaseFile(out var write);
+
+        Check.Sample(
+            PastALimit(),
+            beyond =>
+            {
+                var bytes = Encoding.UTF8.GetBytes(beyond.Text);
+                write(bytes);
+
+                var faults = Load(pack, bytes).Errors;
+
+                Assert.That(faults.Select(fault => fault.Kind), Is.EqualTo(new[] { beyond.Kind }), beyond.Shape);
+                Assert.That(
+                    faults[0].Message,
+                    Does.Contain(beyond.Limit.ToString(CultureInfo.InvariantCulture)),
+                    $"{beyond.Shape} must be told which limit it passed");
+            },
+            writeLine: TestContext.Out.WriteLine,
+            iter: LimitsToTry,
+            threads: 1);
+    }
+
+    /// <summary>
+    /// One pack, opened once, whose one def file every case rewrites: the pack's file list does not change,
+    /// and a def file's bytes are read when the defs are read, so no case pays for opening a pack again.
+    /// </summary>
+    private static PackSet OpenedOverACaseFile(out Action<byte[]> write)
+    {
+        var folder = TestFolder.Create();
+        folder.Write("fuzz/pack.json", """
+            { "id": "fuzz", "version": "1.0.0", "gameVersions": "(,)", "dependencies": [] }
+            """);
+        folder.WriteBytes($"fuzz/{CaseFile}", []);
+        write = bytes => folder.WriteBytes($"fuzz/{CaseFile}", bytes);
+
+        var packs = PackSet.Open([folder.PathOf("fuzz")]);
+        Assert.That(packs.Ok, Is.True, "the fuzz pack itself must be sound");
+        return packs;
+    }
+
+    private static DefSet Load(PackSet packs, byte[] bytes)
+    {
+        _casesRun++;
+        var started = Stopwatch.GetTimestamp();
+        var defs = DefSet.Of(packs.Lookup, Things.Registered());
+        var took = Stopwatch.GetElapsedTime(started);
+
+        Assert.That(took, Is.LessThan(PerCase), $"the load took {took} on {Shown(bytes)}");
+        return defs;
+    }
+
+    private static Gen<byte[]> Files() => Gen.OneOf(
+        WellFormed().Select(Encoding.UTF8.GetBytes),
+        Mutated(),
+        Gen.Byte.Array[1, 200].Select(DrawnFromTheDefAlphabet),
+        Gen.Byte.Array[0, 60]);
+
+    /// <summary>A def file the load binds, with every field kind in it and its values drawn.</summary>
+    private static Gen<string> WellFormed() =>
+        Gen.Select(Gen.Int[1, 3], Gen.Long[-9, 9], Gen.Int[0, 4], Gen.Bool, Gen.Int[0, 6], (defs, count, steps, enabled, nested) =>
+        {
+            var written = new StringBuilder("[\n");
+            for (var at = 1; at <= defs; at++)
+            {
+                written.Append(CultureInfo.InvariantCulture, $$"""
+                      {
+                        "type": "sample:thing",
+                        "id": "sample:thing-{{at:000}}",
+                        "count": {{count}},
+                        "rate": 0.{{(count < 0 ? -count : count)}},
+                        "enabled": {{(enabled ? "true" : "false")}},
+                        "label": "a thing",
+                        "needs": "sample:other",
+                        "steps": [{{string.Join(", ", Enumerable.Range(1, steps))}}],
+                        "part": { "weight": {{nested}}.5, "limit": {{nested}} }
+                      }{{(at < defs ? "," : string.Empty)}}
+
+                    """);
+            }
+
+            return written.Append(']').ToString();
+        });
+
+    // A well-formed file with a handful of its bytes replaced: the shape a modder's typo takes, and the one
+    // most likely to be structure the reader half understands.
+    private static Gen<byte[]> Mutated() =>
+        Gen.Select(WellFormed(), Gen.Byte.Array[2, 16], (text, edits) =>
+        {
+            var mutated = Encoding.UTF8.GetBytes(text);
+            for (var at = 0; at + 1 < edits.Length; at += 2)
+            {
+                mutated[edits[at] % mutated.Length] = DefAlphabet[edits[at + 1] % DefAlphabet.Length];
+            }
+
+            return mutated;
+        });
+
+    /// <summary>The four limits a def file can pass, each as a file that passes it by a drawn amount.</summary>
+    private static Gen<(string Shape, string Text, ContentErrorKind Kind, int Limit)> PastALimit() => Gen.OneOf(
+        Gen.Int[1, 136].Select(over =>
+            ("nesting", new string('[', ContentReader.MaxDepth + over) + new string(']', ContentReader.MaxDepth + over),
+                ContentErrorKind.NestingTooDeep, ContentReader.MaxDepth)),
+        Gen.Int[1, 64].Select(over =>
+            ("a list", OneDef("\"steps\": [1, 2, 3]",
+                    $"\"steps\": [{string.Join(", ", Enumerable.Repeat('1', DefSet.MaxListLength + over))}]"),
+                ContentErrorKind.ListTooLong, DefSet.MaxListLength)),
+        Gen.Int[1, 64].Select(over =>
+            ("text", OneDef("\"a thing\"", $"\"{new string('x', DefSet.MaxTextBytes + over)}\""),
+                ContentErrorKind.TextTooLong, DefSet.MaxTextBytes)),
+        Gen.Int[1, 64].Select(over =>
+            ("a digit string", OneDef("\"rate\": 0.1", $"\"rate\": 0.{new string('1', Core.NumberText.MaxDigits + over)}"),
+                ContentErrorKind.MalformedNumber, Core.NumberText.MaxDigits)));
+
+    private static string OneDef(string written, string instead) => $$"""
+        [
+          {
+            "type": "sample:thing",
+            "id": "sample:thing-001",
+            "count": 7,
+            "rate": 0.1,
+            "enabled": true,
+            "label": "a thing",
+            "needs": "sample:other",
+            "steps": [1, 2, 3],
+            "part": { "weight": 2.5, "limit": 9 }
+          }
+        ]
+        """.Replace(written, instead, StringComparison.Ordinal);
+
+    private static byte[] DrawnFromTheDefAlphabet(byte[] draws)
+    {
+        var picked = new byte[draws.Length];
+        for (var at = 0; at < draws.Length; at++)
+        {
+            picked[at] = DefAlphabet[draws[at] % DefAlphabet.Length];
+        }
+
+        return picked;
+    }
+
+    private static string Shown(byte[] bytes)
+    {
+        var text = Convert.ToHexString(bytes);
+        return text.Length <= 160 ? $"0x{text}" : $"0x{text[..160]}... ({bytes.Length} bytes)";
+    }
+}
