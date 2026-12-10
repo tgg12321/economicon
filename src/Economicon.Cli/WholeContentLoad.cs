@@ -29,10 +29,15 @@ public sealed class WholeContentLoad
     /// <summary>
     /// What a measured tick may cost: the goal's provisional median of 400 ms for the whole load of 20,000
     /// defs and their 40,000 references (work/m3-defs-database/goal.md, <c>Performance</c>), which stands.
-    /// The 99th percentile and the slowest tick, which the provisional did not name, are set from the runs
-    /// measured on the owner's PC in T5 (progress.md): 2.5x the worst measured tail, the multiplier the
-    /// suite's other budgets use, which leaves room for his game running beside the pass. A provisional
-    /// budget may be tightened and never loosened.
+    /// Thirteen Release passes on the owner's PC measured medians of 275 to 620 ms, the quiet ones 275 to
+    /// 308 ms, and every number past 400 ms came in a pass where scenarios this load does not touch missed
+    /// their budgets too (progress.md, T5); 1.9x the quietest of them, the multiplier the suite's other
+    /// budgets were tightened by, is past the owner's own number, so there is nothing to tighten it to.
+    ///
+    /// The 99th percentile and the slowest tick, which the provisional did not name, are content-read's: this
+    /// is that tick with two more stages in it, so its tail is allowed no more than that tick's, and 900 ms
+    /// is 2.25x this median where content-read's is 3x its own. The quiet passes measured tails of 332 to
+    /// 434 ms. A provisional budget may be tightened and never loosened.
     /// </summary>
     public static readonly TickBudget Budget = new(
         Median: TimeSpan.FromMilliseconds(400),

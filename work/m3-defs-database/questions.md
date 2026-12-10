@@ -119,3 +119,24 @@ about `parent`, add, patch or remove is built here, and an explicit replace oper
 **To change it later:** the builder's "last of an ID wins" and its test. `m3-inheritance-patching` extends it
 rather than replacing it: the operations decide what a def's final value is, and the database still numbers
 one def per ID.
+
+## A9 (T5, 2026-12-10): The whole-load speed check measures the same work as the reading check beside it
+**Question:** The goal defines the `content-load` scenario as `content-read` plus resolving the references and
+building the database. T2 and T3 put both of those stages inside the one public call a game makes to load its
+content (`ContentLoad.Of`), which `content-read`'s own tick already makes, so the two scenarios measure the
+same work. Keep both?
+**Options:** (a) Keep both as the goal names them: `content-load` is the goal's own budget (400 ms) and
+baseline for the whole load, and it reports what no other scenario reports - how many references the load
+resolved and that it built a database, throwing rather than measuring a load that reported a fault. It costs
+one pass about 4.5 s of bench time, and the two numbers beside each other are the evidence that the whole load
+costs what reading and binding cost (measured: 258 ms and 275 ms in the same green pass). (b) Split
+`ContentLoad.Of` so the database and the reference stage are optional, leaving `content-read` the narrower
+measurement it was defined as: it would make the load a game runs configurable to get two different numbers,
+and goal.md says a load builds the database after stage (b) finds no faults, not that it may skip it.
+(c) Leave `content-load` out and judge the whole load by `content-read`'s number: the goal names the scenario,
+the owner checks for it, and its 300 ms budget was set before the two stages existed.
+**Chosen:** (a). Nothing of the engine changes to get a second number, the goal's budget and baseline exist
+where the goal asks for them, and the cost is seconds of a bench pass, which the workflow doc says is not
+worth a question of its own.
+**To change it later:** the scenario, its load and its baseline line come out together, and `content-read`
+carries the whole load's budget alone. Nothing outside the bench suite would move.
