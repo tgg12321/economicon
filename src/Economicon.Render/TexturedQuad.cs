@@ -150,7 +150,7 @@ public sealed unsafe class TexturedQuad : IDisposable
                 num_samplers = samplerCount,
             };
             var created = SDL_CreateGPUShader(_app.Device, &shader);
-            return created is not null ? created : throw Failure($"create the shader {name}");
+            return created is not null ? created : throw GpuCommands.Failure($"create the shader {name}");
         }
     }
 
@@ -184,7 +184,7 @@ public sealed unsafe class TexturedQuad : IDisposable
             target_info = new() { color_target_descriptions = &colourTarget, num_color_targets = 1 },
         };
         var created = SDL_CreateGPUGraphicsPipeline(_app.Device, &pipeline);
-        return created is not null ? created : throw Failure("create the quad's pipeline");
+        return created is not null ? created : throw GpuCommands.Failure("create the quad's pipeline");
     }
 
     private SDL_GPUSampler* CreateSampler()
@@ -200,7 +200,7 @@ public sealed unsafe class TexturedQuad : IDisposable
             address_mode_w = SDL_GPUSamplerAddressMode.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
         };
         var created = SDL_CreateGPUSampler(_app.Device, &sampler);
-        return created is not null ? created : throw Failure("create the quad's sampler");
+        return created is not null ? created : throw GpuCommands.Failure("create the quad's sampler");
     }
 
     private SDL_GPUTexture* CreateTexture(int width, int height)
@@ -216,7 +216,7 @@ public sealed unsafe class TexturedQuad : IDisposable
             num_levels = 1,
         };
         var created = SDL_CreateGPUTexture(_app.Device, &texture);
-        return created is not null ? created : throw Failure($"create a {width} by {height} texture");
+        return created is not null ? created : throw GpuCommands.Failure($"create a {width} by {height} texture");
     }
 
     private SDL_GPUBuffer* CreateCornerBuffer()
@@ -227,7 +227,7 @@ public sealed unsafe class TexturedQuad : IDisposable
             size = CornerCount * BytesPerCorner,
         };
         var created = SDL_CreateGPUBuffer(_app.Device, &buffer);
-        return created is not null ? created : throw Failure("create the quad's vertex buffer");
+        return created is not null ? created : throw GpuCommands.Failure("create the quad's vertex buffer");
     }
 
     // Sends the picture and the corners to the GPU through one staging buffer, the picture first.
@@ -237,12 +237,7 @@ public sealed unsafe class TexturedQuad : IDisposable
         var staging = Stage(texturePixels, corners);
         try
         {
-            var commands = SDL_AcquireGPUCommandBuffer(_app.Device);
-            if (commands is null)
-            {
-                throw Failure("acquire a command buffer");
-            }
-
+            var commands = GpuCommands.Acquire(_app.Device);
             var copy = SDL_BeginGPUCopyPass(commands);
             var pictureSource = new SDL_GPUTextureTransferInfo { transfer_buffer = staging };
             var picture = new SDL_GPUTextureRegion { texture = _texture, w = (uint)textureWidth, h = (uint)textureHeight, d = 1 };
@@ -254,7 +249,7 @@ public sealed unsafe class TexturedQuad : IDisposable
 
             if (!SDL_SubmitGPUCommandBuffer(commands))
             {
-                throw Failure("submit the quad's upload");
+                throw GpuCommands.Failure("submit the quad's upload");
             }
         }
         finally
@@ -275,13 +270,13 @@ public sealed unsafe class TexturedQuad : IDisposable
         var staging = SDL_CreateGPUTransferBuffer(_app.Device, &upload);
         if (staging is null)
         {
-            throw Failure($"create an upload buffer of {size} bytes");
+            throw GpuCommands.Failure($"create an upload buffer of {size} bytes");
         }
 
         var mapped = SDL_MapGPUTransferBuffer(_app.Device, staging, cycle: false);
         if (mapped == 0)
         {
-            var failure = Failure("map the upload buffer");
+            var failure = GpuCommands.Failure("map the upload buffer");
             SDL_ReleaseGPUTransferBuffer(_app.Device, staging);
             throw failure;
         }
@@ -292,6 +287,4 @@ public sealed unsafe class TexturedQuad : IDisposable
         SDL_UnmapGPUTransferBuffer(_app.Device, staging);
         return staging;
     }
-
-    private static PlatformException Failure(string action) => new($"SDL could not {action}: {SDL_GetError()}");
 }

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
+using Economicon.Core;
 using Economicon.Platform;
 using Economicon.Testing;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
 namespace Economicon.Render.Tests;
@@ -24,6 +26,8 @@ public class TexturedQuadTests
     private const int TexelSize = 8;
 
     private App _app;
+    private JsonLinesLog _log;
+    private Renderer _renderer;
     private OffscreenTarget _target;
     private TexturedQuad _quad;
     private byte[] _pixels;
@@ -32,7 +36,9 @@ public class TexturedQuadTests
     public void CreateTheAppTheTargetAndTheQuad()
     {
         _app = new App();
-        _target = new OffscreenTarget(_app, TargetWidth, TargetHeight);
+        _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+        _renderer = new Renderer(_app, new RendererSettings(RendererSettings.DefaultFramesInFlight), _log);
+        _target = _renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
         _quad = new TexturedQuad(_app, TextureWidth, TextureHeight, Checkerboard());
         _pixels = new byte[TargetWidth * TargetHeight * OffscreenTarget.BytesPerPixel];
     }
@@ -42,18 +48,19 @@ public class TexturedQuadTests
     {
         _quad.Dispose();
         _target.Dispose();
+        _log.Dispose();
         _app.Dispose();
     }
 
     // Every texel in turn: a texture drawn mirrored, turned or with its rows out of step cannot pass.
     [Test]
-    public void DrawQuadAndReadFrame_UnderEachTexel_GivesThatTexelsColourInEveryPixel(
+    public void DrawQuad_UnderEachTexel_GivesThatTexelsColourInEveryPixel(
         [Range(0, TextureWidth - 1)] int texelX,
         [Range(0, TextureHeight - 1)] int texelY)
     {
         TestContext.Out.WriteLine($"GPU backend: {_app.GpuBackend}, device: {_app.GpuDevice}");
 
-        _target.DrawQuadAndReadFrame(32, 64, 128, 255, _quad, _pixels);
+        DrawQuadOverAClearedTarget(blue: 128);
 
         var block = new PixelBlock(QuadLeft + (texelX * TexelSize), QuadTop + (texelY * TexelSize), TexelSize, TexelSize);
         Assert.That(
@@ -66,12 +73,13 @@ public class TexturedQuadTests
     [TestCase(0, 24, 64, 8, TestName = "{m}(below)")]
     [TestCase(0, 8, 16, 16, TestName = "{m}(left)")]
     [TestCase(48, 8, 16, 16, TestName = "{m}(right)")]
-    public void DrawQuadAndReadFrame_OutsideTheQuad_GivesTheClearColourInEveryPixel(int left, int top, int width, int height)
+    public void DrawQuad_OutsideTheQuad_GivesTheClearColourInEveryPixel(int left, int top, int width, int height)
     {
         // Another colour first: a frame that did not clear cannot pass.
-        _target.Clear(200, 100, 50, 25);
+        _renderer.BeginFrame(_target, new Rgba(200, 100, 50, 25), clears: 1);
+        _renderer.EndFrame();
 
-        _target.DrawQuadAndReadFrame(32, 64, 128, 255, _quad, _pixels);
+        DrawQuadOverAClearedTarget(blue: 128);
 
         Assert.That(
             Pixels.CountOtherThan(_pixels, TargetWidth, new PixelBlock(left, top, width, height), 32, 64, 128, 255),
@@ -79,7 +87,7 @@ public class TexturedQuadTests
     }
 
     [Test]
-    public void DrawQuadAndReadFrame_FrameAfterFrame_AllocatesNothing()
+    public void DrawQuad_FrameAfterFrame_AllocatesNothing()
     {
         // As few frames as the clear's loop (OffscreenTargetTests), for the same reason.
         const int WarmUpFrames = 4;
@@ -89,7 +97,7 @@ public class TexturedQuadTests
         var allocated = Allocation.Measure(
             WarmUpFrames,
             MeasuredFrames,
-            frame => _target.DrawQuadAndReadFrame(32, 64, (byte)frame, 255, _quad, _pixels));
+            frame => DrawQuadOverAClearedTarget((byte)frame));
 
         Assert.That(allocated, Is.Zero);
 
@@ -105,34 +113,30 @@ public class TexturedQuadTests
     }
 
     [Test]
-    public void DrawQuadAndReadFrame_StampsItsStartThenItsSubmitThenTheGpuFinishing_AllInsideTheCall()
+    public void DrawQuad_InAFrame_StampsItsStartThenItsSubmitThenTheGpuFinishing()
     {
         var before = Stopwatch.GetTimestamp();
-        var frame = _target.DrawQuadAndReadFrame(32, 64, 128, 255, _quad, _pixels);
+        var frame = DrawQuadOverAClearedTarget(blue: 128);
         var after = Stopwatch.GetTimestamp();
 
         Assert.That(new[] { before, frame.Started, frame.Submitted, frame.Finished, after }, Is.Ordered);
     }
 
     [Test]
-    public void DrawQuadAndReadFrame_WithADisposedQuad_ThrowsObjectDisposed()
+    public void DrawQuad_WithADisposedQuad_ThrowsObjectDisposed()
     {
         var quad = new TexturedQuad(_app, TextureWidth, TextureHeight, Checkerboard());
         quad.Dispose();
+        _renderer.BeginFrame(_target, new Rgba(32, 64, 128, 255), clears: 1);
 
-        Assert.That(
-            () => _target.DrawQuadAndReadFrame(32, 64, 128, 255, quad, _pixels),
-            Throws.InstanceOf<ObjectDisposedException>());
-    }
-
-    [Test]
-    public void DrawQuadAndReadFrame_IntoABufferOfAnotherSize_ThrowsNamingTheSizeItNeeds()
-    {
-        var tooSmall = new byte[_pixels.Length - 1];
-
-        Assert.That(
-            () => _target.DrawQuadAndReadFrame(32, 64, 128, 255, _quad, tooSmall),
-            Throws.ArgumentException.With.Message.Contains($"{_pixels.Length} bytes"));
+        try
+        {
+            Assert.That(() => _renderer.DrawQuad(quad), Throws.InstanceOf<ObjectDisposedException>());
+        }
+        finally
+        {
+            _renderer.EndFrame();
+        }
     }
 
     [Test]
@@ -152,6 +156,17 @@ public class TexturedQuadTests
         Assert.That(
             () => new TexturedQuad(_app, textureWidth, textureHeight, Checkerboard()),
             Throws.InstanceOf<ArgumentOutOfRangeException>());
+    }
+
+    // One frame: the target cleared, the quad drawn over it, then the pixels read back. The clear colour's
+    // blue is the caller's, so frame after frame the pixels differ.
+    private FrameStamps DrawQuadOverAClearedTarget(byte blue)
+    {
+        _renderer.BeginFrame(_target, new Rgba(32, 64, blue, 255), clears: 1);
+        _renderer.DrawQuad(_quad);
+        var stamps = _renderer.EndFrame();
+        _target.ReadPixels(_pixels);
+        return stamps;
     }
 
     // Generated test art: a checkerboard in blue, with each texel's column in its red and its row in its

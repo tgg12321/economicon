@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
+using Economicon.Core;
 using Economicon.Platform;
 using Economicon.Render;
+using Microsoft.Extensions.Logging;
 
 namespace Economicon.RenderSmoke;
 
 /// <summary>
-/// The smoke run: clears an offscreen target, reads it back and checks every pixel, then runs the same as a
-/// frame loop, times each frame where the GPU finishes it and counts what a frame allocates.
+/// The smoke run: clears an offscreen target through the engine's renderer, reads it back and checks every
+/// pixel, then runs the same as a frame loop, times each frame where the GPU finishes it and counts what a
+/// frame allocates.
 /// </summary>
 public static class SmokeRun
 {
@@ -64,18 +67,20 @@ public static class SmokeRun
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(clearsPerFrame);
-        using var target = new OffscreenTarget(app, width, height);
+        using var log = TheRenderersLog();
+        var renderer = RendererOn(app, log);
+        using var target = renderer.CreateOffscreenTarget(width, height);
         var pixels = new byte[width * height * OffscreenTarget.BytesPerPixel];
 
         // Two colours, each with four different channel values: a buffer left over from the other clear, a
         // zeroed one, or channels in another order cannot pass.
-        var first = ClearAndCheck(target, pixels, red: 32, green: 64, blue: 128, alpha: 255);
-        var second = ClearAndCheck(target, pixels, red: 200, green: 100, blue: 50, alpha: 25);
+        var first = ClearAndCheck(renderer, target, pixels, new Rgba(32, 64, 128, 255));
+        var second = ClearAndCheck(renderer, target, pixels, new Rgba(200, 100, 50, 25));
 
         // Made before the loop, which only writes numbers into them: a frame allocates nothing.
         var submitTicks = new long[MeasuredFrames];
         var frameTicks = new long[MeasuredFrames];
-        var allocated = BytesAllocatedByTheFrameLoop(target, quad: null, pixels, clearsPerFrame, submitTicks, frameTicks);
+        var allocated = BytesAllocatedByTheFrameLoop(renderer, target, quad: null, pixels, clearsPerFrame, submitTicks, frameTicks);
         var last = PixelCheck.OfOneColour(
             $"last frame of the loop, cleared to {FrameRed}, {FrameGreen}, {LastFrame}, {FrameAlpha}",
             pixels, FrameRed, FrameGreen, LastFrame, FrameAlpha);
@@ -95,13 +100,15 @@ public static class SmokeRun
     {
         ArgumentNullException.ThrowIfNull(app);
         var texture = Checkerboard();
-        using var target = new OffscreenTarget(app, width, height);
+        using var log = TheRenderersLog();
+        var renderer = RendererOn(app, log);
+        using var target = renderer.CreateOffscreenTarget(width, height);
         using var quad = new TexturedQuad(app, TextureWidth, TextureHeight, texture);
         var pixels = new byte[width * height * OffscreenTarget.BytesPerPixel];
 
         var submitTicks = new long[MeasuredFrames];
         var frameTicks = new long[MeasuredFrames];
-        var allocated = BytesAllocatedByTheFrameLoop(target, quad, pixels, clearsPerFrame: 1, submitTicks, frameTicks);
+        var allocated = BytesAllocatedByTheFrameLoop(renderer, target, quad, pixels, clearsPerFrame: 1, submitTicks, frameTicks);
         var (under, around) = PixelCheck.OfAQuad(
             pixels, width, texture, TextureWidth, [FrameRed, FrameGreen, LastFrame, FrameAlpha]);
 
@@ -109,12 +116,21 @@ public static class SmokeRun
         return new(TextureWidth, TextureHeight, [under, around], (double)allocated / MeasuredFrames, timing);
     }
 
-    private static PixelCheck ClearAndCheck(
-        OffscreenTarget target, byte[] pixels, byte red, byte green, byte blue, byte alpha)
+    // The run's findings are its report, which already names the backend and the GPU, so the renderer's own
+    // lines are dropped rather than mixed into the report on standard output.
+    private static JsonLinesLog TheRenderersLog() => new(Stream.Null, world: 0, LogLevel.Information);
+
+    private static Renderer RendererOn(App app, JsonLinesLog log) =>
+        new Renderer(app, new RendererSettings(RendererSettings.DefaultFramesInFlight), log);
+
+    private static PixelCheck ClearAndCheck(Renderer renderer, OffscreenTarget target, byte[] pixels, Rgba colour)
     {
-        target.Clear(red, green, blue, alpha);
+        renderer.BeginFrame(target, colour, clears: 1);
+        renderer.EndFrame();
         target.ReadPixels(pixels);
-        return PixelCheck.OfOneColour($"clear to {red}, {green}, {blue}, {alpha}", pixels, red, green, blue, alpha);
+        return PixelCheck.OfOneColour(
+            $"clear to {colour.Red}, {colour.Green}, {colour.Blue}, {colour.Alpha}",
+            pixels, colour.Red, colour.Green, colour.Blue, colour.Alpha);
     }
 
     // Read from the thread's own count, as Economicon.Testing's Allocation.Measure does. That helper is not
@@ -124,18 +140,24 @@ public static class SmokeRun
     // frame before it to the GPU finishing it. A frame starts only after the one before it has finished, so
     // the second is never the shorter (work/m4-gpu-spike/progress.md, T6).
     private static long BytesAllocatedByTheFrameLoop(
-        OffscreenTarget target, TexturedQuad? quad, byte[] pixels, int clearsPerFrame, long[] submitTicks, long[] frameTicks)
+        Renderer renderer,
+        OffscreenTarget target,
+        TexturedQuad? quad,
+        byte[] pixels,
+        int clearsPerFrame,
+        long[] submitTicks,
+        long[] frameTicks)
     {
         var previousFinished = 0L;
         for (var frame = 0; frame < WarmUpFrames; frame++)
         {
-            previousFinished = Frame(target, quad, pixels, clearsPerFrame, frame).Finished;
+            previousFinished = Frame(renderer, target, quad, pixels, clearsPerFrame, frame).Finished;
         }
 
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var measured = 0; measured < MeasuredFrames; measured++)
         {
-            var stamps = Frame(target, quad, pixels, clearsPerFrame, WarmUpFrames + measured);
+            var stamps = Frame(renderer, target, quad, pixels, clearsPerFrame, WarmUpFrames + measured);
             submitTicks[measured] = stamps.Submitted - stamps.Started;
             frameTicks[measured] = stamps.Finished - previousFinished;
             previousFinished = stamps.Finished;
@@ -145,11 +167,21 @@ public static class SmokeRun
     }
 
     // The frame's number is its blue, so every frame's pixels differ from the frame before. With a quad the
-    // frame is one clear and the quad drawn over it.
-    private static FrameStamps Frame(OffscreenTarget target, TexturedQuad? quad, byte[] pixels, int clearsPerFrame, int frame) =>
-        quad is null
-            ? target.ClearAndReadFrame(FrameRed, FrameGreen, (byte)frame, FrameAlpha, clearsPerFrame, pixels)
-            : target.DrawQuadAndReadFrame(FrameRed, FrameGreen, (byte)frame, FrameAlpha, quad, pixels);
+    // frame is one clear and the quad drawn over it. The pixels are read back after the frame, so the frame's
+    // own stamps cover the drawing alone.
+    private static FrameStamps Frame(
+        Renderer renderer, OffscreenTarget target, TexturedQuad? quad, byte[] pixels, int clearsPerFrame, int frame)
+    {
+        renderer.BeginFrame(target, new Rgba(FrameRed, FrameGreen, (byte)frame, FrameAlpha), clearsPerFrame);
+        if (quad is not null)
+        {
+            renderer.DrawQuad(quad);
+        }
+
+        var stamps = renderer.EndFrame();
+        target.ReadPixels(pixels);
+        return stamps;
+    }
 
     // Generated test art: a checkerboard in blue, with each texel's column in its red and its row in its
     // green, so every texel has a colour of its own and a texture drawn mirrored or turned cannot pass.

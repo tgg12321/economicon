@@ -11,6 +11,10 @@
   <ItemGroup>
     <!-- Drawing needs the GPU device, which the App in Economicon.Platform owns. -->
     <ProjectReference Include="../Economicon.Platform/Economicon.Platform.csproj" />
+    <!-- The structured log the renderer writes its backend, GPU and refused targets to (goal.md
+         *Visibility*). Presentation sits above the foundation, so design section 3's dependency rule allows
+         it. -->
+    <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
     <ShaderSource Include="Shaders/*.hlsl" />
