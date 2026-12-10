@@ -121,7 +121,7 @@ internal sealed class MergedFields
         var name = over.Text;
         return new ContentError(
             ContentErrorKind.WrongFieldType,
-            ContentStage.Binding,
+            ContentStage.Resolving,
             over.Child(0).Where,
             $"'{name}' is a record here and not where it was written before, or the other way round, so the "
             + "two cannot be merged field by field")

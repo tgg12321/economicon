@@ -164,4 +164,13 @@ public enum ContentErrorKind
     /// kind its target does not accept.
     /// </summary>
     RuleType = 49,
+
+    /// <summary>A def names a def as its parent that no pack of the set declares.</summary>
+    MissingParent = 50,
+
+    /// <summary>Defs name each other as parent in a circle, so none of them has a parent to resolve from.</summary>
+    ParentCycle = 51,
+
+    /// <summary>A def has more defs above it in its parent chain than a def may inherit through.</summary>
+    ParentChainTooLong = 52,
 }

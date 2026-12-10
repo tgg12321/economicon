@@ -647,7 +647,11 @@ Economicon.Content.CompiledRules.Rules.get -> System.Collections.Immutable.Immut
 Economicon.Content.ContentErrorKind.RuleSyntax = 48 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.RuleType = 49 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentLoad.Rules.get -> Economicon.Content.CompiledRules!
-Economicon.Content.ContentStage.Rules = 4 -> Economicon.Content.ContentStage
+Economicon.Content.ContentStage.Resolving = 4 -> Economicon.Content.ContentStage
+Economicon.Content.ContentStage.Rules = 5 -> Economicon.Content.ContentStage
+Economicon.Content.ContentErrorKind.MissingParent = 50 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.ParentCycle = 51 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.ParentChainTooLong = 52 -> Economicon.Content.ContentErrorKind
 Economicon.Content.DefEffect
 Economicon.Content.DefEffect.<Clone>$() -> Economicon.Content.DefEffect!
 Economicon.Content.DefEffect.Deconstruct(out Economicon.Core.NamespacedId Def, out string! Field, out Economicon.Content.RulePosition Where, out Economicon.Content.CompiledEffect! Effect) -> void

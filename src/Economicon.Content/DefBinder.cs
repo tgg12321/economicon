@@ -108,24 +108,39 @@ internal sealed class DefBinder : IDisposable
     /// </summary>
     /// <exception cref="ArgumentException">No def type is registered under that type ID.</exception>
     public BoundDef? Bind(
-        NamespacedId typeId, NamespacedId id, WrittenFields def, ICollection<ContentError> faults)
+        NamespacedId typeId, NamespacedId id, WrittenFields def, ICollection<ContentError> faults) =>
+        Bound(typeId, id, def, ContentStage.Binding, faults);
+
+    /// <summary>
+    /// The own fields of a def that names a parent, checked against its def type and bound to nothing: a
+    /// field it leaves out may come from its parent, so no required field is judged here and its resolved
+    /// form is what binds (<see cref="DefParents"/>).
+    /// </summary>
+    /// <exception cref="ArgumentException">No def type is registered under that type ID.</exception>
+    public void CheckOwnFields(
+        NamespacedId typeId, NamespacedId id, WrittenFields def, ICollection<ContentError> faults) =>
+        Checked(typeId, id, def, ContentStage.Binding, requiredFields: false, faults, out _);
+
+    /// <summary>
+    /// A def's resolved form bound: what it inherited and what a later pack changed, written over one
+    /// another, with every required field judged on the whole of it and its faults the resolving stage's.
+    /// </summary>
+    /// <exception cref="ArgumentException">No def type is registered under that type ID.</exception>
+    public BoundDef? BindResolved(
+        NamespacedId typeId, NamespacedId id, WrittenFields resolved, ICollection<ContentError> faults) =>
+        Bound(typeId, id, resolved, ContentStage.Resolving, faults);
+
+    // Checked and then built: the deserializer is the one thing that can make an immutable record, and it
+    // is handed only a def the walk found nothing wrong with, so a half-built def never exists.
+    private BoundDef? Bound(
+        NamespacedId typeId,
+        NamespacedId id,
+        WrittenFields def,
+        ContentStage stage,
+        ICollection<ContentError> faults)
     {
-        if (!_defTypes.TryGetValue(typeId, out var kind))
+        if (!Checked(typeId, id, def, stage, requiredFields: true, faults, out var kind))
         {
-            throw new ArgumentException($"No def type '{typeId}' is registered.", nameof(typeId));
-        }
-
-        _handOff.ResetWrittenCount();
-        _writer.Reset(_handOff);
-        _binding.StartOver(typeId, id);
-        _binding.Check(kind.Record, def, kind.Fields);
-        if (!_binding.IsClean)
-        {
-            foreach (var fault in _binding.Faults())
-            {
-                faults.Add(fault);
-            }
-
             return null;
         }
 
@@ -133,6 +148,39 @@ internal sealed class DefBinder : IDisposable
         var reader = new Utf8JsonReader(_handOff.WrittenSpan);
         return new BoundDef(
             typeId, id, def.Where, JsonSerializer.Deserialize(ref reader, kind.Record)!, _binding.Positions);
+    }
+
+    // Whether the walk found nothing wrong, with what every fault it found added to faults. The hand-off
+    // the walk wrote is left for the caller to build from, and is thrown away by the next walk.
+    private bool Checked(
+        NamespacedId typeId,
+        NamespacedId id,
+        WrittenFields def,
+        ContentStage stage,
+        bool requiredFields,
+        ICollection<ContentError> faults,
+        out DefKind kind)
+    {
+        if (!_defTypes.TryGetValue(typeId, out kind))
+        {
+            throw new ArgumentException($"No def type '{typeId}' is registered.", nameof(typeId));
+        }
+
+        _handOff.ResetWrittenCount();
+        _writer.Reset(_handOff);
+        _binding.StartOver(typeId, id, stage, requiredFields);
+        _binding.Check(kind.Record, def, kind.Fields);
+        if (_binding.IsClean)
+        {
+            return true;
+        }
+
+        foreach (var fault in _binding.Faults())
+        {
+            faults.Add(fault);
+        }
+
+        return false;
     }
 
     // One registered def type: its ID and the bytes a def file names it with, the metadata its record binds

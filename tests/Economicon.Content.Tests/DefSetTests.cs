@@ -29,7 +29,7 @@ public class DefSetTests
     public void Of_APackOfDefs_BindsEachOneUnderTheTypeAndIdItNames()
     {
         using var folder = TestFolder.Create();
-        using var packs = Opened(folder, "base", (Defs, $"[\n{OneDef("sample:thing-001")},\n{OneDef("sample:thing-002")}\n]"));
+        using var packs = TestPacks.Opened(folder, "base", (Defs, $"[\n{OneDef("sample:thing-001")},\n{OneDef("sample:thing-002")}\n]"));
 
         var defs = DefSet.Of(packs.Lookup, Things.Registered());
 
@@ -49,7 +49,7 @@ public class DefSetTests
     public void Of_WithADefFilesBytesHandedIn_BindsWhatWasHandedInAndNeverReadsThePack()
     {
         using var folder = TestFolder.Create();
-        using var packs = Opened(folder, "base", (Defs, "whatever is on disk is not what is bound"));
+        using var packs = TestPacks.Opened(folder, "base", (Defs, "whatever is on disk is not what is bound"));
         var handedIn = new PackFileResult(Encoding.UTF8.GetBytes($"[{OneDef("sample:thing-001")}]"), null);
 
         var defs = DefSet.Of(packs.Lookup, Things.Registered(), _ => handedIn);
@@ -62,7 +62,7 @@ public class DefSetTests
     public void Of_WithAReadFaultHandedInForADefFile_ReportsItAgainstThatFileAtTheBindingStage()
     {
         using var folder = TestFolder.Create();
-        using var packs = Opened(folder, "base", (Defs, $"[{OneDef("sample:thing-001")}]"));
+        using var packs = TestPacks.Opened(folder, "base", (Defs, $"[{OneDef("sample:thing-001")}]"));
         var refused = ContentPack.Fault("base", Defs, ContentErrorKind.FileTooLarge, "too many bytes arrived");
 
         var defs = DefSet.Of(packs.Lookup, Things.Registered(), _ => new PackFileResult(default, refused));
@@ -80,7 +80,7 @@ public class DefSetTests
     public void Of_ADefFileWithCommentsAndATrailingComma_ReadsTheDefsInIt()
     {
         using var folder = TestFolder.Create();
-        using var packs = Opened(folder, "base", (Defs, $$"""
+        using var packs = TestPacks.Opened(folder, "base", (Defs, $$"""
             // Modders edit these files by hand (design section 7).
             [
               /* one thing */
@@ -98,8 +98,8 @@ public class DefSetTests
     public void Of_TwoPacks_BindsTheDefsOfBothPackByPackInLoadOrder()
     {
         using var folder = TestFolder.Create();
-        var basePack = PackAt(folder, "base", null, (Defs, $"[{OneDef("sample:thing-001")}]"));
-        var mod = PackAt(folder, "mod", "base", (Defs, $"[{OneDef("mod:thing-001")}]"));
+        var basePack = TestPacks.PackAt(folder, "base", null, (Defs, $"[{OneDef("sample:thing-001")}]"));
+        var mod = TestPacks.PackAt(folder, "mod", "base", (Defs, $"[{OneDef("mod:thing-001")}]"));
         using var packs = PackSet.Open([mod, basePack]);
 
         var defs = DefSet.Of(packs.Lookup, Things.Registered());
@@ -113,7 +113,7 @@ public class DefSetTests
     public void Of_AFileThatIsNotUnderTheDefsFolder_IsNotReadAsDefs()
     {
         using var folder = TestFolder.Create();
-        using var packs = Opened(folder, "base", ("text/words.json", "{ \"not\": \"a def file\" }"));
+        using var packs = TestPacks.Opened(folder, "base", ("text/words.json", "{ \"not\": \"a def file\" }"));
 
         var defs = DefSet.Of(packs.Lookup, Things.Registered());
 
@@ -128,7 +128,7 @@ public class DefSetTests
     public void Of_AFileWithASyntaxError_ReportsOnlyThatAndStillReadsThePacksOtherFiles()
     {
         using var folder = TestFolder.Create();
-        using var packs = Opened(
+        using var packs = TestPacks.Opened(
             folder,
             "base",
             ("defs/broken.json", $"[{OneDef("sample:thing-001")}"),
@@ -148,7 +148,7 @@ public class DefSetTests
     public void Of_ADefNamingATypeNobodyRegistered_SaysSoAtTheLineThatTypeIsNamedOn()
     {
         using var folder = TestFolder.Create();
-        using var packs = Opened(folder, "base", (Defs, $"[\n{OneDef("sample:thing-001").Replace("sample:thing\"", "sample:other\"", StringComparison.Ordinal)}\n]"));
+        using var packs = TestPacks.Opened(folder, "base", (Defs, $"[\n{OneDef("sample:thing-001").Replace("sample:thing\"", "sample:other\"", StringComparison.Ordinal)}\n]"));
 
         var defs = DefSet.Of(packs.Lookup, Things.Registered());
 
@@ -165,7 +165,7 @@ public class DefSetTests
     public void Of_ADefWithoutATypeField_SaysSoAtTheLineTheDefStartsOn()
     {
         using var folder = TestFolder.Create();
-        using var packs = Opened(folder, "base", (Defs, $"[\n{OneDef("sample:thing-001").Replace("\"type\"", "\"kind\"", StringComparison.Ordinal)}\n]"));
+        using var packs = TestPacks.Opened(folder, "base", (Defs, $"[\n{OneDef("sample:thing-001").Replace("\"type\"", "\"kind\"", StringComparison.Ordinal)}\n]"));
 
         var defs = DefSet.Of(packs.Lookup, Things.Registered());
 
@@ -177,7 +177,7 @@ public class DefSetTests
     public void Of_ADefWhoseIdIsNotAnId_SaysSoAtTheLineItIsWrittenOn()
     {
         using var folder = TestFolder.Create();
-        using var packs = Opened(folder, "base", (Defs, $"[{OneDef("Sample:Thing")}]"));
+        using var packs = TestPacks.Opened(folder, "base", (Defs, $"[{OneDef("Sample:Thing")}]"));
 
         var defs = DefSet.Of(packs.Lookup, Things.Registered());
 
@@ -193,7 +193,7 @@ public class DefSetTests
     public void Of_ADefFileThatIsNotAListOfDefs_SaysSo()
     {
         using var folder = TestFolder.Create();
-        using var packs = Opened(folder, "base", (Defs, OneDef("sample:thing-001")));
+        using var packs = TestPacks.Opened(folder, "base", (Defs, OneDef("sample:thing-001")));
 
         var defs = DefSet.Of(packs.Lookup, Things.Registered());
 
@@ -209,7 +209,7 @@ public class DefSetTests
     public void Of_ADefWithAFaultyField_ReportsItAndStillBindsTheRestOfTheFile()
     {
         using var folder = TestFolder.Create();
-        using var packs = Opened(folder, "base", (Defs, $"[\n{OneDef("sample:thing-001").Replace("\"count\": 7", "\"count\": 1.5", StringComparison.Ordinal)},\n{OneDef("sample:thing-002")}\n]"));
+        using var packs = TestPacks.Opened(folder, "base", (Defs, $"[\n{OneDef("sample:thing-001").Replace("\"count\": 7", "\"count\": 1.5", StringComparison.Ordinal)},\n{OneDef("sample:thing-002")}\n]"));
 
         var defs = DefSet.Of(packs.Lookup, Things.Registered());
 
@@ -227,7 +227,7 @@ public class DefSetTests
     public void Of_ADefWithSeveralFaults_ReportsThemByTheLineAndThenByTheFieldPath()
     {
         using var folder = TestFolder.Create();
-        using var packs = Opened(folder, "base", (Defs, """
+        using var packs = TestPacks.Opened(folder, "base", (Defs, """
             [
               {
                 "type": "sample:thing",
@@ -257,7 +257,7 @@ public class DefSetTests
     public void Of_ADefIdWrittenTwiceInOnePack_SaysSoAndNamesBothLines()
     {
         using var folder = TestFolder.Create();
-        using var packs = Opened(
+        using var packs = TestPacks.Opened(
             folder, "base", (Defs, $"[\n{OneDef("sample:thing-001")},\n{OneDef("sample:thing-001")}\n]"));
 
         var defs = DefSet.Of(packs.Lookup, Things.Registered());
@@ -278,7 +278,7 @@ public class DefSetTests
     public void Of_OneIdOnTwoDefsOfDifferentTypes_IsStillOneNameUsedTwice()
     {
         using var folder = TestFolder.Create();
-        using var packs = Opened(folder, "base", (Defs, """
+        using var packs = TestPacks.Opened(folder, "base", (Defs, """
             [
               {
                 "type": "sample:thing", "id": "sample:one",
@@ -306,8 +306,8 @@ public class DefSetTests
     public void Of_TheSameDefIdInTwoPacks_IsNoFaultAtAll()
     {
         using var folder = TestFolder.Create();
-        var basePack = PackAt(folder, "base", null, (Defs, $"[{OneDef("sample:thing-001")}]"));
-        var mod = PackAt(folder, "mod", "base", (Defs, $"[{OneDef("sample:thing-001")}]"));
+        var basePack = TestPacks.PackAt(folder, "base", null, (Defs, $"[{OneDef("sample:thing-001")}]"));
+        var mod = TestPacks.PackAt(folder, "mod", "base", (Defs, $"[{OneDef("sample:thing-001")}]"));
         using var packs = PackSet.Open([mod, basePack]);
 
         var defs = DefSet.Of(packs.Lookup, Things.Registered());
@@ -326,7 +326,7 @@ public class DefSetTests
         using var folder = TestFolder.Create();
         var twice = OneDef("sample:thing-001")
             .Replace("\"enabled\": true,", "\"enabled\": true,\n    \"count\": 9,", StringComparison.Ordinal);
-        using var packs = Opened(folder, "base", (Defs, $"[\n{twice}\n]"));
+        using var packs = TestPacks.Opened(folder, "base", (Defs, $"[\n{twice}\n]"));
 
         var defs = DefSet.Of(packs.Lookup, Things.Registered());
 
@@ -344,7 +344,7 @@ public class DefSetTests
     {
         using var folder = TestFolder.Create();
         var depth = ContentReader.MaxDepth + 2;
-        using var packs = Opened(
+        using var packs = TestPacks.Opened(
             folder, "base", (Defs, new string('[', depth) + new string(']', depth)));
 
         var defs = DefSet.Of(packs.Lookup, Things.Registered());
@@ -371,28 +371,6 @@ public class DefSetTests
             "part": { "weight": 2.5, "limit": 9 }
           }
         """;
-
-    private static PackSet Opened(TestFolder folder, string name, params (string Path, string Text)[] files) =>
-        PackSet.Open([PackAt(folder, name, null, files)]);
-
-    private static string PackAt(
-        TestFolder folder, string name, string? dependency, params (string Path, string Text)[] files)
-    {
-        folder.Write($"{name}/{PackManifest.FileName}", $$"""
-            {
-              "id": "{{name}}",
-              "version": "1.0.0",
-              "gameVersions": "(,)",
-              "dependencies": [{{(dependency is null ? string.Empty : $"\"{dependency}\"")}}]
-            }
-            """);
-        foreach (var file in files)
-        {
-            folder.Write($"{name}/{file.Path}", file.Text);
-        }
-
-        return folder.PathOf(name);
-    }
 
     /// <summary>A limit as its own rejection names it, so a test reads the number from one place.</summary>
     private static string TheLimit(int limit) => limit.ToString(CultureInfo.InvariantCulture);

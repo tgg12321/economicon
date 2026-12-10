@@ -351,29 +351,41 @@ public class DefBinderTests
         Assert.That(bound, Is.Null, "a def with a fault never reaches the engine half-built");
     }
 
-    // A boundary fault, not one of the stage-(b) kinds: a name held back for a feature still to come, told
-    // now rather than read as a field of the def type (questions.md, A5).
+    // The names the loader reads off the entry itself: what the def inherits from and what a pack adds,
+    // replaces, patches and removes with. A def type may declare none of them (DefTypeRegistry), so the
+    // walk passes over them rather than taking one for a field of the def or refusing it (questions.md, A5).
     [TestCase("parent")]
     [TestCase("add")]
     [TestCase("replace")]
     [TestCase("patch")]
     [TestCase("remove")]
-    public void Bind_ADefWithAFieldUnderAReservedName_SaysSoNamingTheName(string reserved)
+    public void Bind_ADefWithAFieldUnderANameTheLoaderReads_PassesOverItAndBindsTheDef(string reserved)
     {
         var faults = new List<ContentError>();
 
-        Bind(
+        var bound = Bind(
             WholeDef.Replace("\"count\": 7,", $"\"{reserved}\": \"anything\",\n    \"count\": 7,",
                 StringComparison.Ordinal),
             faults);
 
-        Assert.Multiple(() =>
-        {
-            Assert.That(faults.Select(fault => (fault.Kind, Field(fault))),
-                Is.EqualTo(new[] { (ContentErrorKind.ReservedFieldName, reserved) }));
-            Assert.That(faults[0].Message, Does.Contain($"'{reserved}'"));
-            Assert.That(faults[0].Where.Line, Is.EqualTo(3), "the line the field is written on");
-        });
+        Assert.That(faults, Is.Empty);
+        Assert.That(((ThingDef)bound!.Value).Count, Is.EqualTo(7));
+    }
+
+    // Only on the def itself: inside a nested record a reserved name is a field like any other, so one no
+    // record of the def type declares is a stray field rather than something the loader reads.
+    [Test]
+    public void Bind_ANestedRecordWithAFieldUnderANameTheLoaderReads_SaysItIsNotAField()
+    {
+        var faults = new List<ContentError>();
+
+        Bind(
+            WholeDef.Replace("{ \"weight\": 2.5,", "{ \"parent\": \"anything\", \"weight\": 2.5,",
+                StringComparison.Ordinal),
+            faults);
+
+        Assert.That(faults.Select(fault => (fault.Kind, Field(fault))),
+            Is.EqualTo(new[] { (ContentErrorKind.UnknownField, "part.parent") }));
     }
 
     [Test]
