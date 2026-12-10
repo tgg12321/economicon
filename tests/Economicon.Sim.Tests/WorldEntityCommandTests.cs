@@ -14,10 +14,19 @@ public class WorldEntityCommandTests
 {
     private const long FirstLoad = 5;
     private const long SecondLoad = 11;
+    private const long ThirdLoad = 23;
     private const long Added = 7;
 
-    /// <summary>An ID of a slot no world of a test has handed out, the one that was never spawned.</summary>
-    private static readonly EntityId NeverSpawned = EntityId.Parse("40#1");
+    // The same commands for two ticks whatever order a host submits them in: two player slots in one tick,
+    // both command types, and a tick that replaces the cart an earlier tick loaded. Each names one of the
+    // three carts the world starts with, so a command of a later tick names an entity that is still alive.
+    private static readonly CartOrder[] Orders =
+    [
+        new(Yard.ReplaceType, Tick: 0, Slot: 1, Sequence: 0, Cart: 0, Tons: 31),
+        new(Yard.ReplaceType, Tick: 0, Slot: 0, Sequence: 0, Cart: 1, Tons: 32),
+        new(Yard.LoadType, Tick: 0, Slot: 0, Sequence: 1, Cart: 2, Tons: Added),
+        new(Yard.ReplaceType, Tick: 1, Slot: 0, Sequence: 0, Cart: 2, Tons: 33),
+    ];
 
     private static ulong NoSuchEntity => new NamespacedId(CommandRejections.NoSuchEntity).Key;
 
@@ -31,12 +40,12 @@ public class WorldEntityCommandTests
         using var host = new WorldHost();
         var carts = new CartsModule();
         var world = host.Build([carts]);
-        var ids = SpawnCarts(world, carts, FirstLoad, SecondLoad);
+        var ids = Yard.Spawn(world, carts, FirstLoad, SecondLoad);
         Load(world, tick: 0, sequence: 0, cart: ids[1], tons: Added);
 
         world.Advance();
 
-        Assert.That(LoadsOf(carts), Is.EqualTo(new[] { FirstLoad, SecondLoad + Added }));
+        Assert.That(Yard.LoadsOf(carts), Is.EqualTo(new[] { FirstLoad, SecondLoad + Added }));
     }
 
     [Test]
@@ -46,9 +55,9 @@ public class WorldEntityCommandTests
         using var host = new WorldHost();
         using var twinHost = new WorldHost();
         var carts = new CartsModule();
-        var world = Yard(host, carts, seen, out _);
-        var twin = Yard(twinHost, new CartsModule(), [], out _);
-        Load(world, tick: 0, sequence: 0, cart: NeverSpawned, tons: Added);
+        var world = YardOfTwoCarts(host, carts, seen, out _);
+        var twin = YardOfTwoCarts(twinHost, new CartsModule(), [], out _);
+        Load(world, tick: 0, sequence: 0, cart: Yard.NeverSpawned, tons: Added);
 
         Trail.AdvanceInTurn(world, twin, ticks: 2);
 
@@ -66,8 +75,8 @@ public class WorldEntityCommandTests
         using var host = new WorldHost();
         using var twinHost = new WorldHost();
         var carts = new CartsModule();
-        var world = Yard(host, carts, seen, out var ids);
-        var twin = Yard(twinHost, new CartsModule(), [], out var twinIds);
+        var world = YardOfTwoCarts(host, carts, seen, out var ids);
+        var twin = YardOfTwoCarts(twinHost, new CartsModule(), [], out var twinIds);
         StructuralChanges.Apply(world, [ids[0]]);
         StructuralChanges.Apply(twin, [twinIds[0]]);
         Load(world, tick: 0, sequence: 0, cart: ids[0], tons: Added);
@@ -89,8 +98,8 @@ public class WorldEntityCommandTests
         using var twinHost = new WorldHost();
         var carts = new CartsModule();
         var twinCarts = new CartsModule();
-        var world = Yard(host, carts, seen, out var ids);
-        var twin = Yard(twinHost, twinCarts, [], out var twinIds);
+        var world = YardOfTwoCarts(host, carts, seen, out var ids);
+        var twin = YardOfTwoCarts(twinHost, twinCarts, [], out var twinIds);
         var reused = Reuse(world, carts, ids[0]);
         Reuse(twin, twinCarts, twinIds[0]);
         Load(world, tick: 0, sequence: 0, cart: ids[0], tons: Added);
@@ -113,7 +122,7 @@ public class WorldEntityCommandTests
         using var host = new WorldHost();
         var carts = new CartsModule();
         var world = host.Build([carts, new SystemsModule("b:tally", [WatchingEvents(carts, seen)])]);
-        var ids = SpawnCarts(world, carts, FirstLoad, SecondLoad);
+        var ids = Yard.Spawn(world, carts, FirstLoad, SecondLoad);
         Load(world, tick: 0, sequence: 0, cart: ids[1], tons: Added);
 
         world.Advance();
@@ -135,7 +144,7 @@ public class WorldEntityCommandTests
         using var host = new WorldHost();
         var carts = new CartsModule();
         var world = host.Build([carts, Watchers(carts, before, after)]);
-        var ids = SpawnCarts(world, carts, FirstLoad, SecondLoad);
+        var ids = Yard.Spawn(world, carts, FirstLoad, SecondLoad);
         Replace(world, tick: 0, sequence: 0, cart: ids[0], tons: Added);
 
         world.Advance();
@@ -160,7 +169,7 @@ public class WorldEntityCommandTests
         using var host = new WorldHost();
         var carts = new CartsModule(module => [Replacer(module, replaced)]);
         var world = host.Build([carts, Watchers(carts, before, after)]);
-        SpawnCarts(world, carts, FirstLoad, SecondLoad);
+        Yard.Spawn(world, carts, FirstLoad, SecondLoad);
 
         world.Advance();
 
@@ -169,6 +178,37 @@ public class WorldEntityCommandTests
             Assert.That(replaced, Has.Count.EqualTo(1).And.All.True);
             Assert.That(before, Is.EqualTo(new[] { new[] { FirstLoad, SecondLoad } }));
             Assert.That(after, Is.EqualTo(new[] { new[] { Added, SecondLoad } }));
+        });
+    }
+
+    /// <summary>
+    /// The IDs a tick's spawns hand out are part of every machine's state, so they must not follow the order
+    /// a host happened to submit its commands in: the same commands submitted forward, backwards and
+    /// interleaved leave the same carts holding the same loads and the same hash trail. The first case is
+    /// the same order twice, which is two runs of one world's commands.
+    /// </summary>
+    [TestCase(0, 1, 2, 3)]
+    [TestCase(3, 2, 1, 0)]
+    [TestCase(2, 0, 3, 1)]
+    public void Advance_WithTheSameCommandsHoweverTheyWereSubmitted_SpawnsTheSameIdsAndLeavesTheSameTrail(
+        params int[] submitted)
+    {
+        using var host = new WorldHost();
+        using var twinHost = new WorldHost();
+        var carts = new CartsModule();
+        var twinCarts = new CartsModule();
+        var world = host.Build([carts]);
+        var twin = twinHost.Build([twinCarts]);
+        SubmitAll(world, Yard.Spawn(world, carts, FirstLoad, SecondLoad, ThirdLoad), 0, 1, 2, 3);
+        SubmitAll(twin, Yard.Spawn(twin, twinCarts, FirstLoad, SecondLoad, ThirdLoad), submitted);
+
+        Trail.AdvanceInTurn(world, twin, ticks: 3);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Yard.CartLines(carts), Has.Length.EqualTo(3), "the world did not keep its three carts");
+            Assert.That(Yard.CartLines(twinCarts), Is.EqualTo(Yard.CartLines(carts)));
+            Assert.That(Trail.EntriesOf(twin), Is.EqualTo(Trail.EntriesOf(world)));
         });
     }
 
@@ -192,7 +232,7 @@ public class WorldEntityCommandTests
 
     private static SystemDeclaration WatchingLoads(
         string id, SystemPhase phase, CartsModule carts, List<long[]> seen) =>
-        new(new NamespacedId(id), phase, new ContextSystem((in SystemContext _) => seen.Add(LoadsOf(carts))))
+        new(new NamespacedId(id), phase, new ContextSystem((in SystemContext _) => seen.Add(Yard.LoadsOf(carts))))
         {
             Reads = [new NamespacedId(CartsModule.TonsId)],
         };
@@ -222,11 +262,11 @@ public class WorldEntityCommandTests
         };
 
     /// <summary>A world of two loaded carts whose system reads the rejections of every tick.</summary>
-    private static World Yard(
+    private static World YardOfTwoCarts(
         WorldHost host, CartsModule carts, List<(long Tick, CommandRejected Rejection)> seen, out EntityId[] ids)
     {
         var world = host.Build([carts, new RejectionsModule(seen)]);
-        ids = SpawnCarts(world, carts, FirstLoad, SecondLoad);
+        ids = Yard.Spawn(world, carts, FirstLoad, SecondLoad);
         return world;
     }
 
@@ -234,46 +274,24 @@ public class WorldEntityCommandTests
     private static EntityId Reuse(World world, CartsModule carts, EntityId cart)
     {
         StructuralChanges.Apply(world, [cart]);
-        return SpawnCarts(world, carts, SecondLoad)[0];
+        return Yard.Spawn(world, carts, SecondLoad)[0];
     }
 
-    /// <summary>Spawns a cart of each of <paramref name="loads"/> before the world's first tick.</summary>
-    private static EntityId[] SpawnCarts(World world, CartsModule carts, params long[] loads)
+    /// <summary>Submits the commands of <see cref="Orders"/> at the indices given, in that order.</summary>
+    private static void SubmitAll(World world, EntityId[] ids, params int[] submitted)
     {
-        var staged = new StagedSpawn[loads.Length];
-        for (var i = 0; i < staged.Length; i++)
+        foreach (var at in submitted)
         {
-            staged[i] = world.EntityTables.Stage(carts.Cart);
-            carts.Tons.Stage(staged[i], loads[i]);
+            var order = Orders[at];
+            Yard.Submit(world, order.Type, order.Tick, order.Slot, order.Sequence, ids[order.Cart], order.Tons);
         }
-
-        return StructuralChanges.Apply(world, [], staged);
-    }
-
-    /// <summary>The load of every cart, in the order a query visits them: ascending entity ID.</summary>
-    private static long[] LoadsOf(CartsModule carts)
-    {
-        var loads = new List<long>();
-        foreach (var rows in carts.Carts)
-        {
-            loads.AddRange(carts.Tons.Read(rows));
-        }
-
-        return [.. loads];
     }
 
     private static void Replace(World world, long tick, long sequence, EntityId cart, long tons) =>
-        world.Submit(
-            new NamespacedId(CartsModule.Replace),
-            playerSlot: 0,
-            tick,
-            sequence,
-            new Carting(cart, tons),
-            Carting.Write);
+        Yard.Submit(world, Yard.ReplaceType, tick, slot: 0, sequence, cart, tons);
 
     private static void Load(World world, long tick, long sequence, EntityId cart, long tons) =>
-        world.Submit(
-            new NamespacedId(CartsModule.Load), playerSlot: 0, tick, sequence, new Carting(cart, tons), Carting.Write);
+        Yard.Submit(world, Yard.LoadType, tick, slot: 0, sequence, cart, tons);
 
     private static ulong[] ReasonKeysOf(List<(long Tick, CommandRejected Rejection)> seen)
     {
@@ -285,4 +303,7 @@ public class WorldEntityCommandTests
 
         return keys;
     }
+
+    /// <summary>One command of the fixture: its type, when it applies, who sent it and which cart it names.</summary>
+    private readonly record struct CartOrder(NamespacedId Type, long Tick, int Slot, long Sequence, int Cart, long Tons);
 }

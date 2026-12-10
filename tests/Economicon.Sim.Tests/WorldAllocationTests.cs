@@ -28,6 +28,12 @@ public class WorldAllocationTests
     // Fewer than the warm-up ticks, so every measured tick records into a full trail.
     private const int HashTicksKept = 16;
 
+    // The carts a world of entity commands keeps, the commands each of its ticks takes, and few enough
+    // ticks of spawning and removing that the fast tier's second holds them.
+    private const int CartsKept = 4;
+    private const int CartCommandsATick = 3;
+    private const int CartTicks = 2_000;
+
     // A queue that is full whenever the host has submitted: every tick applies a tick's worth of commands
     // and the host submits as many for the last tick the queue reaches.
     private const int CommandsATick = 16;
@@ -473,6 +479,55 @@ public class WorldAllocationTests
             Assert.That(postings.Values[0], Is.EqualTo(111_111_111_111));
             Assert.That(world.QueuedCommandCount, Is.EqualTo(CommandsATick * (TicksQueuedAhead - 1)));
         });
+    }
+
+    /// <summary>
+    /// Commands that name entities, on the tick path of every tick the players of a session act in: the ID
+    /// comes out of the payload the host wrote, the engine asks the allocator whether it is alive, and the
+    /// action it runs spawns and removes through the world's command buffer. One command of each tick names
+    /// a cart that is gone, which is the rejection a peer's stale order leaves. A byte here is a byte a tick.
+    /// </summary>
+    [Test]
+    public void Advance_WithCommandsThatNameSpawnAndRemoveEntitiesAfterWarmUp_AllocatesNothing()
+    {
+        using var host = new WorldHost(
+            timedTicks: 64,
+            hashTicks: HashTicksKept,
+            commands: CartCommandsATick,
+            commandPayloadBytes: CartCommandsATick * Carting.ByteCount);
+        var carts = new CartsModule();
+        var world = host.Build([carts]);
+        Yard.Spawn(world, carts, [1, 2, 3, 4]);
+
+        var allocated = Allocation.Measure(WarmUpRuns, CartTicks, _ =>
+        {
+            SubmitATicksCartings(world, carts);
+            world.Advance();
+        });
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every tick ran, each left one rejection line, the yard kept its four carts
+        // through a replacement in every tick, and nothing is left queued.
+        Assert.Multiple(() =>
+        {
+            Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + CartTicks));
+            Assert.That(host.Log.LinesWritten, Is.EqualTo((long)(WarmUpRuns + CartTicks)));
+            Assert.That(host.Log.LinesDropped, Is.Zero);
+            Assert.That(world.Entities.LiveCount, Is.EqualTo(CartsKept));
+            Assert.That(world.QueuedCommandCount, Is.Zero);
+        });
+    }
+
+    // The commands of one tick: the first cart is loaded and then replaced, and a cart that is gone is named
+    // by a third, which the engine rejects. Submitted for the tick about to run, as a session's own commands
+    // are once their target tick has come.
+    private static void SubmitATicksCartings(World world, CartsModule carts)
+    {
+        var first = Yard.FirstCart(carts);
+        Yard.Submit(world, Yard.LoadType, world.Tick, slot: 0, sequence: 0, first, tons: 1);
+        Yard.Submit(world, Yard.ReplaceType, world.Tick, slot: 0, sequence: 1, first, tons: 2);
+        Yard.Submit(world, Yard.LoadType, world.Tick, slot: 1, sequence: 0, Yard.NeverSpawned, tons: 1);
     }
 
     private static void SubmitATicksCommands(World world, NamespacedId type, long targetTick, byte[] payload)
