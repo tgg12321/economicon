@@ -1741,3 +1741,6 @@ are now on `main`, so nothing blocks them (`blocked_by` was already null on both
 their reasons already under T3 to T7: `ci.yml` (T7, the NativeAOT fingerprint step) and the two
 `PublicAPI.Unshipped.txt` files (T3 to T6 declared the rules API and the non-throwing Core forms; this merge
 only adds main's lines beside them).
+
+Tests after the merge, slow tier included: `Economicon.Content.Tests` 845 passed, `Economicon.Cli.Tests` 659 passed,
+none skipped.
