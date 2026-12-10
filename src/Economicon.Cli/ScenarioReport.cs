@@ -47,6 +47,13 @@ internal sealed record ScenarioReport(
     public MedianLimitReading? MedianLimit { get; init; }
 
     /// <summary>
+    /// What the scenario's tick cost over the tick of the scenario it says its cost is over: the difference
+    /// in each of the three times. None when it says nothing about another scenario, or that scenario did
+    /// not run before it in this pass.
+    /// </summary>
+    public AddedCost? AddedCost { get; init; }
+
+    /// <summary>
     /// As wide as the verdict a scenario's line starts with, so the reasons it failed sit under its name.
     /// <see cref="ScenarioComparison"/>'s lines start with the same verdict and are indented the same.
     /// </summary>
@@ -111,6 +118,13 @@ internal sealed record ScenarioReport(
         if (MedianLimit is { } limit)
         {
             output.WriteLine(ReasonIndent + limit.LineFor(Scenario, MedianNanoseconds));
+        }
+
+        // Beside the ratio, and for the same reader: what a pair of scenarios differs by is what the pair
+        // was run for.
+        if (AddedCost is { } added)
+        {
+            output.WriteLine(ReasonIndent + added.LineFor(Scenario));
         }
 
         // What the pass made, where the scenario says: it is about this run rather than about a baseline, and

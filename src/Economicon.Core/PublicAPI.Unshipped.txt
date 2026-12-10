@@ -218,6 +218,8 @@ Economicon.Core.Jobs.JobScheduler.JobScheduler(int threadCount) -> void
 Economicon.Core.Jobs.JobScheduler.Run(Economicon.Core.Jobs.ChunkJob! job, int count, int chunkSize) -> void
 Economicon.Core.BenchmarkScenario.AllocatedOnOtherThreads.get -> System.Func<long>?
 Economicon.Core.BenchmarkScenario.AllocatedOnOtherThreads.init -> void
+Economicon.Core.BenchmarkScenario.AddedCostOver.get -> string?
+Economicon.Core.BenchmarkScenario.AddedCostOver.init -> void
 Economicon.Core.BenchmarkScenario.MedianLimit.get -> Economicon.Core.MedianLimit?
 Economicon.Core.BenchmarkScenario.MedianLimit.init -> void
 Economicon.Core.BenchmarkScenario.ParallelWork.get -> Economicon.Core.ParallelWork?

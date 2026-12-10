@@ -109,6 +109,15 @@ public sealed class BenchmarkScenario
     public MedianLimit? MedianLimit { get; init; }
 
     /// <summary>
+    /// The <c>pack:name</c> of a scenario, measured earlier in the same pass, that this one's times are
+    /// reported as a difference from: the median, 99th percentile and maximum this scenario's tick costs over
+    /// that one's. It is how a scenario says "this is the same work with the diagnostics switched on" - the
+    /// difference is what the pair was run for, and nothing judges it. None when the scenario's times stand
+    /// on their own, which is the default.
+    /// </summary>
+    public string? AddedCostOver { get; init; }
+
+    /// <summary>
     /// Whether the scenario's measured ticks may allocate. A tick of a simulation allocates nothing, because
     /// a collection is a hitch, so this is <see langword="false"/> and <c>econ bench</c> fails a tick scenario
     /// on a single byte past its <see cref="BytesAllowedPerTick"/>. A scenario that measures loading sets it:
