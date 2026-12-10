@@ -131,6 +131,43 @@ public class TestModScenarioTests
         });
     }
 
+    /// <summary>
+    /// The mod reaching the sweep too: its own scenario file, swept over four seeds in this process on one
+    /// worker pool, with the mod's module handed in through the catalog. The mod's deliveries do not depend
+    /// on the seed, so every world holds; each world leaves a report of its own that lists the mod's metric
+    /// series, which is what a mod author reads to see its own numbers over a sweep.
+    /// </summary>
+    [Test]
+    public void Sweep_WithTheScenarioTheModShips_OverFourSeeds_ExitsZero_AndLeavesEveryWorldItsOwnReport()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["sweep", TheScenarioTheModShips, "--seeds", "1..4", "--runs", _runs.Path, "--threads", OneThread],
+            output, error, new FakeClock(Now), TheMod);
+
+        var sweep = TheReport();
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, error.ToString()), Is.EqualTo((Ok, string.Empty)));
+            Assert.That(sweep.GetProperty("pass").GetBoolean(), Is.True);
+            Assert.That(sweep.GetProperty("totals").GetProperty("worlds").GetInt32(), Is.EqualTo(4));
+            Assert.That(sweep.GetProperty("totals").GetProperty("passed").GetInt32(), Is.EqualTo(4));
+            Assert.That(TheModsSeriesOfEveryWorld(), Is.All.EqualTo(StockroomModule.CratesADelivery));
+        });
+    }
+
+    // The greatest value the mod's own metric series was sampled at in each world of the sweep, read from
+    // that world's own report: a mod's numbers are in the report of every world it ran in.
+    private long[] TheModsSeriesOfEveryWorld() =>
+        [.. Directory.GetDirectories(_runs.Runs()[0]).Order(StringComparer.Ordinal)
+            .Select(folder => JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, "report.json")))
+                .RootElement.GetProperty("metrics").EnumerateArray()
+                .Single(metric => string.Equals(
+                    metric.GetProperty("name").GetString(), StockroomModule.CratesDelivered, StringComparison.Ordinal))
+                .GetProperty("greatest").GetInt64())];
+
     // The mod's module alone, as a host hands a mod's module in until the mod loader exists (M6).
     private static ModuleCatalog TheMod => new(() => new StockroomModule());
 

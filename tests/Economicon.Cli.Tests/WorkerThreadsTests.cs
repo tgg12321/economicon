@@ -113,7 +113,13 @@ public class WorkerThreadsTests
     /// the number a single-threaded fold of the same chunks gives, so a run whose threads reached another
     /// answer fails its claim as well as parting the trails.
     /// </summary>
+    /// <remarks>
+    /// A slow test: a pool of eight threads beside the whole fast suite running in parallel is the
+    /// contention the other run tests avoid by asking for one thread (progress.md, T2). It runs in the full
+    /// check and on CI, where the invariant is what matters.
+    /// </remarks>
     [Test]
+    [Category("Slow")]
     public void Run_OfOneScenarioOnOneThreadAndOnEight_GivesTheSameHashTrailAndTheSameClaims()
     {
         var path = _scenarios.Write(TheSumScenario(workerThreads: null));
@@ -138,7 +144,9 @@ public class WorkerThreadsTests
     /// thread. A capture that put every zone on the calling thread, or that mixed the threads' rings up,
     /// would differ here however the scheduler happened to deal the chunks out.
     /// </summary>
+    /// <remarks>Slow for the same reason as the thread-count test above: it runs a pool of eight.</remarks>
     [Test]
+    [Category("Slow")]
     public void Report_OfACapturedTickOfAWorldThatSplitsItsWork_NamesTheThreadThatRanEachZone()
     {
         var chunksPerThread = new long[ManyThreads];

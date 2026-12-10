@@ -35,9 +35,6 @@ internal readonly record struct SeedRange(ulong From, ulong To)
         return true;
     }
 
-    /// <summary>How many worlds the range is, which is every seed in it.</summary>
-    public ulong Worlds => To - From + 1;
-
     public override string ToString() => FormattableString.Invariant($"{From}{Between}{To}");
 
     // No sign and no separators, as a seed is read from a scenario file: a seed is a number and not an

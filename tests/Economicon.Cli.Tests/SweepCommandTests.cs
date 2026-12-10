@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Text.Json;
 using NUnit.Framework;
 
@@ -29,6 +30,8 @@ public class SweepCommandTests
     // What the three worlds of seeds 1 to 3 come to when the claim holds for seed 2 alone.
     private static readonly bool[] OnlyTheSecondHeld = [false, true, false];
     private static readonly int[] OneClaimFailedExceptTheSecond = [1, 0, 1];
+
+    private static readonly string[] AsJson = ["--json"];
 
     private RunsFolder _runs = null!;
     private ScenarioFolder _scenarios = null!;
@@ -245,6 +248,134 @@ public class SweepCommandTests
         });
     }
 
+    /// <summary>
+    /// A world of a sweep is the world <c>econ run</c> gives that seed alone: the pool the worlds share and
+    /// the worlds that ran before it reach nothing of its state. The scenario's own state depends both on
+    /// the seed and on a parallel reduction, so a sweep that leaked either would part the trails.
+    /// </summary>
+    /// <remarks>
+    /// The eight-thread case is a slow test: a pool of eight threads beside the whole fast suite running in
+    /// parallel is the contention the other run tests avoid by asking for one thread
+    /// (progress.md, T2). It runs in the full check and on CI, where the invariant is what matters.
+    /// </remarks>
+    [TestCase("1", TestName = "Sweep_OnOneThread_GivesEachWorldTheTrailRunGivesThatSeedAlone")]
+    [TestCase("8", TestName = "Sweep_OnEightThreads_GivesEachWorldTheTrailRunGivesThatSeedAlone", Category = "Slow")]
+    public void Sweep_OfASeedRange_GivesEachWorldTheTrailRunGivesThatSeedAlone(string threads)
+    {
+        var path = _scenarios.Write(TheSeedAndSumScenario(seed: 3));
+
+        TheSweepOn(path, "1..3", threads, out _);
+        var sweptSeedThree = TheTrailOf(Path.Combine(_lastRun, "seed-3"));
+        TheRunOn(path, threads);
+
+        Assert.That(sweptSeedThree, Is.EqualTo(TheTrailOf(_lastRun)).And.Not.Empty);
+    }
+
+    // Bounded output (.claude/rules/visibility.md): a page of the worlds, the total beside it, and what to
+    // type for the next page. A sweep of a thousand worlds must not fill a shell.
+    [Test]
+    public void Sweep_WithJson_ListsADefaultPageOfWorldsWithTheTotalAndAWayToAskForTheNext()
+    {
+        var path = _scenarios.Write(TheSeedScenario(claims: null, pageSize: 2));
+
+        var exitCode = TheSweep(path, "1..5", out var output, out _, answersInJson: true);
+
+        var listed = TheAnswer(output).GetProperty("worlds");
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(Ok));
+            Assert.That(listed.GetProperty("total").GetInt32(), Is.EqualTo(5));
+            Assert.That(listed.GetProperty("limit").GetInt32(), Is.EqualTo(2));
+            Assert.That(listed.GetProperty("skipped").GetInt32(), Is.Zero);
+            Assert.That(SeedsListedIn(listed), Is.EqualTo(new long[] { 1, 2 }));
+        });
+    }
+
+    // The next page: the worlds after the ones already seen, with the same total beside them.
+    [Test]
+    public void Sweep_WithJsonAndASkip_ListsTheWorldsAfterTheOnesAlreadySeen()
+    {
+        var path = _scenarios.Write(TheSeedScenario(claims: null, pageSize: 2));
+
+        TheSweep(path, "1..5", out var output, out _, answersInJson: true, skip: 2);
+
+        var listed = TheAnswer(output).GetProperty("worlds");
+        Assert.Multiple(() =>
+        {
+            Assert.That(listed.GetProperty("skipped").GetInt32(), Is.EqualTo(2));
+            Assert.That(listed.GetProperty("total").GetInt32(), Is.EqualTo(5));
+            Assert.That(SeedsListedIn(listed), Is.EqualTo(new long[] { 3, 4 }));
+        });
+    }
+
+    // Without --json the same facts, bounded the same way, with the words that say how to see the rest.
+    [Test]
+    public void Sweep_WithoutJson_PrintsAPageOfWorldsAndHowToAskForTheRest()
+    {
+        var path = _scenarios.Write(TheSeedScenario(claims: null, pageSize: 2));
+
+        TheSweep(path, "1..5", out var output, out _);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(output, Does.Contain("Seed 1").And.Contain("Seed 2").And.Not.Contain("Seed 3"));
+            Assert.That(output, Does.Contain("2 of 5 worlds").And.Contain("--skip 2"));
+        });
+    }
+
+    private static long[] SeedsListedIn(JsonElement worlds) =>
+        [.. worlds.GetProperty("listed").EnumerateArray().Select(world => world.GetProperty("seed").GetInt64())];
+
+    private static JsonElement TheAnswer(string output) => JsonDocument.Parse(output).RootElement;
+
+    private static (long Tick, string Hash)[] TheTrailOf(string folder) =>
+        [.. JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "report.json"))).RootElement
+            .GetProperty("hashTrail").EnumerateArray()
+            .Select(entry => (entry.GetProperty("tick").GetInt64(), entry.GetProperty("hash").GetString()!))];
+
+    private int TheSweepOn(string path, string seeds, string threads, out string output)
+    {
+        using var written = new StringWriter();
+        using var problems = new StringWriter();
+        var exitCode = Program.Run(
+            ["sweep", path, "--seeds", seeds, "--runs", _runs.Path, "--threads", threads],
+            written, problems, new FakeClock(Now), TheSeedAndSumCatalog);
+        output = written.ToString() + problems.ToString();
+        RememberTheNewRun();
+        return exitCode;
+    }
+
+    private int TheRunOn(string path, string threads)
+    {
+        using var written = new StringWriter();
+        using var problems = new StringWriter();
+        var exitCode = Program.Run(
+            ["run", path, "--runs", _runs.Path, "--threads", threads],
+            written, problems, new FakeClock(Now), TheSeedAndSumCatalog);
+        RememberTheNewRun();
+        return exitCode;
+    }
+
+    private static ModuleCatalog TheSeedAndSumCatalog { get; } =
+        new(() => new SeedWorldModule(), () => new ChunkedSumModule());
+
+    // A scenario whose state depends both on the world's seed and on a parallel reduction, so neither the
+    // thread count nor the worlds that ran before it may reach what a world comes to.
+    private static string TheSeedAndSumScenario(long seed) => FormattableString.Invariant($$"""
+        {
+          "formatVersion": 1,
+          "name": "test:seed-and-sum",
+          "modules": [
+            { "id": "{{SeedWorldModule.Named}}", "version": "1.0.0" },
+            { "id": "{{ChunkedSumModule.Named}}", "version": "1.0.0" }
+          ],
+          "seed": {{seed}},
+          "ticks": {{Ticks}},
+          "settings": { "checkpointInterval": 1 },
+          "assertions": []
+        }
+        """);
+
     private (int Worlds, int Passed, int Failed, int Errored) TotalsOfTheSweep()
     {
         var totals = TheReport().GetProperty("totals");
@@ -279,18 +410,29 @@ public class SweepCommandTests
         JsonDocument.Parse(File.ReadAllText(Path.Combine(_lastRun, "report.json"))).RootElement;
 
     private int TheSweep(
-        string path, string seeds, out string output, out string error, long? breaksOnSeed = null)
+        string path, string seeds, out string output, out string error, long? breaksOnSeed = null,
+        bool answersInJson = false, int? skip = null)
     {
         using var written = new StringWriter();
         using var problems = new StringWriter();
         var exitCode = Program.Run(
-            ["sweep", path, "--seeds", seeds, "--runs", _runs.Path, "--threads", "1"],
+            [
+                "sweep", path, "--seeds", seeds, "--runs", _runs.Path, "--threads", "1",
+                .. answersInJson ? AsJson : [],
+                .. skip is { } over ? new[] { "--skip", over.ToString(CultureInfo.InvariantCulture) } : [],
+            ],
             written, problems, new FakeClock(Now), TheCatalog(breaksOnSeed));
         output = written.ToString();
         error = problems.ToString();
+        RememberTheNewRun();
+        return exitCode;
+    }
+
+    // The run folder this call made, which is the one the test reads its report from.
+    private void RememberTheNewRun()
+    {
         _lastRun = _runs.Runs().FirstOrDefault(folder => !_runsBefore.Contains(folder)) ?? _lastRun;
         _runsBefore.Add(_lastRun);
-        return exitCode;
     }
 
     private static ModuleCatalog TheCatalog(long? breaksOnSeed = null) =>
@@ -298,14 +440,14 @@ public class SweepCommandTests
 
     // A claim on the store the module writes the world's seed into, which holds for that one seed alone, or
     // no claim at all where every world of the sweep is to hold.
-    private static string TheSeedScenario(long? claims) => FormattableString.Invariant($$"""
+    private static string TheSeedScenario(long? claims, int pageSize = 20) => FormattableString.Invariant($$"""
         {
           "formatVersion": 1,
           "name": "test:seed-sweep",
           "modules": [{ "id": "{{SeedWorldModule.Named}}", "version": "1.0.0" }],
           "seed": 99,
           "ticks": {{Ticks}},
-          "settings": { "checkpointInterval": 1, "pageSize": 20 },
+          "settings": { "checkpointInterval": 1, "pageSize": {{pageSize}} },
           "assertions": [{{TheClaim(claims)}}]
         }
         """);
