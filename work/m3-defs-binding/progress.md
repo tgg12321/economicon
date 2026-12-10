@@ -1141,3 +1141,11 @@ Linux and macOS, `native-aot` green, and `compare-trails` green with its four tr
 worktree - and `compare-trails` only because that job never produced its trail ("Expected 4 trail files, 3
 arrived", the three that arrived the same bytes). The same tests pass on this PC and on the next two runs with
 no change to them, so that is the runner, not the code; the apt failure recorded under T5 was the same class.
+
+**A busy PC can take the fast gate red on time alone.** One run of `check.ps1` here went red with four fast
+tests over the 1 s threshold and none failing - `EngineSources_NameTheStandInModNowhere` and
+`NoFileTheEngineShips_NamesATestPack` (both scan the whole repo), `Run_TimesTheMeasuredTicks_AndTheyAllocateNothingOnTheirThread`
+and `ClearAndReadFrame_FrameAfterFrame_AllocatesNothing` - in a pass whose build took 41.1s against the 5 to
+15s of every other pass, so the machine was busy. The next pass with the same commit and a clean tree was
+`GREEN in 16.3s`. Nothing was changed for it: loosening a fast-tier threshold is the owner's
+(docs/agents/workflow.md). Worth watching as a follow-up if it recurs on CI, where the four are the same tests.
