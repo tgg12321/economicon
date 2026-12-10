@@ -450,3 +450,6 @@ static Economicon.Sim.CommandLoadOrder.operator ==(Economicon.Sim.CommandLoadOrd
 ~override Economicon.Sim.CommandLoadEvent.ToString() -> string
 ~override Economicon.Sim.CommandLoadOrder.Equals(object obj) -> bool
 ~override Economicon.Sim.CommandLoadOrder.ToString() -> string
+Economicon.Sim.Component.FieldCount.get -> int
+Economicon.Sim.Component.FieldTypeAt(int field) -> System.Type!
+Economicon.Sim.Component.TryReadField(Economicon.Core.EntityId entity, int field, out long value) -> bool

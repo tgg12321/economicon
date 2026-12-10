@@ -132,13 +132,13 @@ public sealed class ModuleBuilder
     public Component<T> AddComponent<[DynamicallyAccessedMembers(ComponentLayout.Fields)] T>(NamespacedId id)
         where T : unmanaged
     {
-        var refused = ComponentLayout.WhyNotHeld(typeof(T), Unsafe.SizeOf<T>());
+        var refused = ComponentLayout.WhyNotHeld(typeof(T), Unsafe.SizeOf<T>(), out var fields);
         if (refused is not null)
         {
             throw new ArgumentException($"Component '{id}' cannot hold {typeof(T)}: {refused}.", nameof(id));
         }
 
-        var component = new Component<T>(id, Module, _entities);
+        var component = new Component<T>(id, Module, _entities, fields);
         _entities.Add(component);
         return component;
     }
