@@ -2096,3 +2096,11 @@ The `check.ps1 -Full` output carries exactly three notes:
   (the log level for rejection lines and the metric series names).
 - `src/Economicon.Sim/PublicAPI.Unshipped.txt : changed` — the same, for everything this goal makes public:
   the command, the submit call, actions, rejection reasons, sim and outbound events, and tunables.
+
+### CI at finish
+
+A fresh run on the head the finish commit was written from (`8d0e64c`, run 48603233107) is **green in every
+job**: `check (ubuntu-latest)`, `check (windows-latest)`, `check (macos-latest)`, `native-aot` and
+`compare-trails`. The macOS job was acquired this time, so the fourth trail arrived and the comparison passed —
+which settles goal.md item 9 and confirms the two earlier cancellations as hosted-queue capacity, not this
+goal's.
