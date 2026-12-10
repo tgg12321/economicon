@@ -1,0 +1,409 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Reflection;
+using Economicon.Core;
+using Economicon.Core.Tests;
+using Economicon.Core.Tests.Jobs;
+using NUnit.Framework;
+
+namespace Economicon.Content.Tests;
+
+/// <summary>
+/// The one immutable store a load leaves behind: every def of every pack under a slot - the dense integer
+/// state refers to content by (design section 4.3) - looked up by that slot or by its <c>pack:name</c>, shared
+/// by as many holders as ask for it and changed by none of them (design section 4.1). The slot order is pack
+/// load order and then the def's own ID inside its pack (work/m3-defs-database/questions.md, A4), so it is a
+/// function of the loaded content alone: not of the order a file system lists files, not of the thread count,
+/// not of the culture.
+/// </summary>
+public class DefDatabaseTests
+{
+    private const string OneFile = "defs/one.json";
+    private const string AnotherFile = "defs/two.json";
+
+    // Two IDs whose keys collide through the index's own key function, NamespacedId.GetHashCode: a key match
+    // is never enough to name a def, so each of these has to find its own (progress.md, T1, the index).
+    private const string OneOfAColliding = "pack:n96371";
+    private const string TheOtherColliding = "pack:n104470";
+
+    private const int EightThreads = 8;
+
+    private static readonly string[] TheBasePacksDefsThenTheMods =
+        ["base:thing-b", "base:thing-c", "amod:thing-a"];
+
+    private static readonly int[] TheFirstThreeSlots = [0, 1, 2];
+
+    /// <summary>Every public member the database has: all of them read it, none of them changes it.</summary>
+    private static readonly string[] WhatTheDatabaseOffers = [nameof(DefDatabase.Count), "Get", "TryGetSlot"];
+
+    [Test]
+    public void Database_ALoadOfTwoPacks_GivesEverySlotToADefAndFindsEachOneByItsName()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = TwoPacks(folder);
+
+        var database = ContentLoad.Of(packs, Things.Registered(), NoValues).Database!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(database.Count, Is.EqualTo(3));
+            Assert.That(SlotsOf(database, TheBasePacksDefsThenTheMods), Is.EqualTo(TheFirstThreeSlots),
+                "pack by pack in load order, and by the def's own ID inside a pack");
+            Assert.That(LabelsBySlot(database), Is.EqualTo(TheBasePacksDefsThenTheMods),
+                "every slot holds the def the name lookup gave it");
+        });
+    }
+
+    [Test]
+    public void Database_ALoadAStageFoundAFaultIn_IsNoDatabaseAtAll()
+    {
+        using var folder = TestFolder.Create();
+        folder.Write($"base/{PackManifest.FileName}", Manifest("base", null));
+        folder.Write($"base/{OneFile}", $"[{ADef("base:thing-a", "1.5")}]");
+        using var packs = PackSet.Open([folder.PathOf("base")]);
+
+        var load = ContentLoad.Of(packs, Things.Registered(), NoValues);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Ok, Is.False);
+            Assert.That(load.Database, Is.Null, "nothing loads from content a stage refused");
+        });
+    }
+
+    [Test]
+    public void Database_ALaterStageFoundAFaultIn_IsNoDatabaseAtAll()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = TwoPacks(folder);
+
+        var load = ContentLoad.Of(packs, Things.Registered(), NoValues, Faulting);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Ok, Is.False);
+            Assert.That(load.Database, Is.Null);
+        });
+    }
+
+    // The defs of a pack are numbered by their own IDs, so which file each was written in - and in what order
+    // the file system handed those files over - cannot reach a slot. The two loads write the same three defs
+    // into the two files the other way round, which is the same content listed in the opposite order.
+    [Test]
+    public void Database_TheSameDefsWrittenIntoTheOppositeFiles_GivesEveryDefTheSameSlot()
+    {
+        using var oneWay = TestFolder.Create();
+        using var theOther = TestFolder.Create();
+        using var first = PackOfTwoFiles(oneWay, "base:thing-a", "base:thing-b");
+        using var second = PackOfTwoFiles(theOther, "base:thing-b", "base:thing-a");
+
+        var folded = FoldedSlots(ContentLoad.Of(first, Things.Registered(), NoValues).Database!);
+
+        Assert.That(FoldedSlots(ContentLoad.Of(second, Things.Registered(), NoValues).Database!),
+            Is.EqualTo(folded));
+    }
+
+    // Ordinal comparisons throughout, so the order holds under a culture whose own letter order differs.
+    [Test]
+    public void Database_ALoadUnderATurkishCulture_GivesEveryDefTheSameSlot()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = TwoPacks(folder);
+        var folded = FoldedSlots(ContentLoad.Of(packs, Things.Registered(), NoValues).Database!);
+
+        using var turkish = new WhileTheCultureIs(new CultureInfo("tr-TR"));
+        var database = ContentLoad.Of(packs, Things.Registered(), NoValues).Database!;
+
+        Assert.That(FoldedSlots(database), Is.EqualTo(folded));
+    }
+
+    [Test]
+    public void TryGetSlot_AnIdNobodyLoaded_IsNotFound()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = TwoPacks(folder);
+        var database = ContentLoad.Of(packs, Things.Registered(), NoValues).Database!;
+
+        var found = database.TryGetSlot(new NamespacedId("base:thing-nobody-wrote"), out var slot);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(found, Is.False);
+            Assert.That(slot, Is.Negative, "no slot at all, rather than the first def's");
+        });
+    }
+
+    // The index searches by a 64-bit hash of the ID's text folded to 32 bits, so two IDs can arrive at the
+    // same place in it. Without the whole ID confirmed at each match, one of these would hand back the
+    // other's def.
+    [Test]
+    public void TryGetSlot_TwoIdsWhoseKeysCollide_FindsEachOnesOwnDefAndNeverTheOthers()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = OnePackOf(folder, OneOfAColliding, TheOtherColliding);
+        var database = ContentLoad.Of(packs, Things.Registered(), NoValues).Database!;
+
+        Assert.That(
+            new NamespacedId(OneOfAColliding).GetHashCode(),
+            Is.EqualTo(new NamespacedId(TheOtherColliding).GetHashCode()),
+            "the premise of this test: the index's own key function cannot tell these two apart");
+        Assert.Multiple(() =>
+        {
+            Assert.That(LabelOf(database, OneOfAColliding), Is.EqualTo(OneOfAColliding));
+            Assert.That(LabelOf(database, TheOtherColliding), Is.EqualTo(TheOtherColliding));
+        });
+    }
+
+    [TestCase(3)]
+    [TestCase(-1)]
+    public void Get_ASlotNoDefHas_ThrowsNamingTheSlotAndHowManyDefsThereAre(int slot)
+    {
+        using var folder = TestFolder.Create();
+        using var packs = TwoPacks(folder);
+        var database = ContentLoad.Of(packs, Things.Registered(), NoValues).Database!;
+
+        var refused = Assert.Throws<ArgumentOutOfRangeException>(() => database.Get<ThingDef>(slot));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused.Message, Does.Contain(slot.ToString(CultureInfo.InvariantCulture)));
+            Assert.That(refused.Message, Does.Contain("3"), "how many defs the database holds");
+            Assert.That(refused.ParamName, Is.EqualTo("slot"));
+        });
+    }
+
+    [Test]
+    public void Get_ADefTypeOtherThanTheDefsOwn_ThrowsNamingTheSlotAndBothTypes()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = TwoPacks(folder);
+        var database = ContentLoad.Of(packs, Things.Registered(), NoValues).Database!;
+
+        var refused = Assert.Throws<InvalidOperationException>(() => database.Get<PartDef>(1));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused.Message, Does.Contain("1"));
+            Assert.That(refused.Message, Does.Contain(nameof(ThingDef)));
+            Assert.That(refused.Message, Does.Contain(nameof(PartDef)));
+            Assert.That(database.Get<ThingDef>(1).Label, Is.EqualTo("base:thing-c"),
+                "the slot still holds its own def and never handed out another's");
+        });
+    }
+
+    // Immutable and shared: the defs are read, never written, so no lock and no copy per reader
+    // (design section 4.1). A field one thread saw differently from another would be a reader changing
+    // something, or a build the readers can see halfway through.
+    [Test]
+    public void Get_EveryFieldOfEveryDefFromEightThreadsAtOnce_ReadsWhatOneThreadReads()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = TwoPacks(folder);
+        var database = ContentLoad.Of(packs, Things.Registered(), NoValues).Database!;
+        var alone = FoldedFields(database);
+        var folded = new long[EightThreads];
+
+        CallerThreads.RunEachOnItsOwn(EightThreads, thread => folded[thread] = FoldedFields(database));
+
+        Assert.That(folded, Is.All.EqualTo(alone));
+    }
+
+    [Test]
+    public void Database_HandedToSeveralHoldersAtOnce_IsTheOneDatabaseAndEachReadsTheSameDefs()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = TwoPacks(folder);
+        var database = ContentLoad.Of(packs, Things.Registered(), NoValues).Database!;
+
+        Holder[] holders = [new(database), new(database), new(database)];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(holders.Select(holder => holder.Database), Is.All.SameAs(database),
+                "one database, held by as many as ask for it: a world holds it in m3-world-content");
+            Assert.That(holders.Select(holder => holder.LabelOfTheFirst()), Is.All.EqualTo("base:thing-b"));
+        });
+    }
+
+    // The database is built once and read from then on: a member that changed one would be a pack's content
+    // changing under a world that is already running. The declared public API is the other half of this -
+    // a new public member fails the build until PublicAPI.Unshipped.txt names it.
+    [Test]
+    public void Database_HasNoPublicMemberThatCouldChangeItAfterItIsBuilt()
+    {
+        var members = typeof(DefDatabase).GetMembers(
+            BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(NamesOf(members), Is.EquivalentTo(WhatTheDatabaseOffers));
+            Assert.That(members.OfType<PropertyInfo>().Where(each => each.CanWrite), Is.Empty);
+            Assert.That(members.OfType<FieldInfo>(), Is.Empty);
+            Assert.That(members.OfType<ConstructorInfo>(), Is.Empty, "a database comes from a load and nowhere else");
+        });
+    }
+
+    // Design section 7, as the epic reads it: a def declared again by ID in a later pack replaces the earlier
+    // one, which is how a data mod changes the base game. The named operations - parent, add, replace, patch
+    // and remove - are m3-inheritance-patching's; the repeated ID is what the database itself resolves
+    // (questions.md, A8).
+    [Test]
+    public void Database_ADefIdALaterPackDeclaresAgain_HoldsTheLaterPacksDefAlone()
+    {
+        using var folder = TestFolder.Create();
+        var basePack = PackAt(folder, "base", null, (OneFile, $"[{ADef("base:thing-a", "1")}]"));
+        var mod = PackAt(folder, "zmod", "base", (OneFile, $"[{ADef("base:thing-a", "7")}]"));
+        using var packs = PackSet.Open([mod, basePack]);
+
+        var database = ContentLoad.Of(packs, Things.Registered(), NoValues).Database!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(database.Count, Is.EqualTo(1));
+            Assert.That(database.Get<ThingDef>(0).Count, Is.EqualTo(7L), "the later pack's def");
+        });
+    }
+
+    /// <summary>The def type these tests load carries no rule, so the values a rule may name play no part.</summary>
+    private static RuleValueCatalogue NoValues => new([]);
+
+    private static IEnumerable<string> NamesOf(MemberInfo[] members) => members
+        .Where(member => member is not MethodInfo { IsSpecialName: true })
+        .Select(member => member.Name);
+
+    /// <summary>
+    /// A base pack of two defs and a mod that loads after it - its pack ID sorts first, but it depends on the
+    /// base pack - whose def's ID sorts before both of the base pack's. Under the chosen order its slot is
+    /// still the last of the three, which no order over the def IDs alone would give.
+    /// </summary>
+    private static PackSet TwoPacks(TestFolder folder)
+    {
+        var basePack = PackAt(folder, "base", null,
+            (OneFile, $"[{ADef("base:thing-c", "2")},{ADef("base:thing-b", "1")}]"));
+        var mod = PackAt(folder, "amod", "base", (OneFile, $"[{ADef("amod:thing-a", "3")}]"));
+        return PackSet.Open([mod, basePack]);
+    }
+
+    private static PackSet OnePackOf(TestFolder folder, string id, string otherId) =>
+        PackSet.Open([PackAt(folder, "base", null, (OneFile, $"[{ADef(id, "1")},{ADef(otherId, "2")}]"))]);
+
+    private static PackSet PackOfTwoFiles(TestFolder folder, string inOneFile, string inTheOther) =>
+        PackSet.Open([PackAt(folder, "base", null,
+            (OneFile, $"[{ADef(inOneFile, "1")}]"),
+            (AnotherFile, $"[{ADef(inTheOther, "2")}]"))]);
+
+    private static string PackAt(
+        TestFolder folder, string name, string? dependency, params (string Path, string Text)[] files)
+    {
+        folder.Write($"{name}/{PackManifest.FileName}", Manifest(name, dependency));
+        foreach (var file in files)
+        {
+            folder.Write($"{name}/{file.Path}", file.Text);
+        }
+
+        return folder.PathOf(name);
+    }
+
+    private static string Manifest(string name, string? dependency) => $$"""
+        {
+          "id": "{{name}}",
+          "version": "1.0.0",
+          "gameVersions": "(,)",
+          "dependencies": [{{(dependency is null ? string.Empty : $"\"{dependency}\"")}}]
+        }
+        """;
+
+    /// <summary>One def of the test def type, labelled with its own ID so a slot's def can be named.</summary>
+    private static string ADef(string id, string count) => $$"""
+        {
+          "type": "sample:thing",
+          "id": "{{id}}",
+          "count": {{count}},
+          "rate": 0.5,
+          "enabled": true,
+          "label": "{{id}}",
+          "needs": "base:thing-a",
+          "steps": [1, 2],
+          "part": { "weight": 0.25, "limit": 4 }
+        }
+        """;
+
+    private static void Faulting(ImmutableArray<BoundDef> defs, ICollection<ContentError> faults) =>
+        faults.Add(new ContentError(
+            ContentErrorKind.MissingField, ContentStage.Binding,
+            new ContentLocation("base", OneFile, 1, 1), "the stand-in stage says so"));
+
+    private static int[] SlotsOf(DefDatabase database, string[] ids) => [.. ids.Select(id => SlotOf(database, id))];
+
+    private static int SlotOf(DefDatabase database, string id)
+    {
+        Assert.That(database.TryGetSlot(new NamespacedId(id), out var slot), Is.True, id);
+        return slot;
+    }
+
+    private static string LabelOf(DefDatabase database, string id) =>
+        database.Get<ThingDef>(SlotOf(database, id)).Label;
+
+    private static string[] LabelsBySlot(DefDatabase database) =>
+        [.. Enumerable.Range(0, database.Count).Select(slot => database.Get<ThingDef>(slot).Label)];
+
+    /// <summary>
+    /// Every slot of the database folded into one number, so two loads are compared as a whole and not def
+    /// by def. The IDs are folded in with their slots: a run that gave the same slots to other defs reads
+    /// differently.
+    /// </summary>
+    private static long FoldedSlots(DefDatabase database)
+    {
+        var folded = (long)database.Count;
+        for (var slot = 0; slot < database.Count; slot++)
+        {
+            folded = Mixed(folded, slot);
+            folded = Mixed(folded, (long)new NamespacedId(database.Get<ThingDef>(slot).Label).Key);
+        }
+
+        return folded;
+    }
+
+    /// <summary>Every field of every def of the database folded into one number, slot by slot.</summary>
+    private static long FoldedFields(DefDatabase database)
+    {
+        var folded = (long)database.Count;
+        for (var slot = 0; slot < database.Count; slot++)
+        {
+            folded = Mixed(folded, Folded(database.Get<ThingDef>(slot)));
+        }
+
+        return folded;
+    }
+
+    private static long Folded(ThingDef def)
+    {
+        var folded = def.Count;
+        folded = Mixed(folded, def.Rate.Raw);
+        folded = Mixed(folded, def.Enabled ? 1 : 0);
+        folded = Mixed(folded, (long)new NamespacedId(def.Label).Key);
+        folded = Mixed(folded, (long)def.Needs.Key);
+        foreach (var step in def.Steps)
+        {
+            folded = Mixed(folded, step);
+        }
+
+        folded = Mixed(folded, def.Part.Weight.Raw);
+        return Mixed(folded, def.Part.Limit);
+    }
+
+    private static long Mixed(long folded, long value) => unchecked((folded * 1000003) + value);
+
+    /// <summary>
+    /// One holder of the database, standing in for the worlds that hold it in m3-world-content: it is handed
+    /// the one database and reads from it, and there is nothing for it to hand back.
+    /// </summary>
+    private sealed class Holder(DefDatabase database)
+    {
+        public DefDatabase Database { get; } = database;
+
+        public string LabelOfTheFirst() => Database.Get<ThingDef>(0).Label;
+    }
+}

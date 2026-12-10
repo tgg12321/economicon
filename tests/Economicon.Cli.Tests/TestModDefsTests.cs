@@ -116,6 +116,33 @@ public class TestModDefsTests
         });
     }
 
+    // The mod's def type reaches the database through the same path the base pack's does: the slots are
+    // handed out pack by pack in load order, by the def's own ID inside a pack, and nothing about either
+    // def type is asked beyond what the registry holds (work/m3-defs-database/goal.md, "A mod can use it").
+    [Test]
+    public void Load_ThePacksOfBothDefTypes_GivesTheModsDefASlotAsItGivesTheBasePacksDefOne()
+    {
+        using var folder = PackFolder.Create();
+        var samplePack = folder.Pack("sample", PackFolder.Manifest("sample"), (Defs, Sample.File()));
+        var modPack = folder.Pack("testmod", PackFolder.Manifest("testmod"), (Defs, Mod.File()));
+        using var packs = PackSet.Open([modPack, samplePack]);
+
+        var database = ContentLoad.Of(packs, Registered(), new RuleValueCatalogue([])).Database!;
+
+        var foundTheBasePacks = database.TryGetSlot(Sample.DefId, out var basePacksSlot);
+        var foundTheMods = database.TryGetSlot(Mod.DefId, out var modsSlot);
+        Assert.Multiple(() =>
+        {
+            Assert.That(database.Count, Is.EqualTo(2));
+            Assert.That(foundTheBasePacks, Is.True);
+            Assert.That(foundTheMods, Is.True);
+            Assert.That(basePacksSlot, Is.EqualTo(0), "the base pack loads first");
+            Assert.That(modsSlot, Is.EqualTo(1));
+            Assert.That(database.Get<WidgetDef>(modsSlot).Name, Is.EqualTo("one"),
+                "the mod's own record type, read by its slot");
+        });
+    }
+
     [Test]
     public void ContentValidate_ThePackOfTheModsOwnDefs_ExitsZero_AndSaysTheDefsWereChecked()
     {

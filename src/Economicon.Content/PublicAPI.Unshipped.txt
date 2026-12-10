@@ -705,3 +705,8 @@ static Economicon.Content.DefModifier.operator !=(Economicon.Content.DefModifier
 static Economicon.Content.DefModifier.operator ==(Economicon.Content.DefModifier? left, Economicon.Content.DefModifier? right) -> bool
 static Economicon.Content.DefRule.operator !=(Economicon.Content.DefRule? left, Economicon.Content.DefRule? right) -> bool
 static Economicon.Content.DefRule.operator ==(Economicon.Content.DefRule? left, Economicon.Content.DefRule? right) -> bool
+Economicon.Content.ContentLoad.Database.get -> Economicon.Content.DefDatabase?
+Economicon.Content.DefDatabase
+Economicon.Content.DefDatabase.Count.get -> int
+Economicon.Content.DefDatabase.Get<TDef>(int slot) -> TDef!
+Economicon.Content.DefDatabase.TryGetSlot(Economicon.Core.NamespacedId id, out int slot) -> bool
