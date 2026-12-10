@@ -1,3 +1,3 @@
-**Now:** Everything but the speed test is done; it waits on another piece of work to land first
-**Health:** stuck
-**Updated:** 2026-12-10T12:54:04Z
+**Now:** Every step is done and the speed test came in well under budget; ready for review
+**Health:** on-track
+**Updated:** 2026-12-10T15:54:03Z

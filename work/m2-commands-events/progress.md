@@ -1638,3 +1638,192 @@ the `--json` report fields for commands applied and rejected and events publishe
 the Release run on the owner's PC with `command-load` minus `core-load` under 1 ms at 0 bytes a tick and the
 first baseline for that PC; and the closing evidence (the game repo's full gate against this worktree, the
 gate's time beside T1's, the two `git grep` outputs and the follow-ups).
+
+## 2026-12-10 — T10: `engine:command-load`, its report fields, its budget and its first baseline
+
+`m1-acceptance` is on `main` (merged into this branch at `88ab4ef`, unblocked at `642425d`), so the four
+acceptance items the earlier session left are done: the scenario, the report fields, the Release measurement
+with the baseline, and the closing evidence. The third item (rejection lines past the log's per-tick limit)
+was done on 2026-12-10 in the entry above.
+
+**The scenario.** `engine:command-load` runs straight after `engine:core-load` in a pass of the suite
+(`EngineSuite.Scenarios()`), because what it promises is the difference between the two medians of one run.
+It is core-load's world — 100,000 entities in four archetypes, ten visit systems, a 65,536-row field store,
+1,000 spawns and removals a tick, every store hashed every tick, on the suite's eight worker threads — with
+`CommandLoadModule` beside it, and the same 300 warm-up and 1,001 measured ticks, so the pair differs by the
+commands and events alone.
+
+**Its synthetic commands and events** (`src/Economicon.Sim/CommandLoadModule.cs`; goal.md, *Agents decide*,
+"the `command-load` world's commands and events (synthetic, no game meaning)"):
+- **A thousand commands a tick, a tenth refused.** One command type and action, `engine:command-load-order`,
+  over the payload `CommandLoadOrder { int Row, long Amount }` (12 bytes, through `m2-binary-format`'s
+  generator). The host submits sequences 0 to 999 for the tick about to run; `CommandLoadModule.OrderOf`
+  makes every tenth one an order of nothing, which the action refuses for
+  `engine:command-load-amount-not-positive`. So 900 apply and 100 are refused, each refusal costing the tick
+  a rejection event and a line through the world's log. The action also refuses a row the load does not have
+  (`engine:command-load-no-such-row`), because the row comes from an untrusted payload.
+- **Ten thousand sim events a tick, published and read.** `engine:command-load-publish` publishes 10,000
+  events of `engine:command-load-event` in `Update`; `engine:command-load-read`, constrained after it, reads
+  every one of them and folds them into a one-row store, and reads the tick's `engine:command-rejected`
+  events beside them, which is how the rejections are counted.
+- **The capacities are exactly a tick's load**, all passed in by whoever builds the world: a command queue of
+  1,000 commands and 12,000 payload bytes, an event capacity of 10,000, and a log limit of 200 lines a tick
+  (twice what a tick writes, as `diag-load`'s is, so every line is written and the limit is still checked on
+  each one). The queue is therefore full at every tick and the zero bytes below are measured with it full.
+
+**The report's four fields** (`--json`, under `counts`, each a field of its own):
+`commandsApplied`, `commandsRejected`, `simEventsPublished`, `simEventsRead`. They count the measured ticks
+alone — the scenario's tick calls `CommandLoadModule.StartCounting()` on the first measured tick, after the
+warm-up ticks have done the same work. The clean Release pass below reports 900,900 applied and 100,100
+rejected (1,001 ticks x 900 and x 100; rejected is exactly a tenth of the 1,001,000 submitted) and 10,010,000
+published and read. Beside them the scenario reports `produced orders 586620900, events 79849995000`: the sum
+the applied orders left in the store and the number the reading system folded the events into, the one line a
+reader can compare between two machines without running a test, as `hash-load`'s last hash is.
+
+### Decision: how `command-load` says it may add a millisecond to `core-load`'s median (T10, 2026-12-10)
+**Options:**
+- **(a) An absolute time on `AddedCostLimit`.** The suite already has the pair mechanism this needs
+  (`src/Economicon.Core/AddedCostLimit.cs`, `src/Economicon.Cli/AddedCost.cs`,
+  `ScenarioJudgement.ReadItsAddedCost`): a scenario names another scenario measured earlier in the same pass,
+  the report carries the difference in all three times, and the median is judged. What it could not say was an
+  absolute allowance — only a share of the other median (`PercentOfItsMedian`, the owner's "a fifth of the
+  no-diagnostics median" for the eight-world variants). One more constructor and one more property add the
+  time form: 48 lines in Core, two declared public API lines, and the judgement's verdict becomes one
+  comparison against `AllowedMedianNanoseconds` instead of a 128-bit percent product.
+- **(b) The millisecond as a percent of core-load's median.** No engine change at all: 1 ms is 48.6 % of the
+  2.0569 ms core-load's committed baseline holds for this PC. Rejected: a percent is a different number of
+  milliseconds on every machine, so a PC half as fast would be allowed 2 ms where the epic allows 1, which
+  *loosens* a provisional budget — and the budget is a promise about the frame (144 fps is 6.9 ms whatever the
+  machine), not about core-load.
+- **(c) A fixed `Budget.Median` of core-load's measured median plus a millisecond.** Rejected: core-load's
+  median is not known before the pass runs, so the number would be a baseline reading written into the suite
+  and would go stale on the owner's own PC, let alone another.
+**Sources:** the shipped mechanism, read in this session — `src/Economicon.Core/AddedCostLimit.cs`,
+`src/Economicon.Cli/AddedCost.cs:37-60`, `src/Economicon.Cli/ScenarioJudgement.cs:124-150` (the verdict and
+its two failure messages), and `benchmarks/baselines.jsonl` (core-load's 2,056,900 ns median for this PC).
+Measurement: the six Release passes below, whose added medians are 173.0 to 366.5 us against the 1,000,000 ns
+allowance.
+**Chosen:** (a). The equivalence that let the verdict collapse into one comparison was checked by hand: for a
+share, `floor(other x percent / 100)` fails at the same nanosecond as `cost x 100 > other x percent`, because
+a cost equal to the floor is inside the product and a cost one nanosecond past it is outside. Three tests in
+`BenchAddedCostTests` hold the new form (an allowance met, one broken, and one whose scenario did not run
+before it); the three that were there hold the share form unchanged.
+
+**The budget and the first baseline.** The exact command, run four times to record the baseline and four
+times to read it back, in a Release build on the owner's PC (AMD Ryzen 9 9950X3D, x64, windows, 16 logical
+processors):
+
+```
+dotnet run -c Release --project src/Economicon.Cli --no-build -- bench engine --json [--record]
+```
+
+The five recording runs, each a whole pass of the suite (`--record`; a baseline is the median of five runs):
+
+| run | core-load median | command-load median | it adds | bytes | command-load's worst tick |
+|-----|------------------|---------------------|---------|-------|---------------------------|
+| 1 | 2.0014 ms | 2.2713 ms | 269.9 us | 0 | 2.7069 ms |
+| 2 | 1.9958 ms | 2.2585 ms | 262.7 us | 0 | 3.2851 ms |
+| 3 | 2.0397 ms | 2.2580 ms | 218.3 us | 0 | 2.7332 ms |
+| 4 | 1.9915 ms | 2.2852 ms | 293.7 us | 0 | 4.1503 ms |
+| 5 | 2.0822 ms | 2.2552 ms | 173.0 us | 0 | 2.7001 ms |
+
+Runs 1 to 3 were clean passes of the whole suite apart from command-load's own "the baseline for this machine
+is missing", which is what a recording run is; the owner's games took enough of the PC by runs 4 and 5 that
+one and then nine other scenarios missed their budgets. The baseline the five runs stored, the one line added
+to `benchmarks/baselines.jsonl` and the only change to that file:
+
+```
+{"scenario":"engine:command-load","cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":16,"medianNanoseconds":2258500,"percentile99Nanoseconds":2552700,"maximumNanoseconds":2733200}
+```
+
+Then four passes read against it (no `--record`). The first missed: command-load's worst tick was 23.6345 ms
+against the 14.9 ms its budget allows, one hitch, while `engine:jobs-load-1-thread` missed its own 99th
+percentile in the same pass and the PC was running the owner's games (`steamwebhelper`, `javaw`,
+`qemu-system-x86_64`, a game client). A miss measured while other work runs is measured again before it
+counts (goal.md, *Performance*), so it was: the next three passes each had command-load pass outright, with no
+hitch, and the last of them was the whole suite green at exit code 0:
+
+| pass | median | 99th percentile | worst tick | bytes | hitches | it adds to core-load's median |
+|------|--------|-----------------|------------|-------|---------|-------------------------------|
+| loaded | 2.3962 ms | 6.8559 ms | 23.6348 ms | 0 | 1 | 366.5 us |
+| again | 2.3038 ms | 2.5590 ms | 2.6585 ms | 0 | 0 | 283.8 us |
+| again | 2.2507 ms | 2.5200 ms | 2.6914 ms | 0 | 0 | 213.7 us |
+| suite green, exit 0 | 2.2733 ms | 2.5315 ms | 2.7131 ms | 0 | 0 | 269.3 us |
+
+So the budget is met with room: the epic allows the median 1 ms over core-load's and the measurements are
+173.0 to 366.5 us, the widest of them under four tenths of it, and every pass allocated exactly 0 bytes over
+the tick thread and the eight pool threads together. The green pass also reports the difference in the other
+two times, which nothing judges: +291.6 us at the 99th percentile and +331.1 us at the worst tick. Against
+its own fresh baseline that pass read +0.7 % at the median and -0.8 % at the 99th percentile.
+
+The scenario's own three times are core-load's budget plus that millisecond (5 ms, 7.9 ms, 14.9 ms), because
+the epic gives command-load no budget of its own beyond what it may add. Nothing was loosened: the maximum is
+the only number any pass broke, and it broke only while the owner's games ran, which is how core-load's own
+13.9 ms maximum was judged before it (progress.md, T2 of m1-acceptance's lane).
+
+**The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full` here, on the owner's PC with his games
+running:
+
+```
+[ok  ] build            25.4s
+[ok  ] tests (all)     419.4s
+[ok  ] guard scan        4.8s
+GREEN in 449.6s
+```
+
+Beside T1's reading before the goal's first source change (`GREEN in 294.9s`: build 52.3 s, tests 241.6 s,
+guard scan 1.0 s), the full gate grew by 155 s, almost all of it in the tests: this goal added the queue,
+the actions, the events, the tunables, the fuzz run and now two full-size world passes of 1,301 ticks each
+(`core-load` had one before; `command-load` adds the pair). The build itself came out faster than T1's
+reading, which says more about what else the PC was doing in each run than about the code.
+
+In `../tradegame-game`, built against this worktree (`EngineRoot` set to it, confirmed by
+`dotnet msbuild src/Game/Game.csproj -getProperty:EngineRoot` printing this worktree's path, and that
+property is what its `ProjectReference` to `Economicon.Core` is resolved through):
+
+```
+[ok  ] build             5.8s
+[ok  ] tests (all)       2.1s
+[ok  ] guard scan        0.2s
+GREEN in 8.1s
+```
+
+`git -C ../tradegame-game status --porcelain` is empty: no file of that repo changed.
+
+**The two `git grep` outputs for the summary.** No engine file names the mod, and neither the simulation
+assembly nor the mod holds a suppression of any kind:
+
+```
+$ git grep -n "TestMod" -- src/
+(no output)
+$ git grep -nE "pragma warning disable|SuppressMessage" -- src/Economicon.Sim testmods/TestMod
+(no output)
+```
+
+**Looked at.** The `--json` report of the green Release pass, which is what the owner's own check 2 runs
+(goal.md, *How the owner will check it*): `engine:command-load` listed with its three times, its baseline,
+its difference from `core-load`, its four counts and the state its ticks left, all quoted above. There is
+still no `econ` verb for commands (goal.md, *Out*), so the scenario's own report is the agent-visible
+surface, and the earlier tasks looked at the log lines and the metric series through `econ diag --json`.
+
+**Notes for review.** Two, both the declared public API:
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: two lines — the constructor that takes a time and the
+  `AtMostOnItsMedian` property, the allowance form this scenario's budget needs (the decision record above).
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: the `command-load` module with its IDs, counts and
+  per-tick numbers, and its payload and event structs, public for the same reason `CoreLoadModule` is: a
+  host builds a world from it and the suite's scenario is the host.
+The third note the check lists (`Build_WithNoSystems_SchedulesNone`) is T2's, explained in that entry.
+
+**Follow-ups noticed.**
+- `econ bench` has no way to run one scenario, so re-measuring a single miss costs a whole pass of the suite
+  (30 to 40 s in Release here, and the pass fails on whatever else the machine's load touched). A `--only
+  <scenario>` option, or a verb that takes the names to run, would make the re-measure the workflow asks for
+  cheap. It would need the pair rule: a scenario with an allowance has to be run with the scenario it names.
+- `CommandPayloadFuzzTests` fuzzes a postings world's command types, not `command-load`'s; random bytes are
+  not thrown at a `CommandLoadOrder`. The format refuses bytes that are not an order and the action refuses
+  a row the load does not have (one test each), so the path is covered by cases rather than by the fuzz run,
+  as T9 left the carts module. Worth one list in that fuzz test when a later child widens it.
+- `AddedCostLimit.PercentOfItsMedian` is not checked for being positive, which it never was. With the
+  verdict now taken against `AllowedMedianNanoseconds`, a negative percent would round towards zero where
+  the old 128-bit product rounded down, so the two forms could differ by one nanosecond for an allowance
+  that is nonsense anyway. Worth a guard in the constructor if anything ever passes one.
