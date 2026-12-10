@@ -1596,6 +1596,21 @@ and `diag-load` at median 53,000 ns against its stored 59,400 ns baseline (T8's 
 - Looked at, not only tested: the `--json` report quoted above and the text report's `entity-load` lines -
   the two systems with their phases, the four store hashes, the live count, and `0 bytes`.
 
+### CI on the pushed commit
+- `e9800c9`, run https://github.com/TrentonGoins/economicon/actions/runs/48440851352: **native-aot green**,
+  **check (ubuntu-latest) green**, **check (windows-latest) green**, check (macos-latest) **red** and
+  `compare-trails` red after it (that job needs all four trail files and three arrived).
+- The macOS job's red is not this task's: `HashTrail_WrittenByTwoProcesses_IsTheSameBytes`
+  (`Economicon.Quality.Tests`) failed with `System.TimeoutException: dotnet ... econ.dll hash-trail engine
+  --out ... was stopped after 00:00:30`. `econ hash-trail engine` writes the five sections of `EngineTrail`
+  (`fixed64`, `dmath`, `rng-draws`, `id-keys`, `entity-ids`), none of which this task touches, and the
+  scenario's code is not in that path. The whole job was slow: its test step took 509.1 s against 324.6 s on
+  the green run 40 minutes earlier (`48432287691`, same test, same machine kind), so the hosted runner was
+  about 1.6 times slower than the one that passed, where that command is 2.3 s of work on the owner's PC and
+  the test gives a child process 30 s. The three passes of `entity-load` this task adds to a Release test run
+  are about 1 s of work on the owner's PC (1,401 ticks each at 231 µs), which cannot account for 185 s.
+- The commit below was pushed for the next run; its result is the line above it in this file.
+
 ### The existing test this task changed, and why
 `Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated` runs the whole suite against
 baselines of nothing that it records itself, one per scenario, so the eighth scenario needed its line too; CI
