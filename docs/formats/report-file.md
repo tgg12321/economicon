@@ -15,9 +15,9 @@ The run's ID is the second it started and six random hexadecimal digits, so fold
 started in the same second - by this process or another - still get folders of their own. No ID is reused and
 no file is ever written over.
 
-A scenario whose modules cannot build a world (one of them depends on a module the scenario does not name)
-is refused with exit code 2 before any tick runs. Its folder holds `log.jsonl` and no `report.json`: a run
-folder without a report is a run that never started.
+A scenario whose modules cannot build a world (one of them depends on a module the scenario does not name),
+or one claiming state the world does not have, is refused with exit code 2 before any tick runs. Its folder
+holds `log.jsonl` and no `report.json`: a run folder without a report is a run that never started.
 
 ## An example
 
@@ -50,6 +50,10 @@ folder without a report is a run that never started.
     { "tick": 9, "hash": "c40b7e2a16f9d835" }
   ],
   "pass": true,
+  "assertions": [
+    { "select": "testmod:stock/1/0", "tick": 9, "expected": 4, "actual": 4, "pass": true },
+    { "select": "hash", "tick": 9, "expected": "c40b7e2a16f9d835", "actual": "c40b7e2a16f9d835", "pass": true }
+  ],
   "tickTimes": {
     "ticks": 10,
     "medianNanoseconds": 184319,
@@ -81,6 +85,7 @@ folder without a report is a run that never started.
 | `scenario` | The scenario as the run read it: its `pack:name`, the file it came from, the seed, the tick count, its modules with the exact versions the run used, and the settings that were in force (the file's, or the engine's default where the file was silent). |
 | `hashTrail` | The world's state as one number at every checkpoint tick and at the run's last tick, oldest first. A checkpoint tick is one whose number is a multiple of `checkpointInterval`, tick 0 first. `hash` is the sixteen lower-case hexadecimal digits of a 64-bit xxHash3 of every store's hash, which is what `econ hash-trail` writes too. |
 | `pass` | Whether the run held: no engine error stopped it, and every assertion it made was true. |
+| `assertions` | Every claim the scenario made, in the order it made them (the scenario file's format has the claims themselves). `select` is the claim's selector, or `hash` for a claim about the world hash; `tick` is the tick it was judged at; `expected` and `actual` are written as the field's own type - a whole number, a decimal to ten places, or a hash's sixteen digits. A claim about a tick the run never reached has `actual` `null` and `pass` `false`. A run with any `pass` `false` here and no error exits 1. |
 | `tickTimes` | How many ticks ran, and the median, 99th percentile and maximum of a whole tick in nanoseconds. |
 | `systems` | Every system the world ran, in the order it ran them, each with the module that brought it, the phase it runs in, and its own three times. The module is what says which module - the engine's or a mod's - spent the tick. |
 | `metrics` | Every metric series the run's modules registered, in ordinal order of their names: the value of its last sample, and the least and greatest value it was sampled at over the whole run. |
@@ -106,5 +111,5 @@ but for:
   `phase`: a time is what the machine did, not what the world computed;
 - the hitches a run captured, once hitch capture is in the report.
 
-Everything else - the format, the engine, the scenario, `pass`, `metrics`, `hashTrail` and `errors` - is the
-run's result and is the same on every run and every machine.
+Everything else - the format, the engine, the scenario, `pass`, `assertions`, `metrics`, `hashTrail` and
+`errors` - is the run's result and is the same on every run and every machine.

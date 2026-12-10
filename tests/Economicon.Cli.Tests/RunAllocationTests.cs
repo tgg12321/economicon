@@ -28,6 +28,10 @@ public class RunAllocationTests
         }
         """;
 
+    // A claim about every single tick, half of them about the world hash and half about a field of the
+    // stand-in mod's stockroom: the most judging a run can be asked to do per tick.
+    private const int TicksClaimed = 500;
+
     [Test]
     public void AdvanceTick_AfterWarmUp_AllocatesNothingOnTheThreadThatRunsTheTick()
     {
@@ -45,5 +49,43 @@ public class RunAllocationTests
 
         run.Finish();
         Assert.That(bytes, Is.Zero);
+    }
+
+    // Judging is resolved before the first tick, so answering a claim reads one field or takes one hash: a
+    // scenario that claims something of every tick may not allocate on any of them.
+    [Test]
+    public void AdvanceTick_WithAClaimOnEveryTick_AllocatesNothingOnTheThreadThatRunsTheTick()
+    {
+        using var runs = RunsFolder.Create();
+        using var scenarios = ScenarioFolder.Create();
+        var scenario = ScenarioFile.ReadFrom(scenarios.Write(TheStockroomClaimedEveryTick()));
+        var catalog = new ModuleCatalog(() => new TestMod.StockroomModule());
+        using var jobs = new JobScheduler(threadCount: 1);
+        using var run = ScenarioRun.Start(
+            scenario, catalog.Build(scenario), RunFolder.New(runs.Path, TimeProvider.System), TimeProvider.System,
+            jobs, writesTrace: false);
+
+        var bytes = Allocation.Measure(warmUpRuns: 100, measuredRuns: 400, _ => run.AdvanceTick());
+
+        run.Finish();
+        Assert.That(bytes, Is.Zero);
+    }
+
+    private static string TheStockroomClaimedEveryTick()
+    {
+        var claims = Enumerable.Range(0, TicksClaimed).Select(tick => tick % 2 == 0
+            ? $$"""{ "select": "testmod:stock/0/0", "expected": 0, "tick": {{tick}} }"""
+            : $$"""{ "hash": "0000000000000000", "tick": {{tick}} }""");
+        return $$"""
+            {
+              "formatVersion": 1,
+              "name": "test:stock-claimed",
+              "modules": [{ "id": "testmod:stockroom", "version": "1.0.0" }],
+              "seed": 7,
+              "ticks": 1000,
+              "settings": { "checkpointInterval": 1 },
+              "assertions": [{{string.Join(",", claims)}}]
+            }
+            """;
     }
 }

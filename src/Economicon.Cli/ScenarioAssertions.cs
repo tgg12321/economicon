@@ -70,16 +70,17 @@ internal sealed class ScenarioAssertions
             claims[i] = Resolved(scenario, scenario.Assertions[i], world);
         }
 
-        var ticks = new long[claims.Length];
         var inTickOrder = new int[claims.Length];
         for (var i = 0; i < claims.Length; i++)
         {
-            ticks[i] = claims[i].Tick;
             inTickOrder[i] = i;
         }
 
-        // Stable, so two claims about one tick are judged in the order the file made them.
-        Array.Sort(ticks, inTickOrder);
+        // The tick first and then the order the file made them, so two claims about one tick are answered in
+        // the order they were written and not in whatever order the sort happened to leave them.
+        Array.Sort(inTickOrder, (left, right) => claims[left].Tick != claims[right].Tick
+            ? claims[left].Tick.CompareTo(claims[right].Tick)
+            : left.CompareTo(right));
         return new ScenarioAssertions(claims, inTickOrder);
     }
 
@@ -142,7 +143,7 @@ internal sealed class ScenarioAssertions
             // entity. Until then a selector names a row, which only a table has.
             return store as TableStore ?? throw Refused(
                 scenario, selector,
-                $"store '{selector.Store}' is not a table store, and a selector names a row and a field of a table");
+                $"store '{selector.Store}' is not a table store: a selector names a row and a field of a table");
         }
 
         throw Refused(

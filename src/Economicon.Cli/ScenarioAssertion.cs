@@ -21,7 +21,4 @@ internal sealed record ScenarioAssertion(ulong? Hash, StateSelector? Select, Jso
 {
     /// <summary>What a report calls a claim about the world hash, where a value's claim carries its selector.</summary>
     public const string HashSelector = "hash";
-
-    /// <summary>What the claim is about: the selector's own text, or <see cref="HashSelector"/>.</summary>
-    public string Selector => Select?.ToString() ?? HashSelector;
 }
