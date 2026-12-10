@@ -22,6 +22,8 @@ public sealed class MutableStaticStateAnalyzer : DiagnosticAnalyzer
 
     private const string ThreadStaticAttribute = "System.ThreadStaticAttribute";
 
+    private const string GeneratedCodeAttribute = "System.CodeDom.Compiler.GeneratedCodeAttribute";
+
     private const string TheWorldHoldsIt = "State belongs to a world: hold it there and pass it in. ";
 
     private const string SharedByEveryWorld =
@@ -56,7 +58,8 @@ public sealed class MutableStaticStateAnalyzer : DiagnosticAnalyzer
         context.EnableConcurrentExecution();
 
         // Source a tool wrote is held to the rule too: a static a generator writes is as shared as one a
-        // person typed.
+        // person typed. The one exception is a whole type a generator outside the engine declares, which
+        // ReportFields and ReportProperty pass over: see TheToolsOwnType.
         context.ConfigureGeneratedCodeAnalysis(
             GeneratedCodeAnalysisFlags.Analyze | GeneratedCodeAnalysisFlags.ReportDiagnostics);
 
@@ -73,7 +76,8 @@ public sealed class MutableStaticStateAnalyzer : DiagnosticAnalyzer
             var state = new StaticsOfOneCompilation(
                 tier,
                 UnchangeableTypes.In(start.Compilation),
-                start.Compilation.GetTypeByMetadataName(ThreadStaticAttribute));
+                start.Compilation.GetTypeByMetadataName(ThreadStaticAttribute),
+                start.Compilation.GetTypeByMetadataName(GeneratedCodeAttribute));
 
             start.RegisterSyntaxNodeAction(node => state.ReportFields(node), SyntaxKind.FieldDeclaration);
             start.RegisterSyntaxNodeAction(
@@ -97,7 +101,10 @@ public sealed class MutableStaticStateAnalyzer : DiagnosticAnalyzer
 
     // The tier and the symbols one compilation resolved, so a field is judged without reading metadata again.
     private sealed class StaticsOfOneCompilation(
-        string tier, UnchangeableTypes types, INamedTypeSymbol? threadStatic)
+        string tier,
+        UnchangeableTypes types,
+        INamedTypeSymbol? threadStatic,
+        INamedTypeSymbol? generatedCode)
     {
         public void ReportFields(SyntaxNodeAnalysisContext context)
         {
@@ -106,6 +113,11 @@ public sealed class MutableStaticStateAnalyzer : DiagnosticAnalyzer
             {
                 if (context.SemanticModel.GetDeclaredSymbol(variable, context.CancellationToken)
                     is not IFieldSymbol field)
+                {
+                    continue;
+                }
+
+                if (TheToolsOwnType(field))
                 {
                     continue;
                 }
@@ -124,7 +136,8 @@ public sealed class MutableStaticStateAnalyzer : DiagnosticAnalyzer
             // is how the framework's generic maths interfaces are written.
             var declaration = (PropertyDeclarationSyntax)context.Node;
             if (context.SemanticModel.GetDeclaredSymbol(declaration, context.CancellationToken)
-                is not IPropertySymbol { IsStatic: true, IsAbstract: false } property)
+                is not IPropertySymbol { IsStatic: true, IsAbstract: false } property
+                || TheToolsOwnType(property))
             {
                 return;
             }
@@ -198,6 +211,28 @@ public sealed class MutableStaticStateAnalyzer : DiagnosticAnalyzer
                     $"'{field.Name}' is a static field of {Named(field.Type)}, {HowItChanges(field.Type)}",
                     SharedByEveryWorld)
                 : null;
+        }
+
+        // A type a generator outside the engine declared, which nobody in the assembly can change: the
+        // serializer context System.Text.Json writes for a content pack's def types holds its options, a
+        // JsonEncodedText per field name and its own Default, all static, and a mod that brings def types
+        // would otherwise have to ship them in a second assembly with no tier stamp
+        // (work/m3-defs-binding/questions.md, Q1, answered by the owner). The engine's own generators add
+        // members to a type a person declared partial, so the type around them carries no stamp and the rule
+        // still reads every static they write.
+        private bool TheToolsOwnType(ISymbol member) =>
+            generatedCode is not null
+            && Enclosing(member.ContainingType).Any(
+                type => type.GetAttributes().Any(
+                    attribute =>
+                        SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, generatedCode)));
+
+        private static IEnumerable<INamedTypeSymbol> Enclosing(INamedTypeSymbol? type)
+        {
+            for (; type is not null; type = type.ContainingType)
+            {
+                yield return type;
+            }
         }
 
         private bool IsThreadStatic(IFieldSymbol field) =>
