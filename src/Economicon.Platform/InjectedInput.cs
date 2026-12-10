@@ -45,6 +45,55 @@ public sealed unsafe class InjectedInput
     /// </summary>
     public void RepeatKey(Key key) => PushKey(key, SDL_EventType.SDL_EVENT_KEY_DOWN, repeat: true);
 
+    /// <summary>
+    /// Injects the mouse arriving at a place in the window, having moved there by the given amount. The
+    /// movement is given rather than worked out from the last place because that is how a mouse reports
+    /// itself: the system sends where the pointer now is together with how far it travelled, and the two
+    /// differ when something held the pointer at an edge of the window.
+    /// </summary>
+    public void MoveMouse(float x, float y, float movementX, float movementY)
+    {
+        var injected = new SDL_Event
+        {
+            motion = new SDL_MouseMotionEvent
+            {
+                type = SDL_EventType.SDL_EVENT_MOUSE_MOTION,
+                windowID = _window,
+                x = x,
+                y = y,
+                xrel = movementX,
+                yrel = movementY,
+            },
+        };
+
+        Push(&injected, SDL_EventType.SDL_EVENT_MOUSE_MOTION);
+    }
+
+    /// <summary>Injects a mouse button going down at a place in the window.</summary>
+    public void PressMouseButton(MouseButton button, float x, float y) =>
+        PushMouseButton(button, x, y, SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN);
+
+    /// <summary>Injects a mouse button coming up at a place in the window.</summary>
+    public void ReleaseMouseButton(MouseButton button, float x, float y) =>
+        PushMouseButton(button, x, y, SDL_EventType.SDL_EVENT_MOUSE_BUTTON_UP);
+
+    /// <summary>Injects the wheel turning, in notches, right and away from the player positive.</summary>
+    public void ScrollWheel(float x, float y)
+    {
+        var injected = new SDL_Event
+        {
+            wheel = new SDL_MouseWheelEvent
+            {
+                type = SDL_EventType.SDL_EVENT_MOUSE_WHEEL,
+                windowID = _window,
+                x = x,
+                y = y,
+            },
+        };
+
+        Push(&injected, SDL_EventType.SDL_EVENT_MOUSE_WHEEL);
+    }
+
     private void PushKey(Key key, SDL_EventType type, bool repeat)
     {
         var injected = new SDL_Event
@@ -56,6 +105,25 @@ public sealed unsafe class InjectedInput
                 scancode = (SDL_Scancode)key,
                 down = type == SDL_EventType.SDL_EVENT_KEY_DOWN,
                 repeat = repeat,
+            },
+        };
+
+        Push(&injected, type);
+    }
+
+    private void PushMouseButton(MouseButton button, float x, float y, SDL_EventType type)
+    {
+        var injected = new SDL_Event
+        {
+            button = new SDL_MouseButtonEvent
+            {
+                type = type,
+                windowID = _window,
+                button = (byte)button,
+                down = type == SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN,
+                clicks = 1,
+                x = x,
+                y = y,
             },
         };
 

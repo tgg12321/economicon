@@ -251,3 +251,23 @@ Economicon.Platform.InputState.WasKeyReleased(Economicon.Platform.Key key) -> bo
 Economicon.Platform.InjectedInput.PressKey(Economicon.Platform.Key key) -> void
 Economicon.Platform.InjectedInput.ReleaseKey(Economicon.Platform.Key key) -> void
 Economicon.Platform.InjectedInput.RepeatKey(Economicon.Platform.Key key) -> void
+Economicon.Platform.MouseButton
+Economicon.Platform.MouseButton.Unknown = 0 -> Economicon.Platform.MouseButton
+Economicon.Platform.MouseButton.Left = 1 -> Economicon.Platform.MouseButton
+Economicon.Platform.MouseButton.Middle = 2 -> Economicon.Platform.MouseButton
+Economicon.Platform.MouseButton.Right = 3 -> Economicon.Platform.MouseButton
+Economicon.Platform.MouseButton.Extra1 = 4 -> Economicon.Platform.MouseButton
+Economicon.Platform.MouseButton.Extra2 = 5 -> Economicon.Platform.MouseButton
+Economicon.Platform.InputState.MouseX.get -> float
+Economicon.Platform.InputState.MouseY.get -> float
+Economicon.Platform.InputState.MouseMovementX.get -> float
+Economicon.Platform.InputState.MouseMovementY.get -> float
+Economicon.Platform.InputState.WheelX.get -> float
+Economicon.Platform.InputState.WheelY.get -> float
+Economicon.Platform.InputState.IsMouseButtonHeld(Economicon.Platform.MouseButton button) -> bool
+Economicon.Platform.InputState.WasMouseButtonPressed(Economicon.Platform.MouseButton button) -> bool
+Economicon.Platform.InputState.WasMouseButtonReleased(Economicon.Platform.MouseButton button) -> bool
+Economicon.Platform.InjectedInput.MoveMouse(float x, float y, float movementX, float movementY) -> void
+Economicon.Platform.InjectedInput.PressMouseButton(Economicon.Platform.MouseButton button, float x, float y) -> void
+Economicon.Platform.InjectedInput.ReleaseMouseButton(Economicon.Platform.MouseButton button, float x, float y) -> void
+Economicon.Platform.InjectedInput.ScrollWheel(float x, float y) -> void
