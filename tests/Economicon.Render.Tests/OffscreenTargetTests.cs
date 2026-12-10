@@ -18,6 +18,9 @@ public class OffscreenTargetTests
     private const int SmallWidth = 160;
     private const int SmallHeight = 90;
 
+    // These fixtures draw no sprite or one, so the frame's sprite buffers stay small.
+    private const int SpritesPerFrame = 1;
+
     private App _app;
     private JsonLinesLog _log;
     private Renderer _renderer;
@@ -29,7 +32,7 @@ public class OffscreenTargetTests
     {
         _app = new App();
         _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
-        _renderer = new Renderer(_app, new RendererSettings(RendererSettings.DefaultFramesInFlight), _log);
+        _renderer = new Renderer(_app, new RendererSettings(RendererSettings.DefaultFramesInFlight, SpritesPerFrame), _log);
         _target = _renderer.CreateOffscreenTarget(SmallWidth, SmallHeight);
         _pixels = new byte[SmallWidth * SmallHeight * OffscreenTarget.BytesPerPixel];
     }
@@ -38,6 +41,7 @@ public class OffscreenTargetTests
     public void DisposeTheTargetAndTheApp()
     {
         _target.Dispose();
+        _renderer.Dispose();
         _log.Dispose();
         _app.Dispose();
     }

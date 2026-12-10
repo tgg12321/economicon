@@ -26,6 +26,9 @@ public class RendererTests
     private const int FullWidth = 2560;
     private const int FullHeight = 1440;
 
+    // These fixtures draw no sprite or one, so the frame's sprite buffers stay small.
+    private const int SpritesPerFrame = 1;
+
     private App _app;
     private MemoryStream _logLines;
     private JsonLinesLog _log;
@@ -37,12 +40,13 @@ public class RendererTests
         _app = new App();
         _logLines = new MemoryStream();
         _log = new JsonLinesLog(_logLines, world: 0, LogLevel.Information);
-        _renderer = new Renderer(_app, new RendererSettings(RendererSettings.DefaultFramesInFlight), _log);
+        _renderer = new Renderer(_app, new RendererSettings(RendererSettings.DefaultFramesInFlight, SpritesPerFrame), _log);
     }
 
     [OneTimeTearDown]
-    public void DisposeTheLogAndTheApp()
+    public void DisposeTheRendererTheLogAndTheApp()
     {
+        _renderer.Dispose();
         _log.Dispose();
         _logLines.Dispose();
         _app.Dispose();
@@ -154,7 +158,7 @@ public class RendererTests
     public void Create_WithFramesInFlightOutsideWhatSdlAllows_ThrowsNamingTheNumberAndTheRange(int framesInFlight)
     {
         Assert.That(
-            () => new Renderer(_app, new RendererSettings(framesInFlight), _log),
+            () => new Renderer(_app, new RendererSettings(framesInFlight, SpritesPerFrame), _log),
             Throws.InstanceOf<ArgumentOutOfRangeException>().With.Message
                 .Contains($"{framesInFlight}").And.Message.Contains("between 1 and 3 frames in flight"));
     }

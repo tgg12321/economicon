@@ -1,6 +1,4 @@
 #nullable enable
-const Economicon.Render.OffscreenTarget.BytesPerPixel = 4 -> int
-const Economicon.Render.RendererSettings.DefaultFramesInFlight = 2 -> int
 Economicon.Render.CompiledShader
 Economicon.Render.FrameStamps
 Economicon.Render.FrameStamps.Deconstruct(out long Started, out long Submitted, out long Finished) -> void
@@ -16,28 +14,45 @@ Economicon.Render.FrameStamps.Submitted.init -> void
 Economicon.Render.IRenderer
 Economicon.Render.IRenderer.BeginFrame(Economicon.Render.OffscreenTarget! target, Economicon.Render.Rgba clearColour, int clears) -> void
 Economicon.Render.IRenderer.CreateOffscreenTarget(int width, int height) -> Economicon.Render.OffscreenTarget!
-Economicon.Render.IRenderer.DrawQuad(Economicon.Render.TexturedQuad! quad) -> void
+Economicon.Render.IRenderer.CreateTexture(int width, int height, System.ReadOnlySpan<byte> pixels) -> Economicon.Render.Texture!
+Economicon.Render.IRenderer.DrawSprite(Economicon.Render.RenderPass pass, Economicon.Render.Texture! texture, Economicon.Render.Material material, in Economicon.Render.Sprite sprite) -> void
 Economicon.Render.IRenderer.EndFrame() -> Economicon.Render.FrameStamps
 Economicon.Render.IRenderer.MaxTargetSize.get -> int
+Economicon.Render.Material
+Economicon.Render.Material.Deconstruct(out Economicon.Render.TextureFilter Filter) -> void
+Economicon.Render.Material.Equals(Economicon.Render.Material other) -> bool
+Economicon.Render.Material.Filter.get -> Economicon.Render.TextureFilter
+Economicon.Render.Material.Filter.init -> void
+Economicon.Render.Material.Material() -> void
+Economicon.Render.Material.Material(Economicon.Render.TextureFilter Filter) -> void
 Economicon.Render.OffscreenTarget
 Economicon.Render.OffscreenTarget.Dispose() -> void
 Economicon.Render.OffscreenTarget.Height.get -> int
 Economicon.Render.OffscreenTarget.ReadPixels(System.Span<byte> pixels) -> void
 Economicon.Render.OffscreenTarget.Width.get -> int
+Economicon.Render.RenderPass
+Economicon.Render.RenderPass.Overlays = 2 -> Economicon.Render.RenderPass
+Economicon.Render.RenderPass.Scene = 1 -> Economicon.Render.RenderPass
+Economicon.Render.RenderPass.Shadows = 0 -> Economicon.Render.RenderPass
+Economicon.Render.RenderPass.Ui = 3 -> Economicon.Render.RenderPass
 Economicon.Render.Renderer
 Economicon.Render.Renderer.BeginFrame(Economicon.Render.OffscreenTarget! target, Economicon.Render.Rgba clearColour, int clears) -> void
 Economicon.Render.Renderer.CreateOffscreenTarget(int width, int height) -> Economicon.Render.OffscreenTarget!
-Economicon.Render.Renderer.DrawQuad(Economicon.Render.TexturedQuad! quad) -> void
+Economicon.Render.Renderer.CreateTexture(int width, int height, System.ReadOnlySpan<byte> pixels) -> Economicon.Render.Texture!
+Economicon.Render.Renderer.Dispose() -> void
+Economicon.Render.Renderer.DrawSprite(Economicon.Render.RenderPass pass, Economicon.Render.Texture! texture, Economicon.Render.Material material, in Economicon.Render.Sprite sprite) -> void
 Economicon.Render.Renderer.EndFrame() -> Economicon.Render.FrameStamps
 Economicon.Render.Renderer.MaxTargetSize.get -> int
 Economicon.Render.Renderer.Renderer(Economicon.Platform.App! app, Economicon.Render.RendererSettings settings, Economicon.Core.JsonLinesLog! log) -> void
 Economicon.Render.RendererSettings
-Economicon.Render.RendererSettings.Deconstruct(out int FramesInFlight) -> void
+Economicon.Render.RendererSettings.Deconstruct(out int FramesInFlight, out int SpritesPerFrame) -> void
 Economicon.Render.RendererSettings.Equals(Economicon.Render.RendererSettings other) -> bool
 Economicon.Render.RendererSettings.FramesInFlight.get -> int
 Economicon.Render.RendererSettings.FramesInFlight.init -> void
 Economicon.Render.RendererSettings.RendererSettings() -> void
-Economicon.Render.RendererSettings.RendererSettings(int FramesInFlight) -> void
+Economicon.Render.RendererSettings.RendererSettings(int FramesInFlight, int SpritesPerFrame) -> void
+Economicon.Render.RendererSettings.SpritesPerFrame.get -> int
+Economicon.Render.RendererSettings.SpritesPerFrame.init -> void
 Economicon.Render.Rgba
 Economicon.Render.Rgba.Alpha.get -> byte
 Economicon.Render.Rgba.Alpha.init -> void
@@ -51,22 +66,70 @@ Economicon.Render.Rgba.Red.get -> byte
 Economicon.Render.Rgba.Red.init -> void
 Economicon.Render.Rgba.Rgba() -> void
 Economicon.Render.Rgba.Rgba(byte Red, byte Green, byte Blue, byte Alpha) -> void
-Economicon.Render.TexturedQuad
-Economicon.Render.TexturedQuad.Dispose() -> void
-Economicon.Render.TexturedQuad.TexturedQuad(Economicon.Platform.App! app, int textureWidth, int textureHeight, System.ReadOnlySpan<byte> texturePixels) -> void
+Economicon.Render.Sprite
+Economicon.Render.Sprite.Deconstruct(out System.Numerics.Vector2 Position, out System.Numerics.Vector2 Size, out Economicon.Render.TexelRect Source, out Economicon.Render.Rgba Tint) -> void
+Economicon.Render.Sprite.Equals(Economicon.Render.Sprite other) -> bool
+Economicon.Render.Sprite.Position.get -> System.Numerics.Vector2
+Economicon.Render.Sprite.Position.init -> void
+Economicon.Render.Sprite.Size.get -> System.Numerics.Vector2
+Economicon.Render.Sprite.Size.init -> void
+Economicon.Render.Sprite.Source.get -> Economicon.Render.TexelRect
+Economicon.Render.Sprite.Source.init -> void
+Economicon.Render.Sprite.Sprite() -> void
+Economicon.Render.Sprite.Sprite(System.Numerics.Vector2 Position, System.Numerics.Vector2 Size, Economicon.Render.TexelRect Source, Economicon.Render.Rgba Tint) -> void
+Economicon.Render.Sprite.Tint.get -> Economicon.Render.Rgba
+Economicon.Render.Sprite.Tint.init -> void
+Economicon.Render.TexelRect
+Economicon.Render.TexelRect.Deconstruct(out int Left, out int Top, out int Width, out int Height) -> void
+Economicon.Render.TexelRect.Equals(Economicon.Render.TexelRect other) -> bool
+Economicon.Render.TexelRect.Height.get -> int
+Economicon.Render.TexelRect.Height.init -> void
+Economicon.Render.TexelRect.Left.get -> int
+Economicon.Render.TexelRect.Left.init -> void
+Economicon.Render.TexelRect.TexelRect() -> void
+Economicon.Render.TexelRect.TexelRect(int Left, int Top, int Width, int Height) -> void
+Economicon.Render.TexelRect.Top.get -> int
+Economicon.Render.TexelRect.Top.init -> void
+Economicon.Render.TexelRect.Width.get -> int
+Economicon.Render.TexelRect.Width.init -> void
+Economicon.Render.Texture
+Economicon.Render.Texture.Dispose() -> void
+Economicon.Render.Texture.Height.get -> int
+Economicon.Render.Texture.Width.get -> int
+Economicon.Render.TextureFilter
+Economicon.Render.TextureFilter.Linear = 1 -> Economicon.Render.TextureFilter
+Economicon.Render.TextureFilter.Nearest = 0 -> Economicon.Render.TextureFilter
+const Economicon.Render.OffscreenTarget.BytesPerPixel = 4 -> int
+const Economicon.Render.RendererSettings.DefaultFramesInFlight = 2 -> int
+const Economicon.Render.RendererSettings.DefaultSpritesPerFrame = 100000 -> int
 override Economicon.Render.FrameStamps.GetHashCode() -> int
+override Economicon.Render.Material.GetHashCode() -> int
 override Economicon.Render.RendererSettings.GetHashCode() -> int
 override Economicon.Render.Rgba.GetHashCode() -> int
+override Economicon.Render.Sprite.GetHashCode() -> int
+override Economicon.Render.TexelRect.GetHashCode() -> int
 static Economicon.Render.CompiledShader.Load(string! shader, string! gpuBackend) -> byte[]!
 static Economicon.Render.FrameStamps.operator !=(Economicon.Render.FrameStamps left, Economicon.Render.FrameStamps right) -> bool
 static Economicon.Render.FrameStamps.operator ==(Economicon.Render.FrameStamps left, Economicon.Render.FrameStamps right) -> bool
+static Economicon.Render.Material.operator !=(Economicon.Render.Material left, Economicon.Render.Material right) -> bool
+static Economicon.Render.Material.operator ==(Economicon.Render.Material left, Economicon.Render.Material right) -> bool
 static Economicon.Render.RendererSettings.operator !=(Economicon.Render.RendererSettings left, Economicon.Render.RendererSettings right) -> bool
 static Economicon.Render.RendererSettings.operator ==(Economicon.Render.RendererSettings left, Economicon.Render.RendererSettings right) -> bool
 static Economicon.Render.Rgba.operator !=(Economicon.Render.Rgba left, Economicon.Render.Rgba right) -> bool
 static Economicon.Render.Rgba.operator ==(Economicon.Render.Rgba left, Economicon.Render.Rgba right) -> bool
+static Economicon.Render.Sprite.operator !=(Economicon.Render.Sprite left, Economicon.Render.Sprite right) -> bool
+static Economicon.Render.Sprite.operator ==(Economicon.Render.Sprite left, Economicon.Render.Sprite right) -> bool
+static Economicon.Render.TexelRect.operator !=(Economicon.Render.TexelRect left, Economicon.Render.TexelRect right) -> bool
+static Economicon.Render.TexelRect.operator ==(Economicon.Render.TexelRect left, Economicon.Render.TexelRect right) -> bool
 ~override Economicon.Render.FrameStamps.Equals(object obj) -> bool
 ~override Economicon.Render.FrameStamps.ToString() -> string
+~override Economicon.Render.Material.Equals(object obj) -> bool
+~override Economicon.Render.Material.ToString() -> string
 ~override Economicon.Render.RendererSettings.Equals(object obj) -> bool
 ~override Economicon.Render.RendererSettings.ToString() -> string
 ~override Economicon.Render.Rgba.Equals(object obj) -> bool
 ~override Economicon.Render.Rgba.ToString() -> string
+~override Economicon.Render.Sprite.Equals(object obj) -> bool
+~override Economicon.Render.Sprite.ToString() -> string
+~override Economicon.Render.TexelRect.Equals(object obj) -> bool
+~override Economicon.Render.TexelRect.ToString() -> string

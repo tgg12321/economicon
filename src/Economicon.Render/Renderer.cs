@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
+using System.Numerics;
 using Economicon.Core;
 using Economicon.Platform;
 using Microsoft.Extensions.Logging;
@@ -13,7 +14,7 @@ namespace Economicon.Render;
 /// The engine's renderer on the GPU device of one <see cref="App"/>. Whoever builds the host creates it with
 /// the numbers a game or a mod tunes (<see cref="RendererSettings"/>) and the log an agent reads.
 /// </summary>
-public sealed unsafe partial class Renderer : IRenderer
+public sealed unsafe partial class Renderer : IRenderer, IDisposable
 {
     /// <summary>The log category every line the renderer writes carries.</summary>
     private const string LogCategory = "engine:render";
@@ -31,18 +32,21 @@ public sealed unsafe partial class Renderer : IRenderer
 
     private readonly App _app;
     private readonly JsonLinesLogger _logger;
+    private readonly SpriteQueue _sprites;
 
-    // The frame between BeginFrame and EndFrame: its command buffer, the target it draws into and when it
-    // started. No command buffer means no frame is running.
+    // The frame between BeginFrame and EndFrame: its command buffer, the target it draws into, how that
+    // target's pixels map to clip space, and when it started. No command buffer means no frame is running.
     private SDL_GPUCommandBuffer* _commands;
     private OffscreenTarget? _target;
+    private Vector4 _pixelToClip;
     private long _started;
 
     /// <summary>Creates the renderer on the App's GPU device.</summary>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <see cref="RendererSettings.FramesInFlight"/> is outside the 1 to 3 SDL allows.
+    /// <see cref="RendererSettings.FramesInFlight"/> is outside the 1 to 3 SDL allows, or
+    /// <see cref="RendererSettings.SpritesPerFrame"/> is 0 or below.
     /// </exception>
-    /// <exception cref="PlatformException">SDL would not allow that many frames in flight.</exception>
+    /// <exception cref="PlatformException">SDL would not allow that many frames in flight, or the sprite pipeline could not be created.</exception>
     public Renderer(App app, RendererSettings settings, JsonLinesLog log)
     {
         ArgumentNullException.ThrowIfNull(app);
@@ -55,6 +59,14 @@ public sealed unsafe partial class Renderer : IRenderer
                 $"A renderer runs between {FewestFramesInFlight} and {MostFramesInFlight} frames in flight, the range SDL allows.");
         }
 
+        if (settings.SpritesPerFrame < 1)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(settings),
+                settings.SpritesPerFrame,
+                "A renderer draws at least one sprite a frame.");
+        }
+
         _app = app;
         _logger = log.CreateLogger(LogCategory);
 
@@ -63,7 +75,9 @@ public sealed unsafe partial class Renderer : IRenderer
             throw GpuCommands.Failure($"allow {settings.FramesInFlight} frames in flight");
         }
 
-        RendererCreated(_logger, app.GpuBackend, app.GpuDevice, settings.FramesInFlight, MaxTargetSize);
+        _sprites = new SpriteQueue(app, settings.SpritesPerFrame);
+        RendererCreated(
+            _logger, app.GpuBackend, app.GpuDevice, settings.FramesInFlight, settings.SpritesPerFrame, MaxTargetSize);
     }
 
     /// <inheritdoc/>
@@ -72,23 +86,23 @@ public sealed unsafe partial class Renderer : IRenderer
     /// <inheritdoc/>
     public OffscreenTarget CreateOffscreenTarget(int width, int height)
     {
-        if (width < 1 || height < 1)
-        {
-            throw Refused(
-                width,
-                height,
-                $"A render target of {width} by {height} pixels is not a size: every side must be at least 1 and at most this renderer's limit of {MaxTargetSize} pixels.");
-        }
-
-        if (width > MaxTargetSize || height > MaxTargetSize)
-        {
-            throw Refused(
-                width,
-                height,
-                $"A render target of {width} by {height} pixels is over this renderer's limit of {MaxTargetSize} pixels on a side.");
-        }
-
+        ThrowIfOverTheLimit("render target", width, height);
         return new OffscreenTarget(_app, width, height);
+    }
+
+    /// <inheritdoc/>
+    public Texture CreateTexture(int width, int height, ReadOnlySpan<byte> pixels)
+    {
+        ThrowIfOverTheLimit("texture", width, height);
+        var byteCount = checked(width * height * OffscreenTarget.BytesPerPixel);
+        if (pixels.Length != byteCount)
+        {
+            throw new ArgumentException(
+                $"A {width} by {height} texture is made from {byteCount} bytes, not {pixels.Length}.",
+                nameof(pixels));
+        }
+
+        return new Texture(_app, width, height, pixels);
     }
 
     /// <inheritdoc/>
@@ -104,62 +118,131 @@ public sealed unsafe partial class Renderer : IRenderer
 
         var started = Stopwatch.GetTimestamp();
         var commands = GpuCommands.Acquire(_app.Device);
-
-        // A render pass with nothing drawn in it: the clear is what the pass does when it begins. Each clear
-        // past the first is work for the GPU and next to none for the CPU.
-        for (var clear = 0; clear < clears; clear++)
+        try
         {
-            SDL_EndGPURenderPass(target.BeginClearedPass(commands, clearColour));
+            // A render pass with nothing drawn in it: the clear is what the pass does when it begins. Each
+            // clear past the first is work for the GPU and next to none for the CPU.
+            for (var clear = 0; clear < clears; clear++)
+            {
+                SDL_EndGPURenderPass(target.BeginClearedPass(commands, clearColour));
+            }
+        }
+        catch (PlatformException)
+        {
+            // Nothing is submitted, so the buffer would be held by SDL for good.
+            SDL_CancelGPUCommandBuffer(commands);
+            throw;
         }
 
         _commands = commands;
         _target = target;
         _started = started;
+
+        // The target's pixels to clip space, where the target spans -1 to 1 and up is positive: x to the
+        // right and y down, from the left top (work/m4-render-core/progress.md, T1).
+        _pixelToClip = new Vector4(2f / target.Width, -2f / target.Height, -1f, 1f);
     }
 
     /// <inheritdoc/>
-    public void DrawQuad(TexturedQuad quad)
+    public void DrawSprite(RenderPass pass, Texture texture, Material material, in Sprite sprite)
     {
-        ArgumentNullException.ThrowIfNull(quad);
-        quad.ThrowIfDisposed();
-        var target = ThrowIfNoFrameIsRunning();
+        ArgumentNullException.ThrowIfNull(texture);
+        ThrowIfNoFrameIsRunning();
+        if (pass is < RenderPass.Scene or > RenderPass.Ui)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(pass),
+                pass,
+                $"Sprites are drawn in the {nameof(RenderPass.Scene)}, {nameof(RenderPass.Overlays)} and {nameof(RenderPass.Ui)} passes; the {nameof(RenderPass.Shadows)} pass draws shadow casters, of which there are none yet.");
+        }
 
-        var pass = target.BeginLoadedPass(_commands);
-        quad.Draw(pass);
-        SDL_EndGPURenderPass(pass);
+        if (material.Filter is < TextureFilter.Nearest or > TextureFilter.Linear)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(material), material.Filter, "A material's filter is one the engine has a sampler for.");
+        }
+
+        texture.ThrowIfDisposed();
+        if (!texture.Holds(sprite.Source))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(sprite),
+                $"A sprite's part of its texture, {sprite.Source.Left}, {sprite.Source.Top}, {sprite.Source.Width} by {sprite.Source.Height} texels, is not inside a texture of {texture.Width} by {texture.Height}.");
+        }
+
+        _sprites.Add(pass, texture, material, sprite);
     }
 
     /// <inheritdoc/>
     public FrameStamps EndFrame()
     {
-        ThrowIfNoFrameIsRunning();
+        var target = ThrowIfNoFrameIsRunning();
         var commands = _commands;
         _commands = null;
         _target = null;
 
+        try
+        {
+            _sprites.Upload(commands);
+
+            // The frame's passes, in the order RenderPass declares them (design section 10). The shadow pass
+            // runs with nothing drawn in it until there are shadow casters.
+            for (var pass = 0; pass < SpriteQueue.PassCount; pass++)
+            {
+                var drawing = target.BeginLoadedPass(commands);
+                _sprites.Draw(drawing, commands, (RenderPass)pass, _pixelToClip);
+                SDL_EndGPURenderPass(drawing);
+            }
+        }
+        catch (PlatformException)
+        {
+            SDL_CancelGPUCommandBuffer(commands);
+            _sprites.Reset();
+            throw;
+        }
+
+        _sprites.Reset();
         var fence = GpuCommands.SubmitWithFence(commands, "a frame");
         var submitted = Stopwatch.GetTimestamp();
         GpuCommands.WaitForAndRelease(_app.Device, fence, "a frame");
         return new(_started, submitted, Stopwatch.GetTimestamp());
     }
 
+    /// <summary>Releases the GPU objects the renderer's frames draw with, before its <see cref="App"/>.</summary>
+    public void Dispose() => _sprites.Dispose();
+
     // What the renderer chose, so an agent reading the log knows which backend and GPU a run drew on.
     [LogMessage(
         LogLevel.Information,
-        "Renderer on GPU backend {GpuBackend} and device {GpuDevice}, with {FramesInFlight} frames in flight and a render target limit of {MaxTargetSize} pixels on a side")]
+        "Renderer on GPU backend {GpuBackend} and device {GpuDevice}, with {FramesInFlight} frames in flight, {SpritesPerFrame} sprites a frame and a render target limit of {MaxTargetSize} pixels on a side")]
     private static partial void RendererCreated(
-        JsonLinesLogger logger, string gpuBackend, string gpuDevice, long framesInFlight, long maxTargetSize);
+        JsonLinesLogger logger,
+        string gpuBackend,
+        string gpuDevice,
+        long framesInFlight,
+        long spritesPerFrame,
+        long maxTargetSize);
 
-    // Every target the renderer refuses, with the size asked for and the limit, so an agent sees why.
+    // Every target or texture the renderer refuses, with the size asked for and the limit, so an agent sees why.
     [LogMessage(
         LogLevel.Error,
-        "Refused a render target of {Width} by {Height} pixels: this renderer's limit is {MaxTargetSize} pixels on a side")]
-    private static partial void TargetRefused(JsonLinesLogger logger, long width, long height, long maxTargetSize);
+        "Refused a {What} of {Width} by {Height} pixels: this renderer's limit is {MaxTargetSize} pixels on a side")]
+    private static partial void SizeRefused(
+        JsonLinesLogger logger, string what, long width, long height, long maxTargetSize);
 
-    private ArgumentOutOfRangeException Refused(int width, int height, string message)
+    private void ThrowIfOverTheLimit(string what, int width, int height)
     {
-        TargetRefused(_logger, width, height, MaxTargetSize);
-        return new ArgumentOutOfRangeException(width < 1 || width > MaxTargetSize ? nameof(width) : nameof(height), message);
+        if (width >= 1 && height >= 1 && width <= MaxTargetSize && height <= MaxTargetSize)
+        {
+            return;
+        }
+
+        SizeRefused(_logger, what, width, height, MaxTargetSize);
+        var message = width < 1 || height < 1
+            ? $"A {what} of {width} by {height} pixels is not a size: every side must be at least 1 and at most this renderer's limit of {MaxTargetSize} pixels."
+            : $"A {what} of {width} by {height} pixels is over this renderer's limit of {MaxTargetSize} pixels on a side.";
+        throw new ArgumentOutOfRangeException(
+            width < 1 || width > MaxTargetSize ? nameof(width) : nameof(height), message);
     }
 
     private OffscreenTarget ThrowIfNoFrameIsRunning() =>

@@ -1,0 +1,456 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Diagnostics;
+using System.Numerics;
+using Economicon.Core;
+using Economicon.Platform;
+using Economicon.Testing;
+using Microsoft.Extensions.Logging;
+using NUnit.Framework;
+
+namespace Economicon.Render.Tests;
+
+// One App at a time in a process, and allocation is measured here, so this fixture never runs beside another.
+[NonParallelizable]
+public class SpriteTests
+{
+    // A target big enough that every block checked below is many pixels across, and small enough that a frame
+    // on a software GPU stays well inside a fast test's 1 s.
+    private const int TargetWidth = 64;
+    private const int TargetHeight = 32;
+
+    // The numbered-tile texture: every texel has a colour of its own, so a sub-rectangle drawn mirrored,
+    // turned or one texel off cannot pass.
+    private const int TextureWidth = 4;
+    private const int TextureHeight = 2;
+
+    // Each texel is drawn over a block of this many pixels on a side, at a pixel-aligned position, so no
+    // pixel's centre lies on an edge between two texels and every pixel has one right colour on any GPU.
+    private const int TexelSize = 8;
+
+    private App _app;
+    private JsonLinesLog _log;
+    private Renderer _renderer;
+    private OffscreenTarget _target;
+    private Texture _tiles;
+    private Texture _white;
+    private byte[] _pixels;
+
+    [OneTimeSetUp]
+    public void CreateTheAppTheTargetAndTheTextures()
+    {
+        _app = new App();
+        _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+        _renderer = new Renderer(_app, Settings, _log);
+        _target = _renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
+        _tiles = _renderer.CreateTexture(TextureWidth, TextureHeight, NumberedTiles());
+
+        // One opaque white texel, so a sprite drawn through it shows its tint and nothing else.
+        _white = _renderer.CreateTexture(1, 1, [255, 255, 255, 255]);
+        _pixels = new byte[TargetWidth * TargetHeight * OffscreenTarget.BytesPerPixel];
+    }
+
+    [OneTimeTearDown]
+    public void DisposeTheTexturesTheTargetAndTheApp()
+    {
+        _white.Dispose();
+        _tiles.Dispose();
+        _target.Dispose();
+        _renderer.Dispose();
+        _log.Dispose();
+        _app.Dispose();
+    }
+
+    private static RendererSettings Settings =>
+        new(RendererSettings.DefaultFramesInFlight, RendererSettings.DefaultSpritesPerFrame);
+
+    private static Rgba ClearColour => new(32, 64, 128, 255);
+
+    private static Rgba White => new(255, 255, 255, 255);
+
+    private static Material PointSampled => new(TextureFilter.Nearest);
+
+    private static Material Smoothed => new(TextureFilter.Linear);
+
+    // Every texel of a 2 by 1 sub-rectangle in turn, drawn 8 pixels to the texel: a sprite that sampled the
+    // whole texture, the wrong texels, or them mirrored cannot pass.
+    [Test]
+    public void DrawSprite_OfASubRectangleOfATexture_PutsEachTexelOnExactlyTheExpectedPixels(
+        [Values(0, 2)] int sourceLeft,
+        [Values(0, 1)] int sourceTop,
+        [Values(0, 1)] int texelX)
+    {
+        TestContext.Out.WriteLine($"GPU backend: {_app.GpuBackend}, device: {_app.GpuDevice}");
+        var sprite = new Sprite(
+            new Vector2(16, 8),
+            new Vector2(2 * TexelSize, TexelSize),
+            new TexelRect(sourceLeft, sourceTop, 2, 1),
+            White);
+
+        DrawOverAClearedTarget(_tiles, PointSampled, sprite);
+
+        var block = new PixelBlock(16 + (texelX * TexelSize), 8, TexelSize, TexelSize);
+        var texel = Texel(sourceLeft + texelX, sourceTop);
+        Assert.That(
+            Pixels.CountOtherThan(_pixels, TargetWidth, block, texel.Red, texel.Green, texel.Blue, texel.Alpha),
+            Is.Zero);
+    }
+
+    // The tint multiplies the texel, each channel of both a fraction of 255 (the decision record, T3). A
+    // channel may be 1 out: the GPU rounds in its own fixed-point maths.
+    [Test]
+    public void DrawSprite_WithATint_MultipliesEachTexelByTheTint()
+    {
+        var tint = new Rgba(128, 64, 255, 255);
+        var sprite = new Sprite(
+            new Vector2(16, 8), new Vector2(TexelSize, TexelSize), new TexelRect(0, 0, 1, 1), tint);
+
+        DrawOverAClearedTarget(_tiles, PointSampled, sprite);
+
+        var texel = Texel(0, 0);
+        Assert.That(
+            Pixels.FurthestChannelFrom(
+                _pixels,
+                TargetWidth,
+                new PixelBlock(16, 8, TexelSize, TexelSize),
+                new Rgba(
+                    Multiplied(texel.Red, tint.Red),
+                    Multiplied(texel.Green, tint.Green),
+                    Multiplied(texel.Blue, tint.Blue),
+                    Multiplied(texel.Alpha, tint.Alpha))),
+            Is.LessThanOrEqualTo(1));
+    }
+
+    // The four bands around the sprite, which together are every pixel outside it.
+    [TestCase(0, 0, TargetWidth, 8, TestName = "{m}(above)")]
+    [TestCase(0, 16, TargetWidth, 16, TestName = "{m}(below)")]
+    [TestCase(0, 8, 16, 8, TestName = "{m}(left)")]
+    [TestCase(48, 8, 16, 8, TestName = "{m}(right)")]
+    public void DrawSprite_OutsideTheSprite_GivesTheClearColourInEveryPixel(int left, int top, int width, int height)
+    {
+        var sprite = new Sprite(
+            new Vector2(16, 8), new Vector2(32, 8), new TexelRect(0, 0, TextureWidth, TextureHeight), White);
+
+        DrawOverAClearedTarget(_tiles, PointSampled, sprite);
+
+        Assert.That(
+            Pixels.CountOtherThan(
+                _pixels, TargetWidth, new PixelBlock(left, top, width, height),
+                ClearColour.Red, ClearColour.Green, ClearColour.Blue, ClearColour.Alpha),
+            Is.Zero);
+    }
+
+    // The frame's passes run scene, then overlays, then UI, whatever order the sprites were given in: three
+    // sprites nested on the same centre, submitted smallest and last-drawn first, leave the UI colour in the
+    // middle, the overlay colour in the ring around it and the scene colour in the outer ring.
+    [Test]
+    public void Frame_WithNestedSpritesSubmittedUiFirst_DrawsTheScenePassFirstAndTheUiPassLast()
+    {
+        var ui = new Rgba(255, 0, 0, 255);
+        var overlay = new Rgba(0, 255, 0, 255);
+        var scene = new Rgba(0, 0, 255, 255);
+
+        _renderer.BeginFrame(_target, ClearColour, clears: 1);
+        _renderer.DrawSprite(RenderPass.Ui, _white, PointSampled, Nested(8, ui));
+        _renderer.DrawSprite(RenderPass.Overlays, _white, PointSampled, Nested(16, overlay));
+        _renderer.DrawSprite(RenderPass.Scene, _white, PointSampled, Nested(24, scene));
+        _renderer.EndFrame();
+        _target.ReadPixels(_pixels);
+
+        Assert.That(Pixels.CountOtherThan(_pixels, TargetWidth, Middle(8), ui.Red, ui.Green, ui.Blue, ui.Alpha), Is.Zero);
+        Assert.That(
+            Pixels.CountOtherThan(_pixels, TargetWidth, Ring(8, 16), overlay.Red, overlay.Green, overlay.Blue, overlay.Alpha),
+            Is.Zero);
+        Assert.That(
+            Pixels.CountOtherThan(_pixels, TargetWidth, Ring(16, 24), scene.Red, scene.Green, scene.Blue, scene.Alpha),
+            Is.Zero);
+    }
+
+    // The shadow pass is in the frame's sequence and draws nothing: nothing casts a shadow yet (meshes and
+    // lights are later goals), so a sprite submitted to it is a mistake, not a silent no-op.
+    [Test]
+    public void DrawSprite_IntoTheShadowPass_ThrowsNamingThePass()
+    {
+        _renderer.BeginFrame(_target, ClearColour, clears: 1);
+
+        try
+        {
+            Assert.That(
+                () => _renderer.DrawSprite(RenderPass.Shadows, _white, PointSampled, Nested(8, White)),
+                Throws.InstanceOf<ArgumentOutOfRangeException>().With.Message.Contains(nameof(RenderPass.Shadows)));
+        }
+        finally
+        {
+            _renderer.EndFrame();
+        }
+    }
+
+    // The blending the engine draws with: result = source + destination * (1 - source alpha), on colours
+    // whose channels are already multiplied by their alpha (the decision record, T3). Half-transparent white
+    // over the opaque clear colour must land halfway, within 1 per channel of the GPU's rounding.
+    [Test]
+    public void DrawSprite_HalfTransparentOverTheClearColour_BlendsBySourcePlusDestinationTimesOneMinusSourceAlpha()
+    {
+        // Premultiplied: white at half alpha is 128 in every channel, not 255.
+        var halfWhite = new Rgba(128, 128, 128, 128);
+        var sprite = new Sprite(
+            new Vector2(16, 8), new Vector2(TexelSize, TexelSize), new TexelRect(0, 0, 1, 1), halfWhite);
+
+        DrawOverAClearedTarget(_white, PointSampled, sprite);
+
+        Assert.That(
+            Pixels.FurthestChannelFrom(
+                _pixels,
+                TargetWidth,
+                new PixelBlock(16, 8, TexelSize, TexelSize),
+                new Rgba(
+                    Blended(halfWhite.Red, halfWhite.Alpha, ClearColour.Red),
+                    Blended(halfWhite.Green, halfWhite.Alpha, ClearColour.Green),
+                    Blended(halfWhite.Blue, halfWhite.Alpha, ClearColour.Blue),
+                    Blended(halfWhite.Alpha, halfWhite.Alpha, ClearColour.Alpha))),
+            Is.LessThanOrEqualTo(1));
+    }
+
+    // Point sampling takes the one texel under a pixel's centre, so a sprite drawn across two texels has only
+    // their two colours; a material asking for linear filtering mixes them.
+    [Test]
+    public void DrawSprite_ThroughALinearMaterial_MixesTheTexelsWherePointSamplingWouldNot()
+    {
+        var across = new Sprite(
+            new Vector2(16, 8), new Vector2(2 * TexelSize, TexelSize), new TexelRect(0, 0, 2, 1), White);
+        var block = new PixelBlock(16, 8, 2 * TexelSize, TexelSize);
+
+        DrawOverAClearedTarget(_tiles, PointSampled, across);
+        var pointSampledMixes = Pixels.CountNeitherOf(_pixels, TargetWidth, block, Texel(0, 0), Texel(1, 0));
+        DrawOverAClearedTarget(_tiles, Smoothed, across);
+        var smoothedMixes = Pixels.CountNeitherOf(_pixels, TargetWidth, block, Texel(0, 0), Texel(1, 0));
+
+        Assert.That(pointSampledMixes, Is.Zero);
+        Assert.That(smoothedMixes, Is.GreaterThan(0));
+    }
+
+    [Test]
+    public void DrawSprite_FrameAfterFrame_AllocatesNothing()
+    {
+        // As few frames as the other frame loops in this project, for the same reason: a frame is slow where
+        // the GPU is software, and only the very first frame was ever seen to allocate.
+        const int WarmUpFrames = 4;
+        const int MeasuredFrames = 16;
+        const int LastFrame = WarmUpFrames + MeasuredFrames - 1;
+
+        // The frame's number is the clear colour's blue and the sprite's position, so no frame's pixels are
+        // the frame before's.
+        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, frame =>
+        {
+            _renderer.BeginFrame(_target, new Rgba(32, 64, (byte)frame, 255), clears: 1);
+            _renderer.DrawSprite(RenderPass.Scene, _tiles, PointSampled, new Sprite(
+                new Vector2(frame, 8), new Vector2(TexelSize, TexelSize), new TexelRect(0, 0, 1, 1), White));
+            _renderer.EndFrame();
+            _target.ReadPixels(_pixels);
+        });
+
+        Assert.That(allocated, Is.Zero);
+
+        // The last frame really drew: its own clear colour above the sprite, and its texel under it.
+        var texel = Texel(0, 0);
+        Assert.That(
+            Pixels.CountOtherThan(_pixels, TargetWidth, new PixelBlock(0, 0, TargetWidth, 8), 32, 64, LastFrame, 255),
+            Is.Zero);
+        Assert.That(
+            Pixels.CountOtherThan(
+                _pixels, TargetWidth, new PixelBlock(LastFrame, 8, TexelSize, TexelSize),
+                texel.Red, texel.Green, texel.Blue, texel.Alpha),
+            Is.Zero);
+    }
+
+    [Test]
+    public void DrawSprite_InAFrame_StampsItsStartThenItsSubmitThenTheGpuFinishing()
+    {
+        var before = Stopwatch.GetTimestamp();
+        var frame = DrawOverAClearedTarget(_white, PointSampled, Nested(8, White));
+        var after = Stopwatch.GetTimestamp();
+
+        Assert.That(new[] { before, frame.Started, frame.Submitted, frame.Finished, after }, Is.Ordered);
+    }
+
+    [Test]
+    public void DrawSprite_WithNoFrameRunning_ThrowsInvalidOperation()
+    {
+        Assert.That(
+            () => _renderer.DrawSprite(RenderPass.Scene, _white, PointSampled, Nested(8, White)),
+            Throws.InstanceOf<InvalidOperationException>());
+    }
+
+    [Test]
+    public void DrawSprite_WithADisposedTexture_ThrowsObjectDisposed()
+    {
+        var texture = _renderer.CreateTexture(1, 1, [255, 255, 255, 255]);
+        texture.Dispose();
+        _renderer.BeginFrame(_target, ClearColour, clears: 1);
+
+        try
+        {
+            Assert.That(
+                () => _renderer.DrawSprite(RenderPass.Scene, texture, PointSampled, Nested(8, White)),
+                Throws.InstanceOf<ObjectDisposedException>());
+        }
+        finally
+        {
+            _renderer.EndFrame();
+        }
+    }
+
+    // A sub-rectangle reaching past the texture would sample its edge texel over and over, which is a wrong
+    // picture rather than an error: a mod's own sprite is untrusted input, so it is refused by name.
+    [TestCase(0, 0, 5, 1)]
+    [TestCase(0, 0, 1, 3)]
+    [TestCase(-1, 0, 1, 1)]
+    [TestCase(0, 0, 0, 1)]
+    public void DrawSprite_WithASubRectangleOutsideTheTexture_ThrowsNamingItAndTheTexturesSize(
+        int left, int top, int width, int height)
+    {
+        var sprite = new Sprite(
+            new Vector2(16, 8), new Vector2(TexelSize, TexelSize), new TexelRect(left, top, width, height), White);
+        _renderer.BeginFrame(_target, ClearColour, clears: 1);
+
+        try
+        {
+            Assert.That(
+                () => _renderer.DrawSprite(RenderPass.Scene, _tiles, PointSampled, sprite),
+                Throws.InstanceOf<ArgumentOutOfRangeException>().With.Message
+                    .Contains($"{left}, {top}, {width} by {height}").And.Message
+                    .Contains($"{TextureWidth} by {TextureHeight}"));
+        }
+        finally
+        {
+            _renderer.EndFrame();
+        }
+    }
+
+    // The frame's sprite buffers are made once, at the size whoever created the renderer asked for, so a
+    // frame never allocates. One sprite past that is refused by name rather than silently dropped.
+    [Test]
+    public void DrawSprite_PastWhatTheFrameCanHold_ThrowsNamingTheLimit()
+    {
+        const int TwoSprites = 2;
+        var sprite = Nested(8, White);
+        using var log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+        using var renderer = new Renderer(
+            _app, new RendererSettings(RendererSettings.DefaultFramesInFlight, TwoSprites), log);
+        renderer.BeginFrame(_target, ClearColour, clears: 1);
+        renderer.DrawSprite(RenderPass.Scene, _white, PointSampled, sprite);
+        renderer.DrawSprite(RenderPass.Ui, _white, PointSampled, sprite);
+
+        try
+        {
+            Assert.That(
+                () => renderer.DrawSprite(RenderPass.Scene, _white, PointSampled, sprite),
+                Throws.InstanceOf<InvalidOperationException>().With.Message.Contains($"{TwoSprites}"));
+        }
+        finally
+        {
+            renderer.EndFrame();
+        }
+    }
+
+    [Test]
+    public void CreateTexture_WithPixelsThatAreNotItsSize_ThrowsNamingTheSizeItNeeds()
+    {
+        var tooFew = new byte[(TextureWidth * TextureHeight * OffscreenTarget.BytesPerPixel) - 1];
+
+        Assert.That(
+            () => _renderer.CreateTexture(TextureWidth, TextureHeight, tooFew),
+            Throws.ArgumentException.With.Message.Contains("32 bytes"));
+    }
+
+    [TestCase(0, TextureHeight)]
+    [TestCase(TextureWidth, -1)]
+    public void CreateTexture_WithASideOfZeroOrBelow_ThrowsNamingTheSizeAndTheLimit(int width, int height)
+    {
+        Assert.That(
+            () => _renderer.CreateTexture(width, height, NumberedTiles()),
+            Throws.InstanceOf<ArgumentOutOfRangeException>().With.Message
+                .Contains($"{width} by {height}").And.Message
+                .Contains($"{_renderer.MaxTargetSize}"));
+    }
+
+    [Test]
+    public void CreateTexture_OverTheSizeLimit_ThrowsNamingTheSizeAndTheLimit()
+    {
+        var tooLong = _renderer.MaxTargetSize + 1;
+
+        Assert.That(
+            () => _renderer.CreateTexture(tooLong, TextureHeight, NumberedTiles()),
+            Throws.InstanceOf<ArgumentOutOfRangeException>().With.Message
+                .Contains($"{tooLong} by {TextureHeight}").And.Message
+                .Contains($"{_renderer.MaxTargetSize}"));
+    }
+
+    [Test]
+    public void CreateTexture_OfTheSizeItWasAskedFor_GivesATextureOfThatSize()
+    {
+        using var texture = _renderer.CreateTexture(TextureWidth, TextureHeight, NumberedTiles());
+
+        Assert.That((texture.Width, texture.Height), Is.EqualTo((TextureWidth, TextureHeight)));
+    }
+
+    // One frame: the target cleared, one sprite drawn in the scene pass, then the pixels read back.
+    private FrameStamps DrawOverAClearedTarget(Texture texture, Material material, in Sprite sprite)
+    {
+        _renderer.BeginFrame(_target, ClearColour, clears: 1);
+        _renderer.DrawSprite(RenderPass.Scene, texture, material, sprite);
+        var stamps = _renderer.EndFrame();
+        _target.ReadPixels(_pixels);
+        return stamps;
+    }
+
+    // A square sprite of the given side, centred on the target's middle and pixel-aligned, of one texel.
+    private static Sprite Nested(int side, Rgba tint) =>
+        new(
+            new Vector2((TargetWidth - side) / 2, (TargetHeight - side) / 2),
+            new Vector2(side, side),
+            new TexelRect(0, 0, 1, 1),
+            tint);
+
+    private static PixelBlock Middle(int side) =>
+        new((TargetWidth - side) / 2, (TargetHeight - side) / 2, side, side);
+
+    // A block of the ring between two squares nested on the same centre: the strip of the larger one that
+    // lies above the smaller one.
+    private static PixelBlock Ring(int inner, int outer) =>
+        new((TargetWidth - inner) / 2, (TargetHeight - outer) / 2, inner, (outer - inner) / 2);
+
+    // What the GPU's blending leaves where a premultiplied source covers the destination.
+    private static byte Blended(byte source, byte sourceAlpha, byte destination) =>
+        (byte)Math.Round(source + (destination * (1 - (sourceAlpha / 255.0))));
+
+    private static byte Multiplied(byte texel, byte tint) => (byte)Math.Round(texel * tint / 255.0);
+
+    // Generated test art: every texel its own colour, its column in the red and its row in the green, with a
+    // checkerboard in the blue, so a texture drawn mirrored, turned or out of step cannot pass.
+    private static byte[] NumberedTiles()
+    {
+        var texels = new byte[TextureWidth * TextureHeight * OffscreenTarget.BytesPerPixel];
+        for (var y = 0; y < TextureHeight; y++)
+        {
+            for (var x = 0; x < TextureWidth; x++)
+            {
+                var texel = texels.AsSpan(((y * TextureWidth) + x) * OffscreenTarget.BytesPerPixel);
+                var colour = Texel(x, y);
+                texel[0] = colour.Red;
+                texel[1] = colour.Green;
+                texel[2] = colour.Blue;
+                texel[3] = colour.Alpha;
+            }
+        }
+
+        return texels;
+    }
+
+    private static Rgba Texel(int x, int y) =>
+        new(
+            (byte)(40 + (x * 50)),
+            (byte)(40 + (y * 100)),
+            (x + y) % 2 == 0 ? byte.MaxValue : byte.MinValue,
+            byte.MaxValue);
+}
