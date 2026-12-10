@@ -69,3 +69,24 @@ the refusal arrives wrapped: the outer message names the invariant, its module a
 is a bug in the module that wrote it, so it stays an engine error like any other throw out of a check, and
 `InvariantFailedException` goes on meaning only "a rule this world was given is broken".
 **To change it later:** one `catch` in `Invariants.Check` and the two tests that read the wrapped refusal.
+
+## A5 (T6, 2026-12-10): The speed limit on checking rules stays where you set it, at a tenth of a tick
+**Question:** The epic's row for this child says the ten rules may add at most 10 % to the median tick. On a
+quiet pass they add 6.7 % to 7.7 %, but on a pass taken while the owner's game and a VM run beside it they
+add 15 % to 47 % and the allowance fails. Does the allowance stand as the owner set it?
+**Options:** (a) leave it at 10 % and judge a miss the way goal.md's *Performance* section says - a pass
+stands, a miss is re-measured once the PC is quieter before it counts - which is how `core-load`'s own budget
+was already judged (its progress.md, T2: three runs whose worst tick reached 14.0 to 19.6 ms while the
+owner's games ran); (b) raise it, which only the owner may do and which this task's measurements do not
+support, since the quiet figure leaves a quarter of the allowance unused; (c) change the scenario's shape so
+the rules read fewer rows, which would stop measuring what the goal asked to measure.
+**Chosen:** (a). Seven consecutive quiet passes came in at 6.7 % to 7.7 % of the median the rules are read
+against, so the budget is met with about a quarter to spare and no agent may loosen it. Worth knowing: the
+check is the tick's one serial piece - the tick's ten visit passes are split over eight worker threads while
+the check walks the field store on the tick thread alone - and the allowance is a difference of two ~2 ms
+medians, so it carries both medians' noise. In the loaded passes that missed it, 12 to 15 of the suite's 23
+scenarios failed and `core-load` itself was among them, so `econ bench` was already saying the machine was
+busy rather than that this scenario was slow.
+**To change it later:** one number, `InvariantsMayAddPercent` in `src/Economicon.Cli/EngineSuite.Budgets.cs`,
+and the test that reads it. The three baselines in `benchmarks/baselines.jsonl` would not need re-recording:
+they record times, not the allowance.

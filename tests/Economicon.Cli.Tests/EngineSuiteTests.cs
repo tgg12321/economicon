@@ -431,6 +431,9 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, EntityLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, CommandLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, CoreLoadDebugRun, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, CoreLoadInvariants, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, CoreLoadInvariantsOff, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, WithNoDiagnostics, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, WithCaptureOff, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, WithCaptureOn, new ScenarioBaseline(0, 0, 0));

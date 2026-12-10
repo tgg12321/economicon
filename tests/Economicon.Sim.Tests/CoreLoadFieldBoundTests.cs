@@ -27,7 +27,12 @@ public class CoreLoadFieldBoundTests
 
     // Well over the bound, and over it after the field pass has halved it too: the fold leaves half of what
     // a row held plus a draw under one, so a row of ten is over five on the tick the check reads.
-    private static readonly Fixed64 OverTheBound = Fixed64.FromRaw(10 * Fixed64.One.Raw);
+    private static readonly long RawOverTheBound = 10 * Fixed64.One.Raw;
+
+    // And well under it: a row of minus ten is under minus four after the pass has halved it and added a
+    // draw under one. The check reads a raw value unsigned, so a negative row is the other end of the one
+    // comparison it makes.
+    private static readonly long RawUnderTheBound = -RawOverTheBound;
 
     [Test]
     public void Build_AskedForTheScenariosFieldBounds_GivesAWorldCheckingOneUnderEachOfTheirIds()
@@ -91,9 +96,11 @@ public class CoreLoadFieldBoundTests
 
     // The bug this catches: an invariant that reads the wrong column, stops at the first row or compares the
     // wrong way round would report nothing here, and the speed scenario would then measure a check that
-    // reads nothing.
-    [Test]
-    public void Advance_WithOneFieldRowOverItsBound_FailsEveryFieldBoundInvariantNamingTheRow()
+    // reads nothing. Both ends of the bound, because the check reads a raw value unsigned and makes one
+    // comparison of the two: a row under zero and a row at or over two are the two sides of it.
+    [TestCase(true)]
+    [TestCase(false)]
+    public void Advance_WithOneFieldRowOutsideItsBound_FailsEveryFieldBoundInvariantNamingTheRow(bool over)
     {
         var module = AModule(CoreLoadModule.ScenarioFieldBoundInvariants);
 
@@ -102,7 +109,8 @@ public class CoreLoadFieldBoundTests
         using var host = AWorld(module, checksStoreAccess: false, checkInterval: 1);
         var world = host.Filled();
         var brokenRow = FieldRows - 1;
-        ((TableStore)world.GetStore(CoreLoadModule.FieldId)).Write<Fixed64>(0)[brokenRow] = OverTheBound;
+        ((TableStore)world.GetStore(CoreLoadModule.FieldId)).Write<Fixed64>(0)[brokenRow] =
+            Fixed64.FromRaw(over ? RawOverTheBound : RawUnderTheBound);
 
         var failed = Assert.Throws<InvariantFailedException>(() => world.Advance());
 

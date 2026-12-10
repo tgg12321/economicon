@@ -22,10 +22,16 @@ internal sealed class CoreLoadFieldBound(TableStore field) : IInvariant
         // else, which is what the scenario measures.
         var rows = field.Read<Fixed64>(CoreLoadFold.Column);
         var bound = Bound;
+
+        // Both ends of the bound in one unsigned comparison: read unsigned, a raw value under zero is above
+        // every positive one, so one comparison catches a negative row and a row at or over two alike. The
+        // two signed comparisons that say the same thing cost the scenario's tick 257 us where this costs it
+        // about 150 us (progress.md, T6).
+        var rawBound = (ulong)bound.Raw;
         for (var row = 0; row < rows.Length; row++)
         {
             var level = rows[row];
-            if (level < Fixed64.Zero || level >= bound)
+            if ((ulong)level.Raw >= rawBound)
             {
                 context.Fail(
                     FormattableString.Invariant(

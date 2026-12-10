@@ -830,3 +830,116 @@ ticks without them.
 - `Rendezvous` is public in `Economicon.Testing` now. It is test support, like `Allocation` and `Golden`
   beside it, but it is the first member there that is only useful with a `JobScheduler`; if `Economicon.Testing`
   is ever split into a sim-facing and a host-facing half, this goes in the host-facing one.
+
+## 2026-12-10 — T6: the budget scenario, `core-load` with ten rules checked every tick
+
+`econ bench` has the goal's *Performance* scenario and the two scenarios it is read against, all three
+beside plain `core-load` in one pass of the engine suite:
+
+| Scenario | Rules registered | Debug-run switch | Checks | Budget |
+|----------|------------------|------------------|--------|--------|
+| `engine:core-load` (already there) | 0 | off | never | the epic's 4 / 6.9 / 13.9 ms |
+| `engine:core-load-debug-run` | 0 | on | every tick | none; the row the next one is read against |
+| `engine:core-load-invariants` | 10 | on | every tick | at most 10 % over `core-load-debug-run`'s median |
+| `engine:core-load-invariants-off` | 10 | off | never | `core-load`'s own, and at most 10 % over its median |
+
+They run in that order in one pass (`EngineSuite.Scenarios`), because each allowance is the difference
+between two medians measured minutes apart on one machine.
+
+**The shape of the ten rules.** `CoreLoadModule.FieldBoundInvariants` says how many invariants the module
+registers over its own field store; the scenario asks for `ScenarioFieldBoundInvariants` (10) and plain
+`core-load` asks for none. Each is an `InvariantDeclaration` of its own ID
+(`engine:core-load-field-bound-0` to `-9`), declaring `Reads = [engine:core-load-field]`, and the ten share
+one `CoreLoadFieldBound` check object: an invariant holds no state, and a failure is reported under the ID in
+the context rather than under the object that checked. One check reads column 0 of the 65,536-row field store
+once and walks every row, so a check tick reads 655,360 rows. The bound is the one the field pass itself
+keeps - a row is halved and then grown by a draw under one, so it stays at or over zero and under two
+(`CoreLoadFold`) - and a row outside it is reported with its row number, the store and the level. The ten are
+registered by the module that makes the store, because a module cannot reach another module's store at build
+time today (`ModuleBuilder` has no store lookup); a mod registers its rules over its own stores the same way.
+
+**Measured on the owner's PC, Release, `econ bench engine --json`.** The clean pass below exited 0 with all
+23 scenarios passing (processors 16-31, mask 0xFFFF0000, the agent job's CCD):
+
+| Scenario | median | 99th pct | maximum | bytes | adds over | its median adds | allowed |
+|----------|--------|----------|---------|-------|-----------|-----------------|---------|
+| `core-load` | 1,988,000 ns | 2,265,200 ns | 2,653,500 ns | 0 | — | — | — |
+| `core-load-debug-run` | 1,999,100 ns | 2,233,100 ns | 2,454,800 ns | 0 | — | — | — |
+| `core-load-invariants` | 2,152,400 ns | 2,540,900 ns | 2,635,800 ns | 0 | `core-load-debug-run` | 153,300 ns (**7.7 %**) | 199,910 ns (10 %) |
+| `core-load-invariants-off` | 1,993,300 ns | 2,264,600 ns | 2,399,900 ns | 0 | `core-load` | 5,300 ns (**0.3 %**) | 198,800 ns (10 %) |
+
+The off row against plain `core-load` in that same pass: median **+0.27 %**, 99th percentile **-0.03 %** -
+inside the regression tolerances the goal names (10 % median, 25 % 99th percentile), which is the third proof
+that checks off cost one flag check a tick. All four worlds ended that pass at the same final state hash,
+`0x6CF0D71E08FB928E`: a rule reads the world and changes nothing.
+
+Seven consecutive quiet passes measured the ten rules at 134,200 / 138,300 / 138,800 / 141,900 / 142,900 /
+144,400 / 153,300 ns added, which is **6.7 % to 7.7 %** of the row they are read against. Passes taken while
+the owner's game and a QEMU VM ran beside them measured 15 % to 47 % and failed the allowance; in the worst
+of those, 12 to 15 of the suite's 23 scenarios failed, `core-load` itself among them with 17 hitches, so the
+pass says nothing about this scenario in particular. The check is the one serial piece of the tick - the
+tick's own ten visit passes are split over eight worker threads, the check walks the field store on the tick
+thread alone - so background load lands on it harder than on the scenario it is read against, and the
+allowance, being a difference of two ~2 ms medians, carries both medians' noise. Judged as the goal says
+(*Performance*: a miss is re-measured once the PC is quieter before it counts), the budget is met with about
+a quarter of it to spare, and it stands unchanged.
+
+### Decision: how the ten rules read the field store's rows (T6, 2026-12-10)
+**Options:** (a) two signed comparisons a row, `level < Fixed64.Zero || level >= Bound`, which reads as the
+rule is stated; (b) one unsigned comparison a row, `(ulong)level.Raw >= (ulong)Bound.Raw`, which catches both
+ends at once because a negative raw value read unsigned is above every positive one.
+**Sources:** the experiment is the scenario itself, `econ bench engine` in Release on the owner's PC: (a)
+measured the ten rules at 257,500 ns a tick against an allowance of 197,590 ns, (b) at 146,600 ns in the
+next pass and 134,200 to 153,300 ns over the seven quiet passes above. 655,360 rows a tick, so (a) is about
+1.9 cycles a row and (b) about 0.9.
+**Chosen:** (b). The rule it states is the same one - a `Fixed64` at or over zero and under two - and it is
+the difference between a budget missed by a quarter and one met with a quarter to spare. The one line it
+costs is the comment saying why the comparison is unsigned.
+
+**Looked at, not only tested.** `econ bench engine --json` in Release, read through the report rather than
+through a test: each of the three new scenarios carries its own median, 99th percentile, maximum, zero bytes,
+its stored baseline, its 13 systems' times, its world's final state hash and six store hashes, and three
+counts of its own - `invariants` (0, 10, 10), `checkInterval` (1, 1, 0) and `liveEntityCount` (100,000). The
+counts are what say a variant really checked what its name claims: a world whose rules were not registered,
+or one that was not checking them, shows there and not in its times.
+
+**Baselines.** `engine:core-load-debug-run`, `engine:core-load-invariants` and
+`engine:core-load-invariants-off` were recorded into `benchmarks/baselines.jsonl` with
+`econ bench engine --record`, each the median of five runs on the owner's PC as `BaselineRecording` requires.
+No existing baseline was touched: `--record` stores a run only where the missing baseline is the pass's one
+failure, and the file grew by exactly three lines. Nine recording runs were needed for five storable ones,
+because a pass that broke the 10 % allowance is not a pass a baseline may be taken from.
+
+**Gates.** Fast check `GREEN in 24.0s` (build 13.9s, fast tests 7.9s, guard scan 2.2s). Full check
+`GREEN in 322.7s` (build 7.9s, all tests 312.2s, guard scan 2.6s). The full check's first run was red on two
+slow tests, both of which pass on their own and neither of which this task touches except the second:
+`Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated` exited 1 because the test
+seeds one baseline per scenario of the suite and had none for the three new ones, which this task added to
+it; `Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating` measured 240 bytes in the full run and zero
+on its own, which is another fixture's allocation reaching it.
+
+**Notes for review.**
+
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt` changed: `CoreLoadModule.FieldBoundInvariants`,
+  `CoreLoadModule.FieldBoundId(int)` and `const ScenarioFieldBoundInvariants = 10` are declared, which is how
+  a host asks the load for the goal's ten rules. `CoreLoadModule` is already public, as `econ bench` and a
+  game repo's own scenarios build worlds from it.
+- `benchmarks/baselines.jsonl` grew by three lines, the three new scenarios' first baselines for this PC. No
+  line in it was rewritten.
+
+**Follow-ups noticed** (none earns a task):
+
+- The three new scenarios build their world through one nested `CoreLoadVariant`, while `core-load`'s and
+  `command-load`'s own starts each build theirs in place. If a fifth variant is ever added, those two should
+  move onto the same helper.
+- `ModuleBuilder` has no way for one module to read another module's store, so a rule about `core-load`'s
+  field store has to be registered by `core-load`'s own module. Nothing in the repo needs the other shape
+  yet; a mod that wanted to state a rule about the base game's store would.
+- The fast gate went red twice in this session on a timing limit, each time on the first run after a cold
+  build and on a different test (`CoreLoadVisitTests` at 1.1 s, then
+  `Run_TimesTheMeasuredTicks_AndTheyAllocateNothingOnTheirThread` at 1.4 s), and green on the next run with
+  the same code. Both are untouched by this task. The fast tier's one-second limit is measured with the
+  runtime still warming up on the first test to run.
+- `Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating` (from `main`, not this goal) measured 240
+  bytes in a full run and zero on its own. Its fixture is not `[NonParallelizable]`, where every other
+  allocation fixture in the repo is, so another fixture's bytes can land in its measurement.
