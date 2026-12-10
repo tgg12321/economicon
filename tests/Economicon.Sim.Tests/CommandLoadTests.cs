@@ -58,6 +58,25 @@ public class CommandLoadTests
         });
     }
 
+    // The row comes from a payload a player, a peer or a save wrote, so an order for a row the load does not
+    // have is rejected and changes nothing: without that check the apply step would reach past the store's
+    // rows for whatever number the bytes held and fail the tick instead.
+    [Test]
+    public void Advance_WithAnOrderForARowTheLoadDoesNotHave_RejectsItAndChangesNoStore()
+    {
+        using var host = new CommandLoadWorld();
+
+        host.SubmitOneOrder(new CommandLoadOrder(CommandLoadModule.Rows, Amount: 5));
+        host.World.Advance();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(host.Module.CommandsApplied, Is.Zero);
+            Assert.That(host.Module.CommandsRejected, Is.EqualTo(1));
+            Assert.That(host.Module.OrderTotal, Is.Zero);
+        });
+    }
+
     /// <summary>
     /// Two worlds given the same commands tick by tick leave the same hash trail, so the scenario measures a
     /// run that is the same on every machine (the determinism rule).
@@ -155,6 +174,10 @@ public class CommandLoadTests
                     CommandLoadModule.OrderOf(sequence), CommandLoadOrder.Write);
             }
         }
+
+        /// <summary>Queues one order of the world's next tick, for a test that submits its own.</summary>
+        internal void SubmitOneOrder(in CommandLoadOrder order) =>
+            World.Submit(_orderType, playerSlot: 0, World.Tick, sequence: 0, in order, CommandLoadOrder.Write);
 
         /// <summary>One tick of the scenario: its orders submitted, then the tick that applies them.</summary>
         internal void SubmitAndAdvance()
