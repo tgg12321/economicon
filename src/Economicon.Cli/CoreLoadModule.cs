@@ -133,6 +133,12 @@ public sealed class CoreLoadModule : IModule
         ArgumentNullException.ThrowIfNull(builder);
 
         var load = new CoreLoad(builder, ChurnPerTick / Archetypes, FillTicks);
+        var fold = new CoreLoadFold(builder, FieldRows);
+        builder.AddSystem(
+            new SystemDeclaration(FoldSystemId, SystemPhase.Update, fold)
+            {
+                Writes = [FieldId, TotalId],
+            });
         for (var visit = 0; visit < VisitSystems; visit++)
         {
             builder.AddSystem(
