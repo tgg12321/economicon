@@ -25,8 +25,9 @@ public class DefSetFuzzTests
     // than thousands: the shapes themselves are large, and one of each already reaches its rejection.
     private const long LimitsToTry = 400;
 
-    // One case is a file written, read, parsed and bound, which is well under a millisecond here. A second is
-    // three orders of magnitude over that: it catches a load that stopped making progress, not a busy PC.
+    // One case is a def file parsed and bound, which is well under a millisecond here. A second is three
+    // orders of magnitude over that: it catches a load that stopped making progress. The file system is left
+    // out of what is timed, so it catches that and not a PC whose disk is busy (progress.md, T11).
     private static readonly TimeSpan PerCase = TimeSpan.FromSeconds(1);
 
     private const string CaseFile = "defs/case.json";
@@ -126,6 +127,14 @@ public class DefSetFuzzTests
             threads: 1);
     }
 
+    [Test]
+    public void WithinThePerCaseLimit_ALoadStillRunningWhenTheLimitHasPassed_FailsTheCase()
+    {
+        Assert.That(
+            () => WithinThePerCaseLimit(StillRunningPastThePerCaseLimit, []),
+            Throws.TypeOf<AssertionException>().With.Message.StartWith("the load took"));
+    }
+
     /// <summary>
     /// One pack, opened once, whose one def file every case rewrites: the pack's file list does not change,
     /// and a def file's bytes are read when the defs are read, so no case pays for opening a pack again.
@@ -146,12 +155,43 @@ public class DefSetFuzzTests
     private static DefSet Load(PackSet packs, DefTypeRegistry defTypes, byte[] bytes)
     {
         _casesRun++;
+
+        // The case file is read here and handed to the load, not read inside the timed region below:
+        // opening and reading a file is the file system's work and not the load's, and on this PC with
+        // another build running it took 1.44 s on a 719-byte file (progress.md, T11). The whole path - the
+        // file written, read, parsed and bound - still runs for every case; only the timing leaves out the
+        // part another process on the PC can stall.
+        var caseFile = packs.Lookup.Find(CaseFile).File!.Value.Read();
+
+        return WithinThePerCaseLimit(() => DefSet.Of(packs.Lookup, defTypes, _ => caseFile), bytes);
+    }
+
+    /// <summary>
+    /// The per-case watchdog. Reading and binding one def file is well under a millisecond here, so a load
+    /// still running <see cref="PerCase"/> later is one that stopped making progress. Thrown rather than
+    /// asserted, so that
+    /// <see cref="WithinThePerCaseLimit_ALoadStillRunningWhenTheLimitHasPassed_FailsTheCase"/> can hold it
+    /// to firing.
+    /// </summary>
+    private static DefSet WithinThePerCaseLimit(Func<DefSet> load, byte[] bytes)
+    {
         var started = Stopwatch.GetTimestamp();
-        var defs = DefSet.Of(packs.Lookup, defTypes);
+        var defs = load();
         var took = Stopwatch.GetElapsedTime(started);
 
-        Assert.That(took, Is.LessThan(PerCase), $"the load took {took} on {Shown(bytes)}");
-        return defs;
+        return took < PerCase
+            ? defs
+            : throw new AssertionException($"the load took {took} on {Shown(bytes)}");
+    }
+
+    // A load that stopped making progress, as the watchdog sees one: still running once the limit has
+    // passed. Spun on the clock rather than slept, because a sleep is banned (quality/BannedSymbols.txt)
+    // and because a load that hangs is burning the CPU rather than waiting on anything.
+    private static DefSet StillRunningPastThePerCaseLimit()
+    {
+        var started = Stopwatch.GetTimestamp();
+        SpinWait.SpinUntil(() => Stopwatch.GetElapsedTime(started) > PerCase);
+        return DefSet.Of(ContentLookup.Of([]), Things.Registered());
     }
 
     private static Gen<byte[]> Files() => Gen.OneOf(
