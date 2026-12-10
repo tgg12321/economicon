@@ -50,6 +50,18 @@ public readonly record struct ContentValue
     /// </summary>
     public int ChildCount => Node.ChildCount;
 
+    /// <summary>The pack, file, line and column this value was written at, as a fault or a bound field names it.</summary>
+    internal ContentLocation Where => new(Pack, Path, Line, Column);
+
+    /// <summary>
+    /// Text exactly as the file wrote it, its quotes included and its escapes unresolved, so it can be
+    /// handed straight to a JSON reader or writer rather than transcoded twice. The text of a
+    /// <see cref="ContentValueKind.Text"/> or a <see cref="ContentValueKind.Member"/> starts one byte past
+    /// its opening quote and ends at its closing one, so the quotes are the bytes on either side of it.
+    /// </summary>
+    internal ReadOnlySpan<byte> QuotedText =>
+        File.Source.Span.Slice(Node.TextStart - 1, Node.TextLength + 2);
+
     private ContentFile File =>
         _file ?? throw new InvalidOperationException("This content value is the default value and has no file.");
 

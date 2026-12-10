@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using NUnit.Framework;
+
+namespace Economicon.Content.Tests;
+
+/// <summary>
+/// The defs of a whole pack set, read and bound: every def file of every pack in load order, each def bound
+/// to the record type registered for the type it names, and every fault named with the pack, file and line
+/// it is at. A mod's pack goes through this exactly as the base pack does.
+/// </summary>
+public class DefSetTests
+{
+    private const string Defs = "defs/things.json";
+
+    private static readonly string[] BothDefs = ["sample:thing-001", "sample:thing-002"];
+
+    private static readonly string[] BaseThenTheMod = ["base", "mod"];
+
+    private static readonly string[] OnlyTheSecondThing = ["sample:thing-002"];
+
+    [Test]
+    public void Of_APackOfDefs_BindsEachOneUnderTheTypeAndIdItNames()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = Opened(folder, "base", (Defs, $"[\n{OneDef("sample:thing-001")},\n{OneDef("sample:thing-002")}\n]"));
+
+        var defs = DefSet.Of(packs.Lookup, Things.Registered());
+
+        Assert.That(defs.Errors, Is.Empty, Faults(defs));
+        Assert.Multiple(() =>
+        {
+            Assert.That(defs.Ok, Is.True);
+            Assert.That(defs.Defs.Select(def => def.Id.ToString()), Is.EqualTo(BothDefs));
+            Assert.That(defs.Defs[0].TypeId, Is.EqualTo(Things.Type));
+            Assert.That(defs.Defs[0].Where.Pack, Is.EqualTo("base"));
+            Assert.That(defs.Defs[0].Where.Path, Is.EqualTo(Defs));
+            Assert.That(((ThingDef)defs.Defs[1].Value).Label, Is.EqualTo("sample:thing-002"));
+        });
+    }
+
+    [Test]
+    public void Of_ADefFileWithCommentsAndATrailingComma_ReadsTheDefsInIt()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = Opened(folder, "base", (Defs, $$"""
+            // Modders edit these files by hand (design section 7).
+            [
+              /* one thing */
+              {{OneDef("sample:thing-001")}},
+            ]
+            """));
+
+        var defs = DefSet.Of(packs.Lookup, Things.Registered());
+
+        Assert.That(defs.Errors, Is.Empty, Faults(defs));
+        Assert.That(defs.Defs, Has.Length.EqualTo(1));
+    }
+
+    [Test]
+    public void Of_TwoPacks_BindsTheDefsOfBothPackByPackInLoadOrder()
+    {
+        using var folder = TestFolder.Create();
+        var basePack = PackAt(folder, "base", null, (Defs, $"[{OneDef("sample:thing-001")}]"));
+        var mod = PackAt(folder, "mod", "base", (Defs, $"[{OneDef("mod:thing-001")}]"));
+        using var packs = PackSet.Open([mod, basePack]);
+
+        var defs = DefSet.Of(packs.Lookup, Things.Registered());
+
+        Assert.That(defs.Errors, Is.Empty, Faults(defs));
+        Assert.That(defs.Defs.Select(def => def.Where.Pack), Is.EqualTo(BaseThenTheMod),
+            "a def in a later pack overrides by ID, so both files are read, in load order");
+    }
+
+    [Test]
+    public void Of_AFileThatIsNotUnderTheDefsFolder_IsNotReadAsDefs()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = Opened(folder, "base", ("text/words.json", "{ \"not\": \"a def file\" }"));
+
+        var defs = DefSet.Of(packs.Lookup, Things.Registered());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(defs.Errors, Is.Empty, Faults(defs));
+            Assert.That(defs.Defs, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void Of_AFileWithASyntaxError_ReportsOnlyThatAndStillReadsThePacksOtherFiles()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = Opened(
+            folder,
+            "base",
+            ("defs/broken.json", $"[{OneDef("sample:thing-001")}"),
+            (Defs, $"[{OneDef("sample:thing-002")}]"));
+
+        var defs = DefSet.Of(packs.Lookup, Things.Registered());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(defs.Errors.Select(fault => (fault.Kind, fault.Where.Path)),
+                Is.EqualTo(new[] { (ContentErrorKind.UnclosedArray, "defs/broken.json") }));
+            Assert.That(defs.Defs.Select(def => def.Id.ToString()), Is.EqualTo(OnlyTheSecondThing));
+        });
+    }
+
+    [Test]
+    public void Of_ADefNamingATypeNobodyRegistered_SaysSoAtTheLineThatTypeIsNamedOn()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = Opened(folder, "base", (Defs, $"[\n{OneDef("sample:thing-001").Replace("sample:thing\"", "sample:other\"", StringComparison.Ordinal)}\n]"));
+
+        var defs = DefSet.Of(packs.Lookup, Things.Registered());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(defs.Errors.Select(fault => (fault.Kind, fault.Where.Line)),
+                Is.EqualTo(new[] { (ContentErrorKind.UnknownDefType, 3) }));
+            Assert.That(defs.Errors[0].Message, Does.Contain("sample:other"));
+            Assert.That(defs.Errors[0].Stage, Is.EqualTo(ContentStage.Binding));
+        });
+    }
+
+    [Test]
+    public void Of_ADefWithoutATypeField_SaysSoAtTheLineTheDefStartsOn()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = Opened(folder, "base", (Defs, $"[\n{OneDef("sample:thing-001").Replace("\"type\"", "\"kind\"", StringComparison.Ordinal)}\n]"));
+
+        var defs = DefSet.Of(packs.Lookup, Things.Registered());
+
+        Assert.That(defs.Errors.Select(fault => (fault.Kind, fault.Where.Line, fault.Ids[^1])),
+            Is.EqualTo(new[] { (ContentErrorKind.MissingField, 2, "type") }));
+    }
+
+    [Test]
+    public void Of_ADefWhoseIdIsNotAnId_SaysSoAtTheLineItIsWrittenOn()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = Opened(folder, "base", (Defs, $"[{OneDef("Sample:Thing")}]"));
+
+        var defs = DefSet.Of(packs.Lookup, Things.Registered());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(defs.Errors.Select(fault => (fault.Kind, fault.Ids[^1])),
+                Is.EqualTo(new[] { (ContentErrorKind.WrongFieldType, "id") }));
+            Assert.That(defs.Errors[0].Where.Line, Is.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public void Of_ADefFileThatIsNotAListOfDefs_SaysSo()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = Opened(folder, "base", (Defs, OneDef("sample:thing-001")));
+
+        var defs = DefSet.Of(packs.Lookup, Things.Registered());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(defs.Errors.Select(fault => fault.Kind),
+                Is.EqualTo(new[] { ContentErrorKind.WrongFieldType }));
+            Assert.That(defs.Errors[0].Message, Does.Contain("list of defs"));
+        });
+    }
+
+    [Test]
+    public void Of_ADefWithAFaultyField_ReportsItAndStillBindsTheRestOfTheFile()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = Opened(folder, "base", (Defs, $"[\n{OneDef("sample:thing-001").Replace("\"count\": 7", "\"count\": 1.5", StringComparison.Ordinal)},\n{OneDef("sample:thing-002")}\n]"));
+
+        var defs = DefSet.Of(packs.Lookup, Things.Registered());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(defs.Errors.Select(fault => (fault.Kind, fault.Ids[1])),
+                Is.EqualTo(new[] { (ContentErrorKind.MalformedNumber, "sample:thing-001") }));
+            Assert.That(defs.Defs.Select(def => def.Id.ToString()), Is.EqualTo(OnlyTheSecondThing));
+        });
+    }
+
+    private static string OneDef(string id) => $$"""
+          {
+            "type": "sample:thing",
+            "id": "{{id}}",
+            "count": 7,
+            "rate": 0.1,
+            "enabled": true,
+            "label": "{{id}}",
+            "needs": "sample:thing-002",
+            "steps": [1, 2, 3],
+            "part": { "weight": 2.5, "limit": 9 }
+          }
+        """;
+
+    private static PackSet Opened(TestFolder folder, string name, params (string Path, string Text)[] files) =>
+        PackSet.Open([PackAt(folder, name, null, files)]);
+
+    private static string PackAt(
+        TestFolder folder, string name, string? dependency, params (string Path, string Text)[] files)
+    {
+        folder.Write($"{name}/{PackManifest.FileName}", $$"""
+            {
+              "id": "{{name}}",
+              "version": "1.0.0",
+              "gameVersions": "(,)",
+              "dependencies": [{{(dependency is null ? string.Empty : $"\"{dependency}\"")}}]
+            }
+            """);
+        foreach (var file in files)
+        {
+            folder.Write($"{name}/{file.Path}", file.Text);
+        }
+
+        return folder.PathOf(name);
+    }
+
+    private static string Faults(DefSet defs) =>
+        string.Join("; ", defs.Errors.Select(fault => fault.ToString()));
+}

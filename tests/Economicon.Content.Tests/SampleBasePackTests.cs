@@ -7,9 +7,9 @@ using SampleBasePack;
 namespace Economicon.Content.Tests;
 
 /// <summary>
-/// The sample base pack, read and bound the way any pack is: its def types are registered through the public
-/// registry, its files are written in the layout a modder writes, and every field kind the registry supports
-/// is somewhere in it.
+/// The sample base pack, loaded the way any pack is: opened through the one public call a mod's pack goes
+/// through, its def types registered through the public registry, its files written in the layout a modder
+/// writes, and every field kind the registry supports somewhere in it.
 /// </summary>
 public class SampleBasePackTests
 {
@@ -30,24 +30,23 @@ public class SampleBasePackTests
     }
 
     [Test]
-    public void Bind_EveryDefOfTheSampleBasePack_BindsWithNoFault()
+    public void Load_TheSampleBasePack_HasNoFaultAndBindsEveryDefInIt()
     {
-        var pack = ReadThePack();
+        var defs = Loaded();
 
+        Assert.That(defs.Errors, Is.Empty, string.Join("; ", defs.Errors.Select(fault => fault.ToString())));
         Assert.Multiple(() =>
         {
-            Assert.That(pack.Faults, Is.Empty);
-            Assert.That(pack.Bound, Has.Count.EqualTo(3), "two things and one group");
+            Assert.That(defs.Ok, Is.True);
+            Assert.That(defs.Defs, Has.Length.EqualTo(3), "two things and one group");
+            Assert.That(defs.Defs.Select(def => def.Where.Pack), Is.All.EqualTo("sample"));
         });
     }
 
     [Test]
-    public void Bind_TheSampleThingThatWritesEveryFieldKind_HasTheValueWrittenForEachOfThem()
+    public void Load_TheSampleThingThatWritesEveryFieldKind_HasTheValueWrittenForEachOfThem()
     {
-        var things = ReadThePack().Bound
-            .Select(bound => bound.Value)
-            .OfType<SampleBasePack.ThingDef>()
-            .ToList();
+        var things = Things();
 
         var thing = things[0];
         Assert.Multiple(() =>
@@ -67,9 +66,9 @@ public class SampleBasePackTests
     }
 
     [Test]
-    public void Bind_TheSampleGroup_HasAListOfEveryKindAListCanHold()
+    public void Load_TheSampleGroup_HasAListOfEveryKindAListCanHold()
     {
-        var group = ReadThePack().Bound.Select(bound => bound.Value).OfType<GroupDef>().Single();
+        var group = Loaded().Defs.Select(bound => bound.Value).OfType<GroupDef>().Single();
 
         Assert.Multiple(() =>
         {
@@ -87,40 +86,29 @@ public class SampleBasePackTests
     }
 
     [Test]
-    public void Bind_ADefOfTheSamplePack_KeepsTheFileAndLineEveryValueWasWrittenOn()
+    public void Load_ADefOfTheSamplePack_KeepsThePackFileAndLineEveryValueWasWrittenOn()
     {
-        var thing = ReadThePack().Bound.First(bound => bound.Value is SampleBasePack.ThingDef);
+        var thing = Loaded().Defs.First(bound => bound.Value is SampleBasePack.ThingDef);
 
-        Assert.That(thing.TryGetPosition("count", out var position), Is.True);
-        Assert.That(position, Is.EqualTo(new ContentPosition("sample", "things.json", 8)),
+        Assert.That(thing.WhereOf("count")?.Pack, Is.EqualTo("sample"));
+        Assert.That(thing.WhereOf("count")?.Path, Is.EqualTo("defs/things.json"));
+        Assert.That(thing.WhereOf("count")?.Line, Is.EqualTo(8),
             "the line that field is written on, three comment lines into the file");
     }
 
-    private static (List<BoundDef> Bound, List<DefFault> Faults) ReadThePack()
+    private static List<SampleBasePack.ThingDef> Things() =>
+        [.. Loaded().Defs.Select(bound => bound.Value).OfType<SampleBasePack.ThingDef>()];
+
+    /// <summary>
+    /// The pack opened and its defs bound, through the two public calls a mod's pack goes through: the pack
+    /// set a game loads with, and the defs of that set under the def types the pack registered.
+    /// </summary>
+    private static DefSet Loaded()
     {
         var registry = new DefTypeRegistry();
         BasePack.Register(registry);
-        var binder = registry.Binder();
-        var faults = new List<DefFault>();
-        var bound = new List<BoundDef>();
-        foreach (var file in Directory
-            .EnumerateFiles(Path.Combine(BasePack.Folder, "defs"), "*.json")
-            .OrderBy(path => path, StringComparer.Ordinal))
-        {
-            foreach (var def in DefFile.Read("sample", Path.GetFileName(file), File.ReadAllText(file)))
-            {
-                var one = binder.Bind(TypeOf(def), def, faults);
-                if (one is not null)
-                {
-                    bound.Add(one);
-                }
-            }
-        }
-
-        return (bound, faults);
+        using var packs = PackSet.Open([BasePack.Folder]);
+        Assert.That(packs.Errors, Is.Empty, string.Join("; ", packs.Errors.Select(fault => fault.ToString())));
+        return DefSet.Of(packs.Lookup, registry);
     }
-
-    private static NamespacedId TypeOf(DefValue def) => new(def.Fields
-        .Single(field => string.Equals(field.Name, "type", StringComparison.Ordinal))
-        .Value.Text);
 }

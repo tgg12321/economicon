@@ -60,10 +60,11 @@ public sealed record ContentError
         "dependency-cycle",
         "game-version-mismatch",
         "player-order-breaks-dependency",
+        "unknown-def-type",
     ];
 
     // Indexed by ContentStage, for the same reason.
-    private static readonly ImmutableArray<string> StageNames = ["none", "reading", "ordering"];
+    private static readonly ImmutableArray<string> StageNames = ["none", "reading", "ordering", "binding"];
 
     /// <summary>Reports a fault.</summary>
     /// <param name="kind">What is wrong.</param>

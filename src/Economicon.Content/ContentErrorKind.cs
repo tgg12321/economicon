@@ -53,7 +53,10 @@ public enum ContentErrorKind
     /// <summary>A raw control character inside a string, which must be written as an escape.</summary>
     ControlCharacterInString = 14,
 
-    /// <summary>A number JSON does not allow, such as a leading zero or an exponent with no digits.</summary>
+    /// <summary>
+    /// A number JSON does not allow, such as a leading zero or an exponent with no digits, or one no value
+    /// of the field's own type can hold.
+    /// </summary>
     MalformedNumber = 15,
 
     /// <summary>The file's bytes are not valid UTF-8 text.</summary>
@@ -86,13 +89,13 @@ public enum ContentErrorKind
     /// <summary>The pack holds no manifest, so nothing says what pack it is.</summary>
     ManifestMissing = 25,
 
-    /// <summary>The manifest names a field no manifest has.</summary>
+    /// <summary>A file names a field the thing it describes does not have.</summary>
     UnknownField = 26,
 
-    /// <summary>A field of the manifest holds something of the wrong kind.</summary>
+    /// <summary>A field holds something of the wrong kind, <c>null</c> and a malformed ID included.</summary>
     WrongFieldType = 27,
 
-    /// <summary>The manifest leaves out a field every pack must declare.</summary>
+    /// <summary>A file leaves out a field the thing it describes must declare.</summary>
     MissingField = 28,
 
     /// <summary>A pack ID that does not follow the rule every engine and mod name follows.</summary>
@@ -136,4 +139,7 @@ public enum ContentErrorKind
 
     /// <summary>The player's own order puts a pack before a pack it depends on.</summary>
     PlayerOrderBreaksDependency = 42,
+
+    /// <summary>A def names a def type that nobody registered, so nothing says what fields it has.</summary>
+    UnknownDefType = 43,
 }

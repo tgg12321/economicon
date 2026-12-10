@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text;
 using Economicon.Core;
 using NUnit.Framework;
 
 namespace Economicon.Content.Tests;
 
 /// <summary>
-/// Binding one def's position tree to its registered record type: the values arrive, every bound field's own
-/// pack, file and line reads back, and a faulty def yields one fault per fault and never a follow-on.
+/// Binding one def of the position tree to its registered record type: the values arrive, every bound
+/// field's own pack, file and line reads back, and a faulty def yields one fault per fault and never a
+/// follow-on. The tree is the one <c>m3-content-packs</c> reads, so a def's fields may come from more than
+/// one file.
 /// </summary>
 public class DefBinderTests
 {
-    private const string Pack = "sample";
-    private const string File = "things.json";
-
     private static readonly long[] TheStepsAsWritten = [1, 2, 3];
+
+    private static readonly string[] TheDefTypeTheDefAndTheField = ["sample:thing", "sample:thing-001", "Count"];
 
     private const string WholeDef = """
         [
@@ -33,7 +35,7 @@ public class DefBinderTests
     [Test]
     public void Bind_ADefOfEveryFieldKind_IsThatRecordWithThoseValues()
     {
-        var faults = new List<DefFault>();
+        var faults = new List<ContentError>();
 
         var bound = Bind(WholeDef, faults);
 
@@ -56,7 +58,7 @@ public class DefBinderTests
     [Test]
     public void Bind_ADefThatWritesAnOptionalField_BindsTheValueWritten()
     {
-        var faults = new List<DefFault>();
+        var faults = new List<ContentError>();
 
         var bound = Bind(
             WholeDef.Replace("\"count\": 7,", "\"count\": 7,\n    \"note\": \"a note\",", StringComparison.Ordinal),
@@ -64,6 +66,19 @@ public class DefBinderTests
 
         Assert.That(faults, Is.Empty);
         Assert.That(((ThingDef)bound!.Value).Note, Is.EqualTo("a note"));
+    }
+
+    [Test]
+    public void Bind_TextWrittenWithEscapes_BindsTheTextThoseEscapesStandFor()
+    {
+        var faults = new List<ContentError>();
+
+        var bound = Bind(
+            WholeDef.Replace("\"a thing\"", "\"a\\tthing \\u00e9 \\\"quoted\\\"\"", StringComparison.Ordinal),
+            faults);
+
+        Assert.That(faults, Is.Empty);
+        Assert.That(((ThingDef)bound!.Value).Label, Is.EqualTo("a\tthing é \"quoted\""));
     }
 
     [Test]
@@ -83,41 +98,51 @@ public class DefBinderTests
     }
 
     [Test]
+    public void Bind_ADef_GivesEveryBoundFieldThePackAndFileItsValueCameFrom()
+    {
+        var bound = Bind(WholeDef, []);
+
+        Assert.That(bound!.WhereOf("count"),
+            Is.EqualTo(new ContentLocation(ContentFiles.Pack, ContentFiles.Path, 3, 14)));
+    }
+
+    [Test]
     public void Bind_ADefAssembledFromTwoFiles_GivesEachFieldTheFileItCameFrom()
     {
         // The shape a merged tree takes once inheritance and patching land: one def, values from two files.
-        var fromBase = new ContentPosition(Pack, "base.json", 12);
-        var fromPatch = new ContentPosition("mod", "patch.json", 4);
-        var def = DefValue.Record(
-            fromBase,
-            new DefField("count", DefValue.Scalar(DefValueKind.Number, fromBase, "7")),
-            new DefField("rate", DefValue.Scalar(DefValueKind.Number, fromPatch, "0.1")),
-            new DefField("enabled", DefValue.Scalar(DefValueKind.True, fromBase, string.Empty)),
-            new DefField("label", DefValue.Scalar(DefValueKind.Text, fromPatch, "a thing")),
-            new DefField("needs", DefValue.Scalar(DefValueKind.Text, fromBase, "sample:thing-002")),
-            new DefField("steps", DefValue.List(fromBase, DefValue.Scalar(DefValueKind.Number, fromBase, "1"))),
-            new DefField("part", DefValue.Record(
-                fromPatch,
-                new DefField("weight", DefValue.Scalar(DefValueKind.Number, fromPatch, "2.5")),
-                new DefField("limit", DefValue.Scalar(DefValueKind.Number, fromBase, "9")))));
-        var faults = new List<DefFault>();
+        var fromBase = Def("base", "defs/base.json", WholeDef);
+        var fromPatch = Def("mod", "defs/patch.json", WholeDef.Replace("0.1", "2.5", StringComparison.Ordinal));
+        var faults = new List<ContentError>();
 
-        var bound = BindWith(def, faults);
+        var bound = BindWith(
+            new WrittenFields(fromBase.Where, [
+                Written(fromBase, "count"),
+                Written(fromPatch, "rate"),
+                Written(fromBase, "enabled"),
+                Written(fromPatch, "label"),
+                Written(fromBase, "needs"),
+                Written(fromBase, "steps"),
+                Written(fromPatch, "part"),
+            ]),
+            faults);
 
         Assert.That(faults, Is.Empty);
         Assert.Multiple(() =>
         {
-            Assert.That(PositionOf(bound!, "count"), Is.EqualTo(fromBase));
-            Assert.That(PositionOf(bound!, "rate"), Is.EqualTo(fromPatch));
-            Assert.That(PositionOf(bound!, "part.weight"), Is.EqualTo(fromPatch));
-            Assert.That(PositionOf(bound!, "part.limit"), Is.EqualTo(fromBase));
+            Assert.That(((ThingDef)bound!.Value).Rate, Is.EqualTo(Fixed64.FromRaw(5L << 31)), "the patch's 2.5");
+            Assert.That(bound!.WhereOf("count")?.Path, Is.EqualTo("defs/base.json"));
+            Assert.That(bound.WhereOf("count")?.Pack, Is.EqualTo("base"));
+            Assert.That(bound.WhereOf("rate")?.Path, Is.EqualTo("defs/patch.json"));
+            Assert.That(bound.WhereOf("part")?.Pack, Is.EqualTo("mod"));
+            Assert.That(bound.WhereOf("part.limit")?.Path, Is.EqualTo("defs/patch.json"),
+                "a nested record's fields come from the file that record was written in");
         });
     }
 
     [Test]
     public void Bind_ADefNamingItsTypeAndItsId_PassesOverThoseTwoRatherThanCallingThemUnknown()
     {
-        var faults = new List<DefFault>();
+        var faults = new List<ContentError>();
 
         var bound = Bind(
             WholeDef.Replace(
@@ -129,8 +154,8 @@ public class DefBinderTests
         Assert.That(faults, Is.Empty);
         Assert.Multiple(() =>
         {
-            Assert.That(bound!.TryGetPosition("type", out _), Is.False, "the loader reads it, not the def type");
-            Assert.That(bound.TryGetPosition("id", out _), Is.False);
+            Assert.That(bound!.WhereOf("type"), Is.Null, "the loader reads it, not the def type");
+            Assert.That(bound.WhereOf("id"), Is.Null);
             Assert.That(((ThingDef)bound.Value).Count, Is.EqualTo(7), "the def's own fields still bind");
         });
     }
@@ -138,75 +163,88 @@ public class DefBinderTests
     [Test]
     public void Bind_ALoaderFieldNameInsideANestedRecord_IsAnUnknownFieldLikeAnyOther()
     {
-        var faults = new List<DefFault>();
+        var faults = new List<ContentError>();
 
         Bind(
             WholeDef.Replace("\"weight\": 2.5", "\"type\": \"sample:thing\", \"weight\": 2.5",
                 StringComparison.Ordinal),
             faults);
 
-        Assert.That(faults.Select(fault => (fault.Kind, fault.FieldPath)),
-            Is.EqualTo(new[] { (DefFaultKind.UnknownField, "part.type") }),
+        Assert.That(faults.Select(fault => (fault.Kind, Field(fault))),
+            Is.EqualTo(new[] { (ContentErrorKind.UnknownField, "part.type") }),
             "only a def's own two names are the loader's; deeper down they are fields like any other");
     }
 
     [Test]
     public void Bind_AFieldNameInTheWrongCase_IsAnUnknownField()
     {
-        var faults = new List<DefFault>();
+        var faults = new List<ContentError>();
 
         Bind(WholeDef.Replace("\"count\"", "\"Count\"", StringComparison.Ordinal), faults);
 
-        Assert.That(faults.Select(fault => (fault.Kind, fault.FieldPath, fault.Position.Line)),
-            Does.Contain((DefFaultKind.UnknownField, "Count", 3)));
+        Assert.That(faults.Select(fault => (fault.Kind, Field(fault), fault.Where.Line)),
+            Does.Contain((ContentErrorKind.UnknownField, "Count", 3)));
+    }
+
+    [Test]
+    public void Bind_AFault_NamesTheDefTypeTheDefAndTheFieldItIsAbout()
+    {
+        var faults = new List<ContentError>();
+
+        Bind(WholeDef.Replace("\"count\"", "\"Count\"", StringComparison.Ordinal), faults);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(faults[0].Ids, Is.EqualTo(TheDefTypeTheDefAndTheField));
+            Assert.That(faults[0].Stage, Is.EqualTo(ContentStage.Binding));
+        });
     }
 
     [Test]
     public void Bind_ARequiredFieldOfTheWrongType_IsNotAlsoReportedMissing()
     {
-        var faults = new List<DefFault>();
+        var faults = new List<ContentError>();
 
         Bind(WholeDef.Replace("\"count\": 7", "\"count\": \"seven\"", StringComparison.Ordinal), faults);
 
         Assert.Multiple(() =>
         {
-            Assert.That(faults.Select(fault => fault.Kind), Is.EqualTo(new[] { DefFaultKind.WrongValueType }));
-            Assert.That(faults[0].FieldPath, Is.EqualTo("count"));
-            Assert.That(faults[0].Position.Line, Is.EqualTo(3));
+            Assert.That(faults.Select(fault => fault.Kind), Is.EqualTo(new[] { ContentErrorKind.WrongFieldType }));
+            Assert.That(Field(faults[0]), Is.EqualTo("count"));
+            Assert.That(faults[0].Where.Line, Is.EqualTo(3));
         });
     }
 
     [Test]
     public void Bind_ADefWithTwoFaults_ReportsBothAndNotOnlyTheFirst()
     {
-        var faults = new List<DefFault>();
+        var faults = new List<ContentError>();
 
         Bind(
             WholeDef.Replace("\"count\": 7", "\"count\": 1.5", StringComparison.Ordinal)
                 .Replace("\"label\"", "\"name\"", StringComparison.Ordinal),
             faults);
 
-        Assert.That(faults.Select(fault => (fault.Kind, fault.FieldPath)), Is.EqualTo(new[]
+        Assert.That(faults.Select(fault => (fault.Kind, Field(fault))), Is.EqualTo(new[]
         {
-            (DefFaultKind.BadNumber, "count"),
-            (DefFaultKind.UnknownField, "name"),
-            (DefFaultKind.MissingRequiredField, "label"),
+            (ContentErrorKind.MalformedNumber, "count"),
+            (ContentErrorKind.UnknownField, "name"),
+            (ContentErrorKind.MissingField, "label"),
         }));
     }
 
     [Test]
     public void Bind_ADefWithoutARequiredField_ReportsItAtTheLineTheDefStartsOn()
     {
-        var faults = new List<DefFault>();
+        var faults = new List<ContentError>();
 
         Bind(WholeDef.Replace("\"count\": 7,", string.Empty, StringComparison.Ordinal), faults);
 
         Assert.Multiple(() =>
         {
-            Assert.That(faults.Select(fault => fault.Kind),
-                Is.EqualTo(new[] { DefFaultKind.MissingRequiredField }));
-            Assert.That(faults[0].FieldPath, Is.EqualTo("count"));
-            Assert.That(faults[0].Position.Line, Is.EqualTo(2), "the line the def opens on");
+            Assert.That(faults.Select(fault => fault.Kind), Is.EqualTo(new[] { ContentErrorKind.MissingField }));
+            Assert.That(Field(faults[0]), Is.EqualTo("count"));
+            Assert.That(faults[0].Where.Line, Is.EqualTo(2), "the line the def opens on");
         });
     }
 
@@ -215,13 +253,13 @@ public class DefBinderTests
     [TestCase("\"rate\": 0.1", "\"rate\": 1e5", "ExponentNotAccepted", TestName = "a power-of-ten shorthand")]
     public void Bind_ANumberTheReaderRefuses_NamesTheReason(string written, string instead, string reason)
     {
-        var faults = new List<DefFault>();
+        var faults = new List<ContentError>();
 
         Bind(WholeDef.Replace(written, instead, StringComparison.Ordinal), faults);
 
         Assert.Multiple(() =>
         {
-            Assert.That(faults.Select(fault => fault.Kind), Is.EqualTo(new[] { DefFaultKind.BadNumber }));
+            Assert.That(faults.Select(fault => fault.Kind), Is.EqualTo(new[] { ContentErrorKind.MalformedNumber }));
             Assert.That(faults[0].Message, Does.Contain(reason));
         });
     }
@@ -229,14 +267,14 @@ public class DefBinderTests
     [Test]
     public void Bind_AReferenceThatBreaksTheIdRule_IsAWrongValueTypeSayingWhy()
     {
-        var faults = new List<DefFault>();
+        var faults = new List<ContentError>();
 
         Bind(WholeDef.Replace("sample:thing-002", "sample:Thing", StringComparison.Ordinal), faults);
 
         Assert.Multiple(() =>
         {
-            Assert.That(faults.Select(fault => (fault.Kind, fault.FieldPath)),
-                Is.EqualTo(new[] { (DefFaultKind.WrongValueType, "needs") }));
+            Assert.That(faults.Select(fault => (fault.Kind, Field(fault))),
+                Is.EqualTo(new[] { (ContentErrorKind.WrongFieldType, "needs") }));
             Assert.That(faults[0].Message, Does.Contain("not allowed"));
         });
     }
@@ -244,38 +282,59 @@ public class DefBinderTests
     [Test]
     public void Bind_AFieldWrittenAsNull_IsAWrongValueType()
     {
-        var faults = new List<DefFault>();
+        var faults = new List<ContentError>();
 
         Bind(WholeDef.Replace("\"label\": \"a thing\"", "\"label\": null", StringComparison.Ordinal), faults);
 
-        Assert.That(faults.Select(fault => (fault.Kind, fault.FieldPath)),
-            Is.EqualTo(new[] { (DefFaultKind.WrongValueType, "label") }));
+        Assert.That(faults.Select(fault => (fault.Kind, Field(fault))),
+            Is.EqualTo(new[] { (ContentErrorKind.WrongFieldType, "label") }));
     }
 
     [Test]
     public void Bind_ADefWithAFault_BindsNothing()
     {
-        var faults = new List<DefFault>();
+        var faults = new List<ContentError>();
 
         var bound = Bind(WholeDef.Replace("\"count\": 7", "\"count\": 1.5", StringComparison.Ordinal), faults);
 
         Assert.That(bound, Is.Null, "a def with a fault never reaches the engine half-built");
     }
 
-    private static BoundDef? BindWith(DefValue def, ICollection<DefFault> faults)
-        => Things.Registered().Binder().Bind(Things.Type, def, faults);
+    private static BoundDef? BindWith(WrittenFields def, ICollection<ContentError> faults)
+        => Things.Registered().Binder().Bind(Things.Type, Things.Id, def, faults);
 
-    private static BoundDef? Bind(string text, ICollection<DefFault> faults)
+    private static BoundDef? Bind(string text, ICollection<ContentError> faults)
+        => BindWith(new WrittenFields(ContentFiles.ReadWithoutFault(text).Root.Child(0)), faults);
+
+    /// <summary>The first def of a file read under a pack and path of its own.</summary>
+    private static ContentValue Def(string pack, string path, string text)
     {
-        var def = DefFile.Read(Pack, File, text).Single();
-        return BindWith(def, faults);
+        var read = ContentReader.Read(pack, path, Encoding.UTF8.GetBytes(text));
+        Assert.That(read.Error, Is.Null);
+        return read.File!.Root.Child(0);
     }
 
-    private static ContentPosition PositionOf(BoundDef bound, string fieldPath)
+    /// <summary>One field of a def as the file wrote it, which is what a merged tree is assembled from.</summary>
+    private static ContentValue Written(ContentValue def, string name)
     {
-        Assert.That(bound.TryGetPosition(fieldPath, out var position), Is.True, fieldPath);
-        return position;
+        for (var at = 0; at < def.ChildCount; at++)
+        {
+            if (string.Equals(def.Child(at).Text, name, StringComparison.Ordinal))
+            {
+                return def.Child(at);
+            }
+        }
+
+        throw new ArgumentException($"no field '{name}' was written", nameof(name));
     }
 
-    private static int LineOf(BoundDef bound, string fieldPath) => PositionOf(bound, fieldPath).Line;
+    /// <summary>The field path a fault is about: the last of the IDs it names.</summary>
+    private static string Field(ContentError fault) => fault.Ids[^1];
+
+    private static int LineOf(BoundDef bound, string fieldPath)
+    {
+        var where = bound.WhereOf(fieldPath);
+        Assert.That(where, Is.Not.Null, fieldPath);
+        return where!.Value.Line;
+    }
 }

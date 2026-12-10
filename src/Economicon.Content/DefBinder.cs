@@ -2,22 +2,22 @@
 
 using System.Buffers;
 using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 using Economicon.Core;
 
 namespace Economicon.Content;
 
 /// <summary>
-/// Binds one def's position tree to an immutable instance of its def type, through System.Text.Json's source
-/// generation and with no reflection.
+/// Binds one def of the position tree to an immutable instance of its def type, through System.Text.Json's
+/// source generation and with no reflection.
 /// </summary>
 /// <remarks>
 /// Two halves, for the reason in work/m3-defs-binding/progress.md (T3). The generated metadata says what
-/// fields the def type has, which are required and what each one holds, so the tree is checked against it
-/// field by field: every fault is reported with the pack, file and line of the value it is about, and one
-/// faulty field never hides the next. Only a def with no faults is then handed to the generated deserializer,
-/// which is the one thing that can build an immutable record - the generated setter of an init-only property
-/// throws by design - so a half-built def never exists and no fault can follow from another.
+/// fields the def type has, which are required and what each one holds, so the written fields are checked
+/// against it field by field: every fault is reported with the pack, file and line of the value it is about,
+/// and one faulty field never hides the next. Only a def with no faults is then handed to the generated
+/// deserializer, which is the one thing that can build an immutable record - the generated setter of an
+/// init-only property throws by design - so a half-built def never exists and no fault can follow from
+/// another.
 /// </remarks>
 internal sealed class DefBinder
 {
@@ -40,13 +40,17 @@ internal sealed class DefBinder
         _defTypes = new Dictionary<NamespacedId, Type>(defTypes);
     }
 
+    /// <summary>Whether a def type is registered under this type ID, which a def file may name anything in.</summary>
+    public bool Knows(NamespacedId typeId) => _defTypes.ContainsKey(typeId);
+
     /// <summary>
     /// The def bound to the record type registered for <paramref name="typeId"/>, or null when it has a
     /// fault. Every fault found is added to <paramref name="faults"/>, in the order the fields were written,
     /// with missing fields last.
     /// </summary>
     /// <exception cref="ArgumentException">No def type is registered under that type ID.</exception>
-    public BoundDef? Bind(NamespacedId typeId, DefValue def, ICollection<DefFault> faults)
+    public BoundDef? Bind(
+        NamespacedId typeId, NamespacedId id, WrittenFields def, ICollection<ContentError> faults)
     {
         if (!_defTypes.TryGetValue(typeId, out var defType))
         {
@@ -57,7 +61,7 @@ internal sealed class DefBinder
 
         _handOff.ResetWrittenCount();
         using var writer = new Utf8JsonWriter(_handOff);
-        var binding = new Binding(_options, writer, faults);
+        var binding = new DefBinding(_options, writer, faults, typeId, id);
         binding.Check(typeInfo, def, string.Empty);
         if (!binding.IsClean)
         {
@@ -66,296 +70,7 @@ internal sealed class DefBinder
 
         writer.Flush();
         var reader = new Utf8JsonReader(_handOff.WrittenSpan);
-        return new BoundDef(JsonSerializer.Deserialize(ref reader, typeInfo)!, binding.Positions);
-    }
-
-    /// <summary>
-    /// One def's walk: the faults found, the positions collected, and the hand-off written as long as no
-    /// fault has been found. After the first fault nothing more is written - the hand-off is thrown away -
-    /// while the walk goes on, so the def's remaining fields are still checked.
-    /// </summary>
-    private sealed class Binding(JsonSerializerOptions options, Utf8JsonWriter writer, ICollection<DefFault> faults)
-    {
-        private readonly List<BoundField> _positions = [];
-
-        public bool IsClean { get; private set; } = true;
-
-        public BoundField[] Positions => [.. _positions];
-
-        public void Check(JsonTypeInfo defType, DefValue value, string path)
-        {
-            if (value.Kind != DefValueKind.Record)
-            {
-                Fault(DefFaultKind.WrongValueType, value, path, $"a record was wanted, {Written(value.Kind)} is here");
-                return;
-            }
-
-            if (IsClean)
-            {
-                writer.WriteStartObject();
-            }
-
-            foreach (var (name, field) in value.Fields)
-            {
-                // Only on the def itself: inside a nested record these are fields like any other, so a
-                // stray one is reported rather than quietly passed over.
-                if (path.Length == 0 && IsTheLoaders(name))
-                {
-                    continue;
-                }
-
-                var property = PropertyNamed(defType, name);
-                if (property is null)
-                {
-                    Fault(DefFaultKind.UnknownField, field, Join(path, name),
-                        $"'{name}' is not a field of {defType.Type.Name}");
-                    continue;
-                }
-
-                _positions.Add(new BoundField(Join(path, name), field.Position));
-                if (IsClean)
-                {
-                    writer.WritePropertyName(property.Name);
-                }
-
-                WriteField(property.PropertyType, Join(path, name), field);
-            }
-
-            ReportMissing(defType, value, path);
-            if (IsClean)
-            {
-                writer.WriteEndObject();
-            }
-        }
-
-        // A field that is there but wrong is never also reported missing: presence is the name being written,
-        // whatever its value turned out to be.
-        private void ReportMissing(JsonTypeInfo defType, DefValue value, string path)
-        {
-            foreach (var property in defType.Properties)
-            {
-                if (property.IsRequired && !IsWritten(value, property.Name))
-                {
-                    Fault(DefFaultKind.MissingRequiredField, value, Join(path, property.Name),
-                        $"{defType.Type.Name} needs a field '{property.Name}' and this one has none");
-                }
-            }
-        }
-
-        // Every kind the registry accepts, and it accepts nothing else, so there is no other case to meet.
-        private void WriteField(Type fieldType, string path, DefValue value)
-        {
-            var field = DefFieldType.Of(fieldType, options);
-            switch (field.Kind)
-            {
-                case DefFieldKind.Whole:
-                    WriteWhole(path, value);
-                    break;
-
-                case DefFieldKind.Step:
-                    WriteStep(path, value);
-                    break;
-
-                case DefFieldKind.Truth:
-                    WriteTruth(path, value);
-                    break;
-
-                case DefFieldKind.Text:
-                    WriteText(path, value);
-                    break;
-
-                case DefFieldKind.Reference:
-                    WriteReference(path, value);
-                    break;
-
-                case DefFieldKind.List:
-                    WriteList(field.Element!, path, value);
-                    break;
-
-                default:
-                    Check(options.GetTypeInfo(fieldType), value, path);
-                    break;
-            }
-        }
-
-        private void WriteList(Type itemType, string path, DefValue value)
-        {
-            if (value.Kind != DefValueKind.List)
-            {
-                Fault(DefFaultKind.WrongValueType, value, path, $"a list was wanted, {Written(value.Kind)} is here");
-                return;
-            }
-
-            if (IsClean)
-            {
-                writer.WriteStartArray();
-            }
-
-            for (var index = 0; index < value.Items.Count; index++)
-            {
-                var item = value.Items[index];
-                var itemPath = FormattableString.Invariant($"{path}[{index}]");
-                _positions.Add(new BoundField(itemPath, item.Position));
-                WriteField(itemType, itemPath, item);
-            }
-
-            if (IsClean)
-            {
-                writer.WriteEndArray();
-            }
-        }
-
-        private void WriteWhole(string path, DefValue value)
-        {
-            if (!IsNumber(path, value))
-            {
-                return;
-            }
-
-            if (!NumberText.TryParseWhole(value.Text, out var whole, out var reason))
-            {
-                Fault(DefFaultKind.BadNumber, value, path, $"'{value.Text}' is not a count: {reason}");
-                return;
-            }
-
-            if (IsClean)
-            {
-                writer.WriteNumberValue(whole);
-            }
-        }
-
-        private void WriteStep(string path, DefValue value)
-        {
-            if (!IsNumber(path, value))
-            {
-                return;
-            }
-
-            if (!NumberText.TryParseFixed64(value.Text, out var step, out var reason))
-            {
-                Fault(DefFaultKind.BadNumber, value, path, $"'{value.Text}' is not a number here: {reason}");
-                return;
-            }
-
-            // The raw step, so the converter on the other side reads one integer and no text twice.
-            if (IsClean)
-            {
-                writer.WriteNumberValue(step.Raw);
-            }
-        }
-
-        private void WriteTruth(string path, DefValue value)
-        {
-            if (value.Kind is not (DefValueKind.True or DefValueKind.False))
-            {
-                Fault(DefFaultKind.WrongValueType, value, path,
-                    $"true or false was wanted, {Written(value.Kind)} is here");
-                return;
-            }
-
-            if (IsClean)
-            {
-                writer.WriteBooleanValue(value.Kind == DefValueKind.True);
-            }
-        }
-
-        private void WriteText(string path, DefValue value)
-        {
-            if (value.Kind != DefValueKind.Text)
-            {
-                Fault(DefFaultKind.WrongValueType, value, path, $"text was wanted, {Written(value.Kind)} is here");
-                return;
-            }
-
-            if (IsClean)
-            {
-                writer.WriteStringValue(value.Text);
-            }
-        }
-
-        private void WriteReference(string path, DefValue value)
-        {
-            if (value.Kind != DefValueKind.Text)
-            {
-                Fault(DefFaultKind.WrongValueType, value, path,
-                    $"a reference of the form 'pack:name' was wanted, {Written(value.Kind)} is here");
-                return;
-            }
-
-            var reason = NamespacedId.ReasonItIsNotAnId(value.Text);
-            if (reason is not null)
-            {
-                Fault(DefFaultKind.WrongValueType, value, path,
-                    $"'{value.Text}' is not a reference of the form 'pack:name': {reason}");
-                return;
-            }
-
-            if (IsClean)
-            {
-                writer.WriteStringValue(value.Text);
-            }
-        }
-
-        private bool IsNumber(string path, DefValue value)
-        {
-            if (value.Kind == DefValueKind.Number)
-            {
-                return true;
-            }
-
-            Fault(DefFaultKind.WrongValueType, value, path, $"a number was wanted, {Written(value.Kind)} is here");
-            return false;
-        }
-
-        private void Fault(DefFaultKind kind, DefValue at, string path, string message)
-        {
-            IsClean = false;
-            faults.Add(new DefFault(kind, at.Position, path, message));
-        }
-
-        // The loader has read these two off the def before it knows which def type this is, so they are not
-        // the def type's to have and not unknown fields either (progress.md, T3: the def file layout).
-        private static bool IsTheLoaders(string name)
-            => string.Equals(name, ReservedFieldNames.Type, StringComparison.Ordinal)
-            || string.Equals(name, ReservedFieldNames.Id, StringComparison.Ordinal);
-
-        private static JsonPropertyInfo? PropertyNamed(JsonTypeInfo defType, string name)
-        {
-            foreach (var property in defType.Properties)
-            {
-                if (string.Equals(property.Name, name, StringComparison.Ordinal))
-                {
-                    return property;
-                }
-            }
-
-            return null;
-        }
-
-        private static bool IsWritten(DefValue value, string name)
-        {
-            foreach (var (written, _) in value.Fields)
-            {
-                if (string.Equals(written, name, StringComparison.Ordinal))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        private static string Join(string path, string name) => path.Length == 0 ? name : $"{path}.{name}";
-
-        private static string Written(DefValueKind kind) => kind switch
-        {
-            DefValueKind.Record => "a record",
-            DefValueKind.List => "a list",
-            DefValueKind.Text => "text",
-            DefValueKind.Number => "a number",
-            DefValueKind.True => "true",
-            DefValueKind.False => "false",
-            _ => "nothing at all",
-        };
+        return new BoundDef(
+            typeId, id, def.Where, JsonSerializer.Deserialize(ref reader, typeInfo)!, binding.Positions);
     }
 }

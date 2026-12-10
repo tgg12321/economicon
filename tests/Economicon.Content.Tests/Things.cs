@@ -13,6 +13,9 @@ internal static class Things
     /// <summary>The type ID <see cref="ThingDef"/> is registered under.</summary>
     public static readonly NamespacedId Type = new("sample:thing");
 
+    /// <summary>The ID of the def the binder tests bind, as its file would name it.</summary>
+    public static readonly NamespacedId Id = new("sample:thing-001");
+
     /// <summary>A registry that knows <see cref="ThingDef"/> and nothing else.</summary>
     public static DefTypeRegistry Registered()
     {

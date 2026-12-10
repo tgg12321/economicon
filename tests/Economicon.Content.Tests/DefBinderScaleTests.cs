@@ -9,9 +9,10 @@ namespace Economicon.Content.Tests;
 
 /// <summary>
 /// The binder over the shape the <c>content-read</c> budget is set on: 20,000 defs, twelve fields and
-/// 200,000 numbers. It checks that every def binds and reports the time, which is the measurement T3's
-/// decision record stands on; the budget itself is held by the benchmark scenario T9 adds, not here, so this
-/// asserts nothing about wall-clock time and cannot go red on a busy or slow machine.
+/// 200,000 numbers, read through the reader a pack is read with. It checks that every def binds and reports
+/// the time, which is the measurement the binding decision records stand on; the budget itself is held by the
+/// benchmark scenario T9 adds, not here, so this asserts nothing about wall-clock time and cannot go red on
+/// a busy or slow machine.
 /// </summary>
 [Category("Slow")]
 public class DefBinderScaleTests
@@ -21,23 +22,26 @@ public class DefBinderScaleTests
     [Test]
     public void Bind_TwentyThousandDefsOfTheContentReadShape_BindsEveryOneWithEveryPosition()
     {
+        var source = Encoding.UTF8.GetBytes(ContentReadShape());
         var read = Stopwatch.StartNew();
-        var defs = DefFile.Read("sample", "things.json", ContentReadShape());
+        var file = ContentReader.Read("sample", "defs/things.json", source);
         read.Stop();
+        Assert.That(file.Error, Is.Null, "the shape the budget is set on is a well-formed file");
+        var defs = file.File!.Root;
         var binder = Things.Registered().Binder();
-        var faults = new List<DefFault>();
+        var faults = new List<ContentError>();
 
         // One pass to warm up, as econ bench does: a cold pass is mostly the compiler, not the binder.
-        foreach (var def in defs)
+        for (var at = 0; at < defs.ChildCount; at++)
         {
-            binder.Bind(Things.Type, def, faults);
+            binder.Bind(Things.Type, Things.Id, new WrittenFields(defs.Child(at)), faults);
         }
 
         var bind = Stopwatch.StartNew();
         var bound = new List<BoundDef>(Defs);
-        foreach (var def in defs)
+        for (var at = 0; at < defs.ChildCount; at++)
         {
-            bound.Add(binder.Bind(Things.Type, def, faults)!);
+            bound.Add(binder.Bind(Things.Type, Things.Id, new WrittenFields(defs.Child(at)), faults)!);
         }
 
         bind.Stop();
@@ -48,7 +52,7 @@ public class DefBinderScaleTests
         {
             Assert.That(faults, Is.Empty);
             Assert.That(bound, Has.Count.EqualTo(Defs).And.None.Null);
-            Assert.That(bound[^1].Fields, Has.Count.EqualTo(14), "eight fields, four list items and two fields of the nested record");
+            Assert.That(bound[^1].Fields, Has.Length.EqualTo(14), "eight fields, four list items and two fields of the nested record");
             Assert.That(((ThingDef)bound[^1].Value).Count, Is.EqualTo(Defs - 1));
         });
     }

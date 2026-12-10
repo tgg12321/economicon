@@ -13,9 +13,6 @@ public class DefTypeRegistryTests
 {
     private static readonly NamespacedId ThingType = Things.Type;
 
-    private const string Pack = "sample";
-    private const string File = "things.json";
-
     private const string OneThing = """
         [
           {
@@ -36,9 +33,9 @@ public class DefTypeRegistryTests
     public void Bind_ADefOfARegisteredType_IsBoundByItsTypeId()
     {
         var registry = Things.Registered();
-        var faults = new List<DefFault>();
+        var faults = new List<ContentError>();
 
-        var bound = registry.Binder().Bind(ThingType, TheThing(), faults);
+        var bound = registry.Binder().Bind(ThingType, Things.Id, TheThing(), faults);
 
         Assert.That(faults, Is.Empty);
         Assert.That(((ThingDef)bound!.Value).Count, Is.EqualTo(7));
@@ -58,7 +55,7 @@ public class DefTypeRegistryTests
     {
         var binder = new DefTypeRegistry().Binder();
 
-        Assert.That(() => binder.Bind(ThingType, TheThing(), []),
+        Assert.That(() => binder.Bind(ThingType, Things.Id, TheThing(), []),
             Throws.ArgumentException.With.Message.Contains("sample:thing"));
     }
 
@@ -146,5 +143,6 @@ public class DefTypeRegistryTests
                 .And.Message.Contains($"'{reserved}'"),
             reserved);
 
-    private static DefValue TheThing() => DefFile.Read(Pack, File, OneThing).Single();
+    private static WrittenFields TheThing() =>
+        new(ContentFiles.ReadWithoutFault(OneThing).Root.Child(0));
 }
