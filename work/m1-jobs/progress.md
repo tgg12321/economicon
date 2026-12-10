@@ -2330,3 +2330,62 @@ hour, which is the boundary a mod's suite reaches rather than an overflow, with 
   both fixtures: the hosted runners' whole-solution build took 64.9 s and 67.2 s in these runs, and a cold
   base build that has to restore packages first is the one this covers. Nothing has failed on it; it is a
   constant and not derived, so when it bites the fix is the same shape as this one.
+
+## Adversary round 2 (2026-12-10)
+
+**Verdict: FIX FIRST, on one finding.** Round 2 was run because T11 — the fix for the flat two-minute
+stuck-detector, which came from red CI and not from a review finding — was built after round 1 said SHIP, so
+round 1 never saw it. The round re-checked round 1's ground as well and found nothing new there.
+
+**The finding (untested behavior, and I agree with it).** T11's *production* half is pinned by no test.
+`BenchComparison.Against` hands `PassTimeLimit.OfAPassOf(scenarios)` to each pass
+(`src/Economicon.Cli/BenchComparison.cs:85`); reverting that one line to the pre-fix `TimeSpan.FromMinutes(2)`
+leaves the whole suite green (575 passed, 0 failed in `tests/Economicon.Cli.Tests`, Release). The test whose
+own stated job is exactly this link — `BenchComparisonTests` at lines 39-50, "the one link the end-to-end tests
+cannot see: they build a comparison themselves" — asserts `Suite`, `Machine`, `AllowedProcessors`, `Scenarios`
+and `Pairs`, and not `PassTimeout`. Nothing else can see it either: the two Quality fixtures read
+`EngineSuitePass.Limit` directly, and `ComparedBuildsTests`/`ComparisonCommitTests` construct a
+`BenchComparison` with their own timeout. The path that would pay for it is `.github/workflows/nightly.yml`
+(`econ bench engine --against <commit>`, 12 pairs = 24 passes on a hosted ubuntu runner) — the same machine
+class where the flat two minutes cost three red CI runs. T11's acceptance says "Whatever the fix, a test pins
+it"; the fixture half is pinned and the production half is not. The fix is one assertion in the test that
+already exists for the purpose: `Assert.That(comparison.PassTimeout, Is.EqualTo(PassTimeLimit.OfAPassOf(TheSuite)))`.
+
+**Why no task was added and why the goal goes to the owner with this open.** `finish-goal` step 4: two rounds
+are the most a goal gets, and after a second round that still finds a real problem no task is added — the
+finding goes to the owner in the summary and the goal's status is *needs owner*. The goal is handed over with
+this one assertion missing, named in the summary under *Before you merge*.
+
+**The round's own probes that held** (its worktree, at `e1ae479`): the full gate GREEN in 330.6 s with the same
+eight notes; the derived limit is `00:07:30.1065` from 16 scenarios declaring 110.0 s of ticks, matching this
+file's number, and reads no clock, no environment variable and no processor count, so it is the same on every
+machine; boundaries (empty suite exactly 2 min, 20,000 one-tick scenarios 3 min, `TimeSpan.MaxValue - 1 tick`
+clamped to 1 h with no overflow); three mutations inside `PassTimeLimit` each turn a named test red; the
+detector still stops a hung pass inside the spin tests' own 10 s and still says "did not finish its pass", and
+the one-hour clamp bounds the worst wait; A40's "nothing allowed less than before" holds for every
+non-negative budget; one source of the number, so a new scenario needs no edit; CI run 48483226496 green on
+all five jobs at the branch head; three `econ bench engine --json` runs byte-identical per scenario hash with
+the 8-to-1 ratio at 0.142/0.141/0.134 against the 0.5 limit and 0 bytes both times; `econ info --json`
+`"jobThreads":15` on a 16-processor mask; no process file touched in the diff against `origin/main`; and all
+eight gate notes genuine (six renames with surviving equivalents, two declared-public-API files this goal
+grants).
+
+**Follow-ups round 2 adds** (true, but nothing the goal's own use reaches; none is a task).
+- A negative `TickBudget.Maximum` makes `OfAPassOf` return a negative `TimeSpan`, and `BenchPass.Measure` then
+  throws `ArgumentOutOfRangeException` out of `ChildProcess.Run` instead of its clear message. One
+  `double.Max(allowed, ColdStartAndSetUp.TotalSeconds)` would close the low end as the clamp closes the high
+  end. Nothing in the repo reaches it: it needs a mod declaring a negative budget, and `TickBudget` has been an
+  unvalidated public record struct since M0.
+- `PassTimeLimit.TimesOverForASlowerMachine` can be mutated from 3 to 1 with all six `PassTimeLimitTests`
+  still green: the margin is a tuning number rather than a pinned contract, and the CI evidence is its only
+  proof.
+- `BuildTimeout` (a flat two minutes in both fixtures) is the next constant of this shape on the same path;
+  already a follow-up here, with the runners' 64.9 s and 67.2 s build times beside it.
+- Nothing in `econ bench --json` or the comparison report header says what limit a pass is held to; it surfaces
+  only inside the timeout message.
+- A comparison derives the limit from *this* build's suite while each pair also runs the base build's suite
+  behind the same limit: harmless while suites only grow, a surprise if a base commit's suite were heavier.
+- The derivation counts a no-tick-budget scenario as 13.8 ms a tick, while the three 8-world variants this goal
+  added measure 26-28 ms at the median: the scenarios it under-counts most are the heaviest in the suite.
+  Today's margin absorbs it (450 s allowed against a pass of 22-33 s even on a loaded PC), but the next heavy
+  no-budget scenario buys about 0.36 s of limit while costing seconds of pass.
