@@ -35,6 +35,10 @@ public class ContentValidateResolvingTests
         "\"count\": 1, \"rate\": 0.5, \"enabled\": true, \"label\": \"one\", \"needs\": \"sample:thing-002\", "
         + "\"steps\": [1, 2], \"measure\": { \"weight\": 0.25, \"limit\": 4 }";
 
+    /// <summary>The fields of a whole def of the second sample def type, whose fields are all lists.</summary>
+    private const string TheGroupsFields =
+        "\"members\": [], \"measures\": [], \"labels\": [], \"flags\": [], \"rates\": []";
+
     /// <summary>Every fault kind this goal adds to the resolving stage, one def file apiece.</summary>
     private static readonly string[] EveryResolvingFault =
     [
@@ -166,7 +170,8 @@ public class ContentValidateResolvingTests
 
     // The faults outside the kinds the epic lists for this stage: a boundary error apiece, with the pack,
     // the file, the line, a plain message, and both lines where a modder has two to look at.
-    [TestCase("an operation of another def type than its target", "wrong-field-type", "resolving", 2, 2)]
+    [TestCase("a patch of another def type than its target", "wrong-field-type", "resolving", 2, 2)]
+    [TestCase("a replace that changes a def's type", "wrong-field-type", "resolving", 2, 2)]
     [TestCase("a repeated id of another def type", "wrong-field-type", "resolving", 2, 2)]
     [TestCase("an add of an id an earlier pack declared", "def-id-already-declared", "resolving", 2, 2)]
     [TestCase("an operation on a def of its own pack", "def-id-twice-in-pack", "binding", 3, 2)]
@@ -359,10 +364,16 @@ public class ContentValidateResolvingTests
     /// <summary>The pack set one boundary case is seeded on, with nothing else wrong with it.</summary>
     private static string[] Seeded(PackFolder folder, string seed) => seed switch
     {
-        "an operation of another def type than its target" =>
+        "a patch of another def type than its target" =>
         [
             Pack(folder, "base", FileOf(Whole(Thing))),
-            Pack(folder, "mod", FileOf(GroupPatch(Thing)), dependsOn: "base"),
+            Pack(folder, "mod", FileOf(GroupOperation("patch", Thing, "\"labels\": [\"one\"]")),
+                dependsOn: "base"),
+        ],
+        "a replace that changes a def's type" =>
+        [
+            Pack(folder, "base", FileOf(Whole(Thing))),
+            Pack(folder, "mod", FileOf(GroupOperation("replace", Thing, TheGroupsFields)), dependsOn: "base"),
         ],
         "a repeated id of another def type" =>
         [
@@ -436,11 +447,11 @@ public class ContentValidateResolvingTests
 
     /// <summary>A whole def of the second sample def type, whose fields are lists.</summary>
     private static string Group(string id) =>
-        $"{{ \"type\": \"sample:group\", \"id\": \"{id}\", \"members\": [], \"measures\": [], "
-        + "\"labels\": [], \"flags\": [], \"rates\": [] }";
+        $"{{ \"type\": \"sample:group\", \"id\": \"{id}\", {TheGroupsFields} }}";
 
-    private static string GroupPatch(string id) =>
-        $"{{ \"type\": \"sample:group\", \"id\": \"{id}\", \"patch\": {{ \"labels\": [\"one\"] }} }}";
+    /// <summary>An operation written as the second sample def type, whatever type its target is.</summary>
+    private static string GroupOperation(string operation, string id, string body) =>
+        $"{{ \"type\": \"sample:group\", \"id\": \"{id}\", \"{operation}\": {{ {body} }} }}";
 
     private static string Parent(string id) => $", \"parent\": \"{id}\"";
 

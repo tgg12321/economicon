@@ -79,7 +79,7 @@
         "T2",
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 4, and the risk 'Follow-on errors across operations and parents'. Merge origin/main first: m3-defs-database attaches its reference checks to stage (c) as well (risk 'Two lanes on stage (c)'), and whichever lands second orders the two halves. ContentLoad.Of takes the stages after binding as ContentCheck delegates and econ content validate passes none today (src/Economicon.Cli/ContentCommand.cs), so this task decides where resolution sits among the stages and what ContentStage value its faults carry; ContentStage is in the public API file."
     },

@@ -432,3 +432,105 @@ build the list and never enumerates the defs it holds by ID.
 - `DefOperations.Defs` is filled by the static factory after the constructor runs rather than in it, because
   the list needs the entries walked once every operation has been applied. A small type holding what one
   load collects (T2's last follow-up) would take both it and `DefSet`'s four collections.
+
+## 2026-12-10: T4 the parent and operation faults in `econ content validate --json`
+
+Every fault the resolving stage finds is now told through the verb a modder and an agent run, over pack sets
+seeded with exactly one fault apiece: a patch, a replace or a remove of a def that is not there (naming the
+operation, the target ID and the pack that removed it when one did), a parent no pack declares and one a
+later pack removed (naming that pack and the line of its remove), a parent circle, a parent chain past the
+limit, and a strict add of an ID an earlier pack declared. `tests/Economicon.Cli.Tests/
+ContentValidateResolvingTests.cs` holds all of it, 26 tests over `Program.Run`, in 366 ms.
+
+The engine changed in two places. `ContentError.InReadOrder` puts the stage's faults back into the order
+every other stage reports in before they are told (the decision record below), and `DefSet.Of` calls it with
+the order its packs were read in; `DefOperations.NotThere` now carries the operation's name among the fault's
+IDs as well as in its sentence, so a tool reading the JSON knows which of the four was written without
+parsing the message. Nothing else moved: T2 and T3 had already built the faults themselves.
+
+`m3-defs-database` is still not on `main` (`main` is at m2-commands-events), so the stage-(c) lanes did not
+have to be ordered against each other after all; T8 stays blocked and merges `origin/main` when it lands.
+
+Evidence: `pwsh -NoProfile -File scripts/check.ps1` GREEN in 23.8s (build 14.3s, fast tests 7.9s, guard scan
+1.6s), and the slow tier over the changed loader green too (`dotnet test tests/Economicon.Content.Tests -c
+Release --filter "TestCategory=Slow"`, 10 tests in 33s). The two ordering tests are the ones that caught a
+real bug: with the sort removed, `ContentValidate_AParentFaultAndAnOperationFaultInTwoPacks_ReportsThemIn
+LoadOrder` and `..._InOnePack_ReportsThemInFileOrder` both go red, reporting the mod's operation fault before
+the base pack's parent fault and the later file before the earlier one.
+
+Looked at, not only the tests: the whole stage through the verb, on the pack set that holds every kind this
+goal adds, one per file (read out of `ContentValidate_EveryKindOfResolvingFaultOnePerFile_ReportsThemAllIn
+OneRun`, whose helper prints what the verb wrote - the def types reach the verb in-process until the mod
+loader exists). Exit code 1, five faults, each at its own line, in load order:
+
+```
+base defs/circle.json:2:3   parent-cycle              sample:ring-a, sample:ring-b name each other
+base defs/deep.json:19:3    parent-chain-too-long     'sample:deep-17' ... than the 16 a def may inherit through
+base defs/orphan.json:2:209 missing-parent            'sample:orphan' names 'sample:nobody' ... no pack declares
+mod  defs/add.json:2:3      def-id-already-declared   also base defs/keep.json:2:3
+mod  defs/missing.json:2:3  operation-on-missing-def  ids ["sample:thing","sample:nowhere","patch"]
+```
+
+The same files without the faults exit 0 with no error, `--limit 2 --skip 3` pages through the five and still
+says there are five, and two runs of the set - one of them under the `tr-TR` culture - write the same bytes.
+
+### The fault-kind names this goal's stage reports under
+
+The names in the `kind` field of the JSON, which a tool matches on (`ContentError.NameOf`). The five kinds
+this goal added to the stage:
+
+| Kind | What it is |
+|------|------------|
+| `missing-parent` | a def names a parent no pack of the set declares, or that a later pack removed |
+| `parent-cycle` | defs name each other as parent in a circle; one fault names every def in it |
+| `parent-chain-too-long` | a def has more than `DefParents.MaxDepth` (16) defs above it |
+| `operation-on-missing-def` | a patch, replace or remove of a def no pack declares any more |
+| `def-id-already-declared` | a strict `add` of an ID a pack has already declared |
+
+Its boundary errors carry no kind of their own, as the goal asks: an operation or a repeated ID whose def
+type differs from its target's, and a parent of another def type, are `wrong-field-type`; so are the
+operation forms T1 ruled out (two operation fields in one entry, a body that is not a record, a remove that
+holds fields, a `parent` on a patch or a remove). Two mentions of one def ID in one pack stay
+`def-id-twice-in-pack` in the binding stage, which is where that fault has always been found. The stage's own
+name in the `stage` field is `resolving`.
+
+### Decision: what order the resolving stage reports its faults in (T4, 2026-12-10)
+
+**Options:** (a) The order the stage finds them in - every pack's operations first, then every def's parent
+chain - which is each pass in read order but puts a later pack's operation fault before an earlier pack's
+parent fault, and a file read last before one read first. (b) By place with the packs sorted by ID, which is
+what `ContentError.ByPlace` does for the reading and ordering stages, where there is no load order yet to
+sort by. (c) By place with the packs in the order they were read, which is the order the binding stage
+reports in.
+
+**Sources and measurement:** the engine's own two orders. `ContentError.ByPlace` (src/Economicon.Content/
+ContentError.cs) sorts the stages that run before load order exists, by pack ID; the binding stage reports in
+read order, which `ContentValidateDefsTests.ContentValidate_FaultsInTwoPacks_ReportsThemInLoadOrderAndNotBy
+PackId` pins down with a mod called `aaa.mod` depending on a base pack called `zzz.base` - by ID the mod
+would come first, and a modder reads the faults in the order the engine met the packs. Option (a) measured
+against that test's own shape is what the two new ordering tests show: without a sort the mod's fault is told
+first.
+
+**Chosen:** (c). `ContentError.InReadOrder` sorts the stage's faults by the pack's place in the load order,
+then the file path, then the line, the column and the kind, with the order they were found in as the last
+tie-break so nothing rests on how the sort itself breaks a tie. It is one sort of a list that is empty on a
+sound load and bounded on a faulted one (a faulted load binds no defs at all), so it costs nothing a load
+notices. `ByPlace` now shares its comparison, which is where the pack order is the one line that differs.
+
+### Notes for review this task added
+
+None: no test was removed, renamed or skipped, no setting changed, and the two engine members this task
+added are internal, so the declared public API is untouched.
+
+### Follow-ups noticed
+
+- `TestPackNamesTests.NoFileTheEngineShips_NamesATestPack` and `EngineSourcesNameNoModTests.EngineSources_
+  NameTheStandInModNowhere` took 1.5 s each in the first gate run of this session and failed the fast tier's
+  1 s budget, then passed in 7.9 s of fast tests on the next run with nothing changed. Both walk every file
+  under `src/` with `EnumerateFiles(..., AllDirectories)`, which descends into `bin/` and `obj/` and only
+  then filters them out, so right after a build they read a few thousand files the scan does not want. Both
+  predate this goal and neither is this goal's to fix; skipping the build-output folders while walking would
+  make them proof against a busy PC.
+- `DefOperations.NotThere` builds the fault and then adds the operation to its IDs with a `with`. Reading
+  better would be an `ids` parameter on its own `Fault`, which is a line of churn in a method T5 or T8 may
+  touch anyway.
