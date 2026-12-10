@@ -25,35 +25,9 @@ public class TestModDefsTests
 
     private static readonly long[] TheTrailOfTheWidget = [1, 2];
 
-    /// <summary>The base pack's def type, brought by the engine's own sample content.</summary>
-    private static readonly DefTypeUnderTest Sample = new(
-        BasePack.ThingType,
-        new NamespacedId("sample:thing-001"),
-        new NamespacedId("sample:thing-002"),
-        Whole: "count",
-        Fraction: "rate",
-        Truth: "enabled",
-        Words: "label",
-        Reference: "needs",
-        List: "steps",
-        Nested: "measure",
-        NestedFraction: "weight",
-        NestedWhole: "limit");
+    private static readonly DefTypeUnderTest Sample = DefTypeUnderTest.Sample;
 
-    /// <summary>The same, for the def type the stand-in mod brings.</summary>
-    private static readonly DefTypeUnderTest Mod = new(
-        WidgetPack.WidgetType,
-        new NamespacedId("testmod:widget-001"),
-        new NamespacedId("testmod:widget-002"),
-        Whole: "batch",
-        Fraction: "price",
-        Truth: "sold",
-        Words: "name",
-        Reference: "madeIn",
-        List: "trail",
-        Nested: "grade",
-        NestedFraction: "weight",
-        NestedWhole: "limit");
+    private static readonly DefTypeUnderTest Mod = DefTypeUnderTest.Mod;
 
     /// <summary>
     /// Every fault kind stage (b) reports, with the line it is reported at and which field it is about.
@@ -236,88 +210,5 @@ public class TestModDefsTests
             fault.TryGetProperty("ids", out var ids)
                 ? [.. ids.EnumerateArray().Select(id => id.GetString()!)]
                 : [];
-    }
-
-    /// <summary>
-    /// One def type and the names its file writes, so that a def file of the same shape - the same values on
-    /// the same lines - can be written for the base pack's type and for the mod's.
-    /// </summary>
-    private sealed record DefTypeUnderTest(
-        NamespacedId TypeId,
-        NamespacedId DefId,
-        NamespacedId OtherId,
-        string Whole,
-        string Fraction,
-        string Truth,
-        string Words,
-        string Reference,
-        string List,
-        string Nested,
-        string NestedFraction,
-        string NestedWhole)
-    {
-        public string PackId => TypeId.Pack;
-
-        /// <summary>A def file of one sound def: thirteen lines, laid out alike for either def type.</summary>
-        public string File() => $$"""
-            [
-              {
-                "type": "{{TypeId}}",
-                "id": "{{DefId}}",
-                "{{Whole}}": 1,
-                "{{Fraction}}": 0.5,
-                "{{Truth}}": true,
-                "{{Words}}": "one",
-                "{{Reference}}": "{{OtherId}}",
-                "{{List}}": [1, 2],
-                "{{Nested}}": { "{{NestedFraction}}": 0.25, "{{NestedWhole}}": 4 }
-              }
-            ]
-            """;
-
-        /// <summary>
-        /// The same file with one fault in it. Every seed keeps the file's lines where they were, so the line
-        /// a fault is reported at is the same for either def type.
-        /// </summary>
-        public string SeededWith(string seed) => seed switch
-        {
-            // The list of defs is left open, so there is no def for anything else to be wrong with.
-            "a def file nobody closed" => File()[..File().LastIndexOf(']')],
-            "a field nobody declared" => Instead($"\"{Whole}\": 1,", $"\"{Whole}\": 1, \"nope\": 1,"),
-            "a field of the wrong type" => Instead($"\"{Truth}\": true", $"\"{Truth}\": \"yes\""),
-            "a field written as null" => Instead($"\"{Words}\": \"one\"", $"\"{Words}\": null"),
-            "a reference that is not a name" =>
-                Instead($"\"{Reference}\": \"{OtherId}\"", $"\"{Reference}\": \"Not A Name\""),
-            "a def id that is not a name" => Instead($"\"id\": \"{DefId}\"", "\"id\": \"Not A Name\""),
-            "a required field left out" => Instead($"\"{Truth}\": true,", string.Empty),
-            "a whole number with a fraction" => Instead($"\"{Whole}\": 1", $"\"{Whole}\": 1.5"),
-            "a number past what the field holds" =>
-                Instead($"\"{Fraction}\": 0.5", $"\"{Fraction}\": 99999999999"),
-            _ => throw new ArgumentOutOfRangeException(nameof(seed), seed, "no def file is seeded with that"),
-        };
-
-        /// <summary>
-        /// The IDs a fault about <paramref name="field"/> names: the def type, the def when the file got far
-        /// enough to name one, and the field path. A file nobody can parse is about no def at all.
-        /// </summary>
-        public string[] IdsOf(string field) => field switch
-        {
-            "" => [],
-            "id" => [TypeId.ToString(), "id"],
-            _ => [TypeId.ToString(), DefId.ToString(), NameOf(field)],
-        };
-
-        private string NameOf(string field) => field switch
-        {
-            "truth" => Truth,
-            "words" => Words,
-            "reference" => Reference,
-            "whole" => Whole,
-            "fraction" => Fraction,
-            _ => field,
-        };
-
-        private string Instead(string written, string seeded) =>
-            File().Replace(written, seeded, StringComparison.Ordinal);
     }
 }
