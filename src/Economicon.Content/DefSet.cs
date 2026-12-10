@@ -19,6 +19,24 @@ public sealed class DefSet
     /// </summary>
     public const string Folder = "defs/";
 
+    /// <summary>
+    /// The most items one list field may hold. A def is one thing, and a list in it names the handful of
+    /// other things it relates to: the longest list anything in this repo writes is 3 items (the sample base
+    /// pack) and the <c>content-read</c> shape writes none longer, so this is three orders of magnitude past
+    /// what content needs while bounding what one def hands to the deserializer - 4096 numbers is some 20 kB
+    /// - so no single def of an untrusted pack can drive that buffer into the megabytes (design section 8).
+    /// </summary>
+    public const int MaxListLength = 4096;
+
+    /// <summary>
+    /// The most bytes one text field may hold, counted as the file wrote them. Text fields hold a label, a
+    /// key into a text table, or rule text a later child parses; the longest in this repo is 31 characters,
+    /// so 8 kB is a couple of pages of prose and still bounds what one value copies across. Bytes rather
+    /// than characters because that is what the reader counted and what the memory costs, and for the ASCII
+    /// a content file is almost all of the two are the same number.
+    /// </summary>
+    public const int MaxTextBytes = 8192;
+
     private const string FileSuffix = ".json";
 
     private DefSet(ImmutableArray<BoundDef> defs, ImmutableArray<ContentError> errors)
@@ -58,6 +76,10 @@ public sealed class DefSet
         var binder = defTypes.Binder();
         var defs = ImmutableArray.CreateBuilder<BoundDef>();
         var faults = ImmutableArray.CreateBuilder<ContentError>();
+
+        // Where each pack's defs were declared. By pack and not by set: a def of a later pack overriding one
+        // of the same name is how a mod changes the base game, and resolving that is m3-defs-database's.
+        var declared = new Dictionary<(string Pack, NamespacedId Id), ContentLocation>();
         foreach (var file in files.Files)
         {
             if (!IsADefFile(file.Path))
@@ -81,7 +103,7 @@ public sealed class DefSet
                 continue;
             }
 
-            Read(read!, binder, defs, faults);
+            Read(read!, binder, declared, defs, faults);
         }
 
         return new DefSet(defs.DrainToImmutable(), faults.DrainToImmutable());
@@ -95,6 +117,7 @@ public sealed class DefSet
     private static void Read(
         ContentFile file,
         DefBinder binder,
+        Dictionary<(string Pack, NamespacedId Id), ContentLocation> declared,
         ImmutableArray<BoundDef>.Builder defs,
         ImmutableArray<ContentError>.Builder faults)
     {
@@ -116,13 +139,14 @@ public sealed class DefSet
                 continue;
             }
 
-            Bind(written, binder, defs, faults);
+            Bind(written, binder, declared, defs, faults);
         }
     }
 
     private static void Bind(
         ContentValue written,
         DefBinder binder,
+        Dictionary<(string Pack, NamespacedId Id), ContentLocation> declared,
         ImmutableArray<BoundDef>.Builder defs,
         ImmutableArray<ContentError>.Builder faults)
     {
@@ -148,11 +172,44 @@ public sealed class DefSet
             return;
         }
 
+        // Reported at the line the def opens on, before its fields are checked, so a def that is both a
+        // repeat and faulty reports the repeat first and the whole load still comes out in line order.
+        var taken = TakenAlready(written, typeId, id, declared, faults);
+
         var bound = binder.Bind(typeId, id, new WrittenFields(written), faults);
-        if (bound is not null)
+        if (bound is not null && !taken)
         {
             defs.Add(bound);
         }
+    }
+
+    /// <summary>
+    /// Whether a def of this pack has already claimed this ID, reporting both places it was claimed when it
+    /// has. Neither def is bound: which of two things of one name was meant is not knowable (questions.md,
+    /// A6 of work/m3-defs-binding), so guessing at one is how a pack behaves differently from what its
+    /// author saw.
+    /// </summary>
+    private static bool TakenAlready(
+        ContentValue written,
+        NamespacedId typeId,
+        NamespacedId id,
+        Dictionary<(string Pack, NamespacedId Id), ContentLocation> declared,
+        ImmutableArray<ContentError>.Builder faults)
+    {
+        var where = written.Where;
+        if (!declared.TryGetValue((where.Pack, id), out var first))
+        {
+            declared.Add((where.Pack, id), where);
+            return false;
+        }
+
+        var repeat = Fault(
+            ContentErrorKind.DefIdTwiceInPack,
+            where,
+            $"this pack already has a def called '{id}', so which of the two was meant is not knowable",
+            [typeId.ToString(), id.ToString()]);
+        faults.Add(repeat with { Also = first });
+        return true;
     }
 
     /// <summary>

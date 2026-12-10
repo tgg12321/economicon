@@ -298,22 +298,29 @@ public class ContentValidateDefsTests
     /// <summary>One file per fault kind, so one run has to report every one of them.</summary>
     private static (string Path, string Text)[] FaultyFiles() =>
     [
-        ("defs/unclosed.json", DefsSeededWith("a def file nobody closed")),
-        ("defs/unknown.json", DefsSeededWith("a field nobody declared")),
-        ("defs/wrong-type.json", DefsSeededWith("a field of the wrong type")),
-        ("defs/missing.json", DefsSeededWith("a required field left out")),
-        ("defs/number.json", DefsSeededWith("a count with a fraction")),
+        Named("defs/unclosed.json", DefsSeededWith("a def file nobody closed")),
+        Named("defs/unknown.json", DefsSeededWith("a field nobody declared")),
+        Named("defs/wrong-type.json", DefsSeededWith("a field of the wrong type")),
+        Named("defs/missing.json", DefsSeededWith("a required field left out")),
+        Named("defs/number.json", DefsSeededWith("a count with a fraction")),
     ];
 
     /// <summary>The same files with nothing wrong with them, which the same run must accept.</summary>
     private static (string Path, string Text)[] SoundFiles() =>
     [
-        ("defs/unclosed.json", OneThing),
-        ("defs/unknown.json", OneThing),
-        ("defs/wrong-type.json", OneThing),
-        ("defs/missing.json", OneThing),
-        ("defs/number.json", OneThing),
+        Named("defs/unclosed.json", OneThing),
+        Named("defs/unknown.json", OneThing),
+        Named("defs/wrong-type.json", OneThing),
+        Named("defs/missing.json", OneThing),
+        Named("defs/number.json", OneThing),
     ];
+
+    /// <summary>
+    /// A file's def under an ID of its own, taken from the file's name. A def ID belongs to the pack and not
+    /// to the file, so two files of one pack may not both call their def the same thing.
+    /// </summary>
+    private static (string Path, string Text) Named(string path, string defs) =>
+        (path, defs.Replace("sample:thing-001", $"sample:{path[5..^5]}", StringComparison.Ordinal));
 
     /// <summary>One def file with exactly the one fault named, and nothing else wrong with it.</summary>
     private static string DefsSeededWith(string seed) => seed switch

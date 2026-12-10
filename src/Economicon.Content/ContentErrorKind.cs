@@ -142,4 +142,16 @@ public enum ContentErrorKind
 
     /// <summary>A def names a def type that nobody registered, so nothing says what fields it has.</summary>
     UnknownDefType = 43,
+
+    /// <summary>Two defs of one pack call themselves the same thing, so which one was meant is not knowable.</summary>
+    DefIdTwiceInPack = 44,
+
+    /// <summary>A def has a field under a name the loader and patching keep for themselves.</summary>
+    ReservedFieldName = 45,
+
+    /// <summary>A list field holds more items than <see cref="DefSet.MaxListLength"/>.</summary>
+    ListTooLong = 46,
+
+    /// <summary>A text field holds more bytes than <see cref="DefSet.MaxTextBytes"/>.</summary>
+    TextTooLong = 47,
 }

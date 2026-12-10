@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using NUnit.Framework;
 
 namespace Economicon.Content.Tests;
@@ -214,6 +215,85 @@ public class DefSetTests
         }));
     }
 
+    // A boundary fault, not one of the stage-(b) kinds: a def whose ID another def of the same pack already
+    // took, named at both the lines a modder has to look at (questions.md, A6).
+    [Test]
+    public void Of_ADefIdWrittenTwiceInOnePack_SaysSoAndNamesBothLines()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = Opened(
+            folder, "base", (Defs, $"[\n{OneDef("sample:thing-001")},\n{OneDef("sample:thing-001")}\n]"));
+
+        var defs = DefSet.Of(packs.Lookup, Things.Registered());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(defs.Errors.Select(fault => (fault.Kind, fault.Where.Line)),
+                Is.EqualTo(new[] { (ContentErrorKind.DefIdTwiceInPack, 13) }));
+            Assert.That(defs.Errors[0].Also?.Line, Is.EqualTo(2), "the line the first one starts on");
+            Assert.That(defs.Errors[0].Message, Does.Contain("sample:thing-001"));
+            Assert.That(defs.Errors[0].Stage, Is.EqualTo(ContentStage.Binding));
+            Assert.That(defs.Defs, Has.Length.EqualTo(1),
+                "the repeat is not bound, and the faulted set loads nothing at all");
+        });
+    }
+
+    [Test]
+    public void Of_TheSameDefIdInTwoPacks_IsNoFaultAtAll()
+    {
+        using var folder = TestFolder.Create();
+        var basePack = PackAt(folder, "base", null, (Defs, $"[{OneDef("sample:thing-001")}]"));
+        var mod = PackAt(folder, "mod", "base", (Defs, $"[{OneDef("sample:thing-001")}]"));
+        using var packs = PackSet.Open([mod, basePack]);
+
+        var defs = DefSet.Of(packs.Lookup, Things.Registered());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(defs.Errors, Is.Empty, Faults(defs));
+            Assert.That(defs.Defs, Has.Length.EqualTo(2),
+                "a def of a later pack overrides one of the same name, which is the next child's work");
+        });
+    }
+
+    [Test]
+    public void Of_AFieldWrittenTwiceInOneDef_SaysSoAndNamesBothLines()
+    {
+        using var folder = TestFolder.Create();
+        var twice = OneDef("sample:thing-001")
+            .Replace("\"enabled\": true,", "\"enabled\": true,\n    \"count\": 9,", StringComparison.Ordinal);
+        using var packs = Opened(folder, "base", (Defs, $"[\n{twice}\n]"));
+
+        var defs = DefSet.Of(packs.Lookup, Things.Registered());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(defs.Errors.Select(fault => (fault.Kind, fault.Where.Line)),
+                Is.EqualTo(new[] { (ContentErrorKind.RepeatedKey, 8) }));
+            Assert.That(defs.Errors[0].Also?.Line, Is.EqualTo(5), "the line it was first written on");
+            Assert.That(defs.Errors[0].Stage, Is.EqualTo(ContentStage.Binding));
+        });
+    }
+
+    [Test]
+    public void Of_ADefFileNestedDeeperThanTheReaderAccepts_SaysSoNamingTheLimit()
+    {
+        using var folder = TestFolder.Create();
+        var depth = ContentReader.MaxDepth + 2;
+        using var packs = Opened(
+            folder, "base", (Defs, new string('[', depth) + new string(']', depth)));
+
+        var defs = DefSet.Of(packs.Lookup, Things.Registered());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(defs.Errors.Select(fault => fault.Kind),
+                Is.EqualTo(new[] { ContentErrorKind.NestingTooDeep }));
+            Assert.That(defs.Errors[0].Message, Does.Contain(TheLimit(ContentReader.MaxDepth)));
+            Assert.That(defs.Errors[0].Stage, Is.EqualTo(ContentStage.Binding));
+        });
+    }
+
     private static string OneDef(string id) => $$"""
           {
             "type": "sample:thing",
@@ -249,6 +329,9 @@ public class DefSetTests
 
         return folder.PathOf(name);
     }
+
+    /// <summary>A limit as its own rejection names it, so a test reads the number from one place.</summary>
+    private static string TheLimit(int limit) => limit.ToString(CultureInfo.InvariantCulture);
 
     private static string Faults(DefSet defs) =>
         string.Join("; ", defs.Errors.Select(fault => fault.ToString()));

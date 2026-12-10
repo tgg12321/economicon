@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Text;
 using Economicon.Core;
 using NUnit.Framework;
@@ -160,19 +161,22 @@ public class DefBinderTests
         });
     }
 
-    [Test]
-    public void Bind_ALoaderFieldNameInsideANestedRecord_IsAnUnknownFieldLikeAnyOther()
+    [TestCase("type")]
+    [TestCase("parent")]
+    [TestCase("replace")]
+    public void Bind_AReservedNameInsideANestedRecord_IsAnUnknownFieldLikeAnyOther(string reserved)
     {
         var faults = new List<ContentError>();
 
         Bind(
-            WholeDef.Replace("\"weight\": 2.5", "\"type\": \"sample:thing\", \"weight\": 2.5",
+            WholeDef.Replace("\"weight\": 2.5", $"\"{reserved}\": \"anything\", \"weight\": 2.5",
                 StringComparison.Ordinal),
             faults);
 
         Assert.That(faults.Select(fault => (fault.Kind, Field(fault))),
-            Is.EqualTo(new[] { (ContentErrorKind.UnknownField, "part.type") }),
-            "only a def's own two names are the loader's; deeper down they are fields like any other");
+            Is.EqualTo(new[] { (ContentErrorKind.UnknownField, $"part.{reserved}") }),
+            "the names are held back on a def, which is what inheritance and patching read; deeper down they "
+                + "are fields like any other, and no def type may declare one anyway");
     }
 
     [Test]
@@ -304,6 +308,111 @@ public class DefBinderTests
 
         Assert.That(bound, Is.Null, "a def with a fault never reaches the engine half-built");
     }
+
+    // A boundary fault, not one of the stage-(b) kinds: a name held back for a feature still to come, told
+    // now rather than read as a field of the def type (questions.md, A5).
+    [TestCase("parent")]
+    [TestCase("add")]
+    [TestCase("replace")]
+    [TestCase("patch")]
+    [TestCase("remove")]
+    public void Bind_ADefWithAFieldUnderAReservedName_SaysSoNamingTheName(string reserved)
+    {
+        var faults = new List<ContentError>();
+
+        Bind(
+            WholeDef.Replace("\"count\": 7,", $"\"{reserved}\": \"anything\",\n    \"count\": 7,",
+                StringComparison.Ordinal),
+            faults);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(faults.Select(fault => (fault.Kind, Field(fault))),
+                Is.EqualTo(new[] { (ContentErrorKind.ReservedFieldName, reserved) }));
+            Assert.That(faults[0].Message, Does.Contain($"'{reserved}'"));
+            Assert.That(faults[0].Where.Line, Is.EqualTo(3), "the line the field is written on");
+        });
+    }
+
+    [Test]
+    public void Bind_AListLongerThanTheLimit_SaysSoNamingTheLimit()
+    {
+        var faults = new List<ContentError>();
+
+        Bind(WholeDef.Replace("[1, 2, 3]", AListOf(DefSet.MaxListLength + 1), StringComparison.Ordinal), faults);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(faults.Select(fault => (fault.Kind, Field(fault))),
+                Is.EqualTo(new[] { (ContentErrorKind.ListTooLong, "steps") }));
+            Assert.That(faults[0].Message, Does.Contain(TheLimit(DefSet.MaxListLength)));
+        });
+    }
+
+    [Test]
+    public void Bind_AListExactlyAtTheLimit_Binds()
+    {
+        var faults = new List<ContentError>();
+
+        var bound = Bind(WholeDef.Replace("[1, 2, 3]", AListOf(DefSet.MaxListLength), StringComparison.Ordinal), faults);
+
+        Assert.That(faults, Is.Empty);
+        Assert.That(((ThingDef)bound!.Value).Steps, Has.Count.EqualTo(DefSet.MaxListLength));
+    }
+
+    [Test]
+    public void Bind_ATextValueLongerThanTheLimit_SaysSoNamingTheLimit()
+    {
+        var faults = new List<ContentError>();
+
+        Bind(
+            WholeDef.Replace("\"a thing\"", $"\"{new string('x', DefSet.MaxTextBytes + 1)}\"", StringComparison.Ordinal),
+            faults);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(faults.Select(fault => (fault.Kind, Field(fault))),
+                Is.EqualTo(new[] { (ContentErrorKind.TextTooLong, "label") }));
+            Assert.That(faults[0].Message, Does.Contain(TheLimit(DefSet.MaxTextBytes)));
+        });
+    }
+
+    [Test]
+    public void Bind_ATextValueExactlyAtTheLimit_Binds()
+    {
+        var faults = new List<ContentError>();
+
+        var bound = Bind(
+            WholeDef.Replace("\"a thing\"", $"\"{new string('x', DefSet.MaxTextBytes)}\"", StringComparison.Ordinal),
+            faults);
+
+        Assert.That(faults, Is.Empty);
+        Assert.That(((ThingDef)bound!.Value).Label, Has.Length.EqualTo(DefSet.MaxTextBytes));
+    }
+
+    [Test]
+    public void Bind_ANumberOfMoreDigitsThanTheLimit_SaysSoNamingTheLimit()
+    {
+        var faults = new List<ContentError>();
+
+        Bind(
+            WholeDef.Replace("\"rate\": 0.1", $"\"rate\": 0.{new string('1', NumberText.MaxDigits + 1)}",
+                StringComparison.Ordinal),
+            faults);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(faults.Select(fault => (fault.Kind, Field(fault))),
+                Is.EqualTo(new[] { (ContentErrorKind.MalformedNumber, "rate") }));
+            Assert.That(faults[0].Message, Does.Contain(TheLimit(NumberText.MaxDigits)));
+        });
+    }
+
+    private static string AListOf(int items) =>
+        $"[{string.Join(", ", Enumerable.Range(1, items).Select(item => item.ToString(CultureInfo.InvariantCulture)))}]";
+
+    /// <summary>A limit as its own rejection names it, so a test reads the number from one place.</summary>
+    private static string TheLimit(int limit) => limit.ToString(CultureInfo.InvariantCulture);
 
     private static BoundDef? BindWith(WrittenFields def, ICollection<ContentError> faults)
         => Things.Registered().Binder().Bind(Things.Type, Things.Id, def, faults);

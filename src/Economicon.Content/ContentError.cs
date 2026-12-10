@@ -61,6 +61,10 @@ public sealed record ContentError
         "game-version-mismatch",
         "player-order-breaks-dependency",
         "unknown-def-type",
+        "def-id-twice-in-pack",
+        "reserved-field-name",
+        "list-too-long",
+        "text-too-long",
     ];
 
     // Indexed by ContentStage, for the same reason.

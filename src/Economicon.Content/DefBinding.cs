@@ -57,35 +57,7 @@ internal sealed class DefBinding(
         var mark = _written.Count;
         for (var at = 0; at < written.Count; at++)
         {
-            var member = written.At(at);
-            var name = member.Text;
-            var value = member.Child(0);
-
-            // Only on the def itself: inside a nested record these are fields like any other, so a
-            // stray one is reported rather than quietly passed over.
-            if (path.Length == 0 && IsTheLoaders(name))
-            {
-                continue;
-            }
-
-            var property = PropertyNamed(defType, name);
-            if (property is null)
-            {
-                // The def type as the file names it, not the name of the record it binds to: a modder has
-                // read the one and never the other. The field path says which record of the def it is in.
-                Fault(ContentErrorKind.UnknownField, value.Where, Join(path, name),
-                    $"'{name}' is not a field of '{typeId}'");
-                continue;
-            }
-
-            _written.Add(property.Name);
-            _positions.Add(new BoundField(Join(path, name), value.Where));
-            if (IsClean)
-            {
-                writer.WritePropertyName(property.Name);
-            }
-
-            WriteField(property.PropertyType, Join(path, name), value);
+            CheckField(defType, written.At(at), path);
         }
 
         ReportMissing(defType, written, path, mark);
@@ -94,6 +66,50 @@ internal sealed class DefBinding(
         {
             writer.WriteEndObject();
         }
+    }
+
+    /// <summary>One field as a def or a nested record of it wrote it.</summary>
+    private void CheckField(JsonTypeInfo defType, ContentValue member, string path)
+    {
+        var name = member.Text;
+        var value = member.Child(0);
+
+        // Only on the def itself: inside a nested record these are fields like any other, so a
+        // stray one is reported rather than quietly passed over.
+        if (path.Length == 0 && IsTheLoaders(name))
+        {
+            return;
+        }
+
+        // Also only on the def itself: inheritance and patching read these off a def, so a def type may
+        // declare none of them (DefTypeRegistry) and a pack that writes one is told now rather than
+        // having its value quietly read as a field (questions.md, A5).
+        if (path.Length == 0 && ReservedFieldNames.Includes(name))
+        {
+            Fault(ContentErrorKind.ReservedFieldName, value.Where, name,
+                $"'{name}' is one of the field names kept for features still to come " +
+                $"({string.Join(", ", ReservedFieldNames.All)}), so a def may not have a field of its own under it");
+            return;
+        }
+
+        var property = PropertyNamed(defType, name);
+        if (property is null)
+        {
+            // The def type as the file names it, not the name of the record it binds to: a modder has
+            // read the one and never the other. The field path says which record of the def it is in.
+            Fault(ContentErrorKind.UnknownField, value.Where, Join(path, name),
+                $"'{name}' is not a field of '{typeId}'");
+            return;
+        }
+
+        _written.Add(property.Name);
+        _positions.Add(new BoundField(Join(path, name), value.Where));
+        if (IsClean)
+        {
+            writer.WritePropertyName(property.Name);
+        }
+
+        WriteField(property.PropertyType, Join(path, name), value);
     }
 
     // A field that is there but wrong is never also reported missing: presence is the name being written,
@@ -164,6 +180,14 @@ internal sealed class DefBinding(
         {
             Fault(ContentErrorKind.WrongFieldType, value.Where, path,
                 $"a list was wanted, {Written(value.Kind)} is here");
+            return;
+        }
+
+        if (value.ChildCount > DefSet.MaxListLength)
+        {
+            Fault(ContentErrorKind.ListTooLong, value.Where, path,
+                FormattableString.Invariant(
+                    $"a list holds at most {DefSet.MaxListLength} items; this one holds {value.ChildCount}"));
             return;
         }
 
@@ -251,12 +275,22 @@ internal sealed class DefBinding(
             return;
         }
 
+        var written = value.QuotedText;
+        var bytes = written.Length - 2;
+        if (bytes > DefSet.MaxTextBytes)
+        {
+            Fault(ContentErrorKind.TextTooLong, value.Where, path,
+                FormattableString.Invariant(
+                    $"a text value holds at most {DefSet.MaxTextBytes} bytes; this one holds {bytes}"));
+            return;
+        }
+
         // The text exactly as the file wrote it, quotes and escapes included: the escapes are the
         // platform's to resolve when the hand-off is read, so no text is escaped or unescaped twice and
         // a value with no escape in it is copied straight across.
         if (IsClean)
         {
-            writer.WriteRawValue(value.QuotedText);
+            writer.WriteRawValue(written);
         }
     }
 
