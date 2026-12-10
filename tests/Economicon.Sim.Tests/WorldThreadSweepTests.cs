@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
 using NUnit.Framework;
 
 namespace Economicon.Sim.Tests;
@@ -29,10 +30,12 @@ public class WorldThreadSweepTests
 
         Assert.That(trail, Is.EqualTo(onOneThread));
 
-        // Both stores at every tick, and no tick like another: a world whose systems wrote nothing, or the
-        // same thing every tick, would pass the comparison above.
-        Assert.That(trail, Has.Length.EqualTo(Ticks * 2));
-        Assert.That(trail.Select(entry => entry.Hash).Distinct().Count(), Is.EqualTo(Ticks * 2));
+        // Both of the module's stores at every tick, and no tick like another: a world whose systems wrote
+        // nothing, or the same thing every tick, would pass the comparison above. The world's own store of its
+        // entity IDs is in the trail too, the same at every tick of a world that spawns nothing.
+        var modules = trail.Where(entry => entry.Store != new NamespacedId(EntityIdStore.StoreId)).ToArray();
+        Assert.That(modules, Has.Length.EqualTo(Ticks * 2));
+        Assert.That(modules.Select(entry => entry.Hash).Distinct().Count(), Is.EqualTo(Ticks * 2));
     }
 
     private static HashTrailEntry[] TrailOn(int threads)

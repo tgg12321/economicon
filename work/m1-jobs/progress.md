@@ -1772,10 +1772,12 @@ byte allowance and this goal's "on the threads the scenario counts itself" wordi
 - `LogRateLimitTests`, `ChunkLogTests`: expected lines gain `"entity":""`, the field main added to every line.
 - `WorldSharedPoolTests`: a world's trail now also holds its entity-ID store, so 3 entries a tick, not 2.
 - `WidgetInspectionTests`: the trail is filtered to the mod's store, for the same reason.
+- `WorldThreadSweepTests` (slow): the length and distinct-hash checks read the module's two stores; the world's
+  entity-ID store is in the trail too and holds one hash at every tick of a world that spawns nothing.
 - `EntityLoadTests`, `FloorPictureTests`, `WorkbenchTests` (main's): their worlds are handed a 1-thread
   scheduler and chunk size 1, now required by `WorldBuilder`.
 - `WorldHost`, `WorldLogContextTests`: both sides' parameters and tests kept.
 
-**Notes for review after the merge.** The check lists main's own changes against the old merge base until the
-merge commit lands (removed or renamed tests, CI, golden files, `PartialTypeSource.cs`); each has its reason in
-its own goal's progress.md. The `Sample_*` renames are T7's (`EndTick`).
+**Notes for review after the merge.** The fast check (`GREEN in 23.9s`) lists the five `Sample_*` tests renamed
+`EndTick_*` (T7) and the two `PublicAPI.Unshipped.txt` files (each member's reason is under the task that added it;
+the merge added only main's lines and this goal's, unchanged).
