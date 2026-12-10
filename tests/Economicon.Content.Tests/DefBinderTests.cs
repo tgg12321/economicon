@@ -126,31 +126,23 @@ public class DefBinderTests
     }
 
     [Test]
-    public void Bind_ADefAssembledFromTwoFiles_GivesEachFieldTheFileItCameFrom()
+    public void Bind_ADefMergedFromTwoFiles_GivesEachFieldTheFileItCameFrom()
     {
-        // The shape a merged tree takes once inheritance and patching land: one def, values from two files.
+        // The shape a def with a parent and a patched def both take: one def, values from two files, merged
+        // by MergedFields rather than assembled by hand (progress.md, T1).
         var fromBase = Def("base", "defs/base.json", WholeDef);
         var fromPatch = Def("mod", "defs/patch.json", WholeDef.Replace("0.1", "2.5", StringComparison.Ordinal));
         var faults = new List<ContentError>();
 
         var bound = BindWith(
-            new WrittenFields(fromBase.Where, [
-                Written(fromBase, "count"),
-                Written(fromPatch, "rate"),
-                Written(fromBase, "enabled"),
-                Written(fromPatch, "label"),
-                Written(fromBase, "needs"),
-                Written(fromBase, "steps"),
-                Written(fromPatch, "part"),
-            ]),
+            new WrittenFields(MergedFields.Of(fromBase.Where, new WrittenFields(fromBase), fromPatch, faults)!),
             faults);
 
         Assert.That(faults, Is.Empty);
         Assert.Multiple(() =>
         {
             Assert.That(((ThingDef)bound!.Value).Rate, Is.EqualTo(Fixed64.FromRaw(5L << 31)), "the patch's 2.5");
-            Assert.That(bound!.WhereOf("count")?.Path, Is.EqualTo("defs/base.json"));
-            Assert.That(bound.WhereOf("count")?.Pack, Is.EqualTo("base"));
+            Assert.That(bound!.Where, Is.EqualTo(fromBase.Where), "the def that was written over");
             Assert.That(bound.WhereOf("rate")?.Path, Is.EqualTo("defs/patch.json"));
             Assert.That(bound.WhereOf("part")?.Pack, Is.EqualTo("mod"));
             Assert.That(bound.WhereOf("part.limit")?.Path, Is.EqualTo("defs/patch.json"),
@@ -486,20 +478,6 @@ public class DefBinderTests
         var read = ContentReader.Read(pack, path, Encoding.UTF8.GetBytes(text));
         Assert.That(read.Error, Is.Null);
         return read.File!.Root.Child(0);
-    }
-
-    /// <summary>One field of a def as the file wrote it, which is what a merged tree is assembled from.</summary>
-    private static ContentValue Written(ContentValue def, string name)
-    {
-        for (var at = 0; at < def.ChildCount; at++)
-        {
-            if (string.Equals(def.Child(at).Text, name, StringComparison.Ordinal))
-            {
-                return def.Child(at);
-            }
-        }
-
-        throw new ArgumentException($"no field '{name}' was written", nameof(name));
     }
 
     /// <summary>The field path a fault is about: the last of the IDs it names.</summary>

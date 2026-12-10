@@ -99,9 +99,10 @@ internal sealed partial class DefBinding(JsonSerializerOptions options, Utf8Json
         }
     }
 
-    /// <summary>One field as a def or a nested record of it wrote it.</summary>
-    private void CheckField(DefField[] fields, ContentValue member, FieldPath at)
+    /// <summary>One field as a def or a nested record of it stands, from one file or from a merge.</summary>
+    private void CheckField(DefField[] fields, MergedField written, FieldPath at)
     {
+        var member = written.Member;
         var value = member.Child(0);
 
         // By the file's own bytes, so the name of a field costs no string: a pack of 20,000 defs writes
@@ -126,7 +127,7 @@ internal sealed partial class DefBinding(JsonSerializerOptions options, Utf8Json
             writer.WritePropertyName(field.Written);
         }
 
-        WriteValue(field.Holds, fieldAt, value);
+        WriteValue(field.Holds, fieldAt, value, written.Nested);
     }
 
     // A name no field of the def type carries: one of the two the loader itself read, one kept for a feature

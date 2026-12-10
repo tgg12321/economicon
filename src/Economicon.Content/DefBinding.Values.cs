@@ -12,7 +12,8 @@ namespace Economicon.Content;
 internal sealed partial class DefBinding
 {
     // Every kind the registry accepts, and it accepts nothing else, so there is no other case to meet.
-    private void WriteValue(DefValue holds, FieldPath at, ContentValue value)
+    // merged is the field's own merged fields when both trees wrote a record there, and null otherwise.
+    private void WriteValue(DefValue holds, FieldPath at, ContentValue value, MergedFields? merged)
     {
         switch (holds.Kind)
         {
@@ -50,13 +51,21 @@ internal sealed partial class DefBinding
             // A modifier and an effect are records of a target, a kind, a value and an optional gate, so the
             // walk that checks a nested record checks them too and each of their parts keeps its own place.
             default:
-                WriteRecord(holds.Record!, at, value);
+                WriteRecord(holds.Record!, at, value, merged);
                 break;
         }
     }
 
-    private void WriteRecord(JsonTypeInfo record, FieldPath at, ContentValue value)
+    private void WriteRecord(JsonTypeInfo record, FieldPath at, ContentValue value, MergedFields? merged)
     {
+        // Already a record in both of the trees that were merged here, or the merge would have refused the
+        // pair, so there is nothing left to check about its kind.
+        if (merged is { } fields)
+        {
+            Check(record, new WrittenFields(fields), at);
+            return;
+        }
+
         if (value.Kind != ContentValueKind.Record)
         {
             Fault(ContentErrorKind.WrongFieldType, value.Where, at.Text,
@@ -94,7 +103,9 @@ internal sealed partial class DefBinding
             var written = value.Child(index);
             var itemAt = at.Item(index);
             _positions.Add(new BoundField(itemAt.Text, written.Where));
-            WriteValue(item, itemAt, written);
+
+            // A list is replaced whole, never item by item, so no item of one is ever a merge of two.
+            WriteValue(item, itemAt, written, null);
         }
 
         if (IsClean)
