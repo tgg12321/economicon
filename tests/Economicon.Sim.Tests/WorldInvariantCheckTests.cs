@@ -104,9 +104,10 @@ public class WorldInvariantCheckTests
     [TestCase("tr-TR")]
     public void Advance_WithBrokenRules_SaysTheSameInEveryRunAndCulture(string culture)
     {
-        using var host = new WorldHost(checkInterval: 1);
-        var first = host.Build(TwoBrokenRules());
-        var second = host.Build(TwoBrokenRules());
+        using var firstHost = new WorldHost(checkInterval: 1);
+        using var secondHost = new WorldHost(checkInterval: 1);
+        var first = firstHost.Build(TwoBrokenRules());
+        var second = secondHost.Build(TwoBrokenRules());
 
         using var _ = new WhileTheCultureIs(culture);
         var one = Assert.Throws<InvariantFailedException>(first.Advance);

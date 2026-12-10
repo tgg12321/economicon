@@ -636,3 +636,32 @@ the run, with the environment variable `EngineRoot` set to this worktree's path 
   overflow.", which names no operation; `Fixed64` and `DMath` name theirs. Turning overflow checks on for all
   `long` arithmetic in tier L is the owner's follow-up from `m1-fixed-math` (goal.md, *Out*), and whoever
   takes it could give the engine's own `checked` sites a message of their own.
+
+## Merge of origin/main (2026-12-10)
+
+`origin/main` (M1 complete: entities, the job scheduler and chunk sizes, the core-load world; m2-commands-events:
+the `engine:apply-commands` step, events and tunables; M3 content work) merged into this branch. Main's
+structure of `World`, `WorldBuilder`, `Schedule` and `ModuleBuilder` kept; this goal's hooks re-applied on top:
+`ModuleBuilder.AddInvariant` beside main's stores, actions, events and tunables; `WorldBuilder.CheckInterval`
+and its load error; `Schedule` keeps both the module per system (this goal) and the registration per system
+(main); in `World`, the invariant check runs after the tick's last system and before main's hash record and
+metric close (so a tick that broke a rule records no hash and no sample, as T1 decided), and the overflow
+filter wraps each system's run inside main's grant/revoke `try`/`finally`.
+
+Fixes the merge needed, each minimal:
+
+- `World.RunSystems` went over the 50-line method limit with both sides' code: one system's run moved into
+  `RunSystem`. `World.cs` and `WorldBuilder.cs` went over the 400-line file limit: the invariant read-back
+  members moved to the partial `World.Invariants.cs`, and `WorldBuilder`'s settings and capacity refusals to
+  the partial `WorldBuilder.Refusals.cs` (moved as they were, no change).
+- `WhileTheCultureIs` lives in `Economicon.Testing` on this branch (T3) while main added members to it and new
+  users of it: main's added constructor and `WhereNumbersReadDifferently` are declared in Testing's
+  `PublicAPI.Unshipped.txt`, the Cli tests' link to the old file is gone, and main's culture tests import
+  `Economicon.Testing`.
+- Main's world makes the engine's own metric series on its host's sampler, so one host can build only one
+  world; three of this goal's tests that built two worlds on one host now use one host per world, as main's
+  own tests do. `WorldHost` takes `checkInterval` beside main's new settings, and the allocation test for a
+  passing check counts main's command step among the systems.
+- `PublicAPI.Unshipped.txt` (Sim and Testing): the union of both sides; no entry left whose member is gone.
+
+Fast check after the merge: `GREEN`.

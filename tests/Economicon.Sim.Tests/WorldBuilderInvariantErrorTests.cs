@@ -20,9 +20,10 @@ public class WorldBuilderInvariantErrorTests
     [Test]
     public void Build_WithTwoModulesSharingAnInvariantId_SaysTheSameWhicheverRegisteredFirst()
     {
-        using var host = new WorldHost();
-        var asGiven = Assert.Throws<WorldLoadException>(() => host.Builder(SharingAnId(reversed: false)).Build());
-        var reversed = Assert.Throws<WorldLoadException>(() => host.Builder(SharingAnId(reversed: true)).Build());
+        using var firstHost = new WorldHost();
+        using var secondHost = new WorldHost();
+        var asGiven = Assert.Throws<WorldLoadException>(() => firstHost.Builder(SharingAnId(reversed: false)).Build());
+        var reversed = Assert.Throws<WorldLoadException>(() => secondHost.Builder(SharingAnId(reversed: true)).Build());
 
         Assert.That(reversed!.Message, Is.EqualTo(asGiven!.Message));
     }

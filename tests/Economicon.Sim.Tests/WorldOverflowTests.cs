@@ -101,9 +101,10 @@ public class WorldOverflowTests
     [TestCase("tr-TR")]
     public void Advance_WithASystemThatOverflows_SaysTheSameInEveryRunAndCulture(string culture)
     {
-        using var host = new WorldHost(checkInterval: 1);
-        var first = host.Build([OneSystem(new Overflowing(OverflowSource.MoneyHelper))]);
-        var second = host.Build([OneSystem(new Overflowing(OverflowSource.MoneyHelper))]);
+        using var firstHost = new WorldHost(checkInterval: 1);
+        using var secondHost = new WorldHost(checkInterval: 1);
+        var first = firstHost.Build([OneSystem(new Overflowing(OverflowSource.MoneyHelper))]);
+        var second = secondHost.Build([OneSystem(new Overflowing(OverflowSource.MoneyHelper))]);
 
         using var _ = new WhileTheCultureIs(culture);
         var one = Assert.Throws<InvariantFailedException>(first.Advance);
