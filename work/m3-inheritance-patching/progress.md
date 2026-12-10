@@ -534,3 +534,113 @@ added are internal, so the declared public API is untouched.
 - `DefOperations.NotThere` builds the fault and then adds the operation to its IDs with a `with`. Reading
   better would be an `ids` parameter on its own `Fault`, which is a line of churn in a method T5 or T8 may
   touch anyway.
+
+## 2026-12-10: T5 where every value of a resolved def came from
+
+Nothing in the engine changed. The merged tree T1 built keeps every value as the handle the file that wrote
+it holds, so a position is not a second fact about a value that could drift from it - it is the value, read
+back through `BoundDef.WhereOf` and `BoundDef.Fields`. This task is where that is proved end to end through
+the public loading call rather than at the merge alone, over one pack set that holds every case the goal
+names: `tests/Economicon.Content.Tests/DefProvenanceTests.cs`, 7 tests over `DefSet.Of`, in 128 ms.
+
+The pack set: a base pack with a whole def, a def inheriting from it, a leaf inheriting from that, a def a
+mod patches with a def inheriting from the patched one, and a def the mod replaces whole; the mod patches one
+field and half a nested record, and replaces the other def leaving its optional field out. What each test
+reads back, by pack, file and line:
+
+| What the field is | Where it comes from |
+|-------------------|---------------------|
+| the leaf's own `rate` | `base/defs/things.json:24`, its own line |
+| the leaf's `note` and `label` | `base/defs/things.json:12` and `:8`, its grandparent's |
+| the leaf's `count` | `base/defs/things.json:18`, the nearest ancestor that sets it |
+| the patched def's `count` | `mod/defs/mod.json:6`, the patch's |
+| the patched def's `note` | `base/defs/things.json:36`, which the patch left alone |
+| the heir's `count` | `mod/defs/mod.json:6`, the patch's, not the parent's file |
+| `measure.weight` of the patched def | `mod/defs/mod.json:7` |
+| `measure.limit`, its sibling | `base/defs/things.json:35` |
+| the replaced def's `count` | `mod/defs/mod.json:14`, the replacing pack's file |
+| the replaced def's `note` | nowhere: a replace brings the def whole, so a field it leaves out is gone |
+
+Evidence: `pwsh -NoProfile -File scripts/check.ps1` GREEN in 17.7s (build 7.4s, fast tests 8.4s, guard scan
+1.8s), with no "Notes for review" line this task added.
+
+Each test was checked for bite rather than only for green, by breaking the engine three ways and watching
+which went red. With the scalar branch of `MergedFields.Written` returning the tree underneath instead of the
+tree written over it, five of the seven go red (`Of_AFieldTheDefSetsItself_...`,
+`Of_AFieldInheritedFromAGrandparent_...`, `Of_AFieldAPatchSet_...`,
+`Of_AFieldInheritedFromAPatchedParent_...`, `Of_AFieldOfANestedRecordAPatchSet_...`). With a replace merging
+like a patch instead of declaring the def, `Of_AFieldOfAReplacedDef_NamesTheReplacingPacksFile` goes red -
+which is why the mod's replace leaves `note` out: a replace that writes every field is indistinguishable from
+a patch that does. With a patch body's own fields left unchecked where the patch wrote them,
+`Of_AFaultInAValueAPatchWrote_NamesThePatchsPlaceAndNotTheDefsOwn` goes red.
+
+A fourth break found a gap that an existing test already holds rather than one of mine: making a merged
+nested record carry the place the tree underneath wrote it reddens
+`DefBinderTests.Bind_ADefMergedFromTwoFiles_GivesEachFieldTheFileItCameFrom` and none of these seven, since
+they read the record's fields and not the record itself.
+
+Looked at, not only the tests: every field of every def of that pack set printed with where its value came
+from, through `BoundDef.Fields` alone, which is what a print and a tool read (the scratch test that printed
+it is not committed - the verb registers no sample def types, for the reason T1 recorded, so the operations
+have no CLI path until the mod loader exists; T8 is where the print lands).
+
+```
+sample:leaf declared at base/defs/things.json:20:3
+    count           base/defs/things.json:18:14
+    rate            base/defs/things.json:24:13
+    label           base/defs/things.json:8:14
+    measure.weight  base/defs/things.json:11:28
+sample:patched declared at base/defs/things.json:26:3
+    count           mod/defs/mod.json:6:16
+    measure.weight  mod/defs/mod.json:7:30
+    measure.limit   base/defs/things.json:35:42
+    note            base/defs/things.json:36:13
+sample:heir declared at base/defs/things.json:38:3
+    count           mod/defs/mod.json:6:16
+    measure.limit   base/defs/things.json:35:42
+sample:replaced declared at mod/defs/mod.json:13:16
+    count           mod/defs/mod.json:14:16
+```
+
+`econ content validate samples/SampleBasePack/pack --json` still exits 0 with `"ok":true`.
+
+### Decision: how a resolved def's provenance is stored (T5, 2026-12-10)
+
+**Options:** (a) The per-field positions `BoundDef` already carries, read out of the merged tree as the binder
+walks it - the goal's default. (b) A second store beside the bound record, filled as resolution merges: a map
+from field path to the pack, file and line the winning value came from. (c) Positions copied into the merged
+tree as values are merged, so a merged value carries a position of its own rather than a handle into a file.
+
+**Sources and measurement:** the shapes in this repo. A `ContentValue` is a handle - a `ContentFile` and an
+index into its table (src/Economicon.Content/ContentValue.cs) - and `Pack`, `Path`, `Line` and `Column` are
+read off that table, so a value and where it was written are one thing and not two. `MergedFields` keeps
+those handles rather than copying anything (src/Economicon.Content/MergedFields.cs), and `DefBinding` adds
+one `BoundField` per field as it walks, from the value it is about
+(src/Economicon.Content/DefBinding.cs, `CheckField`). m3-defs-binding measured what that walk allocates as
+the larger half of the `content-read` load (work/m3-defs-binding/progress.md, T9), so (b) and (c) would both
+add to the half that already costs the most. The three breaks above are the measurement that matters here:
+under (a) a position can only be wrong where the value is wrong too, and every one of them turned a wrong
+place into a wrong value that a test about the value caught as well.
+
+**Chosen:** (a), which is also what the goal rejected the alternatives for ("two records of one fact"). It
+needs no code at all beyond T1's merge: `BoundDef.Fields` and `BoundDef.WhereOf` are already the public way
+to read it, so this task declares no new public member and `PublicAPI.Unshipped.txt` is untouched. (b) would
+let the two drift - a resolution that merged a value but forgot its entry would print a modder the wrong
+file, which nothing could catch - and (c) would pay memory per merged value for a fact the file already
+holds.
+
+### Notes for review this task added
+
+None: no test was removed, renamed or skipped, no setting changed, and no public member was added.
+
+### Follow-ups noticed
+
+- `MergedFields.CannotBeMerged` (a record written over something that is not one, questions.md A5) looks
+  unreachable through `DefSet.Of`: a def type fixes whether a field is a record, so one tree writing a
+  record where the other wrote a value is a `wrong-field-type` fault of the binding stage before the trees
+  are ever merged. Its own tests go through `MergedFields` directly. Worth settling in T7, where the fuzz run
+  either reaches it or shows it cannot be reached; if it cannot, it is defence for a merge another caller may
+  one day do rather than a case a pack can write, and should say so.
+- `BoundDef.Where` of a def an explicit `replace` brought is the line of the replace body's opening brace
+  rather than the entry's. Both are in the replacing pack's file a line or two apart, so a modder lands in
+  the right place either way; naming the entry would read better and is one field on `DefEntry`.

@@ -96,7 +96,7 @@
         "T1",
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 5. BoundDef.WhereOf and BoundDef.Fields already carry a position per field from m3-defs-binding; this task is where they are proved to hold through a merged tree rather than a second store beside them (goal.md, Rejected)."
     },
