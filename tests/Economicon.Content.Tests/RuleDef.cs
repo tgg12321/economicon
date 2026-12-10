@@ -29,6 +29,9 @@ internal sealed record RuleDef
 
     public RuleCondition? Active { get; init; }
 
+    /// <summary>A list of formulas, so a rule may be an item of a list and not only a field of its own.</summary>
+    public IReadOnlyList<WholeFormula>? Amounts { get; init; }
+
     public IReadOnlyList<RuleModifier>? Modifiers { get; init; }
 
     public IReadOnlyList<RuleEffect>? Effects { get; init; }

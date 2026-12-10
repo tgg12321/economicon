@@ -15,6 +15,10 @@ internal sealed partial class DefRules
 {
     private readonly RuleValueCatalogue _values;
     private readonly ICollection<ContentError> _faults;
+
+    // What is wrong with the rules of the def being read, before they go to the whole load's faults: a def's
+    // own are reported by the line they are at, as a def's bound fields are (DefBinding.Faults).
+    private readonly List<ContentError> _found = [];
     private readonly ImmutableArray<DefRule>.Builder _rules = ImmutableArray.CreateBuilder<DefRule>();
     private readonly ImmutableArray<DefModifier>.Builder _modifiers = ImmutableArray.CreateBuilder<DefModifier>();
     private readonly ImmutableArray<DefEffect>.Builder _effects = ImmutableArray.CreateBuilder<DefEffect>();
@@ -64,6 +68,7 @@ internal sealed partial class DefRules
     private void OfOneDef(BoundDef def, DefRulePlaces places)
     {
         _def = def;
+        _found.Clear();
         _catalogue = _values.ForDef(places.FieldsOf(def.TypeId, def.Id, def.Value));
         foreach (var place in places.Rules)
         {
@@ -86,6 +91,27 @@ internal sealed partial class DefRules
                 OfOneRule(place, item, FormattableString.Invariant($"{place.Name}[{index}]"));
                 index++;
             }
+        }
+
+        ReportFound();
+    }
+
+    /// <summary>
+    /// What was wrong with this def's rules, by the line and then the column each fault is at, so a def with
+    /// two faulty rules always reports them the same way round whatever order its def type declares them in.
+    /// The defs themselves stay in load order, which is the order the engine met them in.
+    /// </summary>
+    private void ReportFound()
+    {
+        _found.Sort(static (left, right) =>
+        {
+            var line = left.Where.Line.CompareTo(right.Where.Line);
+            return line != 0 ? line : left.Where.Column.CompareTo(right.Where.Column);
+        });
+
+        foreach (var fault in _found)
+        {
+            _faults.Add(fault);
         }
     }
 
@@ -139,7 +165,7 @@ internal sealed partial class DefRules
             return tree;
         }
 
-        _faults.Add(Fault(ContentErrorKind.RuleSyntax, error.Position, field, error.Message));
+        _found.Add(Fault(ContentErrorKind.RuleSyntax, error.Position, field, error.Message));
         return null;
     }
 
@@ -147,7 +173,7 @@ internal sealed partial class DefRules
     {
         foreach (var error in errors)
         {
-            _faults.Add(Fault(ContentErrorKind.RuleType, error.Position, field, error.Message));
+            _found.Add(Fault(ContentErrorKind.RuleType, error.Position, field, error.Message));
         }
     }
 

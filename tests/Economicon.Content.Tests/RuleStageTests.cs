@@ -25,6 +25,10 @@ public class RuleStageTests
 
     private static readonly string[] TheSecondFileThenTheFirst = ["defs/more.json", Defs];
 
+    private static readonly string[] TheTwoItemsOfTheList = ["amounts[0]", "amounts[1]"];
+
+    private static readonly int[] TheEarlierLineThenTheLater = [8, 9];
+
     private static readonly RuleValueCatalogue Registered = new(
     [
         new RuleValue("sample.rate", RuleValueType.Fixed64) { Readable = true, AcceptsAdd = true, AcceptsMultiply = true },
@@ -86,6 +90,39 @@ public class RuleStageTests
         Assert.That(results, Is.All.EqualTo(Fixed64.FromRaw(5L << 32).Raw), "two and a half times two");
     }
 
+    // A rule may be an item of a list the def holds, and is then named by its place in that list.
+    [Test]
+    public void Of_AListOfFormulas_CompilesEachItemUnderItsPlaceInTheList()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = Opened(folder, ADefWith(@"""amounts"": [""self.minimum + 1"", ""2""]"));
+
+        var load = ContentLoad.Of(packs, Rules.Registered(), Registered);
+
+        Assert.That(load.Errors, Is.Empty, Faults(load));
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Rules.Rules.Select(rule => rule.Field), Is.EqualTo(TheTwoItemsOfTheList));
+            Assert.That(load.Rules.Rules.Select(rule => rule.Rule.Type), Is.All.EqualTo(RuleValueType.Whole));
+        });
+    }
+
+    // The result a formula must give is the kind of formula its field was declared as, also inside a list:
+    // a whole-number formula that gives a Fixed64 is a fault.
+    [Test]
+    public void Of_AnItemOfAWholeNumberListThatGivesAFixed64_ReportsATypeFaultAtTheItem()
+    {
+        var load = Loaded(@"""amounts"": [""1"", ""2.5""]");
+
+        Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.RuleType));
+            Assert.That(load.Errors[0].Ids[^1], Is.EqualTo("amounts[1]"));
+            Assert.That(load.Errors[0].Message, Does.Contain("a long is expected"));
+        });
+    }
+
     [Test]
     public void Of_ADefWhoseRuleIsNotWrittenAsARuleIs_ReportsOneSyntaxFaultAtTheFaultyCharacter()
     {
@@ -139,8 +176,13 @@ public class RuleStageTests
         Assert.Multiple(() =>
         {
             Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.RuleType));
+            Assert.That(load.Errors[0].Stage, Is.EqualTo(ContentStage.Rules));
             Assert.That(load.Errors[0].Message, Does.Contain(said));
+            Assert.That(load.Errors[0].Where.Pack, Is.EqualTo("base"));
+            Assert.That(load.Errors[0].Where.Path, Is.EqualTo(Defs));
             Assert.That(load.Errors[0].Where.Line, Is.EqualTo(8));
+            Assert.That(load.Errors[0].Ids[0], Is.EqualTo("sample:ruled"), "the def type");
+            Assert.That(load.Errors[0].Ids[1], Is.EqualTo("sample:ruled-001"), "the def");
         });
     }
 
@@ -158,6 +200,21 @@ public class RuleStageTests
             Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.RuleSyntax));
             Assert.That(load.Errors[0].Where, Is.EqualTo(new ContentLocation("base", Defs, 8, 31)));
         });
+    }
+
+    // One def with two faulty rules reports them by the line each is on, whatever order its def type
+    // declares the two fields in.
+    [Test]
+    public void Of_ADefWithTwoFaultyRules_ReportsThemByTheLineEachIsOn()
+    {
+        var load = Loaded(
+            """
+            "active": "self.base",
+              "output": "self.base * 2"
+            """);
+
+        Assert.That(load.Errors, Has.Length.EqualTo(2), Faults(load));
+        Assert.That(load.Errors.Select(fault => fault.Where.Line), Is.EqualTo(TheEarlierLineThenTheLater));
     }
 
     // A fault in a rule means nothing loads, as a fault of any stage does.

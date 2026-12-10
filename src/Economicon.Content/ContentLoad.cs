@@ -87,7 +87,9 @@ public sealed class ContentLoad
         var rules = DefRules.Of(defs.Defs, defTypes, values, faults);
         if (faults.Count > 0)
         {
-            return new ContentLoad([], CompiledRules.None(), ContentError.ByPlace(faults), defsChecked: true);
+            // In the order the rules were met: the defs in load order, and one def's own faults by their
+            // line, as the binding stage reports a def's fields.
+            return new ContentLoad([], CompiledRules.None(), faults.DrainToImmutable(), defsChecked: true);
         }
 
         foreach (var check in later)

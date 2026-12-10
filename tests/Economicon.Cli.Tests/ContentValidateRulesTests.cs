@@ -22,6 +22,8 @@ public class ContentValidateRulesTests
 
     private static readonly string[] TheSyntaxFaultThenTheTypeFault = ["rule-syntax", "rule-type"];
 
+    private static readonly string[] TheBasePackThenTheMod = ["zzz.base", "aaa.mod"];
+
     private const string OneThing = """
         [
           {
@@ -89,6 +91,23 @@ public class ContentValidateRulesTests
             Assert.That(run.ExitCode, Is.EqualTo(ContentFaults), run.Error);
             Assert.That(KindsReported(run.Output), Is.EqualTo(TheSyntaxFaultThenTheTypeFault));
         });
+    }
+
+    // Pack by pack in load order, not by pack ID: a modder reads the faults in the order the engine met
+    // them, as the binding stage reports them.
+    [Test]
+    public void ContentValidate_RuleFaultsInTwoPacks_ReportsThemInLoadOrderAndNotByPackId()
+    {
+        using var folder = PackFolder.Create();
+        var late = folder.Pack(
+            "aaa", PackFolder.Manifest("aaa.mod", dependencies: "zzz.base"),
+            (Things, Named("defs/mod.json", DefsSeededWith("a rule that mixes types"))));
+        var early = folder.Pack(
+            "zzz", PackFolder.Manifest("zzz.base"), (Things, DefsSeededWith("a rule nobody can read")));
+
+        var run = Run(["content", "validate", late, early, "--json"], Registered());
+
+        Assert.That(PacksReported(run.Output), Is.EqualTo(TheBasePackThenTheMod));
     }
 
     [Test]
@@ -164,6 +183,13 @@ public class ContentValidateRulesTests
 
     private static string[] Ids(JsonElement fault) =>
         [.. fault.GetProperty("ids").EnumerateArray().Select(id => id.GetString()!)];
+
+    private static string[] PacksReported(string output)
+    {
+        using var report = JsonDocument.Parse(output);
+        return [.. report.RootElement.GetProperty("errors").GetProperty("shown")
+            .EnumerateArray().Select(fault => fault.GetProperty("pack").GetString()!)];
+    }
 
     private static string[] KindsReported(string output)
     {

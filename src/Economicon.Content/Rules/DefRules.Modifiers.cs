@@ -81,7 +81,7 @@ internal sealed partial class DefRules
     private void NotAKind(string written, string field, string said)
     {
         var at = Part(field, Kind);
-        _faults.Add(Fault(ContentErrorKind.RuleType, StartOf(at), at, $"'{written}' is not a kind here; {said}"));
+        _found.Add(Fault(ContentErrorKind.RuleType, StartOf(at), at, $"'{written}' is not a kind here; {said}"));
     }
 
     private RuleEffectKind? EffectKind(string written, string field)
