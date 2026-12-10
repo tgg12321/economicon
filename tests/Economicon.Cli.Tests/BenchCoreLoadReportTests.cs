@@ -49,6 +49,7 @@ public class BenchCoreLoadReportTests
     // in Update, then the churn in PostUpdate.
     private static readonly string[] TwelveSystemsInRunOrder =
     [
+        DiagWorld.CommandStep,
         CoreLoadModule.FoldSystemId.ToString(),
         CoreLoadModule.VisitId(0).ToString(), CoreLoadModule.VisitId(1).ToString(),
         CoreLoadModule.VisitId(2).ToString(), CoreLoadModule.VisitId(3).ToString(),

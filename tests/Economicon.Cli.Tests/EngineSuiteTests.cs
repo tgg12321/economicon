@@ -1469,11 +1469,13 @@ public class EngineSuiteTests
         Assert.That(error.ToString(), Is.Empty);
         Assert.That(scenario.GetProperty("scenario").GetString(), Is.EqualTo(CoreLoad));
 
-        // The fold first, then the ten visits in order, then the churn: the schedule the module declared.
+        // The engine's command step, then the fold, the ten visits in order and the churn: the schedule the
+        // module declared, after the step every world runs first.
         Assert.That(
             systems.EnumerateArray().Select(system => system.GetProperty("system").GetString()),
             Is.EqualTo(new[]
             {
+                DiagWorld.CommandStep,
                 CoreLoadModule.FoldSystemId.ToString(),
                 CoreLoadModule.VisitId(0).ToString(), CoreLoadModule.VisitId(1).ToString(),
                 CoreLoadModule.VisitId(2).ToString(), CoreLoadModule.VisitId(3).ToString(),

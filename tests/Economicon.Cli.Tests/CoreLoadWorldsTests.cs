@@ -48,9 +48,11 @@ public class CoreLoadWorldsTests
     private const int ZonesATickOfAWorld = 1_000 + DiagnosticsSystems + CoreLoadSystems + CommandStep;
 
     // The twelve systems of a core-load world in the order the schedule runs them: the fold, the ten visits
-    // and the churn, as the one-world scenario reports them (EngineSuiteTests).
+    // and the churn, after the engine's command step every world runs first, as the one-world scenario
+    // reports them (EngineSuiteTests).
     private static readonly string[] CoreLoadsTwelveSystems =
     [
+        DiagWorld.CommandStep,
         CoreLoadModule.FoldSystemId.ToString(),
         CoreLoadModule.VisitId(0).ToString(), CoreLoadModule.VisitId(1).ToString(),
         CoreLoadModule.VisitId(2).ToString(), CoreLoadModule.VisitId(3).ToString(),
@@ -237,8 +239,8 @@ public class CoreLoadWorldsTests
             // diagnostics are on.
             Assert.That(SystemsOf(noDiagnostics), Is.EqualTo(CoreLoadsTwelveSystems));
             Assert.That(SystemsOf(captureOff), Is.SupersetOf(CoreLoadsTwelveSystems));
-            Assert.That(SystemsOf(captureOff).Count(), Is.EqualTo(CoreLoadSystems + DiagnosticsSystems));
-            Assert.That(SystemsOf(captureOn).Count(), Is.EqualTo(CoreLoadSystems + DiagnosticsSystems));
+            Assert.That(SystemsOf(captureOff).Count(), Is.EqualTo(CommandStep + CoreLoadSystems + DiagnosticsSystems));
+            Assert.That(SystemsOf(captureOn).Count(), Is.EqualTo(CommandStep + CoreLoadSystems + DiagnosticsSystems));
             AssertEverySystemHasItsThreeTimes(noDiagnostics);
             AssertEverySystemHasItsThreeTimes(captureOn);
         });

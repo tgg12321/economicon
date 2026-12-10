@@ -85,8 +85,8 @@ public class WorldSystemTimesTests
 
         var systems = WorldSystemTimes.Over([world, other]);
 
-        Assert.That(systems.Select(system => system.Id), Is.EqualTo(BothIds));
-        Assert.That(systems.Select(system => system.Phase), Is.EqualTo(BothPhases));
+        Assert.That(systems.Select(system => system.Id), Is.EqualTo(EveryId));
+        Assert.That(systems.Select(system => system.Phase), Is.EqualTo(EveryPhase));
         Assert.That(
             systems.Select(system => system.Timestamps.ToArray()),
             Is.EqualTo(new[]
@@ -100,6 +100,11 @@ public class WorldSystemTimesTests
                 {
                     world.GetSystemTime(1, 0) + other.GetSystemTime(1, 0),
                     world.GetSystemTime(1, 1) + other.GetSystemTime(1, 1),
+                },
+                new[]
+                {
+                    world.GetSystemTime(2, 0) + other.GetSystemTime(2, 0),
+                    world.GetSystemTime(2, 1) + other.GetSystemTime(2, 1),
                 },
             }));
     }
