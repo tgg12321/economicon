@@ -943,3 +943,12 @@ on its own, which is another fixture's allocation reaching it.
 - `Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating` (from `main`, not this goal) measured 240
   bytes in a full run and zero on its own. Its fixture is not `[NonParallelizable]`, where every other
   allocation fixture in the repo is, so another fixture's bytes can land in its measurement.
+- CI on this push: ubuntu, macOS and the NativeAOT job green; windows red on
+  `ReleaseBuild_WithTheEngineRootInTheGamesOwnProps_ShipsTheEngineBesideTheGame`, whose `dotnet build` of a
+  game solution is stopped at its own one-minute timeout on the hosted runner, and `compare-trails` red
+  behind it because the windows trail then never arrives. `main`'s own latest run (a56aa8e) is red on the
+  same test with the same timeout, so it is not this goal's and the fix is not this task's to make: the
+  timeout is a test's number in `tests/Economicon.Quality.Tests`, and raising it belongs to whoever owns that
+  test. The three OS jobs and the hash comparison are a *Done when* item of this goal (item 4), so it has to
+  be green before the goal is finished.
+
