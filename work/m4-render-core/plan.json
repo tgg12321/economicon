@@ -1,0 +1,185 @@
+{
+  "goal": "m4-render-core",
+  "outcomes": [
+    "**Renderer and offscreen targets.** A public `IRenderer` in `Economicon.Render`, created from the platform's `App` instance (the names `m4-gpu-spike` shipped), runs on SDL_gpu. It creates offscreen targets of any size: tests at 1×1, 1001×37 and 256×256 (fast) and 2560×1440 (slow tier). A width or height of 0 or below, or over the renderer's size limit, throws an exception naming the size and the limit; the limit is the device's where SDL_gpu reports one, otherwise the largest size all three backends guarantee (decision record with sources). A target cleared to a colour reads back to pixels in memory as exactly that colour in every pixel. A test reads `Economicon.Render`'s declared public API files and finds no SDL or SDL_gpu type in them. No static mutable state of our own in the project.",
+    "**Passes and camera.** Every frame runs the passes shadows → scene → overlays → UI, in that order; the shadow pass exists and draws nothing. A pixel test submits, in this order, a small UI sprite, a larger overlay sprite and a still larger scene sprite, nested on the same centre with three colours, and reads back the UI colour in the middle, the overlay colour in the ring around it and the scene colour in the outer ring. A camera has a position and a zoom and maps world units to a target's pixels; each pass draws with the camera it is given. Pixel tests: a sprite at a fixed world position lands on the expected pixel at two zooms, after a pan and on two target sizes; a square sprite stays square on a 1001×37 target; with the scene camera panned and the UI camera not, only the scene sprite moves.",
+    "**Sprites and their order.** A texture is made from RGBA pixels in code. A sprite draws a sub-rectangle of a texture at a position and size, with a colour tint and a sort key, through a material (an engine-provided shader plus its parameters, held as a value in code here). Within a pass, sprites draw in sort-key order, and in submission order for equal keys, whatever the batching does. Pixel tests read back: a sub-rectangle of a numbered-tile texture lands on exactly the expected pixels; a half-transparent sprite over a solid background matches the blending formula the decision record states, within 1 per channel; 200 sprites alternating between 2 textures, each offset by one pixel from the last so a strip of each stays visible, with sort keys that disagree with submission order, show exactly the promised order.",
+    "**Batching.** Sprites are batched by texture and material. A test draws 10,000 sprites over 8 textures and one material, with sort keys that keep each texture's sprites together, and reads at most 8 draw calls for that pass from the frame report; adding a second material over the same textures gives at most 16. In the 200-sprite order test, the report's batch count is at most one more than the number of texture or material changes in the sorted order.",
+    "**Uploads off the frame thread.** Texture pixels are copied into staging memory on a thread that is not the thread running the frame (a test checks which thread did the copy). The frame thread's share of an upload is bounded by a per-frame limit the decision record states (bytes or copy commands per frame), and a test shows a 4096×4096 texture split across frames by that limit. Drawing a texture whose upload has not finished never blocks the frame; what it draws meanwhile is the decision record's choice (default: skipped and counted in the frame report), tested; once the upload is done the texture reads back exactly.",
+    "**Frame time and frame report.** Frame time is measured as the epic's *Performance* defines it (the interval between consecutive frames, taken where the GPU finishes each frame); the method (fences or GPU timestamps, building on the spike's findings) is in a decision record with its sources. A test renders frames whose GPU work is heavy (many full-target overdraw quads) and CPU work small, and shows the reported frame time at least the factor the test states above the CPU time from frame start to submit. Each frame fills a report: the passes in the order they ran, draw calls, batches, sprites drawn, sprites skipped, target pixel size, frame time and CPU time from frame start to submit. Asking for it as JSON gives one object a test parses back into those fields; the JSON is written only when asked.",
+    "**Zero allocation and benchmark.** With `Allocation.Measure` from `Economicon.Testing`, a frame of 10,000 sprites, every one moving, drawn into a small offscreen target with the frame report filled, allocates exactly 0 bytes per frame after warm-up (fast test). `econ bench` has the `sprites-load` scene of *Performance*, rendering offscreen at 2560×1440 for at least 1,000 frames. On the owner's PC in Release it exits 0 within its budget at 0 bytes per frame, with a recorded baseline for that PC; the numbers are in progress.md. Its `--json` output carries the last frame's report. `econ` verbs that do not render still run without loading SDL (a test runs one with the SDL library made unloadable, or checks the process's loaded modules, as the decision record chooses).",
+    "**A mod can use it.** A new presentation assembly `testmods/TestMod.Presentation` (no sim tier, `IsAotCompatible`, declared public API files) makes a texture from its own pixels and draws a sprite through the public render API alone into an offscreen target; a test of its code reads the sprite's pixels back. `testmods/TestMod` does not reference it, and no file under `src/` names it. A test reads every project's references and shows that no headless project (today `Economicon.Core`, `Economicon.Sim` and `Economicon.Testing`) and no tier L or A assembly (`testmods/TestMod` among them) references `Economicon.Platform`, `Economicon.Render` or `TestMod.Presentation`. It extends the test `m4-gpu-spike` added if there is one, and is created here otherwise.",
+    "**On screen** (waits on `m4-platform-input` reaching main). The renderer takes the platform's window as a swapchain target. A test opens a window (hidden on CI, the way `m4-platform-input` runs its window tests), presents at least 100 frames of sprites, resizes the window and keeps presenting at the new pixel size; the frame report's target size follows the resize, and the last presented frame reads back to pixels that match the expected sprite pixels (how it is read back is the decision record's choice). Run once on the owner's PC with a visible window, with the readback check passing; recorded in progress.md.",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs and the NativeAOT job, with the GPU tests running on each runner the way `m4-gpu-spike` set them up."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Measure two upload and batching schemes for 100,000 moving sprites, and choose one",
+      "acceptance": [
+        "progress.md holds the decision record for how a frame's sprite data reaches the GPU: at least two real schemes (for example per-instance data in a storage buffer expanded in the vertex shader, against expanded per-sprite vertex buffers) each measured offscreen at 2560x1440 with 100,000 sprites all moving every frame, on the owner's PC in Release and briefly, with its median, 99th percentile and maximum frame time taken where the GPU finishes the frame, its bytes uploaded per frame and its bytes allocated per frame; sources opened in this session; and the choice, with whether the upload or the fill rate is the limit, the vertex format and the buffer kind.",
+        "The record states the `sprites-load` scene's shape within goal.md *Performance* (sprite size on screen, the 8 textures' sizes, how the sprites move, and the pixels the sprites cover) and the chosen scheme's measured numbers against the provisional budget (median 3 ms, 99th percentile 6.9 ms, maximum 13.9 ms, 0 bytes per frame). If the chosen scheme cannot meet it after the cause was measured and what could be fixed was fixed, a question is parked in questions.md with the measurements and T8's `blocked_by` names it; no budget is loosened.",
+        "The record also states, each with the source it rests on and at least two options where a mechanism is chosen: the coordinate convention (origin, axis direction, world units to pixels), the blending formula (default premultiplied alpha), the sampling filter (tests use point sampling), frames in flight, and which thread owns the GPU device within SDL's per-OS rules, leaving the sim and frame thread split `m4-game-host` will build still open.",
+        "The measurement runs as throwaway code that is not committed (`m4-gpu-spike` A3): nothing outside `work/m4-render-core/` changes in this task, `git status --porcelain` is clean of it, and the fast check is green."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 4 and 7; goal.md *Approach* 1 and *Risks* (100,000 moving sprites means megabytes of instance data per frame; the limit must be known before the API is fixed). A spike of its own, not folded into T3, because a scheme that cannot reach the budget would stop the goal. Read `m4-gpu-spike`'s records first (frame timing A10, the shader pipeline A13, CI GPU setup, GPU priority) and use the surface it shipped (`App`, `OffscreenTarget`, `CompiledShader`), not the names goal.md guesses. Keep the 2560x1440 runs brief: the GPU is shared with the owner's games."
+    },
+    {
+      "id": "T2",
+      "title": "`IRenderer` on `App`: offscreen targets of any size, their size limit, clear and readback",
+      "acceptance": [
+        "progress.md holds two decision records with sources opened in this session and at least two options each: (a) the size limit, covering what SDL_gpu reports about a device's maximum texture size at the bound version and what each of D3D12, Vulkan and Metal guarantees, and what the limit is when the device reports none; (b) the public surface's names and shape within design section 10 (`IRenderer`, the target type, how a target is created from `App`), leaving room for a perspective camera, meshes and a depth buffer, and taking the engine numbers a game or mod would tune (frames in flight now, the per-frame upload limit and batch buffer sizes as T6 and T7 add them) from whoever creates the renderer rather than from a constant inside it.",
+        "A public `IRenderer` in `Economicon.Render`, created from the platform's `App` instance, creates offscreen targets and reads them back. Tests create, clear to a colour and read back 1x1, 1001x37 and 256x256 (fast, each under 1 s) and 2560x1440 (`[Category(\"Slow\")]`), and every pixel of every size reads back as exactly that colour.",
+        "A width or height of 0 or below, or over the renderer's size limit, throws an exception whose message names the size and the limit; tests assert both messages. The structured log records the backend and GPU the renderer chose when it is created, and every target error with its size and the limit (a test reads the lines).",
+        "The spike's provisional clear-and-readback surface is replaced, not kept beside the renderer's: `src/Economicon.RenderSmoke` clears and reads back through the public render API alone, with its pixel checks, checksums and report fields unchanged, and `dotnet run --project src/Economicon.RenderSmoke -c Release -- --report ...` exits 0 on this PC with its output in progress.md. Entries removed from `src/Economicon.Render/PublicAPI.*.txt` are listed with a reason in progress.md.",
+        "`tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs` still shows `Economicon.Render` names no SDL or SDL_gpu type in its declared public API and holds no static field of its own, a test reads the declared public API files and finds no SDL or SDL_gpu type in them, and the fast check is green."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 1; goal.md *Approach* 2. The moddability rule's tunable numbers enter the creation surface here (goal.md *Moddability*). Removing shipped public API entries and updating `Economicon.RenderSmoke` are changes an agent makes with a reason (workflow doc, *Settings and test changes are yours*); the spike keeps `Economicon.RenderSmoke` because on macOS it is the only thing that can draw (`m4-gpu-spike` A9), so it must stay green."
+    },
+    {
+      "id": "T3",
+      "title": "The frame's four passes, textures from pixels, and a sprite drawn through a material",
+      "acceptance": [
+        "progress.md holds the decision record with sources opened in this session and at least two options where a mechanism is chosen: the sprite shader(s) and vertex format (from T1's scheme), the material's shape as a value in code (an engine-provided shader plus its parameters), the blending formula with its exact equation, the sampling filter, and whether a sprite carries a rotation; the shaders are compiled the way `m4-gpu-spike` A13 records.",
+        "A texture is made from RGBA pixels in code, and a sprite draws a sub-rectangle of a texture at a position and size with a colour tint and a sort key, through a material. Pixel tests read back that a sub-rectangle of a numbered-tile texture lands on exactly the expected pixels, and that a tint changes the pixels as the record states.",
+        "Every frame runs the passes shadows, scene, overlays, UI in that order, and the shadow pass exists and draws nothing. A pixel test submits, in this order, a small UI sprite, a larger overlay sprite and a still larger scene sprite, nested on the same centre with three colours, and reads back the UI colour in the middle, the overlay colour in the ring around it and the scene colour in the outer ring.",
+        "A pixel test draws a half-transparent sprite over a solid background and the pixels match the blending formula the decision record states, within 1 per channel.",
+        "The spike's provisional textured-quad surface is replaced, not kept beside the sprite path: `src/Economicon.RenderSmoke` draws its quad as a sprite through the public render API alone, with its pixel checks and checksums unchanged and exit 0 on this PC (output in progress.md); entries removed from `src/Economicon.Render/PublicAPI.*.txt` are listed with a reason in progress.md; the fast check is green."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 2 (the pass sequence and its nested pixel test) and 3 (texture, sprite, material, blending); goal.md *Approach* 3. Sprites come before the frame report (T5) and batching (T6) because both need something drawn to count. Pixel tests use pixel-aligned geometry and point sampling; where a tolerance cannot be avoided the test states it and why (goal.md *Risks*)."
+    },
+    {
+      "id": "T4",
+      "title": "The orthographic camera: position, zoom, world units to a target's pixels, one per pass",
+      "acceptance": [
+        "progress.md holds the decision record with sources opened in this session and at least two options: how the orthographic camera maps world units to a target's pixels under T1's coordinate convention, and what in the public shape leaves room for a perspective camera (design section 10) without building one.",
+        "A camera has a position and a zoom, and each pass draws with the camera it is given. Pixel tests read back that a sprite at a fixed world position lands on the expected pixel at two zooms, after a pan, and on two target sizes.",
+        "A pixel test reads back that a square sprite stays square on a 1001x37 target.",
+        "A pixel test with the scene camera panned and the UI camera not panned reads back that only the scene sprite moved.",
+        "A frame that draws sprites through the camera allocates 0 bytes after warm-up with `Allocation.Measure` from `Economicon.Testing` (fast test), and the fast check is green."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 2 (the camera half); goal.md *Approach* 3. The zero-allocation criterion is the first step toward outcome 7, which T8 proves at 10,000 sprites."
+    },
+    {
+      "id": "T5",
+      "title": "Frame time where the GPU finishes the frame, and the frame report as JSON",
+      "acceptance": [
+        "progress.md holds the decision record with sources opened in this session and at least two options: the frame-time method within the epic's definition (the interval between consecutive frames, taken where the GPU finishes each frame), building on `m4-gpu-spike`'s fence findings (A10), saying how the latency of frames in flight is kept out of the number and how a GPU-bound frame cannot be hidden; and the frame report's JSON shape beyond the required fields.",
+        "Each frame fills a report: the passes in the order they ran, draw calls, batches, sprites drawn, sprites skipped, target pixel size, frame time and CPU time from frame start to submit. A test renders frames and reads every one of those fields.",
+        "Asking for the report as JSON gives one object a test parses back into those fields, and a test shows the JSON is written only when asked: a frame that does not ask builds and writes none of it.",
+        "A test (`[Category(\"Slow\")]`) renders frames whose GPU work is heavy (many full-target overdraw sprites) and whose CPU work is small, and shows the reported frame time at least the factor the test states above the CPU time from frame start to submit; the factor, why it was chosen and the measured numbers on this PC are in progress.md.",
+        "A frame with the report filled allocates 0 bytes after warm-up with `Allocation.Measure` (fast test), and the fast check is green."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 6; goal.md *Approach* 2 and *Visibility*; the epic's *Performance* fixes what frame time means. goal.md *Risks*: fences show when the GPU finished, not when it started, so the method must not count queueing latency as frame time nor hide a GPU-bound frame. The draw-call and batch fields get their real values in T6."
+    },
+    {
+      "id": "T6",
+      "title": "Sort-key order within a pass, and batching by texture and material",
+      "acceptance": [
+        "progress.md holds the decision record with sources opened in this session and at least two options: how sorting is implemented, with each option's cost at 100,000 sprites measured or sourced; and how a batch is cut by texture and material, with the batch buffer sizes passed in by whoever creates the renderer rather than fixed inside it.",
+        "Within a pass, sprites draw in sort-key order and in submission order for equal keys, whatever the batching does. A pixel test draws 200 sprites alternating between 2 textures, each offset by one pixel from the last so a strip of each stays visible, with sort keys that disagree with submission order, and reads back exactly the promised order.",
+        "In that 200-sprite test, the frame report's batch count is at most one more than the number of texture or material changes in the sorted order (the test computes that number from the sorted order, not from a constant).",
+        "A test draws 10,000 sprites over 8 textures and one material, with sort keys that keep each texture's sprites together, and reads at most 8 draw calls for that pass from the frame report; adding a second material over the same textures gives at most 16.",
+        "The sorting and batching path allocates 0 bytes per frame after warm-up with `Allocation.Measure` (fast test), and the fast check is green."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 3 (the order promise) and 4; goal.md *Approach* 3. The 10,000-sprite test renders into a small offscreen target so it stays inside the fast tier's 1 s; if it cannot, it is `[Category(\"Slow\")]` and progress.md says why."
+    },
+    {
+      "id": "T7",
+      "title": "Texture uploads staged off the frame thread, with a bounded per-frame share",
+      "acceptance": [
+        "progress.md holds the decision record with sources opened in this session and at least two options: SDL_gpu's rules for mapping transfer buffers and submitting copy work off the thread that owns the device, and the staging scheme chosen under them; the per-frame limit (bytes or copy commands) with the measurement behind it, passed in by whoever creates the renderer; and what a draw of a texture whose upload has not finished does (default: skipped and counted in the frame report).",
+        "Texture pixels are copied into staging memory on a thread that is not the thread running the frame: a test checks which thread did the copy.",
+        "A test shows a 4096x4096 texture split across frames by the per-frame limit, reading how many frames it took and that no frame's share of the upload went over the limit.",
+        "Drawing a texture whose upload has not finished never blocks the frame: a test shows the frame completes, that what it drew meanwhile is what the record chose and that the frame report counts it, and that once the upload is done the texture reads back exactly.",
+        "The frame thread allocates 0 bytes per frame while an upload is in flight after warm-up, with the staging thread's bytes counted too (`Allocation.MeasureEveryThread` from `Economicon.Testing`, fast test), and the fast check is green."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 5; goal.md *Approach* 4 and design section 4.2 (heavy one-off work never runs inside a frame). goal.md *Risks*: SDL_gpu's rules for uploading from another thread need research before the scheme is built, and the device's thread must stay a choice `m4-game-host` can still make."
+    },
+    {
+      "id": "T8",
+      "title": "`sprites-load` in `econ bench` with its baseline, zero allocation, and SDL unloaded elsewhere",
+      "acceptance": [
+        "`econ bench` has the `sprites-load` scene of goal.md *Performance* under a `pack:name` name in the engine suite, rendering offscreen at 2560x1440 for at least 1,000 frames in the shape T1's record chose, with its times reported as the epic's frame time and not as CPU time; its `--json` output carries the last frame's report (a test parses it back into the report's fields).",
+        "With `Allocation.Measure` from `Economicon.Testing`, a frame of 10,000 sprites, every one moving, drawn into a small offscreen target with the frame report filled, allocates exactly 0 bytes per frame after warm-up (fast test).",
+        "`econ` verbs that do not render run without loading SDL: a test runs one with the SDL library made unloadable or checks the process's loaded modules, as a decision record in progress.md chooses (at least two options, sources opened in this session). That test replaces the `Economicon.Cli` case of `PresentationArchitectureTests.HeadlessProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother`, with the reason in progress.md; the cases for `Economicon.Core`, `Economicon.Sim`, `Economicon.Testing` and the benchmarks project are untouched.",
+        "On the owner's PC in Release, `econ bench` runs `sprites-load` and exits 0 within its budget (median 3 ms, 99th percentile 6.9 ms, maximum 13.9 ms) at 0 bytes per frame, with a baseline recorded for that PC; the numbers, the machine, the scene's covered pixels and the command are in progress.md. No budget is loosened and no baseline is re-recorded to get green: a miss is re-measured on a quieter PC, and a miss that stands is parked as a question with the measurements.",
+        "`src/Economicon.Cli` still publishes with NativeAOT with zero trim and AOT warnings: `win-x64` on this PC and `linux-x64` in CI's `native-aot` job, with the commands and their closing lines in progress.md."
+      ],
+      "depends": [
+        "T6",
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 7; goal.md *Approach* 5, *Visibility* and *How the owner will check it* 2. `Economicon.Cli` gains a reference to `Economicon.Render` here, which goal.md's own headless list allows (outcome 8 names only `Economicon.Core`, `Economicon.Sim` and `Economicon.Testing`); see questions.md A1. A frame is measured as a `BenchmarkScenario` unit (questions.md A2). Only one lane at a time records a baseline, and 2560x1440 runs stay brief."
+    },
+    {
+      "id": "T9",
+      "title": "`testmods/TestMod.Presentation` draws a sprite, and the reference rule is tested",
+      "acceptance": [
+        "A new presentation assembly `testmods/TestMod.Presentation` (no `EconomiconSimTier`, `IsAotCompatible`, declared public API files) makes a texture from its own pixels and draws a sprite through the public render API alone into an offscreen target, and a test of its code reads the sprite's pixels back. `testmods/TestMod` does not reference it, and no file under `src/` names it (a test shows both).",
+        "A test reads every project's references and shows that no headless project (today `Economicon.Core`, `Economicon.Sim` and `Economicon.Testing`) and no tier L or A assembly (`testmods/TestMod` among them) references `Economicon.Platform`, `Economicon.Render` or `TestMod.Presentation`. It extends `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs`, and `TestMod.Presentation` is added to that file's `PresentationAssemblies` so it is held to the same rules (no sim-tier stamp, no SDL type in its declared public API, no static field of its own).",
+        "The new projects are in `Economicon.slnx` and the fast check is green; progress.md records which engine numbers the mod passes in when it creates the renderer (frames in flight, the per-frame upload limit, batch buffer sizes) and that it reaches the renderer through nothing the engine's own code does not use.",
+        "`pwsh scripts/check.ps1 -Full` is green here, and green in `../tradegame-game` built against this worktree with `git -C ../tradegame-game status --porcelain` printing nothing; the full gate's time before this goal and after it is in progress.md (goal.md *Performance*, developer loop).",
+        "CI on the goal branch is green: the three OS jobs and the `native-aot` job, with the GPU tests running on each runner the way `m4-gpu-spike` set them up; the run's link and each job's result are in progress.md."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 8 and 10; goal.md *Approach* 6, *Moddability* and *How the owner will check it* 1 and 4. The last task that does not wait on another goal, so the gates are proved here; `finish-goal` confirms them once more at the end. Where the mod's pixel test lives is the agent's choice, but it must not break `PresentationArchitectureTests.ProjectReferences_ReachedFromATestProject_IncludeWhatItsProjectReferencesInTurn`, which asserts `Economicon.Render.Tests` reaches exactly `Economicon.Platform`, `Economicon.Render` and `Economicon.Testing`."
+    },
+    {
+      "id": "T10",
+      "title": "The window as a swapchain target: present, resize and read the last frame back",
+      "acceptance": [
+        "progress.md holds the decision record with sources opened in this session and at least two options: how the window's last presented frame is read back, the present mode and vsync, and how the swapchain target's pixel size follows a resize; written against the window surface `m4-platform-input` shipped (its pixel size and resize), not the names goal.md guesses.",
+        "The renderer takes the platform's window as a swapchain target. A test opens a window (hidden on CI, the way `m4-platform-input` runs its window tests), presents at least 100 frames of sprites, resizes the window and keeps presenting at the new pixel size, and the frame report's target size follows the resize.",
+        "The last presented frame reads back to pixels that match the expected sprite pixels, the way the decision record chose; the test asserts those pixels.",
+        "The scene is run once on the owner's PC with a visible window and the readback check passing, recorded in progress.md with the command and its output.",
+        "CI on the goal branch is green on the three OS jobs and the `native-aot` job. If a runner's hidden window cannot take a swapchain, that is parked in questions.md as an owner question (it weakens a check) with what each runner did, this task's `blocked_by` names it, nothing is skipped or loosened, and the owner's-PC run still goes ahead."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m4-platform-input` reaching main",
+      "notes": "Outcomes 9 and 10 (the on-screen half); goal.md *Approach* 7. Waits on another goal, not on the owner: merge `origin/main` first, and if `m4-platform-input` is not on `main`, leave `blocked_by` as it is, write no question, rewrite status.md and stop; the orchestrating session restarts the autopilot when it lands. Clearing this `blocked_by` is that session's job. goal.md *Risks*: SDL's offscreen or dummy video driver may offer no swapchain, and on macOS the window belongs to the main thread."
+    }
+  ]
+}
