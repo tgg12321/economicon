@@ -99,6 +99,27 @@ public class WorldAllocationTests
     }
 
     /// <summary>
+    /// What a rule that reads the store it declared costs a tick: nothing. Granting the rule the stores it
+    /// declared, asking the world's access check at every read it makes and taking the grants back again are
+    /// all part of a checked tick.
+    /// </summary>
+    [Test]
+    public void Advance_CheckingARuleThatReadsTheStoreItDeclared_AllocatesNothing()
+    {
+        using var host = new WorldHost(timedTicks: 64);
+        var module = new LedgerModule("a:mod", "a:ledger", ruleAccess: LedgerRuleAccess.ReadsWhatItDeclared);
+        var world = host.Build([module]);
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ => world.Advance());
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every tick checked the rule, and the world was checking its store access too.
+        Assert.That(module.Rule!.Checks, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+        Assert.That(world.ChecksStoreAccess, Is.True);
+    }
+
+    /// <summary>
     /// Stores are registered, and checked for a shared ID, when the world is built; a tick only writes into
     /// the columns the world already owns. A byte here would mean a tick still paid for registration, or that
     /// reaching a registered store's column allocates. With the access check on and with it off: granting a

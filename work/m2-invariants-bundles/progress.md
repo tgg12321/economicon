@@ -668,3 +668,165 @@ Fast check after the merge: `GREEN`.
 ## Merge hygiene (orchestrator note, 2026-12-10T18:15Z)
 
 Three lanes merge into main in parallel. Put any new benchmark scenario in its own `src/Economicon.Cli/EngineSuite.<Scenario>.cs` partial, and keep edits to shared lists (engine suite scenario list, PublicAPI files, baselines.jsonl, .github/macos-gate.slnf) to appended lines.
+
+## T5 one switch with the access check: the debug default, read-only rules, overflow in a chunk (2026-12-10)
+
+The first of the [waits] tasks. `origin/main` (M1 complete, with the table stores, the access check and the
+job scheduler) was already merged in on this branch (`19d321b`, `a8f1634`), so this task started from it:
+`git merge-base --is-ancestor origin/main HEAD` holds, and `origin/main` is at `a56aa8e`.
+
+**What changed.**
+
+- **One switch.** `WorldBuilder.CheckInterval` is now `int?`. A world built without one gets
+  `ChecksStoreAccess ? 1 : 0` - the switch M1's access check uses and no other
+  (`src/Economicon.Sim/WorldBuilder.cs:162`, `CheckIntervalOfTheWorld`). The tick still reaches its rules
+  through the one comparison T3 cited, now over the resolved number
+  (`src/Economicon.Sim/World.cs:295`), and overflow reporting hangs off the same number in the filter round a
+  system's run (`src/Economicon.Sim/World.cs:365`). `grep -rn "#if DEBUG\|GetEnvironmentVariable" src`
+  finds nothing: there is no build symbol, no environment read and no second switch anywhere in the engine.
+  The default interval of a debug run is 1 (goal.md's default), as a constant of the builder's, named for
+  what it is.
+- **Rules declare the stores they read.** `InvariantDeclaration.Reads` is an `init` property, the same shape
+  `SystemDeclaration.Reads` has, resolved to the world's stores when it is built (a store no module
+  registered is a `WorldLoadException` naming the invariant and the store, through `WorldStores.Declared`'s
+  "Invariant" kind). The check loop enters and leaves each invariant's grants around its own check
+  (`src/Economicon.Sim/SystemStoreAccess.cs:219` and `:232`), so a rule may read what it declared and
+  nothing else, and may write no store at all
+  (`src/Economicon.Sim/SystemStoreAccess.cs:256` and `:286`). `Reading` now asks about the invariant being
+  checked before it falls through to "no system is running": a store read between two ticks is still anyone's
+  to read, but a store read inside a check is the checking rule's business.
+- **Overflow in a job chunk** needed no engine change, which T1 predicted. `ChunkCall.Finish` rethrows the
+  lowest-numbered failing chunk's exception with `ExceptionDispatchInfo.Throw`
+  (`src/Economicon.Core/Jobs/ChunkCall.cs:105`), so an `OverflowException` a chunk threw on a worker arrives
+  on the tick's own thread as itself, inside the scheduling system's `Run`, where the filter round that run
+  catches it and reports it with that system's ID and module. Nothing unwraps anything.
+
+### Decision: how the default interval meets M1's one switch (T5, 2026-12-10)
+
+**Options:** (a) a new switch of a debug run's own, with `ChecksStoreAccess` read off it - two names for one
+thing while three lanes merge, and goal.md forbids a second switch; (b) a build symbol or an environment
+read - ruled out by the design (no ambient state; a Release bench run must still be able to turn checks on);
+(c) `CheckInterval` as `int?`, resolved from `ChecksStoreAccess` when the host passed nothing.
+**Sources:** `src/Economicon.Sim/WorldBuilder.cs:116` (the switch as `m1-table-stores-hashing` shipped it:
+"On unless the host says otherwise, so every test and every development run checks; a host turns it off for
+the runs players get and the runs a budget is measured on"); `src/Economicon.Cli/EngineSuite.cs:39` (the bench
+suite turns it off for every world it measures); `work/m2-invariants-bundles/progress.md`, T1, *What the
+[waits] tasks must not foreclose* (the interval was left with no default until this task).
+**Chosen:** (c). The whole "debug run" idea stays one `bool` a host sets, the interval stays a number a
+scenario can pass, and the two meet in one expression. Recorded as questions.md A3.
+
+### Decision: how a chunk's overflow is recognized and traced to its system (T5, 2026-12-10)
+
+**Options:** (a) have the job scheduler mark or wrap a chunk's failure so the tick can tell a worker's
+overflow from the caller's - a change to `Economicon.Core` for information the tick does not need; (b) catch
+it where it already arrives: the scheduler rethrows the chunk's own exception to the thread that made the
+call, which is inside the run of the system that scheduled the work, so the existing filter names that
+system.
+**Sources:** `src/Economicon.Core/Jobs/ChunkCall.cs:67-105` (a chunk's exception is kept, not swallowed, and
+`Finish` rethrows the lowest-numbered failing chunk's with `ExceptionDispatchInfo.Throw`);
+`src/Economicon.Core/Jobs/JobScheduler.cs:71` ("An exception a chunk throws is thrown here once every chunk
+has ended, whichever thread the chunk ran on. When several chunks throw it is the lowest-numbered one's, so
+the caller sees the same failure with any number of threads"); the test below, which puts the overflow on a
+worker and reads the report.
+**Chosen:** (b). Nothing in the engine changed for it. The report names the system that scheduled the job
+rather than a thread number or a chunk index, which is the part of the world a reader has to go and look at,
+and the lowest-numbered failing chunk rule means the same report with any number of threads.
+
+**Tests** (each seen red first - the default ones as a build error on `int?`, the access ones as a missing
+`InvariantDeclaration.Reads`, the chunk one on a system that scheduled nothing):
+
+- `WorldInvariantDefaultTests`: `Build_WithNoCheckInterval_ChecksEveryTick`,
+  `Advance_WithNoCheckInterval_ChecksTheRulesOnEveryTick` (ticks 0 to 4, read off the invariant),
+  `Build_WithNoCheckIntervalAndTheStoreAccessCheckOff_NeverChecks` (a rule that throws on every check is
+  never asked over 100 ticks), `Build_WithACheckIntervalAndTheStoreAccessCheckOff_ChecksAtThatInterval`
+  (a scenario turning checks on in a measured run: ticks 0 and 7), and
+  `Build_WithACheckIntervalOfZero_NeverChecksThoughTheStoreAccessCheckIsOn`. The same file runs in Debug (the
+  fast gate) and in Release (the full gate and CI), which is the proof that the default does not depend on the
+  build configuration.
+- `EngineSuiteTests.Scenarios_ThatRunAWorld_BuildItToCheckNeitherStoreAccessNorItsRules`: the `diag-load` and
+  `schedule-load` worlds `econ bench` measures have `CheckInterval` 0, read off the suite's own
+  `DiagLoadCheckInterval` and `ScheduleLoadCheckInterval`.
+- `WorldInvariantStoreAccessTests`: `Advance_WithARuleThatReadsTheStoreItDeclared_ChecksIt`,
+  `Advance_WithARuleThatReadsAStoreItDidNotDeclare_FailsNamingTheRuleAndTheStore`,
+  `Advance_WithARuleThatWritesTheStoreItDeclared_FailsNamingTheRuleAndTheStore`,
+  `Build_WithARuleThatDeclaresAStoreNoModuleRegistered_FailsNamingTheRuleAndTheStore`, and
+  `Advance_WithTheRulesCheckedAndWithThemOff_LeavesTheSameHashTrail` (100 ticks of a world with a store, a
+  system that writes it and a rule that reads it, hashed every tick, with checks on and off: the same trail).
+- `WorldOverflowTests.Advance_WithAChunkThatOverflowsOnAWorker_ReportsItAgainstTheSystemThatScheduledIt`,
+  with 2 and 4 threads: the failure is `engine:overflow` with the scheduling system as its source, the
+  module, tick 0, the `OverflowException` as the inner exception and `DMath`'s own message, and the job
+  itself says the overflow happened on a worker and not on the tick's thread. Every thread of the scheduler
+  takes a chunk before any of them finishes (`Economicon.Testing`'s `Rendezvous`), so a worker always runs
+  one: the test does not depend on which thread wins a race.
+- `WorldAllocationTests.Advance_CheckingARuleThatReadsTheStoreItDeclared_AllocatesNothing`: **0 bytes** over
+  10,000 measured ticks with the rule's grants, its reads and the access check all in the tick.
+
+Fast check: `GREEN in 14.7s` (build 4.6s, fast tests 8.1s, guard scan 2.0s). The job scheduler's own slow
+cases still pass after the helper moved (`dotnet test tests/Economicon.Core.Tests --filter
+"FullyQualifiedName~Run_SeveralChunksThrow"`: 8 of 8, the two `Slow` cases among them). Two render tests
+(`On_ASmallTarget_Reports...`) failed once on a timing limit while the machine was busy and passed on the
+next run; they are untouched by this task.
+
+**Looked at, not only tested.** `tmp/t5/T5Probe` (git-ignored, throwaway, not committed) builds worlds through
+the public API alone - a pack with a ledger store, a system that writes it and a rule that reads it - and
+prints what comes out as JSON. Eight worlds, abridged:
+
+```
+{"what":"a world built with nothing said about checking","checksStoreAccess":true,"checkInterval":1,
+ "checks":10,"checkedOnTicks":[0,1,2,3,4,5,6,7,8,9],"ticksRun":10,"failed":null}
+{"what":"a measured run: the one switch off, nothing said about checking","checksStoreAccess":false,
+ "checkInterval":0,"checks":0,"checkedOnTicks":[],"ticksRun":10,"failed":null}
+{"what":"a measured run whose scenario turns checks on at 7","checksStoreAccess":false,"checkInterval":7,
+ "checks":2,"checkedOnTicks":[0,7]}
+{"what":"a rule that reads a store it did not declare","escaped":"InvariantThrewException: Invariant
+ 'probe:rows-agree' of module 'probe:pack' threw on tick 0: Invariant 'probe:rows-agree' reads store
+ 'probe:ledger' without declaring it: an invariant names every store it reads when it is declared."}
+{"what":"a rule that writes the store it declared","escaped":"InvariantThrewException: Invariant
+ 'probe:rows-agree' of module 'probe:pack' threw on tick 0: Invariant 'probe:rows-agree' writes store
+ 'probe:ledger': an invariant reads the world and changes nothing, so that a run which checks its rules
+ leaves the same world behind as a run which does not."}
+{"what":"a rule the world breaks on tick 3","failed":{"tick":3,"broken":[{"invariant":"probe:rows-agree",
+ "source":"probe:rows-agree","module":"probe:pack","tick":3,"message":"row 1 of the ledger holds -1 where
+ row 0 holds 4"}],"inner":null},"ticksRun":3}
+{"what":"a chunk that overflows on a worker thread","failed":{"tick":0,"broken":[{"invariant":
+ "engine:overflow","source":"probe:posting","module":"probe:pack","tick":0,"message":"DMath Add overflowed:
+ the exact sum is outside the range a long holds."}],"inner":"OverflowException"}}
+{"what":"100 ticks with the rules checked and with them off","checkedInterval":1,"uncheckedInterval":0,
+ "checkedHash":"94972FF7F3570A8E","uncheckedHash":"94972FF7F3570A8E","sameTrail":true}
+```
+
+The probe is a Release build, and the world it says nothing to checks every tick: the default follows the one
+switch, not the configuration. A measured run checks nothing until its scenario asks for an interval, a rule
+that reaches past what it declared is named along with the store it reached for, a worker's overflow is named
+with the system that scheduled the work, and 100 ticks with the rules checked leave the same hashes as 100
+ticks without them.
+
+**Notes for review.**
+
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt` changed: `WorldBuilder.CheckInterval` is now `int?` (a world
+  built without one takes the debug run's default) and `InvariantDeclaration.Reads` is declared, the stores a
+  rule says it reads. Both are what goal.md lists under *Owner files this goal may change*.
+- `src/Economicon.Testing/PublicAPI.Unshipped.txt` changed: `Rendezvous` moved here from
+  `tests/Economicon.Core.Tests/Jobs` unchanged but for its namespace and visibility, because the Sim tests
+  need it too to put a chunk's overflow on a worker thread without depending on a race. One copy, in the
+  project both test suites already reference.
+- `tests : test removed or renamed: Scenarios_ThatRunAWorld_BuildItNotToCheckStoreAccess`: renamed to
+  `..._BuildItToCheckNeitherStoreAccessNorItsRules` and extended with the check interval, because this task
+  makes the bench worlds' rule checking follow the same switch the test was already about.
+- Two Sim tests were removed because this task changes the behavior they pinned:
+  `WorldInvariantTests.Build_WithNoCheckInterval_GivesTheWorldAWorldThatNeverChecks` and
+  `Advance_WithNoCheckInterval_ChecksNoInvariantEvenOneThatWouldFail`. goal.md planned for it ("Until the *On
+  in debug runs* item lands, a world built without an interval does not check. That item sets the default"),
+  and `WorldInvariantDefaultTests` now covers both sides: a world built without an interval checks every
+  tick, and one built with the switch off or with an interval of 0 never checks.
+- `tests/Economicon.Sim.Tests/WorldHost.cs` now hands its worlds no check interval unless a test asks for
+  one, so the suite's worlds run on the shipped default - "every test run checks" is what the default is for.
+
+**Follow-ups noticed** (none earns a task):
+
+- A rule that spawned or removed an entity would be refused by the component's own write check, but the
+  message would say "while no system is running" rather than naming the rule. `InvariantContext` hands an
+  invariant no way to spawn, so nothing in the repo reaches it.
+- `Rendezvous` is public in `Economicon.Testing` now. It is test support, like `Allocation` and `Golden`
+  beside it, but it is the first member there that is only useful with a `JobScheduler`; if `Economicon.Testing`
+  is ever split into a sim-facing and a host-facing half, this goes in the host-facing one.

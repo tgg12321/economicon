@@ -35,3 +35,37 @@ in `Economicon.Sim`, declared in `PublicAPI.Unshipped.txt` in T3.
 deleting the type, changing the one throw site in the tick and the test that reads it. `m2-run-reports`'
 exit-code mapping would not change: anything that is not `InvariantFailedException` is an engine error either
 way.
+
+## A3 (T5, 2026-12-10): A world checks its rules wherever it checks what its systems touch
+**Question:** goal.md asks for one switch: "Invariant checks and overflow reporting use the switch that M1's
+access check uses. There is no second switch." That switch shipped as `WorldBuilder.ChecksStoreAccess`, a
+`bool` that is on unless the host says otherwise, and this goal's `CheckInterval` is a number. How do the two
+meet without becoming two switches?
+**Options:** (a) rename or replace `ChecksStoreAccess` with a debug-run switch of a new name and read the
+interval off it, which touches every host and test that names it today and is churn in three lanes merging
+into `main` at once; (b) read a build symbol or an environment variable, which the design rules out (no static
+or ambient state, and a bench run in Release must be able to turn checks on); (c) make `CheckInterval`
+optional (`int?`) and let the one switch decide what a world built without one gets: every tick while the
+world checks store access, never while it does not. An interval the host passes in always wins, which is how
+a bench scenario turns checks on in a measured run.
+**Chosen:** (c). The engine has exactly one thing a host switches for a debug run, and both the rule checks
+and the overflow reporting hang off the interval it decides. A world the host says nothing about checks its
+rules in Debug and in Release alike, exactly as it checks its systems' store access in both; `econ bench`
+turns the switch off for the runs a budget is measured on and its worlds then check neither.
+**To change it later:** `WorldBuilder.CheckInterval` and the one line that resolves it
+(`src/Economicon.Sim/WorldBuilder.cs:162`). Nothing else reads the default; every test and scenario that wants
+a particular interval already passes one.
+
+## A4 (T5, 2026-12-10): A rule that reaches for a store it did not declare is an engine error
+**Question:** The access check refuses an invariant that reads an undeclared store or writes any store by
+throwing `StoreAccessException` from inside the invariant's own check. The check loop already wraps anything
+an invariant throws in `InvariantThrewException` (A2). Should the refusal be let through unwrapped instead?
+**Options:** (a) let it escape as it is, which names the store but leaves the invariant to be guessed from a
+stack trace; (b) special-case the refusal in the check loop and report it as a broken rule, which would make
+`econ run` exit 1 for what is a bug in a module, not a rule the world broke; (c) leave the loop as it is, so
+the refusal arrives wrapped: the outer message names the invariant, its module and the tick, and the inner
+`StoreAccessException` names the invariant and the store and says what it did.
+**Chosen:** (c). No special case, and both names are in the message either way: a rule that reaches too far
+is a bug in the module that wrote it, so it stays an engine error like any other throw out of a check, and
+`InvariantFailedException` goes on meaning only "a rule this world was given is broken".
+**To change it later:** one `catch` in `Invariants.Check` and the two tests that read the wrapped refusal.
