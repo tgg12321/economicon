@@ -1201,8 +1201,9 @@ public class EngineSuiteTests
         Assert.That(exitCode, Is.Zero);
     }
 
-    // The same pass as JSON: the two systems in the order they ran with each one's times, the world's final
-    // state hash and every store's, and the entities it left alive (goal.md, *Done when*, item 8).
+    // The same pass as JSON: the engine's command step and the two systems in the order they ran with each
+    // one's times, the world's final state hash and every store's, and the entities it left alive (goal.md,
+    // *Done when*, item 8).
     [Test]
     [Category("Slow")]
     public void BenchJson_TheEnginesSuite_CarriesEntityLoadsSystemsItsStateHashesAndItsLiveEntityCount()
@@ -1232,10 +1233,13 @@ public class EngineSuiteTests
         Assert.That(scenario.GetProperty("scenario").GetString(), Is.EqualTo(EntityLoad));
         Assert.That(
             systems.EnumerateArray().Select(system => system.GetProperty("system").GetString()),
-            Is.EqualTo(new[] { EntityLoadModule.UpdateId.ToString(), EntityLoadModule.ChurnId.ToString() }));
-        Assert.That(systems[0].GetProperty("medianNanoseconds").GetInt64(), Is.Zero);
-        Assert.That(systems[0].GetProperty("percentile99Nanoseconds").GetInt64(), Is.Zero);
-        Assert.That(systems[0].GetProperty("maximumNanoseconds").GetInt64(), Is.Zero);
+            Is.EqualTo(new[]
+            {
+                "engine:apply-commands", EntityLoadModule.UpdateId.ToString(), EntityLoadModule.ChurnId.ToString(),
+            }));
+        Assert.That(systems[1].GetProperty("medianNanoseconds").GetInt64(), Is.Zero);
+        Assert.That(systems[1].GetProperty("percentile99Nanoseconds").GetInt64(), Is.Zero);
+        Assert.That(systems[1].GetProperty("maximumNanoseconds").GetInt64(), Is.Zero);
         Assert.That(scenario.GetProperty("finalStateHash").GetString(), Is.Not.Empty);
         Assert.That(
             stores.EnumerateArray().Select(store => store.GetProperty("store").GetString()),

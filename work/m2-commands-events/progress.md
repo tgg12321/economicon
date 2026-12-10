@@ -366,3 +366,80 @@ first of each tick.
   `m2-play-sessions`' to define.
 - `World.Submit` is not guarded against another thread calling it while a tick runs; the host's contract is
   "between two ticks".
+
+## Merge of origin/main (2026-12-10)
+
+`origin/main` merged at `17477a9`: `m1-world-schedule` follow-ups, `m1-table-stores-hashing`, `m1-entities`,
+`m1-jobs`, `m2-binary-format`, `m2-field-images` and `m3-content-packs` arrived. Conflicts and how both
+sides were kept:
+
+- `World`: the constructor takes this lane's `CommandQueue` and main's entity tables and ID store; the world
+  keeps both main's `ChunkSize`/job scheduler and this lane's `Submit`, `QueuedCommandCount` and
+  `GetQueuedCommand`, and the `_running` guard sits beside main's `ContextAt` in `RunSystems`.
+- `ModuleBuilder`: holds both `RegisteredCommands` (actions, command types) and main's `EntityTables`
+  (components, archetypes, queries).
+- `WorldBuilder`: the command settings and main's entity and chunk settings side by side; `Build` makes
+  both, adds the command step before the parts as before, and passes both to the world. The module
+  registration try/catch moved into `Register(module, builder)` because the merged `Build` went over the
+  50-line method limit (MA0051).
+- Tests: `WorldHost` takes both sides' settings (this lane's three appended after main's); `DiagCommandTests`
+  keeps main's parallel-chunk zones and this lane's command-step zone offsets (`FirstStep`, `FirstSystem`).
+  `WorldCommandTests` expected 3 hash-trail entries for 3 ticks; every world now also hashes its own store of
+  entity IDs, so the trail is 3 ticks of 2 stores (`ThreeTicksOfTrail`). The command tests' own `Trail` and
+  `Advance` copies were dropped for main's `Trail.EntriesOf` and `Trail.AdvanceTicks`.
+- Two slow tests main added expected worlds without the command step, as T2 found for the older ones
+  (questions.md, A7): `CoreLoadWorldsTests` now counts the step's zone in `ZonesATickOfAWorld`, and
+  `EngineSuiteTests.BenchJson_TheEnginesSuite_CarriesEntityLoadsSystems...` expects `engine:apply-commands`
+  first in `entity-load`'s systems and reads the update system's times at index 1. No assertion dropped.
+- `EngineSuite.cs` auto-merged; its only change from this lane is still `ScheduleLoadTicksRun` counting the
+  command step's zone. No scenario is looked up by position.
+
+### Decision: player commands and main's entity command buffer keep separate names (merge, 2026-12-10)
+**Options:** (a) keep both meanings of "command" under distinct names; (b) rename one side's public API.
+Main's `EntityCommands` (spawns and removals recorded through `SystemContext.Spawn`/`Remove`, applied where
+`ApplyStructuralChanges` begins) and this lane's `Command`/`CommandQueue` (player and session orders applied by
+`engine:apply-commands`) are different mechanisms, and their public names do not collide (`Command`,
+`World.Submit`, `WorldBuilder.Command*` against `WorldBuilder.StartingEntityCommands`, `Spawn`, `Remove`).
+**Chosen:** (a). Inside `World` the two private fields that were both `_commands` are now `_commandQueue` and
+`_entityCommands`, and the load error for a negative `StartingEntityCommands` says "entity command buffer".
+Rule for later tasks: "command" alone means a player/session command; the spawn/remove buffer is always
+"entity command(s)". `SystemContext`'s private `_commands` is main's entity buffer: name anything this goal adds
+there differently.
+
+### Notes for the next session: remaining tasks against what main now provides
+- **T3/T5:** `JsonLinesLog` now has a per-tick line limit (`m1-jobs`) and `MetricSampler` publishes every
+  `ticksPerSample` ticks; use those as shipped.
+- **T4/T5:** systems may now split work across `SystemContext.Jobs` chunks. Main refuses recording entity
+  commands from inside a chunk (`EntityCommands.RefuseRecordingTooLateOrInAChunk`, via
+  `JobScheduler.RunsAChunkOnThisThread()`); calling an action or publishing a sim event from a chunk should be
+  refused the same way (goal.md keeps publishing from job workers out). T5's "publishing from another thread
+  fails" can reuse that check rather than comparing thread IDs.
+- **T8 is no longer waiting:** `m2-binary-format` is on main. Its names: `[ByteFormat]` on a `partial struct`
+  generates `Write(ByteWriter, in T)` and `Read(ref ByteReader)`; `ByteReader` is a `ref struct` over a
+  `ReadOnlySpan<byte>`; `ByteWriter(int limit)` owns its own growing buffer (no constructor over a caller's
+  span), so "a typed submit writes into the same queue bytes" means writing into a reused `ByteWriter` and
+  copying, unless the queue holds the writer. Every refusal is a `ByteFormatException`, so "rejected with a
+  reason, never an exception" means the command step catches `ByteFormatException` at the apply boundary.
+  `NamespacedId` and `EntityId` have reader/writer calls of their own.
+- **T9 is no longer waiting:** `m1-entities` is on main. Spawning and removing are `SystemContext.Spawn(Archetype)`
+  (returns `NewEntity`) and `SystemContext.Remove(EntityId)`; liveness is `World.Entities.IsAlive(EntityId)`
+  (`EntityIdAllocator`). The command step runs in `ApplyCommands`, before `ApplyStructuralChanges`, so an
+  action's spawns apply in the same tick; recording after `ApplyStructuralChanges` began is refused by main,
+  so an action called directly by a system in `Publish` cannot spawn — T9's tests should pick a phase before it.
+- **T10:** goal.md item 8 waits on `m1-acceptance` "(`engine:core-load`, and with it `m1-jobs`' ...)".
+  `m1-acceptance` is still not on main (its folder holds only goal.md), but `engine:core-load`
+  (`src/Economicon.Cli/CoreLoad*.cs`, `EngineSuite.CoreLoadWorlds.cs`) and the log limit arrived with
+  `m1-jobs`. The next session decides whether T10's wait is met by what main has; goal.md is unchanged.
+- T1's measured timings and T2's step decision still hold: nothing in the merge changed `CommandQueue`.
+
+### Merge hygiene (for every later session)
+Three lanes merge into main in parallel. Put any new benchmark scenario in its own
+`src/Economicon.Cli/EngineSuite.<Scenario>.cs` partial, as main does (`EngineSuite.CoreLoadWorlds.cs`,
+`EngineSuite.JobsLoad.cs`, ...), and look scenarios up by name, never by position. Keep edits to shared lists
+(the `EngineSuite` scenario list, the `PublicAPI.*.txt` files, `baselines.jsonl`, `.github/macos-gate.slnf`) to
+appended lines.
+
+**Gate review notes after the merge** (`pwsh -NoProfile -File scripts/check.ps1`):
+- `tests : test removed or renamed: Build_WithNoSystems_SchedulesNone`: T2's rename to
+  `Build_WithNoSystems_SchedulesOnlyTheEnginesCommandStep`, because every world now schedules the command step.
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt : changed`: T2's public command API, unioned with main's lines.

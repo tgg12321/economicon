@@ -39,10 +39,11 @@ public class CoreLoadWorldsTests
     private const int TicksOfAPass = FillTicks + WarmUpTicks + MeasuredTicks;
 
     // The zones a tick of one world with the diagnostics on records when the capture is on: the diagnostics
-    // load's thousand, plus the one the world opens around each of its systems - ten of the load's and twelve
-    // of core-load's (ten visits, the fold and the churn).
+    // load's thousand, plus the one the world opens around each of its systems - ten of the load's, twelve
+    // of core-load's (ten visits, the fold and the churn) and the engine's command step, which every world has.
     private const int CoreLoadSystems = 12;
-    private const int ZonesATickOfAWorld = 1_000 + 10 + CoreLoadSystems;
+    private const int CommandStep = 1;
+    private const int ZonesATickOfAWorld = 1_000 + 10 + CoreLoadSystems + CommandStep;
 
     private const int WorldsOfTheLoad = 8;
     private const int LogLinesATickOfAWorld = 100;
