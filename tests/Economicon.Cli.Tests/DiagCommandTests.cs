@@ -344,7 +344,7 @@ public class DiagCommandTests
         Assert.That(
             error.ToString(),
             Is.EqualTo(
-                "Unknown command 'frobnicate'. Commands: bench, content, diag, hash-trail, info"
+                "Unknown command 'frobnicate'. Commands: bench, content, diag, hash-trail, info, rules"
                 + error.NewLine));
     }
 

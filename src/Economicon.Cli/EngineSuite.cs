@@ -175,6 +175,8 @@ public sealed partial class EngineSuite : IDisposable
         SerializeLoadScenario(),
         PackOrderScenario(),
         EntityLoadScenario(),
+        ContentReadScenario(),
+        RulesLoadScenario(),
     ];
 
     // A pass's schedulers and its logs have threads of their own, which end with the suite.
@@ -194,8 +196,8 @@ public sealed partial class EngineSuite : IDisposable
         _worldJobs.Dispose();
     }
 
-    // The three newest scenarios are each made by a method of their own: written in place, the nine of them
-    // took Scenarios() past the length the build allows, and the next one added there costs one line.
+    // The newest scenarios are each made by a method of their own: written in place, the nine of them took
+    // Scenarios() past the length the build allows, and the next one added there costs one line.
     private BenchmarkScenario HashLoadScenario() =>
         new($"{Name}:hash-load", HashLoadWarmUpTicks, HashLoadMeasuredTicks, HashLoadBudget, StartHashLoad)
         {

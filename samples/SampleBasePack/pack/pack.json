@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The one file that makes this folder a pack. The base pack declares itself exactly as a mod does.
+{
+  "id": "sample",
+  "version": "1.0.0",
+  "gameVersions": "(,)"
+}

@@ -315,9 +315,25 @@ internal ref partial struct JsonParser
     /// each end exactly one line, so a file saved with Windows or Unix line ends reports the same lines; a
     /// column counts UTF-16 code units, which is what an editor's caret shows.
     /// </summary>
+    /// <summary>
+    /// Moves one byte on, keeping the line and the column right.
+    /// </summary>
+    /// <remarks>
+    /// Every byte of every file goes through here - 8 MB of it for the <c>content-read</c> load - so the
+    /// byte a content file is almost all of is settled first: a printable ASCII byte is one column and
+    /// nothing else, in two comparisons. Only a byte below a space can end a line, and only one above ASCII
+    /// can be worth a column other than one (work/m3-defs-binding/progress.md, T10).
+    /// </remarks>
     private void Step()
     {
         var b = _source[_at];
+        if (b >= 0x20)
+        {
+            _column += b < 0x80 ? 1 : Utf8Text.Utf16Units(b);
+            _at++;
+            return;
+        }
+
         if (b == (byte)'\n')
         {
             _line++;
@@ -325,6 +341,8 @@ internal ref partial struct JsonParser
         }
         else if (b == (byte)'\r')
         {
+            // A carriage return and the line feed after it are one line break, so the pair is stepped over
+            // together and the next line starts at its first byte.
             if (_at + 1 < _source.Length && _source[_at + 1] == (byte)'\n')
             {
                 _at++;
@@ -335,7 +353,9 @@ internal ref partial struct JsonParser
         }
         else
         {
-            _column += Utf8Text.Utf16Units(b);
+            // A control character a file has no business holding, which is reported where it is met: it is
+            // one column like anything else so that the column points at it.
+            _column++;
         }
 
         _at++;

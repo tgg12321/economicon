@@ -3,6 +3,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
 
@@ -21,6 +22,19 @@ public static class Program
     /// <summary>Runs one command line, writing to the given streams, and returns its exit code.</summary>
     public static int Run(string[] args, TextWriter output, TextWriter error) =>
         Run(args, output, error, TimeProvider.System);
+
+    /// <summary>
+    /// Runs one command line with the def types <c>content</c> is to check the packs' defs against. Until the
+    /// mod loader exists (M6), this is where a sample pack's or a mod's def types are handed in, as a mod's
+    /// module is handed to <c>diag</c> and its scenario to <c>bench</c>; without them nothing says what fields
+    /// a def has, so the defs are reported as not checked rather than as a pack full of unknown types. Any
+    /// other command runs as above.
+    /// </summary>
+    public static int Run(
+        string[] args, TextWriter output, TextWriter error, DefTypeRegistry? defTypes) =>
+        args is ["content", .. var options]
+            ? ContentCommand.Run(options, output, error, defTypes)
+            : Run(args, output, error, TimeProvider.System);
 
     /// <summary>
     /// Runs one command line with the given clock. The engine reads no clock itself; this program is where
@@ -55,9 +69,33 @@ public static class Program
                 return Diag(options, output, error, time, mods);
             case ["hash-trail", .. var options]:
                 return HashTrailCommand.Run(options, output, error, default);
+            case ["rules", .. var options]:
+                return Rules(options, output, error);
             default:
                 error.WriteLine(
-                    $"Unknown command '{args[0]}'. Commands: bench, content, diag, hash-trail, info");
+                    $"Unknown command '{args[0]}'. Commands: bench, content, diag, hash-trail, info, rules");
+                return ExitCode.UsageError;
+        }
+    }
+
+    // What this build makes of the engine's generated sample rules. The NativeAOT check runs it on both
+    // builds: the rules are compiled and evaluated by the binary that prints them.
+    private static int Rules(string[] options, TextWriter output, TextWriter error)
+    {
+        switch (options)
+        {
+            case ["samples"]:
+                output.WriteLine(RuleSamplesReport.OfEverySample().AsText());
+                return ExitCode.Ok;
+            case ["samples", "--json"]:
+                // Ended with the one byte, as info --json is: a machine compares this line between builds.
+                output.Write(JsonSerializer.Serialize(
+                    RuleSamplesReport.OfEverySample(), EconJsonContext.Default.RuleSamplesReport));
+                output.Write(LineFeed);
+                return ExitCode.Ok;
+            default:
+                error.WriteLine(
+                    $"Usage: econ rules samples [--json]. Got: econ rules{string.Concat(options.Select(option => $" {option}"))}");
                 return ExitCode.UsageError;
         }
     }

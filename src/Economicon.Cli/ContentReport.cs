@@ -23,6 +23,12 @@ internal sealed record ContentReport
     /// </summary>
     public required bool GameVersionsChecked { get; init; }
 
+    /// <summary>
+    /// Whether the packs' defs were read and bound, which needs the def types to be known and a pack set
+    /// that could be read and ordered: without either the check is not run rather than silently passed.
+    /// </summary>
+    public required bool DefsChecked { get; init; }
+
     /// <summary>The packs in load order. Left out where a path was asked about rather than a pack set.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public PackListing? Packs { get; init; }
@@ -30,6 +36,10 @@ internal sealed record ContentReport
     /// <summary>The layered answer for one path. Left out where no path was asked about.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public LayeredFileAnswer? File { get; init; }
+
+    /// <summary>The compiled rules the set's defs carry. Left out where the rules were not asked about.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RuleListing? Rules { get; init; }
 
     /// <summary>Every fault of the pack set.</summary>
     public required FaultListing Errors { get; init; }

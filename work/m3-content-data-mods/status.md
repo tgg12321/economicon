@@ -1,3 +1,3 @@
-**Now:** Content packs and their load order is finished and waiting on you; data files are next
+**Now:** Simple game rules written as data is finished and waiting on you; fast shared lookup is next
 **Health:** slowed
-**Updated:** 2026-12-10T00:06:16Z
+**Updated:** 2026-12-10T12:45:00Z

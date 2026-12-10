@@ -50,6 +50,39 @@ public readonly record struct ContentValue
     /// </summary>
     public int ChildCount => Node.ChildCount;
 
+    /// <summary>The pack, file, line and column this value was written at, as a fault or a bound field names it.</summary>
+    /// <remarks>
+    /// The file and the value are reached once each, not once per part: a bound def keeps one of these for
+    /// every field it has, so a load of 20,000 defs builds hundreds of thousands of them
+    /// (work/m3-defs-binding/progress.md, T10).
+    /// </remarks>
+    internal ContentLocation Where
+    {
+        get
+        {
+            var file = File;
+            ref readonly var node = ref file.NodeAt(_index);
+            return new ContentLocation(file.Pack, file.Path, node.Line, node.Column);
+        }
+    }
+
+    /// <summary>
+    /// Text exactly as the file wrote it, its quotes included and its escapes unresolved, so it can be
+    /// handed straight to a JSON reader or writer rather than transcoded twice. The text of a
+    /// <see cref="ContentValueKind.Text"/> or a <see cref="ContentValueKind.Member"/> starts one byte past
+    /// its opening quote and ends at its closing one, so the quotes are the bytes on either side of it.
+    /// </summary>
+    /// <summary>
+    /// The text of this value as the file holds it, in the file's own bytes: a field's name, or the digits of
+    /// a number. Nothing is copied or decoded, so a stage that reads thousands of names and numbers out of
+    /// one file reads the file's memory rather than making a string of each (work/m3-defs-binding/progress.md,
+    /// T9).
+    /// </summary>
+    internal ReadOnlySpan<byte> RawText => File.Source.Span.Slice(Node.TextStart, Node.TextLength);
+
+    internal ReadOnlySpan<byte> QuotedText =>
+        File.Source.Span.Slice(Node.TextStart - 1, Node.TextLength + 2);
+
     private ContentFile File =>
         _file ?? throw new InvalidOperationException("This content value is the default value and has no file.");
 

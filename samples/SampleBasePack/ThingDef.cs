@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Content;
+using Economicon.Core;
+
+namespace SampleBasePack;
+
+/// <summary>
+/// A def type with one field of every kind a def file can write, so that whatever loads this pack is
+/// exercised on all of them. A def type is an immutable record: a field a file must write is
+/// <c>required</c>, and one it may leave out is nullable.
+/// </summary>
+public sealed record ThingDef
+{
+    /// <summary>A whole number.</summary>
+    public required long Count { get; init; }
+
+    /// <summary>A fixed-point number.</summary>
+    public required Fixed64 Rate { get; init; }
+
+    /// <summary>True or false.</summary>
+    public required bool Enabled { get; init; }
+
+    /// <summary>Text.</summary>
+    public required string Label { get; init; }
+
+    /// <summary>A reference to another def, by <c>pack:name</c> and unresolved until it is looked up.</summary>
+    public required NamespacedId Needs { get; init; }
+
+    /// <summary>A list of whole numbers.</summary>
+    public required IReadOnlyList<long> Steps { get; init; }
+
+    /// <summary>A nested record.</summary>
+    public required MeasureDef Measure { get; init; }
+
+    /// <summary>
+    /// A formula giving a fixed-point number, which the rules stage parses, checks and compiles at load. A
+    /// def file may leave it out.
+    /// </summary>
+    public StepFormula? Output { get; init; }
+
+    /// <summary>A field a def file may leave out, which then reads as nothing.</summary>
+    public string? Note { get; init; }
+}

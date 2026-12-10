@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// A second file of the same pack, holding defs of the other type: how a pack is grouped is whoever writes the pack
+// decides, and nothing here depends on which file a def sits in.
+[
+  {
+    "type": "sample:group",
+    "id": "sample:group-001",
+    "members": ["sample:thing-001", "sample:thing-002"],
+    "measures": [
+      { "weight": 0.5, "limit": 1 },
+      { "weight": 1.5, "limit": 2 }
+    ],
+    "labels": ["one", "two"],
+    "flags": [true, false],
+    "rates": [0.25, 0.75]
+  }
+]

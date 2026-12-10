@@ -20,4 +20,18 @@ public enum ContentStage
     /// could not be read has no known ID for another pack to depend on.
     /// </summary>
     Ordering = 2,
+
+    /// <summary>
+    /// Reading the packs' def files and binding each def to the record type its def type was registered
+    /// with: the fields a def writes, their values and the numbers in them. It runs only when the packs
+    /// could be read and ordered, because a pack with no known ID has no defs to name.
+    /// </summary>
+    Binding = 3,
+
+    /// <summary>
+    /// Reading the rules the bound defs carry: parsing each one, checking its types against the def that
+    /// carries it and the values the caller registered, and compiling it. It runs only when every def of
+    /// every pack bound, because a rule reads the fields of its own def and a def that did not bind has none.
+    /// </summary>
+    Rules = 4,
 }

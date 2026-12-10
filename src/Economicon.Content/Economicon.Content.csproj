@@ -10,6 +10,11 @@
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The binding spike (work/m3-defs-binding T3) is internal: its stand-in tree is replaced by the tree
+         m3-content-packs ships, so none of it is declared public API yet. T4 publishes the registry. -->
+    <InternalsVisibleTo Include="Economicon.Content.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Content sits on the foundation alone (design section 3): Economicon.Core for its tier stamp, and the
          numbers and IDs that defs are made of. -->
     <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
