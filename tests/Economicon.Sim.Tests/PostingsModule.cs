@@ -22,6 +22,15 @@ internal sealed class PostingsModule(
     /// </summary>
     internal const string PostToAnEmptyRow = "a:post-to-an-empty-row";
 
+    /// <summary>
+    /// The ID of the action that posts to an account named in the payload, and of its command type: the
+    /// payload whose wire form carries an ID the format holds the ID rule over.
+    /// </summary>
+    internal const string PostToAnAccount = "a:post-to-an-account";
+
+    /// <summary>The one account the module keeps, which a named posting names.</summary>
+    internal const string Account = "a:main";
+
     internal const int Rows = 4;
 
     /// <summary>The one column the ledger has.</summary>
@@ -62,6 +71,14 @@ internal sealed class PostingsModule(
                 Writes = [new NamespacedId(Ledger)],
             });
         builder.AddCommandType(new NamespacedId(PostToAnEmptyRow), postToAnEmptyRow, Posting.Read);
+
+        var postToAnAccount = builder.AddAction(
+            new ActionDeclaration<NamedPosting>(
+                new NamespacedId(PostToAnAccount), new NamedPostingAction(ledger))
+            {
+                Writes = [new NamespacedId(Ledger)],
+            });
+        builder.AddCommandType(new NamespacedId(PostToAnAccount), postToAnAccount, NamedPosting.Read);
 
         foreach (var system in systems?.Invoke(ledger, post) ?? [])
         {

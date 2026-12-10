@@ -66,6 +66,84 @@ public class CommandPayloadTests
         Assert.That(postings.Values[0], Is.EqualTo(-7));
     }
 
+    /// <summary>
+    /// A payload whose wire form names something by its ID: the text where the ID is must follow the ID
+    /// rule, and text that does not is refused where it is read, before the action sees anything.
+    /// </summary>
+    [Test]
+    public void Advance_WithAPayloadWhoseAccountIsNotAnId_RejectsItAndChangesNothing()
+    {
+        AssertIsRejectedForTheEnginesUnreadablePayload(
+            PostingsModule.PostToAnAccount, NamedPostingPayload("Not An Account"u8, amount: 5));
+    }
+
+    [Test]
+    public void Advance_WithAPayloadWhoseAccountIsCutShortOfItsText_RejectsItAndChangesNothing()
+    {
+        var whole = NamedPostingPayload("a:main"u8, amount: 5);
+
+        AssertIsRejectedForTheEnginesUnreadablePayload(PostingsModule.PostToAnAccount, whole[..^1]);
+    }
+
+    /// <summary>The ID a payload names an account by reaches the action as the account it named.</summary>
+    [Test]
+    public void Advance_WithANamedPostingOfTheAccountTheModuleKeeps_PostsItsAmount()
+    {
+        using var host = new WorldHost();
+        var postings = new PostingsModule();
+        var world = host.Build([postings]);
+
+        world.Submit(new Command(
+            new NamespacedId(PostingsModule.PostToAnAccount),
+            playerSlot: 0,
+            targetTick: 0,
+            sequence: 0,
+            NamedPostingPayload("a:main"u8, amount: 5)));
+        world.Advance();
+
+        Assert.That(postings.Values[0], Is.EqualTo(5));
+    }
+
+    /// <summary>
+    /// An account the module does not keep is the action's own rejection, not unreadable bytes: the ID read
+    /// back whole and the verdict was the action's.
+    /// </summary>
+    [Test]
+    public void Advance_WithANamedPostingOfAnotherAccount_RejectsItForTheActionsOwnReason()
+    {
+        var seen = new List<(long Tick, CommandRejected Rejection)>();
+        using var host = new WorldHost();
+        var postings = new PostingsModule();
+        var world = host.Build([postings, new RejectionsModule(seen)]);
+
+        world.Submit(new Command(
+            new NamespacedId(PostingsModule.PostToAnAccount),
+            playerSlot: 0,
+            targetTick: 0,
+            sequence: 0,
+            NamedPostingPayload("a:petty-cash"u8, amount: 5)));
+        world.Advance();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                seen.ConvertAll(static entry => entry.Rejection.ReasonKey),
+                Is.EqualTo(new[] { new NamespacedId(NamedPostingAction.NoSuchAccount).Key }));
+            Assert.That(postings.Values, Is.All.Zero);
+        });
+    }
+
+    // A named posting as a peer, an old command log or a save hands it in: the account's text with its
+    // length in front, as the format writes an ID, then the amount. Written here rather than through
+    // WriteNamespacedId so that a test can put text in that is not an ID at all.
+    private static byte[] NamedPostingPayload(ReadOnlySpan<byte> account, long amount)
+    {
+        var writer = new ByteWriter(NamespacedId.MaxLength + sizeof(long) + sizeof(uint));
+        writer.WriteBlock(account);
+        writer.WriteInt64(amount);
+        return writer.Written.ToArray();
+    }
+
     private static void AssertIsRejectedForTheEnginesUnreadablePayload(string commandType, byte[] payload)
     {
         var seen = new List<(long Tick, CommandRejected Rejection)>();
