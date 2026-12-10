@@ -1007,6 +1007,11 @@ the reason in the message. goal.md allowed splitting out-of-range from malformed
 are one thing to a modder ("this number is not one you can write here"), the reason says which, and a tool
 that wants to tell them apart matches the message rather than a sixteenth kind.
 
+**The column, besides the line.** goal.md left this to the task and `m3-content-packs` had already settled
+it: `ContentLocation` carries pack, path, line and column, and `ContentError.WriteJson` writes all four. So
+stage (b) reports a column too, at no cost - the position tree knows where a value starts - and a modder's
+editor can be put on the value and not only on the line. Nothing here reports a column stage (a) would not.
+
 **Evidence.**
 - `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 24.2s` (build 14.7s, tests (fast) 7.7s, guard scan
   1.8s). `Economicon.Cli.Tests` 503 tests, `Economicon.Content.Tests` 353.
