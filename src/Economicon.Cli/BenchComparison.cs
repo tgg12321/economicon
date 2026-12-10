@@ -60,11 +60,14 @@ public sealed record BenchComparison(
     private static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    /// How long one pass of one build may take. A pass of the <c>engine</c> suite measured about a second on
-    /// the owner's PC (work/bench-ab/progress.md, T3); two minutes is a hundred times that, because a mod's
-    /// suite is as long as the mod made it, and it is a stuck-detector and not a budget.
+    /// How long one pass of one build may take. A pass of the <c>engine</c> suite measured about a second
+    /// when this was written (work/bench-ab/progress.md, T3) and is 18.5 s now that the suite has ten
+    /// scenarios, two of which load content off the disk (work/m3-defs-binding/progress.md, T9). A hosted CI
+    /// runner is several times slower again, which is where two minutes stopped a healthy pass. Five
+    /// minutes, the same as a base build is allowed, because a suite is as long as whoever declared it made
+    /// it: this is a stuck-detector and not a budget.
     /// </summary>
-    private static readonly TimeSpan PassLimit = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan PassLimit = TimeSpan.FromMinutes(5);
 
     /// <summary>
     /// The comparison <c>--against <paramref name="commitish"/></c> asks for: that commit built in a

@@ -40,11 +40,11 @@ public class EngineSuiteTests
     private const string ContentRead = "engine:content-read";
 
     // content-read's definition: 20,000 defs of four types in one pack, 10 fields and 2 references each,
-    // read, bound and validated a tick. The tick counts are pack-order's and for its reasons: an odd count
-    // of measured ticks puts the median on the middle tick, and 21 of a tick that costs a fraction of a
-    // second keep a pass to seconds where 101 would cost far more.
+    // read, bound and validated a tick. An odd count of measured ticks puts the median on the middle tick,
+    // and eleven of the most expensive tick in the suite keep one pass to 4.5 s: 26 ticks of it took a pass
+    // on a hosted macOS runner past the two minutes a pass was allowed (progress.md, T9).
     private const int ContentReadWarmUpTicks = 5;
-    private const int ContentReadMeasuredTicks = 21;
+    private const int ContentReadMeasuredTicks = 11;
 
     // The budget T9 measured on the owner's PC, in milliseconds (progress.md, T9).
     private const double ContentReadMedianBudgetMilliseconds = 300;
@@ -1014,7 +1014,7 @@ public class EngineSuiteTests
     }
 
     // The verb handed this scenario alone, as the tests above are: the defs counted below are the ones its
-    // own 26 ticks bound. A pass reads and binds 20,000 defs 26 times, which is many seconds of a Debug
+    // own 16 ticks bound. A pass reads and binds 20,000 defs 16 times, which is many seconds of a Debug
     // build and well past the fast tier.
     [Test]
     [Category("Slow")]

@@ -13,14 +13,20 @@ namespace Economicon.Cli;
 public sealed partial class EngineSuite
 {
     // content-read's definition: 20,000 defs of four types in one pack, 10 fields and 2 references each,
-    // read, bound and validated a tick on one thread (work/m3-defs-binding/goal.md, *Performance*). The tick
-    // counts are pack-order's and for its reasons: five warm-up ticks fill caches where there is no
-    // compilation tier to climb out of, and an odd count of measured ticks puts the median on the middle tick
-    // rather than the lower of two. Twenty-one of them keep a pass of a scenario whose tick is a fraction of
-    // a second to a few seconds, where the 101 of the sub-millisecond scenarios would cost far more of every
-    // pass of the suite, and a pass is what every A/B comparison runs twice per pair.
+    // read, bound and validated a tick on one thread (work/m3-defs-binding/goal.md, *Performance*). Five
+    // warm-up ticks, as pack-order has: the engine compiles a method once and for all on its first call, so
+    // there is no tier to climb out of, only caches to fill. An odd count of measured ticks puts the median
+    // on the middle tick rather than the lower of two.
+    //
+    // Eleven of them, where every other scenario of the suite has 21 or 101: this scenario's tick is the
+    // most expensive in the suite by five times, so 16 ticks are 4.5 s of every pass where 26 were 7.4 s
+    // and 101 would be half a minute. A pass is what a test runs in a child process and what every A/B
+    // comparison runs twice per pair, and on a hosted macOS runner - several times slower again - 26 ticks
+    // of it took the whole pass past the two minutes a pass was allowed (progress.md, T9). The 99th
+    // percentile and the maximum are the same tick at either count, so nothing is lost there; the median is
+    // the 6th of 11 ticks rather than the 11th of 21.
     private const int ContentReadWarmUpTicks = 5;
-    private const int ContentReadMeasuredTicks = 21;
+    private const int ContentReadMeasuredTicks = 11;
 
     // The goal's provisional budget, set without a measurement, is a median of 300 ms for the 20,000 defs
     // (work/m3-defs-binding/goal.md, *Performance*). PLACEHOLDER: the measurement below replaces this.
