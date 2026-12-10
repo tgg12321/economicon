@@ -105,7 +105,26 @@ internal sealed class ScenarioAssertions
         }
 
         var selector = claim.Select!.Value;
-        var table = TheTable(scenario, selector, world);
+        var store = TheStore(scenario, selector, world);
+        return selector.NamesAnEntity
+            ? OfAComponent(scenario, claim, selector, store)
+            : OfATable(scenario, claim, selector, store);
+    }
+
+    private static JudgedAssertion OfATable(
+        ScenarioFile scenario, ScenarioAssertion claim, StateSelector selector, IStateStore store)
+    {
+        if (store is not TableStore table)
+        {
+            throw Refused(
+                scenario, selector,
+                store is Component
+                    ? $"store '{selector.Store}' is an entity component: name an entity of it, "
+                        + $"'{StateSelector.EntityForm}', and not a row"
+                    : $"store '{selector.Store}' is neither a table store nor an entity component, so it has "
+                        + "no row and no entity a claim can name");
+        }
+
         if (selector.Row >= table.RowCount)
         {
             throw Refused(
@@ -129,21 +148,66 @@ internal sealed class ScenarioAssertions
             selector, claim.Tick, kind, Expected(scenario, selector, kind, claim.Expected), table);
     }
 
-    private static TableStore TheTable(ScenarioFile scenario, StateSelector selector, World world)
+    // Which entities a world has is what its ticks spawned, so an entity is not looked for here: what the
+    // file alone says can be wrong is checked, and the claim reads the value when its tick closes
+    // (questions.md, T8).
+    private static JudgedAssertion OfAComponent(
+        ScenarioFile scenario, ScenarioAssertion claim, StateSelector selector, IStateStore store)
+    {
+        if (store is not Component component)
+        {
+            throw Refused(
+                scenario, selector,
+                store is TableStore
+                    ? $"store '{selector.Store}' is a table store: name a row of it, '{StateSelector.Form}', "
+                        + "and not an entity"
+                    : $"store '{selector.Store}' is neither a table store nor an entity component, so it has "
+                        + "no row and no entity a claim can name");
+        }
+
+        var entity = selector.Entity!.Value;
+        if (entity.Reuse % 2 == 0)
+        {
+            throw Refused(
+                scenario, selector,
+                FormattableString.Invariant(
+                    $"its entity '{entity}' can never be alive in any world: a live entity's reuse counter is odd, and {entity.Reuse} is even"));
+        }
+
+        if (selector.Field >= component.FieldCount)
+        {
+            throw Refused(
+                scenario, selector,
+                FormattableString.Invariant(
+                    $"component '{selector.Store}' has fields 0 to {component.FieldCount - 1}, so it has no field {selector.Field}"));
+        }
+
+        // A component's fields are whole numbers, exact fractions or entity IDs (ComponentLayout). The first
+        // two are what a claim's expected value is written as; an entity ID is not a number, so a claim
+        // cannot name one until something says how to write one.
+        var held = component.FieldTypeAt(selector.Field);
+        if (held == typeof(EntityId))
+        {
+            throw Refused(
+                scenario, selector,
+                FormattableString.Invariant(
+                    $"component '{selector.Store}' holds an entity ID in field {selector.Field}, and a claim's expected value is a number"));
+        }
+
+        var kind = held == typeof(Fixed64) ? AssertedKind.ExactFraction : AssertedKind.WholeNumber;
+        return JudgedAssertion.OfAComponentField(
+            selector, claim.Tick, kind, Expected(scenario, selector, kind, claim.Expected), component);
+    }
+
+    private static IStateStore TheStore(ScenarioFile scenario, StateSelector selector, World world)
     {
         for (var order = 0; order < world.StoreCount; order++)
         {
             var store = world.GetStore(order);
-            if (store.Id != selector.Store)
+            if (store.Id == selector.Store)
             {
-                continue;
+                return store;
             }
-
-            // A component is a store too, and m2-run-reports' T8 is where a selector reaches one by its
-            // entity. Until then a selector names a row, which only a table has.
-            return store as TableStore ?? throw Refused(
-                scenario, selector,
-                $"store '{selector.Store}' is not a table store: a selector names a row and a field of a table");
         }
 
         throw Refused(

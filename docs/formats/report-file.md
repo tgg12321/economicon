@@ -43,7 +43,8 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
       "checkpointInterval": 100,
       "hitchBudgetMicroseconds": 13900,
       "hitchLimit": 64,
-      "pageSize": 20
+      "pageSize": 20,
+      "maximumEntities": 1
     }
   },
   "hashTrail": [
@@ -53,6 +54,7 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
   "pass": true,
   "assertions": [
     { "select": "testmod:stock/1/0", "tick": 9, "expected": 4, "actual": 4, "pass": true },
+    { "select": "testmod:order/0#1/0", "tick": 9, "expected": 1, "actual": 1, "pass": true },
     { "select": "hash", "tick": 9, "expected": "c40b7e2a16f9d835", "actual": "c40b7e2a16f9d835", "pass": true }
   ],
   "tickTimes": {
@@ -97,7 +99,7 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
 | `scenario` | The scenario as the run read it: its `pack:name`, the file it came from, the seed, the tick count, its modules with the exact versions the run used, and the settings that were in force (the file's, or the engine's default where the file was silent). |
 | `hashTrail` | The world's state as one number at every checkpoint tick and at the run's last tick, oldest first. A checkpoint tick is one whose number is a multiple of `checkpointInterval`, tick 0 first. `hash` is the sixteen lower-case hexadecimal digits of a 64-bit xxHash3 of every store's hash, which is what `econ hash-trail` writes too. |
 | `pass` | Whether the run held: no engine error stopped it, and every assertion it made was true. |
-| `assertions` | Every claim the scenario made, in the order it made them (the scenario file's format has the claims themselves). `select` is the claim's selector, or `hash` for a claim about the world hash; `tick` is the tick it was judged at; `expected` and `actual` are written as the field's own type - a whole number, a decimal to ten places, or a hash's sixteen digits. A claim about a tick the run never reached has `actual` `null` and `pass` `false`. A run with any `pass` `false` here and no error exits 1. |
+| `assertions` | Every claim the scenario made, in the order it made them (the scenario file's format has the claims themselves). `select` is the claim's selector, or `hash` for a claim about the world hash; `tick` is the tick it was judged at; `expected` and `actual` are written as the field's own type - a whole number, a decimal to ten places, or a hash's sixteen digits. A claim about a tick the run never reached, and one about an entity that was not in the world at its tick, both have `actual` `null` and `pass` `false`. A run with any `pass` `false` here and no error exits 1. |
 | `tickTimes` | How many ticks ran, and the median, 99th percentile and maximum of a whole tick in nanoseconds. |
 | `systems` | Every system the world ran, in the order it ran them, each with the module that brought it, the phase it runs in, and its own three times. The module is what says which module - the engine's or a mod's - spent the tick. |
 | `metrics` | Every metric series the run's modules registered, in ordinal order of their names: the value of its last sample, and the least and greatest value it was sampled at over the whole run. |
@@ -177,6 +179,7 @@ shell; `report.json` in the folder it names holds every claim and every error in
 ```
 
 `expected` and `actual` are text here, in the same digits `report.json` prints them in; the report carries
-each in the field's own JSON type. `actual` is `null` for a claim about a tick the run never reached.
+each in the field's own JSON type. `actual` is `null` for a claim about a tick the run never reached, and for one about an entity that was not
+in the world at its tick.
 `ticksRun` is how far the run got, which is below `ticks` only when an engine error stopped it. One `econ run`
 meets at most one engine error, because the tick a system threw on is the run's last.

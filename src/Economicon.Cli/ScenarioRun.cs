@@ -24,10 +24,6 @@ internal sealed class ScenarioRun : IDisposable
     // so the world never carries the checkpoints already written.
     private const int TheLatestHashTickAlone = 1;
 
-    // No scenario spawns entities yet, which needs a setting of its own (T8); the world holds the fewest IDs
-    // an allocator is built with.
-    private const int MaximumLiveEntityIds = 1;
-
     // What a system that splits its work is handed for a chunk: the size the jobs-load scenario measured as
     // the fastest (work/m1-jobs/progress.md, T1), as diag hands its world. It is part of what a run computes.
     private const int ChunkSize = JobsLoad.ScenarioChunkSize;
@@ -284,7 +280,7 @@ internal sealed class ScenarioRun : IDisposable
             Profiler = profiler,
             Jobs = jobs,
             ChunkSize = ChunkSize,
-            MaximumLiveEntityIds = MaximumLiveEntityIds,
+            MaximumLiveEntityIds = scenario.Settings.MaximumEntities,
             TimedTickCapacity = TheLatestTickAlone,
 
             // The world hashes its stores at the scenario's checkpoints and nowhere else, which is what the

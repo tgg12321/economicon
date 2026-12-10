@@ -18,4 +18,6 @@ internal sealed record ScenarioSettingsJson
     public int? HitchLimit { get; init; }
 
     public int? PageSize { get; init; }
+
+    public int? MaximumEntities { get; init; }
 }

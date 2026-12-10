@@ -176,7 +176,10 @@ internal sealed record ScenarioFile(
                     path, "settings.hitchBudgetMicroseconds", read.HitchBudgetMicroseconds, 1,
                     ScenarioSettings.DefaultHitchBudgetMicroseconds),
                 AtLeast(path, "settings.hitchLimit", read.HitchLimit, 0, ScenarioSettings.DefaultHitchLimit),
-                AtLeast(path, "settings.pageSize", read.PageSize, 1, ScenarioSettings.DefaultPageSize));
+                AtLeast(path, "settings.pageSize", read.PageSize, 1, ScenarioSettings.DefaultPageSize),
+                AtLeast(
+                    path, "settings.maximumEntities", read.MaximumEntities, 1,
+                    ScenarioSettings.DefaultMaximumEntities));
 
     private static ScenarioAssertion[] AssertionsOf(string path, ScenarioAssertionJson[]? read, int ticks)
     {

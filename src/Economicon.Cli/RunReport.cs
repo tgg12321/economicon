@@ -329,6 +329,7 @@ internal sealed class RunReport : IDisposable
         _writer.WriteNumber("hitchBudgetMicroseconds", scenario.Settings.HitchBudgetMicroseconds);
         _writer.WriteNumber("hitchLimit", scenario.Settings.HitchLimit);
         _writer.WriteNumber("pageSize", scenario.Settings.PageSize);
+        _writer.WriteNumber("maximumEntities", scenario.Settings.MaximumEntities);
         _writer.WriteEndObject();
         _writer.WriteEndObject();
     }

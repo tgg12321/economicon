@@ -133,11 +133,19 @@ internal static class RunCommand
         }
     }
 
-    private static string Said(JudgedAssertion claim) =>
-        claim.Judged
+    private static string Said(JudgedAssertion claim)
+    {
+        if (claim.Judged)
+        {
+            return FormattableString.Invariant(
+                $"at tick {claim.Tick}: expected {AssertedValue.Written(claim.Kind, claim.Expected)}, was {AssertedValue.Written(claim.Kind, claim.Actual)}");
+        }
+
+        return claim.Reached
             ? FormattableString.Invariant(
-                $"at tick {claim.Tick}: expected {AssertedValue.Written(claim.Kind, claim.Expected)}, was {AssertedValue.Written(claim.Kind, claim.Actual)}")
+                $"at tick {claim.Tick}: expected {AssertedValue.Written(claim.Kind, claim.Expected)}, and that state was not in the world")
             : FormattableString.Invariant($"was never judged: the run did not reach tick {claim.Tick}");
+    }
 
     private static bool TheCommandLine(string[] options, out RunCommandLine line)
     {

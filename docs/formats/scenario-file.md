@@ -52,6 +52,7 @@ catalog, which until the mod loader exists (M6) is a host that hands it in.
 | `hitchBudgetMicroseconds` | 13900 | 1 | A tick over this is a hitch, and is captured with the zones of work it ran (design section 9's hitch line, 13.9 ms). |
 | `hitchLimit` | 64 | 0 | How many hitches the report holds in full. Past it, hitches are only counted. |
 | `pageSize` | 20 | 1 | How many entries of a list a verb prints before it says how many there are in all. |
+| `maximumEntities` | 1 | 1 | The most entities the world may hold at once. A scenario whose modules spawn entities says how many it needs; one whose modules spawn none pays for none. |
 
 ### `assertions`
 
@@ -60,7 +61,7 @@ Each entry is one claim, and names either a hash or a selector, never both:
 | Field | What it is |
 |-------|------------|
 | `hash` | The world hash the run must have at `tick`, as the sixteen hexadecimal digits `report.json` writes it in - no `0x`, upper or lower case. A hash is its own expected value, so an entry with `hash` has no `expected`. |
-| `select` | A selector naming one value of the world's state, `pack:name/row/field` (below). Needs `expected`. |
+| `select` | A selector naming one value of the world's state, `pack:name/row/field` for a table store or `pack:name/slot#reuse/field` for an entity's component (below). Needs `expected`. |
 | `expected` | The value the selector must have, as a JSON number of the field's own type (below). Only with `select`. |
 | `tick` | The tick the claim is about, from 0 to one less than `ticks`. The run's last tick when left out. |
 
@@ -68,7 +69,8 @@ Each entry is one claim, and names either a hash or a selector, never both:
 "assertions": [
   { "hash": "c40b7e2a16f9d835", "tick": 100 },
   { "select": "testmod:stock/1/0", "expected": 4 },
-  { "select": "testmod:prices/0/2", "expected": 1.5, "tick": 20 }
+  { "select": "testmod:prices/0/2", "expected": 1.5, "tick": 20 },
+  { "select": "testmod:order/0#1/1", "expected": 0, "tick": 0 }
 ]
 ```
 
@@ -76,15 +78,35 @@ Each entry is one claim, and names either a hash or a selector, never both:
 
 A selector is one line of text in three parts, separated by `/`:
 
-`pack:name` **/** the row **/** the field
+`pack:name` **/** the row or the entity **/** the field
 
 - the store's own `pack:name` ID, as its module registered it;
-- the row, a whole number from 0, under the store's row count;
+- the row of a table store, a whole number from 0, under the store's row count; or, for an entity component,
+  one entity written `slot#reuse`, the form an entity ID prints as (`3#1` is the first entity to be given
+  slot 3). A whole number names a row, so the store it names must be a table store; text with a `#` names an
+  entity, so the store it names must be a component;
 - the field, a whole number from 0, under the store's field count. A table store's fields are numbered in
-  the order its module registered its columns, which is the same numbering a field image uses.
+  the order its module registered its columns, which is the same numbering a field image uses. A component's
+  fields are numbered in the order the type of its values declares them, so a component of one whole number
+  has one field, `0`, and a component of a value of three numbers has fields `0`, `1` and `2`.
 
 One selector names state for every verb that reads it, so the same text works wherever state is named, and
 later verbs (queries and watches) grow the same form rather than adding another.
+
+An entity component is reached with no registration beyond the component itself: a mod's entities are claimed
+by the mod's own `pack:name` exactly as the engine's are.
+
+```json
+"assertions": [
+  { "select": "testmod:order/0#1/0", "expected": 1, "tick": 0 },
+  { "select": "testmod:order/2#1/0", "expected": 3, "tick": 0 }
+]
+```
+
+Which entities a run has is what its ticks spawned, and a world has none before its first tick, so an entity
+is not looked for when the file is read. A claim about an entity the run never spawned, or one that was
+removed before the tick the claim names, is a claim with no value: it does not hold, and `report.json` carries
+it with no `actual` value, as a claim about a tick an engine error never reached does.
 
 #### How an expected value is written
 
@@ -123,9 +145,11 @@ and the field or the position in it. The reasons, in the order they are found:
    hexadecimal digits, a selector that is not `pack:name/row/field`, or a tick the run does not reach.
 7. It names a module the program does not have, or names one at another version than the program's. Both
    versions are named: a scenario runs on the exact version it names.
-8. A selector names a store the world has not, a store that is not a table, a row past the store's rows or a
-   field past its fields, or an expected value of another type than the field holds. These need the world, so
-   they are found once it is built and before its first tick: the run folder it leaves holds its log and no
-   report.
+8. A selector names a store the world has not; a row of a store that is not a table store, or an entity of
+   one that is not an entity component; a row past the store's rows or a field past its fields; an entity no
+   world can ever hold alive (a live entity's reuse counter is odd, so `0#0` and `1#2` name none); a field of
+   a component that holds an entity ID, which a claim's expected value cannot be; or an expected value of
+   another type than the field holds. These need the world, so they are found once it is built and before its
+   first tick: the run folder it leaves holds its log and no report.
 
 A byte order mark at the start of the file is allowed, since an editor on Windows writes one by default.

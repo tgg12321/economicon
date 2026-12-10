@@ -11,7 +11,7 @@ namespace Economicon.Cli;
 /// </summary>
 [StructLayout(LayoutKind.Auto)]
 internal readonly record struct ScenarioSettings(
-    int CheckpointInterval, int HitchBudgetMicroseconds, int HitchLimit, int PageSize)
+    int CheckpointInterval, int HitchBudgetMicroseconds, int HitchLimit, int PageSize, int MaximumEntities)
 {
     /// <summary>How many ticks apart the world's hash goes into the hash trail.</summary>
     public const int DefaultCheckpointInterval = 100;
@@ -28,6 +28,14 @@ internal readonly record struct ScenarioSettings(
     /// <summary>How many entries of a list a verb prints before it says how many there are in all.</summary>
     public const int DefaultPageSize = 20;
 
+    /// <summary>
+    /// The most entities the world may hold at once, which is what its entity IDs and its archetype tables
+    /// are sized by. 1 is the fewest an allocator is built with: a scenario whose modules spawn says how
+    /// many it needs, and a scenario whose modules do not pays for none (progress.md, T8).
+    /// </summary>
+    public const int DefaultMaximumEntities = 1;
+
     public static ScenarioSettings Default => new(
-        DefaultCheckpointInterval, DefaultHitchBudgetMicroseconds, DefaultHitchLimit, DefaultPageSize);
+        DefaultCheckpointInterval, DefaultHitchBudgetMicroseconds, DefaultHitchLimit, DefaultPageSize,
+        DefaultMaximumEntities);
 }

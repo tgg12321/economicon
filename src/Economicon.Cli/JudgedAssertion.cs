@@ -13,19 +13,32 @@ namespace Economicon.Cli;
 /// </summary>
 internal sealed class JudgedAssertion
 {
-    // The field of the row the claim is about; null for a claim about the world hash.
+    // What the claim reads: one field of one row of a table store, one field of one entity's component, or
+    // neither, which is a claim about the world hash.
     private readonly TableStore? _table;
+    private readonly Component? _component;
+    private readonly EntityId _entity;
     private readonly int _row;
     private readonly int _field;
 
     private JudgedAssertion(
-        string selector, long tick, AssertedKind kind, long expected, TableStore? table, int row, int field)
+        string selector,
+        long tick,
+        AssertedKind kind,
+        long expected,
+        TableStore? table,
+        Component? component,
+        EntityId entity,
+        int row,
+        int field)
     {
         Selector = selector;
         Tick = tick;
         Kind = kind;
         Expected = expected;
         _table = table;
+        _component = component;
+        _entity = entity;
         _row = row;
         _field = field;
     }
@@ -45,29 +58,54 @@ internal sealed class JudgedAssertion
     /// <summary>The value the world held at <see cref="Tick"/>, as its raw 64 bits; 0 until it was judged.</summary>
     public long Actual { get; private set; }
 
-    /// <summary>Whether the run reached <see cref="Tick"/> at all, which is when the claim was answered.</summary>
+    /// <summary>Whether a value was read for the claim, which is what makes it one that held or did not.</summary>
     public bool Judged { get; private set; }
 
-    /// <summary>Whether the claim held: the run reached its tick, and the value there was the one expected.</summary>
+    /// <summary>
+    /// Whether the run reached <see cref="Tick"/> at all. A claim about an entity's component may be reached
+    /// and still have no value, because the entity it names was not in the world then.
+    /// </summary>
+    public bool Reached { get; private set; }
+
+    /// <summary>Whether the claim held: a value was read at its tick, and it was the one expected.</summary>
     public bool Held => Judged && Actual == Expected;
 
     /// <summary>A claim about the world hash at <paramref name="tick"/>.</summary>
     public static JudgedAssertion OfTheWorldHash(long tick, ulong expected) => new(
-        ScenarioAssertion.HashSelector, tick, AssertedKind.Hash, unchecked((long)expected), table: null, row: 0,
-        field: 0);
+        ScenarioAssertion.HashSelector, tick, AssertedKind.Hash, unchecked((long)expected), table: null,
+        component: null, entity: default, row: 0, field: 0);
 
     /// <summary>A claim about one field of one row of <paramref name="table"/> at <paramref name="tick"/>.</summary>
     public static JudgedAssertion OfATableField(
         StateSelector selector, long tick, AssertedKind kind, long expected, TableStore table) => new(
-        selector.ToString(), tick, kind, expected, table, selector.Row, selector.Field);
+        selector.ToString(), tick, kind, expected, table, component: null, entity: default, selector.Row,
+        selector.Field);
+
+    /// <summary>
+    /// A claim about one field of one entity's <paramref name="component"/> at <paramref name="tick"/>.
+    /// </summary>
+    public static JudgedAssertion OfAComponentField(
+        StateSelector selector, long tick, AssertedKind kind, long expected, Component component) => new(
+        selector.ToString(), tick, kind, expected, table: null, component, selector.Entity!.Value, row: 0,
+        selector.Field);
 
     /// <summary>
     /// Answers the claim from the world as it stands, which is how the tick it names left it. The hash is
-    /// taken from the stores as they are, which records nothing and leaves the trail as it was.
+    /// taken from the stores as they are, which records nothing and leaves the trail as it was. An entity's
+    /// component answers nothing when that entity is not in the world: the claim is reached and holds no
+    /// value, which is what the report says of it.
     /// </summary>
     public void Judge(World world)
     {
         ArgumentNullException.ThrowIfNull(world);
+
+        Reached = true;
+        if (_component is not null)
+        {
+            Judged = _component.TryReadField(_entity, _field, out var read);
+            Actual = read;
+            return;
+        }
 
         Actual = _table is null
             ? unchecked((long)world.StateHashNow())
