@@ -182,3 +182,65 @@ place, the other four are untouched, and each is tested both ways: code the tool
 the same code in a file a person wrote is still reported.
 **To change it later:** reversing it is two lines and a test; the test mod would then have to put its kinds
 of content in a second project, and this part of the work would be rewritten.
+
+## Q2 (T9, 2026-12-10): Reading 20,000 pieces of content is slower than the time we allowed for it
+**Decision:** Should reading content be made faster, or should its time allowance match what it costs?
+**Why it matters:** The allowance was guessed before any of this was built. It is met only when nothing else runs on your PC, so the speed check reports a miss whenever you are playing.
+**Choices:**
+- **Spend a round on making it faster** (recommended): Work of its own, aiming to halve the time. The allowance you approved stands, and nothing about the content files changes.
+- **Set the allowance where the work is**: Raise it to about twice what reading costs today, the margin every other speed check here has. Nothing gets faster; the miss stops.
+- **Leave both as they are**: The check reports a miss whenever your PC is busy, so nobody can tell a real slowdown from a busy afternoon.
+**Recommendation:** Loading is what a player waits through when a game starts, so one round of making it faster is worth it: reading a file today goes over the same content three times.
+**Question:** The `content-read` scenario measures a median of 276 to 288 ms on a quiet PC against the
+goal's provisional median budget of 300 ms, and 314 to 400 ms whenever anything else runs. Does the 300 ms
+budget stand, with a task of its own to get real headroom under it, or does the budget move to where the
+measurement is?
+**Context:** The scenario is `src/Economicon.Cli/EngineSuite.ContentRead.cs:12` over
+`src/Economicon.Cli/ContentReadLoad.cs`, the shape goal.md *Performance* defines: 20,000 defs of 4 types in
+one pack, 10 fields and 2 references each, read, bound and validated a tick. Measured on the owner's PC
+(Ryzen 9 9950X3D, Release, `econ bench engine --json`), with `engine:pack-order` (baseline median 17.1 ms) in
+the same pass as the witness of how busy the machine was:
+
+| pack-order median | content-read median | content-read 99th percentile |
+|---|---|---|
+| 16.5 ms | 278.8 ms | 303.2 ms |
+| 16.5 ms | 286.3 ms | 320.7 ms |
+| 16.9 ms | 288.1 ms | 371.6 ms |
+| 18.1 ms | 283.2 ms | 333.0 ms |
+| 17.7 to 22.6 ms (six `--record` runs) | 314.1 to 396.3 ms | 399.3 to 613.2 ms |
+
+A baseline is the median of five runs that each passed, so six `--record` runs in a row stored nothing and
+`benchmarks/baselines.jsonl` has no `engine:content-read` line. T9 brought the read from 485 to 963 ms down
+to these numbers first (progress.md, T9): the per-def allocations are gone and a def's fields and numbers no
+longer become strings. What is left is the design: a def file is read into the position-keeping tree
+(65 ms, 102 MB a tick), each def is walked and written out as JSON again, and that is read back by the
+generated deserializer (210 ms, 54 MB a tick). Three passes over the same bytes, which is what design
+section 7 and T3's decision record settle on to keep a position on every value with no reflection.
+**Options:**
+- *Keep the 300 ms budget and spend a task on reaching it* (recommended): the known waste is in the reader's
+  own 102 MB a tick and in the record building, and the three-pass shape itself has one cheaper variant
+  worth measuring (binding straight out of the tree for the kinds that need no deserializer). A task of its
+  own, because it is a change to the reader `m3-content-packs` shipped as much as to the binder, and because
+  a goal is not grown by more than half its tasks on the way (workflow doc).
+- *Move the budget to 550 ms median*: 1.9x the slowest median measured, which is the multiplier every other
+  scenario's budget was set from (`EngineSuite.Budgets.cs`), and the number pack-order, fixed-math, rng-draws
+  and hash-load all took. It is a loosening of a provisional number the owner never measured, which only he
+  may do (goal.md, *Owner decides*).
+- *Leave the budget at 300 ms with no further work*: the scenario reports a miss on a working PC and has no
+  baseline, so nothing says whether the read ever gets slower. This is the one option that leaves the
+  *Benchmark* item of goal.md unmet for good.
+**Answer:** _(owner)_
+
+## A10 (T9, 2026-12-10): Each piece of content in the speed check writes ten facts, two of them links
+**Question:** The speed check is defined as 20,000 pieces of content "with 10 fields and 2 references each".
+Is that ten facts of which two are links, or ten facts and two links beside them?
+**Options:** Ten facts of which two are links: the smaller reading, and the one that keeps both numbers in
+the line exactly true. Twelve facts in all: the larger reading, and the heavier measurement, but then the
+line's "10 fields" is not the number of fields any piece of content has.
+**Chosen:** ten of which two are links, and the kind of thing and its name on top of those, which every
+piece of content writes whatever its kind - so a file really writes twelve lines per piece. Between the four
+kinds the check uses, every sort of fact the engine can read is covered: whole numbers, fractions, yes-or-no,
+words, links, lists of each of those, and groups of facts nested inside a piece.
+**To change it later:** two more facts on each of the four kinds and the files they are written to, which
+the check writes itself, so nothing by hand; the time it measures would grow with them and the allowance
+would have to be looked at again.

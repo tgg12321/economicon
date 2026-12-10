@@ -1492,3 +1492,148 @@ other four rules are untouched, and `SourceAToolWroteTests` holds both halves fo
 or a message in a tool's own type is passed over, and the same static or message in a type a person declared
 partial - which is what the engine's own generators write into - is still reported. This is recorded as an
 assumption (questions.md, A9) for the owner to reverse if he reads it differently.
+
+## 2026-12-10 — T9: the `content-read` scenario, what it measured, and the budget parked
+
+**What changed.** `econ bench engine` has a tenth scenario, `engine:content-read`
+(`src/Economicon.Cli/EngineSuite.ContentRead.cs`): one folder pack of 20,000 defs of four types, 10 fields
+and 2 references each, read, bound and validated a tick through the calls a game makes
+(`PackSet.Open` then `ContentLoad.Of`). The pack is generated from one fixed seed
+(`ContentReadPack`), written once into one folder of the machine and read by every pass after that, exactly
+as `pack-order`'s 200 packs are; a pass that had to write it says so in its report line. The four def types
+(`ContentReadThing`, `ContentReadGroup`, `ContentReadPart`, `ContentReadSpan` with the nested
+`ContentReadMeasure`) are registered through the public registry, the same one call the sample pack and
+TestMod go through, and between them cover every field kind the binder supports.
+
+Measuring it made the read 1.7x faster: `DefBinder` and `DefBinding` now keep one walk, one
+`Utf8JsonWriter` and their three lists for a whole load instead of making them per def; a def type's fields
+are found by matching the file's own bytes against a table built once per type, so a field's name never
+becomes a string; a number is parsed out of the file's bytes through a stack buffer, so 200,000 numbers make
+no string either; and a reference is written to the hand-off as the bytes the file wrote.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 30.0s (24.3s and 36.9s on earlier runs of the same
+  work; before this task it was 16.1s - the new slow-tier fixture is not in the fast gate, the extra time is
+  the two new files building).
+- `dotnet test tests/Economicon.Content.Tests`: 366 passed, after each of the three performance commits.
+- The scenario's own tests, `tests/Economicon.Cli.Tests/ContentReadLoadTests.cs` (17 cases): the shape
+  (`Defs_TheLoadsShape_IsTwentyThousandDefsOfFourTypesInOnePack`,
+  `DefTypes_EachOfTheLoadsFourRecords_HasTenFieldsOfWhichTwoAreReferences` over all four records, read off
+  the generated metadata so a field added or taken away fails it), that the pack loads with no fault and
+  every kind binds (`Load_TheLoadsPack_BindsEveryDefWithNoFault`,
+  `Load_TheLoadsPack_BindsAValueOfEverySupportedFieldKind`), the fixture
+  (`Constructor_WithThePackAlreadyOnDisk_ReusesItWithoutWritingAgain`, which is also what says the
+  generation is deterministic - the same seed wrote the same bytes, or the comparison would not hold;
+  `Constructor_WithADefFileChanged_WritesThePackAgain`,
+  `Constructor_WithAFolderThatIsNotTheBenchsOwn_IsRefused` for the recursive delete), and the tick
+  (`RunTick_TwoTicksOfTheLoad_BindEveryDefTwice`, `Produced_*`).
+- In the suite: `Scenarios_TheEnginesSuite_HoldContentReadAtTwentyThousandDefsAndItsBudget`,
+  `Scenarios_OfTheEnginesSuite_OnlyTheLoadingOnesMayAllocate` and
+  `Bench_TheEnginesSuite_RunsEveryTickOfContentRead_AndReportsTheDefsItBound` (slow tier: all 20,000 defs of
+  every one of the pass's 26 ticks, 520,000, and the report line that says so).
+- **The measurements** (owner's PC, Ryzen 9 9950X3D, Release). The read of the pack, timed around
+  `PackSet.Open` and `ContentLoad.Of` in a scratch test, five passes each:
+
+  | | load a tick | allocated |
+  |---|---|---|
+  | as T5 shipped it | 485, 540, 590, 596, 863, 963 ms | 293 MB |
+  | one walk and one writer per load, fields and kinds from a table | 237, 266, 274, 276, 319 ms | 216 MB |
+  | names and numbers read out of the file's bytes | see the bench numbers below | 156 MB |
+
+  Of the last figure, 102 MB and 64 to 78 ms a tick are the position tree the reader builds; the rest is the
+  walk, the hand-off and the generated deserializer.
+- **The control that says the machine was not the cause.** `DefBinderScaleTests`, the harness T5 measured
+  the shape on, run in this session: tree 47 ms, bind 155 ms, against T5's 44 to 48 and 139 to 144. The
+  machine was the machine T5 measured on, so the first column above is the scenario's own work and not load.
+- **`econ bench engine --json`, nine passes.** With `engine:pack-order` (baseline median 17.1 ms) in the same
+  pass as the witness of how busy the PC was: at 16.5 to 18.1 ms of pack-order, `content-read` measured
+  medians of 276.0, 278.8, 283.2, 286.3 and 288.1 ms with 99th percentiles of 303 to 372 ms; at 17.7 to
+  22.6 ms of pack-order, medians of 314.1 to 396.3 ms. Every other scenario of the suite passes in every one
+  of those runs (`passed 10, failed 1`).
+- **The budget is therefore met only on an idle PC, and `benchmarks/baselines.jsonl` has no
+  `engine:content-read` line.** A baseline is the median of five runs that each passed
+  (`BaselineRecording.RunsOfABaseline`), and six `econ bench engine --record` runs in a row stored nothing.
+  That is parked as Q2 with all of the numbers; the budget is not loosened and no baseline is invented
+  (goal.md, *Owner decides*). T9 stays `blocked_by: Q2`.
+- **What I looked at, beyond the tests passing.** The verb's own JSON for the scenario, e.g.
+  `{"scenario":"engine:content-read","passes":false,"medianNanoseconds":286349500,...,"produced":"520000 defs
+  bound","failures":["engine:content-read: the median of 286349500 ns is over its budget of 300000000 ns.",
+  "engine:content-read: the baseline for this machine is missing, so nothing says whether it got slower.
+  Record it on a quiet machine."]}`, and the generated pack on the disk under
+  `%TEMP%/economicon-bench-content-read` - 6.1 MB in four def files of 5,000 defs each, the first def of
+  `thing.json` reading `{"type": "contentread:thing", "id": "contentread:thing-00000", "count": 365075,
+  "rate": 92.3720, ...}`.
+
+**Notes for review.**
+- `tests/Economicon.Cli.Tests/EngineSuiteTests.cs`: `Scenarios_OfTheEnginesSuite_OnlyPackOrderMayAllocate` is
+  renamed to `..._OnlyTheLoadingOnesMayAllocate` and now expects two names - this task adds the suite's
+  second loading scenario, which is the behaviour the test is about. The whole-suite bench test gained a
+  `baselines.Record(...)` line for the new scenario, because that test holds the suite to a baseline of zero
+  for every scenario it runs.
+- No `src/**/PublicAPI.*.txt` file changed: the scenario needs no new engine API. `ContentValue.RawText` is
+  internal and `Economicon.Cli` declares no public API, so the four def types and the load are public to the
+  tests without a declared-API entry (as `PackOrderLoad` is).
+
+**Follow-ups noticed (not tasks).**
+- The reader's own 102 MB and 64 to 78 ms a tick is the largest single piece left, and nothing in this goal
+  touched it (`ContentReader`, `m3-content-packs`). It is the first place to look under Q2's first option.
+- `DefBinder.Bind` asks `_options.GetTypeInfo(defType)` per def; a table of four would do. Measured as
+  within the noise of a pass, so not done.
+- `DefSet` still re-reads each def file's bytes through `PackFile.Read`; at four files a pack that is 0.5 ms
+  of a 280 ms tick (T5's follow-up said the same).
+
+### Decision: how one def of the scenario is shaped (T9, 2026-12-10)
+**Question:** goal.md *Performance* defines the shape as "20,000 defs of 4 types in one pack, 10 fields and
+2 references each". Ten fields of which two are references, or ten fields and two references beside them?
+**Options:** *Ten of which two are references*: both numbers in the line stay exactly true, and it is the
+lighter measurement of the two. *Twelve in all*: the heavier measurement, but then "10 fields" is not the
+number of fields a def has, which is what the words say.
+**Sources:** goal.md *Performance* and the same wording in plan.json T9; the shape T5 measured the binder on
+(`DefBinderScaleTests`: eight fields, 14 positions), which this one has to be at least as heavy as to be
+worth setting a budget on.
+**Chosen:** ten of which two are references, with `type` and `id` on top of them, which every def writes
+whatever its def type - so a file writes twelve lines per def and a def binds 15 to 19 positions against
+that harness's 14. Recorded as an assumption for the owner (questions.md, A10). The four types between them
+write one field of every kind the registry accepts, so the budget covers the whole binder rather than the
+kinds one def type happens to use.
+
+### Decision: where the scenario's pack lives and when it is written (T9, 2026-12-10)
+**Question:** The scenario needs 6 MB of def files. Generate them into memory for each pass, write them for
+each pass, or keep one copy on the machine and read it?
+**Options:** *In memory*: no disk at all, but then the scenario measures neither opening a pack nor reading a
+file, which is half of what a game does when it loads content. *Written per pass*: measures the files going
+down as much as the read; `m3-content-packs` measured one open of a file written seconds earlier at about
+five times one of a file that has been on the disk (progress.md of that goal, T13). *One copy on the
+machine, checked byte for byte in the scenario's start and written only when it is not the pack the scenario
+is defined as*: reads content that has been on the disk as a player's has, and the check costs milliseconds
+in the start, which is not timed.
+**Sources:** `PackOrderLoad` and the Q2 answer of `work/m3-content-packs/questions.md`, which settled exactly
+this for the 200-pack scenario; the measurement quoted there.
+**Chosen:** the third, the same way and under the same rules as `pack-order`: one folder under the machine's
+temporary folder, its name fixed so the owner can keep his virus scanner out of it, the path checked against
+that prefix before anything is deleted (CLAUDE.md, on deleting files), and a report line that says when a
+pass had to write the pack.
+
+### Decision: what made the read faster, measured one change at a time (T9, 2026-12-10)
+**Question:** The first measurement of the scenario was 485 to 963 ms against a 300 ms budget, and the
+control said the machine was not the cause. What of the read is waste?
+**Options, each measured on the five-pass scratch harness above:**
+- *One walk, one writer and their lists for a whole load, a def type's fields and a C# type's kind from a
+  table built once*: 485-963 ms to 237-319 ms, 293 MB to 216 MB a tick. A load of 20,000 defs was making
+  20,000 `DefBinding` objects, 20,000 `Utf8JsonWriter`s and 60,000 lists, and scanning a def type's
+  properties once per written field - a 10-field def type paying a 12-by-10 scan 20,000 times over.
+- *A field's name and a number's digits read as the file's own bytes*: 216 MB to 156 MB a tick, and the bench
+  median from 323 ms to 276-288 ms. `ContentValue.Text` makes a string of every access, and the walk was
+  asking for one per field and one per number: some 440,000 strings a tick.
+- *Caching the joined paths of nested fields and list items in dictionaries*: **made it 40% slower** (387 to
+  401 ms against 276-288 ms) while allocating less (3,871 MB against 4,055 MB a pass). Hashing a
+  `(string, string)` key costs more than the small concatenation it replaces. Reverted; the numbers are here
+  so nobody tries it again.
+- *Changing the three-pass shape itself* (tree, walk-and-write, deserialize): not attempted. It is design
+  section 7 and T3's decision record, and it is what keeps a position on every value with no reflection.
+**Sources:** the measurements in this entry; `DefBinderScaleTests` as the control; T5's follow-up list, which
+had already named the first option's two halves as measured headroom not worth taking at the time (the
+budget then had 110 ms of room; T9 is where it ran out).
+**Chosen:** the first two, committed as `perf: bind a def without a string per field or number` and
+`perf: write a reference straight from the bytes the file wrote`. Together they are 1.7x on the same harness
+and no change to what the binder reports: the whole of `Economicon.Content.Tests` (366) is green on each.
