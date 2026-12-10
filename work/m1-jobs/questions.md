@@ -396,3 +396,90 @@ machine offers: it would quietly shrink on your PC too whenever the agents' core
 **Chosen:** (a). On your PC the comparison runs the full size and costs about four and a half seconds of the
 slow gate.
 **To change it later:** Two lines of one test.
+
+## A38 (T10, 2026-12-10): What watching adds to a tick is reported and judged by nothing
+
+**Question:** A scenario that says what its tick costs over another scenario's of the same pass needs the
+other one to have run before it. A limit on a median fails the scenario when the scenario it names did not
+run, so that a limit is never quietly left unchecked (`ScenarioJudgement.ReadItsMedianLimit`). Should an added
+cost fail the same way?
+**Options:** (a) No: report the difference where both passes are there, and nothing at all where they are not.
+An added cost is information like the stored baseline's difference, not a verdict, so there is nothing to
+leave unchecked; a verb handed a subset of a suite (a test, `econ bench --against` on part of one) then still
+runs. (b) Yes, as a median limit does: a typo in the name a scenario points at would then be red rather than
+a field quietly empty. It would also fail every run of a subset.
+**Chosen:** (a). The three diagnostics variants have no budget at all (Q1), so there is nothing for a
+difference to be judged against, and the pass that proves the wiring is
+`CoreLoadWorldsTests.BenchJson_TheThreeDiagnosticsVariants_ReportTheirCostAndLeaveTheSameState`, which reads
+the fields of a real run.
+**To change it later:** Move the reading from `BenchCommand.AddedCostOf` into `ScenarioJudgement`, as the
+median limit's is, and the tests of a subset would each need every scenario a subset names.
+
+## A39 (T10, 2026-12-10): The watched runs carry the engine's own watching load, not a new one
+
+**Question:** The measurement needs the same big world with and without the engine's diagnostics calls. A
+world always sets its log's tick, opens a zone around each system and closes its tick on its metrics, so "no
+call made" cannot mean a world that makes none of those. Where do the calls the variants switch come from?
+**Options:** (a) The engine's own diagnostics load (`DiagModule`) registered beside `core-load` in each
+world: a thousand zones, a thousand metric values and a hundred log lines a tick a world, the shape whose
+cost per call T7 already measured alone (`diag-load`), reached through the public module API like any other
+module. (b) Diagnostics calls added inside `core-load`'s own systems: it would make the world T9 settled
+carry a second job and give the engine two shapes for the same question. (c) A world that can be built
+without a log, metrics or a profiler: the three are `required` on `WorldBuilder`, so every call site on the
+tick path would gain a branch - a design decision with a cost in the tick for every world, and the owner's
+(workflow doc, *Stop for the owner*).
+**Chosen:** (a). Nothing new was built for the measurement, the numbers are comparable with `diag-load`'s own
+baseline, and the floor every variant shares (each world's 22 system zones, its log context and its metric
+sample) is the same in all three, so the difference is the diagnostics load alone.
+**To change it later:** One line of `CoreLoadWorlds.Modules()`; the three baselines would have to be removed
+and recorded again.
+
+## Q1 (T10, 2026-12-10): How much may the engine's own watching slow the game down?
+**Decision:** How much may the engine's own logs, counters and timings add to a busy tick before that counts
+as too much?
+**Why it matters:** The engine watches itself so problems can be found without a human looking. Watching
+costs time. A limit keeps that cost small; too tight a limit would fail runs on a machine that is merely busy.
+**Choices:**
+- **A fifth of the tick** (recommended): watching may add a fifth of what the same work costs unwatched.
+  About five times what it costs today, so only a real change would break it.
+- **A tenth of the tick**: tighter, and would have failed 1 of the 14 clean runs measured today, so you would
+  see failures that are only the machine being busy.
+- **No limit, keep the numbers**: the measured times are stored and compared run to run, so a slowdown still
+  shows; nothing fails on its own.
+**Recommendation:** Watching costs about a twentieth of the tick today, and on this machine the same work
+swings by about a tenth from one run to the next. A fifth sits above that swing and still catches a real
+regression.
+**Question:** What budget, if any, should the three `core-load` 8-world diagnostics variants' added cost be
+held to, and against which of the three times?
+**Context:** The three scenarios are `engine:core-load-8-worlds-no-diagnostics`, `...-capture-off` and
+`...-capture-on` (`src/Economicon.Cli/EngineSuite.CoreLoadWorlds.cs`). Each advances 8 full-size `core-load`
+worlds, seeds 1 to 8, on one shared pool of 8 threads; the two with diagnostics report their added cost over
+the first (`addedCost` in `econ bench --json`). They have no tick budget today
+(`EngineSuite.Budgets.cs`, `NoTickBudget`), and each has a committed baseline in
+`benchmarks/baselines.jsonl`. 20 Release passes on the owner's PC, processors 16-31, other lanes building
+beside them; 14 of the 20 had a no-diagnostics median within a tenth of the quietest (progress.md, T10):
+
+| over the 14 quiet passes | min | median | max |
+|---|---:|---:|---:|
+| no diagnostics, median tick | 18.14 ms | 18.46 ms | 19.87 ms |
+| capture off, median tick | 18.57 ms | 18.85 ms | 20.85 ms |
+| capture on, median tick | 19.06 ms | 19.24 ms | 20.62 ms |
+| capture off adds, median | -0.07 ms | +0.36 ms | +1.89 ms |
+| capture on adds, median | -0.38 ms | +0.80 ms | +1.77 ms |
+| capture on adds, 99th percentile | -1.23 ms | +1.00 ms | +7.41 ms |
+
+So the capture on adds 4.3 % of the tick at the median and 10.0 % in the worst of the 14; the 6 loaded passes
+reached +40 % and -29 %, which is the machine and not the work.
+**Options:**
+- (a) *A fifth of the median tick, the recommended one.* 3.7 ms at this shape: 4.6x the measured median and
+  above the worst quiet pass (10.0 %). It is the multiplier the suite's other budgets use (1.9x the slowest
+  median measured, 2.5x the worst 99th percentile; `EngineSuite.Budgets.cs`), and it holds while the owner
+  games beside the run. Judged on the median alone: the 99th percentile of a difference swung from -1.2 to
+  +7.4 ms on quiet passes, so a budget on it would fail runs that are only the machine.
+- (b) *A tenth of the median tick.* 1.8 ms: 2.3x the measured median, but one of the 14 quiet passes was at
+  10.0 % and would have failed. It would catch a regression sooner at the cost of passes that mean nothing.
+- (c) *No budget; the stored baseline is the check.* Each variant's baseline already flags a median more than
+  10 % over it as a difference worth a reader's eye, and `econ bench --against` is what judges a slowdown
+  between two builds. Nothing fails on its own, so a diagnostics change that doubled the cost would be a line
+  in a report rather than a red gate.
+**Answer:** _(owner)_

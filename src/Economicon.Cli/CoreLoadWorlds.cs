@@ -12,29 +12,12 @@ namespace Economicon.Cli;
 /// Eight full-size <c>core-load</c> worlds, seeds 1 to 8, advanced one after another on one shared job
 /// scheduler: the shape the engine's diagnostics are measured on (work/m1-jobs/goal.md, *Done when*,
 /// "Diagnostics budget measured and proposed"). Each world is built the way the benchmark suite builds one,
-/// and with <paramref name="withDiagnostics"/> it also carries the engine's own diagnostics load
-/// (<see cref="DiagModule"/>): the zones, metric values and log lines of a tick that is being watched. The
-/// scheduler stays the caller's; everything else here is disposed with the load.
+/// and with the diagnostics on it also carries the engine's own diagnostics load
+/// (<see cref="DiagModule"/>): the zones, metric values and log lines of a tick that is being watched, with a
+/// metric sample taken at the end of every tick as <c>diag-load</c>'s own world takes one. The scheduler
+/// stays the caller's; everything else here is disposed with the load.
 /// </summary>
-/// <param name="jobs">The pool every world's systems split their chunks across.</param>
-/// <param name="threadCount">
-/// The threads <paramref name="jobs"/> has, which each world's profiler is made for: a chunk zone is
-/// recorded under the number of the thread that ran it (<see cref="Profiler"/>).
-/// </param>
-/// <param name="time">The host's clock, the only one the worlds and their profilers read.</param>
-/// <param name="withDiagnostics">
-/// Whether each world makes the diagnostics load's zone, metric and log calls on top of its own work. With
-/// it off no system of a world makes one, which is what the two variants that do are measured against.
-/// </param>
-/// <param name="capturing">
-/// Whether each world's profiler records the zones it is asked for. Off, a zone costs the one check
-/// (<see cref="Profiler.Capturing"/>); on, every zone is recorded.
-/// </param>
-/// <param name="sampleCapacity">How many ticks of metric samples each world's sampler holds.</param>
-internal sealed class CoreLoadWorlds(
-    JobScheduler jobs, int threadCount, TimeProvider time, bool withDiagnostics, bool capturing,
-    int sampleCapacity)
-    : IDisposable
+internal sealed class CoreLoadWorlds : IDisposable
 {
     /// <summary>The worlds one tick of the load advances (goal.md, *Done when*).</summary>
     public const int Worlds = 8;
@@ -58,7 +41,35 @@ internal sealed class CoreLoadWorlds(
     // The module is the eight worlds' shape and their size, so the load reads its fill ticks and its numbers
     // from one of them.
     private readonly CoreLoadModule _module = new();
-    private bool _built;
+
+    /// <summary>
+    /// Builds the eight worlds, which hold no entity until the load is <see cref="Filled"/>.
+    /// </summary>
+    /// <param name="jobs">The pool every world's systems split their chunks across.</param>
+    /// <param name="threadCount">
+    /// The threads <paramref name="jobs"/> has, which each world's profiler is made for: a chunk zone is
+    /// recorded under the number of the thread that ran it (<see cref="Profiler"/>).
+    /// </param>
+    /// <param name="time">The host's clock, the only one the worlds and their profilers read.</param>
+    /// <param name="withDiagnostics">
+    /// Whether each world makes the diagnostics load's zone, metric and log calls on top of its own work.
+    /// With it off no system of a world makes one, which is what the two variants that do are measured
+    /// against.
+    /// </param>
+    /// <param name="capturing">
+    /// Whether each world's profiler records the zones it is asked for. Off, a zone costs the one check
+    /// (<see cref="Profiler.Capturing"/>); on, every zone is recorded.
+    /// </param>
+    /// <param name="sampleCapacity">How many ticks of metric samples each world's sampler holds.</param>
+    public CoreLoadWorlds(
+        JobScheduler jobs, int threadCount, TimeProvider time, bool withDiagnostics, bool capturing,
+        int sampleCapacity)
+    {
+        for (var world = 0; world < Worlds; world++)
+        {
+            Build(world, jobs, threadCount, time, withDiagnostics, capturing, sampleCapacity);
+        }
+    }
 
     /// <summary>
     /// The zones every world's profiler has closed: none at all with the diagnostics off, and none with
@@ -71,7 +82,7 @@ internal sealed class CoreLoadWorlds(
             var zones = 0L;
             foreach (var profiler in _profilers)
             {
-                zones += profiler?.ZonesClosed ?? 0;
+                zones += profiler.ZonesClosed;
             }
 
             return zones;
@@ -98,7 +109,7 @@ internal sealed class CoreLoadWorlds(
             var series = 0;
             foreach (var sampler in _samplers)
             {
-                series += sampler?.SeriesCount ?? 0;
+                series += sampler.SeriesCount;
             }
 
             return series;
@@ -120,24 +131,12 @@ internal sealed class CoreLoadWorlds(
     }
 
     /// <summary>
-    /// Builds the eight worlds and runs each one's fill ticks, which are its setup and no tick of a pass.
+    /// Runs each world's fill ticks, which are the load's setup and no tick of a pass, and answers the load.
+    /// Every world was built before the first of them filled, so the eight share the pool from that tick on
+    /// as they do from the first measured one.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The load has already been built.</exception>
     public CoreLoadWorlds Filled()
     {
-        if (_built)
-        {
-            throw new InvalidOperationException("The load's worlds are built once; make another load for another pass.");
-        }
-
-        _built = true;
-        for (var world = 0; world < Worlds; world++)
-        {
-            Build(world);
-        }
-
-        // Every world filled after every world was built, so the eight share the pool from their first fill
-        // tick as they do from their first measured one.
         for (var fill = 0; fill < _module.FillTicks; fill++)
         {
             RunTick();
@@ -181,12 +180,12 @@ internal sealed class CoreLoadWorlds(
         // after the stream it writes, so every line of a pass is in the stream first.
         foreach (var sampler in _samplers)
         {
-            sampler?.Dispose();
+            sampler.Dispose();
         }
 
         foreach (var log in _logs)
         {
-            log?.Dispose();
+            log.Dispose();
         }
     }
 
@@ -194,7 +193,9 @@ internal sealed class CoreLoadWorlds(
     // (JobsLoad).
     private static int ChunksOf(int elements) => ((elements - 1) / CoreLoadModule.ScenarioChunkSize) + 1;
 
-    private void Build(int world)
+    private void Build(
+        int world, JobScheduler jobs, int threadCount, TimeProvider time, bool withDiagnostics, bool capturing,
+        int sampleCapacity)
     {
         var profiler = new Profiler(time, ZoneRingCapacity, threadCount) { Capturing = capturing };
         var log = new JsonLinesLog(Stream.Null, world + 1, LogLevel.Information, LogLinesPerTick);
@@ -202,7 +203,7 @@ internal sealed class CoreLoadWorlds(
         _profilers[world] = profiler;
         _logs[world] = log;
         _samplers[world] = sampler;
-        _worlds[world] = new WorldBuilder(Modules())
+        _worlds[world] = new WorldBuilder(Modules(withDiagnostics))
         {
             // Seeds 1 to 8: eight worlds of the same shape whose every draw differs (goal.md, *Done when*).
             Seed = new WorldSeed((ulong)world + 1),
@@ -228,7 +229,7 @@ internal sealed class CoreLoadWorlds(
 
     // A module registers the parts of one world, so each world gets its own core-load module; the one the
     // load keeps is for its numbers alone.
-    private IReadOnlyList<IModule> Modules()
+    private static IReadOnlyList<IModule> Modules(bool withDiagnostics)
     {
         var module = new CoreLoadModule();
         return withDiagnostics ? [module, new DiagModule()] : [module];
@@ -239,7 +240,7 @@ internal sealed class CoreLoadWorlds(
         var lines = 0L;
         foreach (var log in _logs)
         {
-            lines += log is null ? 0 : of(log);
+            lines += of(log);
         }
 
         return lines;

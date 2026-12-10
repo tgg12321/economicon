@@ -1939,3 +1939,168 @@ table, not `entity-load`'s two bands, because the band shape was there to exerci
   2. Nothing rests on 2,048; it was not chased.
 
 Assumptions logged: questions.md A34 to A37.
+
+## 2026-12-10, T10: the diagnostics cost of 8 `core-load` worlds on one pool, and the budget proposed
+
+`origin/main` already holds `m1-determinism-analyzers` (its goal folder and
+`src/Economicon.Analyzers` are on main; the branch is gone) and is an ancestor of this branch, so the task
+was not blocked and nothing had to be merged.
+
+**What changed.**
+- A scenario may now say what its tick costs over another scenario's of the same pass
+  (`BenchmarkScenario.AddedCostOver`, `AddedCost`): the difference in the median, the 99th percentile and the
+  maximum, signed, in `econ bench --json` as `addedCost` and in one line of the text report. Reported and
+  judged by nothing (questions.md, A38).
+- `CoreLoadWorlds`: eight full-size `core-load` worlds, seeds 1 to 8, built and filled in a pass's own start
+  and advanced one after another on one shared `JobScheduler(8)`. With its diagnostics on, each world also
+  carries the engine's own diagnostics load (`DiagModule`) - a thousand zones, a thousand metric values and a
+  hundred log lines a tick - and its profiler's capture is on or off (A39).
+- Three scenarios of the `engine` suite from it (`EngineSuite.CoreLoadWorlds.cs`):
+  `engine:core-load-8-worlds-no-diagnostics`, `...-capture-off`, `...-capture-on`. The two with diagnostics
+  report their added cost over the first. They have no tick budget, which the owner set for this row
+  (goal.md, *Performance*; `NoTickBudget`), so no time of theirs is judged and no tick of theirs counts a
+  hitch; each has a committed baseline in `benchmarks/baselines.jsonl`.
+- Each variant reports the eight worlds' folded final state hash and what its worlds' diagnostics really did
+  (`zonesClosed`, `logLinesWritten`, `logLinesDropped`, `metricSeries`), so the report itself says which
+  variant made which calls.
+
+**Evidence.**
+- `pwsh scripts/check.ps1`: `GREEN in 38.0s` (build 22.2 s, fast tests 8.2 s, guard scan 7.5 s).
+- New tests: `BenchAddedCostTests` (the three differences in the JSON and in the text, signed; a scenario
+  whose named one did not run carries none and still passes),
+  `CoreLoadWorldsTests.Scenarios_TheEnginesSuite_HoldTheThreeDiagnosticsVariantsOnEightWorldsWithNoTickBudget`,
+  `Scenarios_TheDiagnosticsVariantsBeforeAPass_CountNothingAndFoldNoState`, and the slow
+  `BenchJson_TheThreeDiagnosticsVariants_ReportTheirCostAndLeaveTheSameState`, which runs all three for real
+  (`dotnet test -c Release --filter CoreLoadWorldsTests`: 3 passed, 4 s) and holds the exact counts of a
+  pass: zones 0 / 0 / 1,030,176, lines 0 / 100,800 / 100,800, series 0 / 800 / 800, dropped 0 in all three,
+  and one folded state hash for all three.
+- `Economicon.Core` and `TestMod`, clean Release builds from scratch (`--no-incremental`): 0 warnings and 0
+  errors each, with the six determinism rules at `Error` (`ECON0100` to `ECON0105`,
+  `AnalyzerReleases.Unshipped.md`) and both at `<EconomiconSimTier>L</EconomiconSimTier>`. The diff against
+  `origin/main` adds no `#pragma warning`, `[SuppressMessage]` or `NoWarn` anywhere under `src/` or
+  `testmods/`.
+- `../tradegame-game`, built against this worktree (`EngineRoot` set to it; `dotnet msbuild -getProperty:EngineRoot`
+  answers this worktree's path) with no file of that repo changed (`git status --porcelain` empty):
+  `pwsh scripts/check.ps1 -Full` → `GREEN in 4.4s` (build 1.9 s, tests (all) 2.4 s, guard scan 0.2 s).
+
+- The whole suite after the task, Release, on the owner's PC: `16 scenarios: 16 passed, 0 failed.`, exit 0.
+  Each of the three variants reads `ok` against the baseline it recorded (-2.1 % to -3.4 % on the median),
+  adds 298,800 ns (capture off) and 632,600 ns (capture on) over the variant with no diagnostics, and leaves
+  the same folded state hash, `0x12D8BEC2D9246ADA`.
+
+**The numbers, and the budget proposed.** 20 Release passes of `econ bench engine --json` on the owner's PC
+(AMD Ryzen 9 9950X3D, 16 logical processors allowed, `processors this run may use: 16-31 (mask 0xFFFF0000)`),
+other goal lanes building and testing beside them. A pass is 5 warm-up and 21 measured ticks of all eight
+worlds after 100 fill ticks each. 14 of the 20 had a no-diagnostics median within a tenth of the quietest
+seen; the other 6 are the machine (medians to 61 ms, differences from -17 to +30 ms) and are left out of the
+summary but kept in the table below. Microseconds, median tick of the whole process:
+
+| pass | quiet | no diagnostics | capture off | capture on | off - none | on - none | on - off |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 1 | yes | 18371 | 18928 | 20145 | 557 | 1774 | 1217 |
+| 2 | yes | 18137 | 18783 | 19113 | 646 | 976 | 329 |
+| 3 | yes | 18554 | 18844 | 19434 | 290 | 880 | 590 |
+| 4 | no | 24955 | 26199 | 29188 | 1244 | 4233 | 2989 |
+| 5 | yes | 19866 | 19798 | 19482 | -67 | -384 | -317 |
+| 6 | yes | 18362 | 18685 | 19286 | 323 | 924 | 601 |
+| 7 | no | 23641 | 20400 | 26344 | -3242 | 2703 | 5945 |
+| 8 | no | 61354 | 44264 | 43282 | -17090 | -18072 | -983 |
+| 9 | no | 24579 | 54443 | 31902 | 29864 | 7322 | -22542 |
+| 10 | no | 31777 | 44283 | 28666 | 12506 | -3111 | -15617 |
+| 11 | no | 20309 | 20299 | 20818 | -10 | 509 | 519 |
+| 12 | yes | 18957 | 20852 | 19849 | 1894 | 891 | -1003 |
+| 13 | yes | 18461 | 18817 | 19234 | 356 | 773 | 417 |
+| 14 | yes | 18347 | 18856 | 19062 | 509 | 715 | 206 |
+| 15 | yes | 18470 | 18842 | 19114 | 372 | 644 | 272 |
+| 16 | yes | 18456 | 18804 | 19248 | 348 | 793 | 445 |
+| 17 | yes | 18465 | 18914 | 19165 | 449 | 700 | 251 |
+| 18 | yes | 19650 | 19914 | 20622 | 263 | 971 | 708 |
+| 19 | yes | 18505 | 18903 | 19155 | 398 | 651 | 253 |
+| 20 | yes | 18246 | 18566 | 19058 | 320 | 812 | 492 |
+
+Over the 14 quiet passes (microseconds):
+
+| | min | median | max |
+|---|---:|---:|---:|
+| no diagnostics: median / 99th percentile | 18137 / 18611 | 18463 / 19037 | 19866 / 21792 |
+| capture off: median / 99th percentile | 18566 / 19044 | 18850 / 19449 | 20852 / 25430 |
+| capture on: median / 99th percentile | 19058 / 19554 | 19241 / 20048 | 20622 / 27356 |
+| capture off adds: median / 99th percentile | -67 / -1803 | 364 / 475 | 1894 / 3638 |
+| capture on adds: median / 99th percentile | -384 / -1231 | 802 / 999 | 1774 / 7409 |
+| capture on over capture off: median | -1003 | 373 | 1217 |
+
+So the diagnostics add 2.0 % of the eight-world process tick with the capture off and 4.3 % with it on, at
+the median; the capture's own share is about 0.37 ms, which is 8,176 recorded zones a tick at the 39 ns a
+recorded zone T7 measured (319 us). Per world the capture-on cost is about 100 us a tick against the 60 us
+`diag-load` measures for the same calls alone, which is the 22 system zones, log contexts and metric sample
+of a 22-system world rather than a 10-system one, and eight worlds contending for the same eight threads.
+The worst quiet pass put the capture-on cost at 10.0 % of the tick, and the run-to-run swing of the
+*unwatched* work alone is 9.5 % (18137 to 19866), so the swing is as large as the thing measured. The budget
+proposed to the owner is therefore a fifth of the median tick, judged on the median alone, with a tenth and
+"no budget at all" as the other choices: questions.md, Q1. No budget number is in code and nothing is judged
+against one.
+
+### Decision: how the three diagnostics variants are built (T10, 2026-12-10)
+**Options:** in questions.md, A39: (a) the engine's own diagnostics load registered beside `core-load` in
+each world; (b) diagnostics calls added inside `core-load`'s own systems; (c) a world that can be built with
+no log, metrics or profiler.
+**Sources:** `WorldBuilder.Log`, `Metrics` and `Profiler` are `required` (`src/Economicon.Sim/WorldBuilder.cs:48`),
+and a tick sets the log's context, opens a zone around each system and closes the tick on the metrics
+whatever the host asked for (`src/Economicon.Sim/World.cs:190-228`), so no world makes none of those calls;
+T7's own measurement of what each part costs is the table at `diag-load`'s 20,000-tick probe above (capture
+on 59.8 to 60.4 us, capture off 21.0 to 21.5 us a tick).
+**Chosen:** (a). Nothing new was built for the measurement, the numbers line up with `diag-load`'s own
+baseline, and the floor every variant shares is identical, so the difference is the diagnostics load alone.
+(c) would put a branch on every diagnostics call site of every world's tick, which is the owner's decision
+and not this task's.
+
+### Decision: how "what a variant adds" reaches the report (T10, 2026-12-10)
+**Options:** (a) a field on the scenario naming another scenario of the same pass, read into the report as
+three signed differences, the shape `MedianLimit` and `MedianLimitReading` already have for a ratio
+(`src/Economicon.Core/MedianLimit.cs`, `src/Economicon.Cli/MedianLimitReading.cs`); (b) the differences
+worked out by hand in progress.md and nowhere in the report, which goal.md's *Visible, 8 worlds* item rules
+out ("`econ bench --json` reports the three diagnostics variants, each with ... its added cost"); (c) a verb
+of its own that runs two scenarios and subtracts, which is `econ bench --against` for two builds and not two
+scenarios of one pass.
+**Sources:** goal.md, *Done when*, "Visible, 8 worlds"; the pass's own dictionary of what each scenario
+measured, which a median limit is already read against (`src/Economicon.Cli/BenchCommand.cs`, `JudgementOf`).
+**Chosen:** (a). It is 40 lines over the existing shape, a mod's scenario can say it as the engine's does, and
+every reader of the report - text or JSON - sees the same three numbers.
+
+**Notes for review (the reasons).**
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares `BenchmarkScenario.AddedCostOver`, the one public
+  member this task adds (granted by goal.md: a declared public API file is the work's to change).
+- `EngineSuiteTests.Scenarios_TheOtherNine_CountNothing` is renamed `Scenarios_TheOthers_CountNothing` and
+  takes its list of counting scenarios from a named array: three of the suite's scenarios now count, so a
+  name with "nine" in it would be wrong at every future scenario. Its body and expectation are otherwise
+  unchanged, and no test was removed.
+- `benchmarks/baselines.jsonl` gains three entries, recorded from 5 `econ bench engine --record` passes on
+  the owner's PC, as the task asks. No stored baseline was written over.
+
+**What I looked at, not only the tests.** `econ bench engine` (Release, text) and `econ bench engine --json`
+twenty times over. The text report prints each variant's line, its added-cost line
+("`engine:core-load-8-worlds-capture-on`: it adds median 811700 ns, 99th percentile 1065500 ns, maximum
+1065500 ns over `engine:core-load-8-worlds-no-diagnostics`"), its folded state hash and its four counts. The
+JSON object of the capture-on variant of the last pass: `passes` true, `hitches` 0, `allocatedBytes` 0,
+`parallelWork` `{8, 1024, 8352}`, `produced` `0x12D8BEC2D9246ADA`, `counts`
+`{zonesClosed 1030176, logLinesWritten 100800, logLinesDropped 0, metricSeries 800}`, `addedCost`
+`{over no-diagnostics, median 811700, 99th percentile 1065500, maximum 1065500}`, and its `baseline`. All 60
+variant passes of the 20 runs produced the same folded state hash, `0x12D8BEC2D9246ADA`: the diagnostics
+reach no simulation.
+
+**Follow-ups.**
+- The 6 loaded passes show that a difference of two medians measured in one pass is only worth reading on a
+  quiet machine. Whatever budget the owner sets, a run that is merely busy will trip it now and then; a pass
+  that measured both variants' ticks interleaved would cancel the load, and nothing in `econ bench` can do
+  that today (a scenario is one pass of one tick).
+- The variants' worker threads' bytes are not counted: `core-load`'s chunk jobs do not count them as
+  `JobsLoad`'s reduction does, so the zero-byte rule holds the tick's own thread alone here, which
+  `CoreLoadTests.Advance_AfterWarmUp_AllocatesNothingOnTheTicksOwnThread` already proves for one world on 1,
+  2, 8 and 32 threads. The same boundary `diag-load` has for its log's writing thread.
+- The three variants cost about 4 s of a pass: the Release run of `CoreLoadWorldsTests`, whose slow test runs
+  all three and whose other two do nothing, took 4 s, and a whole `econ bench engine` run measured 17 s with
+  them in it. Nothing in `check.ps1` runs `econ bench`, so the cost lands on a bench run and on
+  `econ bench --against`, whose timeout is its caller's (`BenchPass.Timeout`).
+
+Assumptions logged: questions.md A38 and A39. Parked for the owner: questions.md Q1 (the diagnostics budget),
+which this task delivers and is not blocked by.

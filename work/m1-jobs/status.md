@@ -1,3 +1,3 @@
-**Now:** The big world gives the same result on 1, 2, 8 and 32 cores; 9 of 10 steps done
+**Now:** All 10 steps done; one choice waits on you: how much the engine's own watching may cost
 **Health:** on-track
-**Updated:** 2026-12-10T03:22:00Z
+**Updated:** 2026-12-10T03:56:16Z
