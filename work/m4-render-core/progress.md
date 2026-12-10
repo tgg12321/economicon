@@ -679,6 +679,12 @@ compiled forms were made with `tmp/t3/tool/shadercross.exe <file> -o Shaders/Com
 which is what the project's own `CompileShaders` target runs. Nothing of the tool is referenced by any project
 or ships in a game.
 
+**The project's own target makes the same bytes.** After both HLSL files were touched,
+`dotnet build src/Economicon.Render -p:Shadercross=<tmp/t3/tool/shadercross.exe>` recompiled all six forms and
+every one is byte for byte what is committed (`sha256sum -c`: six `OK`), with `git status --porcelain`
+printing nothing. So a machine with the tool and a machine without it build the same shaders, which is what
+A13's scheme rests on.
+
 ### What was removed from `src/Economicon.Render/PublicAPI.Unshipped.txt`, and why
 - `TexturedQuad`, its constructor and its `Dispose` — the spike's provisional textured-quad surface, replaced
   by `Texture` plus `Sprite` plus `Material`, which is goal.md's "the spike's provisional textured-quad
@@ -777,3 +783,22 @@ goal to pay for the follow-up recorded at planning.
   pointer-sized work per sprite; T6 measures it with the sort it adds and may fold the two into one pass.
 - The log line reads "1 sprites a frame" when a renderer is created for one sprite. Structured fields are what
   an agent reads, so the plural was left alone.
+
+### CI on this branch after T3: the GPU jobs are green, Windows is red on a pre-existing memory check
+Run 48661862530 (the tree T3 finishes with): `check (ubuntu-latest)` **success**, `check (macos-latest)`
+**success**, `native-aot` **success**, `check (windows-latest)` **failure**, `compare-trails` **failure**
+(it waits for the Windows job's trail file). So the sprite path draws right on Direct3D 12 here, on Vulkan on
+Ubuntu and on Metal on macOS, with the committed DXIL, SPIR-V and Metal forms and no runner compiling a shader.
+
+The Windows job's red is **not this goal's**, and one half of it is a real defect in `main`:
+- `Economicon.Core.Tests.ByteFormatFuzzTests.Read_OfManyRandomAndDamagedBytes_...(Record)`: "Reading Record
+  from 210 bytes allocated 4960 B, over its bound of 4936 B". It **reproduces on this PC** with the seed the
+  run printed (`CsCheck_Seed=6naibuTJYF3p`, 1 failed of 19, 4968 B against the same bound), and
+  `git diff origin/main -- src/Economicon.Core tests/Economicon.Core.Tests src/Economicon.Sim
+  tests/Economicon.Sim.Tests` is empty, so both the reader and its bound are `main`'s. The test draws 100,000
+  random inputs a run, so it goes red only on a seed that reaches such an input. Fixing it means either
+  finding the allocation in M2's reader or loosening an allocation bound, which is the owner's; **parked as
+  Q1**, with the seed. No task is blocked by it, but the goal's *Gates* item cannot be met as written until it
+  is settled.
+- `Economicon.Sim.Tests.WorldAllocationTests.Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating`
+  (Expected 0, was -240) does **not** reproduce here (1 passed) and is the loaded-runner flake T2 recorded.

@@ -33,3 +33,41 @@ the epic defines. T5's decision record states how the frame's end is taken and T
 not CPU time.
 **To change it later:** The scenario and its baseline; the baselines recorded under this shape would be
 re-recorded, which is the owner's call.
+
+## Q1 (T3, 2026-12-10): A memory check elsewhere in the engine fails on about 1 random input in 100,000
+**Decision:** Should reading saved data use a little more memory than its check allows, or be made leaner?
+**Why it matters:** The automated check on every push is red because of it, so this work cannot show a clean
+run on all three systems until it is settled, even though nothing here caused it.
+**Choices:**
+- **Make reading leaner** (recommended): find the 32 bytes and remove them, so the check stays as strict as
+  it is. Costs a little work in the part of the engine that reads saved data, which no current work touches.
+- **Allow the extra memory**: raise the check's allowance by a few per cent. Takes minutes, and the engine
+  then promises a little less about how lean reading is.
+- **Leave it and judge this work on the other two systems**: nothing to do now, but every push stays red and
+  a real problem could hide behind it later.
+**Recommendation:** The amount is tiny and the check has held since it was written, so it is likelier a real
+leak of a few bytes on an odd input than a check that was always too strict. Finding it keeps the promise.
+**Question:** `Economicon.Core.Tests.ByteFormatFuzzTests.Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(Record)`
+fails on the `check (windows-latest)` job: "Reading Record from 210 bytes allocated 4960 B, over its bound of
+4936 B". Is the bound (`4 * 1024 + 4 bytes per input byte`, `tests/Economicon.Core.Tests/ByteFormatFuzzTests.cs:31-32`)
+raised, or is the reader's allocation on that input brought under it?
+**Context:** It is **not this goal's**: `git diff origin/main -- src/Economicon.Core tests/Economicon.Core.Tests
+src/Economicon.Sim tests/Economicon.Sim.Tests` is empty, so the code and the test are `main`'s own. It
+**reproduces here**: `CsCheck_Seed=6naibuTJYF3p dotnet test tests/Economicon.Core.Tests --filter
+"FullyQualifiedName~Read_OfManyRandomAndDamagedBytes"` gives 1 failed, 18 passed, "allocated 4968 B, over its
+bound of 4936 B" (the Windows runner saw 4960 B on the same shape of input). The test is
+`[Category("Slow")]` and draws 100,000 random inputs a run, so a seed that reaches such an input makes it red
+and the next seed may not: 21,975 of its cases were skipped and this one was found with 0 shrinks. It is the
+job's nested "Check (full), with main's gate" step that goes red, which then fails `compare-trails` (that job
+waits for Windows's trail file). The same job also reported
+`Economicon.Sim.Tests.WorldAllocationTests.Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating`
+(Expected 0, was -240), which does **not** reproduce here (1 passed) and matches the loaded-runner flake
+recorded at T2. `check (ubuntu-latest)`, `check (macos-latest)` and `native-aot` are green on this branch
+(run 48661862530), so the sprite work of this goal draws right on Direct3D 12, Vulkan and Metal.
+**Options:** (a) Fix the allocation: find what the `Record` reader allocates past the bound for an input of
+this shape (the seed above reproduces it in 6 s) and remove it; the bound is untouched, which is what the
+no-loosening rule wants. (b) Raise `BytesAllocatedWhateverTheInput` or `BytesAllocatedPerInputByte`: a
+loosened budget, which is the owner's call and the reason this is parked rather than decided. (c) Leave it:
+every push on every branch stays red at random, and this goal's *Gates* item ("CI on the goal branch is green:
+the three OS jobs and the NativeAOT job") cannot be met as written.
+**Answer:** _(owner)_
