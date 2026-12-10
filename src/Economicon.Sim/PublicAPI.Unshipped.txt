@@ -241,3 +241,5 @@ static Economicon.Sim.CoreLoadModule.LevelId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.CoreLoadModule.TotalId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.CoreLoadModule.VisitId(int visit) -> Economicon.Core.NamespacedId
 static Economicon.Sim.CoreLoadModule.WeightId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.WorldStateHashes.Over(System.Collections.Generic.IReadOnlyList<Economicon.Sim.World!>! worlds) -> Economicon.Core.ScenarioStateHashes!
+static Economicon.Sim.WorldSystemTimes.Over(System.Collections.Generic.IReadOnlyList<Economicon.Sim.World!>! worlds) -> Economicon.Core.ScenarioSystemTimes![]!
