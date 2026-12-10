@@ -2101,3 +2101,43 @@ None of these is a task of this goal (workflow doc, *Keep the goal the size it w
 - A run that wants both the load order and the rules needs two commands, the price of the third verb.
 - `--skip` and `--limit` page whichever list the verb prints; a verb that printed two bounded lists at once
   would need a limit per list.
+- **CI on the goal branch at its final state, green.**
+  **https://github.com/tgg12321/economicon/actions/runs/48523088472** at `e2b1260` (the commit that records
+  this task), every job success:
+
+| Job | Result | Gate line |
+|---|---|---|
+| `check (windows-latest)`, x64 | success | `GREEN in 773.4s` |
+| `check (ubuntu-latest)`, x64 | success | `GREEN in 383.5s` |
+| `check (macos-latest)`, ARM64 | success | `GREEN in 472.3s` |
+| `native-aot` | success | the native binary printed the recorded rules fingerprint |
+| `compare-trails` (from `main`) | success | |
+
+  The three OS jobs run the full check, slow tier included, so each ran
+  `RuleSamplesTests.Evaluate_EverySample_...FoldsToTheRecordedFingerprint`, the eight-thread test, the
+  `rules-load` pass and the two new test classes of this task. `native-aot` printed, from the NativeAOT
+  binary, `{"samples":10000,"rows":82800,"rowsThatFail":23676,"fingerprint":"0x6B7EAA2172098DAB"}` - the same
+  constant as the JIT build - and both of its comparison steps succeeded. The runs of this task's two earlier
+  commits (`576e04c`, `6672d95`) were cancelled by the next push, as every run of this branch has been;
+  the last of them had `check (ubuntu-latest)` and `native-aot` green before the cancel. `finish-goal`
+  confirms the full check and CI once more.
+
+**Every acceptance item of T9, and where it is proved**
+1. A mod's rule compiled and evaluated through the same path, with a test that evaluates both:
+   `ModRuleTests.Of_ARuleInAModLoadedAfterTheBasePack_IsCompiledBesideTheBasePacksOwnRule` and
+   `Of_ARuleInAModAndOneInTheBasePack_BothEvaluateToWhatTheirDefsFieldGives`. No engine file, test helper or
+   base-pack file names the mod: the two `git grep` runs above. Where the rule lives, and why: the paragraph
+   at the top of this entry.
+2. A broken rule in that mod, with the mod's pack, file and line:
+   `ModRuleTests.Of_ABrokenRuleInAMod_ReportsItWithTheModsPackFileAndLine` and, through the verb,
+   `ContentRulesCommandTests.ContentRules_ABrokenRuleInTheMod_ExitsOneAndReportsItWithTheModsPackFileAndLine`.
+3. The `econ content` option, its shape recorded, printing the compiled rules by def and field beside their
+   source positions with a total and paging, tested on a fixed pack set: the decision record above and
+   `ContentRulesCommandTests` (the listing, the compiled steps, `--limit`, `--skip`, no def types, the text
+   form, the usage error). The command and what it printed are under *Looked at it* above.
+4. Rule errors in `econ content validate --json` with pack, file, line, stage and the IDs: T8's
+   `ContentValidateRulesTests` (8 tests: one per fault kind at its exact line and column, both kinds in one
+   run, two packs in load order, the clean packs exiting 0, and a binding fault stopping stage (d)).
+5. The gates: the three records above - the full check here, `../tradegame-game` against this worktree with
+   its `git status`, and the CI run with its four jobs - plus the gate's time before and after, the
+   follow-ups and the assumptions.
