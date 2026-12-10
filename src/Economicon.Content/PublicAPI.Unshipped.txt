@@ -367,3 +367,11 @@ static Economicon.Content.BoundField.operator ==(Economicon.Content.BoundField l
 static Economicon.Content.DefSet.Of(Economicon.Content.ContentLookup! files, Economicon.Content.DefTypeRegistry! defTypes) -> Economicon.Content.DefSet!
 ~override Economicon.Content.BoundField.Equals(object obj) -> bool
 ~override Economicon.Content.BoundField.ToString() -> string
+Economicon.Content.ContentCheck
+Economicon.Content.ContentLoad
+Economicon.Content.ContentLoad.Defs.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!>
+Economicon.Content.ContentLoad.DefsChecked.get -> bool
+Economicon.Content.ContentLoad.Errors.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentError!>
+Economicon.Content.ContentLoad.Ok.get -> bool
+static Economicon.Content.ContentLoad.Of(Economicon.Content.PackSet! packs, Economicon.Content.DefTypeRegistry! defTypes, params System.ReadOnlySpan<Economicon.Content.ContentCheck!> later) -> Economicon.Content.ContentLoad!
+virtual Economicon.Content.ContentCheck.Invoke(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void

@@ -15,10 +15,10 @@ namespace Economicon.Content;
 internal sealed class DefBinding(
     JsonSerializerOptions options,
     Utf8JsonWriter writer,
-    ICollection<ContentError> faults,
     NamespacedId typeId,
     NamespacedId id)
 {
+    private readonly List<ContentError> _faults = [];
     private readonly List<BoundField> _positions = [];
 
     // The names written, record by record: a record's own run starts where it was entered, so judging a
@@ -29,6 +29,23 @@ internal sealed class DefBinding(
     public bool IsClean { get; private set; } = true;
 
     public ImmutableArray<BoundField> Positions => [.. _positions];
+
+    /// <summary>
+    /// What is wrong with the def, in the one order the whole load reports in: the line each fault is at, and
+    /// then the field path, so a def is told about its own first line before the lines of its fields and two
+    /// faults of one line always come out the same way round. Sorted here because the walk finds them in the
+    /// order the fields were written, with the fields that were left out last.
+    /// </summary>
+    public List<ContentError> Faults()
+    {
+        _faults.Sort(static (left, right) =>
+        {
+            var line = left.Where.Line.CompareTo(right.Where.Line);
+            return line != 0 ? line : string.CompareOrdinal(FieldPathOf(left), FieldPathOf(right));
+        });
+
+        return _faults;
+    }
 
     public void Check(JsonTypeInfo defType, WrittenFields written, string path)
     {
@@ -294,11 +311,14 @@ internal sealed class DefBinding(
     private void Fault(ContentErrorKind kind, ContentLocation where, string fieldPath, string message)
     {
         IsClean = false;
-        faults.Add(new ContentError(kind, ContentStage.Binding, where, message)
+        _faults.Add(new ContentError(kind, ContentStage.Binding, where, message)
         {
             Ids = [typeId.ToString(), id.ToString(), fieldPath],
         });
     }
+
+    // The def type, the def's ID and then the field path: what every fault of a bound field is about.
+    private static string FieldPathOf(ContentError fault) => fault.Ids[^1];
 
     // The loader has read these two off the def before it knows which def type this is, so they are not
     // the def type's to have and not unknown fields either (progress.md, T3: the def file layout).

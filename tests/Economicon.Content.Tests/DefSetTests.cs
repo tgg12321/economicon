@@ -184,6 +184,36 @@ public class DefSetTests
         });
     }
 
+    // One fixed order for a def's faults, whatever order the walk found them in: the line each one is at, and
+    // then the field path, so a def that left a field out is reported at its own first line rather than last.
+    [Test]
+    public void Of_ADefWithSeveralFaults_ReportsThemByTheLineAndThenByTheFieldPath()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = Opened(folder, "base", (Defs, """
+            [
+              {
+                "type": "sample:thing",
+                "id": "sample:thing-001",
+                "count": 7,
+                "enabled": true,
+                "needs": "sample:thing-002",
+                "steps": "no", "rate": "no",
+                "part": { "weight": 2.5, "limit": 9 }
+              }
+            ]
+            """));
+
+        var defs = DefSet.Of(packs.Lookup, Things.Registered());
+
+        Assert.That(defs.Errors.Select(fault => (fault.Where.Line, fault.Ids[^1])), Is.EqualTo(new[]
+        {
+            (2, "label"),
+            (8, "rate"),
+            (8, "steps"),
+        }));
+    }
+
     private static string OneDef(string id) => $$"""
           {
             "type": "sample:thing",

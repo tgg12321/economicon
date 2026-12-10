@@ -193,10 +193,11 @@ public class DefBinderTests
 
         Bind(WholeDef.Replace("\"count\"", "\"Count\"", StringComparison.Ordinal), faults);
 
+        var unknown = faults.Single(fault => fault.Kind == ContentErrorKind.UnknownField);
         Assert.Multiple(() =>
         {
-            Assert.That(faults[0].Ids, Is.EqualTo(TheDefTypeTheDefAndTheField));
-            Assert.That(faults[0].Stage, Is.EqualTo(ContentStage.Binding));
+            Assert.That(unknown.Ids, Is.EqualTo(TheDefTypeTheDefAndTheField));
+            Assert.That(unknown.Stage, Is.EqualTo(ContentStage.Binding));
         });
     }
 
@@ -225,11 +226,13 @@ public class DefBinderTests
                 .Replace("\"label\"", "\"name\"", StringComparison.Ordinal),
             faults);
 
+        // In the order the whole load reports in: the line each fault is at, so the field the def left out
+        // comes first, at the line the def opens on.
         Assert.That(faults.Select(fault => (fault.Kind, Field(fault))), Is.EqualTo(new[]
         {
+            (ContentErrorKind.MissingField, "label"),
             (ContentErrorKind.MalformedNumber, "count"),
             (ContentErrorKind.UnknownField, "name"),
-            (ContentErrorKind.MissingField, "label"),
         }));
     }
 

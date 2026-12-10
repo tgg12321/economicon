@@ -45,8 +45,8 @@ internal sealed class DefBinder
 
     /// <summary>
     /// The def bound to the record type registered for <paramref name="typeId"/>, or null when it has a
-    /// fault. Every fault found is added to <paramref name="faults"/>, in the order the fields were written,
-    /// with missing fields last.
+    /// fault. Every fault found is added to <paramref name="faults"/>, by the line it is at and then by the
+    /// field path.
     /// </summary>
     /// <exception cref="ArgumentException">No def type is registered under that type ID.</exception>
     public BoundDef? Bind(
@@ -61,10 +61,15 @@ internal sealed class DefBinder
 
         _handOff.ResetWrittenCount();
         using var writer = new Utf8JsonWriter(_handOff);
-        var binding = new DefBinding(_options, writer, faults, typeId, id);
+        var binding = new DefBinding(_options, writer, typeId, id);
         binding.Check(typeInfo, def, string.Empty);
         if (!binding.IsClean)
         {
+            foreach (var fault in binding.Faults())
+            {
+                faults.Add(fault);
+            }
+
             return null;
         }
 
