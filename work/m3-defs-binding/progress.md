@@ -1322,3 +1322,173 @@ https://github.com/tgg12321/economicon/actions/runs/48456776235 - `check` green 
 and macOS ARM64, `native-aot` green, and `compare-trails` green with its four trails the same bytes. So the
 new limits and the boundary errors hold on all three operating systems, and the NativeAOT publish of `econ`
 still carries the binder with them in it.
+
+## 2026-12-10 - T8: TestMod's own def type, loaded and checked exactly like a sample type
+
+A mod now brings a kind of content of its own. `testmods/TestMod` declares `WidgetDef`, writes one
+`[JsonSerializable]` line for it and calls the public registry once; its defs load, bind and report faults
+through exactly the path the sample base pack's def types go through, compared fault by fault against the
+same fault in a sample type's file.
+
+Q1's answer (the owner's, under the overnight delegation) was what unblocked this, and the measurement in
+this session found a second rule the same generated type trips: ECON0105 as well as ECON0102. Both now pass
+over a type a generator outside the engine declared; nothing else about either rule changed.
+
+**What changed.**
+- `src/Economicon.Analyzers/ToolsOwnType.cs`: the one question both rules ask - is this member inside a type
+  that carries `[GeneratedCode]`? A type a tool declared is one nobody in the assembly can change. The
+  engine's own generators add members to a type a person declared `partial` (`PartialTypeSource`), so the
+  type around them carries no stamp and every rule still reads every static and every message they write.
+- `src/Economicon.Analyzers/MutableStaticStateAnalyzer.cs` (ECON0102), `CultureDependentTextAnalyzer.cs`
+  (ECON0105): each asks it, the first of a static field or property, the second of the call or interpolated
+  string's containing symbol. `ConfigureGeneratedCodeAnalysis` is unchanged in both: generated code is still
+  analysed, and `SourceAToolWroteTests` still proves it.
+- `testmods/TestMod/WidgetDef.cs`, `GradeDef.cs`, `WidgetDefs.cs`, `WidgetPack.cs`: the mod's def type, with
+  one field of every kind a def file can write, the nested record, the one-attribute serializer context and
+  the one registration call.
+- `testmods/TestMod/TestMod.csproj`: one line, the `Economicon.Content` project reference.
+- `samples/SampleBasePack/SampleBasePack.csproj`: `<EconomiconSimTier>L</EconomiconSimTier>`. T4 left the
+  sample pack unstamped only because a tier L assembly could not host a serializer context; now it can, so
+  the pack is held to the determinism bans exactly as a mod that brings def types is.
+- `tests/Economicon.Cli.Tests/TestModDefsTests.cs` (12 tests, new),
+  `tests/Economicon.Analyzers.Tests/SourceAToolWroteTests.cs` (4 tests added),
+  `tests/Economicon.Cli.Tests/TestModTests.cs` (two expectations rewritten, see *Notes for review*).
+
+**What a def type's author writes, the mod's beside the sample's.** The same four files, line for line:
+
+| What | The sample base pack | TestMod |
+|------|----------------------|---------|
+| The record | `ThingDef.cs`, 37 lines: `public sealed record` with eight `required`/nullable `{ get; init; }` fields | `WidgetDef.cs`, 37 lines, the same eight field kinds |
+| The nested record | `MeasureDef.cs`, 15 lines | `GradeDef.cs`, 15 lines |
+| The metadata | `SampleDefs.cs`: `[JsonSerializable(typeof(ThingDef))]` (and one for `GroupDef`) on `public sealed partial class SampleDefs : JsonSerializerContext;` | `WidgetDefs.cs`: `[JsonSerializable(typeof(WidgetDef))]` on `public sealed partial class WidgetDefs : JsonSerializerContext;` |
+| The registration | `BasePack.Register`: `registry.Add<ThingDef>(ThingType, SampleDefs.Default);` | `WidgetPack.Register`: `registry.Add<WidgetDef>(WidgetType, WidgetDefs.Default);` |
+| The build file | `Economicon.Core` + `Economicon.Content` references | the same two, beside the `Economicon.Sim` it already had |
+
+Nothing else, and nothing the engine's own def types would not write. The only difference left is the tier
+stamp, which TestMod carries because it registers systems and the sample pack now carries too.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 31.2s` (build 21.1s on a cold analyzer build, tests
+  (fast) 8.1s, guard scan 2.1s); a warm run of the same gate was `GREEN in 15.3s`. `Economicon.Cli.Tests`
+  527 tests, `Economicon.Analyzers.Tests` 314.
+- Each acceptance item against the test that proves it. The registry is the way in and the references are a
+  mod's: `TestMod_DeclaresAReferenceToTheThreeEngineAssembliesAModSeesAlone`,
+  `TestMod_ReferencesTheEngineAssembliesAModSeesAndNoOther` (read out of `TestMod.dll`'s own metadata, so a
+  fourth engine assembly or a package would fail it), `TheEngineAssembliesAModSees_ShowTestModNoInternals`
+  (now over Content as well). A pack of the mod's defs loads and every field kind has the value its file
+  wrote: `Load_ThePacksDefOfTheModsOwnType_HasTheValueItsFileWroteForEveryFieldKind` (all eight kinds, the
+  reference unresolved and the left-out optional field null) and
+  `Load_ThePacksDefOfTheModsOwnType_HasThePackFileAndLineOfEveryValueWrittenForIt`. Through the verb:
+  `ContentValidate_ThePackOfTheModsOwnDefs_ExitsZero_AndSaysTheDefsWereChecked`. One seeded fault per
+  stage-(b) kind, the mod's beside the base pack's:
+  `ContentValidate_AFaultInTheModsFile_IsReportedAsTheSameFaultInTheBasePacksFileIs`, nine cases covering
+  all five kinds (`unclosed-array`, `unknown-field`, `wrong-field-type` three ways, `missing-field`,
+  `malformed-number` two ways). The analyzer change, both halves:
+  `Analyse_AStaticInATypeAToolOutsideTheEngineDeclared_IsNotReported` and
+  `Analyse_TextFormattedInATypeAToolOutsideTheEngineDeclared_IsNotReported` against
+  `Analyse_AStaticAnEngineGeneratorWroteIntoATypeAPersonDeclared_IsReportedAsItWouldBeIfWritten` and
+  `Analyse_TextAnEngineGeneratorFormattedInATypeAPersonDeclared_IsReportedAsItWouldBeIfWritten`.
+- **The tests were red first.** The two analyzer exemptions failed with the rule still reporting
+  (`Expected: <empty> But was: < "ECON0102", "ECON0102" >`, then `< "ECON0105" >`), and the comparison test
+  failed on five of its nine cases with the column off by the difference in the two field names' lengths -
+  which is what turned up the column decision below. `TestModTests`' two reference tests failed on the new
+  reference (`Extra (3): < "System.Text.Json", "Economicon.Content", "System.Text.Encodings.Web" >`) before
+  their expectations were rewritten.
+- **No engine file names TestMod or the sample module, by `git grep`.** `git grep -in "testmod" -- src
+  benchmarks .github scripts quality` finds three scenario IDs in `benchmarks/baselines.jsonl` (recorded
+  measurements from `m1-measurement`, not code) and the project list in `.github/macos-gate.slnf`, which
+  names every project in the solution; nothing under `src/`. `git grep -n "SampleBasePack\|BasePack\b" --
+  src benchmarks .github scripts quality` finds only that same solution filter line.
+  `EngineSourcesNameNoModTests` keeps it that way as a test.
+- **What I looked at, beyond the tests passing.** The verb's JSON on a pack of the mod's own defs, through
+  the test's own output (`dotnet test tests/Economicon.Cli.Tests --filter
+  "FullyQualifiedName~TestModDefsTests" -l "console;verbosity=detailed"`): exit 0 and
+  `{"ok":true,...,"defsChecked":true,"packs":{"total":1,...,"shown":[{"id":"testmod","version":"1.0.0",...}]},"errors":{"total":0,...}}`;
+  and seeded, exit 1 with one fault, e.g.
+  `{"stage":"binding","kind":"malformed-number","pack":"testmod","path":"defs/one.json","line":6,"column":14,"message":"'99999999999' is not a number here: no value this field can hold is that large","ids":["testmod:widget","testmod:widget-001","price"]}`
+  beside the base pack's
+  `{"stage":"binding","kind":"malformed-number","pack":"sample",...,"line":6,"column":13,...,"ids":["sample:thing","sample:thing-001","rate"]}` -
+  the same kind, stage, line and message, the mod's own pack and IDs. And from a real command line, a pack
+  of the mod's defs written by hand under `artifacts/` (removed afterwards):
+  `dotnet run --project src/Economicon.Cli -- content validate <pack>` gives exit 0, `1 testmod 1.0.0
+  id-tie-break code:no needs:-` and `defs: not checked, no def types reached this run`, which is A8's answer
+  working as written - a mod's def types reach the checker where they are known, which today is these tests.
+- The generated metadata I read to find the second rule:
+  `testmods/TestMod/obj/generated/.../WidgetDefs.g.cs` with `EmitCompilerGeneratedFiles` on for one build
+  (removed afterwards). Line 11 is
+  `[global::System.CodeDom.Compiler.GeneratedCodeAttribute("System.Text.Json.SourceGeneration", "10.0.15.3008")]`
+  on the context class, which is what `ToolsOwnType` reads; lines 72 and 80 are the two
+  `string.Format("The converter '{0}' is not compatible with the type '{1}'.", ...)` calls in exception
+  messages that ECON0105 reported.
+
+**Notes for review.**
+- `tests/Economicon.Cli.Tests/TestModTests.cs`: `WhatAModDeclares` and `WhatAModReferences` gained
+  `Economicon.Content` (and the two libraries its public API speaks in, `System.Text.Json` and
+  `System.Text.Encodings.Web`), and the two tests over them were renamed from "TheTwoEngineAssemblies" to
+  "TheEngineAssemblies" - this task is what changes that behaviour (goal.md's *A mod can use it* item asks
+  for the reference). Both tests still check exactly what they checked before: that a mod sees the engine
+  assemblies it is given and no others.
+- `samples/SampleBasePack/SampleBasePack.csproj` gained a tier stamp, which strengthens a check rather than
+  weakening one: T4's note said the pack was unstamped only because the rules then refused a serializer
+  context.
+- The guard's lines over `src/Economicon.Analyzers/ToolsOwnType.cs` and the three `// <auto-generated/>` and
+  `[GeneratedCode]` lines in `SourceAToolWroteTests.cs` are the scan matching the words "generated" and
+  "nullable" in a file whose whole subject is generated code: the analyzer reads an attribute, and the test
+  sources are the generated code it reads. No analysis setting and no nullability directive changed in
+  either file.
+
+**Follow-ups noticed (not tasks).**
+- ECON0102's `ReportEvents` does not ask `ToolsOwnType`, because it works from syntax and resolves no symbol,
+  and no generated type in the repo declares a static event. A generator that wrote one into a tier L
+  assembly would still be reported, which is the safe direction; if one ever appears, that is where the
+  question is asked.
+- The four other determinism rules (ECON0101 floating point, ECON0103 async, ECON0104 hash codes, ECON0106
+  unordered enumeration) are deliberately left alone: none of them is tripped by the serializer context, and
+  a float or an unordered enumeration a tool wrote into simulation state is worth stopping for even when
+  nobody can fix it in place.
+- A mod's def files are written by the tests rather than committed, as every other pack in
+  `Economicon.Cli.Tests` is (`PackFolder`'s own reason: nothing a checkout does to a file changes what the
+  verb reads). The sample base pack is the one committed pack, which is where goal.md asks for one.
+
+### Decision: what "the same error" means when the two files are not the same text (T8, 2026-12-10)
+**Question:** The item asks that a seeded fault in the mod's file give "the same error, with pack, file and
+line" as the same fault in a sample type's file. The two def files are written from one template, so every
+value sits on the same line - but the column where a value starts moves with the length of the field's name
+(`price` against `rate`), so the two columns are not equal and cannot be.
+**Options:**
+- *Compare the line and leave the column out*: what goal.md asks for, and nothing more. Cheap, but it would
+  pass a verb that pointed the column at the field's name in one case and at its value in the other.
+- *Compare what the column points at*: read the reported line out of the file and take it from the reported
+  column on. The two files write the same values, character for character, so the text from the column
+  onwards is the same for both def types when the column means the same thing in both.
+- *Record each def type's expected column*: exact, but it writes the template's layout out twice and would
+  have to be recalculated whenever a field is renamed.
+**Sources:** the measurement that turned this up - the first run of
+`ContentValidate_AFaultInTheModsFile_IsReportedAsTheSameFaultInTheBasePacksFileIs` failed five of nine cases
+with `Expected: 13 But was: 14`, exactly the one character between `rate` and `price`.
+**Chosen:** the second. The test compares the kind, the stage, the line, the file, the IDs and the text the
+column lands on, and asserts the pack is each file's own; a column that meant something different for a def
+type outside the engine would fail it.
+
+### Decision: ECON0105 as well as ECON0102, and nothing else (T8, 2026-12-10)
+**Question:** Q1's answer names ECON0102. Building TestMod with its def type showed the same generated
+serializer context also trips ECON0105. Extend the owner's answer to it, or park a second question?
+**Options:**
+- *Extend it to ECON0105 too*: the owner's answer decided the principle ("the check keeps its value if it
+  only stops reading code nobody can change") for exactly this case - a tier L assembly hosting a serializer
+  context - and named ECON0102 because that was the rule measured when the question was written. The two
+  reports are the two `string.Format` calls the generator puts in exception messages, which are not state and
+  which no hand in the assembly can reach.
+- *Park a second question*: faithful to the letter of the answer, but it would block the goal's last two
+  tasks overnight on a decision the owner has in substance already made, and the alternative it would offer
+  him is the one he rejected (a mod that registers systems ships its def types in a second assembly).
+- *Exempt every determinism rule in a tool's own type*: two lines in one shared place, but it would stop
+  reading a float or an unordered enumeration a generator wrote into simulation state, which does change
+  what a run computes.
+**Sources:** the generated file read in this session (`WidgetDefs.g.cs` lines 11, 72 and 80, quoted above);
+questions.md Q1 and its answer; the build that reported ECON0105 twice and nothing else.
+**Chosen:** the first, with the third refused by name. The exemption is in one helper both rules call, the
+other four rules are untouched, and `SourceAToolWroteTests` holds both halves for each of the two: a static
+or a message in a tool's own type is passed over, and the same static or message in a type a person declared
+partial - which is what the engine's own generators write into - is still reported. This is recorded as an
+assumption (questions.md, A9) for the owner to reverse if he reads it differently.

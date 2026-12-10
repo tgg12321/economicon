@@ -141,7 +141,7 @@
       "depends": [
         "T7"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 8 (*A mod can use it*) and goal.md *Moddability*; *Approach* step 8. Blocked with T5. This is the proof of the moddability ethos for the whole goal: anything TestMod needs beyond what an engine type writes is a failure of the item, not a note (goal.md *Risks*, \"What a mod writes\"). Registering a def type through `IModule` is `m3-world-content`'s (goal.md *Out*)."
     },

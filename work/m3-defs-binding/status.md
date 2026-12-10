@@ -1,3 +1,3 @@
-**Now:** Broken content files are refused with a plain reason, not guessed at; 7 of 9 steps done
+**Now:** A mod can add its own kind of content now; the speed check is the last piece
 **Health:** on-track
-**Updated:** 2026-12-10T02:39:08Z
+**Updated:** 2026-12-10T02:57:20Z

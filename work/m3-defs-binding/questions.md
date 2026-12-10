@@ -166,3 +166,19 @@ when none was given. Everything about the content files themselves is checked wh
 known, which today is the automated checks of the sample content and of the test mod.
 **To change it later:** when the engine can load a mod's code, the same checker runs over whatever that run
 loaded and the line about kinds of content having been checked turns true; nothing written now has to change.
+
+## A9 (T8, 2026-12-10): The same safety check you already relaxed also covered a second rule
+**Question:** You answered that one safety check should stop reading code written by a tool the engine does
+not own, so that a mod can add rules and kinds of content from one project. Building the test mod showed a
+second check reporting the same untouchable code. Extend your answer to it, or stop and ask again?
+**Options:** Stop and ask: faithful to the letter of what you decided, but it would have left the last two
+pieces of this work waiting overnight on a decision you have already made in substance, and the only other
+way forward is the one you turned down - a mod shipping two projects. Extend it: the second check reports
+two lines the tool writes into its own error messages, which no one can reach and which change nothing a
+game computes. Relax every check in a tool's own code: two lines of work, but it would stop watching for the
+kinds of mistakes that really do make two machines disagree.
+**Chosen:** extend it, to that one further check and no other. Both checks ask the same question in one
+place, the other four are untouched, and each is tested both ways: code the tool owns is passed over, and
+the same code in a file a person wrote is still reported.
+**To change it later:** reversing it is two lines and a test; the test mod would then have to put its kinds
+of content in a second project, and this part of the work would be rewritten.

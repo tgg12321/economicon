@@ -31,9 +31,7 @@ internal sealed class ToolsOwnType
             return false;
         }
 
-        for (var type = member as INamedTypeSymbol ?? member?.ContainingType;
-            type is not null;
-            type = type.ContainingType)
+        for (var type = member?.ContainingType; type is not null; type = type.ContainingType)
         {
             if (type.GetAttributes().Any(
                 attribute =>
