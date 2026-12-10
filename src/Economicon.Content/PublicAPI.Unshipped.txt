@@ -713,3 +713,23 @@ Economicon.Content.DefDatabase.TryGetSlot(Economicon.Core.NamespacedId id, out i
 Economicon.Content.ContentErrorKind.MissingReference = 50 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentStage.References = 5 -> Economicon.Content.ContentStage
 Economicon.Content.ContentLoad.ReferencesResolved.get -> int
+Economicon.Content.DefPrinter
+Economicon.Content.PrintedDefField
+Economicon.Content.PrintedDefField.Deconstruct(out string! Path, out string! Kind, out string! Value, out Economicon.Content.ContentLocation Where) -> void
+Economicon.Content.PrintedDefField.Equals(Economicon.Content.PrintedDefField other) -> bool
+Economicon.Content.PrintedDefField.Kind.get -> string!
+Economicon.Content.PrintedDefField.Kind.init -> void
+Economicon.Content.PrintedDefField.Path.get -> string!
+Economicon.Content.PrintedDefField.Path.init -> void
+Economicon.Content.PrintedDefField.PrintedDefField() -> void
+Economicon.Content.PrintedDefField.PrintedDefField(string! Path, string! Kind, string! Value, Economicon.Content.ContentLocation Where) -> void
+Economicon.Content.PrintedDefField.Value.get -> string!
+Economicon.Content.PrintedDefField.Value.init -> void
+Economicon.Content.PrintedDefField.Where.get -> Economicon.Content.ContentLocation
+Economicon.Content.PrintedDefField.Where.init -> void
+override Economicon.Content.PrintedDefField.GetHashCode() -> int
+static Economicon.Content.DefPrinter.FieldsOf(Economicon.Content.BoundDef! def, Economicon.Content.DefTypeRegistry! defTypes) -> System.Collections.Immutable.ImmutableArray<Economicon.Content.PrintedDefField>
+static Economicon.Content.PrintedDefField.operator !=(Economicon.Content.PrintedDefField left, Economicon.Content.PrintedDefField right) -> bool
+static Economicon.Content.PrintedDefField.operator ==(Economicon.Content.PrintedDefField left, Economicon.Content.PrintedDefField right) -> bool
+~override Economicon.Content.PrintedDefField.Equals(object obj) -> bool
+~override Economicon.Content.PrintedDefField.ToString() -> string
