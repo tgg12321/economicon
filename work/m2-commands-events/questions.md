@@ -194,3 +194,52 @@ asks the wide question, where it is about to throw anyway, so a worker is told i
 chunk rather than from another thread.
 **To change it later:** One condition in the publish path and one method in the scheduler; every refusal and
 every test stays as it is.
+
+## A16 (T6, 2026-12-10): A refusal message names the order and the reason by a number that is the same everywhere
+**Question:** The rejection event carries the command type and the reason (goal.md item 2), and an event's
+payload holds no reference (T5's constraint, A13), while a `NamespacedId` holds its text. How does the event
+name the two?
+**Options:** (a) The ID's 64-bit key (`NamespacedId.Key`, FNV-1a over the whole text, the same number in
+every process and on every machine): a reader matches it against the key of an ID it names itself
+(`rejection.ReasonKey == myReason.Key`), the publish copies two numbers and the whole payload is 40 bytes.
+(b) The ID's text inline, as a fixed 128-character buffer each: a payload of 264 bytes, copied on every
+publish, for text a reader would compare rather than print — and the log line beside the event already
+carries the text (T3). (c) The dense index of the registered command type: meaningless outside the run that
+assigned it, which goal.md rules out for anything written down, and no index exists for a reason at all,
+because any pack may name one.
+**Chosen:** (a). The log line stays the place text is read; the event is what code matches on.
+**To change it later:** The payload struct and the one publish in the engine's command step. An event is not
+state, so no save, replay or hash holds it; a host reading the key would have to be rewritten.
+
+## A17 (T6, 2026-12-10): The host reads a step's messages from a second buffer the engine swaps in, never the live one
+**Question:** A tick's outbound events must still be readable by the host after `Advance` returns, while the
+sim's own event queue is empty at every tick boundary (goal.md item 3). How are they kept?
+**Options:** (a) Two buffers a type, swapped when the tick closes: the tick's events become the ones the host
+reads, the buffer it was reading takes the next tick's, and the published count goes back to 0, so the queue
+is empty at the boundary and the host's events are not copied (two reference writes a tick, 0 bytes measured).
+They also stay put while the next tick runs, which is what presentation needs: it reads what the sim
+published, never what the sim is publishing. Bevy's ECS keeps its events the same way - its `Events<E>` "is
+implemented using a variation of a double buffer strategy" and `update` "Swaps the event buffers and clears
+the oldest event buffer" (docs.rs/bevy_ecs/0.14.2 `event::Events`) - though it keeps them for two updates and
+then drops them silently, where this engine keeps a tick's for exactly that tick and never drops one.
+(b) One buffer, with the count kept for the host: the values survive until the next publish overwrites them,
+so a host that reads before calling Advance again is served, and presentation reading while the sim ticks is
+not. (c) Copy the tick's events into a buffer of the host's when the tick closes: the same promise as (a) and
+a copy of up to 10,000 payloads a tick for it.
+**Chosen:** (a), for types a module marks outbound only, so a type the sim keeps to itself pays no second
+buffer.
+**To change it later:** Two fields and the clearing call in the event buffer; nothing saved depends on it.
+
+## A18 (T6, 2026-12-10): The engine's refusal messages have room for every order a world can hold waiting
+**Question:** The engine's rejection type is registered for every world. What is its per-tick capacity, given
+publishing past a capacity fails the tick (A14) and a tick refuses commands that came from a peer, a save or
+a mod?
+**Options:** (a) The world's command capacity (4,096 by default, A9): a tick publishes one event per refused
+command and cannot refuse more commands than its queue holds, so no run of refused orders can ever fail a
+tick. The two buffers cost 328 KB a world at the default. (b) The world's event capacity (8,192 by default,
+A14): 655 KB a world, and a host that builds a queue larger than that capacity gets a failed tick out of
+untrusted input, which goal.md's *Decisions already made* rules out. (c) A capacity of its own, passed in:
+one more number every host would have to have an opinion about, and the exact bound is already known.
+**Chosen:** (a). The engine registers the type before any module, so a pack reads it by its ID alone and a
+pack that tries to register it fails the load as any duplicate does.
+**To change it later:** One argument at the world's build.

@@ -322,6 +322,11 @@ public class WorldAllocationTests
     public void AdvanceAndReadTheOutboundEvents_WithEveryTicksCommandsRejectedAfterWarmUp_AllocateNothing()
     {
         const int SignalsATick = 8;
+
+        // Fewer ticks than the other measurements take: each of these ticks rejects sixteen commands and
+        // publishes twenty-four events, so a thousand of them run the path enough times to catch a byte and
+        // stay well inside the fast tier's second (progress.md, T6).
+        const int Ticks = 1_000;
         using var host = new WorldHost(
             timedTicks: 64,
             hashTicks: HashTicksKept,
@@ -360,7 +365,7 @@ public class WorldAllocationTests
         SubmitATicksCommands(world, post, targetTick: 2, refused);
         var read = 0L;
 
-        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ =>
+        var allocated = Allocation.Measure(WarmUpRuns, Ticks, _ =>
         {
             SubmitATicksCommands(world, post, world.Tick + TicksQueuedAhead - 1, refused);
             world.Advance();
@@ -371,8 +376,8 @@ public class WorldAllocationTests
 
         // Nothing was skipped: the host took every tick's signals and every tick's rejections, and the tick
         // left the sim's own queue empty.
-        Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns));
-        Assert.That(read, Is.EqualTo((long)(WarmUpRuns + MeasuredRuns) * (SignalsATick + CommandsATick)));
+        Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + Ticks));
+        Assert.That(read, Is.EqualTo((long)(WarmUpRuns + Ticks) * (SignalsATick + CommandsATick)));
         Assert.That(world.EventQueueIsEmpty, Is.True);
     }
 

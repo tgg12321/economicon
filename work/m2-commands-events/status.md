@@ -1,3 +1,3 @@
-**Now:** Mods can send each other messages inside a step, read in one order; 5 of 10 steps done
+**Now:** A refused order now leaves a note the game and the screen can read; 6 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-10T10:11:16Z
+**Updated:** 2026-12-10T10:45:17Z

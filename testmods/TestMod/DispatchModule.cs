@@ -39,6 +39,12 @@ public sealed class DispatchModule : IModule
     /// <summary>The ID of the mod's system, which runs the action itself.</summary>
     public static NamespacedId System { get; } = new("testmod:dispatching");
 
+    /// <summary>
+    /// The ID of the mod's sim event type, which it publishes whenever crates go down a lane: another pack
+    /// reads it in the same tick by this ID alone, and the host reads it when the tick closes.
+    /// </summary>
+    public static NamespacedId Dispatched { get; } = new("testmod:dispatched");
+
     public NamespacedId Id { get; } = new("testmod:dispatch-desk");
 
     public ModuleVersion Version => new(1, 0, 0);
@@ -55,10 +61,12 @@ public sealed class DispatchModule : IModule
         ArgumentNullException.ThrowIfNull(builder);
 
         var desk = builder.AddTableStore(Desk, Lanes, typeof(long));
-        var dispatch = builder.AddAction(new ActionDeclaration<Dispatch>(Dispatch, new Dispatching(desk))
-        {
-            Writes = [Desk],
-        });
+        var dispatched = builder.AddOutboundEventType<TestMod.Dispatched>(Dispatched);
+        var dispatch = builder.AddAction(
+            new ActionDeclaration<Dispatch>(Dispatch, new Dispatching(desk, dispatched))
+            {
+                Writes = [Desk],
+            });
 
         builder.AddCommandType(Dispatch, dispatch, TestMod.Dispatch.TryRead);
         builder.AddSystem(new SystemDeclaration(System, SystemPhase.Update, new Dispatcher(dispatch))
@@ -69,7 +77,8 @@ public sealed class DispatchModule : IModule
 
     // Sends crates down a lane, and refuses a dispatch the lane has no room left for: the validation reads
     // the state of the moment it runs, so what a tick's earlier dispatches sent decides this one's verdict.
-    private sealed class Dispatching(TableStore desk) : IAction<Dispatch>
+    private sealed class Dispatching(TableStore desk, WorldEvent<TestMod.Dispatched> dispatched)
+        : IAction<Dispatch>
     {
         // Read once, as a mod reads every ID it names: a refusal on the tick path builds no text.
         private readonly ActionVerdict _laneFull = ActionVerdict.RejectedBecause(new NamespacedId(LaneFull));
@@ -90,6 +99,9 @@ public sealed class DispatchModule : IModule
         {
             var crates = desk.Write<long>(CratesColumn);
             crates[input.Lane] = checked(crates[input.Lane] + input.Crates);
+
+            // Whoever ran the action: a command the world applied, or the mod's own system calling it.
+            dispatched.Publish(in context, new TestMod.Dispatched(input.Lane, input.Crates));
         }
     }
 

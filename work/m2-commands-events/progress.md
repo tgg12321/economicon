@@ -931,3 +931,130 @@ outbound events, which is where a verb will read them.
   type and many quiet ones pays for the busy one everywhere.
 - `WorldEvents.Find` walks the world's event types by ID at registration, as `WorldStores` and
   `RegisteredCommands` walk theirs; T4's follow-up about sharing that sort-and-scan now has a third caller.
+
+## T6 — The rejection event, outbound events, and the mod's own event (2026-12-10)
+
+**What changed.** A rejected command now leaves a sim event beside the line it writes. The engine registers
+one event type for every world, `engine:command-rejected`, before any module registers anything, and marks it
+outbound; its payload (`CommandRejected`) carries the command type, player slot, target tick, sequence and
+reason, the two IDs as their 64-bit keys (A16). The command step publishes one per refusal, so a pack reads it
+by that ID alone in the tick the command targeted — ApplyCommands runs before every other phase, so a system
+of `Update` sees the whole tick's refusals — and a system's own call of an action still gets its verdict back
+and leaves no event.
+
+A module marks an event type outbound with `ModuleBuilder.AddOutboundEventType<T>`, and the host reads that
+tick's events from `WorldEvent<T>.OutboundLastTick` once `Advance` has returned. An outbound type holds two
+buffers and swaps them when the tick closes (A17): the published count goes back to 0, so the sim's event
+queue is still empty at every tick boundary, the host's events are not copied, and they stay put while the
+next tick publishes into the other buffer — presentation reads what the sim published, never what the sim is
+publishing. The engine's rejection type takes the world's command capacity rather than its event capacity
+(A18), because a tick cannot refuse more commands than its queue holds, so no run of refused orders can fail
+a tick on the event capacity.
+
+`testmods/TestMod` registers its own outbound event type, `testmod:dispatched`, through the public API alone:
+the dispatch action publishes one whenever crates go down a lane, whether a command or the mod's own system
+ran it. A test-only module outside TestMod (`tests/Economicon.Cli.Tests/CrateWatchModule.cs`) names only that
+ID and reads the mod's events in the tick they were published, and names `engine:command-rejected` the same
+way to read a refused dispatch as a host does.
+
+### Decision: how outbound events survive the tick that published them (T6, 2026-12-10)
+**Options:** (a) Two buffers a type, swapped at the tick's close: 0 bytes a tick (measured, below), the host's
+events untouched while the next tick runs, one extra array per outbound type. Bevy's ECS holds its events the
+same way — `Events<E>` "is implemented using a variation of a double buffer strategy" and `update` "Swaps the
+event buffers and clears the oldest event buffer" — but keeps them for two updates and then "they will be
+dropped silently", where this engine keeps a tick's events for that tick alone and never drops one (a publish
+past the capacity fails the tick, T5). (b) One buffer with the count kept for the host: no second array, and
+the host's events are overwritten under it as the next tick publishes, which the frame-never-waits rule
+forbids. (c) Copy the tick's events into the host's own buffer at the close: the same promise as (a), plus a
+copy of up to 10,000 payloads a tick.
+**Sources:** docs.rs/bevy_ecs/0.14.2/bevy_ecs/event/struct.Events.html, opened in this session (the quotes
+above are that page's). `docs.rs/bevy_ecs/latest/.../struct.Events.html` is gone (404) and the `latest`
+module index no longer describes buffered events at all, so the version-pinned page is the one cited. The
+0-byte figure is this session's own measurement (`AdvanceAndReadTheOutboundEvents_...`, below).
+**Chosen:** (a), for types a module marks outbound only. A type the sim keeps to itself pays no second array,
+and the swap is two reference writes however many events the tick published.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 20.6s` (build, fast tests, guard scan).
+Key tests:
+- The rejection event (`tests/Economicon.Sim.Tests/WorldRejectionEventTests.cs`):
+  `Advance_WithARejectedCommand_PublishesItToASystemOfUpdateInTheTickItTargeted` (all five fields, three
+  ticks, read only in the tick the command targeted),
+  `Advance_WithACommandOfATypeNoModuleRegistered_PublishesTheEnginesOwnReason`,
+  `Advance_WithASystemCallingAnActionThatRefusesItsInput_PublishesNoRejection` (the caller's verdict is the
+  refusal and nothing was published), `Advance_AfterATickWithARejection_StartsTheNextTickWithNone` and
+  `Advance_WithARejectedCommand_PublishesItBeforeEverySystemOfApplyCommands`.
+- Outbound events (`WorldOutboundEventTests`):
+  `Advance_WithAModulesOutboundEventType_GivesTheHostTheTicksEventsInPublishOrder`,
+  `Advance_AfterATickThatPublishedNone_GivesTheHostNoneOfTheTickBeforeIt`,
+  `Advance_WithAnEventTypeNoModuleMarkedOutbound_GivesTheHostNone`,
+  `Advance_WithARejectedCommand_GivesTheHostTheRejection`,
+  `OutboundLastTick_WhileTheNextTickPublishes_StillHoldsTheTickBeforeIt` (read from inside the next tick,
+  which is the only place a test can see the host's buffer mid-tick),
+  `Advance_WithAHostThatReadsTheOutboundEvents_LeavesTheTrailOfOneThatIgnoresThem` (every trail entry of two
+  worlds, one host reading each tick's events and one never looking) and
+  `EventQueueIsEmpty_WithTheLastTicksOutboundEventsStillReadable_IsTrue`.
+- Registration (`WorldEventRegistrationTests`):
+  `Build_WithAModuleRegisteringTheEnginesRejectionType_FailsNamingThatIdAndBothModules` — a pack cannot take
+  the engine's type over and decide what every refusal of the world looks like.
+- The mod (`tests/Economicon.Cli.Tests/DispatchTests.cs`):
+  `World_GivenTheModsCommand_PublishesTheModsEventToAnotherPackInTheSameTick` (the watching pack's whole
+  sequence over two ticks: the command's dispatch at the tick it targeted, then the mod's own system's),
+  `World_AfterATickOfTheModsDispatches_GivesTheHostThatTicksEvents` and
+  `World_GivenTheModsCommandOverItsLimit_GivesTheHostARejectionCarryingTheModsOwnReason` (the mod's
+  `testmod:lane-full` key, and two runs giving the same event).
+- 0 bytes: `WorldAllocationTests.AdvanceAndReadTheOutboundEvents_WithEveryTicksCommandsRejectedAfterWarmUp_AllocateNothing`
+  — 1,000 ticks, each rejecting 16 commands and publishing 8 signals of an outbound type, with the host
+  reading both after every Advance: 0 bytes, 181 ms on its own. (The existing
+  `Advance_WithEveryTicksCommandsRejectedAfterWarmUp_AllocatesNothing` runs 10,000 such ticks and stays at
+  0 bytes with the publish added, 359 ms.) Three gate runs in a row reported fast tests over a second — a
+  different handful each time, mostly render and file-scanning tests this change does not touch — while the PC
+  ran a game, a 4 GB Java process and a QEMU VM; measured alone, every allocation test of the fixture is
+  13–359 ms and the whole fixture 1 s. The new test was cut from 10,000 ticks to 1,000 so that it has room to
+  spare on a busy machine.
+- Red first, and each new behavior proven by taking it out again: with the publish gone from the command step,
+  exactly the 5 tests that read a rejection failed (the 6th, which asserts a system's own call publishes
+  none, passed, as it must); with the engine's type not marked outbound, exactly
+  `Advance_WithARejectedCommand_GivesTheHostTheRejection`; with one buffer for both (the host handed the array
+  the next tick publishes into), exactly `OutboundLastTick_WhileTheNextTickPublishes_StillHoldsTheTickBeforeIt`,
+  which is what proves the second buffer earns its memory.
+
+**Looked at.** A host program of its own (git-ignored `tmp/t6-host`), a world of TestMod plus a pack that
+names the mod's event type and the engine's rejection type by ID and nothing else, given one dispatch the mod
+accepts at tick 0 and one over the lane's limit at tick 1:
+
+```
+tick 0: eventQueueIsEmpty=True
+  dispatched lane 1 crates 3
+  dispatched lane 0 crates 1
+tick 1: eventQueueIsEmpty=True
+  dispatched lane 0 crates 1
+  rejected 'testmod:dispatch' slot 0 tick 1 sequence 0: testmod:lane-full
+```
+
+That is goal.md item 3 end to end: the host takes each tick's outbound events in the order the tick's systems
+read them, the refused dispatch sends no crates and hands over the mod's own reason, and the sim's event queue
+is empty at both boundaries. `dotnet run --project src/Economicon.Cli -- diag --json --runs tmp/t6-look`: exit
+code 0, and the run's `metrics.json` still lists 103 series with the same three engine ones — this change adds
+no series, because a rejection event is counted in `engine:events.published` with every other sim event. There
+is still no `econ` verb that submits a command (goal.md, *Out*), so the host program is where this path is
+looked at.
+
+**Notes for review, and the reasons for them.**
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: the 22 lines of `CommandRejected` (a public record struct
+  brings its own equality, deconstruction and `ToString`), `ModuleBuilder.AddOutboundEventType`,
+  `WorldEvent<T>.OutboundLastTick` and `CommandRejections.EventType`.
+- No test was removed, renamed or skipped by this task, and no analyzer setting or package changed.
+
+**Follow-ups noticed.**
+- `engine:command-rejected` takes 2 × 4,096 × 40 bytes (328 KB) a world at the default command capacity, even
+  in a world whose host never submits a command. A host that wants it smaller passes a smaller
+  `CommandCapacity` today; sizing the buffers by the commands a tick may apply, rather than by the whole
+  queue, is where this goes if a sweep of many worlds ever feels it.
+- The capacity message a publish past the limit throws names `WorldBuilder.EventCapacity`, which is not what
+  the engine's own type is sized by (A18). The case is unreachable for that type by construction, so the text
+  was left alone rather than made conditional.
+- A host cannot ask a world which of its event types are outbound: it reads the types its own modules hold.
+  Presentation taking them generically is M5 (goal.md, *Out*), and that is where the question belongs.
+- `WorldEvent<T>.OutboundLastTick` is empty for a type nobody marked outbound rather than refusing the read.
+  The module that registered the type knows which it is; a world-level list (above) would make the refusal
+  worth having.

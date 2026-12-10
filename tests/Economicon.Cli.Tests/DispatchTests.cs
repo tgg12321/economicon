@@ -104,6 +104,81 @@ public class DispatchTests
         });
     }
 
+    /// <summary>
+    /// A pack outside the mod reacts to it: the mod publishes its own sim event when crates go down a lane,
+    /// and a module that names only the event type's ID reads it in the tick it was published in - the
+    /// command's dispatch in the tick the command targeted, and the mod's own system's in every tick.
+    /// </summary>
+    [Test]
+    public void World_GivenTheModsCommand_PublishesTheModsEventToAnotherPackInTheSameTick()
+    {
+        var seen = new List<(long Tick, Dispatched Dispatch)>();
+        using var run = new DispatchRun(new CrateWatchModule(seen));
+
+        run.Dispatch(tick: 1, Lane, Crates);
+        Advance(run.World, ticks: 2);
+
+        Assert.That(seen, Is.EqualTo(new[]
+        {
+            (0L, new Dispatched(DispatchModule.LaneTheModFills, Crates: 1)),
+            (1L, new Dispatched(Lane, Crates)),
+            (1L, new Dispatched(DispatchModule.LaneTheModFills, Crates: 1)),
+        }));
+    }
+
+    // The mod's event type is outbound, so the host takes the tick's dispatches when the tick closes, as
+    // presentation and a log do.
+    [Test]
+    public void World_AfterATickOfTheModsDispatches_GivesTheHostThatTicksEvents()
+    {
+        var watch = new CrateWatchModule([]);
+        using var run = new DispatchRun(watch);
+
+        run.Dispatch(tick: 0, Lane, Crates);
+        run.World.Advance();
+
+        Assert.That(watch.Dispatches!.OutboundLastTick.ToArray(), Is.EqualTo(new[]
+        {
+            new Dispatched(Lane, Crates),
+            new Dispatched(DispatchModule.LaneTheModFills, Crates: 1),
+        }));
+    }
+
+    /// <summary>
+    /// A refused dispatch of the mod's leaves the engine's rejection event carrying the mod's own reason, so
+    /// a pack or a host learns why without reading the log. The mod's validation is part of the simulation,
+    /// so two runs of the same command give the same event.
+    /// </summary>
+    [Test]
+    public void World_GivenTheModsCommandOverItsLimit_GivesTheHostARejectionCarryingTheModsOwnReason()
+    {
+        var watch = new CrateWatchModule([]);
+        var twinWatch = new CrateWatchModule([]);
+        using var run = new DispatchRun(watch);
+        using var twin = new DispatchRun(twinWatch);
+
+        run.Dispatch(tick: 0, Lane, DispatchModule.CratesALaneHolds + 1);
+        twin.Dispatch(tick: 0, Lane, DispatchModule.CratesALaneHolds + 1);
+        run.World.Advance();
+        twin.World.Advance();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(watch.Rejections!.OutboundLastTick.ToArray(), Is.EqualTo(new[]
+            {
+                new CommandRejected(
+                    DispatchModule.Dispatch.Key,
+                    PlayerSlot: 0,
+                    TargetTick: 0,
+                    Sequence: 0,
+                    new NamespacedId(DispatchModule.LaneFull).Key),
+            }));
+            Assert.That(
+                twinWatch.Rejections!.OutboundLastTick.ToArray(),
+                Is.EqualTo(watch.Rejections!.OutboundLastTick.ToArray()));
+        });
+    }
+
     private static void Advance(World world, int ticks)
     {
         for (var tick = 0; tick < ticks; tick++)
@@ -132,11 +207,11 @@ public class DispatchTests
         private readonly JsonLinesLog _log;
         private readonly JobScheduler _jobs = new(threadCount: 1);
 
-        internal DispatchRun()
+        internal DispatchRun(params IModule[] alongside)
         {
             var time = TimeProvider.System;
             _log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
-            World = new WorldBuilder([new DispatchModule()])
+            World = new WorldBuilder([new DispatchModule(), .. alongside])
             {
                 Seed = new WorldSeed(7),
                 Time = time,
