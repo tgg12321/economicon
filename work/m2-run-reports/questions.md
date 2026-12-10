@@ -156,3 +156,27 @@ force, and a file that asks for too few is refused before the run with the numbe
 
 **To change it later:** one line of the file description, one number read from the file, and the files written
 in the meantime that give it.
+
+## A11 (T9, 2026-12-10): Running many worlds always asks you which numbers to start them from
+
+**Question:** Should the command that runs many worlds at once require the list of starting numbers, or fall
+back to the one the test world's own file names?
+**Options:** Require it, so running many worlds always says out loud which ones it ran and a reader of the
+report can start any one of them again by itself. Fall back to the file's own number, which would quietly
+run the same world many times over and look like many worlds when it is one.
+**Chosen:** Require it. Asked without them, the command says what to type and stops, and nothing is run or
+written. An empty or backwards range is the same: it would run no world at all, so it is a mistake rather
+than a sweep of nothing.
+**To change it later:** a fallback would be a few lines, and nothing written today would have to change.
+
+## A12 (T9, 2026-12-10): What you type beats what the test world's file says
+
+**Question:** When both the test world's file and the command you type say how much of the machine to use,
+which one wins?
+**Options:** What you type, which is how every other setting of this kind already works and lets anyone
+measure the same test world on a different machine without editing it. The file, which would mean editing a
+shared file to try something on your own machine, and editing it back afterwards.
+**Chosen:** What you type. The file's number is the starting point; the command overrides it; with neither,
+the machine's own count stands, which is what these commands used before the file could say anything. The
+report always records the number that was really used, so the times in it say what they were measured on.
+**To change it later:** one line, and the reports already say which number was used either way.

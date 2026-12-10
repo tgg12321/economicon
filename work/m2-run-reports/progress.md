@@ -1479,3 +1479,203 @@ Both files are also listed because the merge brought main's own additions to the
   merge from main grew by about fifty, and the slow run was a cold read of files the build had just written.
   Nothing in this task touched them and the gate is green; if a CI runner with a cold cache trips them, what
   they really want is the repository's tracked files rather than a directory walk.
+
+## 2026-12-10 - T9: many worlds on one pool, with the thread count a scenario may set
+
+**What changed**
+
+Three things, each with its own tests.
+
+*A scenario says how many threads its systems may split their work across.* `settings.workerThreads` joins
+the settings block, least 1, and is absent by default, which leaves the host's own count standing
+(`JobThreads.Default`, one fewer than the machine's logical processors). The order is: `--threads` where the
+command line gave it, else the scenario's setting, else the host's. `report.json`'s settings block now
+carries `workerThreads`, and it is the count the run *really* ran on, not what the file asked for, so the
+times beside it say which threads they were measured on. `econ run`'s command line moved into `RunOptions`,
+a seam the sweep shares: the two verbs take the same seven options the same way and the sweep adds its own
+two.
+
+*`econ sweep <scenario> --seeds a..b`.* One world per seed of the range, every world in this process on one
+`JobScheduler` the worlds share, each world into a folder named by its seed inside the sweep's run folder,
+as a run folder in its own right (its own `report.json`, `log.jsonl` and, with `--trace`, `trace.json`), and
+all of them into the sweep's own `report.json`. Every world runs whatever the ones before it did. The exit
+code is the worst of what happened: 3 if any world's system threw, else 1 if any world's claim did not hold,
+else 0; a malformed or empty seed range, a file that is not a scenario and a module the catalog has not are
+all 2, refused before a world runs. `--json` prints a page of worlds with the total and `--skip` for the
+next page; the text output prints the same facts and the words to type for the rest. The verb is one more
+entry of the dispatch table, so `econ help` lists it and its codes by construction (A5 is now discharged).
+
+*The zones of a captured hitch name the thread that ran them.* That was already true
+(`HitchCapture.WriteTheZone` writes `zone.ThreadNumber`); what was missing was a test that could tell it
+from a capture that put every zone on the calling thread. `ChunkedZoneModule` now counts its chunks per
+thread as it runs them, and the test holds the hitch's chunk zones per thread against those counts, so the
+claim holds however the scheduler happened to deal the chunks out.
+
+Three smaller pieces behind them: `ReportJson` holds the blocks a run report and a sweep report say the same
+way (the engine, the scenario with its settings, a hash, a set of three times), so the two reports cannot
+drift apart and `RunReport` lost its own copies; `TickTimes.AddAll` merges one set of buckets into another,
+which is how the sweep's own tick numbers are every tick of every world without a reading of its own per
+tick; and `RunFolder.Under` makes a world's folder inside the sweep's.
+
+`docs/formats/sweep-report-file.md` documents the aggregate with an example, and `econ help --json` lists it
+as a third format with its version.
+
+**Evidence**
+
+`pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 28.6s` (build 12.0s, fast tests 11.8s, guard scan 4.8s).
+The new slow tests, run on their own with the rest of their files: `Passed! - Failed: 0, Passed: 32`,
+339 ms for `WorkerThreadsTests` and `SweepCommandTests` together.
+
+Tests, 33 new:
+
+- `WorkerThreadsTests` (6, `Economicon.Cli.Tests`): the setting taking effect and saying so in the report,
+  the option beating the setting, neither given leaving the host's default,
+  `Run_WithAWorkerThreadSettingUnderOne_ExitsTwo_NamingTheField`,
+  `Run_OfOneScenarioOnOneThreadAndOnEight_GivesTheSameHashTrailAndTheSameClaims` (`Slow`) over a world
+  whose state is a non-commutative fold of 64 chunks, so a run that combined them in another order or let
+  two threads race reaches another number, another store hash and another trail, and
+  `Report_OfACapturedTickOfAWorldThatSplitsItsWork_NamesTheThreadThatRanEachZone` (`Slow`).
+- `SweepCommandTests` (26): one world per seed with each world's own report; exit 0 with every world passing;
+  the aggregate's per-world seed, pass, final hash, failed count and tick times, with the three worlds'
+  hashes unique; the sweep's own tick count being every tick of every world; a failed world not stopping the
+  four after it; `Sweep_WhereOneWorldsSystemThrows_ExitsThree_WithBothCountsInTheReport` (3 worlds, 1 broke,
+  2 did not hold); the broken world naming its tick, system and module; seven malformed seed ranges; five
+  command lines it does not know; a file that is not a scenario; a module the catalog has not;
+  `Sweep_OnOneThread_` and `Sweep_OnEightThreads_GivesEachWorldTheTrailRunGivesThatSeedAlone` (the latter
+  `Slow`) over a scenario whose state depends both on the seed and on a parallel reduction; and the three
+  paging tests (a page of 2 of 5 worlds, the next page by `--skip`, and the text output saying what to type).
+- `TestModScenarioTests.Sweep_WithTheScenarioTheModShips_OverFourSeeds_ExitsZero_AndLeavesEveryWorldItsOwnReport`:
+  the mod's own file over seeds 1 to 4 in-process, exit 0, four worlds passed, and the mod's metric series
+  in each of the four worlds' own reports.
+
+`git grep -ci testmod -- src` finds nothing still (0 files), so the mod reaches the sweep through the
+catalog alone. `RunAllocationTests` stayed green (4 of 4), which is what says the shared report writers did
+not put an allocation back into a tick.
+
+**Looked at by hand, through the CLI** (not only through the tests)
+
+A sweep of the engine's own diagnostics scenario over seeds 1 to 3 on 2 threads printed
+
+```
+Swept 'engine:diag-load' over seeds 1..3: 3 worlds of 10 ticks. Pass.
+Sweep 20261210-193451-a7a4c1 written to ...\tmp\t9\runs\20261210-193451-a7a4c1
+3 passed, 0 failed, 0 of them broke.
+Seed 1: pass, hash e4f564b215f1ab88, 0 claims did not hold
+Seed 2: pass, hash e4f564b215f1ab88, 0 claims did not hold
+Seed 3: pass, hash e4f564b215f1ab88, 0 claims did not hold
+```
+
+(the engine's diagnostics load draws nothing from the seed, so its three worlds share a hash, which is
+itself worth seeing). The sweep's folder held the aggregate and one folder per seed, each with its own
+report and log and no leftover hitch file. The aggregate read back exactly as
+`docs/formats/sweep-report-file.md` describes it, and `--json` printed one line holding the totals and the
+page. The scratch folder it wrote into was under the ignored `tmp/` and has been removed.
+
+### Decision: do a sweep's worlds run one after another on the shared pool, or side by side? (T9, 2026-12-10)
+
+**Options:**
+
+- *One world at a time, the whole pool each.* A world's systems split their work across every thread of the
+  pool, exactly as they do under `econ run`, and the next world starts when the last one ends. Measured on
+  the owner's PC in Release (the engine's diagnostics load, 200 ticks, 8 worker threads, the owner's game
+  and the other lanes on the machine): a world run alone had a median tick of 36,607 ns; the eight worlds of
+  one sweep of seeds 1 to 8 had medians of 43,519, 38,399, 39,935, 39,679, 37,887, 37,119, 39,423 and
+  37,119 ns - every world after the first within 6 % of the solo median, and the first carrying the
+  process's warm-up. So being swept costs a world next to nothing, which is what T10's "at most 1.1 times
+  the sum of each world run alone" asks of `sweep-load`.
+- *Many worlds at once, a calling thread each, sharing the workers.* `JobScheduler` does serve more than one
+  call at a time (`TakeACall`, and `Run_WithTwoCallsInProgress_DealsTheWorkersChunksToBothInTurn`), so this
+  is buildable. It would fill the pool on a scenario whose systems are mostly serial. Against it: a world's
+  calling thread is thread 0 of its scheduler, which is what `Chunk.ThreadNumber` and
+  `Profiler.OpenZone(name, chunk)` index by, so each world in flight needs a ring per thread of the whole
+  pool - at T5's measured 64 KiB a thread, 32 worlds of 8 threads is 16 MiB of rings against 512 KiB. And a
+  world's *times* would then depend on how many other worlds were in flight, which is the one thing a
+  report's numbers must not depend on; T10's budget is stated against the sum of solo runs and only the
+  sequential form can be held to it.
+
+**Sources:** the engine's own `JobScheduler.Run` and `Chunk.ThreadNumber` doc comments (a chunk's thread
+"may index storage a job keeps per thread; it must never reach a result"), `Profiler.OpenZone(string, in Chunk)`
+(which refuses a chunk whose thread number is past the rings the profiler was made for), T5's ring
+measurement in this file, and the measurement above, run in this session. Prior art: FoundationDB's
+simulator, which "is able to conduct a _deterministic_ simulation of an entire FoundationDB cluster within a
+single-threaded process", and whose value is that "[d]eterminism is crucial in that it allows perfect
+repeatability of a simulated run, facilitating controlled experiments to home in on issues"
+(https://apple.github.io/foundationdb/testing.html, read this session) - the unit of reproducibility there
+is one run in one process, not many interleaved. TigerBeetle's VOPR was the other place to look; neither its
+docs page nor its liveness write-up (https://tigerbeetle.com/blog/2023-07-06-simulation-testing-for-liveness/,
+both read this session) says how its runs are scheduled, so nothing of it is cited here.
+
+**Chosen:** one world at a time on the whole shared pool. It is the form in which a swept world is
+*identical* to the same seed run alone - the goal's own acceptance - it costs under 6 % per world by
+measurement, and it keeps the profiler's rings at one pool's worth. If a scenario of mostly serial systems
+ever makes the idle workers worth having, the worlds are already independent, so running several at once is
+an addition and not a rewrite.
+
+### Decision: what shape does the aggregated report take? (T9, 2026-12-10)
+
+**Options:**
+
+- *Totals on the root, one row per world under it.* The shape JUnit XML has used for twenty years: a root
+  carrying `tests`, `failures`, `errors`, `skipped` and `time` over all suites, each child case carrying its
+  own `name` and `time` and at most one result element, and "a test passed if there isn't an additional
+  result element". Read this session at https://github.com/testmoapp/junitxml and
+  https://llg.cubic.org/docs/junit/ (whose schema requires `name`, `tests`, `failures` and `errors` on a
+  suite and `name` on a case, and whose sample comments define the root's counts as "from all testsuites").
+  Totals and rows both, with the rows the thing you read and the totals the thing you check.
+- *Rows only, the reader sums them.* What `cargo nextest`'s machine-readable output gives: newline-delimited
+  JSON, so aggregation is left to the consumer. Smaller to write; it makes every reader reimplement the
+  counts, and a sweep's point is the one number that says whether to look further.
+
+**Sources:** the two JUnit references above, and nextest's own docs
+(https://nexte.st/docs/machine-readable/libtest-json/, which also says that format is experimental and that
+"[a] JSON schema is not currently available"), all read this session.
+
+**Chosen:** totals *and* rows, as JUnit has them: `totals` with `worlds`, `passed`, `failed` and `errored`,
+`pass` beside it, `tickTimes` over every tick of every world, and `worlds` as a row per seed with its
+folder, its final hash, its failed-claim count, its error count and its own three times. Two departures
+from JUnit, both because this is JSON and not XML: a row carries `pass` rather than being a pass by the
+absence of a child, because a reader of JSON filters on a field; and a broken world is counted in `failed`
+as well as in `errored`, because it did not hold either, with both counts given so the two kinds can still
+be told apart. The rows go onto the stream as their worlds finish, as `RunReport` does, so a sweep of 32
+worlds buffers no more than a sweep of 1.
+
+### Decision: where does a world of a sweep write, and what is it named? (T9, 2026-12-10)
+
+**Options:** a folder per world named by its seed, inside the sweep's own run folder - a reader looking for
+the world that broke opens the folder the seed names, the names read the same on every machine, and each
+world is a run folder in its own right, so everything that reads a run folder reads one of these. Or a run
+folder per world beside the sweep's, with the sweep's report naming them - each world then has a run ID of
+the usual form, but the runs folder fills with 32 unrelated folders per sweep and nothing but the report
+says they belong together.
+
+**Chosen:** the first; a world's own ID is the sweep's ID and its seed folder together, so a world still
+says which sweep it came from. `RunFolder.Under` is the one new member it needed, and `FileMode.CreateNew`
+still means no run ever writes over another's file.
+
+**Test changes (reasons)**
+
+- `HelpCommandTests.Help_WithJson_ListsTheFileFormatsWithTheirVersionsAndWhereTheyAreDocumented` gained a
+  third entry: this task defines the sweep's report as a format of its own, and that test is the list of the
+  formats the binary has. The task changes that behavior, which is what the list is for.
+- `ChunkedZoneModule` gained a per-thread chunk counter (and a parameterless constructor, so its existing
+  user is untouched): the new test needs to know which thread really ran each chunk to be able to fail.
+- `RunsFolder` (the test helper) now counts a world's folder under a run folder as a run folder, because a
+  sweep's folder holds one per world. It still refuses to delete anything else.
+- Three new tests are `[Category("Slow")]`: they each start a pool of eight threads, and a pool of eight
+  beside the whole fast suite running in parallel is the contention every other `econ run` test avoids by
+  asking for one thread (the T2 note above). They run in `check.ps1 -Full` and on CI at every push, with
+  the same assertions; nothing was loosened. Marked after the first full-suite run put them at 1.1 to 1.7 s
+  under load while they take 339 ms on their own.
+
+**Notes for review added by this task:** none. The two notes the check lists (the two declared public API
+files) are T8's and already have their reason above; this task declared no new public API.
+
+**Follow-ups noticed** (not tasks)
+
+- `SweepTotals.Pass` is serialized into the sweep's JSON summary inside `totals` as well as at the root, the
+  same reader's-convenience duplication T4 noticed in `help --json`. One of the two could go.
+- A sweep of a very wide seed range is accepted and would run until stopped. Nothing in this goal or its use
+  reaches it, and a bound is a number only the owner should pick, so it is not a task; worth a word if
+  sweeps ever run unattended.
+- `econ sweep` runs its worlds in seed order and nothing lets a reader ask for one seed of a range again.
+  `econ run` on the scenario with that seed is the way, which is what the sweep's own rows point at.
