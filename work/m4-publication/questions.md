@@ -50,3 +50,43 @@ interface: the same cost, but one delegate per column and per value kind instead
 **Chosen:** (a). The sources, the full numbers and what ECON0100 admits are in progress.md, T2.
 **To change it later:** The seam is one interface of two methods on the sim's public API; changing its shape
 would change every publication writer with it.
+
+## Q1 (T2, 2026-12-11): Should the quick check fail a step that runs long while you play?
+**Decision:** The quick check fails any step that takes over a second. Keep that fixed, or let it stretch
+while the machine is busy?
+**Why it matters:** While you play or run a virtual machine, the check turns red on parts nobody touched, so
+agents re-run it until it comes out green instead of building. It can also hide a real slowdown in the noise.
+**Choices:**
+- **Let the limit stretch when the machine is busy** (recommended): strict on a quiet machine, and it stops
+  crying wolf while you play. A part that genuinely got slower is still caught.
+- **Leave it as it is**: nothing to change. Agents keep re-running the check, a minute or two each time, and
+  cannot finish a session until a run comes out clean.
+- **Give every step more time**: simplest to do, but then a part that really did get slower passes unnoticed
+  on a quiet machine too.
+**Recommendation:** The limit is there to keep the quick check quick. Measuring it against how busy the
+machine is keeps that promise without failing work that is fine.
+**Question:** `scripts/check.ps1:22` sets `$FastTestLimitSeconds = 1.0` as a constant, and
+`Get-TestProblems` (line 106) turns the gate red for any *passing* fast-tier test over it. On this PC under
+the owner's own load a different random set of unrelated tests crosses it every run. Should that limit scale
+with how loaded the machine is, or stay a constant?
+**Context:** Three red runs in a row this session, each on a different set, none of them touched by this
+goal: (1) nine tests in the worker pool and the logger at 1.1 to 1.5 s, with the build itself at 107.5 s
+against its usual 10 s; (2) four - the sweep, the worker-thread default, the screenshot check and a two-world
+advance - at 1.0 to 1.2 s; (3) one, `MeasureEveryThread_OfAJobWhoseWorkersAllocate_AnswersTheirBytesAndNoneOfItsOwn`,
+at 1.1 s. `Get-Counter '\Processor(_Total)\% Processor Time'` read 56 to 63% of 32 logical processors busy
+(a QEMU virtual machine, Steam and Docker). Five runs in quieter minutes were green at 19.7 s to 58.6 s.
+Every test that crossed the limit starts worker threads or a thread pool, so it needs several cores scheduled
+at once, which is exactly what the agent job's below-normal priority does not get while the owner plays
+(`scripts/agent-job.ps1`, goal.md *Risks*). `scripts/check.ps1` is a process file, so the limit is not an
+agent's to change, and marking another lane's test slow to get green is forbidden outright.
+**Options:**
+- **(a, recommended) Scale the limit by how loaded the machine is.** Probe once at the start of a run (or
+  read processor time) and multiply the limit by what the probe says, with the constant as the floor. Keeps
+  the rule's meaning - a fast test is one that is fast on an idle machine - without failing on load.
+- **(b) Leave it constant and re-run.** No change to any file; every session pays the re-runs, and the Stop
+  hook cannot be satisfied deterministically on a busy PC.
+- **(c) Raise the constant.** One number, but it loosens the rule on a quiet machine too, where it is doing
+  real work.
+**Answer:** _(owner)_
+
+No task is blocked by this: T3 to T8 need nothing from it, and the gate is green on a quiet minute.

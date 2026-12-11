@@ -1,3 +1,3 @@
-**Now:** Moving values into the picture's own numbers as they are copied; 2 of 8 steps done
-**Health:** on-track
-**Updated:** 2026-12-11T08:34:00Z
+**Now:** 2 of 8 steps done; one question waits on you about the quick check going red while you play
+**Health:** slowed
+**Updated:** 2026-12-11T09:08:00Z

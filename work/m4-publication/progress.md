@@ -344,5 +344,6 @@ of the budget; T5 measures the real thing over a table store.
   the logger, the sweep and the screenshot check came in at 1.0 to 1.5 s. Three runs in a quieter minute were
   green at 28.5 s, 34.7 s and again green. Nothing here is a finding about those tests, and none was touched;
   a red gate whose only failures are times just over 1 s in tests the session did not change is machine load,
-  and the thing to do is run it again rather than mark anything slow. Whether the limit should be measured
-  against the machine rather than a constant is the owner's call, in whichever goal owns the gate.
+  and the thing to do is run it again rather than mark anything slow. The limit is a constant in
+  `scripts/check.ps1:22`, a process file, so whether it should scale with the machine is the owner's: parked
+  as Q1. It blocks no task.
