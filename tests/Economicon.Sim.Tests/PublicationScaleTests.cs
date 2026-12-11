@@ -21,7 +21,13 @@ public class PublicationScaleTests
     private const int Buffers = PublicationHandover<PublishedPlace>.MinimumBufferCount;
     private const int LoadRows = 100_000;
     private const int LoadPublications = 2_000;
+
+    // Ticks whose copy touches a buffer, or a page of a store, for the first time: the frame's budget is
+    // measured after warm-up (goal.md, Performance), so they are reported apart from the rest.
+    private const int WarmUpTicks = 100;
     private static readonly TimeSpan Patience = TimeSpan.FromMinutes(2);
+
+    private static readonly NamespacedId Moving = new("places:moving-view");
 
     [Test]
     public void Copy_AtPublishLoadsSize_ConvertsEveryColumnWhileAReaderTakesAndNeitherSideWaits()
@@ -64,6 +70,44 @@ public class PublicationScaleTests
         Report("one call per column, with previous values", copyTicks);
         Assert.Multiple(() =>
         {
+            Assert.That(handover.SimWaits, Is.Zero);
+            Assert.That(handover.ReaderWaits, Is.Zero);
+        });
+    }
+
+    /// <summary>
+    /// The same copy over a real table store of a world, which is the number goal item 4 asks for before
+    /// entities land: a hundred thousand rows a system writes every tick, published with the values of the
+    /// tick before, while a reader takes on another thread. The step's own time is what the world timed it
+    /// at, so this is the copy and nothing else of the tick around it.
+    /// </summary>
+    [Test]
+    public void Advance_OfAHundredThousandRowStoreWithPreviousValues_CostsWhatTheDecisionRecordSaysItDoes()
+    {
+        using var host = new WorldHost(timedTicks: LoadPublications, realClock: true);
+        var world = host.Build(
+            [new PlacesModule(LoadRows), ViewingModule.Of("places:moving", Moving, previousValues: true)]);
+        var handover = new PublicationHandover<PublishedPlace>(Buffers, LoadRows, previousValues: true);
+        world.Subscribe(Moving, new Publication<PublishedPlace>(handover, new PublishedPlaceWriter()));
+        using var reader = PublicationReader.Taking(handover);
+
+        for (var tick = 0; tick < LoadPublications; tick++)
+        {
+            world.Advance();
+        }
+
+        var copyTicks = CopyTimesOf(world);
+        Report("a world's table store, one call per column, with previous values", copyTicks);
+        Report("the same after warm-up", copyTicks[WarmUpTicks..]);
+        TestContext.Out.WriteLine(
+            FormattableString.Invariant(
+                $"the first tick's copy took {Microseconds(copyTicks[0])} us, and {reader.Takes} takes ")
+            + "finished while the sim copied");
+        Assert.Multiple(() =>
+        {
+            Assert.That(world.CopyCountOf(Moving), Is.EqualTo(LoadPublications));
+            Assert.That(world.CopyCountOf(PlacesModule.View), Is.Zero);
+            Assert.That(reader.Takes, Is.GreaterThan(0));
             Assert.That(handover.SimWaits, Is.Zero);
             Assert.That(handover.ReaderWaits, Is.Zero);
         });
@@ -119,6 +163,17 @@ public class PublicationScaleTests
         return copyTicks;
     }
 
+    // What the world timed its publish step at on each tick it still holds, which is the copy of every
+    // subscribed publication and nothing else of the tick (PublishStep runs last in the Publish phase).
+    private static long[] CopyTimesOf(World world)
+    {
+        var step = Array.Find(
+            WorldSystemTimes.Of(world),
+            system => string.Equals(system.Id, "engine:publish", StringComparison.Ordinal));
+        Assert.That(step, Is.Not.Null);
+        return step.Timestamps.ToArray();
+    }
+
     private static int TakeUntil(PublicationHandover<PublishedPlace> handover, long last)
     {
         var takes = 0;
@@ -144,7 +199,7 @@ public class PublicationScaleTests
         TestContext.Out.WriteLine(
             FormattableString.Invariant($"{shape}: {LoadRows} rows of ")
             + FormattableString.Invariant($"{Unsafe.SizeOf<PublishedPlace>()} bytes from two Fixed64 columns ")
-            + FormattableString.Invariant($"and one count, {LoadPublications} publications, copy ")
+            + FormattableString.Invariant($"and one count, {copyTicks.Length} publications, copy ")
             + FormattableString.Invariant($"{Microseconds(sorted[sorted.Length / 2])} us median, ")
             + FormattableString.Invariant($"{Microseconds(sorted[(int)(sorted.Length * 0.99)])} us 99th, ")
             + FormattableString.Invariant($"{Microseconds(sorted[^1])} us max"));

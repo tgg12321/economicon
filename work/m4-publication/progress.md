@@ -593,3 +593,97 @@ copy with previous values is about a quarter of the 0.5 ms budget. T5 measures i
 - A reader that subscribes one `Publication` to two IDs would have both copied into the one hand-over.
   Nothing in the repo does, and T3 already noted the same for subscribing twice to one ID; a view registry
   that refuses both is `m4-game-host`'s.
+
+## T5 (2026-12-11): publishing changes neither the world nor the sim thread's bytes
+
+Three proofs and one measurement, over what T1 to T4 built. The world's hash trail is the same whether
+anyone is watching, which is what a lockstep game compares between two machines; a publication cannot write
+a store; and a tick that copies two publications, keeps one's previous values and hands both to a reader on
+another thread allocates nothing on the sim thread.
+
+**How a publication is kept from writing (the answer goal item 4 asks for).** Its API makes it impossible,
+as T3's record said when the shape was settled: a publication is reached only as a `Publication`, whose whole
+surface is `Copy` of a span of values and `Publish`, and it is handed no store, no `SystemContext` and no
+world. `PublicationDeclaration` has `Reads` and no list of writes. The world's check on declared access is
+the second line, and this task pins it: `SystemStoreAccess.Writing` now has the branch its `Reading` already
+had, so a write while a publication's copy is running is refused naming the publication, its module and the
+store, instead of naming the engine's publish step - which declares no store and would read as the culprit.
+`Advance_WhenAPublicationsWriterWritesAStore_FailsNamingThePublicationAndTheStore` smuggles the store into
+the reader's writer (the only way to get one into a publication at all, `StoreWritingPlaceWriter`) and shows
+the refusal, with no publication handed over and the tick failed.
+
+**How the copy's own cost is measured.** The world already times every system of every tick
+(`World.GetSystemTime`, `WorldSystemTimes.Of`), and the copy is a system: `engine:publish`, which runs after
+every other system of the Publish phase. So the number is read off the world through its public API rather
+than from a stopwatch around `Advance`, which would carry the tick's other systems and its hash with it.
+`WorldHost` gained a `realClock` switch for it (its clock stands still by default so tests own every
+reading); without it every system time is 0.
+
+### Measurements: the copy of a 100,000-row table store with previous values
+
+Evidence for the shape, not a budget (goal.md, Performance: the budget is `publish-load`'s, which T8 records
+against a committed baseline). Owner's PC, Ryzen 9 9950X3D, Windows 11, Release,
+`PublicationScaleTests.Advance_OfAHundredThousandRowStoreWithPreviousValues_CostsWhatTheDecisionRecordSaysItDoes`.
+The scenario: a world whose table store has 100,000 rows of two `Fixed64` columns and one count, a system
+writing every row of all three every tick, a second system correcting one column in the Publish phase, the
+store hashed every tick, and a publication of all three columns with previous values subscribed by a reader
+on another thread that takes and releases continuously. 2,000 ticks; the first 100 are warm-up, where a
+buffer or a page of the store is touched for the first time.
+
+| Copy of 100,000 rows, after warm-up (1,900 ticks) | Run 1 | Run 2 | Run 3 |
+|------|------|------|------|
+| Median | 116.5 us | 122.9 us | 122.0 us |
+| 99th percentile | 217.0 us | 193.3 us | 198.4 us |
+| Maximum | 2,141.2 us | 254.4 us | 215.0 us |
+| The first tick (warm-up, reported apart) | 6,393.5 us | 4,433.4 us | 4,483.3 us |
+
+The machine read 33 to 60% busy on 32 logical processors during run 1 (another lane, a virtual machine and
+Steam) and quieter during runs 2 and 3, which is where the maximum differs: at the agent job's below-normal
+priority the sim thread is descheduled mid-copy (goal.md, *Risks*). The median is what the 0.5 ms budget is
+stated on and it is about a quarter of it, with a real store, a real tick and the previous values included -
+in line with T4's 20 us for the previous values over T2's 102.2 us for the current ones. The first tick costs
+40 times the median: 7.2 MB of buffers and 1.2 MB of store touched for the first time. T8 measures after
+warm-up, as every budget in this repo is.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 20.3s` (build 6.9 s, fast tests 11.6 s, guard scan),
+  after a red run whose only failures were three unrelated tests at 1.3 to 2.6 s - the render fence, the job
+  allocation reading and core-load's allocation - with the build itself at 52.7 s against its usual 7 to 18 s:
+  the load Q1 is parked about, not a finding about this task.
+- Fast test, 1 in `PublicationHashTrailTests`:
+  `Advance_WhateverIsSubscribedOrHeld_LeavesTheSameHashTrail`. Three worlds of the same two modules over 100
+  ticks: one nobody watches, one whose two publications (one with previous values) are both subscribed and
+  taken every tick, and one whose reader takes a publication and holds its buffer for 50 ticks while the sim
+  publishes into the rest. All three leave byte-identical trails of 200 entries, and the copy counts show the
+  comparison was not vacuous: 0 and 0 for the world nobody watches, 100 and 100 for each of the others.
+- Fast test, 1 in `PublicationAllocationTests`:
+  `Advance_WithPublicationsSubscribedAndAReaderOnAnotherThread_AllocatesNothingOnTheSimThread` - 0 bytes
+  under `Allocation.Measure` over 2,000 measured ticks after 100 of warm-up, with both publications copied on
+  every one of the 2,100 ticks, a reader thread taking throughout, and all four wait counts 0.
+- Fast test, 1 added to `WorldPublicationTests`:
+  `Advance_WhenAPublicationsWriterWritesAStore_FailsNamingThePublicationAndTheStore`.
+- Slow test, 1 added to `PublicationScaleTests` (the measurement above), now 4 in the fixture.
+- Looked at, not only asserted: the measurement's own reported lines, quoted above, which is where the first
+  tick and the maximum after warm-up came from and why they are reported apart. And
+  `dotnet run -c Release --project src/Economicon.Cli -- run scenarios/turn-order.json --json` gives exit 0
+  and `"pass":true` with the same 6 ticks, 1 system, 10 commands submitted and 1 rejected as before: a world
+  whose modules registered no publication is untouched. Nothing of a publication is in `econ` yet by design -
+  no engine module registers one until T8, which adds the world metrics and the `econ bench engine --json`
+  fields.
+
+### Notes for review
+
+- None of this task's own. The three the check lists are T2's, with their reasons in T2's entry.
+
+### Follow-ups
+
+- `Trail.EntriesOf` and `WorldTrail.Of` are two test helpers that read a world's hash trail into an array,
+  both already on `main` before this goal. This task used `Trail`, the one the hash-trail fixtures use; one
+  of the two should go.
+- `PlacesModule.Table` is the store of the world the module object last registered with, which is what a
+  test that has to reach a store from outside a system needs. Nothing hands one module object to two worlds
+  and then reads it; the two-world test does not.
+- The maximum copy after warm-up reached 2.1 ms in a run on a 33 to 60% busy PC, against 215 to 254 us in
+  quieter ones. Nothing to fix here - the budget is on the median and the goal says a timing test judges
+  counts and order only - but T8's baseline wants a quiet window.
