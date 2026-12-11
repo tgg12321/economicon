@@ -24,8 +24,8 @@ public sealed record ThingDef
     /// <summary>Text.</summary>
     public required string Label { get; init; }
 
-    /// <summary>A reference to another def, by <c>pack:name</c> and unresolved until it is looked up.</summary>
-    public required NamespacedId Needs { get; init; }
+    /// <summary>Another def, written as its <c>pack:name</c> and held as that def's dense ID.</summary>
+    public required ContentRef Needs { get; init; }
 
     /// <summary>A list of whole numbers.</summary>
     public required IReadOnlyList<long> Steps { get; init; }

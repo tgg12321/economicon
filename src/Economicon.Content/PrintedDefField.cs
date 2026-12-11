@@ -20,4 +20,9 @@ namespace Economicon.Content;
 /// items it holds, a record as nothing at all, because its parts follow under their own paths.
 /// </param>
 /// <param name="Where">The pack, file, line and column the value was written at.</param>
-public readonly record struct PrintedDefField(string Path, string Kind, string Value, ContentLocation Where);
+/// <param name="Reference">
+/// What a reference field holds: the dense ID of the def it names, which is that def's slot. No content for
+/// every other kind of field, and for a field whose own value is a list of references.
+/// </param>
+public readonly record struct PrintedDefField(
+    string Path, string Kind, string Value, ContentLocation Where, ContentRef Reference);

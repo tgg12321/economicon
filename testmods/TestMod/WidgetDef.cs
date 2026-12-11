@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 
 namespace TestMod;
@@ -23,8 +24,8 @@ public sealed record WidgetDef
     /// <summary>What it is called.</summary>
     public required string Name { get; init; }
 
-    /// <summary>The def it is made in, by <c>pack:name</c> and unresolved until it is looked up.</summary>
-    public required NamespacedId MadeIn { get; init; }
+    /// <summary>The def it is made in, written as its <c>pack:name</c> and held as that def's dense ID.</summary>
+    public required ContentRef MadeIn { get; init; }
 
     /// <summary>The batch sizes it is built in.</summary>
     public required IReadOnlyList<long> Trail { get; init; }

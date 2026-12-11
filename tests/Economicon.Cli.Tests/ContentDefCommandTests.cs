@@ -36,6 +36,10 @@ public class ContentDefCommandTests
     /// <summary>Everything the verb says about one printed field, and nothing else.</summary>
     private static readonly string[] WhatAFieldSays = ["path", "kind", "value", "pack", "file", "line"];
 
+    /// <summary>The same for a reference, which also says the dense ID of the def it names.</summary>
+    private static readonly string[] WhatAReferenceSays =
+        ["path", "kind", "value", "pack", "file", "line", "denseId"];
+
     [Test]
     public void ContentDef_ADefOfTheLoadedPacks_PrintsItsDefTypeItsIdAndItsSlot()
     {
@@ -64,12 +68,10 @@ public class ContentDefCommandTests
     [TestCase("rate", "step", "0.5000000000", 6)]
     [TestCase("enabled", "truth", "true", 7)]
     [TestCase("label", "text", "one", 8)]
-    [TestCase("needs", "reference", Thing, 9)]
     [TestCase("steps", "list", "2", 10)]
     [TestCase("steps[1]", "whole", "2", 10)]
     [TestCase("measure", "record", "", 11)]
     [TestCase("measure.weight", "step", "0.2500000000", 11)]
-    [TestCase("source.from", "reference", Group, 12)]
     public void ContentDef_AFieldOfTheDef_PrintsItsValueAndThePackFileAndLineItCameFrom(
         string path, string kind, string value, int line)
     {
@@ -88,6 +90,34 @@ public class ContentDefCommandTests
             Assert.That(field.GetProperty("file").GetString(), Is.EqualTo(Things));
             Assert.That(field.GetProperty("line").GetInt32(), Is.EqualTo(line));
             Assert.That(Says(field), Is.EqualTo(WhatAFieldSays), "a printed field says this and nothing else");
+        });
+    }
+
+    // A reference says both the pack:name its file wrote and the dense ID of the def that name belongs to:
+    // the dense ID is what a world's state holds and what every other view of the load is keyed by, so an
+    // agent reading a def can follow a reference without looking anything up (goal.md, T7).
+    [TestCase("needs", Thing, 1, 9)]
+    [TestCase("source.from", Group, 0, 12)]
+    public void ContentDef_AReferenceFieldOfTheDef_PrintsTheNameAndTheDenseIdOfTheDefItNames(
+        string path, string names, int denseId, int line)
+    {
+        using var folder = PackFolder.Create();
+        var pack = folder.Pack("base", PackFolder.Manifest("base"), (Things, AThing()), (Groups, AGroup(2)));
+
+        var run = Run(pack, Thing);
+
+        using var report = JsonDocument.Parse(run.Output);
+        var field = Field(report.RootElement.GetProperty("def"), path);
+        Assert.Multiple(() =>
+        {
+            Assert.That(field.GetProperty("kind").GetString(), Is.EqualTo("reference"));
+            Assert.That(field.GetProperty("value").GetString(), Is.EqualTo(names));
+            Assert.That(field.GetProperty("denseId").GetInt32(), Is.EqualTo(denseId));
+            Assert.That(field.GetProperty("pack").GetString(), Is.EqualTo("base"));
+            Assert.That(field.GetProperty("file").GetString(), Is.EqualTo(Things));
+            Assert.That(field.GetProperty("line").GetInt32(), Is.EqualTo(line));
+            Assert.That(Says(field), Is.EqualTo(WhatAReferenceSays),
+                "a printed reference says this and nothing else");
         });
     }
 
@@ -212,7 +242,8 @@ public class ContentDefCommandTests
             Assert.That(run.ExitCode, Is.Zero, run.Error);
             Assert.That(run.Output, Does.Contain($"{Thing} sample:thing slot 1"));
             Assert.That(run.Output, Does.Contain("13 fields"));
-            Assert.That(run.Output, Does.Contain($"needs reference {Thing} at base {Things}:9"));
+            Assert.That(run.Output, Does.Contain($"needs reference {Thing} slot 1 at base {Things}:9"),
+                "a reference says the dense ID of the def it names");
             Assert.That(run.Output, Does.Contain($"measure record at base {Things}:11"),
                 "a record holds its parts and no value of its own");
         });

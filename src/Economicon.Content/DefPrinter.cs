@@ -104,7 +104,7 @@ public static class DefPrinter
             items.Add(item);
         }
 
-        printed.Add(Field(def, path, "list", items.Count.ToString(CultureInfo.InvariantCulture)));
+        printed.Add(Field(def, path, "list", items.Count.ToString(CultureInfo.InvariantCulture), ContentRef.None));
         var holds = DefFieldType.Of(element, options).Kind;
         for (var at = 0; at < items.Count; at++)
         {
@@ -125,7 +125,12 @@ public static class DefPrinter
         object value,
         string path)
     {
-        printed.Add(Field(def, path, NameOf(kind), TextOf(kind, value)));
+        printed.Add(Field(
+            def,
+            path,
+            NameOf(kind),
+            TextOf(def, path, kind, value),
+            kind == DefFieldKind.Reference ? (ContentRef)value : ContentRef.None));
         if (kind is DefFieldKind.Record or DefFieldKind.Modifier or DefFieldKind.Effect)
         {
             OfRecord(printed, def, options, options.GetTypeInfo(held), value, path);
@@ -135,21 +140,41 @@ public static class DefPrinter
     // A field whose value has no place of its own is printed at the def's own: the binder records a place
     // for every value a file wrote, so this is the merged tree's case, where a value came from a parent
     // def rather than from a line of this def (m3-inheritance-patching).
-    private static PrintedDefField Field(BoundDef def, string path, string kind, string value) =>
-        new(path, kind, value, def.WhereOf(path) ?? def.Where);
+    private static PrintedDefField Field(
+        BoundDef def, string path, string kind, string value, ContentRef reference) =>
+        new(path, kind, value, def.WhereOf(path) ?? def.Where, reference);
+
+    /// <summary>
+    /// The <c>pack:name</c> the def file wrote in this reference field, which is what names the target to a
+    /// reader and to every mod. The record holds the target's dense ID alone, so the name comes from what the
+    /// check recorded beside it; a value that came from a parent def rather than from a line of this def has
+    /// none here, and the dense ID stands in for it (m3-inheritance-patching).
+    /// </summary>
+    private static string NameOfTarget(BoundDef def, string path)
+    {
+        foreach (var (at, target) in def.References)
+        {
+            if (string.Equals(at, path, StringComparison.Ordinal))
+            {
+                return target.ToString();
+            }
+        }
+
+        return string.Empty;
+    }
 
     /// <summary>
     /// The value as text, culture-invariant throughout, so a printed def reads the same on every machine
     /// (.claude/rules/determinism.md). A record prints nothing of its own: its parts follow under their own
     /// paths.
     /// </summary>
-    private static string TextOf(DefFieldKind kind, object value) => kind switch
+    private static string TextOf(BoundDef def, string path, DefFieldKind kind, object value) => kind switch
     {
         DefFieldKind.Whole => ((long)value).ToString(CultureInfo.InvariantCulture),
         DefFieldKind.Step => ((Fixed64)value).ToString(),
         DefFieldKind.Truth => (bool)value ? "true" : "false",
         DefFieldKind.Text => (string)value,
-        DefFieldKind.Reference => ((NamespacedId)value).ToString(),
+        DefFieldKind.Reference => NameOfTarget(def, path),
         DefFieldKind.Rule => ((WrittenRule)value).Text,
         _ => string.Empty,
     };

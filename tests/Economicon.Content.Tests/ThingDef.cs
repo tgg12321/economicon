@@ -19,14 +19,14 @@ internal sealed record ThingDef
 
     public required string Label { get; init; }
 
-    public required NamespacedId Needs { get; init; }
+    public required ContentRef Needs { get; init; }
 
     public required IReadOnlyList<long> Steps { get; init; }
 
     public required PartDef Part { get; init; }
 
     /// <summary>A list of references, which a file may leave out.</summary>
-    public IReadOnlyList<NamespacedId>? Uses { get; init; }
+    public IReadOnlyList<ContentRef>? Uses { get; init; }
 
     /// <summary>A nested record holding a reference, which a file may leave out.</summary>
     public SourceDef? Source { get; init; }

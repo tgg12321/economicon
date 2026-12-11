@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
+using Economicon.Content;
 
 namespace SampleBasePack;
 
@@ -10,6 +10,6 @@ namespace SampleBasePack;
 /// </summary>
 public sealed record SourceDef
 {
-    /// <summary>The def it comes from, by <c>pack:name</c> and unresolved until it is looked up.</summary>
-    public required NamespacedId From { get; init; }
+    /// <summary>The def it comes from, written as its <c>pack:name</c> and held as that def's dense ID.</summary>
+    public required ContentRef From { get; init; }
 }

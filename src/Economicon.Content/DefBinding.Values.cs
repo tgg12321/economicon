@@ -210,8 +210,25 @@ internal sealed partial class DefBinding
         // own bytes, quotes included, so nothing is encoded a second time.
         if (IsClean)
         {
+            // The name the reference stage reports an unresolved target by, which the record itself no
+            // longer holds now that it holds the target's dense ID (progress.md, T7).
+            _references.Add(new BoundReference(at.Text, TargetNamed(TextOf(value))));
             writer.WriteRawValue(value.QuotedText);
         }
+    }
+
+    // The ID this text names, read out of the walk's table or put there the first time the load sees it,
+    // so a reference that names a def another reference already named costs nothing at all.
+    private NamespacedId TargetNamed(ReadOnlySpan<char> text)
+    {
+        if (_targets.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(text, out var target))
+        {
+            return target;
+        }
+
+        var found = new NamespacedId(text.ToString());
+        _targets.Add(found.ToString(), found);
+        return found;
     }
 
     // A value's text as characters, in the walk's own buffer where it fits, so reading 200,000 numbers and

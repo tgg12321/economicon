@@ -50,8 +50,13 @@ public class DefDatabaseTests
 
     private static readonly int[] TheFirstThreeSlots = [0, 1, 2];
 
-    /// <summary>Every public member the database has: all of them read it, none of them changes it.</summary>
-    private static readonly string[] WhatTheDatabaseOffers = [nameof(DefDatabase.Count), "Get", "TryGetSlot"];
+    /// <summary>
+    /// Every public member the database has: all of them read it, none of them changes it. Get is there
+    /// twice because a def is read either by its slot or by the reference a field of another def holds,
+    /// which carries that same slot (goal.md, T7).
+    /// </summary>
+    private static readonly string[] WhatTheDatabaseOffers =
+        [nameof(DefDatabase.Count), "Get", "Get", "TryGetSlot"];
 
     [Test]
     public void Database_ALoadOfTwoPacks_GivesEverySlotToADefAndFindsEachOneByItsName()
@@ -332,9 +337,10 @@ public class DefDatabaseTests
         .Select(metadata.GetTypeDefinition)
         .Single(type => string.Equals(metadata.GetString(type.Name), nameof(DefDatabase), StringComparison.Ordinal));
 
-    // Whether the method's own code loads the index's field: the four bytes of the field's token, as the
+    // Whether any method of that name loads the index's field: the four bytes of the field's token, as the
     // instruction that loads a field carries them, anywhere in the method's body. A token the body does not
-    // hold cannot be loaded by it, which is the direction this test asserts in.
+    // hold cannot be loaded by it, which is the direction this test asserts in. Every overload of the name
+    // is read, so a second way to read a def by its slot cannot slip past this check.
     private static bool Loads(
         PEReader assembly, MetadataReader metadata, TypeDefinition database, string method)
     {
@@ -343,11 +349,11 @@ public class DefDatabaseTests
         var token = new byte[sizeof(int)];
         BinaryPrimitives.WriteInt32LittleEndian(token, MetadataTokens.GetToken(field));
 
-        var body = database.GetMethods()
+        return database.GetMethods()
             .Select(metadata.GetMethodDefinition)
-            .Single(each => string.Equals(metadata.GetString(each.Name), method, StringComparison.Ordinal));
-        var code = assembly.GetMethodBody(body.RelativeVirtualAddress).GetILBytes()!;
-        return code.AsSpan().IndexOf(token) >= 0;
+            .Where(each => string.Equals(metadata.GetString(each.Name), method, StringComparison.Ordinal))
+            .Select(each => assembly.GetMethodBody(each.RelativeVirtualAddress).GetILBytes()!)
+            .Any(code => code.AsSpan().IndexOf(token) >= 0);
     }
 
     /// <summary>The def type these tests load carries no rule, so the values a rule may name play no part.</summary>
@@ -474,7 +480,7 @@ public class DefDatabaseTests
             folded = Mixed(folded, def.Label[letter]);
         }
 
-        folded = Mixed(folded, (long)def.Needs.Key);
+        folded = Mixed(folded, def.Needs.DenseId);
         for (var step = 0; step < def.Steps.Count; step++)
         {
             folded = Mixed(folded, def.Steps[step]);

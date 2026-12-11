@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers;
+using System.Collections.Immutable;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -20,6 +21,12 @@ namespace Economicon.Content;
 /// deserializer, which is the one thing that can build an immutable record - the generated setter of an
 /// init-only property throws by design - so a half-built def never exists and no fault can follow from
 /// another.
+/// <para>
+/// The second half runs once the whole load has been read, not once per def: a reference field holds the
+/// dense ID of the def it names, and what dense ID a name has is settled only when every pack has declared
+/// everything it declares. So <see cref="Check"/> keeps each sound def as the bytes it wrote, and
+/// <see cref="Bind"/> builds them all against the slots of the finished load (progress.md, T7).
+/// </para>
 /// </remarks>
 internal sealed class DefBinder : IDisposable
 {
@@ -49,6 +56,10 @@ internal sealed class DefBinder : IDisposable
     private readonly List<DefKind> _inOrder = [];
     private readonly ArrayBufferWriter<byte> _handOff = new(InitialHandOffBytes);
 
+    // The generated metadata of the registry's def types, kept to build the second half's options: those
+    // resolve a reference through the slots of this load, which the first half cannot know yet.
+    private readonly IJsonTypeInfoResolver _metadata;
+
     // One writer and one walk for every def of a load, reset between defs rather than made again. A pack of
     // 20,000 defs is 20,000 of each otherwise, and what they allocate is what the content-read scenario
     // measured as the larger half of its time (work/m3-defs-binding/progress.md, T9).
@@ -61,14 +72,16 @@ internal sealed class DefBinder : IDisposable
     /// type can be bound and no contract is ever collected by reflection.
     /// </summary>
     // defTypes comes in registration order, so what a binder learns does not depend on a hash table.
-    internal DefBinder(JsonSerializerOptions options, List<(NamespacedId TypeId, Type Record)> defTypes)
+    internal DefBinder(IJsonTypeInfoResolver metadata, List<(NamespacedId TypeId, Type Record)> defTypes)
     {
+        _metadata = metadata;
+        var options = DefTypeRegistry.ReadWith(metadata);
         _writer = new Utf8JsonWriter(_handOff, HandOffWriting());
         _binding = new DefBinding(options, _writer);
         foreach (var (typeId, record) in defTypes)
         {
             var kind = new DefKind(
-                typeId, Encoding.UTF8.GetBytes(typeId.ToString()), options.GetTypeInfo(record),
+                typeId, Encoding.UTF8.GetBytes(typeId.ToString()), record, options.GetTypeInfo(record),
                 new DefBinding.FieldPath(string.Empty));
             _defTypes.Add(typeId, kind);
             _inOrder.Add(kind);
@@ -102,12 +115,12 @@ internal sealed class DefBinder : IDisposable
     public bool Knows(NamespacedId typeId) => _defTypes.ContainsKey(typeId);
 
     /// <summary>
-    /// The def bound to the record type registered for <paramref name="typeId"/>, or null when it has a
-    /// fault. Every fault found is added to <paramref name="faults"/>, by the line it is at and then by the
-    /// field path.
+    /// The def's written fields checked against the record type registered for <paramref name="typeId"/>,
+    /// kept for <see cref="Bind"/>, or null when it has a fault. Every fault found is added to
+    /// <paramref name="faults"/>, by the line it is at and then by the field path.
     /// </summary>
     /// <exception cref="ArgumentException">No def type is registered under that type ID.</exception>
-    public BoundDef? Bind(
+    public CheckedDef? Check(
         NamespacedId typeId, NamespacedId id, WrittenFields def, ICollection<ContentError> faults)
     {
         if (!_defTypes.TryGetValue(typeId, out var kind))
@@ -130,13 +143,50 @@ internal sealed class DefBinder : IDisposable
         }
 
         _writer.Flush();
-        var reader = new Utf8JsonReader(_handOff.WrittenSpan);
-        return new BoundDef(
-            typeId, id, def.Where, JsonSerializer.Deserialize(ref reader, kind.Record)!, _binding.Positions);
+
+        // A copy per def, because the one buffer cannot be rewound over a def that faulted after writing
+        // part of itself. It is about 300 bytes a def, held for the length of a load and not of a tick.
+        return new CheckedDef(
+            typeId, id, def.Where, _handOff.WrittenSpan.ToArray(), _binding.Positions, _binding.References);
+    }
+
+    /// <summary>
+    /// The checked defs built as immutable records, in the order they were checked, with every reference
+    /// field holding the dense ID <paramref name="slots"/> gives the def it names.
+    /// </summary>
+    public ImmutableArray<BoundDef> Bind(IReadOnlyList<CheckedDef> defs, DefSlots slots)
+    {
+        // One set of options for the whole second half: the converter that turns a pack:name into a dense ID
+        // closes over these slots, and the generated metadata is read through them once per def type.
+        var reading = DefTypeRegistry.ReadWith(_metadata, slots);
+        var records = new Dictionary<NamespacedId, JsonTypeInfo>(_defTypes.Count);
+        foreach (var kind in _inOrder)
+        {
+            records.Add(kind.TypeId, reading.GetTypeInfo(kind.RecordType));
+        }
+
+        var bound = ImmutableArray.CreateBuilder<BoundDef>(defs.Count);
+        foreach (var def in defs)
+        {
+            var reader = new Utf8JsonReader(def.Written);
+            bound.Add(new BoundDef(
+                def.TypeId,
+                def.Id,
+                def.Where,
+                JsonSerializer.Deserialize(ref reader, records[def.TypeId])!,
+                def.Fields,
+                def.References));
+        }
+
+        return bound.MoveToImmutable();
     }
 
     // One registered def type: its ID and the bytes a def file names it with, the metadata its record binds
     // through, and the place its own fields hang under, which is where every path of a def of it is kept.
     private readonly record struct DefKind(
-        NamespacedId TypeId, byte[] Written, JsonTypeInfo Record, DefBinding.FieldPath Fields);
+        NamespacedId TypeId,
+        byte[] Written,
+        Type RecordType,
+        JsonTypeInfo Record,
+        DefBinding.FieldPath Fields);
 }

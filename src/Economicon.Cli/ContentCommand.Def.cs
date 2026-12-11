@@ -45,7 +45,13 @@ internal static partial class ContentCommand
         {
             var field = fields[at];
             shown.Add(new FieldListed(
-                field.Path, field.Kind, field.Value, field.Where.Pack, field.Where.Path, field.Where.Line));
+                field.Path,
+                field.Kind,
+                field.Value,
+                field.Where.Pack,
+                field.Where.Path,
+                field.Where.Line,
+                field.Reference.HasContent ? field.Reference.DenseId : null));
         }
 
         return new FieldListing(fields.Length, asked.Skipped, asked.Limit, shown.DrainToImmutable());
@@ -61,8 +67,12 @@ internal static partial class ContentCommand
             // A list and a nested record hold their parts and no value of their own, so the line says what
             // the field is and where it was written and leaves no gap where a value would be.
             var value = field.Value.Length == 0 ? string.Empty : $" {field.Value}";
+
+            // A reference says which def it names and the dense ID that def has, because the dense ID is
+            // what a world's state holds and what every other view of the load is keyed by.
+            var denseId = field.DenseId is { } at ? FormattableString.Invariant($" slot {at}") : string.Empty;
             output.WriteLine(FormattableString.Invariant(
-                $"  {field.Path} {field.Kind}{value} at {field.Pack} {field.File}:{field.Line}"));
+                $"  {field.Path} {field.Kind}{value}{denseId} at {field.Pack} {field.File}:{field.Line}"));
         }
     }
 

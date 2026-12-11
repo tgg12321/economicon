@@ -86,56 +86,34 @@ public sealed class DefDatabase
     }
 
     /// <summary>
+    /// The def <paramref name="reference"/> points at, as the record type its def type was registered with.
+    /// A reference carries the target's dense ID, which is its slot, so this costs what a lookup by slot
+    /// costs and allocates nothing.
+    /// </summary>
+    /// <typeparam name="TDef">The record type of the def's own def type.</typeparam>
+    /// <param name="reference">A reference field of a def, resolved when the content loaded.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The reference points at no content.</exception>
+    /// <exception cref="InvalidOperationException">The def it points at is of another def type.</exception>
+    public TDef Get<TDef>(ContentRef reference)
+        where TDef : class => Get<TDef>(reference.DenseId);
+
+    /// <summary>
     /// The database of a load whose every stage found nothing, built from the defs of all of its packs.
     /// </summary>
     /// <param name="defs">Every def the load bound, in load order.</param>
-    internal static DefDatabase Of(ImmutableArray<BoundDef> defs)
+    /// <param name="slots">
+    /// The slots that load gave them, which the references in those defs were already bound to: the index of
+    /// names is the one the load resolved its references through, built once and kept here.
+    /// </param>
+    internal static DefDatabase Of(ImmutableArray<BoundDef> defs, DefSlots slots)
     {
-        var inSlotOrder = InSlotOrder(defs);
-        var bySlot = new object[inSlotOrder.Length];
-        var slotOf = new KeyValuePair<NamespacedId, int>[inSlotOrder.Length];
-        for (var slot = 0; slot < inSlotOrder.Length; slot++)
+        var bySlot = new object[slots.Count];
+        for (var slot = 0; slot < bySlot.Length; slot++)
         {
-            var def = defs[inSlotOrder[slot].At];
-            bySlot[slot] = def.Value;
-            slotOf[slot] = new KeyValuePair<NamespacedId, int>(def.Id, slot);
+            bySlot[slot] = defs[slots.AtInLoadOrder(slot)].Value;
         }
 
-        return new DefDatabase(bySlot, slotOf.ToFrozenDictionary());
-    }
-
-    /// <summary>
-    /// Which def takes which slot: the packs in the order they loaded, then the defs of one pack by their
-    /// own IDs, compared ordinally. Of two defs of one ID only the last in load order is here - a def
-    /// declared again by ID in a later pack is replaced by that pack's, which is how a data mod changes the
-    /// base game (design section 7).
-    /// </summary>
-    private static (int Pack, NamespacedId Id, int At)[] InSlotOrder(ImmutableArray<BoundDef> defs)
-    {
-        // The pack a def belongs to is the pack of the file it was declared in, and a pack's place in the
-        // load order is where its first def arrived: the defs come pack by pack in load order (DefSet.Defs).
-        var packs = new Dictionary<string, int>(StringComparer.Ordinal);
-        var latestWithId = new Dictionary<NamespacedId, int>(defs.Length);
-        for (var at = 0; at < defs.Length; at++)
-        {
-            packs.TryAdd(defs[at].Where.Pack, packs.Count);
-            latestWithId[defs[at].Id] = at;
-        }
-
-        var order = new (int Pack, NamespacedId Id, int At)[latestWithId.Count];
-        var found = 0;
-        for (var at = 0; at < defs.Length; at++)
-        {
-            if (latestWithId[defs[at].Id] == at)
-            {
-                order[found++] = (packs[defs[at].Where.Pack], defs[at].Id, at);
-            }
-        }
-
-        // By pack, then by ID: no two defs here share an ID, so the order is one and the same whatever the
-        // sort does with equal keys.
-        Array.Sort(order);
-        return order;
+        return new DefDatabase(bySlot, slots.ByName);
     }
 
     // Both messages are built in methods of their own, never in Get itself: a read is a bounds check, an

@@ -195,7 +195,7 @@ public class DefPrinterTests
     }
 
     private static BoundDef Bound(string text) =>
-        Things.Registered().Binder().Bind(
+        Things.Registered().Binder().BindOne(
             Things.Type,
             Things.Id,
             new WrittenFields(ContentFiles.ReadWithoutFault(text).Root.Child(0)),
@@ -209,7 +209,7 @@ public class DefPrinterTests
     {
         var fromBase = Def("base", "defs/base.json", WholeDef);
         var fromPatch = Def("mod", "defs/patch.json", WholeDef.Replace("0.1", "2.5", StringComparison.Ordinal));
-        return Things.Registered().Binder().Bind(
+        return Things.Registered().Binder().BindOne(
             Things.Type,
             Things.Id,
             new WrittenFields(fromBase.Where, [

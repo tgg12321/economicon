@@ -63,7 +63,7 @@ internal readonly record struct DefFieldType(DefFieldKind Kind, Type? Element)
             return DefFieldKind.Text;
         }
 
-        if (fieldType == typeof(NamespacedId))
+        if (fieldType == typeof(ContentRef))
         {
             return DefFieldKind.Reference;
         }

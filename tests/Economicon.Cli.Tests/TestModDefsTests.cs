@@ -93,7 +93,9 @@ public class TestModDefsTests
             Assert.That(widget.Price, Is.EqualTo(Fixed64.FromRaw(1L << 31)), "a half");
             Assert.That(widget.Sold, Is.True);
             Assert.That(widget.Name, Is.EqualTo("one"));
-            Assert.That(widget.MadeIn, Is.EqualTo(Mod.DefId), "a reference, resolved against the loaded defs");
+            Assert.That(load.Database!.Get<WidgetDef>(widget.MadeIn), Is.SameAs(widget),
+                "a reference of the mod's own def type holds the dense ID of the def it names, as a sample "
+                + "type's does");
             Assert.That(widget.Trail, Is.EqualTo(TheTrailOfTheWidget));
             Assert.That(widget.Grade.Weight, Is.EqualTo(Fixed64.FromRaw(1L << 30)), "a quarter");
             Assert.That(widget.Grade.Limit, Is.EqualTo(4L));

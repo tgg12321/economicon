@@ -39,10 +39,11 @@ public sealed class DefSet
 
     private const string FileSuffix = ".json";
 
-    private DefSet(ImmutableArray<BoundDef> defs, ImmutableArray<ContentError> errors)
+    private DefSet(ImmutableArray<BoundDef> defs, ImmutableArray<ContentError> errors, DefSlots slots)
     {
         Defs = defs;
         Errors = errors;
+        Slots = slots;
     }
 
     /// <summary>
@@ -56,6 +57,12 @@ public sealed class DefSet
     /// with a fault is not in <see cref="Defs"/> at all.
     /// </summary>
     public ImmutableArray<ContentError> Errors { get; }
+
+    /// <summary>
+    /// The dense ID every def of the load got, worked out between the two passes because a reference field
+    /// holds the dense ID of its target. The database of the load is filled from these.
+    /// </summary>
+    internal DefSlots Slots { get; }
 
     /// <summary>Whether every def of every pack could be read and bound.</summary>
     public bool Ok => Errors.IsEmpty;
@@ -85,7 +92,10 @@ public sealed class DefSet
         ArgumentNullException.ThrowIfNull(defTypes);
 
         using var binder = defTypes.Binder();
-        var defs = ImmutableArray.CreateBuilder<BoundDef>();
+
+        // The first pass checks every def against its def type and keeps what it wrote; the second builds
+        // the records, once the slots are known (DefBinder).
+        var sound = new List<CheckedDef>();
         var faults = ImmutableArray.CreateBuilder<ContentError>();
 
         // Where each pack's defs were declared. By pack and not by set: a def of a later pack overriding one
@@ -114,10 +124,11 @@ public sealed class DefSet
                 continue;
             }
 
-            Read(read!, binder, declared, defs, faults);
+            Read(read!, binder, declared, sound, faults);
         }
 
-        return new DefSet(defs.DrainToImmutable(), faults.DrainToImmutable());
+        var slots = DefSlots.Of(sound);
+        return new DefSet(binder.Bind(sound, slots), faults.DrainToImmutable(), slots);
     }
 
     private static bool IsADefFile(string path)
@@ -129,7 +140,7 @@ public sealed class DefSet
         ContentFile file,
         DefBinder binder,
         Dictionary<(string Pack, NamespacedId Id), ContentLocation> declared,
-        ImmutableArray<BoundDef>.Builder defs,
+        List<CheckedDef> defs,
         ImmutableArray<ContentError>.Builder faults)
     {
         var all = file.Root;
@@ -158,7 +169,7 @@ public sealed class DefSet
         ContentValue written,
         DefBinder binder,
         Dictionary<(string Pack, NamespacedId Id), ContentLocation> declared,
-        ImmutableArray<BoundDef>.Builder defs,
+        List<CheckedDef> defs,
         ImmutableArray<ContentError>.Builder faults)
     {
         // Without a def type nothing about the def can be checked, so neither its ID nor its fields are
@@ -178,10 +189,10 @@ public sealed class DefSet
         // repeat and faulty reports the repeat first and the whole load still comes out in line order.
         var taken = TakenAlready(written, typeId, id, declared, faults);
 
-        var bound = binder.Bind(typeId, id, new WrittenFields(written), faults);
-        if (bound is not null && !taken)
+        var sound = binder.Check(typeId, id, new WrittenFields(written), faults);
+        if (sound is not null && !taken)
         {
-            defs.Add(bound);
+            defs.Add(sound.Value);
         }
     }
 
