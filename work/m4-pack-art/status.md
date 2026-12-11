@@ -1,3 +1,3 @@
-**Now:** Researched how picture files are read and what one costs; building the reader next
+**Now:** The engine reads picture files now; next it has to refuse broken ones clearly
 **Health:** on-track
-**Updated:** 2026-12-11T19:00:45Z
+**Updated:** 2026-12-11T19:29:49Z

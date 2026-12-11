@@ -67,8 +67,11 @@ public sealed partial class PngDecoder
         var chunks = new PngChunks(source, name);
         ReadSignature(chunks, source);
 
+        // IEND is the last chunk of an image (section 5.6), so the walk stops there rather than at the end of
+        // the stream: a caller reading a picture out of something larger gets its stream back where the
+        // picture ends.
         var walk = default(Walk);
-        while (chunks.Next())
+        while (!walk.Ended && chunks.Next())
         {
             ReadChunk(chunks, ref walk);
         }
@@ -131,17 +134,11 @@ public sealed partial class PngDecoder
     }
 
     /// <summary>
-    /// Refuses a chunk that cannot be where it is: the specification says IHDR is first and IEND last
+    /// Refuses a chunk that cannot be where it is: the specification says IHDR is the first chunk
     /// (section 5.6, table 7).
     /// </summary>
     private static void CheckPlace(PngChunks chunks, Walk walk)
     {
-        if (walk.Ended)
-        {
-            throw chunks.Fault(FormattableString.Invariant(
-                $"chunk {chunks.TypeName} follows IEND, which the specification says is the last chunk"));
-        }
-
         if (walk.Width == 0 && chunks.Type != PngChunks.Ihdr)
         {
             throw chunks.Fault(FormattableString.Invariant(

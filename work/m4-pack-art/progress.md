@@ -402,3 +402,105 @@ its `outside/` folder are deleted with `tmp/`.
 The prototype also round-tripped each of the five row filters alone and all five mixed in one image (one per
 row, cycling), and `PngEncoder`'s own output read back exactly with alpha 255 — so the reader's shape is
 proved against the encoder before T2 writes the real one.
+
+## T2: the reader (2026-12-11)
+
+`PngDecoder` in `Economicon.Core` reads a PNG from a stream or from bytes into `PngImage` (width, height and
+eight-bit RGBA, row 0 at the top), with `PngChunks` walking the chunks and checking every CRC,
+`IdatReadStream` serving the consecutive `IDAT` chunks to `ZLibStream` as one byte stream, and
+`PngDecoder.Rows.cs` inflating a row at a time and reconstructing all five row filters. `PngFormatException`
+is the one fault type; `PngLimits` is the record a caller may replace; `ReadOnlyMemoryStream` is what lets the
+bytes overload read a pack's `ReadOnlyMemory<byte>` without copying it.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 24.3s (build, fast tests, guard scan), with
+87 tests under `FullyQualifiedName~PngDecoder` passing in 38 ms. The tests that carry the acceptance:
+`Read_TruecolourWithAlpha_GivesTheSizeAndThePixels`, the five
+`Read_RowFilter<None|Sub|Up|Average|Paeth>_ReconstructsThePixels` cases and
+`Read_AllFiveRowFiltersInOneImage_ReconstructsThePixels`,
+`Read_IdatDataCutAtEveryByteOffset_GivesTheSamePixels` (one case per cut of the deflated data, 1 byte to the
+whole of it), `Read_AncillaryChunksAroundTheIdats_SkipsThem`,
+`Read_PlteInATruecolourImage_IgnoresTheSuggestedPalette`, the four `Read_AtThisSize_GivesItsPixels` cases
+(1 by 1, 7 by 3, 3 by 7, and a 5-pixel truecolour row of 15 bytes, a multiple of neither 4 nor 8),
+`Read_WhatPngEncoderWrote_GivesBackThePixelsItWasGiven`, `Read_BytesRatherThanAStream_GivesTheSamePixels` and
+`Read_AFileAnEncoderOutsideThisRepoWrote_GivesThePixelsThatEncoderReadsBack`.
+
+**What I looked at, not only the tests.** A throwaway test (written, run and deleted in this session) decoded
+`tests/Economicon.Core.Tests/outside/tiles-64.png` through `PngDecoder`, dropped the alpha and wrote the
+pixels back out through `PngEncoder` to `tmp/look/decoded-tiles.png`. Opened side by side with the original in
+the image viewer, both show the same 4 by 4 grid of 16-pixel tiles: the blue-ish tiles stepping redder across
+the columns and greener down the rows, alternating with the red-ish tiles, and the gradient's direction, the
+tile boundaries and the colours all match. The one difference is the red tiles, opaque in the re-encode
+because `PngEncoder` writes no alpha channel and the original's are half-transparent - which is the
+round trip working, not a fault. The reader is not reachable from the `econ` CLI yet; T5's bench option is
+the first place it will be.
+
+### How the outside-encoder test file was made
+
+On this PC, in Windows PowerShell with `System.Drawing` (Windows' own PNG codec, which this repo neither
+references nor ships): a 64 by 64 `Format32bppArgb` bitmap of 16-pixel tiles in a 4 by 4 grid. Where the tile
+column and row sum to an even number the tile is opaque `ARGB(255, 32 + 48 x column, 64 + 40 x row, 200)`;
+where it is odd the tile is `ARGB(128, 219, 69, 31)`. Saved with `Bitmap.Save(..., ImageFormat.Png)`, which
+wrote bit depth 8, colour type 6, interlace 0, with `sRGB`, `gAMA` and `pHYs` chunks before a single 391-byte
+`IDAT`: 498 bytes in all. The expectation beside it, `tiles-64.rgba`, is the file read back through that same
+codec (`Bitmap.GetPixel` over all 4,096 pixels, written as straight RGBA), so the data and the expectation
+both come from outside this repo. Both files are committed under `tests/Economicon.Core.Tests/outside/`; the
+script that made them lived in `tmp/` and is gone with it. Spot checks, which match T1's prototype exactly:
+`(0,0) = R32 G64 B200 A255`, `(16,8) = R219 G69 B31 A128`, `(63,63) = R176 G184 B200 A255`.
+
+That file is the test that catches a decoder which only agrees with `PngBytes`, the test-side writer: both of
+those read the specification through this repo's eyes, and a shared misreading of a filter or of the channel
+count would cancel out between them. It decoded exactly on the first run, and it also exercises the ancillary
+skip (three ancillary chunks) on a file nobody here wrote.
+
+### Three places this task refined T1's record
+
+- **Where the 64 KiB buffer went.** T1 chose "two row buffers and two 64 KiB staging buffers". The IDAT path
+  needs neither of its own: `IdatReadStream` reads straight out of the file into the span the inflater asked
+  it to fill, folding the CRC over that span on the way, so the compressed data is never copied. The one
+  64 KiB buffer that remains is in `PngChunks`, for the bytes of a chunk that is skipped rather than read
+  (an ancillary chunk, or the tail of a chunk the inflater did not need), whose CRC must still be folded.
+  Strictly less memory held than the shape that was measured, with the same property: nothing the decoder
+  keeps reaches the large object heap, and a row of the widest image the limits allow is 65,537 bytes, under
+  the 85,000-byte threshold.
+- **`PngLimits` declares the two limits it enforces now**, `MaxDimension` (16,384) and `MaxPixels`
+  (`PngEncoder.MaxPixels`), both judged in the header before a byte of pixel data is read or the pixel array
+  is allocated. T1's other two, one chunk's length and the total inflated bytes, land in T4 with the tests
+  that prove them; declaring them here with nothing enforcing them would be code no test drives. The two
+  tests here (`Read_AnImageWiderThanTheLimitAllows_IsRefused`,
+  `Read_MorePixelsThanTheLimitAllows_IsRefused`) pass a tightened `PngLimits` rather than a huge file, so
+  they prove the limit is the caller's to set, which is what goal.md's *Moddability* asks for.
+- **The walk stops at `IEND`**, not at the end of the stream. The specification makes `IEND` the last chunk,
+  and stopping there leaves a caller that reads a picture out of something larger with its stream positioned
+  where the picture ended (`Read_AStreamHoldingMoreThanThePicture_LeavesItWhereThePictureEnds`). Bytes after
+  `IEND` are therefore not the reader's business; none of goal.md's fourteen malformations is about them.
+
+### Smaller choices
+
+- **The name.** `PngDecoder` beside `PngEncoder`, rather than the "reader" goal.md calls it in prose: the two
+  halves of one format are easier to find and to keep in step under one pair of names. goal.md leaves the
+  public type names to agents.
+- **The form checks happen in the header read**, before a byte of pixel data is touched, which is what T1's
+  record asked for after the prototype refused a palette image with a message about the inflated data's
+  length. Five cases prove it (`Read_SixteenBitsAChannel_IsRefused`, `Read_Greyscale_IsRefused`,
+  `Read_APalette_IsRefused`, `Read_GreyscaleWithAnAlphaChannel_IsRefused`, `Read_Interlaced_IsRefused`); T3
+  adds what each message has to say.
+- **A chunk between two `IDAT`s is refused**, which is questions.md A4: goal.md asks both for ancillary
+  chunks between `IDAT`s to be skipped and for non-consecutive `IDAT`s to be an error, and the specification
+  settles it.
+- **`PngFormatException` carries the inner exception** .NET threw about the compressed data, so a damaged
+  file can still be debugged; the message says only what A3 settled it should say.
+
+### Notes for review this task added
+
+- `src/Economicon.Core/PublicAPI.Unshipped.txt` changed: it declares the reader's public surface
+  (`PngDecoder`, `PngImage`, `PngLimits`, `PngFormatException`), which T2's first acceptance criterion asks
+  for. Nothing already declared was changed or removed.
+
+### Follow-ups noticed (not this goal)
+
+- The fast gate's one-second-a-test limit drifts when several goal lanes build and test at once: three runs
+  of `check.ps1` in this session failed on tests this task never touched (`ClearAndReadFrame_...` in the
+  render tests, and six scattered Cli, Profiler and hash-trail tests), a different set each time, with 68
+  `dotnet` processes and three agent sessions on the PC at about 38% CPU; the same check passed in 24 s with
+  nothing changed. Worth the owner knowing, since it makes an unattended lane look red for a reason that is
+  not its own. Not this goal's to fix.

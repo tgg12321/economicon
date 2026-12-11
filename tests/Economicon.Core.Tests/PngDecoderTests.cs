@@ -109,6 +109,18 @@ internal sealed class PngDecoderTests
     }
 
     [Test]
+    public void Read_AStreamHoldingMoreThanThePicture_LeavesItWhereThePictureEnds()
+    {
+        var png = Image(4, 4, PngBytes.TruecolourWithAlpha).Build();
+        using var file = new MemoryStream([.. png, 1, 2, 3]);
+
+        var image = new PngDecoder().Read(file, "memory.png");
+
+        Assert.That(file.Position, Is.EqualTo(png.Length));
+        Assert.That(image.Width, Is.EqualTo(4));
+    }
+
+    [Test]
     public void Read_BytesRatherThanAStream_GivesTheSamePixels()
     {
         var png = Image(6, 5, PngBytes.TruecolourWithAlpha) with { RowFilters = [4] };

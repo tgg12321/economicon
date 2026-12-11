@@ -52,3 +52,20 @@ and that a missing check value is not an error to it, so the reader counts the b
 size the header implies and reports short or long data itself.
 **To change it later:** Option (b) is about twenty lines on the error path, for readers given a rewindable
 source; the two tests' expected messages would change with it.
+
+## A4 (T2, 2026-12-11): A picture with something wedged between its pixel blocks is refused, not patched over
+**Question:** goal.md's *PNG reader* item asks for "ancillary chunks before and between `IDAT`s" to be
+skipped, and its *Clear errors* item asks for "`IDAT` chunks not consecutive" to give an error. A chunk
+sitting between two `IDAT`s is exactly what makes them not consecutive, so the reader cannot do both.
+**Options:** (a) Follow the specification: any chunk between two `IDAT`s makes them not consecutive and the
+file is refused. W3C PNG 3 section 5.6, table 7 says "Multiple IDAT chunks shall be consecutive", and
+section 13.2 says unexpected values in known chunks shall be treated as errors; the reader skips ancillary
+chunks everywhere they may legally sit, which is before the run and after it, with a test for both.
+(b) Skip an ancillary chunk between `IDAT`s and refuse only a critical one there. Then the error goal.md's
+*Clear errors* item names could never fire for the usual way a file is damaged, and the reader would accept
+a file the standard forbids - which is the opposite of what the untrusted-input rule asks of it.
+**Chosen:** (a). The more specific of the two goal.md lines wins, it is what the standard says, and no
+encoder writes the other shape: the test file Windows' own codec wrote has its ancillary chunks before the
+`IDAT`, as does everything `PngEncoder` writes.
+**To change it later:** The skip already exists; it would move from the chunk walk's ancillary case into the
+`IDAT` run, and the "not consecutive" test's file would have to use a critical chunk instead.
