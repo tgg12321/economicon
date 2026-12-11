@@ -115,7 +115,7 @@ Nothing of the repo had changed between them. The machine at that moment: **64 `
 6.5 GB, the newest 58 seconds old**, none of them this session's. The next run of the same check, unchanged,
 was `GREEN in 44.6s`. A limit nine unrelated checks break together is measuring the PC, not the code.
 
-**Answer:** _(owner)_
+**Answer:** Option 1 (owner, 2026-12-11): raised to 3 s; the orchestrator changes scripts/check.ps1 on main.
 
 ## A4 (T7, 2026-12-11): A copy asked for while the last one is still being packed is turned down
 **Question:** What happens when a snapshot is asked for while the previous one is still being compressed and
@@ -235,4 +235,4 @@ Release pass of the real bench suite, `engine:autosave-load` reports **0 collect
   agent cannot tell that from a real regression without opening the step log. It has cost one CI job already.
 **Why this is the owner's:** either of the first two changes what a check fails on, and the workflow puts
 loosening a check or a budget with the owner whatever the reason.
-**Answer:** _(owner)_
+**Answer:** Option 1, the recommended one (owner, 2026-12-11): judge the zero-generation-2 budget only where the process is the bench; the in-process test asserts the counts are reported.

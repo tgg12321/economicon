@@ -2351,3 +2351,18 @@ re-run is the owner's:
   agreeing that the four hash trails are the same bytes. So neither red above was this goal's code: macOS ran
   the same tests green with nothing changed, which is Q2's evidence, and the Windows nested-gate timeout did
   not recur, which is Q1's.
+
+## 2026-12-11, Q2 answered: the collection budget is judged only under `econ bench`
+
+- Owner answered Q2 with option 1 (judge the zero-generation-2 budget only where the process is the bench),
+  so round 2's finding is closed. `AutosaveLoad.Faults()` no longer judges collections; the judgement is
+  `AutosaveLoad.CollectionBudgetFaults(counts)`, a pure function of the reported counts, and only the suite
+  `econ bench` builds (`BenchCommand.OfTheEnginesSuite`, `EngineSuite { AloneInItsProcess = true }`) adds it
+  to the scenario's faults. A suite or pass built inside a test host reports the counts and is not judged on
+  them. Test change, for that reason: `BenchAutosaveLoadReportTests`' collections test now asserts
+  `collectionsOfGeneration2` is reported (non-negative) rather than zero; `AutosaveLoadCollectionBudgetTests`
+  proves the bench's judgement still fails on 1 or 41 collections and passes on none. A test forcing a real
+  collection inside a pass was not written: `GC.Collect` is banned (quality/BannedSymbols.txt), and allocating
+  until one happens would sidestep the same rule. Gate: `check.ps1` `GREEN in 16.4s`.
+- Q1 answered too (raise the fast-test limit to 3 s); `scripts/check.ps1` is a process file, so the
+  orchestrator makes that change on `main`, not this branch.

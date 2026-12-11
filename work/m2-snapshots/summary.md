@@ -7,12 +7,12 @@
 - Mods' own data rides in every copy with nothing extra for them
 
 **Before you merge:**
-- Two things wait for your answer: the one-second check limit, and the memory-pause rule
-- The last review found one problem that only you can settle, so this comes to you unfinished
 
 ## Details
 
-**Status: needs owner.** Two adversary rounds ran. Round 1's blocking finding was fixed (T12) and round 2
+**Status: ready.** Q2 was answered (judge the collection budget only under `econ bench`) and is done in
+`38bdea0`; Q1 (the 1 s fast-test limit, raised to 3 s) is being changed on `main` by the orchestrator. Two
+adversary rounds ran. Round 1's blocking finding was fixed (T12) and round 2
 confirmed it closed; round 2's own blocking finding is a check only the owner may change, parked as Q2. The
 finish-goal rule adds no task after a second round, so the goal comes over with that one question open.
 
@@ -139,11 +139,7 @@ package or CI setting touched anywhere in the goal.
 
 ### Still open
 
-- **Q2 (this session):** should the no-collection rule be judged only while measuring? Round 2's blocking
-  finding, with its probe and two options. Nothing can change what a check fails on without the owner.
-- **Q1 (T6):** should a quick check allow more than a second for one check while the owner games? Six
-  sessions of evidence now, including two reds in this session with nothing uncommitted and the full gate
-  green on the same commit minutes before.
+Nothing on this branch. Q2 was answered and done here; Q1 was answered and is changed on `main`.
 
 ### Follow-ups (not tasks)
 
