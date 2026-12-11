@@ -34,6 +34,14 @@ public class GameVersionRangeTests
     [TestCase("[1.2.3]", "1.2.4", false)]
     [TestCase("(,)", "0.0.0", true)]
     [TestCase("(,)", "7.8.9", true)]
+    [TestCase("[1.0.0,1.0.0]", "1.0.0", true)]
+    [TestCase("[1.0.0,1.0.0]", "1.0.1", false)]
+    [TestCase("(1.0.0,1.0.2)", "1.0.1", true)]
+    [TestCase("(1.0.0,1.0.2)", "1.0.0", false)]
+    [TestCase("(1.0.0,1.0.2)", "1.0.2", false)]
+    [TestCase("(1.0.0,1.1.0)", "1.0.1", true)]
+    [TestCase("(1.0.999999999,1.1.1)", "1.1.0", true)]
+    [TestCase("(1.0.999999999,1.1.1)", "1.0.999999999", false)]
     public void Allows_AVersionInsideOrOutsideTheRange_SaysWhich(string range, string version, bool allowed)
     {
         Assert.That(GameVersionRange.TryRead(range, out var read), Is.True, range);
@@ -55,9 +63,14 @@ public class GameVersionRangeTests
     [TestCase("[1.0.0,2.0.0,3.0.0]")]
     [TestCase("[1.0,2.0]")]          // each bound is a full major.minor.patch
     [TestCase("[2.0.0,1.0.0]")]      // the low bound is above the high one, so no version could match
+    [TestCase("(2.0.0,1.0.0)")]
     [TestCase("[1.0.0,1.0.0)")]      // excludes its own only version, so no version could match
     [TestCase("(1.0.0,1.0.0]")]
     [TestCase("(1.0.0,1.0.0)")]
+    [TestCase("(1.0.0,1.0.1)")]      // both bounds excluded with no version between them: a part is a whole number
+    [TestCase("(1.0.999999999,1.1.0)")]   // a part is as large as a part may be, so the next version is the high bound
+    [TestCase("(999999999.999999999.999999999,)")]   // no version is above the largest version there is
+    [TestCase("(,0.0.0)")]           // no version is below the smallest version there is
     [TestCase("[ 1.0.0,2.0.0]")]
     [TestCase("[1.0.0, 2.0.0]")]
     public void TryRead_NotARangeOrARangeNoVersionCouldMatch_IsRefused(string text)
@@ -73,6 +86,9 @@ public class GameVersionRangeTests
     [TestCase("(,2.0.0]")]
     [TestCase("[1.2.3]")]
     [TestCase("(,)")]
+    [TestCase("[1.0.0,1.0.0]")]
+    [TestCase("(1.0.0,1.0.2)")]
+    [TestCase("(1.0.0,1.1.0)")]
     public void ToString_TheTextARangeWasReadFrom_PrintsThatTextAgain(string text)
     {
         Assert.That(GameVersionRange.TryRead(text, out var range), Is.True);

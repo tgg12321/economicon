@@ -271,6 +271,7 @@ public class PackManifestTests
     [TestCase("1.0.0")]
     [TestCase(">=1.0.0")]
     [TestCase("[2.0.0,1.0.0]")]
+    [TestCase("(1.0.0,1.0.1)")]      // excluded bounds with no version between them, so no game could load it
     [TestCase("")]
     public void Read_AMalformedGameVersionRange_IsMalformedGameVersionsAtItsLineNamingIt(string range)
     {

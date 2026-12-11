@@ -16,30 +16,24 @@ public readonly record struct GameVersionRange
     // The text it was read from, which is also what a fault shows the modder. Null in the default value, so
     // a range nobody read allows nothing rather than quietly allowing every version.
     private readonly string? _text;
-    private readonly PackVersion _lowest;
-    private readonly PackVersion _highest;
-    private readonly bool _hasLowest;
-    private readonly bool _hasHighest;
-    private readonly bool _lowestIncluded;
-    private readonly bool _highestIncluded;
 
-    private GameVersionRange(
-        string text,
-        PackVersion lowest,
-        bool hasLowest,
-        bool lowestIncluded,
-        PackVersion highest,
-        bool hasHighest,
-        bool highestIncluded)
+    // What the brackets and the open sides work out to: a version is inside the range when it is one of
+    // these or between them. Holding the bounds this way rather than as written, with a flag each for the
+    // brackets, is what makes "no version could match" one comparison - a range nothing fits has its
+    // smallest above its largest.
+    private readonly PackVersion _smallest;
+    private readonly PackVersion _largest;
+
+    private GameVersionRange(string text, PackVersion smallest, PackVersion largest)
     {
         _text = text;
-        _lowest = lowest;
-        _hasLowest = hasLowest;
-        _lowestIncluded = lowestIncluded;
-        _highest = highest;
-        _hasHighest = hasHighest;
-        _highestIncluded = highestIncluded;
+        _smallest = smallest;
+        _largest = largest;
     }
+
+    /// <summary>The largest version there is, which is how far an open high side reaches.</summary>
+    private static PackVersion Largest { get; } =
+        new(PackVersion.MaxPart, PackVersion.MaxPart, PackVersion.MaxPart);
 
     /// <summary>
     /// Reads a range from its text. Says whether the text is one rather than throwing, because the text
@@ -72,37 +66,20 @@ public readonly record struct GameVersionRange
             return false;
         }
 
-        if (!TryBound(low, lowestIncluded, out var lowest, out var hasLowest)
-            || !TryBound(high, highestIncluded, out var highest, out var hasHighest))
+        if (!TrySmallestAllowed(low, lowestIncluded, out var smallest)
+            || !TryLargestAllowed(high, highestIncluded, out var largest)
+            || smallest > largest)
         {
             return false;
         }
 
-        if (hasLowest && hasHighest && !AnyVersionFitsBetween(lowest, lowestIncluded, highest, highestIncluded))
-        {
-            return false;
-        }
-
-        range = new GameVersionRange(
-            text, lowest, hasLowest, lowestIncluded, highest, hasHighest, highestIncluded);
+        range = new GameVersionRange(text, smallest, largest);
         return true;
     }
 
     /// <summary>Whether a game running <paramref name="version"/> is one this pack says it works with.</summary>
-    public bool Allows(PackVersion version)
-    {
-        if (_text is null)
-        {
-            return false;
-        }
-
-        if (_hasLowest && (_lowestIncluded ? version < _lowest : version <= _lowest))
-        {
-            return false;
-        }
-
-        return !_hasHighest || (_highestIncluded ? version <= _highest : version < _highest);
-    }
+    public bool Allows(PackVersion version) =>
+        _text is not null && version >= _smallest && version <= _largest;
 
     /// <summary>The range as the text it was read from, which is what a fault shows the modder.</summary>
     public override string ToString() => _text ?? "";
@@ -122,23 +99,104 @@ public readonly record struct GameVersionRange
             return false;
         }
 
-        range = new GameVersionRange(text, pinned, true, true, pinned, true, true);
+        range = new GameVersionRange(text, pinned, pinned);
         return true;
     }
 
     // An absent bound is open, and an open bound cannot be included in anything, so the bracket beside it
-    // must be the round one.
-    private static bool TryBound(ReadOnlySpan<char> text, bool included, out PackVersion bound, out bool has)
+    // must be the round one. A version's parts are whole numbers, so an excluded bound rules out every
+    // version up to and including itself and the range starts at the next version there is - which is why
+    // '(1.0.0,1.0.1)' holds nothing at all although its bounds differ.
+    private static bool TrySmallestAllowed(ReadOnlySpan<char> text, bool included, out PackVersion smallest)
     {
-        bound = default;
-        has = text.Length > 0;
-        return has ? PackVersion.TryRead(text.ToString(), out bound) : !included;
+        smallest = default;
+        if (text.Length == 0)
+        {
+            return !included;
+        }
+
+        if (!PackVersion.TryRead(text.ToString(), out var bound))
+        {
+            return false;
+        }
+
+        if (included)
+        {
+            smallest = bound;
+            return true;
+        }
+
+        return TryAfter(bound, out smallest);
     }
 
-    private static bool AnyVersionFitsBetween(
-        PackVersion lowest, bool lowestIncluded, PackVersion highest, bool highestIncluded)
+    private static bool TryLargestAllowed(ReadOnlySpan<char> text, bool included, out PackVersion largest)
     {
-        var order = lowest.CompareTo(highest);
-        return order < 0 || (order == 0 && lowestIncluded && highestIncluded);
+        largest = Largest;
+        if (text.Length == 0)
+        {
+            return !included;
+        }
+
+        if (!PackVersion.TryRead(text.ToString(), out var bound))
+        {
+            return false;
+        }
+
+        if (included)
+        {
+            largest = bound;
+            return true;
+        }
+
+        return TryBefore(bound, out largest);
+    }
+
+    // The version just above this one, with none in between: the patch goes up by one unless it is already
+    // as large as a part may be, when the minor does and the patch starts again, and so on.
+    private static bool TryAfter(PackVersion version, out PackVersion after)
+    {
+        after = default;
+        if (version.Patch < PackVersion.MaxPart)
+        {
+            after = new PackVersion(version.Major, version.Minor, version.Patch + 1);
+        }
+        else if (version.Minor < PackVersion.MaxPart)
+        {
+            after = new PackVersion(version.Major, version.Minor + 1, 0);
+        }
+        else if (version.Major < PackVersion.MaxPart)
+        {
+            after = new PackVersion(version.Major + 1, 0, 0);
+        }
+        else
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    // The version just below this one, with none in between.
+    private static bool TryBefore(PackVersion version, out PackVersion before)
+    {
+        before = default;
+        if (version.Patch > 0)
+        {
+            before = new PackVersion(version.Major, version.Minor, version.Patch - 1);
+        }
+        else if (version.Minor > 0)
+        {
+            before = new PackVersion(version.Major, version.Minor - 1, PackVersion.MaxPart);
+        }
+        else if (version.Major > 0)
+        {
+            before = new PackVersion(version.Major - 1, PackVersion.MaxPart, PackVersion.MaxPart);
+        }
+        else
+        {
+            return false;
+        }
+
+        return true;
     }
 }
