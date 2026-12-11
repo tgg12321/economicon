@@ -3525,3 +3525,59 @@ this refuses could never run.
 - **The limits are the engine's defaults, not a scenario's setting.** A scenario cannot ask for a bigger
   pile, so a scenario that wants 10,000 orders in a tick cannot be written. Nothing in the goal needs one;
   if a later goal does, the capacities go into `settings` and the refusal reads them from there.
+
+## T13 (2026-12-11): The two claims the suite did not protect, each with a mutation that kills its test
+
+### What changed
+
+Tests only; no source file moved. Both live in `tests/Economicon.Cli.Tests/TurnOrderScenarioTests.cs`, beside
+the multi-slot scenario whose trail reads as the order a tick applied its orders in.
+
+- `Run_WithTwentyOrdersOfOneSlotInOneTick_SequencesThemInTheOrderTheFileListsThem` writes a `turn-order`
+  scenario of twenty marks of slot 0 submitted after tick 0 (marks 1 to 9 twice over), claims the trail that
+  order implies (912,345,678,912, the last twelve digits the trail keeps) and the twenty marks applied, and
+  reads the run's own `commands.ecmd` back to assert the marks were recorded in the file's order. Twenty is
+  the point: `Array.Sort` sorts sixteen or fewer elements with an insertion sort, which is stable, so every
+  other scenario of the suite (at most five orders in a tick) would pass with the comparator's
+  `left.CompareTo(right)` tiebreak deleted.
+- `Run_TwiceOfTheShippedTurnOrderScenario_GivesByteIdenticalCommandLogs` runs the shipped scenario twice and
+  compares the two `commands.ecmd` files' bytes, which is the *Done when* clause "Running the same scenario
+  twice gives byte-identical logs" at the run level. `CommandLogTests.Record_OfTheSameCommandsTwice_...` only
+  covers a writer given fixed input, and `Run_TwiceOfAScenarioWithOrders_...` only compares `report.json`.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 27.9s** (build 12.3s, tests 12.3s, guard scan 2.9s),
+  with the same seven notes for review this branch has had all along and no new one.
+- `Economicon.Cli.Tests` `TurnOrderScenarioTests`: 8 passed, 197 ms for the class, both new tests in the fast
+  tier.
+- Mutation of the submit order (the comparator cut to `commands[left].AfterTick.CompareTo(commands[right].AfterTick)`,
+  the tiebreak deleted): the new test is the **only** test of the whole fast suite that fails
+  (`check.ps1` RED in 59.1s, one failure named). It fails on all three of its assertions - exit code 1
+  instead of 0, the trail claim among the failed claims, and the recorded marks differing from index 1 on.
+  The trail each way, taken from the binary on the same file: **file order 912,345,678,912**, **mutated
+  219,876,543,212** (`"assertions":{"total":2,"failed":1,"listed":[{"select":"engine:turn-order-trail/0/0",
+  "tick":1,"expected":"912345678912","actual":"219876543212"}]}`). With the tiebreak back:
+  `"pass":true, "ticksRun":2, "commands":{"submitted":20,"applied":20,"rejected":0}`.
+- Sensitivity of the byte comparison, through the binary (`econ run ... --json`, three runs under git-ignored
+  `tmp/`): two runs of `scenarios/turn-order.json` a few seconds apart, with different run ids
+  (`20261211-061909-ba6336`, `20261211-061914-24b02f`), left 421-byte logs of the same MD5
+  (`8920df15...`); a third run of the same file with two orders' slots exchanged left a 421-byte log of a
+  different MD5 (`0a58ee56...`). So the assertion is blind to the run's id and the moment and sees the
+  orders themselves.
+- The nondeterministic-header class of bug the second test guards is also caught at build time: adding
+  `header.WriteUInt32((uint)_output.GetHashCode())` to `CommandLogWriter.WriteTheHeader` does not compile -
+  `error ECON0104: The hash code of Stream, an object, is taken, which tier L simulation logic must not do`.
+  The test is what covers the rest (a time, a path, a run's id, an order a second run would not repeat).
+
+### Notes for review (the reason for each)
+
+- No new note. Tests only: nothing public changed, no test was removed, renamed or skipped, and no setting
+  moved.
+
+### Follow-ups noticed
+
+- **The run-level identical-logs test cannot see a clock leak.** Both runs are given the same `FakeClock`
+  time, so a wall-clock value written into the log would be the same in both. The run id differs between
+  them, which is what the test does catch; a clock in the log would have to be caught by the hash-comparison
+  job or by a test that runs the verb with two clocks.

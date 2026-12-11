@@ -44,6 +44,17 @@ public class TurnOrderScenarioTests
     private static readonly string[] TheRefusedMark =
         [$"tick 4 slot 2 sequence 1 engine:turn-order-mark {TurnOrderModule.NoSuchMark}"];
 
+    // Twenty marks of one slot in one tick: more than the sixteen elements Array.Sort covers with an
+    // insertion sort, so beyond them the submit order holds only because it breaks a tie between two orders
+    // of one tick by where the file wrote each (adversary round 1, finding 3). The marks run 1 to 9 twice
+    // over, so a reordering shows in the trail.
+    private static readonly int[] TwentyMarksOfOneSlot =
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 1, 2, 3, 4, 5, 6, 7, 8, 9, 1, 2];
+
+    // The trail those twenty marks leave applied in that order: the trail keeps its last twelve digits
+    // (TurnOrderModule.TrailBound), which are the marks from the ninth on.
+    private const long TheTrailOfTwentyMarksInFileOrder = 912_345_678_912;
+
     private RunsFolder _runs = null!;
     private ScenarioFolder _scenarios = null!;
 
@@ -174,6 +185,51 @@ public class TurnOrderScenarioTests
         Assert.That(TheCommandLogOf(run), Is.EqualTo(TheMarksOfTheScenario()));
     }
 
+    /// <summary>
+    /// The order a file lists two orders of one tick in is the order the session gives them their sequence
+    /// numbers in, however many of them there are: twenty marks of one slot in one tick leave the trail the
+    /// file's own order implies, and the run's record of orders holds them in that order. The bug this
+    /// catches is a submit order that leans on Array.Sort being stable, which it is only for sixteen
+    /// elements or fewer - every other scenario of the suite has at most five orders in a tick, so nothing
+    /// else would notice (adversary round 1, finding 3).
+    /// </summary>
+    [Test]
+    public void Run_WithTwentyOrdersOfOneSlotInOneTick_SequencesThemInTheOrderTheFileListsThem()
+    {
+        var path = _scenarios.Write(
+            TheTrailClaiming(TwentyMarksOfOneSlot, TheTrailOfTwentyMarksInFileOrder));
+
+        var exitCode = RunTheVerb(path, out var run, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, error), Is.EqualTo((Ok, string.Empty)));
+            Assert.That(FailedClaimsIn(TheReportOf(run)), Is.Empty);
+            Assert.That(TheMarksRecordedIn(run), Is.EqualTo(TwentyMarksOfOneSlot));
+        });
+    }
+
+    /// <summary>
+    /// Two runs of one scenario write the same record of orders down to the byte, which is what a replay
+    /// built from a run's log rests on (work/m2-play-sessions/goal.md, The command log: identical runs). The
+    /// bug this catches is anything of the machine or the moment reaching the log - a time, a path, a run's
+    /// own id, or a tick that gathered its orders in an order a second run would not repeat.
+    /// </summary>
+    [Test]
+    public void Run_TwiceOfTheShippedTurnOrderScenario_GivesByteIdenticalCommandLogs()
+    {
+        RunTheVerb(ShippedPath, out var first, out _);
+        RunTheVerb(ShippedPath, out var second, out var error);
+        var recorded = TheLogBytesOf(first);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(error, Is.Empty);
+            Assert.That(recorded, Is.Not.Empty);
+            Assert.That(TheLogBytesOf(second), Is.EqualTo(recorded));
+        });
+    }
+
     // The marks of the shipped file in the ticks they are applied in and with the sequence numbers the
     // session gives each slot: the turn delay is one tick, so an order submitted after tick t applies in t+1.
     private static string[] TheMarksOfTheScenario() =>
@@ -213,6 +269,56 @@ public class TurnOrderScenarioTests
         orders[first]!["slot"] = other;
         orders[second]!["slot"] = one;
         return file.ToJsonString();
+    }
+
+    // A turn-order scenario whose every mark is submitted after its first tick by slot 0, claiming the trail
+    // that tick leaves and how many marks it applied.
+    private static string TheTrailClaiming(int[] marks, long trail) =>
+        $$"""
+        {
+          "formatVersion": 2,
+          "name": "test:turn-order-sequence",
+          "modules": [{ "id": "engine:turn-order", "version": "1.0.0" }],
+          "seed": 1,
+          "ticks": 2,
+          "slots": 1,
+          "settings": { "checkpointInterval": 1, "pageSize": 20 },
+          "commands": [{{Marking(marks)}}],
+          "assertions": [
+            { "select": "engine:turn-order-trail/0/0", "expected": {{trail}}, "tick": 1 },
+            { "select": "engine:turn-order-trail/0/1", "expected": {{marks.Length}}, "tick": 1 }
+          ]
+        }
+        """;
+
+    private static string Marking(int[] marks) => string.Join(
+        ",\n",
+        marks.Select(mark => string.Create(
+            CultureInfo.InvariantCulture,
+            $$"""{ "slot": 0, "afterTick": 0, "type": "engine:turn-order-mark", "payload": "{{PayloadOf(mark)}}" }""")));
+
+    private static string PayloadOf(int mark)
+    {
+        var bytes = new byte[TurnOrderMark.ByteCount];
+        BitConverter.TryWriteBytes(bytes.AsSpan(), mark);
+        return Convert.ToHexString(bytes);
+    }
+
+    private static byte[] TheLogBytesOf(string folder) =>
+        File.ReadAllBytes(Path.Combine(folder, "commands.ecmd"));
+
+    // The marks the run recorded, in the order its ticks applied them: the payload of each record read back
+    // as the mark its order carried.
+    private static int[] TheMarksRecordedIn(string folder)
+    {
+        var log = new CommandLogReader(TheLogBytesOf(folder));
+        var marks = new List<int>();
+        while (log.TryReadNext(out var command))
+        {
+            marks.Add(BitConverter.ToInt32(command.Payload));
+        }
+
+        return [.. marks];
     }
 
     private static JsonObject TheShippedFile() =>
