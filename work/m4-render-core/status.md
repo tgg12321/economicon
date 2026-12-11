@@ -1,3 +1,3 @@
-**Now:** Pictures now stack in the order you ask for, drawn in few batches; 6 of 10 steps done
+**Now:** Pictures now load in the background without ever stuttering the game; 7 of 10 steps done
 **Health:** slowed
-**Updated:** 2026-12-10T23:43:34Z
+**Updated:** 2026-12-11T00:22:00Z

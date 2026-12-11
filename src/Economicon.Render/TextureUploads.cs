@@ -175,7 +175,7 @@ internal sealed unsafe class TextureUploads : IDisposable
     }
 
     /// <summary>
-    /// Puts the chunks of a frame that was thrown away back where they were, so their rows are carried by the
+    /// Gives the chunks of a frame that was thrown away back to the ring, so their rows are carried by the
     /// next frame instead and no texture is left with a gap in it.
     /// </summary>
     internal void FrameCancelled()
@@ -187,9 +187,15 @@ internal sealed unsafe class TextureUploads : IDisposable
 
         lock (_gate)
         {
-            // They were taken from the front of the ring in order, and nothing else takes from it.
-            _stagedFirst = (_stagedFirst - _takenCount + Blocks) % Blocks;
-            _stagedCount += _takenCount;
+            // Back at the end of the ring, not where they came from: the upload thread may have staged into
+            // the slots they left. A chunk carries the rows it holds, so the order they are recorded in does
+            // not matter, and the ring always has room because each chunk still holds its own block.
+            for (var taken = 0; taken < _takenCount; taken++)
+            {
+                _staged[(_stagedFirst + _stagedCount) % Blocks] = _taken[taken];
+                _stagedCount++;
+            }
+
             _takenCount = 0;
         }
     }

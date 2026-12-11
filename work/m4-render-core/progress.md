@@ -1260,3 +1260,250 @@ change while the UI pass cut its own. This is what the goal describes.
 - A frame whose sprites all share one key pays four counting passes that move nothing but the first (the skip
   catches the three above it). A frame could skip the sort altogether when every key is equal; not worth a
   task until a measurement shows it.
+
+## T7: texture uploads off the frame thread, bounded per frame (2026-12-10)
+
+A texture's pixels now reach the GPU without a frame paying for them. `IRenderer.CreateTexture` returns at
+once with a texture that is not yet `IsReady`; a thread of the renderer's own copies the pixels into GPU
+staging memory, and each frame records the GPU copy of at most `RendererSettings.UploadBytesPerFrame` of
+those bytes in its own command buffer. A sprite of a texture that has not finished is skipped and counted in
+the frame report, which also carries `UploadedBytes`.
+
+### Decision: how a texture's pixels reach the GPU without the frame paying for them (T7, 2026-12-10)
+**Question:** SDL_gpu's rules for mapping transfer buffers and submitting copy work off the thread that runs
+frames, and the staging scheme to build under them.
+
+**What the sources say.** SDL 3.5.0's own source and header, cloned in this session to the git-ignored
+`tmp/t7/sdl` (`git clone --depth 1 https://github.com/libsdl-org/SDL.git`, commit `fdb6e44`, `SDL_version.h`
+3.5.0, which is the version of the `SDL3.dll` the package ships: `ppy.SDL3-CS` 2026.1002.1's
+`runtimes/win-x64/native/SDL3.dll` reports file version 3.5.0.0):
+
+- `include/SDL3/SDL_gpu.h` 3647-3651: "The command buffer may only be used on the thread it was acquired on.
+  The command buffer should be submitted on the thread it was acquired on… It is valid to acquire multiple
+  command buffers on the same thread at once. In fact a common design pattern is to acquire two command
+  buffers per frame where one is dedicated to render and compute passes and the other is dedicated to copy
+  passes". 4896, 4922 and 4950: a submit "must be called from the thread the command buffer was acquired on".
+- The header's only `\threadsafety` warnings outside the swapchain are on `SDL_SetGPUBufferName` and
+  `SDL_SetGPUTextureName` (3420, 3443). Creating textures and transfer buffers, mapping them and fences carry
+  no thread restriction, which T1's record already read and this session confirmed in the same lines.
+- Every backend serialises the two calls that touch device-wide state: `acquireCommandBufferLock` and
+  `submitLock` in `src/gpu/d3d12/SDL_gpu_d3d12.c` 1005-1007, `src/gpu/vulkan/SDL_gpu_vulkan.c` 1223-1224 and
+  `src/gpu/metal/SDL_gpu_metal.m` 692-693. So one device may be used from two threads, at the price of those
+  two locks.
+- **Mapping an upload transfer buffer with `cycle: false` takes no lock on any backend and changes no device
+  state**: D3D12 returns the persistently mapped pointer (`SDL_gpu_d3d12.c` 5875-5904), Vulkan returns the
+  allocation's map pointer and its unmap is "a no-op because transfer buffers are persistently mapped"
+  (`SDL_gpu_vulkan.c` 8834-8864), Metal returns `[buffer contents]` (`SDL_gpu_metal.m` 1768-1779). So the
+  copy into staging memory is a plain `memcpy` on whatever thread does it.
+- `SDL_UploadToGPUTexture` on Direct3D 12 realigns through a temporary native buffer unless the row pitch is
+  a multiple of 256 and the transfer buffer offset a multiple of 512 (`SDL_gpu_d3d12.c` 5966-6008, the
+  `UnrestrictedBufferTextureCopyPitchSupported` branch). A chunk therefore gets a staging block of its own
+  and starts at its first byte, so the offset is always 0 and that half of the realignment never happens.
+  A texture whose width is not a multiple of 64 still goes through SDL's row realignment on a device that
+  lacks the feature, which is the path `m4-gpu-spike` already accepted for its 160-pixel readbacks.
+
+**Options**
+- **(A) Copy on a thread of the renderer's own; the frame records the GPU copy, bounded.** The upload thread
+  maps a staging block, copies whole rows into it, unmaps it (SDL wants a transfer buffer unmapped before a
+  copy of it is recorded) and hands it over; `EndFrame` records `SDL_UploadToGPUTexture` for as many handed-over
+  chunks as the per-frame limit allows, in the frame's own command buffer. No second submit, so neither of
+  SDL's two device locks is ever contended, and the copy is ordered inside the frame that recorded it.
+- **(B) Copy *and* submit on the upload thread, with its own command buffer and fence.** The frame does
+  nothing at all. Measured in this session with T1's throwaway (`tmp/t1/spike`, `--upload-thread`: a second
+  thread maps 4 MB, unmaps, acquires its own command buffer, submits a copy pass and waits on its own fence,
+  as fast as it can), 600 frames of the chosen scene at 2560×1440 with 100,000 moving sprites, frames in
+  flight 2, Release, this PC:
+
+  | run | frame median | frame p99 | frame max | CPU frame start to submit, median | copies | pixel hash |
+  |-----|--------------|-----------|-----------|-----------------------------------|--------|------------|
+  | no upload thread | 1.064 ms | 1.226 | 1.464 | 0.327 ms | — | `130cda34` |
+  | upload thread submitting freely | 1.419 ms | 1.580 | 1.710 | **1.417 ms** | 676 | `130cda34` |
+
+  The same pixels, and **+1.09 ms of frame-thread CPU** — a third of the 3 ms median budget — bought by
+  nothing but contention on SDL's submit path (`m4-gpu-spike` A10: the Direct3D 12 backend holds `submitLock`
+  across a fence wait, which this session re-read at `SDL_gpu_d3d12.c` 8239-8283). SDL also only guarantees
+  that "all commands in the submission are guaranteed to begin executing before any command in a subsequent
+  submission begins executing" (`SDL_gpu.h` 4950), so a 64 MB copy submitted just before a frame can delay
+  that frame's own work with no bound the renderer sets.
+- **(C) Copy and upload on the calling thread, as T3 shipped.** `CreateTexture` blocked until the pixels were
+  on the GPU. Simple, and exactly the heavy one-off work inside a frame that design section 4.2 forbids: a
+  4096×4096 texture is 64 MB, which is 20 ms of copy and submit at the 3 GB/s the measurements below imply.
+
+**Chosen: (A).** It is the only one of the three that costs the frame thread no lock contention and still
+lets the renderer say how much of a frame an upload may take. (B) is possible — T1 proved a second thread may
+own its own command buffer on this device — but it hands the rate to the upload thread, and the price is
+frame-thread CPU, the scarcest thing in the measurements below. (C) is what this task replaces.
+
+**What it cost in the code:** `CreateTexture` takes `ReadOnlyMemory<byte>` instead of `ReadOnlySpan<byte>`,
+because the thread that copies the pixels is not the thread that asked for the texture (questions.md A4).
+
+### Decision: the per-frame share of an upload (T7, 2026-12-10)
+**Question:** bytes a frame or copy commands a frame, and how many.
+
+**Options:** (a) **Bytes a frame.** What a frame pays is the copy itself, and a copy's cost is its bytes, not
+its count: one 2 MB copy and 128 copies of 16 KB move the same pixels. The limit is also the size of a
+staging block, so the renderer's staging memory is twice it and a chunk's offset in its block is always 0
+(the Direct3D 12 alignment above). (b) **Copy commands a frame.** Cheap to count, but it bounds nothing: one
+command can be a 64 MB copy. SDL's own advice is about bytes too ("Perform your data uploads as early as
+possible in the frame", `SDL_gpu.h` 52-56 on multiple command buffers). Chosen: (a).
+
+**How many bytes.** Measured through the public render API with a throwaway under the git-ignored
+`tmp/t7/limit` (`Program.cs` + four props files; `dotnet build -c Release`), which draws the goal's own
+`sprites-load` shape — 100,000 sprites of 32 pixels over 8 textures of 256×256, every sprite moving every
+frame, offscreen at 2560×1440, sort keys gathering each texture — while textures of 4096×4096 are carried to
+the GPU without pause. The textures are created before the measurement starts, so what the frames below pay
+is the copy of their rows and not the 64 MB of GPU allocation each one's creation costs. 300 measured frames
+after 60 warm-up frames, Release, this PC (RTX 3090, `direct3d12`), three repeats each, the PC in use by
+other programs:
+
+| Carried per frame | frame median (3 repeats, ms) | frame p99 (ms) | frame max (ms) | CPU to submit, median (ms) |
+|-------------------|------------------------------|----------------|----------------|-----------------------------|
+| nothing | 3.445, 3.514, 3.679 | 3.953, 4.263, 4.407 | 4.114, 5.133, 4.616 | 2.243, 2.316, 2.478 |
+| 1 MB | 3.539, 3.548, 3.588 | 4.657, 4.228, 4.642 | 5.327, 4.571, 5.010 | 2.290, 2.309, 2.342 |
+| **2 MB** | 3.567, 3.628, 3.962 | 4.272, 4.882, 4.588 | 4.618, 6.322, 4.793 | 2.282, 2.348, 2.675 |
+| 4 MB | 4.511, 3.746, 3.984 | 5.269, 6.906, 4.929 | 5.403, 8.147, 5.897 | 3.166, 2.397, 2.620 |
+
+A wider first sweep (one repeat each, 16 KB to 8 MB) agrees: the median rises about 0.05 ms per MB up to
+4 MB and then faster (8 MB: median 4.31, p99 8.45). Every run reported 0 sprites skipped and the same frame
+report shape (8 draw calls, 8 batches, 100,000 sprites drawn).
+
+**Chosen: 2 MB a frame** (`RendererSettings.DefaultUploadBytesPerFrame`, which whoever creates the renderer
+may change). It adds about 0.15 ms to the median of the engine's own 100,000-sprite frame and leaves the 99th
+percentile under 5 ms against the budget's 6.9, where 4 MB already reaches 6.9 at the 99th percentile and
+8.1 at the maximum on a shared PC. It carries the largest texture the renderer allows — 4096×4096, 64 MB — in
+32 frames, under a quarter of a second at 144 fps, and holds 4 MB of staging memory (two blocks, so the
+upload thread fills one while a frame reads the other). The floor the renderer enforces is one row of the
+largest texture it allows, 16,384 bytes, so every texture's rows fit in a block whatever the limit.
+
+### Decision: what a draw of a texture whose upload has not finished does (T7, 2026-12-10)
+**Options:** (a) **Skip the sprite and count it in the frame report**, which is goal.md's own default: the
+frame never waits, and `FrameReport.SpritesSkipped` says how many sprites a frame dropped, so an agent sees
+it without a window. (b) **Wait for the upload**, which is the frame waiting for one-off work (design section
+4.2) and would make a 64 MB texture a 20 ms hitch. (c) **Draw the texture as far as it has been filled**: the
+rows that have not arrived hold whatever the GPU memory held, so a frame would show other pictures' pixels,
+and nothing in the report would say so. (d) **Draw a stand-in texture**: the engine would have to decide what
+a missing picture looks like, which is a game-design choice this goal does not make. **Chosen: (a).**
+
+### Decision: disposing a texture whose upload has not finished (T7, 2026-12-10)
+**Options:** (a) **Refuse it**: `Texture.Dispose` throws, naming the texture's size and what to do. The upload
+thread may be reading those pixels and a frame may hold a copy of them for the GPU, so releasing the texture
+under either reads freed memory; a mechanism whose inputs cannot all be listed gets a boundary and a clear
+message, with a test for it (workflow doc, *Keep the goal the size it was approved at*). (b) **Take it out of
+the queue and the ring first**, which is the complete answer and needs the texture to know its renderer's
+upload queue, a lock around disposal and a decision about a chunk already recorded in a frame in flight.
+**Chosen: (a)**, with `Dispose_OfATextureWhoseUploadHasNotFinished_ThrowsNamingTheTexturesSize`. (b) is a
+follow-up for whoever first needs to drop a texture mid-load (a cancelled load screen, `m4-pack-art`).
+
+### What changed
+- `src/Economicon.Render/TextureUploads.cs` (new): the upload thread, the two staging blocks, the ring of
+  staged chunks, and the frame's three calls — record what the limit allows, hand the rows over once the GPU
+  has run the frame, or put them back if the frame was thrown away.
+- `src/Economicon.Render/Texture.cs`: holds its pixels until they are on the GPU, counts the rows staged and
+  the rows uploaded, is `IsReady` when they are all in, links to the next texture waiting (so the queue
+  allocates nothing), and refuses to be disposed before it is ready. Its own synchronous upload is gone.
+- `src/Economicon.Render/Renderer.cs`: queues a new texture with the upload thread, skips and counts a sprite
+  whose texture is not ready, records the frame's share of the uploads, and exposes
+  `BytesTheUploadThreadAllocated` so an allocation test counts that thread too, as
+  `Economicon.Core.Jobs.WorkerBytes` does for the job pool. `EndFrame`'s body moved into a `Fill` helper to
+  stay inside the 50-line limit.
+- `src/Economicon.Render/RendererSettings.cs`: `UploadBytesPerFrame` and its default.
+- `src/Economicon.Render/FrameReport.cs`: `UploadedBytes`, in the report and in its JSON.
+- `src/Economicon.RenderSmoke/SmokeRun.cs`: runs frames until its texture is ready before measuring, so the
+  measured frames draw the quad instead of skipping it.
+- `tests/Economicon.Render.Tests/Uploads.cs` (new) and the four fixtures that draw textures: each finishes
+  its textures' uploads in setup, so their tests draw them rather than having them skipped.
+- `tests/Economicon.Render.Tests/TextureUploadTests.cs` (new): the nine tests below.
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 16.7s` (build 6.4s, fast tests 8.4s, guard scan 1.9s).
+- Which thread copies the pixels:
+  `CreateTexture_CopiesThePixelsIntoStagingMemory_OnAThreadThatIsNotTheOneRunningFrames` hands the renderer a
+  `ReadOnlyMemory<byte>` over a `MemoryManager<byte>` that records `Environment.CurrentManagedThreadId`
+  whenever its span is taken, and reads back a thread that is neither 0 nor the test's own. Nothing in
+  `CreateTexture` touches the pixels, only their length, so the thread the probe sees is the copying thread.
+- The split: `Upload_OfTheLargestTexture_IsSplitAcrossFramesByThePerFrameLimit` creates a 4096×4096 texture
+  (67,108,864 bytes), runs frames until it is ready and reads the frame report each time: 67,108,864 bytes in
+  all, the most any one frame carried exactly 2,097,152 (the limit, and a full share: the largest texture's
+  16,384-byte rows divide it exactly, so a frame that carried anything carried 128 rows), and at least 32
+  frames. A scheme that dribbled rows would fail the middle assertion; one that carried everything at once
+  would fail all three.
+- Never blocking, and what is drawn meanwhile:
+  `DrawSprite_OfATextureWhoseUploadHasNotFinished_DrawsNothingAndCountsItSkipped` draws a sprite of a texture
+  made in the same breath and reads back `SpritesSkipped` 1, `SpritesDrawn` 0, `DrawCalls` 0 and the clear
+  colour in every pixel of the target. `Frames_AfterATextureIsCreated_MakeItReadyAndDrawEveryOneOfItsTexels`
+  then draws the same texture one pixel to one texel and reads back every byte of the 8×4 numbered-texel
+  texture, equal to the bytes given: once the upload is done the texture reads back exactly.
+- Zero allocation on both threads:
+  `Frames_WhileTheLargestTextureIsStillUploading_AllocateNothingOnEitherThread` measures 12 frames after 3
+  warm-up frames with `Allocation.MeasureEveryThread`, reading the upload thread through
+  `BytesTheUploadThreadAllocated`, and gets 0 on the frame thread and 0 on the upload thread, with the
+  texture still not ready at the end (so the frames really did measure an upload in flight).
+- `EndFrame_OfAFrameThatCarriedNoPixels_ReportsNoUploadedBytes` and
+  `Renderer_WithAPerFrameUploadLimitBelowOneRowOfTheLargestTexture_ThrowsNamingTheLimitItNeeds` hold the two
+  edges of the limit.
+- Every new test is in the fast tier: the nine together run in 83 ms, the 64 MB split test in 29 ms.
+- `dotnet test tests/Economicon.Render.Tests`: 114 passed, 0 failed.
+
+### Looked at, not only tested
+The throwaway at `tmp/t7/limit` draws the goal's own sprite load through the public render API alone and
+prints the last frame's report as JSON. With 2 MB a frame carried without pause:
+
+```
+{"backend":"direct3d12","gpu":"NVIDIA GeForce RTX 3090","target":"2560x1440","sprites":100000,
+ "uploadBytesPerFrame":2097152,"frames":300,"uploadedBytesPerFrame":2041227,"spritesSkipped":0,
+ "allocatedBytesPerFrame":138,"frameMs":{"median":3.640,"p99":5.605,"max":5.836},
+ "lastFrame":{"frameTimeMilliseconds":3.6932,"cpuTimeToSubmitMilliseconds":2.3792,"targetWidth":2560,
+  "targetHeight":1440,"drawCalls":8,"batches":8,"spritesDrawn":100000,"spritesSkipped":0,
+  "uploadedBytes":2097152, ...}}
+```
+
+100,000 sprites drawn in 8 draw calls while 2,097,152 bytes of a texture went to the GPU in the same frame,
+nothing skipped. The `allocatedBytesPerFrame` of 138 is the throwaway's own one-off work, not a per-frame
+allocation: the same measurement over 300, 600 and 1,200 frames reports 138, 69 and 34 bytes a frame — one
+fixed 41 KB, divided by more frames each time. The engine's own allocation tests are the exact ones.
+
+`src/Economicon.RenderSmoke` still draws and still reads the same pixels back, now waiting for its texture
+first: `dotnet run --project src/Economicon.RenderSmoke -c Release -- --report tmp/t7/out/smoke.json` exits 0
+with `"error": null`, `allocatedBytesPerFrame` 0, 0 wrong pixels in all five checks at 2560x1440, and **every
+checksum the one T2 and T3 recorded** (clear `9437243a01183508`, second clear `b5845963fc7702be`, under and
+around the quad `45fe6c2f61cdc529`).
+
+### A bug found reading the diff, and fixed
+`FrameCancelled` first put a thrown-away frame's chunks back by winding the ring's read index back. With two
+blocks that loses a chunk: the frame takes the chunk in slot 0, the upload thread stages a new chunk into
+slot 1, and winding back to slot 0 leaves the new chunk outside the live range — its rows are never recorded,
+its block is never freed, and the texture never becomes ready. It now gives the chunks back at the *end* of
+the ring, which is right whatever the upload thread did meanwhile (a chunk carries the rows it holds, so the
+order they are recorded in does not matter) and always has room, because each chunk still holds its own
+block. The path runs only when SDL fails inside a frame, which no test can force without a fault-injection
+seam in the renderer; the existing `catch (PlatformException)` path it sits in (`_sprites.Reset()`) is
+untested for the same reason.
+
+### Notes for review
+- `src/Economicon.Render/PublicAPI.Unshipped.txt` changed: `CreateTexture` now takes `ReadOnlyMemory<byte>`
+  rather than `ReadOnlySpan<byte>` (the copying thread is not the calling thread, so the pixels cannot be a
+  span), and the task adds `Texture.IsReady`, `FrameReport.UploadedBytes`,
+  `RendererSettings.UploadBytesPerFrame` with its default, and `Renderer.BytesTheUploadThreadAllocated`. The
+  two `ReadOnlySpan` entries are the only ones removed, and the member that replaces each is in the same file.
+- Four test fixtures and the smoke program gained a wait for their textures' uploads in setup. They were not
+  loosened: before this task a texture was on the GPU when `CreateTexture` returned, and the behaviour the
+  task adds is that it is not. Without the wait those fixtures passed only because frames happened to have
+  run, which is the flakiness the wait removes.
+
+### Follow-ups
+- **For T8, the headline number:** the real `sprites-load` frame on this PC is now **CPU-bound**, not
+  GPU-bound: median 3.56 ms with 2.33 ms of it CPU time from frame start to submit, against T1's 1.04 ms
+  frame and 0.31 ms CPU for the same scene written straight into the staging buffer with no sort and no
+  per-sprite work. T6's follow-up predicted the sort would show (0.74 to 1.01 ms of it); the rest is
+  `DrawSprite`'s per-sprite validation and the `Submission` write. The provisional budget is median 3 ms, so
+  T8 starts over budget and its first job is to find where those 2 ms go. No budget is loosened here.
+- `SDL_CreateGPUTexture` of a 64 MB texture is itself frame-thread work: in the first sweep, which created
+  one every 32 frames, the 99th percentile rose from 4.4 to 7.4 ms, and the clean sweep with the textures
+  created up front shows 5.6. Creating GPU resources off the frame thread is `m4-pack-art`'s problem when it
+  loads art while a game runs; nothing in this goal reaches it.
+- Disposing a texture mid-upload throws rather than cancelling the upload (the record above). The complete
+  answer belongs to whoever first needs it.
+- A texture whose width is not a multiple of 64 goes through SDL's Direct3D 12 row realignment, which copies
+  into a temporary native buffer per chunk, on devices without `UnrestrictedBufferTextureCopyPitchSupported`.
+  The engine's own art is free to choose aligned widths; `m4-pack-art` should know this before it decides
+  atlas sizes.

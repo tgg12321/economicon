@@ -125,7 +125,7 @@
       "depends": [
         "T5"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 5; goal.md *Approach* 4 and design section 4.2 (heavy one-off work never runs inside a frame). goal.md *Risks*: SDL_gpu's rules for uploading from another thread need research before the scheme is built, and the device's thread must stay a choice `m4-game-host` can still make."
     },

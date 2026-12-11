@@ -170,13 +170,17 @@ public class TextureUploadTests
 
         var (frames, most, total) = FramesUntilReady(texture);
 
+        TestContext.Out.WriteLine($"{frames} frames, at most {most} bytes in one of them, {total} in all");
         Assert.Multiple(() =>
         {
             Assert.That(total, Is.EqualTo(_largestPixels.Length), "the whole texture reached the GPU");
+
+            // The rows of the largest texture divide the limit exactly, so a frame that carries anything
+            // carries a full share: this is both "never over the limit" and "not dribbled a row at a time".
             Assert.That(
                 most,
-                Is.LessThanOrEqualTo(RendererSettings.DefaultUploadBytesPerFrame),
-                "a frame carried more than the per-frame limit");
+                Is.EqualTo(RendererSettings.DefaultUploadBytesPerFrame),
+                "the most any one frame carried");
             Assert.That(frames, Is.GreaterThanOrEqualTo(FramesForTheLargestTexture));
         });
     }

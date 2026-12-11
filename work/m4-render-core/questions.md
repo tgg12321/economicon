@@ -87,3 +87,21 @@ itself. A sprite that sets no key gets 0, so sprites with no key keep the order 
 **To change it later:** The key's type on the public sprite value, four more counting passes in the sort, and
 the games and mods that already build keys. Nothing else: the sort and the batching read the key through one
 method.
+
+## A4 (T7, 2026-12-10): A picture's own memory stays the game's until the picture is on the card
+**Question:** The thread that copies a texture's pixels is not the thread that asked for the texture, so the
+renderer cannot take the pixels as a `ReadOnlySpan<byte>` (a span cannot outlive the call). What does
+`IRenderer.CreateTexture` take instead, and who owns the pixels until the upload is done?
+**Options:** (a) `ReadOnlyMemory<byte>`, with the caller promising to leave it unchanged until
+`Texture.IsReady`: no copy of its own, so a 64 MB texture costs 64 MB once, and a caller may hand over a
+slice of a bigger buffer, which is what `m4-pack-art` will decode into. (b) `ReadOnlySpan<byte>` with the
+renderer copying it into a buffer of its own first: the caller is free at once, but the copy is on the
+calling thread, which for a 64 MB texture is the 20 ms hitch design section 4.2 forbids, and the engine
+holds the bytes twice. (c) A `byte[]` the renderer takes ownership of: no slices, and a caller that pooled
+its buffers cannot reuse them.
+**Chosen:** (a). The copy belongs on the upload thread, which is the whole point of the task, and the
+engine never holds a texture's pixels twice. `Texture` lets the memory go as soon as the last row is on the
+GPU, so a texture that is ready holds nothing of the caller's alive.
+**To change it later:** the signature on `IRenderer` and `Renderer`, the declared public API entry, and
+every caller (the smoke program, the test fixtures, and later the pack-art loader and `TestMod.Presentation`).
+The upload thread itself does not change.
