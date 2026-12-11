@@ -922,3 +922,165 @@ is 808,000 records of 44 bytes plus a 26-byte header, to the byte, and reading i
   `CommandLogReader` would gain a way to be fed.
 - **Nothing yet writes a log into a run folder**, which is T7's clause of the same *Done when* item
   (questions.md, A3). The file name chosen here is `commands.ecmd`.
+
+## 2026-12-11 — T6: the bench scenario, `core-load` played inside a one-player session
+
+`econ bench engine` has a new scenario, **`engine:core-load-in-session`**: the `core-load` world played the
+way a multiplayer game plays it - one player slot over a loopback transport at a turn delay of one tick, with
+the command log recording - instead of stepped with `World.Advance`. It runs in the same pass as plain
+`core-load`, straight after `command-load`, and its promise is the difference between the two medians of that
+one pass: the session path may add 50 µs to a tick of that world (goal.md, *Performance*).
+
+### Decision: the scenario's name, and what it measures (T6, 2026-12-11)
+
+**Options:**
+- (a) **`engine:core-load-in-session`** (chosen), core-load's world verbatim with the session over it. The
+  suite already names a variant of a scenario after what was changed about it
+  (`core-load-8-worlds-capture-off`, `jobs-load-8-threads`), and the name says both halves of the pair a
+  reader is asked to subtract. `session-load` was the other candidate and was dropped: it reads as a load of
+  sessions, which is `m2-multi-peer-checks`' work and not this.
+- (b) **core-load's world with commands submitted through the session every tick.** It would measure the
+  recording path with records to write, but its median would then differ from core-load's by the commands as
+  well as by the session, and that is `command-load`'s own measurement (a thousand commands a tick, one
+  millisecond allowed). goal.md's *Performance* row asks for "`core-load` in a one-player loopback session
+  vs. stepped directly", so the world stays core-load's.
+
+**Chosen:** (a). core-load's world registers no command type, so the turns of this scenario are empty and the
+log records nothing: what a tick pays here is the turn - gathering it, writing it to the transport, polling it
+back, reading it under the payload limit - and the log's look at the tick's commands. A tick with commands
+from every slot is T9's multi-slot scenario, whose allocation test covers submitting, sending, gathering,
+delivering, applying and recording together.
+
+### A world that registers no command type is now played too
+
+`PlaySession` refused a session with no command type ("A session carries at least one command type"). That
+refusal was wrong for the thing this goal is for: *every* world of a run is played inside a session (T7), and
+the engine's own benchmark worlds - core-load among them - register no command type at all. The refusal is
+gone; such a session carries no command, so `Submit` refuses every type ("it carries none") and so does a
+command message off the transport, which is the same path a type the session does not carry already took.
+Nothing was weakened to get green: no test asserted the refusal, and two new ones pin the new behaviour
+(`TryAdvance_OfASessionCarryingNoCommandType_RunsItsTicks`,
+`Submit_ToASessionCarryingNoCommandType_SaysItCarriesNone`). Recorded as questions.md A9.
+
+### The numbers, on the owner's PC in Release
+
+Command: `dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine --json` (and `--record` for the
+five runs of the baseline). Machine: AMD Ryzen 9 9950X3D 16-Core, x64, windows, 16 logical processors, the
+agent job's cores 16-31 (`allowedProcessors: 16-31 (mask 0xFFFF0000)`). Times in microseconds.
+
+| Pass | `core-load` median | in-session median | the session adds | in-session 99th | in-session max | hitches |
+|---|---|---|---|---|---|---|
+| 1 | 1669.9 | 1713.3 | +43.4 | 3924.3 | 15582.1 | 1 |
+| 2 | 1677.6 | 1682.6 | +5.0 | 1888.3 | 2080.6 | 0 |
+| 3 | 1670.8 | 1675.0 | +4.2 | 1835.8 | 2052.5 | 0 |
+| 4 | 1672.0 | 2069.2 | +397.2 | 30125.6 | 66766.4 | 43 |
+| 5 | 1827.9 | 1693.1 | -134.8 | 1866.9 | 1981.0 | 0 |
+| 6 | 1703.9 | 2017.3 | +313.4 | 18146.0 | 34261.3 | 18 |
+| 7 | 1677.6 | 1686.8 | +9.2 | 1866.8 | 2227.1 | 0 |
+| 8 | 1707.6 | 1719.6 | +12.0 | 1911.3 | 2137.1 | 0 |
+| 9 | 1680.1 | 1681.5 | +1.4 | 1887.7 | 2096.1 | 0 |
+| 10 | 1679.9 | 1678.5 | -1.4 | 1847.6 | 1977.3 | 0 |
+| 11 | 1689.9 | 1679.3 | -10.6 | 1867.8 | 2029.8 | 0 |
+| the five `--record` runs | 1694.2 to 1714.2 | 1700.6 to 1720.1 | -13.6 to +21.0 | 1874.2 to 1898.4 | 1960.6 to 2387.1 | 0 |
+| the run after the baseline | 1671.7 | 1680.1 | **+8.4** | 1893.1 | 2099.4 | 0 |
+
+**The budget holds with room to spare.** Over the fourteen passes with no hitch the session adds **-13.6 to
++21.0 µs** to a 1.7 ms tick, against the 50 µs goal.md allows: the cost of playing a tick rather than stepping
+it is below what two medians of one pass can tell apart on this machine, and three of the fourteen measured it
+as faster than stepping. **Bytes a tick: exactly 0**, on the tick thread and on the eight workers, in every
+pass, with the command log attached (`allocatedBytes: 0`, `bytesAllowed: 0`).
+
+Passes 1, 4 and 6 are the machine and not the work: 1, 43 and 18 hitches and worst ticks of 15.6, 66.8 and
+34.3 ms, where every quiet pass came in at 1.98 to 2.39 ms. goal.md's *Performance* says a miss measured while
+other lanes run is re-measured on a quieter PC before it counts, and the eleven quiet passes around them are
+that re-measure. The budget is **not tightened**: the figure the owner's epic set is a promise about the
+frame, and what these numbers bound is not the session's cost but this comparison's noise floor (±21 µs), so
+tightening to it would fail runs that are only the machine.
+
+**The baseline**, newly committed for this PC and the only line added to `benchmarks/baselines.jsonl` (a
+stored baseline is never written over, and the engine stores only a run inside its own budget that allocated
+nothing):
+
+```
+{"scenario":"engine:core-load-in-session","cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64",
+ "os":"windows","logicalProcessors":16,"medianNanoseconds":1704300,"percentile99Nanoseconds":1878700,
+ "maximumNanoseconds":2086000}
+```
+
+Its own budget is core-load's plus the 50 µs: median 4.05 ms, 99th percentile 6.95 ms, slowest tick 13.95 ms.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 40.8s** (build 30.5s, fast tests 8.4s, guard scan 1.9s).
+`dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine --json`: **exit 0**, with the new
+scenario listed, judged and compared against its baseline.
+
+- `Scenarios_TheEnginesSuite_HoldCoreLoadInASessionAtItsSizeWithTheGoalsAllowanceOverIt` (fast): the
+  scenario's warm-up and measured ticks are core-load's, its allowance is `AddedCostLimit(engine:core-load,
+  50 µs)`, its three times are core-load's budget plus that 50 µs, its chunks and pool are core-load's, and
+  before a pass it has gathered no turn, recorded no command and holds no slot or delay.
+- `BenchJson_TheEnginesSuite_RunsCoreLoadInASessionAfterCoreLoad_AndLeavesTheSameStateHash`
+  (`[Category("Slow")]`, 55 s): the pair handed to the verb together. A turn for every one of the pass's 1,301
+  ticks, no command recorded, one player slot at a turn delay of 1, the difference read against 50,000 ns, and
+  `allocatedBytes` 0. Its world ends at **core-load's own final state hash** - playing a world inside a
+  session changes nothing about what that world does, which is the scenario-level shape of T7's proof.
+- `Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated` (slow, 2 m 48 s) runs the
+  whole suite: it gained the new scenario's baseline line, which is why that test changed.
+- `RecordsCommands_OfASessionBuiltWithNoCommandLog_IsFalse` and the two session tests named above;
+  `dotnet test tests/Economicon.Session.Tests`: 59 tests, all passing, the slow tier in Release too.
+
+**Proof the tests can fail** (each mutation made, run, and undone):
+
+| Mutation | What went red |
+|---|---|
+| step the world with `World.Advance` instead of `session.TryAdvance` (the tick method deleted with it: the build refuses it unused) | the pass test: `turnsGathered` 0 against 1,301 |
+| count the turns as `LastGatheredTurnTick + 1` | the pass test: 1,401 against 1,301 - the 100 fill ticks are the world's setup and were stepped, not played, so a pass's turns are counted from the tick the session took the world over |
+| the 50 µs written as a share of core-load's median (`PercentOfItsMedian: 3`) | the shape test: `AddedCostLimit` not equal |
+| the command log left off the session (`CommandLog = commandLog` deleted) | **nothing, at first.** `commandsRecorded` is 0 either way for a world with no command type, so the scenario would have stopped measuring a recording run with no test to say so. That is what `PlaySession.RecordsCommands` was added for - one line, read by the scenario's report and by the pass test - and the mutation now fails the pass test (`Expected: True, But was: False`) |
+
+**Looked at it, not only the tests.** The text report of a Release pass, which is what the owner reads:
+
+```
+ok      engine:core-load-in-session: median 1690300 ns, 99th percentile 1857100 ns, maximum 2059900 ns, hitches 0, bytes 0
+        engine:core-load-in-session: the median of 1690300 ns is -0.8 % against its baseline of 1704300 ns.
+        engine:core-load-in-session: the 99th percentile of 1857100 ns is -1.1 % against its baseline of 1878700 ns.
+        engine:core-load-in-session: it adds median 3900 ns, 99th percentile 600 ns, maximum 103400 ns over engine:core-load; its median may add 50000 ns.
+        counted commandsRecorded 0
+        counted turnsGathered 1301
+        systems 13, slowest by median: engine:core-load-visit-0 (Update) 136900 ns, ...
+        final state hash 0x6CF0D71E08FB928E, stores 6
+```
+
+and the same pass's two final state hashes, read out of `--json`: `engine:core-load 0x6CF0D71E08FB928E` and
+`engine:core-load-in-session 0x6CF0D71E08FB928E`, six stores each.
+
+### Notes for review (the reason for each)
+
+- `src/Economicon.Session/PublicAPI.Unshipped.txt`: one line, `PlaySession.RecordsCommands`, which a host
+  reads to see that a run is recording and which is what makes "with the command log recording" provable
+  for a world that has no command to record (the mutation table above). The other four
+  `PublicAPI.Unshipped.txt` entries the check lists are T2 to T5's; `Economicon.Cli` is the binary and has
+  no such file, so the new scenario declared nothing.
+- `tests/Economicon.Cli.Tests/EngineSuiteTests.cs`: the whole-suite pass test gained one line, the new
+  scenario's baseline of zeros, because that test records a baseline for every scenario of the suite; its
+  expectations are otherwise untouched. The two lists of scenario names in it gained the new name for the
+  same reason.
+- `src/Economicon.Cli/EngineSuite.CoreLoad.cs`: core-load's world build moved into
+  `ACoreLoadWorldFilledToSize`, so that the session scenario plays the same world and the two medians of one
+  pass differ by the session alone. Nothing about the world changed; its baseline is untouched and the pass
+  above reads -18.7 % against it, as it did before.
+- `src/Economicon.Cli/EngineSuite.CoreLoadInSession.cs` holds its own size and budget rather than
+  `EngineSuite.Budgets.cs`: that file is at the 400 lines the guard scan allows, and the eight-world
+  variants' ticks are in their own file for the same reason. The budget is read where it is used rather than
+  held in a static field, because a static field of one file of a partial class may not be built from one of
+  another file (MA0195).
+
+### Follow-ups noticed
+
+- **This scenario's log records nothing**, because core-load's world has no command type. The recording path
+  it measures is the per-tick look at the world's queue and the writer's flush check, not records being
+  written. T9's multi-slot scenario measures a tick that records four commands, and T5 measured the writer
+  itself at 0.1 µs a tick for four records; neither gap is in this goal's *Done when*.
+- **The comparison's noise floor is ±21 µs on this PC**, a hundredth of core-load's tick. A difference the
+  epic wants read to a few microseconds would need the two scenarios measured in one interleaved pass rather
+  than one after the other; nothing in this goal needs that.

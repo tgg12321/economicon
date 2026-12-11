@@ -59,7 +59,9 @@ public sealed class PlaySessionBuilder
 
     /// <summary>
     /// The command types the session's peers may carry, in any order. A command message naming any other
-    /// type is refused as a bad message, so a peer cannot name a type this run does not have.
+    /// type is refused as a bad message, so a peer cannot name a type this run does not have. None is a
+    /// world whose modules register no command type - the engine's benchmark worlds are such worlds - whose
+    /// session carries no command at all.
     /// </summary>
     public required IReadOnlyList<NamespacedId> CommandTypes { get; init; }
 
@@ -87,9 +89,8 @@ public sealed class PlaySessionBuilder
 
     /// <summary>The session these things describe. Every byte it needs is taken here.</summary>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// There is no player slot, no tick of turn delay, no command type, no room for a command, the ordering
-    /// peer is not a peer of the transport's network, or the command log carries less payload than the
-    /// session does.
+    /// There is no player slot, no tick of turn delay, no room for a command, the ordering peer is not a
+    /// peer of the transport's network, or the command log carries less payload than the session does.
     /// </exception>
     /// <exception cref="ArgumentException">Two of the command types have one key.</exception>
     public PlaySession Build() => new(_world, _transport, this);

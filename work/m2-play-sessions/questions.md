@@ -102,3 +102,19 @@ message they came from, and the pile a peer fills would be bounded only by its c
 **To change it later:** A peer that batches or resends out of order, or one that sends for a tick further
 ahead than the delay, would need the bound loosened: two checks in `PlaySession.Messages.cs` and
 `OrderingPeer`, each with its test. Loosening a refusal is safe for the messages already on the wire.
+
+## A9 (T6, 2026-12-11): A world with no orders of its own is played the same way as any other
+**Question:** The session refused to be built for a world whose modules register no command type. The speed
+test's world is such a world, and so are most of the engine's other speed tests, yet every world of a run
+has to be played inside a session. Keep the refusal or drop it?
+**Options:** (a) Drop it. A session of such a world carries no command: every command handed to it is
+refused by name, and so is a command message off the transport, which is the path a type the session does
+not carry already took. (b) Keep it and give the speed test's world a command type it never uses: a type
+written down in the record of orders that no module of that world registered, which a reader of the record
+could not resolve, and a lie in the one file a later replay reads.
+**Chosen:** (a), with a test for a run of such a world and one for the refusal a command still gets. The
+session also gained one reading a host can take - whether the run is recording its orders - because a record
+of no orders and no record at all otherwise look the same from outside.
+**To change it later:** The refusal is three lines in `PlaySession.SortedByKey`, and the two tests named in
+progress.md (T6) would go with it. Every world of a run would then need a command type, which is the thing
+T7 cannot promise.

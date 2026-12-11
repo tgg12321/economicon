@@ -2,6 +2,7 @@
 Economicon.Session.PlaySession
 Economicon.Session.PlaySession.LastGatheredTurnTick.get -> long
 Economicon.Session.PlaySession.NextSequenceFor(int playerSlot) -> long
+Economicon.Session.PlaySession.RecordsCommands.get -> bool
 Economicon.Session.PlaySession.SlotCount.get -> int
 Economicon.Session.PlaySession.Submit(int playerSlot, Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> void
 Economicon.Session.PlaySession.Tick.get -> long

@@ -174,7 +174,21 @@ public class PlaySessionTests
         {
             Assert.That(Plays.CommandsLoggedIn(written.ToArray()), Is.Empty);
             Assert.That(new CommandLogReader(written.ToArray()).CommandTypes, Is.Empty);
+
+            // A log of no commands is not the same thing as no log at all, and a host can tell the two
+            // apart: a run that records says so before a command has been submitted.
+            Assert.That(session.RecordsCommands, Is.True);
         });
+    }
+
+    [Test]
+    public void RecordsCommands_OfASessionBuiltWithNoCommandLog_IsFalse()
+    {
+        using var host = new WorldHost();
+
+        var session = Plays.Loopback(host.Build(new OrdersModule()));
+
+        Assert.That(session.RecordsCommands, Is.False);
     }
 
     private static void PostAll(PlaySession session)

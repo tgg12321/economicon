@@ -1,3 +1,3 @@
-**Now:** Every order is now written down as it happens, and a long game costs the record no extra memory
+**Now:** Playing a world the multiplayer way costs nothing a player could feel; the speed numbers are in
 **Health:** on-track
-**Updated:** 2026-12-10T23:38:00Z
+**Updated:** 2026-12-11T00:22:08Z

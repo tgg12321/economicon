@@ -88,6 +88,13 @@ public sealed partial class PlaySession
     /// <summary>How many ticks ahead a submitted command targets: k of design section 8.</summary>
     public int TurnDelay { get; }
 
+    /// <summary>
+    /// Whether the session records every command of every turn in a command log. A host reads it to see
+    /// that a run is being recorded even before a command has been submitted: a run of a world with no
+    /// command type records a log of no commands, which is not the same thing as recording nothing.
+    /// </summary>
+    public bool RecordsCommands => _commandLog is not null;
+
     /// <summary>The tick the world runs next, which is the tick the session needs a turn for.</summary>
     public long Tick => _world.Tick;
 

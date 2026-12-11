@@ -105,6 +105,13 @@ public sealed partial class EngineSuite
     /// </summary>
     public long CoreLoadInSessionCommandsRecorded => _coreLoadInSessionCommandLog?.RecordedCommandCount ?? 0;
 
+    /// <summary>
+    /// Whether the session of the latest pass records its commands in a command log; false until it has
+    /// started. True: the goal measures the tick of a run that is recording (goal.md, *Performance*), and a
+    /// log of no commands is not the same thing as no log at all.
+    /// </summary>
+    public bool CoreLoadInSessionRecordsCommands => _coreLoadInSession?.RecordsCommands ?? false;
+
     // The scenario as the suite hands it over, as core-load's is. Beside that scenario's own fields it
     // carries what the session played and the 50 µs its median may add to core-load's.
     private BenchmarkScenario CoreLoadInSessionScenario() =>

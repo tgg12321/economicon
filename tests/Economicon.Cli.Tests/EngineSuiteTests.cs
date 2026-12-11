@@ -1869,6 +1869,10 @@ public class EngineSuiteTests
                 Is.EqualTo((long)CoreLoadWarmUpTicks + CoreLoadMeasuredTicks));
             Assert.That(counts.GetProperty(CommandsRecorded).GetInt64(), Is.Zero);
 
+            // And a log was there to record into: this world has no command type, so a count of none is what
+            // a session with no log at all would report too (progress.md, T6).
+            Assert.That(engine.CoreLoadInSessionRecordsCommands, Is.True);
+
             // The same world, played rather than stepped, comes to the same state.
             Assert.That(
                 played.GetProperty("finalStateHash").GetString(),
