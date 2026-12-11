@@ -91,7 +91,7 @@
       "depends": [
         "T4"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 4 (the per-frame half); goal.md *Approach* step 4, *Decisions already made* ('Heavy one-off work never runs inside a frame', design section 4.2) and *Risks* ('A full refill in one frame could exceed 13.9 ms'). Five criteria is dense, but they are one mechanism: the atlas's per-frame update. The refill goes through the same bounded intake as new glyphs, so no frame rasterizes more than the limit even when the atlas has just been emptied; that is what the refill run in T10 measures. The frame thread here is the thread that calls the per-frame update, as goal.md's *Done when* preamble defines it; the frame loop itself is a later goal's. Logging is `Microsoft.Extensions.Logging.Abstractions` with the repo's own sinks (design section 9); the error names counts and the atlas size so an agent can read it without a window."
     },

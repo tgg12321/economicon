@@ -17,9 +17,15 @@ namespace Economicon.UI;
 /// <param name="RasterizedThisFrame">
 /// How many glyphs were rasterized since <see cref="GlyphAtlas.StartFrame"/> was last called.
 /// </param>
-/// <param name="Pending">How many glyphs something has asked for and nothing has rasterized yet.</param>
-/// <param name="Evicted">How many cached glyphs the atlas has thrown out to make room.</param>
-/// <param name="Refills">How many times the atlas has been emptied and filled again.</param>
+/// <param name="Pending">
+/// How many of the glyphs this frame asked for the atlas did not hold, each counted once however many times
+/// the frame asked for it. An atlas counts none of its own: <see cref="GlyphSupply"/> is what a frame asks.
+/// </param>
+/// <param name="Evicted">
+/// How many cached glyphs the atlas has thrown out to make room. A refill throws out every one of them, and
+/// the frames after it ask again for the ones they still draw.
+/// </param>
+/// <param name="Refills">How many times the atlas has been emptied to be filled again.</param>
 [StructLayout(LayoutKind.Auto)]
 public readonly record struct AtlasStatistics(
     int Pages,

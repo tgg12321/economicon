@@ -904,3 +904,170 @@ guard scan 1.8s). No slow test was added or changed, so the full check was left 
   with room would save the walk.
 - Nothing yet stops two threads rasterizing onto one page at the same time, or writing a page while one
   rasterizes onto it. T5 owns how rasterizing is spread off the frame thread and is where that belongs.
+
+## 2026-12-11, T5: rasterizing off the frame thread within a per-frame limit
+
+`GlyphSupply` is the atlas's per-frame update. The frame thread opens a frame (`StartFrame`), takes the place
+of every glyph the atlas holds (`TryGet`) and asks for the ones it does not; a thread of the caller's
+rasterizes what one frame's budget allows (`Rasterize`), refills the atlas when it has no room left, and
+leaves an error where a frame asks for more than the whole atlas can hold. The frame thread and the
+rasterizing thread hand work over through two rings, one written by each, so the frame never waits and never
+allocates.
+
+### Decision: the per-frame limit, and how rasterizing is spread off the frame thread (T5, 2026-12-11)
+
+**Options for the limit.** *A glyph count*, the number everything in the field counts: fontstash has no limit
+at all and rasterizes inside the draw call, so its "limit" is whatever the frame asks for; Skia's CPU cache
+counts strikes (`SK_DEFAULT_FONT_CACHE_COUNT_LIMIT 2048`) and bytes (`SK_DEFAULT_FONT_CACHE_LIMIT`, 2 MiB).
+*A pixel budget*, each glyph charged the pixels it reserves, padding counted in.
+
+**The measurement** (tmp/t5-intake-spike, Release, this PC, other lanes running, best of 9 runs after 3
+warm-ups, a 1024-pixel page, 1 pixel of padding, the generated box rasterizer):
+
+| glyph size | glyphs | pixels | ns a glyph | ns a pixel |
+|---|---|---|---|---|
+| 8 | 1,520 | 25,024 | 801 | 48.6 |
+| 12 | 1,520 | 63,744 | 742 | 17.7 |
+| 16 | 1,520 | 104,704 | 739 | 10.7 |
+| 24 | 1,520 | 254,976 | 644 | 3.8 |
+| 32 | 1,520 | 439,808 | 424 | 1.5 |
+| 48 | 1,520 | 1,019,904 | 393 | 0.6 |
+| 64 | 1,520 | 1,778,176 | 437 | 0.4 |
+
+and, on an atlas whose pages are already allocated, with 12, 16 and 24 pixel glyphs mixed: a budget of 16,384
+pixels is 121 glyphs a frame at 0.375 ms, 65,536 pixels is 481 glyphs at 0.196 ms, 262,144 pixels is 1,953
+glyphs at 0.298 ms (best of 36 frames; the worst frame of the second row was 18 ms, which is the page's first
+1 MiB being allocated and zeroed with a collection on top of it). A cached lookup on the frame thread is
+66.7 ns a glyph.
+
+The cost of a glyph through the atlas is a fixed cost (a dictionary, the skyline packer) plus a cost per
+pixel. With the generated rasterizer the fixed cost swamps the other: a 64-pixel glyph has 71 times the ink
+of an 8-pixel one and costs about half as much per glyph. A real rasterizer inverts that - the ink is what it
+draws - so neither term is negligible for the rasterizer T7 puts behind the interface.
+
+**Chosen: a pixel budget, 65,536 pixels a frame as the engine's own number, passed in by whoever builds the
+text system** (goal.md, *Moddability*). Pixels, because the term that will dominate with a real rasterizer is
+the ink, and because the one piece of this that lands on the frame thread later - T9 uploading what was
+rasterized - is strictly per pixel: 65,536 pixels is 64 KiB of coverage a frame. The fixed cost is bounded
+too, by the ring: a frame hands over at most 1,024 new glyphs. What the number buys: about 480 glyphs of UI
+text a frame (0.2 ms of the measurement above), a 20,000 glyph screen filled in about 42 frames (0.3 s at
+144 fps), and a 1024-pixel page at 90 % occupancy filled again in 15 frames. A rasterizer 10 times slower a
+pixel than the generated one would spend 2 ms of a 6.9 ms frame on its own thread, and T10 re-measures the
+number with FontStashSharp behind the interface.
+
+**Options for spreading the work.** *On demand inside the frame*, which is what fontstash does -
+`fons__getGlyph` is called from `fonsDrawText` and `fonsTextIterNext`, and rasterizes on the calling thread -
+and what design section 4.2 forbids. *A rasterizing thread the atlas owns*, like `LogStreamWriter` in
+Economicon.Core, which works out of the box but hides the thread from the game and makes every test wait on
+it. *The engine's `JobScheduler`*, whose `Run` is fork-join and returns when the work is done: a frame that
+called it would wait for the rasterizing, which is the thing being avoided. *A pump the caller runs on a
+thread of its own*: `Rasterize()` does one frame's budget and returns.
+
+**Chosen: the pump, with the frame thread refused.** `StartFrame` claims the thread that calls it, and
+`Rasterize` throws on that thread, so "rasterizing never runs inside a frame" is a promise the engine keeps
+rather than a convention. The game or the engine's text system (T6, T9) decides where the work runs, which
+is what the engine's own job system is for. It also makes every test here exact instead of timing-dependent:
+a test runs a frame, rasterizes on a thread of its own, joins it, and knows precisely what the frame saw. A
+face that throws leaves its exception on that thread, never on a frame, and the glyph it threw on is dropped
+so one bad glyph cannot hold up the ones behind it.
+
+**What a pending glyph does: it is skipped and counted** (goal.md's default). `TryGet` answers false and the
+glyph is not drawn this frame; the frame asks for it again next frame, because text is laid out again every
+frame. That is why both rings may drop what they cannot hold: an ask the ring has no room for, or a placement
+the frame thread has not taken yet, costs nothing but a frame's delay, and the rasterizing answers a glyph it
+has already placed straight from the cache.
+
+### Decision: the refill policy (T5, 2026-12-11)
+
+**Options.** *Throw one glyph out at a time, least recently used*, which is what Skia's CPU strike cache does
+(`internalPurge`: "Start at the tail and proceed backwards deleting; the list is in LRU order", freeing at
+least a quarter of the cache at a time) - but Skia evicts a whole strike (a font at a size), never one glyph,
+and a skyline packer cannot take a rectangle back out of the middle of a page, so this would mean a different
+packer than the one T4 measured. *Open another page*, which is what FontStashSharp does
+(`FontSystem.RenderGlyphOnAtlas`: on `!atlas.AddRect` it raises `CurrentAtlasFull` and otherwise creates a
+new atlas texture) - the atlas here already fills its pages in turn, and page count is the caller's, because
+the pages become GPU textures. *Empty the atlas and fill it again*, fontstash's `fonsResetAtlas`
+(`fons__atlasReset` sets `nnodes = 0` and re-inserts one full-width node), after which the application's next
+frames re-rasterize what they draw.
+
+**Chosen: empty it, and let the frames fill it again through the same bounded intake.** The glyphs in recent
+use are exactly the glyphs the next frames ask for, so no separate record of recent use is needed, and
+nothing is rasterized back that nothing draws any more. At most one refill a frame, so a frame can never
+empty an atlas it has just filled. The pages keep the memory they have taken, so an atlas that has been full
+once does not pay for its pages again.
+
+**The promise this makes about glyphs on screen**, which `GlyphSupplyRefillTests` holds: a glyph is never
+drawn with another glyph's pixels. The frame thread drops every place it knew the moment it sees the refill,
+and a placement made on the other side of a refill is dropped rather than believed, so `TryGet` answers false
+for a glyph whose place is gone and the glyph is counted pending. The glyphs the frames still ask for are
+back within the frames their pixels take at the budget; with the engine's 65,536 pixels a frame, a screen of
+20,000 glyphs of UI text is whole again in about 42 frames, under a third of a second at 144 fps.
+
+**What it does not do.** An atlas too small for the text on one screen refills over and over: each refill
+leaves a line in the log and `pending` stays high, which is what an agent reads, but the text keeps coming
+and going. The answer is a bigger atlas or more pages, which is the caller's number. Making the engine say
+so once, rather than through repeated refill lines, is a follow-up.
+
+### How this was proved
+
+`GlyphSupplyTests` holds the handover: a glyph the atlas does not hold yet is answered false and counted
+pending (`TryGet_AGlyphTheAtlasDoesNotHoldYet_...`), it is where the rasterizing put it the frame after
+(`TryGet_AfterTheRasterizingHasRun_...`), it is rasterized on the rasterizing thread and on no other
+(`Rasterize_AGlyphTheFrameAskedFor_RasterizesItOnTheRasterizingThreadAndNotTheFrameThread`, over
+`WatchedFontFace`, which records the thread of every glyph), the frame thread is refused
+(`Rasterize_OnTheThreadThatStartsTheFrames_IsRefused`), the same glyph twice in a frame is asked for once,
+and - with the face held inside `Rasterize` - a frame opens, asks and answers while the rasterizing sits
+inside the face (`TryGet_WithTheRasterizingHeldOnAGlyph_AnswersAtOnceAndCountsThePendingGlyphs`).
+
+`GlyphSupplyBudgetTests.Rasterize_FiveThousandNewGlyphsInOneFrame_...` asks for 5,000 glyphs of one shape
+(the same glyph under 5,000 fonts, so every one costs the same 100 pixels) every frame at a budget of 50,000
+pixels: no frame rasterizes more than the budget, and all 5,000 are there after the ten frames the budget
+implies, with nothing pending. `..._AGlyphWiderThanTheWholeBudget_RasterizesItOnItsOwn` holds the one
+exception, so no glyph is ever stuck.
+
+`GlyphSupplyRefillTests` fills a 64-pixel page with the 36 glyphs it holds and asks for one more: the atlas
+is emptied once and 36 are counted evicted; the frame after answers false rather than with a place that is
+gone; the glyphs the frames keep asking for come back; and `..._HoldsEveryGlyphsOwnPixelsAndNoTwoOverTheSamePlace`
+writes the page out and finds every cached glyph's own coverage at its rectangle, with no two rectangles
+within a pixel of each other. The refill leaves a line naming the frame it happened in and what it threw out.
+
+`GlyphSupplyTooManyGlyphsTests` asks for 30 glyphs in one frame on a page that holds 9: one error line for
+the frame, not one a glyph, naming the glyphs asked for, the glyph with nowhere to go and the atlas's pages
+and size; a page's worth is drawn and the rest are pending; a glyph bigger than a whole page is reported
+without emptying an atlas that has nothing to make room with; and a face that cannot rasterize leaves its
+exception on the rasterizing thread while the frames after it go on drawing.
+
+`GlyphSupplyAllocationTests` measures the per-frame update over 64 runs after warm-up at exactly 0 bytes,
+both with every glyph in the atlas and with none of them there (the first frame of every screen of text).
+
+**Looked at, not only tested.** `tmp/t5-scratch` runs 24 frames of a line of text at up to five sizes
+through a 128-pixel page at 2,000 pixels a frame, printing the statistics as JSON every frame. The text
+arrives over frames instead of in one (frame 1: 26 glyphs rasterized, 40 pending; frame 2: 12 more; frame 3:
+nothing left to do), more text on screen fills the page (frame 14: 80 % used, 75 glyphs), and the frame it
+has no room for empties it - `Refilled the glyph atlas at frame 15, 75 glyphs thrown out`, `"evicted":75`,
+`"refills":1` - after which the glyphs still asked for come back a few a frame. `atlas-filled.png` at frame
+11 shows the 60 boxes the first frames cached, packed up from the bottom left, each in its own shade with a
+clear pixel around it.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 50.2s` (build 16.3s, fast tests 28.9s,
+guard scan 4.9s). No slow test was added or changed, so the full check was left to CI.
+
+### Notes for review added here, with their reasons
+
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` - the declared public API gains `GlyphSupply` and its members,
+  and `GlyphAtlas.Clear()` and `GlyphAtlas.PageCount`, which the build requires before a public type compiles.
+
+A commit in this session (`5deed11`) was pushed red: the gate's fast-test limit caught the five-thousand-glyph
+test at 1.1 s. The next commit (`e79f42a`) cut it to ten frames and the gate is green; the test takes 40 ms
+on its own. Two gate runs between them were red only because the machine was loaded - six tests of other
+projects were over the one-second limit in the same run - and the next run on a quiet machine was green.
+
+### Follow-ups noticed, not done here
+
+- An atlas too small for the text on screen refills over and over (above). A later goal could report that
+  condition once, and the frame report could carry it.
+- The frame thread pays 66.7 ns a glyph to find a glyph it has: 20,000 glyphs on screen is 1.3 ms of a 6.9 ms
+  frame before anything is drawn. T9 draws from laid-out runs, so it can look a glyph up once per run rather
+  than once per frame; if it cannot, this lookup is the first thing to make faster.
+- Emptying an atlas zeroes every page it has taken (4 MiB for four 1024-pixel pages). That runs on the
+  rasterizing thread and is not charged to the budget; if it ever matters, it can be spread like the glyphs.

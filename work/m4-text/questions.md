@@ -188,3 +188,24 @@ font's face, which would cache the second font's glyph under the first font's nu
 **To change it later:** the registry T6 builds becomes the only place the pair is held, and the atlas's two
 calls take the ID alone and ask the registry for the face. That is a change to the two signatures and their
 callers, no change to the cache, the packing or the pages.
+
+## A6 (T5, 2026-12-11): Whoever builds the text system gives the rasterizing a thread to run on
+
+**Question:** Where does the thread that rasterizes glyphs come from: does the engine's atlas start one of
+its own, or does the caller run the rasterizing on a thread it chooses?
+
+**Options:** the atlas owns a thread and starts it when it is built, the way the engine's log writer owns the
+thread that writes to the file, so text works with nothing else wired up; or the atlas offers one call that
+does one frame's worth of rasterizing and the caller runs it wherever it likes, which the engine's own job
+threads already give it. A third way, the engine's job scheduler, was rejected on reading it: its runs are
+fork-join and the caller waits for them to finish, which is the one thing a frame must never do.
+
+**Chosen:** the caller's thread, and the atlas refuses to rasterize on the thread that draws the frames. The
+promise the design makes - heavy one-off work never runs inside a frame - then holds by construction instead
+of by convention, and a game that already has worker threads does not get a thread it did not ask for. It
+also makes every test exact rather than a race: a test runs a frame, rasterizes on a thread of its own,
+joins it and knows what the frame saw. Until the text system is built (plan.json T6 and T9), nothing in the
+engine runs that call, so text appears only for a caller that runs it.
+
+**To change it later:** the atlas would start and stop a thread of its own, which makes it something that
+has to be disposed, and every test would have to wait for that thread instead of driving it.

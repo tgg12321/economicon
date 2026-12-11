@@ -1,3 +1,3 @@
-**Now:** Letters are now kept ready in a shared sheet, packed tight; 4 of 10 steps done
+**Now:** Letters now load a few at a time while you play, never in one slow frame; 5 of 10 steps done
 **Health:** slowed
-**Updated:** 2026-12-11T09:14:07Z
+**Updated:** 2026-12-11T09:58:00Z
