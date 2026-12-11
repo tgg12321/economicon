@@ -1,3 +1,3 @@
-**Now:** Fixing one problem the final review found: a copy can lose some things a mod adds
+**Now:** Fixed the one problem the final review found; the checks are green, so it goes back for review
 **Health:** slowed
-**Updated:** 2026-12-11T09:52:00Z
+**Updated:** 2026-12-11T09:55:57Z

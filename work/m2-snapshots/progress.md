@@ -2138,3 +2138,110 @@ Also checked while here: the reviewer's note that no committed test restores int
 run ticks is **right**. `Advance_AfterARestoreMidRun_...` and its slow-tier and full-size siblings name the
 tick the snapshot was *taken* at; all three call `loading.Build(...)` and restore into a world that has
 advanced nothing. The follow-up stands as written.
+
+## 2026-12-11, T12: Entities of an archetype with no component at all
+
+The adversary's blocking finding, fixed where the case is found: `ModuleBuilder.AddArchetype()` with an empty
+component set now fails the world's load, so an entity whose row no store can hold never exists. Everything
+else in the engine is unchanged.
+
+### What changed
+
+- `EntityTables.AddArchetype` refuses an empty component set with an `ArgumentException`, next to the
+  refusals of a duplicate component and of another world's component. Thrown out of `IModule.Register`, the
+  world's load boundary turns it into a `WorldLoadException` naming the module. The message says why (an
+  entity of such an archetype would have a row in no store, so no snapshot could hold it and a restore would
+  leave the world saying it is alive with nowhere to find its row) and what to do instead (give the archetype
+  a component to mark it by, even a single byte).
+- `ModuleBuilder.AddArchetype`'s `<exception>` doc says so, since that is the public call a mod makes.
+- `tests/Economicon.Persistence.Tests/BareEntityModule.cs` is the adversary's probe world, committed and
+  written the way a mod would write it: one table store, an archetype of no components, a query of no
+  components, and a system that spawns one bare entity in each of the first three ticks and writes the number
+  of rows its query visits into the table (so the rows change the state hash).
+- `TradeModule` gained a query of no components, which visits every entity of every table whatever it holds,
+  and `WorldLook.RowsVisitedBy` counts the rows a query visits. That is the measure the probe's failure shows
+  up in, now asserted on a world that does restore.
+
+### Decision: refuse an archetype with no component, or record its rows in the snapshot? (T12, 2026-12-11)
+
+**Options:**
+- **Refuse where the archetype is registered** (chosen). `EntityTables.cs:67` already refuses a duplicate
+  component and another world's component there; an empty set joins them. Nothing is added to the snapshot,
+  the world fails its load with the module named, and a mod that wants entities carrying no data gives the
+  archetype a marker component: a `byte` column, 1 byte a row, which is already a supported component type
+  (`ComponentLayout.BytesOf`). An empty struct is *not* a usable marker - `ComponentLayout.WhyNotHeld`
+  refuses it, because C# gives it 1 byte of size and no field, so "it takes 1 bytes and its fields 0".
+- **Record the rows in a new engine store.** At most one such table can exist in a world (archetypes of the
+  same component set are one table, so all component-less archetypes share one), so this is one store holding
+  a run of entity IDs. It still needs a byte form, a golden file, read-back refusals, a fuzz target, a
+  hash-trail entry and an ID-table entry, and it would be a store of every world - 1 of the 5 stores of a
+  small world - carrying rows that hold no value at all.
+- **Derive the rows at restore**: the allocator's live IDs less every row the component stores restored are
+  exactly the bare entities, in ascending ID order, which is row order. No new bytes, but it adds an
+  O(slots) pass to every restore, it makes the restore order-dependent (the allocator and every component
+  before the derivation), and it would turn a crafted snapshot whose allocator and component rows disagree
+  into a world with extra bare entities instead of the refusal T3 and T4 give today.
+
+**Sources:** the repo itself, read this session: `src/Economicon.Sim/EntityTables.cs` (`AddArchetype`,
+`Restore`, `Build`), `src/Economicon.Sim/EntityCommands.cs:148` (every allocation pairs with a staged spawn
+into a table), `src/Economicon.Sim/ComponentLayout.cs` (what a component may hold, and why an empty struct is
+not it), `src/Economicon.Sim/WorldBuilder.cs:240` (the load boundary that names the module), and the probe
+measured below. No external source: this is a question about this engine's own storage.
+
+**Experiment (the adversary's probe, reproduced here).** With the refusal removed and `BareEntityModule`'s
+world snapshotted after four ticks and restored into a world built from the same module:
+
+| | saved world | restored world |
+|---|---|---|
+| live entities | 3 | 3 |
+| rows its own query visits | 3 | **0** |
+| state hash of the tick after the restore | 9213005255081890255 | **14783859322823690873** |
+
+The same numbers the reviewer reported (3 live in both, 3 rows against 0, diverging hashes). With the refusal
+in place the world is refused at its load and none of this can be reached.
+
+**Chosen:** refuse where the archetype is registered. The input it refuses carries no information - an entity
+with no component is nothing but an ID - and the fix for a mod is one component, while both ways of keeping
+the rows add engine surface or a restore-time derivation for rows with no value in them. Nothing written to
+disk depends on the refusal, so it can be dropped later and the rows kept instead without a format change
+(questions.md A7).
+
+**The invariant now holds by construction.** Every archetype has at least one component, every component's
+byte form carries its rows' entity IDs (`EntityTables.Restore`), and every ID the allocator hands out pairs
+with a staged spawn into a table (`EntityCommands.Apply`). So every live entity has a row some store's bytes
+hold, and `World.Entities.LiveCount` and the tables agree after a restore. There is no second route to a
+live ID without a row.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `[ok] build 15.1s / [ok] tests (fast) 27.0s / [ok] guard scan
+  13.9s` - **`GREEN in 56.2s`**, with the same six notes for review as before this task (T2's goldens and the
+  four declared public API files; none is this task's).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` on this commit: `[ok] build 31.2s / [ok] tests (all) 559.0s
+  / [ok] guard scan 3.3s` - **`GREEN in 593.6s`**, exit 0, the same six notes. The branch's CI run of the
+  commit is in the next progress line.
+- Tests: `Build_WithAnArchetypeOfNoComponents_FailsNamingTheModuleAndWhatToGiveItInstead`
+  (`ArchetypeTableTests`, the refusal and its message),
+  `Build_OfAWorldWhoseModuleSpawnsEntitiesOfAnArchetypeWithNoComponent_IsRefusedBeforeAnyTick`
+  (`WorldSnapshotTests`, the adversary's probe world refused before a tick runs, so no snapshot and no
+  restore happen), and
+  `RestoreInto_AWorldBuiltFromTheSameModule_LeavesEveryLiveEntityWithARowTheWorldsQueryVisits`
+  (`WorldRestoreTests`, the invariant the probe broke, on a world that does restore). Each was red before the
+  change: the first two threw nothing, and the third is the measure that reads 3 against 0 in the table
+  above.
+- One fast-check run before the green one went red on `Section_WrittenTwiceInOneProcess_HoldsTheSameLines` at
+  1.0 s, a run-report logging test this task does not touch, green on the next run with nothing changed. That
+  is Q1's question again, from a sixth session.
+- Looked at, not only the tests: `econ run scenarios/core-load.json --json` in Release - `pass` true, 200 of
+  200 ticks, 13 systems, 0 assertions failed, 0 errors, and a hash trail with a hash for every tick. Worlds
+  whose archetypes have components (the scenario's four, one to three components each) build, run and hash as
+  before; the refusal reaches only the empty set. The run folder it wrote was deleted after.
+- No budget loosened, no baseline re-recorded, no test skipped, removed or renamed, and no setting, golden,
+  package or CI file touched. No "Notes for review" line is this task's.
+
+### Follow-ups noticed (not tasks)
+
+- An archetype of no components is now impossible, so `ArchetypeTable` can no longer hold a row no component
+  column backs. The read-back path still checks each store on its own, so a crafted snapshot whose component
+  stores disagree about a table's row count restores into an inconsistent world; that is T3's and T4's
+  existing follow-up, unchanged by this task, and `m2-saves` owns it.

@@ -168,3 +168,21 @@ both modules, a hash trail of a state that holds the 32 MB grid, and four claims
 all held. Measured: `econ run scenarios/autosave-load.json --json` exits 0, `pass` true, 4 of 4 claims held.
 **To change it later:** the file gains a settings field and the report a section, both behind a format
 version bump; the file's modules, its claims and the catalog entry would stay as they are.
+
+## A7 (T12, 2026-12-11): A kind of thing with nothing on it is turned down when the world loads
+**Question:** `ModuleBuilder.AddArchetype()` with an empty component set is legal and a mod reaches it in one
+line, but an entity of such an archetype has a row in no store: does the engine refuse the world, or record
+those rows in the snapshot and restore them?
+**Options:** Refuse at registration (`EntityTables.AddArchetype`) is where every other impossible archetype
+is caught (a duplicate component, another world's component), adds nothing to the snapshot, and fails the
+load through `WorldLoadException` naming the module and the fix (one marker component, a `byte` column is
+1 byte a row). Recording the rows needs a new engine store for the one component-less table - byte form,
+golden, read-back refusals, fuzzing, a hash-trail and ID-table entry - for rows that carry no value;
+deriving them at restore (the live IDs of the allocator less every row the component stores restored) needs
+no new bytes but adds an O(slots) pass to every restore and would turn a crafted snapshot whose allocator
+and component rows disagree into a world with extra bare entities rather than a refusal.
+**Chosen:** Refuse at registration. The refused input carries no information - an entity with no component
+has nothing but its ID - and the fix is one component. See the decision record in progress.md (T12) for the
+probe's measured numbers.
+**To change it later:** no snapshot bytes depend on it, so the refusal can be dropped and the rows recorded
+or derived later without a format change; what rests on it is one check and three tests.
