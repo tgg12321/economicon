@@ -48,6 +48,11 @@ public sealed class SnapshotWriter : IDisposable
     /// snapshot's own bytes. The world must be between two ticks, as a snapshot of it is taken here to give
     /// every pooled copy its buffers.
     /// </summary>
+    /// <remarks>
+    /// Each pooled copy is written to nowhere once here, so that every save a host asks for later costs the
+    /// same on the thread it is written on. Building a writer therefore costs a save of this world per
+    /// pooled copy, which is a load-time cost and never a tick's.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="world"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="pooledCopyCount"/> is below one, or <paramref name="chunkSizeBytes"/> is outside what

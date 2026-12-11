@@ -1907,3 +1907,144 @@ failure message and no assertion. No setting, golden, baseline, package or CI fi
   own guidance if a second agent trips on it.
 - `scenarios/autosave-load.json` carries no autosave settings and `report.json` no save section
   (questions.md, A6). If the owner wants `econ run` to take saves, both formats need a version bump.
+
+## 2026-12-11, T11: `autosave-load`'s bench pass on the CI Windows runner
+
+### The reason it exited 1, from the report the failing assertion now carries
+The failure message T10 added to `Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated`
+printed the whole pass on CI run 48737749911 (`windows-latest`). Of 24 scenarios, 23 passed and
+`engine:autosave-load` failed, on two of its own `Faults` lines and on no budget:
+
+    FAILED engine:autosave-load: median 0 ns, 99th percentile 0 ns, maximum 0 ns, hitches 0, bytes 0
+    engine:autosave-load: 3 autosaves were refused because every pooled copy was still being written,
+      so the run saved less than it says.
+    engine:autosave-load: 10 of 13 autosaves were written.
+    counted savesRefused 3   counted savesWritten 10
+    counted collectionsOfGeneration0 0   collectionsOfGeneration1 0   collectionsOfGeneration2 0
+    counted collectionPauseNanoseconds 0   largeGridHashCount 0   liveEntityCount 100000
+    saves 7, ... largest 36524845 bytes into 7857100, at most 32 bytes allocated a save
+
+So: the scenario is `engine:autosave-load`, the numbers are 3 refused of 13 and 10 written, and the cause is
+**a refused save** - not a generation 2 collection (0 of every generation, 0 ns paused), not a missing or
+thrown save. The run's own header named the machine: `4 logical processors ... (mask 0xF)`.
+
+### Why that machine and not this one
+A save is refused only when every pooled copy is still being written, and the pool was two. The scenario runs
+`core-load`'s **eight** tick workers beside the one thread the saves are written on. On this PC's 16 cores
+that thread gets a core of its own and a save takes 103 ms against the 172 ms a hundred ticks take, so the
+pool of two was never full. On four logical processors nine busy threads share four CPUs, so the writing
+thread gets about 4/9 of one: a save then costs about 2.3x what it does here *relative to the ticks*, which
+puts it at about 1.3 intervals. Over 13 saves a writer that needs 1.3 intervals each writes `13 / 1.3 = 10`
+of them, which is exactly what the runner reported. **The pool size cannot fix that by being a little
+larger**: while the writer is the bottleneck it is always busy, so the saves it completes are
+`total time / save time` whatever the pool holds.
+
+What did *not* reproduce it here, both measured this session:
+- the one test under four logical CPUs, the test host pinned to a four-CPU mask: **passed**, 33 s. (An
+  earlier attempt at this pinned nothing: this session's processes run under a job whose own affinity mask is
+  `0xFFFFFFFFFFFF0000`, and a mask outside it is refused. Masks must be chosen inside the job's.)
+- `econ bench engine --json` pinned to four CPUs with workstation, non-concurrent GC (the test host's own
+  settings): `savesRefused 0`, `savesWritten 13`, no collection of any generation - while the *times* blew up
+  (99th percentile 23.1 ms, maximum 41.3 ms, 30 hitches). This PC's four slowest CPUs are still several times
+  a hosted vCPU, and the ticks slowed as much as the save did, which is why the ratio held here.
+
+### Decision: how `autosave-load` keeps its ten saves on a machine whose writer falls behind (T11, 2026-12-11)
+**Options:**
+- **A pooled copy for every save the run takes** (chosen). `TrySave` refuses only when
+  `taken - written == pool length`; with a copy a save, `taken` never reaches 13 ahead of `written`, so **no
+  save can be refused on any machine, by construction**. The copies the writer is behind on are written after
+  the measured ticks, where `Faults` already waits for them, so the wait costs the measured ticks nothing.
+  It costs the pass 13 x 36.5 MB of buffers, taken at setup and freed with the pass. This is the rule the
+  goal's own small-scale tests already use for the same reason: `BenchAutosaveLoadReportTests` pools
+  `MeasuredSaves + WarmUpSaves` because "a smaller pool here would refuse saves for a reason the scenario
+  never meets", and `AutosaveLoadAllocationTests` waits for each save instead.
+- **A larger but fixed pool (three or four).** Rejected by the arithmetic above: a writer that needs 1.3
+  intervals a save writes 10 of 13 whatever the pool holds. It would pass on the runner measured today and
+  fail on a slower or busier one.
+- **Fewer tick workers, or an autosave less often.** Rejected: goal.md fixes the scenario's shape at eight
+  worker threads, an autosave every 100 ticks and 1,000 measured ticks.
+- **A faster compressor.** Nothing left to take: A3 already chose Brotli quality 1, the fastest of everything
+  measured (deflate's fastest level is three times slower for a larger file).
+- **Not failing the scenario on a refused save.** Not taken, and not an agent's: it weakens a check, and
+  goal.md's *Done when* asks for ten snapshots that each load back.
+**Sources:** the CI report above (run 48737749911, `windows-latest`); `SnapshotWriter.TrySave`
+(src/Economicon.Persistence/SnapshotWriter.cs:100-114, the refusal condition);
+questions.md A3 (the compressor measurements) and A4 (the refusal, and "a host that would rather queue a save
+than lose one passes two or more"); goal.md *Agents decide*, which gives the pool size to agents; the two
+pinned runs of this session above. **Chosen:** a pooled copy for every save, 13 for the suite's scenario,
+written as `(AutosaveLoadWarmUpTicks + AutosaveLoadMeasuredTicks) / AutosaveLoadSaveEveryTicks` so the rule
+and not the number is what the code says.
+
+### A copy's own first save had to stop costing its buffers
+With a copy a save, every measured save is the first through its own copy, and a copy took its chunk writer,
+its compressed buffer and its part writer on its first save. The pass then read **534,176 bytes allocated on
+the writing thread for every one of the ten saves**, where the goal asks for the allocation per save to be
+reported and T8 measured 32. `SnapshotWriter` now gives each pooled copy its buffers when it is built, by
+writing that copy to `Stream.Null` once (`WorldSnapshot.PrepareToWriteAt`): a write and not the buffers one at
+a time, because two of the three grow to sizes only this world's own save finds (the part writer to the ID
+table's length, the chunk-hash array to the chunk count). Every save of the pass reports **32 bytes** again.
+It also removes the wart the two earlier tests had to work around by warming a copy by hand, and costs a
+writer one save of the world per pooled copy at load time, which the constructor's remarks now say.
+
+### Evidence
+- **Red first.** `TheSuitesAutosaveLoadScenario_PoolsACopyForEverySaveItsRunTakes` failed on the pool of two;
+  `WriteOneSave_TheFirstThroughEachPooledCopy_AllocatesWhatALaterSaveOfThatCopyDoes` failed reading
+  `312, 312, 312, 32, 32, 32` bytes over three pooled copies, and after the eager buffers reads 32 for all.
+- `RunTick_WhileTheWritingThreadIsHeld_RefusesNoSaveAndWritesEveryOneOnceItIsLet` is the behaviour behind the
+  rule, and deterministic: a run of the suite's shape at a small size whose save streams all wait on one gate
+  the test holds, so the writing thread writes **nothing at all** through 130 ticks and 13 saves. It takes all
+  13, refuses none, and writes all 13 once the gate is let go. With a smaller pool the saves asked for after
+  the pool filled are lost, which is the CI failure exactly.
+- **The fast check:** `GREEN in 65.6s`.
+- **The full gate, locally:** `[ok] build 20.0s / [ok] tests (all) 486.2s / [ok] guard scan 5.8s` -
+  **`GREEN in 512.2s`**, exit 0.
+
+### Looked at, not only tested: the suite's own pass on this PC, Release
+`dotnet econ.dll bench engine --json`, `engine:autosave-load`:
+
+| What | Before (pool 2) | After (pool 13) | Budget |
+|------|-----------------|-----------------|--------|
+| Median tick | 1.721 ms | **1.739 ms** | 4 ms |
+| 99th percentile | 2.543 ms | **2.419 ms** | 6.9 ms |
+| Slowest tick | 4.013 ms | **4.471 ms** | 13.9 ms |
+| Hitches | 0 | **0** | 0 |
+| Bytes on the sim thread and the eight workers | 0 | **0** | 0 |
+| Save ticks, the copy in them | 3.43 - 3.75 ms | **3.50 - 4.01 ms** | 13.9 ms |
+| Background a save | 85.6 - 104.9 ms | **89.2 - 105.4 ms** | reported |
+| Allocated a save on the writing thread | 32 B | **32 B** | reported |
+| Saves written / refused | 13 / 0 | **13 / 0** | 13 / 0 |
+| Collections over the 1,000 measured ticks | 0 / 0 / **0** | 0 / 0 / **0** | no generation 2 |
+| Times the 32 MB grid was rehashed | 0 | **0** | 0 |
+| Entities at the end | 100,000 | **100,000** | 100,000 |
+
+`passes: true`, `failures: []`, against the committed baseline for this PC (median 1,728,800 ns, 99th
+percentile 2,522,200 ns): **+0.6 % and -4.1 %**, no baseline re-recorded and no budget touched. The save
+ticks are 70 to 260 µs slower than with two copies, which is the copy going into a cold buffer out of 475 MB
+rather than alternating between two warm ones; it is a quarter of the 9.9 ms of room the maximum has.
+
+Other scenarios of that same pass were over their budgets (`dmath`, `rng-draws`, `entity-ids`, `hash-load`,
+and in an earlier pass `command-load` and `core-load-run-report`) - all pure-CPU scenarios, on a PC that at
+the time held **31 build and test processes of other goals' sessions over 3.3 GB, a game, a VM and a browser**.
+None is this task's: `autosave-load` passed in every one of those passes, and the full gate above is green.
+
+### Notes for review this task added
+None. No setting, golden, baseline, package or CI file changed, and no test was skipped, removed or renamed.
+The six the check lists are T2's, T3's, T4's, T6's and T7's, each with its reason in the entries above.
+`EngineSuite.AutosaveLoadWarmUpTicks`, `AutosaveLoadMeasuredTicks` and `AutosaveLoadSaving` went from
+`private` to `internal` so the test can read the rule rather than restate the number; `Economicon.Cli` already
+makes its internals visible to `Economicon.Cli.Tests` alone, so no declared public API moved.
+
+### Follow-ups noticed (not tasks)
+- Three fast tests tripped the 1 s limit in three runs of the quick check this session, each a different
+  test in a different project (`ClearAndReadFrame_FrameAfterFrame_AllocatesNothing`,
+  `MeasureEveryThread_OfAJobWhoseWorkersAllocate_...`, and both `On_ASmallTarget_...` render tests at 1.7 s),
+  with the next run green and nothing changed. That is questions.md Q1's own evidence, now from a fourth
+  session; it still waits on the owner.
+- A process's affinity is not inherited by its children on Windows, and this session's job mask is
+  `0xFFFFFFFFFFFF0000`, so pinning a `dotnet test` run to CI's core count means pinning the `testhost`
+  process itself, to a mask inside the job's. Worth knowing for the next agent that tries to reproduce a
+  hosted-runner failure here.
+- `AutosaveLoad`'s warm-up saves all go to one shared stream while the measured ones get one each. With a
+  copy a save the warm-up's three saves may still be in flight when the measured ticks start; they are
+  written in order, so the report still pairs the right cost with the right save. Nothing to change, but the
+  invariant "the warm-up's saves are written first" is now only true of the *order* they are written in.

@@ -23,8 +23,10 @@ public sealed partial class EngineSuite
     // autosave-load's definition: core-load's world plus the million-row grid, an autosave every hundred
     // ticks, a thousand measured ticks (goal.md, Performance). The warm-up is core-load's 300 ticks, for its
     // reason - three turnovers of the churn, where the free list and the tables reach the shape a long run
-    // holds them in - and it takes three autosaves of its own on the way, so the first measured save costs
-    // what the last one does (progress.md, T7). Exactly a thousand measured ticks, not core-load's odd
+    // holds them in - and it takes three autosaves of its own on the way (progress.md, T7). What makes the
+    // first measured save cost what the last one does is the writer giving every pooled copy its buffers
+    // when it is built, not those three saves: with a copy a save, the measured saves are each the first
+    // through their own copy (SnapshotWriter). Exactly a thousand measured ticks, not core-load's odd
     // 1,001: the goal asks for a thousand and for the ten saves a thousand gives at one every hundred.
     internal const int AutosaveLoadWarmUpTicks = 300;
     internal const int AutosaveLoadMeasuredTicks = 1_000;

@@ -1,3 +1,3 @@
-**Now:** The autosave world runs from a shipped file; one check still fails on GitHub
-**Health:** slowed
-**Updated:** 2026-12-11T07:35:37Z
+**Now:** The autosave keeps every copy on a slow machine; waiting on the build service
+**Health:** on-track
+**Updated:** 2026-12-11T08:26:00Z
