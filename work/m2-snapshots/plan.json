@@ -24,7 +24,7 @@
         "The record states what the chunk size, the buffer pool size and the read limits of the later tasks are sized against, from the bytes measured per store kind."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
