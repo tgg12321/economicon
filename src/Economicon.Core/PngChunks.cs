@@ -10,7 +10,7 @@ namespace Economicon.Core;
 /// section 5.3). Nothing here holds a chunk, so a chunk's declared length bounds the bytes read, never a
 /// buffer, whatever the file claims.
 /// </summary>
-internal sealed class PngChunks(Stream file, string name)
+internal sealed class PngChunks(Stream file, string name, PngLimits limits)
 {
     // The chunk types this engine knows by name, as the four-byte literals the specification says to compare
     // (section 5.5): a type is never case-converted, so these are exact values, not strings.
@@ -76,13 +76,17 @@ internal sealed class PngChunks(Stream file, string name)
         }
 
         var length = BinaryPrimitives.ReadUInt32BigEndian(_header);
-        if (length > int.MaxValue)
+        Type = BinaryPrimitives.ReadUInt32BigEndian(_header.AsSpan(4));
+
+        // Judged against what the chunk declares before a byte of it is read, which is the only thing a
+        // chunk's length can be trusted for: nothing here is sized by it (design section 8).
+        if (length > (uint)limits.MaxChunkBytes)
         {
             throw Fault(FormattableString.Invariant(
-                $"a chunk says it holds {length} bytes; a PNG chunk holds at most {int.MaxValue}"));
+                $"chunk {TypeName} says it holds {length} bytes, and this engine reads chunks of at most ")
+                + FormattableString.Invariant($"{limits.MaxChunkBytes} bytes"));
         }
 
-        Type = BinaryPrimitives.ReadUInt32BigEndian(_header.AsSpan(4));
         Length = (int)length;
         Left = Length;
 

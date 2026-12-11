@@ -20,6 +20,17 @@ public sealed partial class PngDecoder
     private byte[] ReadPixels(PngChunks chunks, int width, int height, int channels)
     {
         var stride = Stride(width, channels);
+
+        // The tighter of this file's own size and the caller's ceiling, judged before a buffer is taken for
+        // it; the row loop below then holds the inflater to it by the bytes it actually produces.
+        var implied = (long)height * stride;
+        if (implied > _limits.MaxInflatedBytes)
+        {
+            throw chunks.Fault(FormattableString.Invariant(
+                $"its header implies {implied} bytes of inflated pixel data, {height} rows of {stride}, and ")
+                + FormattableString.Invariant($"this engine reads at most {_limits.MaxInflatedBytes}"));
+        }
+
         _row = Kept(_row, stride);
         _rowAbove = Kept(_rowAbove, stride);
 

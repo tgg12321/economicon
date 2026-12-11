@@ -521,8 +521,12 @@ Economicon.Core.PngImage.Width.init -> void
 Economicon.Core.PngLimits
 Economicon.Core.PngLimits.<Clone>$() -> Economicon.Core.PngLimits!
 Economicon.Core.PngLimits.Equals(Economicon.Core.PngLimits? other) -> bool
+Economicon.Core.PngLimits.MaxChunkBytes.get -> int
+Economicon.Core.PngLimits.MaxChunkBytes.init -> void
 Economicon.Core.PngLimits.MaxDimension.get -> int
 Economicon.Core.PngLimits.MaxDimension.init -> void
+Economicon.Core.PngLimits.MaxInflatedBytes.get -> long
+Economicon.Core.PngLimits.MaxInflatedBytes.init -> void
 Economicon.Core.PngLimits.MaxPixels.get -> int
 Economicon.Core.PngLimits.MaxPixels.init -> void
 Economicon.Core.PngLimits.PngLimits() -> void

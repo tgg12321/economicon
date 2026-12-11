@@ -23,4 +23,18 @@ public sealed record PngLimits
     /// everything the engine's own encoder can write, and 4096 by 4096 is exactly this count.
     /// </summary>
     public int MaxPixels { get; init; } = PngEncoder.MaxPixels;
+
+    /// <summary>
+    /// The most bytes one chunk may declare, which is <c>ContentLimits.MaxFileBytes</c>' default of 64 MiB: a
+    /// chunk cannot be larger than the file holding it, and PNG's own ceiling of 2^31-1 is what this refuses.
+    /// </summary>
+    public int MaxChunkBytes { get; init; } = 64 * 1024 * 1024;
+
+    /// <summary>
+    /// The most bytes an image's pixel data may inflate to: the filtered rows of the largest image allowed,
+    /// <see cref="MaxPixels"/> four-byte pixels and one filter byte a row at <see cref="MaxDimension"/> rows,
+    /// which is exactly a 4096 by 4096 RGBA image. Each file is held to the tighter of this and what its own
+    /// header implies, counted as the bytes the inflater actually produces.
+    /// </summary>
+    public long MaxInflatedBytes { get; init; } = ((long)PngEncoder.MaxPixels * 4) + 16_384;
 }

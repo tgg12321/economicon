@@ -64,7 +64,7 @@ public sealed partial class PngDecoder
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrEmpty(name);
 
-        var chunks = new PngChunks(source, name);
+        var chunks = new PngChunks(source, name, _limits);
         ReadSignature(chunks, source);
 
         // IEND is the last chunk of an image (section 5.6), so the walk stops there rather than at the end of

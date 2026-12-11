@@ -229,6 +229,32 @@ internal sealed class PngDecoderTests
         Assert.That(refusal!.Message, Does.Contain("9 pixels"));
     }
 
+    [Test]
+    public void Read_AChunkLongerThanTheLimitAllows_IsRefused()
+    {
+        var decoder = new PngDecoder(new PngLimits { MaxChunkBytes = 16 });
+        var bytes = Image(3, 3, PngBytes.TruecolourWithAlpha) with { BeforeIdat = [("tEXt", new byte[32])] };
+
+        var refusal = Assert.Throws<PngFormatException>(() => decoder.Read(bytes.Build(), "long-chunk.png"));
+
+        Assert.That(refusal!.Message, Does.StartWith("long-chunk.png is not a PNG this engine reads:"));
+        Assert.That(refusal.Message, Does.Contain("32"));
+        Assert.That(refusal.Message, Does.Contain("16"));
+    }
+
+    [Test]
+    public void Read_MoreInflatedBytesThanTheLimitAllows_IsRefused()
+    {
+        var decoder = new PngDecoder(new PngLimits { MaxInflatedBytes = 32 });
+        var bytes = Image(4, 3, PngBytes.TruecolourWithAlpha).Build();
+
+        var refusal = Assert.Throws<PngFormatException>(() => decoder.Read(bytes, "wide-rows.png"));
+
+        Assert.That(refusal!.Message, Does.StartWith("wide-rows.png is not a PNG this engine reads:"));
+        Assert.That(refusal.Message, Does.Contain("51"));
+        Assert.That(refusal.Message, Does.Contain("32"));
+    }
+
     private static IEnumerable<int> EveryChunkSize() => Enumerable.Range(1, Split().DeflatedBytes);
 
     /// <summary>A picture small enough that every cut of its deflated data is one test case.</summary>
