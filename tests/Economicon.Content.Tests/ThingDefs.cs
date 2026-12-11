@@ -9,5 +9,6 @@ namespace Economicon.Content.Tests;
 /// assembly brings, so the compiler writes their metadata and nothing is collected by reflection at run time.
 /// </summary>
 [JsonSerializable(typeof(ThingDef))]
+[JsonSerializable(typeof(ValueDef))]
 [JsonSerializable(typeof(RuleDef))]
 internal sealed partial class ThingDefs : JsonSerializerContext;

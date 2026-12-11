@@ -75,6 +75,9 @@ public sealed class DefTypeRegistry
     /// <summary>Every def type of this load, in registration order.</summary>
     internal IReadOnlyList<(NamespacedId TypeId, Type Record)> DefTypes => _inOrder;
 
+    /// <summary>The record type registered under <paramref name="typeId"/>, or null when none is.</summary>
+    internal Type? RecordOf(NamespacedId typeId) => _defTypes.GetValueOrDefault(typeId);
+
     /// <summary>
     /// Why no def file could be bound to this record, or null when one can: a field of a C# type the binder
     /// cannot hold, a field under a reserved name, or a field that is neither required nor nullable - which a
