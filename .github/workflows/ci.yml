@@ -199,6 +199,22 @@ jobs:
           "$RUNNER_TEMP/bench-aot/Economicon.Benchmarks" --serialize-load > "$RUNNER_TEMP/serialize-aot.txt"
           cat "$RUNNER_TEMP/serialize-aot.txt"
           cmp "$RUNNER_TEMP/serialize-aot.txt" tests/Economicon.Benchmarks.Tests/SerializeLoad.Sample.verified.txt
+      # The font reader in the native build (work/m4-text/goal.md, outcome 5): one program draws the same
+      # letters of a real font under the regular runtime and as a native binary, printing every glyph's
+      # numbers and the checksum of its coverage, and the two must be the same bytes. A rasterizer the
+      # trimmer took away, or one that draws other pixels when compiled ahead of time, differs here. The
+      # regular-runtime build of the benchmark host is built for this: the AOT publish above leaves its
+      # output under the runtime identifier. No pipe after either command: the step must fail on the
+      # program's own exit code, which a letter that drew nothing fails.
+      - name: Build the benchmark host for the regular runtime
+        run: dotnet build benchmarks/Economicon.Benchmarks -c Release
+      - name: Draw a font's glyphs on both builds
+        run: |
+          dotnet benchmarks/Economicon.Benchmarks/bin/Release/net10.0/Economicon.Benchmarks.dll --font-load "$GITHUB_WORKSPACE/testmods/fonts/syncopate/Syncopate-Regular.ttf" > "$RUNNER_TEMP/font-jit.txt"
+          "$RUNNER_TEMP/bench-aot/Economicon.Benchmarks" --font-load "$GITHUB_WORKSPACE/testmods/fonts/syncopate/Syncopate-Regular.ttf" > "$RUNNER_TEMP/font-aot.txt"
+          cat "$RUNNER_TEMP/font-aot.txt"
+      - name: The two glyph outputs are byte-identical
+        run: cmp "$RUNNER_TEMP/font-jit.txt" "$RUNNER_TEMP/font-aot.txt"
       # The first program that draws (work/m4-gpu-spike): the SDL bindings and the render projects must
       # publish with NativeAOT too, with no trim or AOT warning, and the native binary must draw the pixels
       # the regular-runtime build draws. The runner has no GPU, so both draw through Mesa's software Vulkan

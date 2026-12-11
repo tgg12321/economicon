@@ -5,6 +5,11 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The committed real font the font check reads (FontLoadCheckTests), copied beside the tests as
+         Economicon.UI.Tests copies it, so a read gets the same bytes from a path no checkout layout decides. -->
+    <Content Include="../../testmods/fonts/**/*" LinkBase="testfonts" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
   </ItemGroup>

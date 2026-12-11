@@ -35,12 +35,6 @@ public static class TrueTypeFonts
     private const int LargestUnitsPerEm = 16384;
 
     /// <summary>
-    /// The tables beside <c>maxp</c> and <c>head</c> the reader looks up the moment it opens a file, each of
-    /// which it fails its own way without. Outlines are checked apart: a font holds one of two kinds.
-    /// </summary>
-    private static readonly string[] AlsoRead = ["hhea", "hmtx", "cmap"];
-
-    /// <summary>
     /// Reads a font file. The face keeps its own copy of the bytes, which the reader reads lazily as glyphs
     /// are asked for.
     /// </summary>
@@ -85,10 +79,11 @@ public static class TrueTypeFonts
         var tables = Directory(file);
         var maxp = StartOf(tables, "maxp", file, MaxpBytesNeeded);
         ThrowIfNotAFontHeader(file[StartOf(tables, "head", file, HeadBytesNeeded)..]);
-        foreach (var table in AlsoRead)
-        {
-            _ = StartOf(tables, table, file, bytesNeeded: 0);
-        }
+        // The three tables beside maxp and head the reader looks up the moment it opens a file, each of
+        // which it fails its own way without. Outlines are checked apart: a font holds one of two kinds.
+        _ = StartOf(tables, "hhea", file, bytesNeeded: 0);
+        _ = StartOf(tables, "hmtx", file, bytesNeeded: 0);
+        _ = StartOf(tables, "cmap", file, bytesNeeded: 0);
 
         ThrowIfNoOutlines(tables);
         var glyphs = BinaryPrimitives.ReadUInt16BigEndian(file[(maxp + GlyphCountInMaxp)..]);
