@@ -160,3 +160,38 @@ file it came from, and the verb's JSON is proven to carry a field's path, kind, 
 over real packs. (b) and (c) both widen what the engine exposes to get one test into one project.
 **To change it later:** when `m3-inheritance-patching` can assemble a merged def from real packs on disk, the
 same case becomes a command-line test over a pack set, reading the JSON; the test built by hand then goes.
+
+## A11 (T7, 2026-12-11): A reference sits in the def record itself, filled in by a second pass over the def's own text
+**Question:** goal.md leaves it to the agents how the content-reference type "sits in records or beside
+them". A reference can only be turned into a dense ID once every def of the set has a slot, and slots can
+only be numbered once every def has been read. Where does the resolved reference live, and when is it
+written?
+**Options:** (a) The field is the content-reference type in the def's own record, and the load reads each def
+twice: once to check it and keep the text it was written with, then - the slots now numbered - once more to
+build the record, with the reference text turned into the target's slot as it is read. Game code then
+follows a reference straight off the record it already holds, with no lookup and nothing allocated; the cost
+is the def's checked text held in memory through the load (about 300 bytes a def, 6 MB over the 20,000-def
+scenario, and the load is not a tick path). The bench scenarios came in faster than their baselines, so the
+second read costs less than the first pass saved. (b) A table beside the database, from (slot, which
+reference of the def) to the target's slot: the record keeps the written name. Rejected - which reference of
+a def a field is is not the same number for two def types, so game code would have to look up a field path
+on every read, which a zero-byte read path with no hashing cannot do. (c) Fill the reference into the record
+after it is built, through the record's own property setters. Rejected - a record's `init` property throws
+when it is set after the record exists, by design.
+**Chosen:** (a). It is the only one of the three where following a reference is free, which is what the
+goal's own lookup budget (a million reads under 2 ms at 0 bytes) asks for, and the only one that keeps the
+reference where a modder's def type declares it.
+**To change it later:** the two passes are inside the loader (the checked def and the slot table it hands
+on); nothing outside the loader would move. A def type's record would keep the same field either way.
+
+## A12 (T7, 2026-12-11): The names a reference was written with are interned as they are read
+**Question:** every reference the loader checks needs its target's `pack:name` kept, so the slot can be
+found later and so a printed def can show the name. Checking a def must still allocate nothing (T2's test).
+How is the name kept?
+**Options:** (a) One entry per distinct name, looked up by the text in the file without turning it into a
+string first, so a name written a thousand times is one object. Checking a def over and over then allocates
+nothing once its names are known. (b) A string per reference, as the first version did: 6,800 bytes per
+checked def, which fails the test outright. (c) Keep a pointer into the file's bytes instead of the name.
+Rejected - the file's bytes are gone by the time a def is printed, and the printed def has to show the name.
+**Chosen:** (a).
+**To change it later:** the table is one field of the binder; the names it hands out are the same either way.

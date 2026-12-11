@@ -1067,3 +1067,154 @@ Merged `origin/main` (m2-play-sessions, m4-publication, m2-snapshots). Main had 
 scenario order and the may-allocate list are the union of both sides in the order `EngineSuite.Scenarios()`
 now runs them; `benchmarks/baselines.jsonl` is the union of both sides' lines, nothing re-recorded. The
 `PublicAPI.Unshipped.txt` note from the gate is this merge: main's `ContentRef`/`IdTable` lines plus this goal's.
+
+## 2026-12-11 - T7: dense IDs through M2's content-reference type
+
+A reference field of a def now holds `ContentRef`, M2's content-reference type, carrying the target's dense
+ID, which is that def's slot in the database. `ContentRef` is used exactly as `m2-snapshots` defined it
+(`src/Economicon.Content/ContentRef.cs`, added by that goal): nothing of it is redefined here, and this goal adds only the lookup
+`DefDatabase.Get<TDef>(ContentRef)` beside the one that takes a slot. Following a reference and reading a
+slot are therefore the same lookup, at 0 bytes.
+
+**What changed.**
+- The load reads each def twice. `DefBinder.Check` reads a def's text, checks every field and keeps the
+  bytes it was written with as a `CheckedDef` (new) together with the references it found
+  (`BoundReference`, new: a field path and the target's `pack:name`). `DefSlots.Of` (new) then numbers the
+  slots over the defs that survived checking - the order is A4's, pack by pack in load order and by
+  `pack:name` inside a pack, moved here from `DefDatabase` unchanged - and `DefBinder.Bind` reads the kept
+  bytes again with `ContentRefJsonConverter` (new), which turns each reference's text into
+  `ContentRef.Of(slot)`, or `ContentRef.None` for a name nothing loaded. The converter refuses to write:
+  a dense ID means nothing outside the run that assigned it (moddability rule).
+- `DefBinding` interns the names a reference was written with
+  (`Dictionary<string, NamespacedId>.GetAlternateLookup<ReadOnlySpan<char>>()`), so checking a def allocates
+  nothing once its names are known (A12).
+- `DefReferences.Of` now walks the references the checker recorded rather than walking the def type's
+  metadata a second time; `DefReferencePlace` is gone with it, and so is `NamespacedIdJsonConverter`, which
+  nothing read once a reference field stopped being a `NamespacedId`.
+- `PrintedDefField` gained `Reference`, so `econ content def` prints a reference's dense ID (`slot <n>` in
+  the text form, `"denseId"` in the JSON) beside the `pack:name` it still prints.
+- Every def type of the repo that declares a reference now declares it as `ContentRef`: the sample pack's
+  `ThingDef`, `GroupDef` and `SourceDef`, the bench def types, the test def types, and `TestMod`'s
+  `WidgetDef`, which is the proof a mod's own def type resolves exactly as a sample type's does.
+- `src/Economicon.Content/PublicAPI.Unshipped.txt`. **Reason for the note for review:** the printed field
+  carries the dense ID and the database takes a reference - both engine API, as goal.md's *Owner files this
+  goal may change* allows.
+
+### Decision: where a resolved reference lives (T7, 2026-12-11)
+
+**The question.** A reference can only become a dense ID once every def has a slot, and slots can only be
+numbered once every def has been read. goal.md leaves it to the agents whether the resolved reference sits
+in the def's record or beside it.
+
+**Options:**
+- **(a) In the record, filled by a second read of the def's own checked text** (chosen): check pass → number
+  the slots → read each def's kept bytes again with a converter that resolves the name to a slot. Following
+  a reference is then a field read on a record game code already holds: no lookup, no hashing, nothing
+  allocated, which is what the goal's own budget (a million reads under 2 ms at 0 bytes) asks for. The cost
+  is the checked text held through the load, about 300 bytes a def and 6 MB over the 20,000-def scenario -
+  measured below as no cost at all against the baseline, because the second read replaced the metadata walk
+  the reference stage used to do.
+- **(b) A side table from (slot, the index of the reference within the def) to the target's slot.** Rejected:
+  the index of a reference inside a def is not the same number for two def types, so game code would have to
+  resolve a field path on every read - a dictionary lookup on a path string, on the read path the goal
+  budgets at 0 bytes and the determinism rule bars from hashing.
+- **(c) Fill the reference into the record after it is built, through its properties.** Rejected: the
+  generated setter of an `init` property throws once the record exists, by design.
+- **(d) A second parse only to collect the def IDs, then one real parse.** Rejected: the same two reads of
+  every file, and the first one would have to re-do the checking to know which defs are sound enough to get
+  a slot.
+
+**Sources (opened in this session):** `src/Economicon.Content/ContentRef.cs` (M2's type: `NoContent = -1`,
+`None`, `HasContent`, `DenseId`, `Of`), `src/Economicon.Content/DefBinder.cs`, `DefBinding.cs`,
+`DefBinding.Values.cs`, `DefSet.cs`, `DefDatabase.cs`, `DefReferences.cs` and `DefTypeRegistry.cs` (the load
+as it was: one read, then a metadata walk to find references);
+`docs/design/2026-12-04-engine-design.md` section 4.3 (a dense ID means nothing outside its run);
+.NET source-generated JSON: a `JsonConverter` registered on the reading options is what turns a value into
+something the record's own type is not, and the records are built by generated code with `init`
+properties, so the only place a reference can be resolved is as it is read.
+**Measurement (the experiment):** `econ bench engine --json` in Release on the owner's PC, below. The second
+read is not visible against the baseline: `content-load` came in 44.7 % under it.
+
+**Chosen:** (a).
+
+### Decision: how the names a reference was written with are kept (T7, 2026-12-11)
+
+**The question.** The slot of a reference's target can only be looked up by its `pack:name`, and a printed
+def has to show that name after the load, when the file's bytes are gone. Checking a def must allocate
+nothing (T2's `Check_OneDefOverAndOver_AllocatesNothing`).
+
+**Options:**
+- **(a) Intern the names as they are read** (chosen): a `Dictionary<string, NamespacedId>` with an alternate
+  lookup over `ReadOnlySpan<char>`, so the text in the file finds an existing name without being turned into
+  a string first. A name written a thousand times is one object.
+- **(b) A string and a `NamespacedId` per reference.** Measured: 6,800 bytes per checked def, so T2's
+  allocation test fails. This was the first version and the test caught it.
+- **(c) Keep a span into the file's bytes.** Rejected: the bytes are gone by the time a def is printed.
+
+**Sources (opened in this session):** `src/Economicon.Content/DefBinding.cs` and `DefBinding.Values.cs`
+(where a reference's text is seen), `tests/Economicon.Content.Tests/DefBindingAllocationTests.cs`
+(`Check_OneDefOverAndOver_AllocatesNothing`, which measured (b) at 6,800 bytes).
+
+**Chosen:** (a).
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 20.6s` (build 7.1s, tests (fast) 11.5s, guard scan
+  2.0s). The one note for review is the declared public API, reasoned above.
+- Acceptance 1: `DefBinderTests` and `DefSetTests` over every def type of the repo, and
+  `TestModDefsTests.Load_ThePacksDefOfTheModsOwnType_HasTheValueItsFileWroteForEveryFieldKind`. `ContentRef` is still the one M2 added, in the one file M2 put it in; nothing here declares a second.
+- Acceptance 2: `DefDatabaseTests.Get_TheReferenceADefsFieldHolds_FindsTheSameDefAsThatDefsSlot` (the
+  reference leads to the very record the slot gives, not an equal one) and
+  `Get_EveryFieldKindOfEveryDefBySlotAndByReferenceAfterWarmUp_AllocatesNothing`, T4's allocation test with
+  its fold now reading each def twice, by slot and by the reference a field holds: 0 bytes. The test was
+  renamed because it now covers both lookups; nothing of what it asserted was weakened.
+- Acceptance 3: `ContentDefCommandTests.ContentDef_AReferenceFieldOfTheDef_PrintsTheNameAndTheDenseIdOfTheDefItNames`
+  and `ContentDef_WithoutJson_WritesTheDefAndOneLinePerField`, whose expected line became
+  `needs reference sample:thing-001 slot 1 at base defs/things.json:9` - this task changes that output.
+- Acceptance 4: `DefDatabaseTests.Database_ADefAddedWhoseIdSortsFirst_MovesTheOtherDefsDenseIdsAndStillNamesEveryDef`:
+  the same base pack with one def added whose ID sorts first moves the other two defs' dense IDs, and every
+  `pack:name` still names the def it named.
+- Acceptance 5: `TestModDefsTests.Load_TheBasePacksDefAndTheModsReferringToEachOther_ResolvesBothAndBuildsTheDatabase`
+  - the sample def's reference holds the mod def's dense ID and the mod def's holds the sample's, each
+  leading back to the very record the database holds - plus the bench pass below.
+  `dotnet test tests/Economicon.Content.Tests --filter "FullyQualifiedName~DefDatabaseTests"`: 18 passed in
+  221 ms. `--filter "FullyQualifiedName~TestModDefsTests"` (CLI): 17 passed in 316 ms.
+- Each behaviour was run red first: the reference fields against a loader that still bound them as
+  `NamespacedId` (nine `TestMod` tests failed on `WidgetDef`'s field being neither required nor nullable,
+  and the printed-reference cases on the missing `denseId`), and T2's allocation test against the version
+  that allocated a string per reference (6,800 bytes).
+
+**The bench pass (acceptance 5).** `dotnet run -c Release --project src/Economicon.Cli -- bench engine
+--json`, AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 16 logical processors, the agent job's
+processors 16-31. 29 scenarios, 0 failed, nothing re-recorded.
+
+| Scenario | Median | Baseline | Budget | p99 | Bytes |
+|----------|--------|----------|--------|-----|-------|
+| `engine:content-load` | 193.63 ms | 350.28 ms (-44.7 %) | 400 ms | 223.52 ms (-55.7 %) | load path, no budget |
+| `engine:defs-lookup` | 0.9302 ms | 1.3048 ms (-28.7 %) | 2 ms (1,000,000 reads) | 1.1330 ms (-32.5 %) | **0** |
+| `engine:content-read` | 188.90 ms | 212.25 ms (-11.0 %) | - | 229.92 ms (+1.7 %) | load path, no budget |
+
+Both of the goal's budgeted numbers are inside their budget and under their baseline, so nothing is parked
+and no baseline is touched. The load got faster, not slower, even though it now reads every def twice: the
+reference stage no longer walks each def type's metadata to find its references, and the names are interned,
+so the second read costs less than the old walk did. `content-read`'s 99th percentile is 1.7 % over its
+baseline, inside the 10 % the bench allows and well under its own median-to-maximum spread on a machine the
+owner is using.
+
+**Looked at, not only tested.** `econ content def --id sample:thing-001 samples/SampleBasePack/pack` printed
+`slot 1` on the def's own line and, for each reference field,
+`needs reference sample:thing-001 slot 1 at base defs/things.json:9` and
+`source.from reference sample:group-001 slot 0 at base defs/things.json:12`; with `--json`,
+`{"path":"needs","kind":"reference","value":"sample:thing-001","denseId":1,...}`. `TestMod`'s own def type
+printed `{"type":"testmod:widget","id":"testmod:widget-001","slot":1}` with
+`{"path":"madeIn","kind":"reference","value":"testmod:widget-001","denseId":1}` - a mod's def type shows its
+dense ID exactly as a sample type's does. Both were read out of a test run's console
+(`dotnet test --logger "console;verbosity=detailed"`), because the shipped `econ` binary is handed no def
+types until the mod loader exists (M6), as T6 recorded.
+
+**Follow-ups (not tasks).**
+- A reference to a def nothing loaded becomes `ContentRef.None` in the record as well as a fault, so a def
+  type could in principle be read back with an empty reference. Nothing reads a database the load reported
+  faults for - `ContentLoad` returns a null database - so nothing in the repo reaches it.
+- CI run 48893257630 (at `9bc9e6f`) failed on the hosted Windows runner in `main`'s own gate step: two
+  `Economicon.Quality.Tests` tests timed out waiting 60 s for `git add --all`. Both pass here in 10 s and
+  neither touches anything this goal changed; a newer run is in progress, so nothing was acted on.
