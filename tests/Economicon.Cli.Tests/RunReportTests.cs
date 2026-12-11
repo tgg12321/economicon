@@ -30,7 +30,7 @@ public class RunReportTests
     // with the hash trail taking every other tick so the last tick is not a checkpoint.
     private const string DiagLoad = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "name": "test:diag-load",
           "modules": [{ "id": "diag:load", "version": "1.0.0" }],
           "seed": 7,
@@ -42,7 +42,7 @@ public class RunReportTests
     // The same load with no settings at all, so the run is made with the engine's own numbers.
     private const string DiagLoadWithNoSettings = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "name": "test:diag-load",
           "modules": [{ "id": "diag:load", "version": "1.0.0" }],
           "seed": 7,
@@ -460,7 +460,7 @@ public class RunReportTests
         int ticks, int checkpointInterval, string modules = """{ "id": "diag:load", "version": "1.0.0" }""") =>
         $$"""
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "name": "test:diag-load",
           "modules": [{{modules}}],
           "seed": 7,

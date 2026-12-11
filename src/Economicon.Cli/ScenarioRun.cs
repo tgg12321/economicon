@@ -30,16 +30,6 @@ internal sealed partial class ScenarioRun : IDisposable
     // the fastest (work/m1-jobs/progress.md, T1), as diag hands its world. It is part of what a run computes.
     private const int ChunkSize = JobsLoad.ScenarioChunkSize;
 
-    // What each thread records while a trace is being written: enough for a few hundred ticks of a world of
-    // a few dozen systems, and a bound a long run cannot pass. A run of more zones than this keeps its
-    // latest ones, which is the profiler's own rule; T5's spike sizes the ring hitch capture needs.
-    private const int TraceZonesPerThread = 16_384;
-
-    // What each thread records while hitches are being captured: twice the 1,010 zones of the busiest tick
-    // this branch can build, rounded up to a power of two, so a world of one more such system still loses
-    // none of the start of its tick, where the cause of a hitch usually is. 64 KiB a thread (progress.md, T5).
-    private const int HitchZonesPerThread = 2_048;
-
     private readonly ScenarioFile _scenario;
     private readonly TimeProvider _time;
     private readonly long _timestampFrequency;
@@ -66,10 +56,12 @@ internal sealed partial class ScenarioRun : IDisposable
     private ScenarioRun(
         ScenarioFile scenario, RunFolder folder, TimeProvider time, bool writesTrace, bool capturesHitches,
         int workerThreads, FileStream logFile, JsonLinesLog log, MetricSampler metrics, Profiler profiler,
-        World world, ScenarioAssertions claims, PlayedWorld played)
+        World world, ScenarioAssertions claims, PlayedWorld played, ScriptedCommands scripted)
     {
         _scenario = scenario;
         _claims = claims;
+        _scripted = scripted;
+        _commands = new CommandTally(scenario.Slots, CommandTally.DefaultRejectedLimit);
         _time = time;
         _timestampFrequency = time.TimestampFrequency;
         _writesTrace = writesTrace;
@@ -166,7 +158,9 @@ internal sealed partial class ScenarioRun : IDisposable
     /// among them, two share an ID, their constraints form a cycle, or one threw while it registered.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// A claim of the scenario names state the world does not have (<see cref="ScenarioAssertions.Over"/>).
+    /// A claim of the scenario names state the world does not have (<see cref="ScenarioAssertions.Over"/>),
+    /// or an order it scripts names a command type the world has not or carries bytes that are not that
+    /// type's input (<see cref="ScriptedCommands.Over"/>).
     /// </exception>
     /// <exception cref="IOException">The run folder already holds a file of one of the run's names.</exception>
     public static ScenarioRun Start(
@@ -194,14 +188,18 @@ internal sealed partial class ScenarioRun : IDisposable
             // and its folder holds its log alone, as one whose modules cannot build a world does.
             var claims = ScenarioAssertions.Over(scenario, world);
 
+            // Before the report, as the claims are: an order the world cannot take is wrong with the
+            // scenario file, and the folder it leaves holds its log alone.
+            var scripted = ScriptedCommands.Over(scenario, world);
+
             // After the world, because the log's header names the command types the world's modules
             // registered, and before the report, which says the run left this file.
-            var played = PlayedWorld.Of(world, folder);
+            var played = PlayedWorld.Of(world, folder, scenario.Slots);
             try
             {
                 return new ScenarioRun(
                     scenario, folder, time, writesTrace, capturesHitches, jobs.ThreadCount, logFile, log,
-                    metrics, profiler, world, claims, played);
+                    metrics, profiler, world, claims, played, scripted);
             }
             catch
             {
@@ -262,6 +260,7 @@ internal sealed partial class ScenarioRun : IDisposable
         _metricsOfTheRun.RecordTheTick();
         RecordTheHash(tick);
         _claims.Judge(tick, _world);
+        TheOrdersOf(tick);
         return true;
     }
 
@@ -277,6 +276,7 @@ internal sealed partial class ScenarioRun : IDisposable
         _report.EndTheHashTrail();
         _report.Pass(Passed);
         _report.Assertions(_claims);
+        _report.Commands(_commands);
         _report.TickTimes(_tickTimes);
         _report.Systems(_world, _systemTimes);
         _report.Metrics(_metricsOfTheRun);
@@ -310,21 +310,6 @@ internal sealed partial class ScenarioRun : IDisposable
         _log.Dispose();
         _logFile.Dispose();
     }
-
-    // Nothing is recorded unless a trace or the hitches were asked for: a zone opened while the capture is
-    // off costs one check and reads no clock (the diagnostics cost model). The rings are the scheduler's,
-    // because a zone opened inside a chunk is recorded under the thread that ran it.
-    private static Profiler TheProfilerOf(
-        TimeProvider time, JobScheduler jobs, bool writesTrace, bool capturesHitches) =>
-        new(time, ZonesPerThread(writesTrace, capturesHitches), jobs.ThreadCount)
-        {
-            Capturing = writesTrace || capturesHitches,
-        };
-
-    // A ring for a trace and a ring for hitches are the same ring: a run asked for both keeps the larger,
-    // and a run asked for neither records nothing at all.
-    private static int ZonesPerThread(bool writesTrace, bool capturesHitches) =>
-        writesTrace ? TraceZonesPerThread : capturesHitches ? HitchZonesPerThread : TheLatestTickAlone;
 
     private static World BuildTheWorld(
         ScenarioFile scenario, IModule[] modules, TimeProvider time, JobScheduler jobs, JsonLinesLog log,

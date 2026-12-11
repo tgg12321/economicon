@@ -26,7 +26,11 @@ internal static class OnePlayerSession
     /// <summary>The peers of a single-player run: one, which gathers its own turns.</summary>
     public const int PeerCount = 1;
 
-    /// <summary>The player slots of a single-player run.</summary>
+    /// <summary>
+    /// The player slots a world of a run has unless its scenario asks for more: one. A scenario that
+    /// scripts orders from several players says how many it has, which is what lets one run stand in for a
+    /// game of four (docs/formats/scenario-file.md).
+    /// </summary>
     public const int SlotCount = 1;
 
     /// <summary>
@@ -36,11 +40,11 @@ internal static class OnePlayerSession
     public const int TurnDelay = 1;
 
     /// <summary>
-    /// A session over <paramref name="world"/>, carrying the command types the world's modules registered
-    /// and recording every command of every turn in <paramref name="commandLog"/>, or none where that is
-    /// null.
+    /// A session over <paramref name="world"/> holding <paramref name="slotCount"/> player slots, carrying
+    /// the command types the world's modules registered and recording every command of every turn in
+    /// <paramref name="commandLog"/>, or none where that is null.
     /// </summary>
-    public static PlaySession Over(World world, CommandLogWriter? commandLog)
+    public static PlaySession Over(World world, CommandLogWriter? commandLog, int slotCount = SlotCount)
     {
         ArgumentNullException.ThrowIfNull(world);
 
@@ -48,7 +52,7 @@ internal static class OnePlayerSession
             PeerCount, LoopbackNetwork.DefaultMessageByteLimit, LoopbackNetwork.DefaultInboxByteCapacity);
         return new PlaySessionBuilder(world, network.PeerAt(0))
         {
-            SlotCount = SlotCount,
+            SlotCount = slotCount,
             TurnDelay = TurnDelay,
             CommandTypes = CommandTypesOf(world),
             CommandLog = commandLog,

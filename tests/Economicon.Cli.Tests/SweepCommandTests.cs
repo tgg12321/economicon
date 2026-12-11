@@ -434,7 +434,7 @@ public class SweepCommandTests
     private static string TheSeedAndSumScenario(long seed, int ticks = Ticks, int checkpointInterval = 1) =>
         FormattableString.Invariant($$"""
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "name": "test:seed-and-sum",
           "modules": [
             { "id": "{{SeedWorldModule.Named}}", "version": "1.0.0" },
@@ -513,7 +513,7 @@ public class SweepCommandTests
     // no claim at all where every world of the sweep is to hold.
     private static string TheSeedScenario(long? claims, int pageSize = 20) => FormattableString.Invariant($$"""
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "name": "test:seed-sweep",
           "modules": [{ "id": "{{SeedWorldModule.Named}}", "version": "1.0.0" }],
           "seed": 99,

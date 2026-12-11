@@ -347,7 +347,7 @@ public class HitchCaptureTests
     private static string ScenarioOfSlowTicks(int ticks, int budgetMicroseconds, int hitchLimit) =>
         $$"""
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "name": "test:slow-ticks",
           "modules": [{ "id": "{{SlowTickModule.Named}}", "version": "1.0.0" }],
           "seed": 7,
@@ -365,7 +365,7 @@ public class HitchCaptureTests
     private static string ScenarioOfChunkedTicks(int ticks) =>
         $$"""
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "name": "test:chunked-ticks",
           "modules": [{ "id": "{{ChunkedZoneModule.Named}}", "version": "1.0.0" }],
           "seed": 7,

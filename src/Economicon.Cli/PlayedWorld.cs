@@ -32,13 +32,14 @@ internal sealed class PlayedWorld : IDisposable
     public PlaySession Session { get; }
 
     /// <summary>
-    /// Opens the run's command log in <paramref name="folder"/> and builds the session over
-    /// <paramref name="world"/>. The log's header names the command types the world's modules registered,
+    /// Opens the run's command log in <paramref name="folder"/> and builds the session of
+    /// <paramref name="slotCount"/> player slots over <paramref name="world"/>. The log's header names the
+    /// command types the world's modules registered,
     /// so a record naming its type by key alone reads back as <c>pack:name</c> without the run's module list
     /// (.claude/rules/moddability.md).
     /// </summary>
     /// <exception cref="IOException">The folder already holds a file of the command log's name.</exception>
-    public static PlayedWorld Of(World world, RunFolder folder)
+    public static PlayedWorld Of(World world, RunFolder folder, int slotCount)
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(folder);
@@ -51,7 +52,7 @@ internal sealed class PlayedWorld : IDisposable
                 OnePlayerSession.CommandTypesOf(world),
                 PlaySessionBuilder.DefaultCommandPayloadByteLimit,
                 CommandLogWriter.DefaultBufferByteCapacity);
-            return new PlayedWorld(file, log, OnePlayerSession.Over(world, log));
+            return new PlayedWorld(file, log, OnePlayerSession.Over(world, log, slotCount));
         }
         catch
         {

@@ -22,7 +22,7 @@ public class RunSessionTests
     // entry alone.
     private const string DiagLoadHashedEveryTick = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "name": "test:diag-load",
           "modules": [{ "id": "diag:load", "version": "1.0.0" }],
           "seed": 1,
@@ -35,7 +35,7 @@ public class RunSessionTests
     // to name beside the engine's set-tunable, so a record naming its type by key alone reads back.
     private const string TheModsDispatchDesk = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "name": "test:dispatch",
           "modules": [{ "id": "testmod:dispatch-desk", "version": "1.0.0" }],
           "seed": 1,
