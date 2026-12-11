@@ -15,5 +15,9 @@
     <ProjectReference Include="../Economicon.Content/Economicon.Content.csproj" />
     <ProjectReference Include="../Economicon.Net/Economicon.Net.csproj" />
     <ProjectReference Include="../Economicon.Session/Economicon.Session.csproj" />
+    <!-- The engine suite's sprites-load scenario draws a frame, so econ holds the renderer
+         (work/m4-render-core/questions.md, A1). The verbs that do not render load no SDL all the same, which
+         Economicon.Cli.WithoutSdl.Tests holds econ to. -->
+    <ProjectReference Include="../Economicon.Render/Economicon.Render.csproj" />
   </ItemGroup>
 </Project>
