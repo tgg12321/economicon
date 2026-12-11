@@ -501,3 +501,38 @@ const Economicon.Core.EntityId.Form = "slot#reuse" -> string!
 static Economicon.Core.EntityId.TryParse(string! text, out Economicon.Core.EntityId entity) -> bool
 Economicon.Core.AddedCostLimit.PercentOfItsPercentile99.get -> int
 Economicon.Core.AddedCostLimit.PercentOfItsPercentile99.init -> void
+Economicon.Core.PngDecoder
+Economicon.Core.PngDecoder.PngDecoder(Economicon.Core.PngLimits? limits = null) -> void
+Economicon.Core.PngDecoder.Read(System.IO.Stream! source, string! name) -> Economicon.Core.PngImage
+Economicon.Core.PngDecoder.Read(System.ReadOnlyMemory<byte> file, string! name) -> Economicon.Core.PngImage
+Economicon.Core.PngFormatException
+Economicon.Core.PngFormatException.PngFormatException(string! message, System.Exception? inner = null) -> void
+Economicon.Core.PngImage
+Economicon.Core.PngImage.Deconstruct(out int Width, out int Height, out System.ReadOnlyMemory<byte> Pixels) -> void
+Economicon.Core.PngImage.Equals(Economicon.Core.PngImage other) -> bool
+Economicon.Core.PngImage.Height.get -> int
+Economicon.Core.PngImage.Height.init -> void
+Economicon.Core.PngImage.Pixels.get -> System.ReadOnlyMemory<byte>
+Economicon.Core.PngImage.Pixels.init -> void
+Economicon.Core.PngImage.PngImage() -> void
+Economicon.Core.PngImage.PngImage(int Width, int Height, System.ReadOnlyMemory<byte> Pixels) -> void
+Economicon.Core.PngImage.Width.get -> int
+Economicon.Core.PngImage.Width.init -> void
+Economicon.Core.PngLimits
+Economicon.Core.PngLimits.<Clone>$() -> Economicon.Core.PngLimits!
+Economicon.Core.PngLimits.Equals(Economicon.Core.PngLimits? other) -> bool
+Economicon.Core.PngLimits.MaxDimension.get -> int
+Economicon.Core.PngLimits.MaxDimension.init -> void
+Economicon.Core.PngLimits.MaxPixels.get -> int
+Economicon.Core.PngLimits.MaxPixels.init -> void
+Economicon.Core.PngLimits.PngLimits() -> void
+override Economicon.Core.PngImage.GetHashCode() -> int
+override Economicon.Core.PngLimits.Equals(object? obj) -> bool
+override Economicon.Core.PngLimits.GetHashCode() -> int
+override Economicon.Core.PngLimits.ToString() -> string!
+static Economicon.Core.PngImage.operator !=(Economicon.Core.PngImage left, Economicon.Core.PngImage right) -> bool
+static Economicon.Core.PngImage.operator ==(Economicon.Core.PngImage left, Economicon.Core.PngImage right) -> bool
+static Economicon.Core.PngLimits.operator !=(Economicon.Core.PngLimits? left, Economicon.Core.PngLimits? right) -> bool
+static Economicon.Core.PngLimits.operator ==(Economicon.Core.PngLimits? left, Economicon.Core.PngLimits? right) -> bool
+~override Economicon.Core.PngImage.Equals(object obj) -> bool
+~override Economicon.Core.PngImage.ToString() -> string
