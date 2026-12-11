@@ -148,13 +148,16 @@ public class FrameReportTests
         var after = FrameOfSpritesInEveryDrawingPass().FrameTime;
 
         // A frame time is the interval between the GPU finishing one frame and finishing the next, so a frame
-        // thread that idled for 30 ms reports it; a submit-to-finish duration would not. The frame after is
-        // back to its own pace, so the interval is not a running total.
+        // thread that idled for 30 ms reports it; a submit-to-finish duration would not. The frames either
+        // side of it are back to their own pace, so the interval is not a running total. Only the delayed
+        // frame is held to a wall-clock figure, and load can only push that one up: the other two are
+        // compared with it, because on a loaded machine an ordinary frame of this fixture can itself take
+        // 30 ms (CI run 48690775665, where this test read 30.9 ms for an undelayed frame).
         Assert.Multiple(() =>
         {
             Assert.That(delayed, Is.GreaterThanOrEqualTo(Delay));
-            Assert.That(unhurried, Is.LessThan(Delay));
-            Assert.That(after, Is.LessThan(Delay));
+            Assert.That(unhurried, Is.LessThan(delayed));
+            Assert.That(after, Is.LessThan(delayed));
         });
     }
 

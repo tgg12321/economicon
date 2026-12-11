@@ -191,3 +191,22 @@ rejected that shape because "it leaves the frame so short that the machine's own
 scheme (T1 measured three and chose this one) or fewer validations on the public path, neither of which looks
 like 0.7 ms. T8 stays blocked meanwhile and no baseline is recorded for the scene.
 **Answer:** _(owner)_
+
+## A7 (T9, 2026-12-11): The pretend mod's drawing is checked by a test suite of its own
+**Question:** Where does the test that reads the presentation mod's pixels back live?
+**Options:** (a) A test project of its own, `tests/TestMod.Presentation.Tests`, as every other project in the
+repo has. It is one more project in the solution and one more name in the macOS gate's filter, because it
+creates a GPU device and that runner gives one only to a program's main thread. (b) In
+`tests/Economicon.Render.Tests`, where the renderer's own pixel tests are. That project is held by
+`PresentationArchitectureTests.ProjectReferences_ReachedFromATestProject_IncludeWhatItsProjectReferencesInTurn`
+to reaching exactly `Economicon.Platform`, `Economicon.Render`, `Economicon.Core` and `Economicon.Testing`, so
+a reference to the mod would have to loosen that test - which is the test proving the engine's own render
+tests pull in nothing of a mod's. (c) In `tests/Economicon.Quality.Tests`, which already holds the reference
+rules and now references the mod. It runs on the macOS gate, where no test can hold a GPU device, so a pixel
+test there could not run on all three systems.
+**Chosen: (a).** It is the repo's own layout rule (one test project per source project) and the only option
+that keeps the engine's render tests provably free of the mod and keeps the pixel test running on every
+system that has a GPU. The cost is two lines of bookkeeping: the project in `Economicon.slnx` and its name in
+`GateSolutionTests.TestsThatNeedAGpuDevice` beside the four rendering test projects already there.
+**To change it later:** moving the tests into another project, and loosening or re-stating the reference test
+that option (b) would break. Nothing in the mod or the engine would change.

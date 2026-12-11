@@ -1700,3 +1700,154 @@ no budget loosened, no baseline recorded (`econ bench` stores one only from a ru
   than it needs.
 - The nightly A/B job runs `econ bench engine` and is untouched by this task. A rendering scene can only be
   judged against another build on a machine with a GPU, which `m4-frame-bench` owns.
+
+## T9: `testmods/TestMod.Presentation` draws a sprite, and the reference rule is tested (2026-12-11)
+
+### What changed
+- **`testmods/TestMod.Presentation`**, a presentation assembly with no `EconomiconSimTier` (tier P),
+  `IsAotCompatible` from the shared settings, and its own declared public API files. Its one type,
+  `WidgetSign`, is the stand-in for a presentation mod: it makes a 2 by 1 texture from its own eight bytes of
+  pixels (one opaque pixel a widget grade), creates the renderer, gives the scene pass a camera over the
+  sign's own pixels and draws one grade's pixel as an 8 by 8 sprite into a 16 by 8 offscreen target, then
+  reads the sign's pixels back and returns the frame's report.
+- **`tests/TestMod.Presentation.Tests`**, a test project of its own, reads those pixels back: each grade's own
+  colour over the sign's square, the background beside it, and the report's sprite count and target size.
+- **`tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs`** now reads every project file the
+  repo's layout folders hold and holds every simulation assembly (tier L or A) apart from the three
+  presentation assemblies, the mod among them, beside the three headless projects it already covered.
+  `TestMod.Presentation` joined `PresentationProjects`, so it is held to the presentation rules too: no tier
+  stamp, no SDL type in its declared public API, no static field of its own.
+- **`Economicon.slnx`** gained both projects; `.github/macos-gate.slnf` gained the mod and not its test
+  project, and `GateSolutionTests.TestsThatNeedAGpuDevice` names that test project.
+
+### The engine numbers the mod passes in, and what it reaches
+`WidgetSign` creates the renderer itself, so every number a game or mod would tune comes from the mod and not
+from a constant inside the renderer (goal.md *Moddability*): `FramesInFlight: 1` (a sign is painted on demand,
+so it wants the shortest path to its pixels and no frame in flight to wait on), `SpritesPerFrame: 1` (the
+batch buffers hold the one sprite it draws, which is the smallest the renderer allows) and
+`RendererSettings.DefaultUploadBytesPerFrame` for the per-frame upload share. The mod's first try passed
+4096 bytes there and the renderer refused it by name - "A frame carries at least one row of the largest
+texture this renderer allows, which is 16384 bytes" - which is the floor T7's record set; the sign's whole
+picture is 8 bytes, so the default carries it in the first frame either way.
+
+What it reaches is `IRenderer`'s own surface and nothing else: `Renderer`, `RendererSettings`,
+`OffscreenTarget` (with `BytesPerPixel` and `ReadPixels`), `Texture`, `Sprite`, `TexelRect`, `Rgba`,
+`Material`, `TextureFilter`, `RenderPass`, `OrthographicCamera.OverPixels` and `FrameReport` - every one of
+them a public type of `Economicon.Render`, each used by the engine's own `Economicon.RenderSmoke` and by the
+render tests. `App` and `JsonLinesLog` are handed to it, as they are to any other caller of the renderer. No
+internals, no `InternalsVisibleTo`, no SDL type.
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 50.1s** (build 25.4s, fast tests 19.4s, guard scan
+  5.3s), on a PC in use.
+- `dotnet test tests/TestMod.Presentation.Tests`: **4 passed, 0 failed, 34 ms**, on `direct3d12` / NVIDIA
+  GeForce RTX 3090. `Paint_OfAGrade_PutsThatGradesOwnPixelOverTheSignsSquare` (both grades),
+  `Paint_BesideTheSignsSquare_LeavesTheBackgroundTheSignWasClearedTo`,
+  `Paint_OnceTheSignsPixelsAreOnTheGpu_ReportsOneSpriteDrawnOnTheSignsOwnPixelSize`.
+- `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~PresentationArchitectureTests"`:
+  **19 passed, 0 failed**. The reference test now runs 7 cases (Content, Core, Session, Sim, Testing,
+  SampleBasePack, TestMod) where it ran 3.
+- **The tests were proved to bite** (every fault reverted):
+  - the sign drawing the other grade's texel (`new TexelRect(1 - grade, 0, 1, 1)`): both cases of
+    `Paint_OfAGrade_PutsThatGradesOwnPixelOverTheSignsSquare` failed. Drawing texel 0 whatever the grade does
+    not even compile - IDE0060 on the unused parameter - which is why the fault had to be a swap.
+  - the square sized `Width` instead of `Height`, so it covers the whole sign:
+    `Paint_BesideTheSignsSquare_LeavesTheBackgroundTheSignWasClearedTo` failed.
+  - a `ProjectReference` from `testmods/TestMod` to `testmods/TestMod.Presentation`:
+    `HeadlessOrSimulationProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother("testmods/TestMod/TestMod.csproj")`
+    failed. This is the half of the goal item that says the stand-in mod does not reference the presentation
+    mod; the other half, that no file under `src/` names it, is
+    `EngineSourcesNameNoModTests.EngineSources_NameTheStandInModNowhere`, which searches every line under
+    `src/` for "testmod" in any casing and is green.
+  - `ProjectFolders` with `testmods` dropped: `ProjectFoldersSearched_HoldEveryProjectOfTheSolution` and
+    `ProjectsHeldApartFromPresentation_AreEveryHeadlessProjectAndEverySimulationAssembly` both failed.
+- **A bug the full check found, and the fix.** The first version searched the whole worktree for project
+  files. The slow quality tests write scratch projects with a tier stamp under the git-ignored `tmp/` while
+  they run, so `tests (all)` was red with four extra `Fixture` projects in the list. The search is now the
+  five folders the layout keeps projects in, and the new test
+  `ProjectFoldersSearched_HoldEveryProjectOfTheSolution` holds every project of `Economicon.slnx` to those
+  folders, so a project in a new folder cannot go unchecked instead.
+- **Looked at, not only tested.** A throwaway under the git-ignored `tmp/t9/` (not committed) drew the sign
+  through the mod's public surface and printed the frame's report and every pixel. The report:
+  `{"frameTimeMilliseconds":3.7952,"cpuTimeToSubmitMilliseconds":1.584,"targetWidth":16,"targetHeight":8,`
+  `"drawCalls":1,"batches":1,"spritesDrawn":1,"spritesSkipped":0,"uploadedBytes":0,"passes":[shadows 0,`
+  `scene 1 draw call / 1 batch / 1 sprite, overlays 0, ui 0]}` - the four passes in order with only the scene
+  pass drawing. The pixels: the left 8 columns of all 8 rows `e0a020` (grade 1's own pixel, 224/160/32) and
+  the right 8 columns `0c0c0c` (the background), exactly as the tests assert. The structured log line the
+  renderer writes on creation shows the mod's own numbers: "Renderer on GPU backend direct3d12 and device
+  NVIDIA GeForce RTX 3090, with 1 frames in flight, 1 sprites a frame, 2097152 bytes of texture upload a
+  frame and a render target limit of 4096 pixels on a side".
+
+### Gates
+- **Here:** `pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 460.9s** (build 44.7s, tests (all)
+  411.5s, guard scan 4.6s), on the owner's PC in use (a game, Steam, a virtual machine, Chrome, other agents),
+  with the agent job holding this session to half the processors.
+  **Before this goal** (`m4-gpu-spike` as it reached `main`, recorded in work/m4-gpu-spike/progress.md):
+  `GREEN in 105.7s` quiet, `GREEN in 184.6s` with other lanes running. The growth is the GPU tests this goal
+  added: five rendering test projects now create a device and draw, and the slow tier holds the 2560 by 1440
+  target tests, the frame-time factor test and the sprites-load pass. The fast gate, which is the developer
+  loop, is 50.1 s against the spike's 9.7 s on the same measure, and 21.2 s on a quieter moment of this
+  session; no new limit was set for it.
+  An earlier `-Full` run in this session was red on
+  `Economicon.Sim.Tests.WorldAllocationTests.Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating`
+  (Expected 0, was -240), the loaded-runner flake of `main`'s own code recorded at T2 and in questions.md Q1's
+  context; the green run above is the same commit with nothing changed in that project.
+- **`../tradegame-game`** (`89dfc51`, on `main`), with `EngineRoot` set to
+  `C:/Users/Trenton/source/repos/economicon--m4-render-core/` (`dotnet msbuild src/Game/Game.csproj
+  -getProperty:EngineRoot` prints that path): `pwsh -NoProfile -File scripts/check.ps1 -Full` gives
+  **GREEN in 11.6s** (build 4.2s, tests (all) 7.1s, guard scan 0.3s), and
+  `git -C ../tradegame-game status --porcelain` prints nothing. No file in that repo was changed.
+
+### Notes for review
+- `Economicon.slnx` gained `testmods/TestMod.Presentation` and `tests/TestMod.Presentation.Tests`: the two
+  projects this task adds.
+- `.github/macos-gate.slnf` gained `testmods/TestMod.Presentation` (a library, which that runner builds like
+  any other) and not `tests/TestMod.Presentation.Tests`, which creates a GPU device - the macOS runner gives
+  one only to a program's main thread, where no test runs (`m4-gpu-spike`, question 3).
+  `GateSolutionTests.TestsThatNeedAGpuDevice` names the test project for that same reason.
+- `testmods/TestMod.Presentation/PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` are new: the mod
+  declares its public API as the engine's assemblies do, so what a game would compile against is written down.
+- `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs`: the test
+  `HeadlessProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother` was renamed to
+  `HeadlessOrSimulationProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother` because it no longer
+  covers the headless projects alone - its cases are now read from the repo's project files and include every
+  simulation assembly. No case was dropped: the three headless projects are still among them.
+- Two "skips or retries a test" notes on lines 28 and 69 of that file are the guard's pattern
+  `\[.*\b(Ignore|Explicit|Platform|Retry)\b` matching the text `Economicon.Platform` inside a collection
+  expression. Nothing is skipped, ignored or retried anywhere in the change.
+- `tests/Economicon.Quality.Tests/Economicon.Quality.Tests.csproj` references `TestMod.Presentation`: reading
+  its tier stamp and its static fields needs the assembly in the output folder. It draws nothing there; what
+  it draws is tested in `tests/TestMod.Presentation.Tests`, which is where a GPU device is needed.
+
+### Follow-ups
+- `PresentationAssembly.DeclaredPublicApi` now takes a project's folder from the repo's root rather than an
+  assembly name, because the mod's project is under `testmods/` and not `src/`. Nothing else called it.
+- The mod draws into an offscreen target because that is all this goal gives it. When `m4-platform-input` and
+  T10 land, a presentation mod drawing to a window is the same surface with a swapchain target in place of
+  `CreateOffscreenTarget`, and is worth a case in this test project.
+
+### CI on this branch: a frame-time test of this goal's own was wrong about the machine
+Run [48690775665](https://github.com/tgg12321/economicon/actions/runs/48690775665) on `1a3cc40`:
+`check (ubuntu-latest)` **success**, `check (macos-latest)` **success**, `native-aot` **success**,
+`check (windows-latest)` **failure**, `compare-trails` **failure** (it waits for the Windows job's trail file,
+so it fails with it). The three runs before it were cancelled by the queue when the next push arrived, which
+is not a result.
+
+The Windows failure was **this goal's own test**, not questions.md Q1's flake:
+`Economicon.Render.Tests.FrameReportTests.EndFrame_WhenTheFrameBeforeItWasLongAgo_CountsTheWholeIntervalBetweenThemAsTheFrameTime`
+read `unhurried` (an undelayed frame) at **30.9 ms** against its assertion `Is.LessThan(Delay)`, where `Delay`
+is 30 ms. Two of its three assertions were claims about how fast the machine is - that an ordinary frame of
+the fixture finishes inside 30 ms - which the busy-PC rule says is wrong whatever the result (goal.md, the
+GPU is shared; docs/agents/workflow.md, "a check that only holds on an idle PC is wrong"). It failed inside
+`PublicApiGateTests`, which runs the whole gate again on a copy of the repo, so the Windows job's nested gate
+went red and took the job with it.
+
+**The fix** keeps every claim about the renderer and drops both claims about the machine: `delayed` is still
+held to `>= Delay`, which load can only push further up, and `unhurried` and `after` are now compared with
+`delayed` instead of with 30 ms. The test still bites, proved with two faults in `Renderer.EndFrame`, both
+reverted:
+- frame time taken from the submit rather than from the previous frame's finish
+  (`GetElapsedTime(_hasFinishedAFrame ? submitted : _started, finished)`): failed, `delayed` read 0.13 ms
+  against the 30 ms floor. This is the fault the test exists for.
+- frame time as a running total (`... + _report.FrameTime`): failed on `after` being 50.28 ms against
+  `delayed`'s 50.07 ms.
