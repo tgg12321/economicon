@@ -43,13 +43,15 @@ public class ScheduleLoadTests
 
         var phases = Enumerable.Range(0, world.SystemCount).Select(world.GetPhase);
 
-        Assert.That(world.SystemCount, Is.EqualTo(ScheduleLoadModule.Systems));
+        Assert.That(world.SystemCount, Is.EqualTo(ScheduleLoadModule.Systems + 1));
 
-        // Evenly: the phases in the order a tick runs them, forty systems in each.
+        // Evenly: the phases in the order a tick runs them, forty systems in each, after the engine's command
+        // step, which is the first system of every world.
         Assert.That(
             phases,
-            Is.EqualTo(Phases.SelectMany(
-                phase => Enumerable.Repeat(phase, ScheduleLoadModule.Systems / Phases.Length))));
+            Is.EqualTo(Phases
+                .SelectMany(phase => Enumerable.Repeat(phase, ScheduleLoadModule.Systems / Phases.Length))
+                .Prepend(SystemPhase.ApplyCommands)));
     }
 
     [Test]
@@ -65,7 +67,7 @@ public class ScheduleLoadTests
         var inRunOrder = Phases
             .Select((_, phase) => phase)
             .SelectMany(phase => PairsOfAPhase().Select(at => $"engine:system{(at * Phases.Length) + phase:D3}"));
-        Assert.That(scheduled, Is.EqualTo(inRunOrder));
+        Assert.That(scheduled, Is.EqualTo(inRunOrder.Prepend(DiagWorld.CommandStep)));
     }
 
     [Test]
@@ -84,9 +86,9 @@ public class ScheduleLoadTests
         const int Ticks = WarmUpTicks + MeasuredTicks;
         Assert.That(allocated, Is.Zero);
 
-        // The world's zone around each of its systems, every tick: the ticks really ran, and the systems in
-        // them did nothing else.
-        Assert.That(profiler.ZonesClosed, Is.EqualTo((long)Ticks * ScheduleLoadModule.Systems));
+        // The world's zone around each of its systems and around the engine's command step, every tick: the
+        // ticks really ran, and the systems in them did nothing else.
+        Assert.That(profiler.ZonesClosed, Is.EqualTo((long)Ticks * (ScheduleLoadModule.Systems + 1)));
         Assert.That(metrics.GetTick(metrics.SampleCount - 1), Is.EqualTo(Ticks - 1));
         Assert.That(output.Lines, Is.Zero);
     }

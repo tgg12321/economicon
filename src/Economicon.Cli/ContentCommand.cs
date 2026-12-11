@@ -174,7 +174,8 @@ internal static partial class ContentCommand
             shown.Add(new PackListed(
                 pack.Manifest.Id,
                 pack.Manifest.Version.ToString(),
-                [.. pack.Manifest.Dependencies.Select(each => each.Id)],
+                [.. pack.Manifest.Dependencies.Select(
+                    each => new DependencyListed(each.Id, each.Versions?.ToString()))],
                 NameOf(pack.Reason),
                 pack.Reason == PackOrderReason.FollowsDependency ? pack.Follows : null,
                 pack.Manifest.CarriesCode));
@@ -284,9 +285,17 @@ internal static partial class ContentCommand
     private static string OneLineOf(PackListed pack)
     {
         var place = pack.Follows is { } follows ? $"{pack.Reason} {follows}" : pack.Reason;
-        var needs = pack.Dependencies.IsEmpty ? "-" : string.Join(",", pack.Dependencies);
+        var needs = pack.Dependencies.IsEmpty ? "-" : string.Join(",", pack.Dependencies.Select(OneWordFor));
         return $"{pack.Id} {pack.Version} {place} code:{(pack.CarriesCode ? "yes" : "no")} needs:{needs}";
     }
+
+    /// <summary>
+    /// One dependency on the pack's line: its ID alone when the manifest asked for no versions of it, and
+    /// the ID with its range after an <c>@</c> when it did. A pack ID cannot hold an <c>@</c>
+    /// (<see cref="Economicon.Core.NamespacedId.ReasonItIsNotAPackId"/>), so the two parts stay apart.
+    /// </summary>
+    private static string OneWordFor(DependencyListed dependency) =>
+        dependency.Versions is { } versions ? $"{dependency.Id}@{versions}" : dependency.Id;
 
     private static string OneLineOf(LayeredFileAnswer file) => file.Found
         ? $"{file.Path}: {file.Pack}{(file.Overrides.IsEmpty ? string.Empty : $", over {string.Join(",", file.Overrides)}")}"

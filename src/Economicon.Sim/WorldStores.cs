@@ -31,6 +31,31 @@ internal sealed class WorldStores
     }
 
     /// <summary>
+    /// The stores <paramref name="ids"/> names, resolved once at world build for the system or action
+    /// (<paramref name="kind"/>, <paramref name="owner"/> of module <paramref name="module"/>) that declared
+    /// it <paramref name="access"/> them ("reads" or "writes").
+    /// </summary>
+    /// <exception cref="WorldLoadException">One of them is a store no module registered.</exception>
+    internal IWorldStore[] Declared(
+        string kind, NamespacedId owner, NamespacedId module, IReadOnlyList<NamespacedId> ids, string access)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var declared = new IWorldStore[ids.Count];
+        for (var i = 0; i < declared.Length; i++)
+        {
+            declared[i] = Find(ids[i]) ?? throw new WorldLoadException(
+                $"{kind} '{owner}' of module '{module}' declares that it {access} store '{ids[i]}', which no "
+                + "module registered.");
+        }
+
+        return declared;
+    }
+
+    /// <summary>
     /// The stores of a world: the tables and the entity components its modules registered (a component is
     /// a store too, design section 4.3) and the world's own store of its entity IDs, each under its own ID
     /// in the one ID space.

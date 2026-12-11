@@ -176,11 +176,12 @@ public class EntityQueryTests
     public void Read_OfRowsOfAnotherWorld_ThrowsNamingTheComponent()
     {
         using var host = new WorldHost();
+        using var secondHost = new WorldHost();
         var herd = new HerdModule();
         var first = host.Build([herd]);
         SpawnTrees(first, herd, count: 3);
         var placedInTheFirst = herd.Placed;
-        var second = host.Build([herd]);
+        var second = secondHost.Build([herd]);
         SpawnTrees(second, herd, count: 1);
 
         var failure = Assert.Throws<ArgumentException>(() => ReadOfEveryTable(placedInTheFirst, herd.Age));

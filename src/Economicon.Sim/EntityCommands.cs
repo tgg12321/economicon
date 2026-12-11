@@ -66,6 +66,9 @@ internal sealed class EntityCommands
         _spawnedIds = new EntityId[commands];
     }
 
+    /// <summary>Whether no spawn and no removal is waiting to be applied: true at every tick boundary.</summary>
+    internal bool NoneRecorded => _count == 0;
+
     /// <summary>Records the spawn of an entity of <paramref name="archetype"/>, every component zero.</summary>
     /// <exception cref="ArgumentException"><paramref name="archetype"/> was registered for another world.</exception>
     /// <exception cref="InvalidOperationException">
@@ -162,6 +165,18 @@ internal sealed class EntityCommands
         // Every command hands an ID out or takes one back, so a tick that applied any wrote the IDs' store.
         _idStore.MarkWritten();
         _tables.Apply(_removed.AsSpan(0, removed), _spawned.AsSpan(0, spawned), _spawnedIds.AsSpan(0, spawned));
+    }
+
+    /// <summary>
+    /// Drops what the tick recorded and never applied, which <see cref="World.Advance"/> does for a tick
+    /// that threw: the spawns and removals of a tick that did not happen are not the next tick's to apply,
+    /// and the tick that runs again records its own. What the tick had already written to a store stays
+    /// written; nothing short of a snapshot takes a failed tick's writes back.
+    /// </summary>
+    internal void DropTheFailedTicksRecords()
+    {
+        _count = 0;
+        _tables.DropStaged();
     }
 
     // When the command is recorded and not when it is applied (work/m1-entities/progress.md, T7): the

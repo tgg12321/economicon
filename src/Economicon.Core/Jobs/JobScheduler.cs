@@ -63,6 +63,12 @@ public sealed class JobScheduler : IDisposable
     }
 
     /// <summary>
+    /// How many threads chunks of this scheduler run on, the calling thread counted: the number a profiler
+    /// of its chunks' zones must be made for (<see cref="Profiler.ThreadCount"/>).
+    /// </summary>
+    public int ThreadCount => _workers.Length + 1;
+
+    /// <summary>
     /// Runs <paramref name="job"/> over <paramref name="count"/> elements cut into chunks of
     /// <paramref name="chunkSize"/>, the last one holding the remainder, and returns when every chunk has
     /// run. Which thread runs which chunk, and in what order, is not fixed; where the chunks fall is.
@@ -147,6 +153,14 @@ public sealed class JobScheduler : IDisposable
         var thread = Thread.CurrentThread;
         return Array.IndexOf(_workers, thread) >= 0 || IsInsideACall(thread);
     }
+
+    /// <summary>
+    /// Whether the calling thread holds a call of this scheduler, and is therefore running that call's
+    /// chunks until it returns. The half of <see cref="RunsAChunkOnThisThread"/> that does not look through
+    /// the workers, for a caller that has already ruled a worker out and asks often enough to mind the look
+    /// (work/m2-commands-events/progress.md, T5).
+    /// </summary>
+    internal bool HoldsACallOnThisThread() => IsInsideACall(Thread.CurrentThread);
 
     // A nested call would wait for threads that are waiting for the chunk it was made from.
     private void RefuseACallFromInsideAChunk()

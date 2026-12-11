@@ -35,10 +35,13 @@ public class DiagLoadTests
         var scheduled = Enumerable.Range(0, world.SystemCount)
             .Select(order => (world.GetSystem(order).ToString(), world.GetPhase(order)));
 
-        Assert.That(world.SystemCount, Is.EqualTo(DiagWorld.Systems));
+        // The engine's command step first, as in every world, then the module's ten.
+        Assert.That(world.SystemCount, Is.EqualTo(DiagWorld.Systems + 1));
         Assert.That(
             scheduled,
-            Is.EqualTo(Enumerable.Range(0, DiagWorld.Systems).Select(system => ($"diag:system{system}", SystemPhase.Update))));
+            Is.EqualTo(Enumerable.Range(0, DiagWorld.Systems)
+                .Select(system => ($"diag:system{system}", SystemPhase.Update))
+                .Prepend((DiagWorld.CommandStep, SystemPhase.ApplyCommands))));
     }
 
     [Test]
@@ -53,10 +56,11 @@ public class DiagLoadTests
         world.Advance();
 
         // A record is written when its zone closes, so a system's hundred steps come before the world's zone
-        // around them.
+        // around them. The tick's first zone is the world's around the engine's command step.
         Assert.That(profiler.ZonesClosed, Is.EqualTo(DiagWorld.ZonesPerTick));
-        Assert.That(profiler.GetRecord(0).Name, Is.EqualTo("system0"));
-        Assert.That(profiler.GetRecord(DiagWorld.StepsPerSystem).Name, Is.EqualTo("diag:system0"));
+        Assert.That(profiler.GetRecord(0).Name, Is.EqualTo(DiagWorld.CommandStep));
+        Assert.That(profiler.GetRecord(1).Name, Is.EqualTo("system0"));
+        Assert.That(profiler.GetRecord(DiagWorld.StepsPerSystem + 1).Name, Is.EqualTo("diag:system0"));
         Assert.That(profiler.GetRecord(DiagWorld.ZonesPerTick - 1).Name, Is.EqualTo("diag:system9"));
     }
 
@@ -78,7 +82,11 @@ public class DiagLoadTests
         Assert.That(metrics.GetTick(0), Is.Zero);
         Assert.That(metrics.GetSeriesName(0), Is.EqualTo("diag:system0.series0"));
         Assert.That(metrics.GetSeriesName(99), Is.EqualTo("diag:system9.series9"));
-        Assert.That(LatestValues(metrics), Is.EqualTo(Enumerable.Repeat(oneSystem, 10).SelectMany(values => values)));
+        Assert.That(
+            LatestValues(metrics),
+            Is.EqualTo(Enumerable.Repeat(oneSystem, 10)
+                .SelectMany(values => values)
+                .Concat(DiagWorld.EngineSeries.Select(_ => 0L))));
     }
 
     [Test]

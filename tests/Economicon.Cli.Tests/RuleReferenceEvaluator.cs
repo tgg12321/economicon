@@ -60,6 +60,7 @@ internal sealed class RuleReferenceEvaluator
         RuleBinaryOperator.Subtract => (left - right).Raw,
         RuleBinaryOperator.Multiply => (left * right).Raw,
         RuleBinaryOperator.Divide => (left / right).Raw,
+        RuleBinaryOperator.FloorDivide => DMath.FloorDivide(left, right).Raw,
         RuleBinaryOperator.Less => Bit(left < right),
         RuleBinaryOperator.LessOrEqual => Bit(left <= right),
         RuleBinaryOperator.Greater => Bit(left > right),
@@ -68,13 +69,16 @@ internal sealed class RuleReferenceEvaluator
         _ => Bit(left != right),
     };
 
-    // Equal and NotEqual serve a bool too: it is 0 or 1.
+    // Equal and NotEqual serve a bool too: it is 0 or 1. '/' gives the two longs' quotient as a Fixed64: the
+    // ratio of two longs is the ratio of two Fixed64 values with those raw steps, so Fixed64's own operator
+    // divides them with no conversion that a long past a Fixed64's range would fail.
     private static long OnWhole(RuleBinaryOperator @operator, long left, long right) => @operator switch
     {
         RuleBinaryOperator.Add => DMath.Add(left, right),
         RuleBinaryOperator.Subtract => DMath.Subtract(left, right),
         RuleBinaryOperator.Multiply => DMath.Multiply(left, right),
-        RuleBinaryOperator.Divide => left / right,
+        RuleBinaryOperator.Divide => (Fixed(left) / Fixed(right)).Raw,
+        RuleBinaryOperator.FloorDivide => DMath.FloorDivide(left, right),
         RuleBinaryOperator.Less => Bit(left < right),
         RuleBinaryOperator.LessOrEqual => Bit(left <= right),
         RuleBinaryOperator.Greater => Bit(left > right),

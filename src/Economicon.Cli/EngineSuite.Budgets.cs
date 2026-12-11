@@ -272,15 +272,6 @@ public sealed partial class EngineSuite
         Percentile99: TimeSpan.MaxValue,
         Maximum: TimeSpan.MaxValue);
 
-    // The metric samples each of the eight worlds holds: the ticks of one pass, so a pass's samples are all
-    // there to be read and a long fill rolls through them as diag-load's ring does.
-    private const int SampleCapacity = CoreLoadWorldsWarmUpTicks + CoreLoadWorldsMeasuredTicks;
-
-    // The chunks one tick of the eight worlds cuts its work into, and the pool it cuts them for: each world's
-    // ten visit systems split its 100,000 entities, and its fold splits its 65,536-row field store, all at
-    // the chunk size the scenario hands in (CoreLoadModule.ScenarioChunkSize).
-    private static readonly ParallelWork CoreLoadWorldsWork = CoreLoadWorlds.WorkOn(CoreLoadWorldsThreads);
-
     // serialize-load's definition: a thousand command-sized records written and read back a tick
     // (work/m2-binary-format/goal.md, *Performance*). Its tick is microseconds, as entity-ids' is, so it has
     // that scenario's tick counts and for its reasons.

@@ -3,7 +3,8 @@
 namespace Economicon.Quality.Tests;
 
 /// <summary>
-/// A copy of the worktree's files in a git repository of its own, in the OS temp folder, removed on dispose.
+/// A copy of the worktree's files in a git repository of its own (or, for a test that only builds it, with no
+/// repository), in the OS temp folder, removed on dispose.
 /// A test changes the copy and runs the real gate on it, so the worktree it runs in is never touched.
 /// </summary>
 internal sealed class RepoCopy : IDisposable
@@ -16,14 +17,27 @@ internal sealed class RepoCopy : IDisposable
 
     public string Root { get; }
 
-    public static async Task<RepoCopy> CreateAsync()
+    public static Task<RepoCopy> CreateAsync() => CreateAsync(asARepository: true);
+
+    /// <summary>
+    /// The same files with no repository around them, for a test that only builds the copy and never asks git
+    /// or the gate about it. Committing every file of the worktree is git hashing all of them: 3.5 to 6.7 s on
+    /// the owner's PC (2026-12-10), more than the game build after it, for a history the build never reads.
+    /// </summary>
+    public static Task<RepoCopy> CreateFilesOnlyAsync() => CreateAsync(asARepository: false);
+
+    private static async Task<RepoCopy> CreateAsync(bool asARepository)
     {
         var copy = new RepoCopy(Path.Combine(Path.GetTempPath(), "economicon-quality-tests", Guid.NewGuid().ToString("N")));
         Directory.CreateDirectory(copy.Root);
         try
         {
             await copy.CopyTheWorktreeAsync();
-            await copy.InitialiseAsync();
+            if (asARepository)
+            {
+                await copy.InitialiseAsync();
+            }
+
             return copy;
         }
         catch

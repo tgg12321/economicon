@@ -1,0 +1,17 @@
+{
+  "formatVersion": 2,
+  "name": "testmod:stockroom-deliveries",
+  "modules": [{ "id": "testmod:stockroom", "version": "1.0.0" }],
+  "seed": 11,
+  "ticks": 10,
+  "settings": {
+    "checkpointInterval": 5,
+    "hitchBudgetMicroseconds": 13900,
+    "hitchLimit": 16,
+    "pageSize": 10
+  },
+  "assertions": [
+    { "select": "testmod:stock/0/0", "expected": 4 },
+    { "select": "testmod:stock/3/0", "expected": 8, "tick": 5 }
+  ]
+}

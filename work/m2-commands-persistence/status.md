@@ -1,3 +1,3 @@
-**Now:** Pictures of map-like data are finished; runs that leave a full report are next
+**Now:** Every game played the multiplayer way is finished; many players at once is next
 **Health:** on-track
-**Updated:** 2026-12-09T22:05:00Z
+**Updated:** 2026-12-11T07:05:00Z

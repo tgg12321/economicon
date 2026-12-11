@@ -21,10 +21,11 @@ internal static class BenchCommand
 
     // The host is read for bench alone and not where the program starts, so econ info and econ diag still run
     // on a machine whose CPU model cannot be read (questions.md, A12). The suite is disposed after the pass:
-    // it holds what the pass made.
+    // it holds what the pass made. It runs alone in this process, so it judges the budgets that are read off
+    // the whole process's counters (EngineSuite.AloneInItsProcess).
     internal static int OfTheEnginesSuite(string[] options, TextWriter output, TextWriter error, TimeProvider time)
     {
-        using var engine = new EngineSuite();
+        using var engine = new EngineSuite { AloneInItsProcess = true };
         return Run(options, output, error, time, BenchmarkHost.OfThisProcess, engine.Scenarios());
     }
 
@@ -278,7 +279,14 @@ internal static class BenchCommand
             scenario.StateHashes?.Invoke()) with
         {
             ParallelWork = scenario.ParallelWork,
+            Saves = SavesOf(scenario, time),
+            Publications = PublicationsOf(scenario),
         };
+
+    // What the publications of the world a scenario ran cost it, or none when its world has none. The times
+    // come in nanoseconds already, as the world's own metric records them.
+    private static PublicationReport? PublicationsOf(BenchmarkScenario scenario) =>
+        scenario.Publications?.Invoke() is { } publications ? PublicationReport.Of(publications) : null;
 
     // One scenario's pass, or none when it threw: a scenario is a mod's code or a game's and may throw
     // anything, so anything is caught here and nowhere deeper - this pass is the verb's own boundary
@@ -295,6 +303,13 @@ internal static class BenchCommand
             return null;
         }
     }
+
+    // Every save a scenario took while it ran, or none when it saved nothing. The times come in the units of
+    // the clock the scenario was handed, which is this one.
+    private static List<SaveReport>? SavesOf(BenchmarkScenario scenario, TimeProvider time) =>
+        scenario.Saves?.Invoke() is { Count: > 0 } saves
+            ? SaveReport.Of(saves, time.TimestampFrequency)
+            : null;
 
     // What each system of the world a scenario ran took, or none when it ran no world or its world has no
     // systems. The times come in the units of the clock the scenario was handed, which is this one.

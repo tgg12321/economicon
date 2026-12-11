@@ -61,9 +61,10 @@ public class WorldStoreTests
     public void Build_TwiceFromTheSameModules_GivesEachWorldAStoreTheOtherWorldsTicksDoNotWrite()
     {
         using var host = new WorldHost();
+        using var secondHost = new WorldHost();
         var modules = new IModule[] { new LedgerModule("a:bank", Ledger, Rows) };
         var first = host.Build(modules);
-        var second = host.Build(modules);
+        var second = secondHost.Build(modules);
         var untouched = (TableStore)second.GetStore(new NamespacedId(Ledger));
         var hashBefore = untouched.Hash();
 

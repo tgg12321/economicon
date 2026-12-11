@@ -1,3 +1,3 @@
-**Now:** Simple game rules written as data is finished and waiting on you; fast shared lookup is next
+**Now:** Mods that say which versions they need is finished; fast shared lookup is next
 **Health:** slowed
-**Updated:** 2026-12-10T12:45:00Z
+**Updated:** 2026-12-11T04:05:00Z

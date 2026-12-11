@@ -7,9 +7,10 @@ namespace Economicon.Sim.Tests;
 
 public class WorldPartTests
 {
-    private static readonly string[] BothModulesSystems = ["a:one", "b:later-system"];
-    private static readonly string[] BothModulesAndTheFirstPartsStep = ["a:one", "b:one", TallyPart.Step];
-    private static readonly string[] BothModulesSystemsOnly = ["a:one", "b:one"];
+    private static readonly string[] BothModulesSystems = ["a:one", "b:later-system", ScheduleFixture.CommandStep];
+    private static readonly string[] BothModulesAndTheFirstPartsStep =
+        ["a:one", "b:one", ScheduleFixture.CommandStep, TallyPart.Step];
+    private static readonly string[] BothModulesSystemsOnly = ["a:one", "b:one", ScheduleFixture.CommandStep];
 
     [Test]
     public void Build_WithAPartAModuleAdded_BuildsItOnceEveryModuleHasRegistered()
@@ -79,7 +80,7 @@ public class WorldPartTests
 
         var world = host.Build([new TallyModule("a:tally", part, SystemPhase.Update, "a:one")]);
 
-        Assert.That(ScheduledIds(world), Is.EqualTo(new[] { "a:one", TallyPart.Step }));
+        Assert.That(ScheduledIds(world), Is.EqualTo(new[] { ScheduleFixture.CommandStep, "a:one", TallyPart.Step }));
     }
 
     [Test]
@@ -112,7 +113,7 @@ public class WorldPartTests
 
         var world = host.Build([new TallyModule("a:tally", part, SystemPhase.Publish, "a:one", "a:two")]);
 
-        Assert.That(ScheduledIds(world), Is.EqualTo(new[] { "a:one", TallyPart.Step, "a:two" }));
+        Assert.That(ScheduledIds(world), Is.EqualTo(new[] { ScheduleFixture.CommandStep, "a:one", TallyPart.Step, "a:two" }));
     }
 
     [Test]
@@ -140,8 +141,8 @@ public class WorldPartTests
         Assert.Multiple(() =>
         {
             // The engine's phase runs before Publish, so the step runs before the module's system.
-            Assert.That(ScheduledIds(world), Is.EqualTo(new[] { TallyPart.Step, "a:one" }));
-            Assert.That(world.GetPhase(0), Is.EqualTo(SystemPhase.ApplyStructuralChanges));
+            Assert.That(ScheduledIds(world), Is.EqualTo(new[] { ScheduleFixture.CommandStep, TallyPart.Step, "a:one" }));
+            Assert.That(world.GetPhase(1), Is.EqualTo(SystemPhase.ApplyStructuralChanges));
         });
     }
 

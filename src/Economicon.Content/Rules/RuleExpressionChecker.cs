@@ -177,15 +177,23 @@ internal sealed class RuleExpressionChecker
                 binary.Position,
                 $"'{RuleBinary.Symbol(binary.Operator)}' has a {RuleValueTypeNames.Of(left)} on its left and a "
                 + $"{RuleValueTypeNames.Of(right)} on its right; both sides must be the same type"
+                + RuleWholeDivision.HintFor([binary.Left, binary.Right], TypeOf)
                 + WholeNumberHint(binary, left, right));
         }
 
-        return IsArithmetic(binary.Operator) ? left : RuleValueType.Bool;
+        return binary.Operator switch
+        {
+            // A quotient with a fraction, whatever the two types: Python 3's and Lua 5.3's '/' (questions.md,
+            // A5, reversed 2026-12-10). '//' is the whole-number division.
+            RuleBinaryOperator.Divide => RuleValueType.Fixed64,
+            _ when IsArithmetic(binary.Operator) => left,
+            _ => RuleValueType.Bool,
+        };
     }
 
     private static bool IsArithmetic(RuleBinaryOperator @operator) =>
         @operator is RuleBinaryOperator.Add or RuleBinaryOperator.Subtract
-            or RuleBinaryOperator.Multiply or RuleBinaryOperator.Divide;
+            or RuleBinaryOperator.Multiply or RuleBinaryOperator.FloorDivide;
 
     // + - * / and the four orderings take numbers, 'and' and 'or' take bools, == and != take anything.
     private static bool Takes(RuleBinaryOperator @operator, RuleValueType operand) => @operator switch
@@ -260,7 +268,8 @@ internal sealed class RuleExpressionChecker
                     string.Create(
                         CultureInfo.InvariantCulture,
                         $"argument {index + 1} of '{call.Function}' is a {RuleValueTypeNames.Of(given)}; "
-                        + $"'{call.Function}' takes {Signatures(overloads)}"));
+                        + $"'{call.Function}' takes {Signatures(overloads)}")
+                    + RuleWholeDivision.HintFor(call.Arguments[..(index + 1)], TypeOf));
             }
         }
 

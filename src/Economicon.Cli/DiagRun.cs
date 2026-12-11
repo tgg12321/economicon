@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Globalization;
-using System.Security.Cryptography;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Sim;
@@ -38,8 +36,6 @@ internal sealed record DiagRun(string RunId, string Log, string Metrics, string 
     // the fastest (work/m1-jobs/progress.md, T1). None of the built-in load's does; a mod's may.
     private const int ChunkSize = JobsLoad.ScenarioChunkSize;
 
-    private const int RandomIdDigits = 6;
-
     /// <summary>
     /// Runs the workload, with <paramref name="mods"/> taking part in every tick as modules of the world and
     /// its parallel part on a job scheduler of <paramref name="jobThreads"/> threads, and writes its log,
@@ -53,19 +49,18 @@ internal sealed record DiagRun(string RunId, string Log, string Metrics, string 
     /// </exception>
     public static DiagRun Write(string runsFolder, TimeProvider time, int jobThreads, ReadOnlySpan<IModule> mods)
     {
-        var id = NewId(time);
-        var folder = Directory.CreateDirectory(Path.Combine(runsFolder, id)).FullName;
+        var folder = RunFolder.New(runsFolder, time);
         var run = new DiagRun(
-            id,
-            Path.Combine(folder, "log.jsonl"),
-            Path.Combine(folder, "metrics.json"),
-            Path.Combine(folder, "trace.json"));
+            folder.RunId,
+            folder.PathOf("log.jsonl"),
+            folder.PathOf("metrics.json"),
+            folder.PathOf("trace.json"));
 
         using var scheduler = new JobScheduler(jobThreads);
         var profiler = new Profiler(time, ZoneCapacity, jobThreads) { Capturing = true };
         var parallelLoad = new ParallelDiagLoad(profiler, scheduler, jobThreads);
         using var metrics = new MetricSampler(capacity: Ticks);
-        using (var logFile = CreateFile(run.Log))
+        using (var logFile = folder.CreateFile("log.jsonl"))
         {
             // Disposed before its file is closed: every line is in the file by then, and the log's thread has ended.
             using var log = new JsonLinesLog(logFile, World, LogLevel.Information, LogLinesPerTick);
@@ -86,31 +81,30 @@ internal sealed record DiagRun(string RunId, string Log, string Metrics, string 
                 MaximumLiveEntityIds = MaximumLiveEntityIds,
                 TimedTickCapacity = Ticks,
             }.Build();
-            for (var tick = 0; tick < Ticks; tick++)
-            {
-                world.Advance();
 
-                // Beside the world and after its tick, on the scheduler the world's systems are handed: the
-                // parallel load makes every thread meet for the trace's sake, which is no system's work.
-                parallelLoad.RunTick();
-            }
+            PlayEveryTick(world, parallelLoad);
         }
 
-        using var metricsFile = CreateFile(run.Metrics);
+        using var metricsFile = folder.CreateFile("metrics.json");
         MetricJson.Write(metrics, metricsFile);
-        using var traceFile = CreateFile(run.Trace);
+        using var traceFile = folder.CreateFile("trace.json");
         ChromeTrace.Write(profiler, traceFile);
         return run;
     }
 
-    // The second it started, so run folders sort by time, and random digits, so runs started in the same
-    // second, by this process or another, get folders of their own with nothing to coordinate.
-    private static string NewId(TimeProvider time)
+    // Played and not stepped, as every world of this binary but a benchmark scenario's is: one player slot
+    // over a loopback transport, so the diagnostics run takes the path a game takes (principle 6). It
+    // records no command log: the verb's folder holds its three files and nobody gives this world an order.
+    private static void PlayEveryTick(World world, ParallelDiagLoad parallelLoad)
     {
-        var started = time.GetUtcNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-        return $"{started}-{RandomNumberGenerator.GetHexString(RandomIdDigits, lowercase: true)}";
-    }
+        var session = OnePlayerSession.Over(world, commandLog: null);
+        for (var tick = 0; tick < Ticks; tick++)
+        {
+            OnePlayerSession.PlayOneTick(session);
 
-    // CreateNew: a run never writes over another run's file, whatever the id.
-    private static FileStream CreateFile(string path) => new(path, FileMode.CreateNew, FileAccess.Write);
+            // Beside the world and after its tick, on the scheduler the world's systems are handed: the
+            // parallel load makes every thread meet for the trace's sake, which is no system's work.
+            parallelLoad.RunTick();
+        }
+    }
 }

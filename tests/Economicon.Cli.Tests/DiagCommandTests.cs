@@ -19,6 +19,11 @@ public class DiagCommandTests
     private const int LinesPerTick = 100;
     private const int ZonesPerTick = DiagWorld.ZonesPerTick;
 
+    // Where the load's first zones come among a tick's: the tick's first zone is the world's around the
+    // engine's command step, which every world runs before any module's system.
+    private const int FirstStep = 1;
+    private const int FirstSystem = FirstStep + DiagWorld.StepsPerSystem;
+
     // Beside it, the run's parallel part: a loop of 64 chunks a tick on the run's job scheduler, each chunk
     // one zone on whichever thread ran it.
     private const int ChunksPerTick = 64;
@@ -76,15 +81,21 @@ public class DiagCommandTests
             Assert.That(
                 metrics.RootElement.GetProperty("ticks").EnumerateArray().Select(tick => tick.GetInt64()),
                 Is.EqualTo(Enumerable.Range(0, Ticks)));
-            Assert.That(series, Has.Length.EqualTo(100));
+            Assert.That(series, Has.Length.EqualTo(100 + DiagWorld.EngineSeries.Length));
             Assert.That(series[0].GetProperty("name").GetString(), Is.EqualTo("diag:system0.series0"));
             Assert.That(
                 series[0].GetProperty("values").EnumerateArray().Select(value => value.GetInt64()),
                 Is.EqualTo(Enumerable.Repeat(10, Ticks)));
-            Assert.That(series[^1].GetProperty("name").GetString(), Is.EqualTo("diag:system9.series9"));
+            var last = series[^(DiagWorld.EngineSeries.Length + 1)];
+            Assert.That(last.GetProperty("name").GetString(), Is.EqualTo("diag:system9.series9"));
             Assert.That(
-                series[^1].GetProperty("values").EnumerateArray().Select(value => value.GetInt64()),
+                last.GetProperty("values").EnumerateArray().Select(value => value.GetInt64()),
                 Is.EqualTo(Enumerable.Repeat(99, Ticks)));
+
+            // The engine's own two, which the load gives nothing: no world of the load takes a command.
+            Assert.That(
+                series[^DiagWorld.EngineSeries.Length..].Select(each => each.GetProperty("name").GetString()),
+                Is.EqualTo(DiagWorld.EngineSeries));
         });
     }
 
@@ -108,21 +119,26 @@ public class DiagCommandTests
             // A zone is written when it closes, so the load's hundred steps come before the world's zone
             // around the system they belong to. The run's last zones are its parallel part's, after the
             // world's last tick, so the world's last is read from the built-in load's own.
-            Assert.That(events[0].GetProperty("name").GetString(), Is.EqualTo("system0"));
-            Assert.That(events[DiagWorld.StepsPerSystem].GetProperty("name").GetString(), Is.EqualTo("diag:system0"));
+            Assert.That(events[FirstStep].GetProperty("name").GetString(), Is.EqualTo("system0"));
+            Assert.That(events[FirstSystem].GetProperty("name").GetString(), Is.EqualTo("diag:system0"));
             Assert.That(ofTheBuiltInLoad[^1].GetProperty("name").GetString(), Is.EqualTo("diag:system9"));
 
             // The fake clock is read when a zone opens and when it closes, a microsecond apart. The tick's
-            // first two readings are the world's own: the boundary its timing starts from, then the opening
-            // of its zone around the first system.
-            Assert.That(events[0].GetProperty("ts").GetDecimal(), Is.EqualTo(2));
+            // first readings are the world's own: the boundary its timing starts from, the opening and the
+            // closing of its zone around the command step, and the boundary that ends that step.
+            Assert.That(events[0].GetProperty("name").GetString(), Is.EqualTo(DiagWorld.CommandStep));
+            Assert.That(events[0].GetProperty("ts").GetDecimal(), Is.EqualTo(1));
             Assert.That(events[0].GetProperty("dur").GetDecimal(), Is.EqualTo(1));
 
+            // Then the opening of its zone around the load's first system, and that system's first step.
+            Assert.That(events[FirstStep].GetProperty("ts").GetDecimal(), Is.EqualTo(5));
+            Assert.That(events[FirstStep].GetProperty("dur").GetDecimal(), Is.EqualTo(1));
+
             // The world's zone around a system holds every step zone of that system: opened at the tick's
-            // second reading and closed after the two hundred readings its hundred steps take.
-            Assert.That(events[DiagWorld.StepsPerSystem].GetProperty("ts").GetDecimal(), Is.EqualTo(1));
+            // fifth reading and closed after the two hundred readings its hundred steps take.
+            Assert.That(events[FirstSystem].GetProperty("ts").GetDecimal(), Is.EqualTo(4));
             Assert.That(
-                events[DiagWorld.StepsPerSystem].GetProperty("dur").GetDecimal(),
+                events[FirstSystem].GetProperty("dur").GetDecimal(),
                 Is.EqualTo((2 * DiagWorld.StepsPerSystem) + 1));
         });
     }
@@ -341,11 +357,11 @@ public class DiagCommandTests
 
         Program.Run(["frobnicate"], output, error);
 
+        // The verbs it names are the table's own, which is what help lists: a verb added to one is in both
+        // (HelpCommandTests holds that the two are the same list).
         Assert.That(
             error.ToString(),
-            Is.EqualTo(
-                "Unknown command 'frobnicate'. Commands: bench, content, diag, hash-trail, info, rules"
-                + error.NewLine));
+            Is.EqualTo($"Unknown command 'frobnicate'. Commands: {Verbs.Names}{error.NewLine}"));
     }
 
     /// <summary>

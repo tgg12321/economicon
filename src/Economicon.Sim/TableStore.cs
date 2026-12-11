@@ -4,21 +4,23 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Hashing;
 using System.Runtime.InteropServices;
+using Economicon.Content;
 using Economicon.Core;
 
 namespace Economicon.Sim;
 
 /// <summary>
 /// Dense world data as struct-of-arrays: a fixed number of rows, and one plain array per column (design
-/// section 4.3). A column holds <see cref="long"/> or <see cref="Fixed64"/> values, the two types whose bytes
-/// are the same on every machine (work/m1-table-stores-hashing/progress.md, T1).
+/// section 4.3). A column holds <see cref="long"/>, <see cref="Fixed64"/> or <see cref="ContentRef"/> values,
+/// the types whose bytes are eight wide and the same on every machine
+/// (work/m1-table-stores-hashing/progress.md, T1; work/m2-snapshots/progress.md, T2).
 /// </summary>
 /// <remarks>
 /// Its byte form, version 1, every number little-endian: the version (4 bytes), the column count (4), the
 /// row count (8), one type code per column, zero bytes up to a multiple of 8, then each column's values in
 /// row order as they are in memory. The store's ID is not in it.
 /// </remarks>
-public sealed class TableStore : IStateStore, IWorldStore
+public sealed partial class TableStore : IStateStore, IWorldStore
 {
     private const uint FormVersion = 1;
     private const int ColumnCountOffset = 4;
@@ -28,8 +30,12 @@ public sealed class TableStore : IStateStore, IWorldStore
     // Every column block starts at a multiple of this, so a reader can map a block straight into an array.
     private const int BlockAlignment = 8;
 
+    // What one value of any column type takes: the types a column holds are the eight-byte ones.
+    private const int ValueBytes = 8;
+
     private const byte LongCode = 1;
     private const byte Fixed64Code = 2;
+    private const byte ContentRefCode = 3;
 
     private readonly Type[] _columnTypes;
     private readonly Array[] _columns;
@@ -60,7 +66,7 @@ public sealed class TableStore : IStateStore, IWorldStore
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="rowCount"/> is negative.</exception>
     /// <exception cref="ArgumentException">
-    /// A type in <paramref name="columnTypes"/> is neither <see cref="long"/> nor <see cref="Fixed64"/>.
+    /// A type in <paramref name="columnTypes"/> is not one a column holds.
     /// </exception>
     /// <exception cref="PlatformNotSupportedException">The machine is big-endian.</exception>
     public TableStore(NamespacedId id, int rowCount, params ReadOnlySpan<Type> columnTypes)
@@ -78,7 +84,7 @@ public sealed class TableStore : IStateStore, IWorldStore
     /// </exception>
     /// <exception cref="ArgumentException">
     /// <paramref name="shape"/> has cells that are not exactly <paramref name="rowCount"/>, or a type in
-    /// <paramref name="columnTypes"/> is neither <see cref="long"/> nor <see cref="Fixed64"/>.
+    /// <paramref name="columnTypes"/> is not one a column holds.
     /// </exception>
     /// <exception cref="PlatformNotSupportedException">The machine is big-endian.</exception>
     public TableStore(NamespacedId id, int rowCount, GridShape shape, params ReadOnlySpan<Type> columnTypes)
@@ -119,7 +125,7 @@ public sealed class TableStore : IStateStore, IWorldStore
         {
             _columns[column] = NewColumn(_columnTypes[column], rowCount) ?? throw new ArgumentException(
                 FormattableString.Invariant(
-                    $"Table store '{id}' cannot have a column of {_columnTypes[column]} (column {column}): a column holds {typeof(long)} or {typeof(Fixed64)}."),
+                    $"Table store '{id}' cannot have a column of {_columnTypes[column]} (column {column}): a column holds {typeof(long)}, {typeof(Fixed64)} or {typeof(ContentRef)}."),
                 nameof(columnTypes));
         }
 
@@ -130,6 +136,11 @@ public sealed class TableStore : IStateStore, IWorldStore
 
     /// <summary>The number of rows, the length of every column. It never changes.</summary>
     public int RowCount { get; }
+
+    /// <summary>
+    /// How many columns the table has, numbered from 0 in the order they were registered. It never changes.
+    /// </summary>
+    public int ColumnCount => _columns.Length;
 
     /// <summary>
     /// The grid the table's rows make, or none when it was registered without one. Registration data, not
@@ -202,6 +213,8 @@ public sealed class TableStore : IStateStore, IWorldStore
         return _lastHash;
     }
 
+    public bool WrittenSinceItsLastHash => _writtenSinceItsLastHash;
+
     void IWorldStore.CheckedBy(SystemStoreAccess check) => _check = check;
 
     void IWorldStore.DeclaredAs(DeclaredAccess access) => _declared = access;
@@ -257,7 +270,7 @@ public sealed class TableStore : IStateStore, IWorldStore
             return new Fixed64[rowCount];
         }
 
-        return null;
+        return type == typeof(ContentRef) ? new ContentRef[rowCount] : null;
     }
 
     private byte[] Header()
@@ -269,24 +282,37 @@ public sealed class TableStore : IStateStore, IWorldStore
         BinaryPrimitives.WriteUInt64LittleEndian(header.AsSpan(RowCountOffset), (ulong)RowCount);
         for (var column = 0; column < _columns.Length; column++)
         {
-            header[TypeCodesOffset + column] = _columnTypes[column] == typeof(long) ? LongCode : Fixed64Code;
+            header[TypeCodesOffset + column] = CodeOf(_columnTypes[column]);
         }
 
         return header;
     }
 
+    private static byte CodeOf(Type columnType) =>
+        columnType == typeof(long) ? LongCode : columnType == typeof(Fixed64) ? Fixed64Code : ContentRefCode;
+
     // A column's block of the form: its values' bytes as they are in memory.
-    private ReadOnlySpan<byte> Block(int column) =>
-        _columnTypes[column] == typeof(long)
-            ? MemoryMarshal.AsBytes<long>((long[])_columns[column])
-            : MemoryMarshal.AsBytes<Fixed64>((Fixed64[])_columns[column]);
+    private ReadOnlySpan<byte> Block(int column) => MutableBlock(column);
+
+    // The same block to write, which is where a column's values are read back into.
+    private Span<byte> MutableBlock(int column)
+    {
+        if (_columnTypes[column] == typeof(long))
+        {
+            return MemoryMarshal.AsBytes(((long[])_columns[column]).AsSpan());
+        }
+
+        return _columnTypes[column] == typeof(Fixed64)
+            ? MemoryMarshal.AsBytes(((Fixed64[])_columns[column]).AsSpan())
+            : MemoryMarshal.AsBytes(((ContentRef[])_columns[column]).AsSpan());
+    }
 
     /// <summary>
     /// The type the values of a column are, for whatever has to pick which kind of read to make before it
-    /// makes one (a picture of the column, say).
+    /// makes one (a picture of the column, say, or a scenario's claim about one of its values).
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The table has no such column.</exception>
-    internal Type ColumnTypeAt(int column)
+    public Type ColumnTypeAt(int column)
     {
         if (column < 0 || column >= _columnTypes.Length)
         {

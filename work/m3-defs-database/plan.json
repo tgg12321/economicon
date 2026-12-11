@@ -123,7 +123,7 @@
         "T6"
       ],
       "passes": false,
-      "blocked_by": "waits on `m2-snapshots` reaching main"
+      "blocked_by": null
     },
     {
       "id": "T8",
@@ -139,7 +139,7 @@
         "T7"
       ],
       "passes": false,
-      "blocked_by": "waits on `m2-snapshots` reaching main"
+      "blocked_by": null
     }
   ]
 }

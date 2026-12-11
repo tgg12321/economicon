@@ -78,8 +78,8 @@ public class EconProcessTests
     {
         var econ = await RunEconAsync("frobnicate");
 
-        var usage = "Unknown command 'frobnicate'. Commands: bench, content, diag, hash-trail, info, rules"
-            + Environment.NewLine;
+        var usage = "Unknown command 'frobnicate'. Commands: bench, content, diag, hash-trail, help, info, "
+            + "rules, run, sweep" + Environment.NewLine;
         Assert.That(econ, Is.EqualTo(new CommandResult(UsageError, "", usage)));
     }
 

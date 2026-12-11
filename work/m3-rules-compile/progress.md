@@ -2436,3 +2436,86 @@ a task (workflow doc, *Keep the goal the size it was approved at*); they go to t
     of its right side under that mutation.
 
 **Next:** step 5 of finish-goal - the summary for the owner, then the pull request.
+
+## Addendum (2026-12-10): the owner reversed A5 - `/` gives a fraction, `//` divides whole numbers
+
+Done on branch `goal/m3-rules-division` after this goal finished. The owner's decision: `/` always gives the
+`Fixed64` quotient (`7 / 2` is 3.5; `Fixed64` division keeps nearest, ties to even) and a new `//` divides
+rounding down (`7 // 2` is 3, `-7 // 2` is -4), the Python 3 / Lua 5.3 convention. The grammar's `product`
+level is now `unary { ( "*" | "/" | "//" ) unary }` (`RuleGrammar`); T1's grammar above is historical.
+
+**`/` between two longs.** One operation, `RuleOperation.Divide`, for both types: `Fixed64.TryDivide` over
+the two values' raw steps. The quotient of two longs is the quotient of two `Fixed64` values with those raw
+steps, so the result is exactly `(Fixed64)a / (Fixed64)b` wherever both convert (held so by
+`CompiledRuleTests`), and a long past a `Fixed64`'s range still divides: the row fails only for a zero divisor
+or a quotient outside +-2^31.
+
+**Decision: what `//` does on `Fixed64` operands.** Question: the result's type, and floor of which quotient.
+Options: (a) a `Fixed64` holding the floor of the exact quotient; (b) a `long`; (c) the floor of the quotient
+already rounded to a step. Sources opened this session: Python's numeric-operations table, note 1
+(https://docs.python.org/3/library/stdtypes.html): "For operands of type float, the result has type float ...
+The result is always rounded towards minus infinity"; Python's reference, 6.7
+(https://docs.python.org/3/reference/expressions.html): floor division is "mathematical division with the
+'floor' function applied to the result", and `x == (x//y)*y + (x%y)`; Lua 5.3 manual 3.4.1
+(https://www.lua.org/manual/5.3/manual.html): "Floor division (//) is a division that rounds the quotient
+towards minus infinity", integers give an integer and other numbers a float. Chose (a): both languages keep
+the operands' type, which also keeps this checker's rule that arithmetic gives its operands' type (only `/`
+is the exception); `floor(a / b)` already gives a long for a modder who wants one. The floor is of the exact
+quotient, as Python's identity requires: (c) would make (768 - 2^-32) // 256 be 3.0, because the nearest-step
+quotient rounds up to 3 (`DMathFloorDivideTests` holds that case). It costs one long division of the raw steps,
+no 128-bit division. A whole quotient outside a `Fixed64`'s +-2^31 fails the row as an overflow. Core gained
+`DMath.FloorDivide(long, long)`, `DMath.FloorDivide(Fixed64, Fixed64)` and their two `TryFloorDivide` forms
+(A14's 11 non-throwing forms are now 13), held to the throwing forms by `NonThrowingFormsTests` and to an
+Int128 floor over every pair of the reference set.
+
+**Decision: a fraction where a whole number is wanted.** `self.total / 2` in a long field now gives a
+`Fixed64`. Options: (a) a load-time type error at the place the `Fixed64` meets the long, naming the `/` and
+suggesting `//` or `round()`/`floor()`/`ceiling()`; (b) an implicit conversion to long (truncate or round) at
+the field; (c) Lua's rule, converting only a value with an exact integer representation and failing
+otherwise. Sources: Lua 5.3, 3.4.3 (same page): float-to-integer conversion "checks whether the float has an
+exact representation as an integer" and otherwise "the conversion fails" - a failure at run time, on the
+values a row happens to hold; C#'s numeric conversions
+(https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/numeric-conversions): "There
+are no implicit conversions from the double and decimal types", the lossy direction needs a cast; CEL's
+language definition (https://github.com/google/cel-spec/blob/master/doc/langdef.md): "no automatic arithmetic
+conversions for the numeric types" - the source A4 already followed. Chose (a): (b) is exactly the silent
+surprise the owner wants gone (a modder's `7 / 2` would quietly become 3 or 4 again), and (c) moves the fault
+from load, where it names pack, file, line and column, to a row abandoned during play only for some values.
+The error keeps its kind and place (`WrongResultType` at the rule, `MixedOperands` at the operator,
+`WrongArgumentType` at the argument) and adds "the '/' at column N gives a Fixed64 even between two longs:
+write '//' to divide whole numbers rounding down, or put the division in round(), floor() or ceiling()",
+found by walking the `Fixed64` part of what is wrong without recursion (`RuleWholeDivision`). A `/` with a long
+on one side and a `Fixed64` on the other stays a `MixedOperands` error: A4's no-implicit-mixing rule was not
+reversed, so "whatever the operand types" is read as two longs or two `Fixed64` values.
+
+**The samples and the cross-machine constant (intended change).** `RuleSamples` now has edge rules
+`f0 // f1`, `w0 / w1` (a `Fixed64`) and `w0 // w1`, guards over `//` and over a long `/`, and written rules
+draw `//` on both types and `/` between two longs. `econ rules samples --json` now prints
+`{"samples":10000,"rows":82912,"rowsThatFail":23133,"fingerprint":"0x73AC6E0BC80181A4"}` (was 82800 rows,
+23676 failing, `0x6B7EAA2172098DAB`), with every row still equal to the plain reading's; the constant is in
+`RuleSamplesTests`, `RulesCommandTests` and `ci.yml`'s native-binary step.
+
+**Tests whose expectations changed (the behaviour changed).** Rules that divided longs where a long or a
+long comparison is wanted now write `//` (`CompiledRuleTests`, `CompiledRuleFailureTests`,
+`CompiledRuleAllocationTests`, `RuleCheckerEntryTests`, `RulePrinterTests`, whose printed operation is now
+`FloorDivideLong` and whose later columns move one place); `RuleCheckerTests` types `sample.stock / 2` as a
+`Fixed64`; the operation names `DivideLong`/`DivideFixed` became `Divide`, `FloorDivideLong` and
+`FloorDivideFixed`. The parser fuzz writers draw `//` too.
+
+**Notes for review, with reasons.** `.github/workflows/ci.yml`: the native-binary fingerprint line carries the
+new constant. `src/Economicon.Core/PublicAPI.Unshipped.txt`: the four `FloorDivide` members.
+`src/Economicon.Content/PublicAPI.Unshipped.txt`: `RuleBinaryOperator.FloorDivide`, placed after `Divide`, so
+the unshipped values after it move up by one.
+
+**`rules-load`.** No rule of the scenario divides, so its work is unchanged (the same fold,
+`0x21FE8D3646E90A14`, in both runs below). `bench engine --json`, Release, at this branch's head, PC busy with
+other agents' work: outside the agent job (32 processors, no stored baseline for that shape) median
+1,676,200 ns, 99th percentile 2,403,900 ns, maximum 2,434,500 ns; inside it (processors 16-31, the stored
+baseline's shape) `"passes":true`, median 2,651,300 ns, 99th percentile 2,945,600 ns, maximum 3,534,400 ns,
+0 bytes and 0 hitches in both - inside its budget, with `againstTheBaseline` notes of +72.5 % and +81.8 %.
+The same run put 15 of 20 scenarios this change does not touch over their own budgets (`content-read` at
+twice its median budget, `rng-draws` four times its 99th percentile), so the PC, not the change, is what
+moved; nothing was re-recorded and no budget changed. The command exits 1 for those other scenarios.
+
+**Not done here.** There is no modder-facing syntax document beyond T1's record and `RuleGrammar`'s comment;
+writing one is not this change's.

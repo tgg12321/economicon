@@ -11,10 +11,14 @@ public class WorldScheduleTests
     private const string Engine = ScheduleFixture.Engine;
     private const string Mod = ScheduleFixture.Mod;
 
-    private static readonly string[] OnePerPhase = ["p:e", "p:d", "p:c", "p:b", "p:a"];
+    // The engine's command step first: it is in every world, ahead of any module's system.
+    private static readonly string[] OnePerPhase = [ScheduleFixture.CommandStep, "p:e", "p:d", "p:c", "p:b", "p:a"];
+    private static readonly string[] OnlyTheCommandStep = [ScheduleFixture.CommandStep];
 
+    // ApplyCommands twice: the engine's command step, then the module's own system of that phase.
     private static readonly SystemPhase[] EveryPhaseAModuleMayUse =
     [
+        SystemPhase.ApplyCommands,
         SystemPhase.ApplyCommands,
         SystemPhase.PreUpdate,
         SystemPhase.Update,
@@ -67,7 +71,7 @@ public class WorldScheduleTests
         using var host = new WorldHost();
         var world = host.Build(ScheduleFixture.Modules(first, second, third));
 
-        Assert.That(ScheduledIds(world), Is.EqualTo(ScheduleFixture.ExpectedOrder));
+        Assert.That(ScheduledIds(world), Is.EqualTo(ScheduleFixture.ExpectedSchedule));
     }
 
     [TestCase(Core, Engine, Mod)]
@@ -82,16 +86,16 @@ public class WorldScheduleTests
         using var host = new WorldHost();
         var world = host.Build(ScheduleFixture.Modules(first, second, third, inReverse: true));
 
-        Assert.That(ScheduledIds(world), Is.EqualTo(ScheduleFixture.ExpectedOrder));
+        Assert.That(ScheduledIds(world), Is.EqualTo(ScheduleFixture.ExpectedSchedule));
     }
 
     [Test]
-    public void Build_WithNoSystems_SchedulesNone()
+    public void Build_WithNoSystems_SchedulesOnlyTheEnginesCommandStep()
     {
         using var host = new WorldHost();
         var world = host.Build([new SystemsModule("a:mod", [])]);
 
-        Assert.That(world.SystemCount, Is.Zero);
+        Assert.That(ScheduledIds(world), Is.EqualTo(OnlyTheCommandStep));
     }
 
     [Test]
@@ -177,7 +181,36 @@ public class WorldScheduleTests
         using var host = new WorldHost();
         var world = host.Build([new SystemsModule("a:mod", [])]);
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => world.GetSystem(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => world.GetSystem(world.SystemCount));
+    }
+
+    // Which module brought a system is what a report attributes its time to, so a run says where the tick
+    // went by module and not only by system.
+    [Test]
+    public void GetModule_OfEverySystem_NamesTheModuleThatRegisteredIt()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([
+            new SystemsModule("a:mod", [new SystemDeclaration(new NamespacedId("a:one"), SystemPhase.Update, new RecordingSystem([]))]),
+            new SystemsModule("b:mod", [new SystemDeclaration(new NamespacedId("b:two"), SystemPhase.Update, new RecordingSystem([]))]),
+        ]);
+
+        var modules = Enumerable.Range(0, world.SystemCount)
+            .Select(order => (world.GetSystem(order).ToString(), world.GetModule(order).ToString()));
+
+        Assert.That(modules, Is.EqualTo(new[]
+        {
+            (ScheduleFixture.CommandStep, CommandStep.EngineModule), ("a:one", "a:mod"), ("b:two", "b:mod"),
+        }));
+    }
+
+    [Test]
+    public void GetModule_PastTheLastSystem_Throws()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new SystemsModule("a:mod", [])]);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => world.GetModule(world.SystemCount));
     }
 
     private static SystemsModule ModuleOfOneRecordingSystem(RecordingSystem system) =>

@@ -263,12 +263,14 @@ public class ArchetypeTableTests
     public void Write_ThroughOneWorldsComponent_LeavesTheSameEntityOfAnotherWorldItsValue()
     {
         // Not checked: the test writes the values itself, between two ticks, as no system of a world does.
+        // A host a world: the engine's own metric series are one world's, so two worlds never share a sampler.
         using var host = new WorldHost(checksStoreAccess: false);
+        using var secondHost = new WorldHost(checksStoreAccess: false);
         var herd = new HerdModule();
         var first = host.Build([herd]);
         var ageOfTheFirst = herd.Age;
         var inTheFirst = SpawnTrees(first, herd, ages: [10]);
-        var second = host.Build([herd]);
+        var second = secondHost.Build([herd]);
         var inTheSecond = SpawnTrees(second, herd, ages: [10]);
 
         ageOfTheFirst.Write(inTheFirst[0]) = 77;
@@ -300,6 +302,22 @@ public class ArchetypeTableTests
 
         Assert.That(world.EntityTables.Ids(again!).ToArray(), Is.EqualTo(ids));
         Assert.That(world.EntityTables.Ids(herd.Trees).ToArray(), Is.EqualTo(ids));
+    }
+
+    // An entity of an archetype with no component has a row in no store, so no snapshot of the world could
+    // hold it and a restore would leave the world saying it is alive with nowhere to find it
+    // (work/m2-snapshots/progress.md, T12). The world is refused where the archetype is registered.
+    [Test]
+    public void Build_WithAnArchetypeOfNoComponents_FailsNamingTheModuleAndWhatToGiveItInstead()
+    {
+        using var host = new WorldHost();
+        var builder = host.Builder([new RegisteringModule("b:mod", builder => builder.AddArchetype())]);
+
+        var failure = Assert.Throws<WorldLoadException>(() => builder.Build());
+
+        Assert.That(
+            failure.Message,
+            Does.Contain("'b:mod'").And.Contain("at least one component").And.Contain("snapshot"));
     }
 
     [Test]

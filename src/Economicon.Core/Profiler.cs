@@ -90,6 +90,36 @@ public sealed class Profiler
     /// <summary>Timestamp units per second of the time source: what turns a record's times into seconds.</summary>
     public long TimestampFrequency => _time.TimestampFrequency;
 
+    /// <summary>How many threads the profiler keeps a ring for: the one it belongs to and the scheduler's.</summary>
+    public int ThreadCount => _rings.Length;
+
+    /// <summary>
+    /// Zones closed on one thread, including those whose records were overwritten. Read around a span of
+    /// work - a tick - the difference between two readings is how many zones that thread closed in it, which
+    /// is how a capture tells what it holds from what the ring lost (work/m2-run-reports/progress.md, T5).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The profiler was not made for that thread.</exception>
+    public long ZonesClosedOn(int thread) => RingOf(thread).ZonesClosed;
+
+    /// <summary>How many of that thread's zones it still holds: its ring's capacity at the most.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The profiler was not made for that thread.</exception>
+    public int RecordCountOn(int thread) => RingOf(thread).RecordCount;
+
+    /// <summary>
+    /// The record at <paramref name="index"/> of one thread's own ring, counted from the oldest it holds.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The profiler was not made for that thread, or it holds no record there.
+    /// </exception>
+    public ZoneRecord GetRecordOn(int thread, int index)
+    {
+        var ring = RingOf(thread);
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, ring.RecordCount);
+
+        return ring.GetRecord(index);
+    }
+
     /// <summary>Opens a zone on the thread the profiler belongs to, outside any chunk.</summary>
     public Zone OpenZone(string name)
     {
@@ -137,5 +167,13 @@ public sealed class Profiler
         }
 
         return _rings[thread].GetRecord(ofItsThread);
+    }
+
+    private ZoneRing RingOf(int thread)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(thread);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(thread, _rings.Length);
+
+        return _rings[thread];
     }
 }

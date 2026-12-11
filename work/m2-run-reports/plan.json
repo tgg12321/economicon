@@ -1,0 +1,192 @@
+{
+  "goal": "m2-run-reports",
+  "outcomes": [
+    "**Module catalog and scenario files.** Every verb this goal adds runs through one entry point that takes a module catalog (module ID and version to the code that registers it). The `econ` binary's catalog holds only the engine's own synthetic modules; tests call the same entry point in-process with a catalog that adds `testmods/TestMod` and test-only modules, and no engine file names TestMod (`git grep` output in the summary). A scenario file has a format version, names its modules by ID and version, and gives the seed, the tick count, settings (checkpoint interval, hitch budget, hitch list limit, default page size; worker threads once `m1-jobs` is on `main`, see **Sweeps**) and assertions. Its format is documented with an example. A file naming a module the catalog lacks is refused before any tick runs, with exit code 2 and a message naming that module and its version; a module whose version differs from the catalog's is refused naming both versions (the rule is exact match). A file that is not readable, is not well-formed, has an unknown format version, lacks a required field, has an unknown field, or has a value of the wrong type or out of range is refused with exit code 2 and a message naming the file and the field or position; there is one test per reason. Parsing uses no reflection (source-generated contexts, as `EconJsonContext` already is).",
+    "**Assertions by one selector.** A selector names state as the `pack:name` of a store, then a row, then a field (for entity components, an entity instead of a row). A scenario asserts that the world hash at a named tick equals a value, and that a selected value at a named tick (default: the last) equals a value. `report.json` lists every assertion with its selector, tick, expected and actual value and pass or fail; any failure makes the run exit 1. A selector naming a store, row or field that does not exist, or an assertion tick past the scenario's tick count, is refused before any tick runs with exit code 2, naming the selector and the part that is wrong; one test per part. **[waits]** Selectors on entity components need `m1-entities` on `main`.",
+    "**Run folders and the report.** `econ run <scenario>` makes a new folder `runs/<id>/` (the runs folder is the `--runs` option, as in `econ diag`; an existing folder or file is never overwritten) holding: `report.json` with a format version, the engine version, the scenario and its modules with versions, the seed, pass or fail, each assertion, the whole tick's and each system's tick time as median, 99th percentile and maximum with each system attributed to its module, a summary of every registered metric series (at least its last, minimum and maximum value), the hash trail (the world hash at every checkpoint tick and at the last tick, each with its tick) and errors with tick and system; `log.jsonl`, where every line written during a tick carries `tick` and `system`; and `trace.json` only when asked. A test runs the same scenario twice and shows the two `log.jsonl` files are byte-identical and the two `report.json` files are identical except for a documented list of fields (times, captured hitches, the run ID and paths).",
+    "**Verbs, exit codes and help.** `econ run`, `econ sweep` and `econ help` have `--json` output and design \u00a79's exit codes: 0 ok, 1 a failed assertion, 2 a usage error (unknown verb or option, bad scenario file, refused module or selector), 3 an engine error. A test-only module whose system throws at tick N makes `econ run` exit 3 with `report.json` written, saying fail, and naming tick N, the system, its module and the exception's message; every log line written before the error is in `log.jsonl` (the log is flushed on failure), and every file in the run folder parses as complete JSON or JSON lines. There is a test for every code each of the three verbs can return. Printed output is bounded: `econ run --json` prints a short summary (pass or fail, the run folder, counts) whose lists (failed assertions, errors) show at most a default number of entries plus the total. `econ help --json` lists every verb the binary has (`bench`, `diag`, `info`, `run`, `sweep`, `help`) with its options and exit codes, and the file formats this goal defines (scenario file, `report.json`) with their format versions; it is built from the same table the binary dispatches by, and a test checks the list against the verbs the binary dispatches, so a verb without an entry, or an entry without a verb, fails it. An unknown verb exits 2 naming the verbs from that same list.",
+    "**Hitch capture.** Hitch capture is an `econ run` option, on by default in debug runs as the epic defines them, with a hitch budget passed in (default 13.9 ms, design \u00a79's hitch line). A tick that a test clock makes slower than the budget appears in `report.json` with its tick, its duration and its profiler zones (name, start, duration); ticks under the budget do not. A captured tick whose zones did not all fit in the profiler's ring reports how many it lost. The number of hitches kept in full has a limit passed in; past it hitches are only counted, and the report gives the total. The report writer flushes as it goes (M0 follow-up): with the limit set to at least 10,000, a test that captures 10,000 hitches shows the bytes the writer buffers (reported by the writer) never exceed a fixed bound that does not depend on their number. After warm-up the threads that run the tick allocate exactly 0 bytes per tick with the report recording and hitch capture on, captured ticks included (checked with the `Economicon.Testing` allocation helper). **[waits]** Each zone's thread needs `m1-jobs` (worker thread IDs) on `main`.",
+    "**A mod can use it.** `testmods/TestMod`, through the public API alone, ships a scenario file naming its module and asserting on its own table store by a `testmod:` selector, and registers one metric series (if it has none yet). A test runs the file through the entry point in-process with TestMod in the catalog: exit 0; `report.json` attributes TestMod's system time to TestMod's module and lists its metric series; the same file with one expected value changed exits 1 naming that assertion; the same file through the binary's catalog (without TestMod) exits 2 naming TestMod and its version.",
+    "**[waits] Sweeps.** Needs `m1-jobs` on `main` (one pool shared by many worlds). The worker-thread setting and option take effect. `econ sweep <scenario> --seeds a..b` runs one world per seed in one process on one worker pool and writes `runs/<id>/` with an aggregated `report.json` (per world its seed, pass or fail, final hash, failed-assertion count and tick times; totals of worlds, passed and failed; the whole sweep's tick numbers) plus each world's own `report.json`. Every world runs even when another fails. It exits 3 if any world has an engine error, otherwise 1 if any world fails an assertion (both counts reported). A malformed or empty seed range exits 2. Each world's hash trail equals the trail `econ run` gives for the same seed alone, with 1 and with 8 worker threads, and `econ run` of one scenario gives the same hash trail and assertion results with 1 and with 8 worker threads. `econ sweep --json` lists worlds a default page at a time with the total and a way to ask for the next page; a test sweeps more worlds than one page. TestMod's scenario sweeps over 4 seeds in-process.",
+    "**[waits] Benchmarks and the shipped scenario.** Needs `m1-acceptance` on `main` (`core-load`; and through it `m1-ci-hash-compare`'s regular-versus-NativeAOT comparison). The repo ships `core-load` as a scenario file, run by the binary's catalog. `econ bench` has the scenarios in *Performance*; on the owner's PC in Release each exits 0 within its budget at exactly 0 bytes per tick on the threads that run the tick, and each has a newly committed baseline for that PC. The numbers are in progress.md. In CI the NativeAOT job runs `econ run` on the `core-load` scenario file (at CI size) and exits 0 with the same hash trail as the regular build.",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs and the NativeAOT job."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Add the module catalog, the one entry point and the scenario file, with every refusal",
+      "acceptance": [
+        "progress.md holds the decision record for the catalog's form, the project that hosts the scenario runner and the catalog within the dependency rule, the scenario file's format and field names, the folder shipped scenario files live in, and how both this format and `report.json` carry a version, with the sources opened in this session and what each option costs determinism, zero allocation, NativeAOT and moddability.",
+        "One entry point takes a module catalog (module ID, version and the code that registers it) and a command line: the `econ` binary passes a catalog of the engine's own synthetic modules, a test calls the same entry point in-process with a catalog that adds `testmods/TestMod` and test-only modules, and `git grep -i testmod -- src` finds nothing (its output in progress.md).",
+        "A scenario file carries a format version, names its modules by ID and version, and gives the seed, the tick count, settings (checkpoint interval, hitch budget, hitch list limit, default page size) and assertions; it parses through a source-generated JSON context with no reflection, and the format is documented with an example file that a test parses.",
+        "A scenario naming a module the catalog lacks is refused before any tick runs with exit code 2 and a message naming that module and its version; a module whose version differs from the catalog's is refused with both versions named (exact match is the rule).",
+        "A file that cannot be read, is not well-formed, has an unknown format version, lacks a required field, has an unknown field, or has a value of the wrong type or out of range is refused with exit code 2 and a message naming the file and the field or position, with one test per reason."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Run a scenario into a run folder with report.json, log.jsonl and trace.json",
+      "acceptance": [
+        "progress.md holds the decision record for how the whole tick's and each system's median, 99th percentile and maximum are computed with no allocation per tick and bounded memory on a long run (at least two real options compared, with the precision the chosen one gives), for the run folder's ID, and for how the report writer writes and flushes, with the sources and any measurements of this session.",
+        "`econ run <scenario>` makes a new folder `runs/<id>/` under the `--runs` folder, as `econ diag` does, never writing over an existing folder or file, and exits 0 for a scenario that passes; a test shows two runs under one standing clock get folders of their own.",
+        "`report.json` carries its format version, the engine version, the scenario and its modules with versions, the seed, pass or fail, the whole tick's and each system's tick time as median, 99th percentile and maximum with each system attributed to its module, a summary of every registered metric series with at least its last, minimum and maximum value, the hash trail (the world hash at every checkpoint tick and at the last tick, each with its tick) and errors with tick and system.",
+        "`log.jsonl` holds every line written during a tick with that line's `tick` and `system`, and `trace.json` is written only when the run is asked for it.",
+        "A test runs the same scenario twice and shows the two `log.jsonl` files are byte-identical and the two `report.json` files are identical except for the fields the documented list allows to differ (times, captured hitches, the run ID and paths)."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Assert on world hashes and table-store values through one selector",
+      "acceptance": [
+        "progress.md holds the decision record for the selector's text form, how an expected value of each field type is written, and any assertion kind beyond equality this goal's own scenarios need, with the options compared and what `m2-queries-watches` has to be able to extend.",
+        "A selector names state as the `pack:name` of a store, then a row, then a field; a scenario asserts that the world hash at a named tick equals a value, and that a selected value at a named tick (the last by default) equals a value.",
+        "`report.json` lists every assertion with its selector, tick, expected and actual value and pass or fail; a scenario whose assertions all hold exits 0 and one with a failing assertion exits 1.",
+        "A selector naming a store, a row or a field that does not exist, or an assertion tick past the scenario's tick count, is refused before any tick runs with exit code 2 naming the selector and the part that is wrong, with one test per part."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Give the verbs their exit codes, help from the dispatch table and bounded output",
+      "acceptance": [
+        "The binary dispatches by one table that also builds `econ help --json`: it lists every verb the binary has (`bench`, `diag`, `info`, `run`, `sweep`, `help`) with its options and exit codes, and the file formats this goal defines (scenario file, `report.json`) with their format versions; a test checks the list against the verbs the binary dispatches, so a verb without an entry, or an entry without a verb, fails it.",
+        "An unknown verb exits 2 naming the verbs from that same list, and an unknown option of `run` or `help` exits 2 naming the verb's usage.",
+        "A test-only module whose system throws at tick N makes `econ run` exit 3 with `report.json` written, saying fail, and naming tick N, the system, its module and the exception's message; every log line written before the error is in `log.jsonl`, and a test parses every file in the run folder as complete JSON or JSON lines.",
+        "`econ run --json` prints a short summary (pass or fail, the run folder, counts) whose lists of failed assertions and errors show at most a default number of entries plus the total, proved by a run with more of each than that number; without `--json` both verbs print the same facts human-readably.",
+        "There is a test for every exit code `econ run` (0, 1, 2, 3) and `econ help` (0, 2) can return; `econ sweep`'s codes come with the sweep itself."
+      ],
+      "depends": [
+        "T2",
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Spike: a busy tick's zones, the profiler ring, and where the hitch writer writes",
+      "acceptance": [
+        "progress.md holds the measured zone count of a busy tick of the largest world this branch can build, the profiler ring size chosen from it, and how many zones a captured tick loses at that size, with the machine and the load the PC was under.",
+        "progress.md holds the decision record for where a hitch is written and how the writer flushes while a world runs - on the tick's thread or off it - weighing M0's 476 to 630 microsecond log write on an idle NVMe and the off-thread log path `m1-jobs` builds, with at least two options compared and the measurement that settles it.",
+        "The record names the chosen default hitch budget (13.9 ms), hitch list limit, profiler ring size and checkpoint interval, the option and scenario setting names hitch capture gets, and the types and members the implementation adds.",
+        "The prototype is throwaway code under git-ignored `tmp/`, is not committed, and its numbers are quoted in progress.md rather than kept only in the session."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Capture an over-budget tick with its zones, bounded and allocation-free",
+      "acceptance": [
+        "Hitch capture is an `econ run` option, on by default in debug runs as the epic defines them, with the hitch budget passed in (default 13.9 ms) and settable from the scenario file.",
+        "A tick a test clock makes slower than the budget appears in `report.json` with its tick, its duration and its profiler zones (name, start, duration); ticks under the budget do not.",
+        "A captured tick whose zones did not all fit in the profiler's ring reports how many it lost.",
+        "The number of hitches kept in full has a limit passed in; past it hitches are only counted and the report gives the total; with the limit at 10,000 or more, a test that captures 10,000 hitches shows the bytes the writer buffers, as the writer reports them, never exceed a fixed bound that does not depend on how many hitches there are.",
+        "After warm-up the threads that run the tick allocate exactly 0 bytes per tick with the report recording and hitch capture on, captured ticks included, checked with the `Economicon.Testing` allocation helper."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Ship TestMod's scenario and prove a mod reaches the whole path",
+      "acceptance": [
+        "`testmods/TestMod`, through the public API alone, ships a scenario file naming its module and version and asserting on its own table store by a `testmod:` selector, and registers one metric series if it has none yet.",
+        "A test runs that file through the entry point in-process with TestMod in the catalog: exit 0, and `report.json` attributes TestMod's system time to TestMod's module and lists its metric series.",
+        "The same file with one expected value changed exits 1 and names that assertion.",
+        "The same file through the binary's catalog, without TestMod, exits 2 naming TestMod and its version.",
+        "progress.md quotes the `report.json` of a run an agent made through the CLI by hand, not only through the tests."
+      ],
+      "depends": [
+        "T3",
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Select an entity's components in an assertion",
+      "acceptance": [
+        "A selector names an entity component as the `pack:name` of its store, then an entity instead of a row, then a field; a scenario asserts on one and `report.json` lists it with its selector, tick, expected and actual value and pass or fail like any other assertion.",
+        "A selector naming a component store, an entity or a field that does not exist is refused before any tick runs with exit code 2 naming the selector and the part that is wrong, with one test per part.",
+        "A module in the catalog that is not the engine's asserts on its own component through the public API alone and exits 0.",
+        "The documented scenario format and selector cover the entity form with an example."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Sweep many worlds on one pool with an aggregated, paged report",
+      "acceptance": [
+        "The worker-thread scenario setting and option take effect; `econ run` of one scenario gives the same hash trail and assertion results with 1 and with 8 worker threads, and each zone of a captured hitch names the thread that ran it.",
+        "`econ sweep <scenario> --seeds a..b` runs one world per seed in one process on one worker pool and writes `runs/<id>/` with an aggregated `report.json` (per world its seed, pass or fail, final hash, failed-assertion count and tick times; totals of worlds, passed and failed; the whole sweep's tick numbers) plus each world's own `report.json`, and every world runs even when another fails.",
+        "Each world's hash trail equals the trail `econ run` gives for the same seed alone, with 1 and with 8 worker threads.",
+        "`econ sweep` exits 3 if any world has an engine error, otherwise 1 if any world fails an assertion, with both counts in the report, 2 for a malformed or empty seed range, and 0 when every world passes; there is a test for each code.",
+        "`econ sweep --json` lists worlds a default page at a time with the total and a way to ask for the next page, proved by a sweep of more worlds than one page, and TestMod's scenario sweeps over 4 seeds in-process."
+      ],
+      "depends": [
+        "T6",
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Ship the core-load scenario file, its two bench scenarios and the NativeAOT run check",
+      "acceptance": [
+        "The repo ships `core-load` as a scenario file, in the folder T1's record names, run by the binary's catalog: `econ run` on it exits 0 and a test shows the shipped file parses and resolves against that catalog.",
+        "`econ bench` has the scenario that runs `core-load` through `econ run`'s path with the report recording, `log.jsonl` and hitch capture on: on the owner's PC in Release it exits 0 within its budget at exactly 0 bytes per tick on the threads that run the tick, its median and 99th percentile are within `econ bench`'s regression tolerances of plain `core-load` measured in the same bench run, and it has a newly committed baseline for that PC.",
+        "`econ bench` has `sweep-load` (32 `core-load` worlds, seeds 1 to 32, 100 ticks, one pool of 8 workers): its total time is at most 1.1 times the sum of each world run alone on the same pool in the same bench run, it fails if any world's trail differs from its solo trail, it exits 0 at exactly 0 bytes per tick and it has a newly committed baseline for that PC.",
+        "The numbers of both scenarios, the machine and the load the PC was under are in progress.md; a budget that cannot be met is parked as a question with its measurements rather than loosened.",
+        "The NativeAOT CI job runs `econ run` on the `core-load` scenario file at CI size and exits 0 with the same hash trail as the regular build, with the one-line reason for the change to `.github/` in progress.md."
+      ],
+      "depends": [
+        "T6",
+        "T9"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Pin the last tick's hash trail entry and the documented defaults",
+      "acceptance": [
+        "`Report_OfARunWhoseLastTickIsNoCheckpoint_HoldsThatTicksHashAllTheSame` uses a checkpoint interval that does not divide its last tick (e.g. `ScenarioOfTicks(5, checkpointInterval: 3)`, trail [0, 3, 4]), so deleting the `tick == _scenario.Ticks - 1` branch of `ScenarioRun.RecordTheHash` makes it red; show that it does by deleting the branch, watching the test fail, and restoring it.",
+        "A swept world's `finalHash` is asserted the same way in `SweepCommandTests`: a sweep whose scenario's last tick is no checkpoint reports each world's final hash, equal to the hash `econ run` leaves at that tick for the same seed alone.",
+        "A test pins the three documented defaults a scenario may leave out - the 13.9 ms hitch budget (design section 9's line), the 100-tick checkpoint interval and the 20-row page size - so changing any one of them makes it red.",
+        "A tick slower than the budget's half but still under the budget is not captured, so halving the comparison in the hitch capture's over-budget check makes a test red.",
+        "`pwsh -NoProfile -File scripts/check.ps1` is green and no behaviour of `src/` changes: this task adds and corrects tests only, and progress.md says in one line why the old test could not catch the branch."
+      ],
+      "depends": [
+        "T2",
+        "T9"
+      ],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

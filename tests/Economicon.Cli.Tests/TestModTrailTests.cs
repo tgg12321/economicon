@@ -25,6 +25,11 @@ public class TestModTrailTests
 
     private const int SampleLines = 4;
 
+    // A prefix of the core-load section's ticks, for the same reason the input set above is a small one: what
+    // this fixture asks of the engine's trail holds at any number of them, and a world of the section's size
+    // costs the fast tier more than every row above folded together.
+    private const int FewCoreLoadTicks = 1;
+
     [Test]
     public void Section_TheModsOwn_IsNamedInTheModsOwnPack()
     {
@@ -52,9 +57,9 @@ public class TestModTrailTests
     [Test]
     public void Trail_WithTheModsSectionAdded_LeavesEveryEngineSectionsBytesUnchanged()
     {
-        var engineAlone = BytesOf(EngineTrail.Sections(FewInputs, SampleLines));
+        var engineAlone = BytesOf(EngineTrail.Sections(FewInputs, SampleLines, FewCoreLoadTicks));
 
-        var withTheMod = BytesOf([.. EngineTrail.Sections(FewInputs, SampleLines), WidgetTrail.Section()]);
+        var withTheMod = BytesOf([.. EngineTrail.Sections(FewInputs, SampleLines, FewCoreLoadTicks), WidgetTrail.Section()]);
 
         Assert.That(withTheMod[..engineAlone.Length], Is.EqualTo(engineAlone));
         Assert.That(

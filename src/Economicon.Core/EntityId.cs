@@ -13,6 +13,9 @@ namespace Economicon.Core;
 /// </summary>
 public readonly struct EntityId : IEquatable<EntityId>, IComparable<EntityId>
 {
+    /// <summary>The form an ID's text has, which a message about text that is not one quotes back.</summary>
+    public const string Form = "slot#reuse";
+
     /// <summary>What separates the slot from the reuse counter in an ID's text.</summary>
     private const char ReuseMark = '#';
 
@@ -44,19 +47,34 @@ public readonly struct EntityId : IEquatable<EntityId>, IComparable<EntityId>
     public static EntityId Parse(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
+        return TryParse(text, out var entity)
+            ? entity
+            : throw new ArgumentException(
+                $"Entity ID '{text}' must be '{Form}', two plain numbers with one '{ReuseMark}' between them.",
+                nameof(text));
+    }
+
+    /// <summary>
+    /// Reads an ID from the text <see cref="ToString"/> gives, <c>slot#reuse</c>, or false when
+    /// <paramref name="text"/> is not that: no mark, more than one mark, a part that is not a plain number,
+    /// or a number too large for its part. For a caller that asks rather than catching a throw.
+    /// </summary>
+    public static bool TryParse(string text, out EntityId entity)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        entity = default;
         var mark = text.IndexOf(ReuseMark, StringComparison.Ordinal);
         if (mark < 0
             || text.IndexOf(ReuseMark, mark + 1) >= 0
             || !int.TryParse(text[..mark], NumberStyles.None, CultureInfo.InvariantCulture, out var slot)
             || !uint.TryParse(text[(mark + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var reuse))
         {
-            throw new ArgumentException(
-                $"Entity ID '{text}' must be 'slot#reuse', two plain numbers with one '{ReuseMark}' between "
-                + "them.",
-                nameof(text));
+            return false;
         }
 
-        return new EntityId(slot, reuse);
+        entity = new EntityId(slot, reuse);
+        return true;
     }
 
     /// <summary>

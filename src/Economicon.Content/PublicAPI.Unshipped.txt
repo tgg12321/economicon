@@ -157,23 +157,27 @@ Economicon.Content.ContentErrorKind.MissingField = 28 -> Economicon.Content.Cont
 Economicon.Content.ContentErrorKind.ReservedPackId = 32 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.UnknownField = 26 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.WrongFieldType = 27 -> Economicon.Content.ContentErrorKind
-Economicon.Content.GameVersionRange
-Economicon.Content.GameVersionRange.Allows(Economicon.Content.PackVersion version) -> bool
-Economicon.Content.GameVersionRange.Equals(Economicon.Content.GameVersionRange other) -> bool
-Economicon.Content.GameVersionRange.GameVersionRange() -> void
+Economicon.Content.PackVersionRange
+Economicon.Content.PackVersionRange.Allows(Economicon.Content.PackVersion version) -> bool
+Economicon.Content.PackVersionRange.Equals(Economicon.Content.PackVersionRange other) -> bool
+Economicon.Content.PackVersionRange.PackVersionRange() -> void
 Economicon.Content.PackDependency
-Economicon.Content.PackDependency.Deconstruct(out string! Id, out Economicon.Content.ContentLocation Where) -> void
+Economicon.Content.PackDependency.Deconstruct(out string! Id, out Economicon.Content.ContentLocation Where, out Economicon.Content.PackVersionRange? Versions, out Economicon.Content.ContentLocation VersionsWhere) -> void
 Economicon.Content.PackDependency.Equals(Economicon.Content.PackDependency other) -> bool
 Economicon.Content.PackDependency.Id.get -> string!
 Economicon.Content.PackDependency.Id.init -> void
 Economicon.Content.PackDependency.PackDependency() -> void
-Economicon.Content.PackDependency.PackDependency(string! Id, Economicon.Content.ContentLocation Where) -> void
+Economicon.Content.PackDependency.PackDependency(string! Id, Economicon.Content.ContentLocation Where, Economicon.Content.PackVersionRange? Versions, Economicon.Content.ContentLocation VersionsWhere) -> void
 Economicon.Content.PackDependency.Where.get -> Economicon.Content.ContentLocation
 Economicon.Content.PackDependency.Where.init -> void
+Economicon.Content.PackDependency.Versions.get -> Economicon.Content.PackVersionRange?
+Economicon.Content.PackDependency.Versions.init -> void
+Economicon.Content.PackDependency.VersionsWhere.get -> Economicon.Content.ContentLocation
+Economicon.Content.PackDependency.VersionsWhere.init -> void
 Economicon.Content.PackManifest
 Economicon.Content.PackManifest.CarriesCode.get -> bool
 Economicon.Content.PackManifest.Dependencies.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.PackDependency>
-Economicon.Content.PackManifest.GameVersions.get -> Economicon.Content.GameVersionRange
+Economicon.Content.PackManifest.GameVersions.get -> Economicon.Content.PackVersionRange
 Economicon.Content.PackManifest.GameVersionsWhere.get -> Economicon.Content.ContentLocation
 Economicon.Content.PackManifest.Id.get -> string!
 Economicon.Content.PackManifest.IdWhere.get -> Economicon.Content.ContentLocation
@@ -200,15 +204,15 @@ Economicon.Content.PackVersion.Patch.get -> int
 const Economicon.Content.PackManifest.FileName = "pack.json" -> string!
 const Economicon.Content.PackManifest.ReservedId = "engine" -> string!
 const Economicon.Content.PackVersion.MaxPart = 999999999 -> int
-override Economicon.Content.GameVersionRange.GetHashCode() -> int
-override Economicon.Content.GameVersionRange.ToString() -> string!
+override Economicon.Content.PackVersionRange.GetHashCode() -> int
+override Economicon.Content.PackVersionRange.ToString() -> string!
 override Economicon.Content.PackDependency.GetHashCode() -> int
 override Economicon.Content.PackManifestResult.GetHashCode() -> int
 override Economicon.Content.PackVersion.GetHashCode() -> int
 override Economicon.Content.PackVersion.ToString() -> string!
-static Economicon.Content.GameVersionRange.TryRead(string! text, out Economicon.Content.GameVersionRange range) -> bool
-static Economicon.Content.GameVersionRange.operator !=(Economicon.Content.GameVersionRange left, Economicon.Content.GameVersionRange right) -> bool
-static Economicon.Content.GameVersionRange.operator ==(Economicon.Content.GameVersionRange left, Economicon.Content.GameVersionRange right) -> bool
+static Economicon.Content.PackVersionRange.TryRead(string! text, out Economicon.Content.PackVersionRange range) -> bool
+static Economicon.Content.PackVersionRange.operator !=(Economicon.Content.PackVersionRange left, Economicon.Content.PackVersionRange right) -> bool
+static Economicon.Content.PackVersionRange.operator ==(Economicon.Content.PackVersionRange left, Economicon.Content.PackVersionRange right) -> bool
 static Economicon.Content.PackDependency.operator !=(Economicon.Content.PackDependency left, Economicon.Content.PackDependency right) -> bool
 static Economicon.Content.PackDependency.operator ==(Economicon.Content.PackDependency left, Economicon.Content.PackDependency right) -> bool
 static Economicon.Content.PackManifest.DuplicateIdFault(System.Collections.Immutable.ImmutableArray<Economicon.Content.PackManifest!> manifests) -> Economicon.Content.ContentError?
@@ -222,7 +226,7 @@ static Economicon.Content.PackVersion.operator <=(Economicon.Content.PackVersion
 static Economicon.Content.PackVersion.operator ==(Economicon.Content.PackVersion left, Economicon.Content.PackVersion right) -> bool
 static Economicon.Content.PackVersion.operator >(Economicon.Content.PackVersion left, Economicon.Content.PackVersion right) -> bool
 static Economicon.Content.PackVersion.operator >=(Economicon.Content.PackVersion left, Economicon.Content.PackVersion right) -> bool
-~override Economicon.Content.GameVersionRange.Equals(object obj) -> bool
+~override Economicon.Content.PackVersionRange.Equals(object obj) -> bool
 ~override Economicon.Content.PackDependency.Equals(object obj) -> bool
 ~override Economicon.Content.PackDependency.ToString() -> string
 ~override Economicon.Content.PackManifestResult.Equals(object obj) -> bool
@@ -427,16 +431,17 @@ Economicon.Content.RuleBinary.Operator.get -> Economicon.Content.RuleBinaryOpera
 Economicon.Content.RuleBinary.Right.get -> Economicon.Content.RuleSyntax!
 Economicon.Content.RuleBinaryOperator
 Economicon.Content.RuleBinaryOperator.Add = 0 -> Economicon.Content.RuleBinaryOperator
-Economicon.Content.RuleBinaryOperator.And = 10 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.And = 11 -> Economicon.Content.RuleBinaryOperator
 Economicon.Content.RuleBinaryOperator.Divide = 3 -> Economicon.Content.RuleBinaryOperator
-Economicon.Content.RuleBinaryOperator.Equal = 8 -> Economicon.Content.RuleBinaryOperator
-Economicon.Content.RuleBinaryOperator.Greater = 6 -> Economicon.Content.RuleBinaryOperator
-Economicon.Content.RuleBinaryOperator.GreaterOrEqual = 7 -> Economicon.Content.RuleBinaryOperator
-Economicon.Content.RuleBinaryOperator.Less = 4 -> Economicon.Content.RuleBinaryOperator
-Economicon.Content.RuleBinaryOperator.LessOrEqual = 5 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.Equal = 9 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.FloorDivide = 4 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.Greater = 7 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.GreaterOrEqual = 8 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.Less = 5 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.LessOrEqual = 6 -> Economicon.Content.RuleBinaryOperator
 Economicon.Content.RuleBinaryOperator.Multiply = 2 -> Economicon.Content.RuleBinaryOperator
-Economicon.Content.RuleBinaryOperator.NotEqual = 9 -> Economicon.Content.RuleBinaryOperator
-Economicon.Content.RuleBinaryOperator.Or = 11 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.NotEqual = 10 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.Or = 12 -> Economicon.Content.RuleBinaryOperator
 Economicon.Content.RuleBinaryOperator.Subtract = 1 -> Economicon.Content.RuleBinaryOperator
 Economicon.Content.RuleBoolLiteral
 Economicon.Content.RuleBoolLiteral.Value.get -> bool
@@ -646,6 +651,8 @@ Economicon.Content.CompiledRules.Modifiers.get -> System.Collections.Immutable.I
 Economicon.Content.CompiledRules.Rules.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.DefRule!>
 Economicon.Content.ContentErrorKind.RuleSyntax = 48 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.RuleType = 49 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.MalformedDependencyVersions = 50 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.DependencyVersionMismatch = 51 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentLoad.Rules.get -> Economicon.Content.CompiledRules!
 Economicon.Content.ContentStage.Rules = 4 -> Economicon.Content.ContentStage
 Economicon.Content.DefEffect
@@ -710,7 +717,7 @@ Economicon.Content.DefDatabase
 Economicon.Content.DefDatabase.Count.get -> int
 Economicon.Content.DefDatabase.Get<TDef>(int slot) -> TDef!
 Economicon.Content.DefDatabase.TryGetSlot(Economicon.Core.NamespacedId id, out int slot) -> bool
-Economicon.Content.ContentErrorKind.MissingReference = 50 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.MissingReference = 52 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentStage.References = 5 -> Economicon.Content.ContentStage
 Economicon.Content.ContentLoad.ReferencesResolved.get -> int
 Economicon.Content.DefPrinter
@@ -733,3 +740,37 @@ static Economicon.Content.PrintedDefField.operator !=(Economicon.Content.Printed
 static Economicon.Content.PrintedDefField.operator ==(Economicon.Content.PrintedDefField left, Economicon.Content.PrintedDefField right) -> bool
 ~override Economicon.Content.PrintedDefField.Equals(object obj) -> bool
 ~override Economicon.Content.PrintedDefField.ToString() -> string
+Economicon.Content.ContentRef
+Economicon.Content.ContentRef.ContentRef() -> void
+Economicon.Content.ContentRef.DenseId.get -> int
+Economicon.Content.ContentRef.Equals(Economicon.Content.ContentRef other) -> bool
+Economicon.Content.ContentRef.HasContent.get -> bool
+const Economicon.Content.ContentRef.NoContent = -1 -> int
+override Economicon.Content.ContentRef.Equals(object? obj) -> bool
+override Economicon.Content.ContentRef.GetHashCode() -> int
+override Economicon.Content.ContentRef.ToString() -> string!
+static Economicon.Content.ContentRef.None.get -> Economicon.Content.ContentRef
+static Economicon.Content.ContentRef.Of(int denseId) -> Economicon.Content.ContentRef
+static Economicon.Content.ContentRef.Read(ref Economicon.Core.ByteReader reader) -> Economicon.Content.ContentRef
+static Economicon.Content.ContentRef.Write(Economicon.Core.ByteWriter! writer, in Economicon.Content.ContentRef value) -> void
+static Economicon.Content.ContentRef.operator !=(Economicon.Content.ContentRef left, Economicon.Content.ContentRef right) -> bool
+static Economicon.Content.ContentRef.operator ==(Economicon.Content.ContentRef left, Economicon.Content.ContentRef right) -> bool
+Economicon.Content.IdTable
+Economicon.Content.IdTable.SectionAt(int index) -> Economicon.Content.IdTableSection!
+Economicon.Content.IdTable.SectionCount.get -> int
+Economicon.Content.IdTable.TryGetSection(Economicon.Core.NamespacedId id, out Economicon.Content.IdTableSection? section) -> bool
+Economicon.Content.IdTable.WriteBytes(Economicon.Core.ByteWriter! writer) -> void
+Economicon.Content.IdTableBuilder
+Economicon.Content.IdTableBuilder.Add(Economicon.Core.NamespacedId section, int denseId, Economicon.Core.NamespacedId name) -> Economicon.Content.IdTableBuilder!
+Economicon.Content.IdTableBuilder.Build() -> Economicon.Content.IdTable!
+Economicon.Content.IdTableBuilder.IdTableBuilder() -> void
+Economicon.Content.IdTableSection
+Economicon.Content.IdTableSection.Count.get -> int
+Economicon.Content.IdTableSection.DenseIdAt(int entry) -> int
+Economicon.Content.IdTableSection.Id.get -> Economicon.Core.NamespacedId
+Economicon.Content.IdTableSection.NameAt(int entry) -> Economicon.Core.NamespacedId
+Economicon.Content.IdTableSection.TryGetDenseId(Economicon.Core.NamespacedId name, out int denseId) -> bool
+Economicon.Content.IdTableSection.TryGetName(int denseId, out Economicon.Core.NamespacedId name) -> bool
+static Economicon.Content.IdTable.ContentSection.get -> Economicon.Core.NamespacedId
+static Economicon.Content.IdTable.Read(ref Economicon.Core.ByteReader reader, int maxSections, int maxEntriesPerSection) -> Economicon.Content.IdTable!
+static Economicon.Content.IdTable.StoreSection.get -> Economicon.Core.NamespacedId

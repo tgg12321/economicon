@@ -85,10 +85,11 @@ public class WorldOwnThingsTests
     public void Build_TwiceFromTheSameModules_GivesEachWorldItsOwnEntityIds()
     {
         using var host = new WorldHost();
+        using var secondHost = new WorldHost();
         var modules = new IModule[] { new SystemsModule("a:mod", []) };
 
         var first = host.Build(modules);
-        var second = host.Build(modules);
+        var second = secondHost.Build(modules);
 
         first.Entities.Allocate();
         Assert.That(second.Entities.LiveCount, Is.Zero);

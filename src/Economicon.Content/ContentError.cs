@@ -67,6 +67,8 @@ public sealed record ContentError
         "text-too-long",
         "rule-syntax",
         "rule-type",
+        "malformed-dependency-versions",
+        "dependency-version-mismatch",
         "missing-reference",
     ];
 
