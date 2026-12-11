@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers.Binary;
+using System.Text;
 using FontStashSharp.Rasterizers.StbTrueTypeNext;
 
 namespace Economicon.UI;
@@ -12,11 +13,26 @@ namespace Economicon.UI;
 /// </summary>
 public static class TrueTypeFonts
 {
-    /// <summary>The size the read reads a glyph's metrics at, to see the file's tables are readable.</summary>
+    /// <summary>The size the read reads metrics and a glyph at, to see the file's tables are readable.</summary>
     private const int ProbeSize = 16;
 
     private const int TableDirectory = 12;
     private const int TableRecord = 16;
+    private const int TableTag = 4;
+
+    /// <summary>Where <c>maxp</c> holds its glyph count, and the bytes of it the read needs.</summary>
+    private const int GlyphCountInMaxp = 4;
+    private const int MaxpBytesNeeded = 6;
+
+    /// <summary>Where <c>head</c> holds the two numbers that say the table is a font header at all.</summary>
+    private const int MagicNumberInHead = 12;
+    private const int UnitsPerEmInHead = 18;
+    private const int HeadBytesNeeded = 20;
+    private const uint HeadMagicNumber = 0x5F0F_3CF5;
+
+    /// <summary>The range the format allows a font's units per em, which a rasterizer divides by.</summary>
+    private const int SmallestUnitsPerEm = 16;
+    private const int LargestUnitsPerEm = 16384;
 
     /// <summary>
     /// Reads a font file. The face keeps its own copy of the bytes, which the reader reads lazily as glyphs
@@ -24,15 +40,14 @@ public static class TrueTypeFonts
     /// </summary>
     /// <exception cref="InvalidDataException">
     /// The bytes are not a font this reader can read. A font file is untrusted input (design section 8), so
-    /// the read looks at the tables a face needs before returning one: a file that would be read past here
+    /// the read looks the file's tables over before returning a face: a file whose tables lie outside it
     /// fails at the read, not at the first glyph a frame wants.
     /// </exception>
     public static IFontFace Read(ReadOnlyMemory<byte> file)
     {
-        var glyphs = GlyphCount(file.Span);
+        var glyphs = GlyphsTheFileHolds(file.Span);
         var loader = new StbTrueTypeNextLoader(new StbTrueTypeNextSettings());
-        var source = loader.Load(file.ToArray());
-        var face = new TrueTypeFace(source, glyphs);
+        var face = new TrueTypeFace(loader.Load(file.ToArray()), glyphs);
 
         var metrics = face.Metrics(ProbeSize);
         if (metrics.Ascent + metrics.Descent <= 0)
@@ -41,16 +56,18 @@ public static class TrueTypeFonts
                 $"this font reports no height: ascent {metrics.Ascent}, descent {metrics.Descent}.");
         }
 
-        // Reads the glyph outline tables, where a corrupt table offset shows up.
+        // Reads the glyph outline tables, where the rest of a broken file shows up.
         face.MetricsOf(TrueTypeFace.NotDefined, ProbeSize);
         return face;
     }
 
     /// <summary>
-    /// How many glyphs the file says it holds, from its <c>maxp</c> table. The rasterizer takes a glyph by
-    /// index and trusts it, so the face needs the font's own count to refuse one it has no glyph for.
+    /// How many glyphs the file says it holds, from its <c>maxp</c> table, after seeing that every table it
+    /// names lies inside it and that its header is a font header. The rasterizer takes a glyph by index and
+    /// reads the file lazily, so the face needs the font's own count to refuse a glyph it has none of, and
+    /// the file has to be whole before a glyph is read at all.
     /// </summary>
-    private static int GlyphCount(ReadOnlySpan<byte> file)
+    private static int GlyphsTheFileHolds(ReadOnlySpan<byte> file)
     {
         if (file.Length < TableDirectory)
         {
@@ -60,38 +77,84 @@ public static class TrueTypeFonts
         }
 
         var tables = BinaryPrimitives.ReadUInt16BigEndian(file[4..]);
+        var maxp = -1;
+        var head = -1;
         for (var table = 0; table < tables; table++)
         {
             var record = TableDirectory + (table * TableRecord);
-            if (file.Length < record + TableRecord)
+            if (record + TableRecord > file.Length)
             {
                 throw new InvalidDataException(
                     $"this font's table directory names {tables} tables, which do not fit in its " +
                     $"{file.Length} bytes.");
             }
 
-            if (!file.Slice(record, 4).SequenceEqual("maxp"u8))
+            var offset = Bounded(file, record);
+            if (file.Slice(record, TableTag).SequenceEqual("maxp"u8))
             {
-                continue;
+                maxp = offset;
             }
-
-            var maxp = BinaryPrimitives.ReadUInt32BigEndian(file[(record + 8)..]);
-            if (maxp + 6 > (uint)file.Length)
+            else if (file.Slice(record, TableTag).SequenceEqual("head"u8))
             {
-                throw new InvalidDataException(
-                    $"this font's glyph count table starts at byte {maxp}, past its {file.Length} bytes.");
+                head = offset;
             }
-
-            var glyphs = BinaryPrimitives.ReadUInt16BigEndian(file[(int)(maxp + 4)..]);
-            if (glyphs == 0)
-            {
-                throw new InvalidDataException("this font holds no glyphs.");
-            }
-
-            return glyphs;
         }
 
-        throw new InvalidDataException(
-            "these bytes are not a font this reader can read: they have no glyph count table.");
+        if (maxp < 0 || maxp + MaxpBytesNeeded > file.Length || head < 0
+            || head + HeadBytesNeeded > file.Length)
+        {
+            throw new InvalidDataException(
+                "these bytes are not a font this reader can read: they hold no glyph count and header " +
+                "table of their own.");
+        }
+
+        ThrowIfNotAFontHeader(file[head..]);
+        var glyphs = BinaryPrimitives.ReadUInt16BigEndian(file[(maxp + GlyphCountInMaxp)..]);
+        if (glyphs == 0)
+        {
+            throw new InvalidDataException("this font holds no glyphs.");
+        }
+
+        return glyphs;
+    }
+
+    /// <summary>
+    /// Where one table in the directory starts, having seen that it ends inside the file. A table that lies
+    /// outside the file is what a file cut short and a file whose directory was rewritten both come to.
+    /// </summary>
+    private static int Bounded(ReadOnlySpan<byte> file, int record)
+    {
+        var offset = BinaryPrimitives.ReadUInt32BigEndian(file[(record + 8)..]);
+        var length = BinaryPrimitives.ReadUInt32BigEndian(file[(record + 12)..]);
+        if (offset + (long)length > file.Length)
+        {
+            throw new InvalidDataException(
+                $"this font's {Encoding.ASCII.GetString(file.Slice(record, TableTag))} table runs from " +
+                $"byte {offset} for {length} bytes, past its {file.Length} bytes.");
+        }
+
+        return (int)offset;
+    }
+
+    /// <summary>
+    /// The two numbers a font header has to hold. A header of zeros passes every bounds check and still
+    /// says a font is a thousandth of its size, so the numbers themselves are read.
+    /// </summary>
+    private static void ThrowIfNotAFontHeader(ReadOnlySpan<byte> head)
+    {
+        var magic = BinaryPrimitives.ReadUInt32BigEndian(head[MagicNumberInHead..]);
+        if (magic != HeadMagicNumber)
+        {
+            throw new InvalidDataException(
+                $"this font's header does not start with the number every font header holds: {magic:X8}.");
+        }
+
+        var unitsPerEm = BinaryPrimitives.ReadUInt16BigEndian(head[UnitsPerEmInHead..]);
+        if (unitsPerEm is < SmallestUnitsPerEm or > LargestUnitsPerEm)
+        {
+            throw new InvalidDataException(
+                $"this font is drawn on a grid of {unitsPerEm} units per em, outside the " +
+                $"{SmallestUnitsPerEm} to {LargestUnitsPerEm} the format allows.");
+        }
     }
 }
