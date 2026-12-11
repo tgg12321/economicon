@@ -445,3 +445,151 @@ step with before/after constraints, an action's narrowed grants inside the syste
   `World.PublicationCount` and `World.GetPublication` are on the public API for it.
 - A second subscription to one publication replaces the first, because the hand-over is for one reader
   (T1). Nothing in the repo subscribes twice; a view registry that refuses it is `m4-game-host`'s.
+
+## T4 (2026-12-11): subscribing across threads, and the values of the tick before
+
+`World.Unsubscribe` joins `World.Subscribe`, both called from the reader's own thread while the world
+advances, and both taken up at the next copy. A module opts a publication into interpolation with
+`PublicationDeclaration.PreviousValues`; a reader of one keeps room for both halves
+(`new PublicationHandover<T>(buffers, rows, previousValues: true)`) and takes them as
+`PublishedRows<T>.Previous` and `PublishedRows<T>.PreviousTick` beside `Rows` and `Tick`.
+
+### Decision: what a publication hands over for a frame to blend from (T4, 2026-12-11)
+
+**Options:**
+
+- **The two states of the row, in the one buffer the exchange hands over** (chosen). Each buffer holds twice
+  the rows: the tick's own values in the first half, the tick before's in the second, row for row, with the
+  tick of each (`Tick`, `PreviousTick`). One exchange hands both halves over together, so a reader cannot
+  see a current row of one tick beside a previous row of another. This is what the engines that do this hold:
+  Godot's physics interpolation "keep[s] track of both the current position of the object, and the previous
+  position", and Defold's example "Keeps a two-sample fixed-state buffer" whose slots are the "previous fixed
+  physics sample" and the "current fixed physics sample". The blend the frame then does is theirs to write
+  (goal.md, *Scope*): Godot's own formula is `x_interpolated = x_prev + ((x_curr - x_prev) * 0.2)` with the
+  fraction "handily calculated for you by Godot", and Defold's is `local alpha = self.render_accumulator /
+  fixed_dt`, "alpha=0 -> previous sample, alpha=1 -> current sample". Measured here: the second half costs
+  one copy of the rows per tick, about 20 us at `publish-load`'s size (table below).
+- **The reader's row holds both, written by its own writer.** The row type would carry `East`,
+  `PreviousEast` and so on, and the sim would call the reader's writer twice per column, once with this
+  tick's values and once with the last tick's. Rejected: the sim would have to keep the last tick's
+  *converted* rows to call the writer with, which it cannot - the conversion is the reader's and the sim
+  holds `Fixed64` - so it would have to keep the last tick's raw columns instead and convert every value
+  twice, once as current and once a tick later as previous. Twice the conversion against one copy of
+  already-converted rows, and a row type twice as wide for every reader whether it blends or not.
+- **The reader keeps the last publication itself.** No previous values on the sim side at all: the reader
+  holds on to what it took last and blends from that. Rejected by goal.md (*Risks*) and by what the frame
+  would get: a reader that skips ticks would blend across every tick it missed, not across one, because the
+  hand-over keeps only the newest publication and never a queue (T1). The sim keeps them for exactly this
+  reason, and `TryTake_OfTickTenAfterTickSeven_GivesTickNinesValuesAsThePreviousOnes` pins it.
+
+**Sources** (opened this session):
+
+- https://docs.godotengine.org/en/stable/tutorials/physics/interpolation/physics_interpolation_introduction.html
+  - the two states, the fraction, and the cost of the whole idea: "we are not estimating the position of the
+  object now, we are estimating the position of the object in the past", "To be exact, we are estimating the
+  position of the object 1 tick into the past."
+- https://defold.com/examples/physics/interpolation/ - the same two-sample buffer in an engine that writes it
+  out: "shifts values (`current` data becomes `previous` data)" each fixed step, and the alpha above.
+- https://docs.unity3d.com/Manual/rigidbody-interpolation.html (served now from
+  https://docs.unity.com/en-us/engine/current/manual/physics-section/physics-overview/rigidbody/rigidbody-interpolation)
+  - the same delay, stated as a trade-off a game opts into per object: "Use the pose of the Rigidbody from
+  the previous two physics updates", "interpolation delays the Rigidbody's pose by one physics update",
+  "Interpolation is more accurate than extrapolation, but it has a time lag of one physics update." Which is
+  why this is opt-in per publication here too (design section 4.2), not a thing every publication pays for.
+- https://github.com/bevyengine/bevy/issues/1259 - the same shape proposed for Bevy as a
+  `PhysicalTransform { current, previous }` the physics step writes and rendering reads, so the physics
+  result does not depend on the frame rate.
+
+**Where the copy of the previous values happens:** at the end of `Publish`, after the exchange, out of the
+buffer just handed over and into the second half of the buffer the sim will fill next - one copy of the rows
+per tick, not two. Which buffer that is, is only known once the exchange has given it back, which is why the
+copy is after it rather than before. Nothing writes a handed-over buffer until it comes back to the sim
+through its own free queue, so reading it needs no ordering beyond the exchange that is already there. The
+first publication of a subscription has no earlier tick, so its previous values are its own current ones and
+a blend over it does not move (`PreviousTick == Tick`).
+
+**A reader keeps room for exactly what it subscribes to.** `World.Subscribe` refuses a reader whose
+hand-over carries previous values where the publication publishes none, or the other way about, naming the
+publication and which side wants them. Otherwise a reader of a publication that opts in would read an empty
+`Previous` and silently blend nothing, which is the kind of failure design section 4.2's budget is stated to
+avoid. `Subscribe_WithAReaderThatKeepsNoPreviousValues_FailsNamingTheId` pins it.
+
+**How subscription requests cross threads, now that there are two of them** (the other half of T3's record):
+one reference field per publication holds the ask. The reader writes the publication to subscribe it
+(`Volatile.Write`, release) or the publication's own marker object to unsubscribe it, and the copy reads the
+field plainly and, only when it holds something, takes it with one `Interlocked.Exchange` (a full fence). One
+field, so whichever ask the reader made last is the one the next copy takes up, however fast it subscribed
+and unsubscribed; neither side blocks, spins or retries, so neither wait count can move. A subscription the
+copy takes up also tells the reader's publication so (`Publication.Subscribed()`), which forgets the previous
+values: what the hand-over published before belongs to ticks this subscription was not copied on, and
+blending from them would move a row across every tick it was away for.
+
+**Measurements** (owner's PC, Ryzen 9 9950X3D, Windows 11, Release, `PublicationScaleTests`, the machine 53
+to 62% busy on 32 logical processors - another lane, a virtual machine and Steam - so each absolute number is
+well above T2's 102.2 us for the same copy in a quieter minute; the pair in each run is what the decision
+stands on):
+
+| Copy of 100,000 rows (12 bytes, two `Fixed64` columns and one count), 2,000 publications | Run 1 | Run 2 |
+|------|------|------|
+| One call per column, no previous values | 187.1 us median | 144.0 us median |
+| One call per column, with previous values | 207.0 us median | 167.5 us median |
+| What the previous values cost | 19.9 us | 23.5 us |
+
+So the second half costs about 20 us at `publish-load`'s size, which is the one copy of 1.2 MB it is, and the
+copy with previous values is about a quarter of the 0.5 ms budget. T5 measures it over a real table store.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 72.3s` (build 32.3 s, fast tests 36.5 s, guard scan),
+  after two red runs whose only failures were unrelated worker-pool and job tests at 1.0 to 1.3 s each, on a
+  machine reading 60 to 64% busy: the load Q1 is parked about, not a finding about this task.
+- Fast tests, 5 in `PublicationPreviousValuesTests`:
+  `Publish_OfASecondTick_HandsTheReaderBothTicksValuesRowForRow` (a row that moved carries its old and new
+  value and a row that did not carries the same twice, with both ticks),
+  `Publish_OfTheFirstTick_HandsTheReaderItsOwnValuesAsThePreviousOnes`,
+  `TryTake_OfTickTenAfterTickSeven_GivesTickNinesValuesAsThePreviousOnes` (tick 9's values, never tick 7's),
+  `Publish_WithoutThePreviousValuesOptIn_HandsOverOnlyTheCurrentRowsBytes` (36 bytes against 72 for the same
+  three rows, and `PreviousTick` of "nothing published"),
+  `CopyAndPublish_WithPreviousValuesAfterWarmUp_AllocateNothing` (0 bytes, `Allocation.Measure`).
+- Fast tests, 5 in `WorldSubscriptionTests`:
+  `SubscribeAndUnsubscribe_FromTheReadersThreadWhileTheWorldAdvances_StartAndStopTheCopy` (the sim thread
+  advances the world throughout; the reader subscribes, takes three publications, unsubscribes, takes at most
+  the one copy already underway and nothing over the next 50 ticks, then subscribes again and is handed a
+  publication of a later tick, with both wait counts 0),
+  `Advance_TwiceWithAViewSubscribedToAMovingPublication_HandsItTheTickBeforesColumnsToo`,
+  `Unsubscribe_BetweenTwoTicks_StopsTheCopyFromTheNextTickOn` (3 copies over 6 ticks),
+  `Subscribe_AfterUnsubscribing_HandsTheFirstPublicationItsOwnValuesAsThePreviousOnes`,
+  `Subscribe_WithAReaderThatKeepsNoPreviousValues_FailsNamingTheId`.
+  The two-thread test was run six times over after it was written: it asserts counts and order only, and the
+  stretch it watches is measured from a tick it reads itself rather than one the caller read, because between
+  two statements of the caller a thread at the agent job's priority can be held off for longer than the
+  stretch itself. That is what made its first version fail once.
+- Slow tests, 4 in `PublicationScaleTests`, now including
+  `Copy_AtPublishLoadsSizeWithPreviousValues_CostsWhatTheDecisionRecordSaysItDoes`, which reports the numbers
+  above and asserts only that neither side waited.
+- Looked at, not only asserted: the two-thread test's own reported lines in a Release run - "subscribed to
+  tick 4780, then asked to stop at tick 6372", "away until tick 6423, subscribed again at tick 6425". The
+  world ran 51 ticks with nothing copied after the ask, and the first publication after the reader asked
+  again is of tick 6425, two ticks later: the change takes effect at the next copy and not at some later one.
+  And `dotnet run -c Release --project src/Economicon.Cli -- run scenarios/turn-order.json --json` gives exit
+  0 and `"pass":true` with the same 6 ticks and 1 system as before, so a world whose modules registered no
+  publication is untouched by any of this. Nothing of a publication is in `econ` yet by design: no engine
+  module registers one until T8, which adds the world metrics and the `econ bench engine --json` fields.
+
+### Notes for review
+
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: six lines - `PublicationDeclaration.PreviousValues`,
+  `PublicationHandover<T>.PreviousValues`, `PublishedRows<T>.Previous` and `.PreviousTick`, and
+  `World.Unsubscribe` - and two changed signatures, the hand-over's constructor (which takes the opt-in, by
+  default off) and `PublishedRows<T>`'s (which carries the previous rows and their tick). The opt-in and the
+  unsubscribing goal item 4 asks for.
+
+### Follow-ups
+
+- `Previous` has the row count of the publication before it, which is the same as the current one for a table
+  store of a fixed row count. Where the two differ - which is entity publications, T7 - the rows past the
+  shorter count have no partner, and what a blend should do with an entity that has only one of the two is
+  T7's to decide with the buffer-growth record.
+- A reader that subscribes one `Publication` to two IDs would have both copied into the one hand-over.
+  Nothing in the repo does, and T3 already noted the same for subscribing twice to one ID; a view registry
+  that refuses both is `m4-game-host`'s.

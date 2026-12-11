@@ -47,6 +47,29 @@ public class PublicationScaleTests
     }
 
     [Test]
+    public void Copy_AtPublishLoadsSizeWithPreviousValues_CostsWhatTheDecisionRecordSaysItDoes()
+    {
+        var handover = new PublicationHandover<PublishedPlace>(Buffers, LoadRows, previousValues: true);
+        var publication = new Publication<PublishedPlace>(handover, new PublishedPlaceWriter());
+        var columns = LoadColumns.Of(LoadRows);
+
+        var copyTicks = Timed(handover, (tick, _) =>
+        {
+            publication.Copy(PublishedPlaceWriter.EastColumn, columns.East);
+            publication.Copy(PublishedPlaceWriter.NorthColumn, columns.North);
+            publication.Copy(PublishedPlaceWriter.PeopleColumn, columns.People);
+            publication.Publish(tick);
+        });
+
+        Report("one call per column, with previous values", copyTicks);
+        Assert.Multiple(() =>
+        {
+            Assert.That(handover.SimWaits, Is.Zero);
+            Assert.That(handover.ReaderWaits, Is.Zero);
+        });
+    }
+
+    [Test]
     public void Copy_AtPublishLoadsSizeOneCallPerRow_CostsWhatTheDecisionRecordSaysItDoes()
     {
         var handover = new PublicationHandover<PublishedPlace>(Buffers, LoadRows);

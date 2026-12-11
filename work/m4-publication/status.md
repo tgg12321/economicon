@@ -1,3 +1,3 @@
-**Now:** Handing over the data a screen asked for; 3 of 8 steps done
+**Now:** Moving things now hand over where they were too; 4 of 8 steps done
 **Health:** slowed
-**Updated:** 2026-12-11T09:30:00Z
+**Updated:** 2026-12-11T09:55:28Z

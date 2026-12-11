@@ -51,6 +51,22 @@ interface: the same cost, but one delegate per column and per value kind instead
 **To change it later:** The seam is one interface of two methods on the sim's public API; changing its shape
 would change every publication writer with it.
 
+## A5 (T4, 2026-12-11): A moving thing hands over where it was as well as where it is
+**Question:** Goal item 4 leaves the format a blend reads to the agent. What does a publication hand over for
+a frame between two ticks to blend from?
+**Options:** (a) Both states of the row in the one buffer the hand-over gives the reader: this tick's values,
+the tick before's row for row beside them, and the tick of each. One hand-over, so a reader can never see a
+current row of one tick beside a previous row of another. It costs one copy of the rows a tick, about 20
+microseconds at the size the budget is set on. (b) The reader's own row holds both, filled by its own code:
+the sim would have to convert every value twice, once as current and once a tick later as previous, and every
+reader's row would be twice as wide whether it blends or not. (c) The reader keeps the last publication
+itself: a reader that skipped ticks would then blend across every tick it missed rather than across one,
+because the hand-over keeps only the newest.
+**Chosen:** (a), which is also what Godot, Defold and Unity hold for the same job. The sources, the
+measurements and where the copy happens are in progress.md, T4.
+**To change it later:** Two members of the hand-over's public surface and the copy at the end of each
+publish; every reader that blends would change with them.
+
 ## Q1 (T2, 2026-12-11): Should the quick check fail a step that runs long while you play?
 **Decision:** The quick check fails any step that takes over a second. Keep that fixed, or let it stretch
 while the machine is busy?
