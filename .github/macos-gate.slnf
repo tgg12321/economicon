@@ -14,6 +14,7 @@
       "src/Economicon.Persistence/Economicon.Persistence.csproj",
       "src/Economicon.Net/Economicon.Net.csproj",
       "src/Economicon.Session/Economicon.Session.csproj",
+      "src/Economicon.UI/Economicon.UI.csproj",
       "benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj",
       "samples/SampleBasePack/SampleBasePack.csproj",
       "testmods/TestMod/TestMod.csproj",
@@ -29,7 +30,8 @@
       "tests/Economicon.Content.Tests/Economicon.Content.Tests.csproj",
       "tests/Economicon.Persistence.Tests/Economicon.Persistence.Tests.csproj",
       "tests/Economicon.Net.Tests/Economicon.Net.Tests.csproj",
-      "tests/Economicon.Session.Tests/Economicon.Session.Tests.csproj"
+      "tests/Economicon.Session.Tests/Economicon.Session.Tests.csproj",
+      "tests/Economicon.UI.Tests/Economicon.UI.Tests.csproj"
     ]
   }
 }

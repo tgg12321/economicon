@@ -1,0 +1,44 @@
+#nullable enable
+Economicon.UI.FontMetrics
+Economicon.UI.FontMetrics.Ascent.get -> int
+Economicon.UI.FontMetrics.Ascent.init -> void
+Economicon.UI.FontMetrics.Deconstruct(out int Ascent, out int Descent, out int LineGap) -> void
+Economicon.UI.FontMetrics.Descent.get -> int
+Economicon.UI.FontMetrics.Descent.init -> void
+Economicon.UI.FontMetrics.Equals(Economicon.UI.FontMetrics other) -> bool
+Economicon.UI.FontMetrics.FontMetrics() -> void
+Economicon.UI.FontMetrics.FontMetrics(int Ascent, int Descent, int LineGap) -> void
+Economicon.UI.FontMetrics.LineGap.get -> int
+Economicon.UI.FontMetrics.LineGap.init -> void
+Economicon.UI.GlyphMetrics
+Economicon.UI.GlyphMetrics.Advance.get -> int
+Economicon.UI.GlyphMetrics.Advance.init -> void
+Economicon.UI.GlyphMetrics.Deconstruct(out int Advance, out int Left, out int Top, out int Width, out int Height) -> void
+Economicon.UI.GlyphMetrics.Equals(Economicon.UI.GlyphMetrics other) -> bool
+Economicon.UI.GlyphMetrics.GlyphMetrics() -> void
+Economicon.UI.GlyphMetrics.GlyphMetrics(int Advance, int Left, int Top, int Width, int Height) -> void
+Economicon.UI.GlyphMetrics.Height.get -> int
+Economicon.UI.GlyphMetrics.Height.init -> void
+Economicon.UI.GlyphMetrics.Left.get -> int
+Economicon.UI.GlyphMetrics.Left.init -> void
+Economicon.UI.GlyphMetrics.Top.get -> int
+Economicon.UI.GlyphMetrics.Top.init -> void
+Economicon.UI.GlyphMetrics.Width.get -> int
+Economicon.UI.GlyphMetrics.Width.init -> void
+Economicon.UI.IFontFace
+Economicon.UI.IFontFace.GlyphFor(int codePoint) -> int
+Economicon.UI.IFontFace.Kerning(int previousGlyph, int glyph, int pixelSize) -> int
+Economicon.UI.IFontFace.Metrics(int pixelSize) -> Economicon.UI.FontMetrics
+Economicon.UI.IFontFace.MetricsOf(int glyph, int pixelSize) -> Economicon.UI.GlyphMetrics
+Economicon.UI.IFontFace.MissingGlyph.get -> int
+Economicon.UI.IFontFace.Rasterize(int glyph, int pixelSize, System.Span<byte> coverage, int stride) -> void
+override Economicon.UI.FontMetrics.GetHashCode() -> int
+override Economicon.UI.GlyphMetrics.GetHashCode() -> int
+static Economicon.UI.FontMetrics.operator !=(Economicon.UI.FontMetrics left, Economicon.UI.FontMetrics right) -> bool
+static Economicon.UI.FontMetrics.operator ==(Economicon.UI.FontMetrics left, Economicon.UI.FontMetrics right) -> bool
+static Economicon.UI.GlyphMetrics.operator !=(Economicon.UI.GlyphMetrics left, Economicon.UI.GlyphMetrics right) -> bool
+static Economicon.UI.GlyphMetrics.operator ==(Economicon.UI.GlyphMetrics left, Economicon.UI.GlyphMetrics right) -> bool
+~override Economicon.UI.FontMetrics.Equals(object obj) -> bool
+~override Economicon.UI.FontMetrics.ToString() -> string
+~override Economicon.UI.GlyphMetrics.Equals(object obj) -> bool
+~override Economicon.UI.GlyphMetrics.ToString() -> string
