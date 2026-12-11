@@ -126,7 +126,7 @@
       "depends": [
         "T2"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 5; goal.md *Approach* step 5, *Owner files this goal may change* and *Risks* ('Malformed fonts', 'AOT and trimming'). Blocked on the owner's answer from the start, as goal.md says, so `blocked_by` is `Q1` at planning: clearing it is the orientation step's job once he has answered, not a new question. If his answer excludes every route, his answer also says what replaces this item, and this task follows that. Only the adapter changes here: layout (T3) and the atlas (T4, T5) are written against T2's interface, which is the mitigation the goal names for the library not splitting cleanly. An OFL-licensed font would be a new owner question, so pick from MIT, BSD, zlib or Apache. The AOT program follows the way `m4-gpu-spike` set its check up; `.github/` and `quality/` are open files with a reason."
     },

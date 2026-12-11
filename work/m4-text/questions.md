@@ -267,3 +267,39 @@ format renames the file.
 
 **To change it later:** accepting a second extension needs the packs to be compared for which one loads
 later, a small addition to the content loading; no font already in a pack would move.
+
+## A10 (T7, 2026-12-11): A damaged font is refused when it is opened, not while a letter is drawn
+
+**Question:** the font reader fails in its own ways on a damaged file. Where should that become our error?
+
+**Options:** let the reader fail where it will and wrap every call site, which would mean catching every kind
+of failure there is and finding out a font is broken in the middle of a frame; or check the file's own table
+of contents before the reader sees it, so a bad file is refused at the moment it is handed over.
+
+**Chosen:** the second. Opening a font checks that every part the file claims lies inside the file, that its
+head numbers are sane, that the parts the reader needs are all there, and that it holds at least one letter;
+and the one remaining way the reader can fail is turned into the same single error. A font that comes out of
+a player's mod is refused at load, with the font, the pack and the file named, which is what a bad mod has to
+be told; nothing can fail later while the game is drawing. A fuzz run over two thousand damaged copies gives
+either that one error or a letter that draws, and nothing else.
+
+**To change it later:** the checks live in one place, so accepting a kind of font file we do not draw today
+means adding to that list; no caller changes.
+
+## A11 (T7, 2026-12-11): The build games ship as is checked by drawing the same letters twice
+
+**Question:** how do we know the font reader survives the build games ship as, and draws the same letters?
+
+**Options:** a new small program whose letters are recorded in a file we compare against, which pins the
+pixels exactly but records them on this PC and compares them on a different kind of machine, so a fair
+difference between the two would read as a failure only the owner could clear; or extend the measuring
+program that is already built both ways on every push, and compare its two builds of the same code against
+each other.
+
+**Chosen:** the second. The program prints every letter's numbers and a checksum of its pixels and fails if
+any letter drew nothing, and the two builds must print the same bytes. On this PC the build games ship as
+came out with no warnings at all and the two runs matched to the byte; the same comparison now runs on every
+push.
+
+**To change it later:** nothing else depends on it; a recorded file could be added beside the comparison if
+we ever want the exact pixels pinned per machine.

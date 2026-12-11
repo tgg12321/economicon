@@ -1368,3 +1368,178 @@ off the CLI rather than out of a test.
 - A pack's own largest-file limit is enforced when the pack is opened, so a file over it is not in the pack's
   file list at all and a font at that path reports "no pack holds it" rather than "too large". The engine's
   own font limit still reports the size. Worth one sentence in whatever documents pack limits.
+
+## 2026-12-11 - T7: a real TrueType font behind the font interface, and the same glyphs in the native build
+
+The owner's answer to Q1 (2026-12-11) allowed `FontStashSharp.Base` 1.3.1 (Zlib) and
+`FontStashSharp.Rasterizers.StbTrueTypeNext` 1.3.1 (Zlib, bringing `StbTrueTypeNext` 1.0.3,
+`Unlicense OR MIT`) for `Economicon.UI` alone. `TrueTypeFonts.Read` is the whole seam: it hands back an
+`IFontFace`, so the library's types appear in no public signature and
+`PresentationAssembly_NamesNoAdoptedLibraryTypeInItsDeclaredPublicApi` (its pattern already covers
+`FontStashSharp` and `StbTrueTypeNext`) holds for `Economicon.UI`.
+
+### The test font, and which kerning the rasterizer actually reads (T7, 2026-12-11)
+
+`testmods/fonts/syncopate/Syncopate-Regular.ttf` from Google Fonts, Apache-2.0, licence text committed
+beside it, 174,132 bytes, sha256 `fcbb10798b80c981afabaa1055bde2ee29b283069b44cdfc68457e903a056ac1`.
+Picked over an OFL font because the design's licence list (MIT, BSD, zlib, Apache) does not include OFL and
+an OFL font would have been a new owner question.
+
+The font's own table directory, read this session, holds 18 tables including both kerning sources: `GPOS`
+(16,948 B) and a legacy `kern` (19,758 B; version 0, one subtable, format 0, horizontal, 3,290 pairs).
+Which one the reader uses was settled by experiment rather than from memory: the committed `--font-load`
+program prints every sample letter's kerning against the letter before it, and three copies of the font were
+run through it, each with one table's tag renamed so the reader cannot find it.
+
+| Copy | Kerning of T after A at 32 px |
+|------|-------------------------------|
+| the font as committed | -3 |
+| `GPOS` renamed away | -3 |
+| `kern` renamed away | -3 |
+| both renamed away | 0 |
+
+So the reader reads both paths and either one alone carries this font's kerning; with neither, kerning is
+flat zero, which is what proves the -3 in the tests comes out of the font's data and not out of our layout.
+Every glyph's coverage checksum was identical in all four runs, so removing a kerning table moves advances
+only, not pixels.
+
+### Decision: where a broken font fails (T7, 2026-12-11)
+
+**Options:**
+- *Let the reader fail where it will.* `StbTrueTypeNext` reports damage as whatever it happens to hit:
+  `IndexOutOfRangeException` from reading past the end of the file, and a bare `System.Exception` whose
+  message is one of `Could not find 'CFF '`, `'cmap'`, `'head'`, `'hhea'`, `'htmx'` (its own spelling) or
+  `'loca'`. Catching those at the call sites would mean catching `Exception`, which the code-quality rule
+  bans, and the font would fail at some later glyph rather than when it was handed over.
+- *Check the file ourselves before the reader sees it, then translate what is left.* `Read` walks the whole
+  sfnt table directory and refuses a file whose records do not fit inside it, whose `head` magic or
+  units-per-em is wrong, which is missing a table the reader needs (`maxp`, `head`, `hhea`, `hmtx`, `cmap`,
+  and either `glyf` with `loca` or `CFF `), or which says it holds no glyphs. Only
+  `IndexOutOfRangeException` is left to translate into `InvalidDataException`, and it is caught by its own
+  type.
+
+**Sources:** the reader's own failure messages, read off failing runs of the refusal tests in this session;
+`.claude/rules/code-quality.md` ("Never catch `Exception` except at a top-level host boundary");
+`.claude/rules/moddability.md` ("Mod input is untrusted external data... A bad mod fails loudly at load").
+The sfnt directory layout was read off the committed font with a script in this session (table count at
+offset 4, 16-byte records from offset 12, offset at +8 and length at +12).
+
+**Chosen:** the second. A font file is untrusted input from a pack, and the pack loader (T8) turns one
+`InvalidDataException` into a `ContentError` naming the font, the pack and the file. A font that fails only
+when some glyph is drawn would surface in the middle of a frame instead, where there is nobody to tell.
+
+### Decision: how the native build is proved to draw the same glyphs (T7, 2026-12-11)
+
+**Options:**
+- *A new small program under `src/`, published NativeAOT, with its glyph bitmap committed as a golden file.*
+  A golden would pin the pixels exactly, but it would be recorded on this PC (win-x64) and compared on CI
+  (linux-x64); the rasterizer works in floats, so a legitimate difference between those two platforms would
+  read as a failure the owner alone could clear by re-recording a baseline. It also means a new project in
+  `src/` whose only purpose is a check.
+- *Extend the benchmark host that CI already publishes NativeAOT, and compare the two builds of the same
+  commit on the same machine.* `benchmarks/Economicon.Benchmarks` is already published with
+  `-p:PublishAot=true` and warnings as errors by the `native-aot` job, already has `--serialize-load` as the
+  precedent for exactly this shape of check, and an architecture test already asserts it reaches
+  `Economicon.UI`, so the adapter is rooted and the trimmer must keep it. Comparing the regular-runtime run
+  against the native run of the same commit asks the question the goal asks - does compiling ahead of time
+  change the glyphs - without pinning platform-dependent pixels.
+
+**Sources:** `.github/workflows/ci.yml` lines 180-215 (the `native-aot` job and the `--serialize-load`
+comparison it already runs); `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs:17` (the
+benchmark host is asserted to reach `Economicon.UI`); this session's publish and runs, below.
+
+**Chosen:** the second. `--font-load <file>` prints one face line and one line per letter of
+`EconomiconAT` - glyph id, advance, kerning against the letter before it, outline box, ink pixels and the
+sha256 of the whole coverage buffer - and exits non-zero if any letter drew nothing. The sample ends in
+`AT` on purpose: `Economicon` alone has no pair this font kerns, so the kerning column was all zeroes and
+the comparison would not have covered kerning at all. The font path is an argument rather than content
+copied into the publish, because a published binary stands outside the checkout - the same way
+`core-load.json` is passed to the other checks.
+
+### What T7 built
+
+- `src/Economicon.UI/TrueTypeFonts.cs`: `Read(ReadOnlyMemory<byte>)` validates the file as above and returns
+  the face. The only public member added.
+- `src/Economicon.UI/TrueTypeFace.cs`: the `IFontFace` implementation over the library's face - metrics,
+  `GlyphFor`, `MetricsOf`, `Kerning`, `Rasterize` - scaling the library's numbers to whole pixels, clamping
+  an inside-out or empty outline box to nothing to draw, and refusing a glyph id past the glyph count the
+  font declares. The library is pure managed (no `Marshal`, no `GCHandle`, no finalizer), so a face needs no
+  disposal.
+- `benchmarks/Economicon.Benchmarks/FontLoadCheck.cs` and the `--font-load` flag in its `Program`.
+- `.github/workflows/ci.yml`: three steps in the `native-aot` job that build the host for the regular
+  runtime, run both builds over the committed font and `cmp` the two outputs.
+
+### How this was proved
+
+- *Code points, the missing glyph, kerning and coverage.* `GlyphFor_ACodePointTheFontHas_IsNotTheMissingGlyph`,
+  `GlyphFor_ACodePointTheFontLacks_IsTheMissingGlyph`, `Kerning_APairTheFontKerns_PullsTheGlyphsTogether`
+  (A then T), `Kerning_APairTheFontLeavesAlone_IsZero` (H then H),
+  `Of_TwoGlyphsTheFontKerns_PutsTheSecondInsideTheFirstsAdvance` (the kerning arrives through our own
+  layout, not only through the face), and
+  `Rasterize_AGlyphWithCoverage_FillsPixelsAndWritesNothingPastTheGlyph` (coverage is not empty and nothing
+  is written outside the reported box).
+- *Every malformed shape the acceptance names.* `TrueTypeFontRefusalTests`: an empty file, a truncated file,
+  random bytes, a file over the engine's font limit, a table whose offset or length lies outside the file, a
+  zeroed table, a swapped glyph-location format, and
+  `Load_AFontMissingATableTheReaderNeeds_LeavesTheFontUnreadableAndNamesIt` over each of `cmap`, `hhea`,
+  `hmtx`, `head`, `maxp`, `loca` and `glyf`. `dotnet test tests/Economicon.UI.Tests --filter
+  FullyQualifiedName~TrueType`: 32 passed, 0 failed.
+- *The fuzz run.* `TrueTypeFontFuzzTests.Read_AnyBytesAtAll_GivesAFaceThatRasterizesOrOneClearRefusal`
+  (slow tier, CsCheck, 2,000 cases a run over random bytes, truncations and single-byte changes of the real
+  font): every case must either refuse with `InvalidDataException` or give a face that measures and
+  rasterizes; nothing else may escape. It asserts it ran its 2,000 cases and that at least 100 of them still
+  read as a font, so a run that only ever hit garbage cannot pass quietly. Nine runs this session, about
+  240 ms each: one found a real defect (below), eight green after the fix, including a replay of the failing
+  seed (`CsCheck_Seed=6dcJQOfbTOw1`).
+- *The native build.* `dotnet publish benchmarks/Economicon.Benchmarks -c Release -r win-x64
+  -p:PublishAot=true` on this PC: zero warnings of any kind, none from inside the library, so none to record
+  as unsuppressed. The native binary and the regular-runtime build then drew the sample from the committed
+  font: both exited 0, both reported `font-load: 12 of 12 letters drawn at 32 px from 174132 B of font`, and
+  `cmp` called the two outputs identical at 1,794 bytes.
+- *The adapter stays invisible from outside.* `PresentationAssembly_NamesNoAdoptedLibraryTypeInItsDeclaredPublicApi`
+  and `PresentationAssembly_HasNoStaticFieldOfItsOwn` (9 passed in that file).
+- `dotnet test tests/Economicon.Benchmarks.Tests`: 35 passed, 0 failed.
+- The fast gate: `GREEN in 42.7s` (build 28.6s, fast tests 11.9s, guard scan 2.2s).
+
+**Looked at, not only tested.** The `--font-load` output is the engine's own answer about a font read off a
+real file, and it is what the native-build check compares. The first lines of this run:
+`face 174132 B at 32 px: ascent 25, descent 7, line gap 2`, then
+`U+0045 glyph 38: advance 25, kerning 0, box 3,-23 20x23, ink 202 of 460, sha256 396fba95...`,
+`U+0041 glyph 34: advance 27, kerning 0, box 0,-23 27x23, ink 198 of 621, sha256 62baf103...`,
+`U+0054 glyph 53: advance 23, kerning -3, box 0,-23 23x23, ink 129 of 529, sha256 5fe27769...`. Ink well
+inside the box on every letter, ascent and descent positive, and the one kerned pair pulling T 3 px back:
+the acceptance read off the program instead of out of a test.
+
+### What the fuzz run found
+
+Seed `6dcJQOfbTOw1`: `ArgumentOutOfRangeException : glyph ('34') must be less than '9'`. A damaged `maxp`
+left the font declaring 9 glyphs while its `cmap` still mapped A to glyph 34, so the face handed out an id it
+would then refuse to measure - the two numbers come from different tables and a damaged file can leave them
+disagreeing. Fixed the way the cycle asks: `CorruptedFonts.WithGlyphCountChanged`, then the failing test
+`GlyphFor_AFontWhoseCodePointsPointPastItsGlyphCount_SaysTheFontIsUnreadable`, then the bound in `GlyphFor`,
+which now refuses such a file with `InvalidDataException` instead of handing out an id it cannot keep.
+
+### Notes for review added here, with their reasons
+
+- `quality/Packages.props:33-34`: the two package lines the owner's answer allows, and only those; the
+  comment above them names his answer, each licence and that nothing else of the library is used.
+- `src/Economicon.UI/PublicAPI.Unshipped.txt`: gains `TrueTypeFonts` and its `Read`. `Economicon.UI` has not
+  shipped, and these two lines are the entire public surface this task adds.
+- `.github/workflows/ci.yml`: three steps added to the `native-aot` job (acceptance item 5 asks for the
+  rasterizer to be in CI's NativeAOT publish). Nothing existing was changed or removed; `.github/` is an
+  open file for this goal by the task's own notes.
+- `tests/Economicon.Benchmarks.Tests/Economicon.Benchmarks.Tests.csproj`: copies the test font beside the
+  test binary, the same include the UI test project already uses, so the check's own tests can read a real
+  font.
+- No test was removed, skipped or loosened here, no analyzer or budget was touched, and no warning was
+  suppressed.
+
+### Follow-ups noticed, not done here
+
+- The refusal messages name what was wrong with the file and the pack layer adds the font, pack and file
+  around them. A file that is a valid font of a kind we do not draw (a `CFF ` font) is accepted by the
+  directory check and would fail further in; nothing in the repo reaches it, and the fuzz run never built
+  one, so it is a boundary rather than a gap.
+- `NoFileTheEngineShips_NamesATestPack` and `EngineSources_NameTheStandInModNowhere` both scan all of `src/`
+  and sit close to the 1 s fast-tier limit when the disk is busy. Caching one read between them would halve
+  that I/O.

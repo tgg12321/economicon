@@ -1,3 +1,3 @@
-**Now:** A mod can now replace the game's fonts or add its own, by name
-**Health:** slowed
-**Updated:** 2026-12-11T18:14:00Z
+**Now:** Real font files now draw through the engine; what is left waits on the drawing work
+**Health:** stuck
+**Updated:** 2026-12-11T21:23:27Z
