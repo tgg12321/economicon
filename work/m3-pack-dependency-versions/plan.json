@@ -72,7 +72,7 @@
       "depends": [
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 4, and the moddability rule's 'prove it'; goal.md, *Moddability*. `tests/Economicon.Content.Tests/ModPackTests.cs` is the pattern: the packs live in `testmods/packs`, are copied to the test output as `testpacks`, and the test reaches them only through `PackSet.Open` - no `InternalsVisibleTo`, no internal helper. Outcome 3 says the `pack.json` files committed on `main` load exactly as they did, so the range goes on a new pack rather than onto one of those three. T9 of `m3-content-packs` decided committed test packs over generated ones; follow it unless the record says otherwise."
     },

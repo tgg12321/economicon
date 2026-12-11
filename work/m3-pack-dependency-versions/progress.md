@@ -281,3 +281,65 @@ the new `DependencyVersionMismatch` kind, which goal.md grants under *Owner file
 
 **Follow-up noticed.** Nothing new. The CLI's dependency listing and the precise-errors sets are T5's, the
 mod-pack proof through `PackSet.Open` alone is T4's, both already planned.
+
+## T4 done: a mod pack that says which versions of the pack it needs it works with (2026-12-11)
+
+**What changed.** Three test packs committed under `testmods/packs`, each a mod with no game meaning in a
+folder named nothing like the ID it declares, and each differing from the other two in one thing only: how
+it writes its single dependency on the base test pack (`testpack.base`, at 1.0.0).
+
+- `testpack-mod-with-a-range-that-fits` (`testpack.asks-for-versions`): `{ "id": "testpack.base",
+  "versions": "[1.0.0,2.0.0)" }`, a range the base pack's version is inside.
+- `testpack-mod-with-a-range-that-misses` (`testpack.asks-for-a-later-base`): the same entry asking for
+  `[2.0.0,)`, which the base pack is not at.
+- `testpack-mod-with-no-range` (`testpack.asks-for-any-version`): `["testpack.base"]`, the entry every pack
+  written before this goal writes.
+
+All three IDs sort before `testpack.base` ordinally, so loading after it is the dependency winning over the
+ID tie-break rather than the tie-break agreeing by chance. The three packs committed on `main` were not
+edited and no `src/` file names any of the new packs.
+
+**How the excluding-range case is seeded, and why.** As a second committed pack rather than a variant a test
+writes. T9 of `m3-content-packs` chose committed test packs over generated ones, and the reason holds twice
+over here: the fault is about bytes a modder wrote, so the bytes have to be in the repo where the owner (or
+an agent) can point `econ content validate` at them by hand - which is how it was looked at below. A variant
+written at test time would check a manifest the repo does not hold. The cost is one more folder of eleven
+lines; what it buys is that all three forms of the same mod are side by side on disk and readable.
+
+**Evidence.** `pwsh scripts/check.ps1`: GREEN in 19.6s (build, fast tests, guard scan). Red first: with the
+three tests written and the packs not yet committed, `ModPackTests` was 3 failed / 8 passed - `PackSet.Open`
+on a folder that is not there, so each new behaviour bites on the pack it names. Green after the packs:
+`ModPackTests` 11 passed. New tests:
+`Open_AModAskingForVersionsOfTheBasePackThatIncludeTheOneItIsAt_LoadsItAfterTheBasePack`,
+`Open_AModAskingForVersionsOfTheBasePackThatExcludeTheOneItIsAt_NamesBothPacksAndBothVersions` (the fault's
+kind, its two IDs in order, the pack and file and a line above zero, and the message carrying both the range
+wanted and the version found, with no load order and `Ok` false) and
+`Open_AModNamingTheBasePackByIdAlone_LoadsItAfterTheBasePackAsItAlwaysHas` (and that the entry carries no
+range at all). Each reaches the packs through `PackSet.Open` alone - no internal helper, no
+`InternalsVisibleTo`, and the base pack is one source in the same call as the mod.
+
+**The one test edited.** `tests/Economicon.Quality.Tests/TestPackNamesTests.cs`: the list of names the
+`src/`-wide scan looks for gained the three folders and the three IDs. The list is the scan's own guard
+against passing by finding nothing to look for, so a new test pack must be added to it; no test body or
+expectation changed, and `NoFileTheEngineShips_NamesATestPack` passes unedited. `CommittedPackTests` reads
+each committed manifest on its own, so the pack whose range nothing in its set satisfies is no fault there -
+an unsatisfiable range is an ordering fault, not a reading one.
+
+**Looked at it.** `econ content validate` on the committed packs, by hand:
+- base + the fitting mod: exit 0, `"ok":true`, `testpack.base` then `testpack.asks-for-versions` with
+  reasons `id-tie-break` and `follows-dependency`.
+- base + the missing mod: exit 1, no pack in the load order, one fault
+  `{"stage":"ordering","kind":"dependency-version-mismatch","pack":"testpack.asks-for-a-later-base",`
+  `"path":"pack.json","line":8,"column":42,...,"ids":["testpack.asks-for-a-later-base","testpack.base"]}`,
+  message "pack 'testpack.asks-for-a-later-base' needs pack 'testpack.base' at versions [2.0.0,) and the
+  one being loaded is 1.0.0"; the text output the same fault on one line at `pack.json:8:42`, which is the
+  range itself.
+- base + the ID-alone mod: exit 0, two packs in load order, `needs:testpack.base`.
+
+The listing still shows a dependency as its ID alone (`"dependencies":["testpack.base"]`) even for the mod
+that carries a range - the range is read and checked but not yet shown, which is T5.
+
+**Notes for review.** No new line in `check.ps1`'s notes; the one it still lists
+(`src/Economicon.Content/PublicAPI.Unshipped.txt : changed`) is T1 to T3's, with its reason in their entries.
+
+**Follow-up noticed.** Nothing new.

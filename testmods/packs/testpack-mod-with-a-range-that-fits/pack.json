@@ -1,0 +1,13 @@
+// A mod that says which versions of the pack it needs it works with: the base pack is at 1.0.0 and this
+// entry asks for versions from 1.0.0 up to but not including 2.0.0, so it loads after it. Nothing in it
+// means anything to a game; it is the same mod as the two packs beside it, writing its one dependency the
+// first of the three ways an entry can be written.
+{
+  "id": "testpack.asks-for-versions",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": [
+    { "id": "testpack.base", "versions": "[1.0.0,2.0.0)" }
+  ],
+  "carriesCode": false
+}
