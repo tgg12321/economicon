@@ -1507,3 +1507,196 @@ untested for the same reason.
   into a temporary native buffer per chunk, on devices without `UnrestrictedBufferTextureCopyPitchSupported`.
   The engine's own art is free to choose aligned widths; `m4-pack-art` should know this before it decides
   atlas sizes.
+
+## T8: `sprites-load` in `econ bench`, zero allocation, and SDL unloaded elsewhere (2026-12-11)
+
+`econ bench engine-render` now draws the goal's own sprite load and reports it, `econ`'s other verbs run with
+SDL made unloadable, and the frame's CPU cost was cut by 0.9 ms along the way. The scene's **median frame
+misses its provisional 3 ms budget at 3.65 to 3.80 ms**, with the 99th percentile and the maximum met with
+room; that is parked as Q2 and the task's `blocked_by` names it. No budget was loosened and no baseline was
+recorded.
+
+### Decision: how `econ` keeps SDL unloaded for the verbs that do not render (T8, 2026-12-11)
+**Question:** `Economicon.Cli` now references `Economicon.Render` (questions.md A1), so the reference ban
+`PresentationArchitectureTests` held it to is gone. What replaces it, and how is it checked?
+
+**Options**
+- **(a) Make SDL unloadable for the process and run the verbs.**
+  `NativeLibrary.SetDllImportResolver(typeof(SDL.SDL3).Assembly, …)` with a resolver that throws turns every
+  SDL entry point in the bindings into a `DllNotFoundException`, so a verb that reaches SDL fails outright and
+  a verb that does not passes. Microsoft's own documentation for the method, read in this session
+  (https://learn.microsoft.com/en-us/dotnet/api/system.runtime.interopservices.nativelibrary.setdllimportresolver):
+  "the callback is set for the specified assembly… Only one callback can be registered per assembly" and
+  "This method must be called before any P/Invoke in the assembly is resolved", and
+  https://learn.microsoft.com/en-us/dotnet/standard/native-interop/native-library-loading, read in this
+  session, which gives the resolver as the first step of the default resolution order. The "once per assembly
+  and for the whole process" part is why the test needs a project of its own.
+- **(b) Read the process's loaded modules.** `Process.GetCurrentProcess().Modules` after running the verb, or
+  the same of a child. In-process it says nothing: the test host has already loaded whatever the test
+  assembly references. Of a child, the modules are gone by the time the child has exited, and reading them
+  while it runs is a race against a verb that takes 0.1 s.
+- **(c) Run the verb from a copy of econ's output with the SDL libraries deleted.** The strongest statement of
+  the three, and the slowest: the build output carries SDL for fourteen platforms, so every run of the test
+  copies tens of megabytes before it starts.
+
+**Chosen: (a)**, in a test project of its own, `tests/Economicon.Cli.WithoutSdl.Tests`, as
+`Economicon.Cli.UnoptimisedBuild.Tests` and `Economicon.Testing.BackgroundCollection.Tests` are projects of
+their own for the same kind of reason (a process-wide setting). It needs no copying and no child process, and
+it fails loudly rather than silently if a verb ever reaches SDL. The project carries a negative control,
+`App_WithSdlUnloadable_CannotStart`: without it every other test in the fixture would pass on a process that
+could load SDL perfectly well.
+
+The project covers the benchmark program as well as econ. `benchmarks/Economicon.Benchmarks` references
+`Economicon.Cli` for the scenario types it measures, so it now reaches `Economicon.Render` too; its case of
+`HeadlessProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother` is dropped beside econ's, and
+`DiagLoadBenchmark_WithSdlUnloadable_RunsItsTicks` replaces it. **This departs from T8's acceptance**, which
+said the benchmarks case was untouched: the plan was written without noticing that the benchmark program
+links econ's scenario code, so it cannot reach less than econ does. The cases for `Economicon.Core`,
+`Economicon.Sim` and `Economicon.Testing` are untouched.
+
+### Decision: where the sprites-load scene's frame goes, and what was done about it (T8, 2026-12-11)
+**Question:** T7's follow-up measured the real `sprites-load` frame at a median of 3.45 ms with 2.24 ms of
+CPU, over the provisional 3 ms median. Where does the CPU time go, and what can be taken out of it?
+
+**How it was measured.** A throwaway under the git-ignored `tmp/t8/phases` draws the scene through the public
+render API and times four phases with the host clock: moving every sprite, `BeginFrame`, the 100,000
+`DrawSprite` calls, and the rest of `EndFrame` up to the submit (from `FrameReport.CpuTimeToSubmit` less the
+phases before it). It reports the **minimum** of each over 300 measured frames after 60 warm-up frames: the
+owner games on this PC, and the fastest frame is the one least disturbed by his own programs, so a change in
+the minimum is a change in the work and not in the weather. Release, this PC (Ryzen 9 9950X3D, RTX 3090,
+`direct3d12`), three runs each.
+
+| | move | BeginFrame | the 100,000 DrawSprite calls | the rest of EndFrame to submit | CPU to submit | frame |
+|---|---|---|---|---|---|---|
+| before | 0.12-0.18 | 0.01 | 0.49-0.70 | **1.58-1.98** | 2.10-2.44 | 3.74-3.89 |
+| texel reciprocals | 0.12 | 0.00 | 0.46-0.50 | 1.29-1.31 | 1.77-1.87 | 3.08-3.20 |
+| keys of their own | 0.11 | 0.00 | 0.91-0.93 | **0.59-0.62** | **1.51-1.57** | **2.83-2.91** |
+
+**What was taken out, and why it was there.**
+1. **Four float divisions a sprite became four multiplications.** `SpriteInstance.Of` turned a sprite's texel
+   rectangle into texture coordinates by dividing by the texture's width and height, four divisions for every
+   one of 100,000 sprites. `Texture` now keeps `1f / Width` and `1f / Height`, made once. Measured: 0.33 ms
+   off the gather, 0.5 ms off the CPU, 0.7 ms off the frame.
+2. **The sort reads keys from an array of its own, and the GPU's record is built in submission order.**
+   `SpriteOrder` walked `submissions[_order[index]].Sprite.SortKey` - one field of a 56-byte record, in
+   sorted order, three counting passes of it - and then the gather read the same records again out of order to
+   build each `SpriteInstance`. Now `SpriteQueue` keeps three arrays written in submission order (the GPU's
+   40-byte record, what the sprite is batched by, and one 8-byte key), the sort walks the keys alone (8 bytes
+   a sprite instead of chasing 56), and the gather is a 40-byte copy. The key carries the pass above the sort
+   key, so one sort orders both and the separate pass-splitting counting pass is gone; each pass's range comes
+   from counts taken as the sprites arrive. Measured: 0.69 ms off `EndFrame`, 0.45 ms back onto the
+   `DrawSprite` loop (the record is built there now), 0.26 ms off the frame.
+3. **Rejected, measured and reverted: skipping the GPU render pass of a pass with nothing to draw.** Three of
+   the frame's four passes are empty, and each opened a render pass that loads and stores a 2,560 by 1,440
+   target. Measured minimum frame 2.89-3.18 ms against 2.83-2.91 without the change: nothing, within the
+   noise. The Direct3D 12 driver evidently elides a pass with no draws. Reverted rather than kept, because a
+   branch and a method for no measured gain is what the quality rule forbids.
+
+**Where the frame stands now:** 1.54 ms of CPU (0.11 move, 0.93 the draw calls, 0.60 the rest of `EndFrame`)
+and about 1.35 ms of GPU after the submit. What is left on the CPU is 100,000 public-API validations and one
+40-byte record a sprite; what is left on the GPU is the fill of 102.4 million pixels.
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 19.9s` (build 6.6s, fast tests 10.8s, guard scan
+  2.5s). One intermediate run was red on
+  `Economicon.Benchmarks.Tests.DiagLoadBenchmarkTests.Run_TimesTheMeasuredTicks_AndTheyAllocateNothingOnTheirThread`
+  taking 1.2 s against the fast tier's 1 s - a pre-existing test this goal does not touch, green on the run
+  before and after, and the PC was running a game and a virtual machine at the time.
+- The scene's own frame: `SpritesLoadTests` (11 tests, `tests/Economicon.Cli.Rendering.Tests`) draws 10,000
+  sprites into a 160 by 96 target and reads the frame report back out of its JSON - 10,000 sprites drawn, 0
+  skipped, 8 batches, 8 draw calls, the target's own size - checks that twelve frames move every sprite and
+  leave none off the target, and that the whole scene has no report before its first frame.
+- **Zero allocation at 10,000 moving sprites** (goal.md's own criterion):
+  `RunTick_TenThousandMovingSprites_AllocatesNothing` measures six frames after two warm-up frames with
+  `Allocation.Measure` and reads 0 bytes. Two warm-up and six measured frames rather than more, because every
+  frame here waits for a GPU the owner's game shares: a frame that allocates allocates on every one of them.
+- The scenario as `econ bench` runs it: `SpritesLoadScenarioTests` (`[Category("Slow")]`) starts the real
+  scenario and ticks it twice at its own size - 100,000 sprites drawn a frame, 0 skipped, 8 draw calls, 2,560
+  by 1,440 - and reads its `Produced` line back.
+- The suite's shape, with no GPU: `Scenarios_TheEnginesRenderSuite_HoldSpritesLoadAtItsSceneAndBudget` (60
+  warm-up frames, 1,001 measured, the 3 / 6.9 / 13.9 ms budget, no byte allowed on either thread) and
+  `Scenarios_TheEngineBrings_AreTwoSuites_AndOnlyTheRenderingOneDraws`.
+- The frame report in `--json`:
+  `BenchJson_AScenarioThatReportsItsLastTick_CarriesThatReportAsANestedObject_AndSoDoesTheTextReport` parses
+  `scenarios[0].lastTick` back into its fields, and
+  `BenchJson_AScenarioThatReportsNoLastTick_CarriesNone` holds the other edge.
+- SDL unloaded elsewhere: `tests/Economicon.Cli.WithoutSdl.Tests`, 6 tests, 576 ms -
+  `App_WithSdlUnloadable_CannotStart` (the negative control), `econ info`, `econ info --json`,
+  `econ rules samples`, `econ rules samples --json`, and `DiagLoadBenchmark.Run`.
+- `dotnet test tests/Economicon.Render.Tests`: 114 passed, 0 failed, after the sprite-queue rework - the
+  200-sprite order test, the 10,000-sprite batching test and every pixel test unchanged.
+- **NativeAOT**: `dotnet publish src/Economicon.Cli -c Release -r win-x64 -p:PublishAot=true -o tmp/t8/econ-aot`
+  ended at `Economicon.Cli -> …\tmp\t8\econ-aot\` with no trim or AOT warning, now that econ holds the
+  renderer and the verb parses a scenario's JSON. The native binary runs: `econ.exe info --json` prints the
+  one line it always printed, and `econ.exe bench engine-render` drew the scene (median 3.94 ms, 99th
+  percentile 5.13, maximum 5.54, 0 hitches, 0 bytes). CI's `native-aot` job publishes the same for
+  `linux-x64`.
+
+### Looked at, not only tested
+`dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine-render --baselines tmp/t8/baselines.jsonl`
+on this PC, in Release:
+
+```
+FAILED  engine-render:sprites-load: median 3683300 ns, 99th percentile 4663500 ns, maximum 5208000 ns, hitches 0, bytes 0
+        engine-render:sprites-load: the median of 3683300 ns is over its budget of 3000000 ns.
+        produced 106100000 sprites over 1061 frames on direct3d12, NVIDIA GeForce RTX 3090
+        last tick {"frameTimeMilliseconds":4.0186,"cpuTimeToSubmitMilliseconds":2.2596,"targetWidth":2560,
+         "targetHeight":1440,"drawCalls":8,"batches":8,"spritesDrawn":100000,"spritesSkipped":0,
+         "uploadedBytes":0,"passes":[{"pass":"shadows","drawCalls":0,"batches":0,"spritesDrawn":0},
+         {"pass":"scene","drawCalls":8,"batches":8,"spritesDrawn":100000},
+         {"pass":"overlays","drawCalls":0,"batches":0,"spritesDrawn":0},
+         {"pass":"ui","drawCalls":0,"batches":0,"spritesDrawn":0}]}
+```
+
+106,100,000 sprites over the pass's 1,061 frames, every frame drawing all 100,000 of the scene in 8 draw calls
+with none skipped, 0 bytes allocated on the frame thread and none on the renderer's upload thread, and the
+last frame's whole report on the line a reader of the text report sees.
+
+**The measurements, on the owner's PC (Ryzen 9 9950X3D, RTX 3090, `direct3d12`), Release, the scene's
+102,400,000 covered pixels a frame at 2,560 by 1,440.** The three quietest JIT runs and the native run, taken
+with the GPU's 3D engines reading 0 %:
+
+| run | median | 99th pct | maximum | hitches | bytes |
+|-----|--------|----------|---------|---------|-------|
+| budget | ≤ 3 ms | ≤ 6.9 ms | ≤ 13.9 ms | - | 0 |
+| JIT 1 | 3.683 ms | 4.664 | 5.208 | 0 | 0 |
+| JIT 2 | 3.814 ms | 4.704 | 5.089 | 0 | 0 |
+| JIT 3 | 3.652 ms | 5.054 | 5.268 | 0 | 0 |
+| JIT 4 | 3.798 ms | 4.823 | 5.478 | 0 | 0 |
+| NativeAOT | 3.936 ms | 5.135 | 5.542 | 0 | 0 |
+
+Seven other runs, taken while the owner's game and a QEMU virtual machine were working the machine, measured
+medians of 5.09, 5.28, 5.46, 7.38, 7.76, 11.08 and 22.73 ms with up to 794 hitches: that is the PC, not the
+scheme (goal.md, *Performance*: a miss is re-measured on a quieter PC before it counts, and these are the
+quietest the session could get). **The 99th percentile and the maximum are met with room in every run; the
+median is over its provisional budget by 0.65 to 0.8 ms in the quietest.** Parked as Q2 with the measurements,
+no budget loosened, no baseline recorded (`econ bench` stores one only from a run inside its own budget).
+
+### Notes for review
+- `src/Economicon.Core/PublicAPI.Unshipped.txt` changed: `BenchmarkScenario.LastTickJson`, how a scenario says
+  what its last tick reported, which `econ bench --json` carries as `lastTick` (questions.md A6).
+- `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs` lost two of its five cases of
+  `HeadlessProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother`: `Economicon.Cli`, because
+  `econ bench` draws (questions.md A1), and `benchmarks/Economicon.Benchmarks`, because it links econ's
+  scenario code and so reaches whatever econ reaches. `tests/Economicon.Cli.WithoutSdl.Tests` replaces both
+  with a check on what a run really loads. The three headless cases are untouched.
+- `.github/macos-gate.slnf` gained `Economicon.Cli.WithoutSdl.Tests` (it draws nothing, so the macOS gate runs
+  it) and not `Economicon.Cli.Rendering.Tests` (it needs a GPU device, which that runner gives only to a
+  program's main thread); `GateSolutionTests.TestsThatNeedAGpuDevice` names the second one for the same reason
+  the render tests are named there.
+- `tests/Economicon.Cli.WithoutSdl.Tests` references the `ppy.SDL3-CS` package directly: it is the assembly
+  that declares SDL's own P/Invokes, which is where the resolver that refuses to load the native library is
+  set. Not a new dependency - it is the engine's SDL package, already on `main`.
+
+### Follow-ups
+- The sprite path's remaining CPU is 0.93 ms in the 100,000 `DrawSprite` calls. Two things in it were noticed
+  and not measured: the GPU's record is built on the stack and copied into its array (it could be written in
+  place through a `ref`), and what a sprite is batched by holds a `Texture` reference, so every sprite's
+  arrival pays a write barrier. Neither was tried, because the PC was too busy to measure a change that small
+  honestly. Whoever next needs CPU in a frame should start there, on a quiet machine.
+- `PassTimeLimit.OfAPassOf` is read off the whole list of scenarios the engine brings, which now spans two
+  suites, so the stuck-detector for a pass of either suite is derived from both. It is an upper bound and a
+  stuck-detector, not a budget, so nothing is wrong; a pass of the engine suite is simply allowed 44 s more
+  than it needs.
+- The nightly A/B job runs `econ bench engine` and is untouched by this task. A rendering scene can only be
+  judged against another build on a machine with a GPU, which `m4-frame-bench` owns.

@@ -1,3 +1,3 @@
-**Now:** Pictures now load in the background without ever stuttering the game; 7 of 10 steps done
+**Now:** The speed test for a hundred thousand moving pictures runs; one choice is waiting for you
 **Health:** slowed
-**Updated:** 2026-12-11T00:22:00Z
+**Updated:** 2026-12-11T01:06:45Z

@@ -105,3 +105,89 @@ GPU, so a texture that is ready holds nothing of the caller's alive.
 **To change it later:** the signature on `IRenderer` and `Renderer`, the declared public API entry, and
 every caller (the smoke program, the test fixtures, and later the pack-art loader and `TestMod.Presentation`).
 The upload thread itself does not change.
+
+## A5 (T8, 2026-12-11): The picture test is measured on its own, apart from the engine's other speed tests
+**Question:** `econ bench` runs a suite as a whole. The sprites-load scene needs a GPU and draws a thousand
+frames of 2,560 by 1,440; every other scenario the engine brings is a simulation tick on the processor alone,
+and three automated paths run the whole engine suite (the gate's own full-suite test, the Quality tests' two
+real `econ bench engine` processes, and the nightly A/B job on a GPU-less hosted runner). Does the scene go
+into the `engine` suite, or into a suite of its own?
+**Options:** (a) **A suite of its own, `engine-render`.** `econ bench` runs the scenarios whose pack is the
+suite asked for, so `econ bench engine` is untouched - no GPU, same seconds, nightly unaffected - and
+`econ bench engine-render` runs the scene. goal.md's *How the owner will check it* already allows this: it
+says `bench <suite>` and "the summary names the suite". (b) **In the `engine` suite**, which T8's acceptance
+wording asks for. Then every pass of the engine suite needs a GPU driver and a thousand 2,560 by 1,440
+frames: on a hosted runner's software rasterizer that is hours, three times over in CI, and the nightly job
+(no GPU driver installed) would exit 3 on every run. (c) **In the `engine` suite, with each of those three
+paths changed to run something else.** Each would need its own exception, and a fourth path added later would
+be red before anyone noticed.
+**Chosen:** (a). It is one line of difference to the owner's own command and it keeps the simulation suite
+exactly as fast and as portable as it was, where (b) makes every CI gate depend on a GPU for a scene none of
+them judges. A mod declares a rendering suite of its own the same way, through the same `pack:name`.
+**To change it later:** the scenario's name and the suite name in the test that pins it; the baseline stored
+under the old name would be re-recorded, which is the owner's call.
+
+## A6 (T8, 2026-12-11): A frame's report reaches the measuring tool's output as an object, not as text
+**Question:** `econ bench --json` has to carry the last frame's report (goal.md, *Zero allocation and
+benchmark*). A scenario already says what its pass `Produced`, as text. Does the frame report go in there?
+**Options:** (a) **A field of its own, `lastTick`, nested as the object it is.** `BenchmarkScenario` gains
+`LastTickJson`, read once after the pass, and the report carries the parsed object, so every field comes back
+as the number or string it is and a reader can take `frameTimeMilliseconds` without unescaping a string
+first. The text report prints the same one line. (b) **In `Produced`.** No new field, but the object arrives
+as an escaped string inside the JSON, so anything reading the report has to parse a string out of the object
+it already parsed; and `produced` then means two different things depending on the scenario. (c) **As
+`Counts`**, one number per field. The times are not whole numbers and the passes are a list, so the shape
+would not fit without inventing names for each pass's fields.
+**Chosen:** (a). The frame report is an object and reaches a reader as one; `Produced` keeps its one meaning
+(a line of text that says which ticks really ran). It is also how `systems` and `storeHashes` already reach
+the report.
+**To change it later:** one field on `BenchmarkScenario`, one on the verb's scenario report, and whatever
+reads `lastTick` out of the JSON.
+
+## Q2 (T8, 2026-12-11): The hundred thousand moving pictures take a little longer than the guess allowed
+**Decision:** Should the picture test keep its guessed speed target, get lighter, or take the measured time?
+**Why it matters:** It is the speed promise for the heaviest scene the engine draws. The limits that decide
+whether play feels smooth are met with room; only the typical-frame figure, guessed before anything was
+measured, is missed.
+**Choices:**
+- **Take the measured time** (recommended): the typical frame becomes 4 milliseconds instead of 3. Play stays
+  smooth: the worst frame measured is still well inside the limit that matters.
+- **Make the scene lighter**: halve the pictures' size on screen, which measured faster. The figure holds, but
+  the test then proves less about a heavy scene.
+- **Keep the figure and keep working at it**: nothing is promised until it is met, and the rest of the drawing
+  work waits on a number that may need a different approach to reach.
+**Recommendation:** The two limits that decide whether a game feels smooth are met with room to spare, and the
+figure that is missed was a guess written down before anything had been measured.
+**Question:** `engine-render:sprites-load` measures a median of 3.65 to 3.80 ms on the owner's PC in Release
+against goal.md *Performance*'s **provisional** median budget of 3 ms, while the 99th percentile (4.66 to
+5.05 ms against 6.9) and the maximum (5.09 to 5.48 ms against 13.9) are met with room, at 0 hitches and 0
+bytes per frame. Is the provisional median loosened (to 4 ms), is the scene's shape lightened within the same
+budget, or does the work go on against 3 ms?
+**Context:** The scene is T1's chosen shape, unchanged: 100,000 sprites of 32 by 32 pixels over 8 textures of
+256 by 256, every sprite moving every frame, 102,400,000 covered pixels a frame (27.8x the target's own), on
+a 2,560 by 1,440 offscreen target (progress.md, T1, *the `sprites-load` scene's shape*). The 6.9 ms and
+13.9 ms figures are design section 9's own frame targets and are **not** provisional (goal.md, *Decisions
+already made*); the 3 ms median is the provisional one, and T1 noted it was set "without a measurement" of
+this loop. Where the frame goes, measured through the public render API with a throwaway under the git-ignored
+`tmp/t8/phases` (minimums over 300 frames, so the fastest frame is the one least disturbed by the owner's own
+programs): moving every sprite 0.11 ms, `BeginFrame` 0.00, the 100,000 `DrawSprite` calls 0.93, the rest of
+`EndFrame` up to the submit 0.60 - 1.54 ms of CPU - and a frame minimum of 2.89 ms, so about 1.35 ms is the
+GPU's own work after the submit. T8 cut 0.9 ms of CPU out of that figure first (progress.md, T8: texel
+reciprocals, and sorting by keys of their own rather than by chasing records), from 2.44 ms to 1.54; a third
+attempt, skipping the GPU render pass of a pass with nothing to draw, measured nothing and was reverted.
+What is left on the CPU is 100,000 public-API validations and one 40-byte record a sprite, and the GPU's
+1.35 ms is the fill of 102.4 million pixels: neither has another 0.7 ms in it that this session could find.
+The PC is the owner's own and in use (a game, Steam, a QEMU virtual machine, Chrome, agents) and the agent job
+confines a run to half its processors; the figures above are the quietest of eleven runs, taken with the GPU's
+3D engines reading 0 %. Busier runs measured medians of 5.3 to 22.7 ms, which is the PC and not the scheme.
+**Options:** (a) **Loosen the provisional median to 4 ms** (the owner's call: a budget is never loosened by an
+agent). 1.3x the measured median, which leaves room for the busy PC the owner games on, and still a quarter
+of design section 9's 13.9 ms ceiling. Nothing in the engine changes; the baseline is recorded and T8 closes.
+(b) **Lighten the scene to T1's option (b)**, 16-pixel sprites: 25.6 million covered pixels instead of
+102.4 million, measured at a median of 0.854 ms in T1's spike. The 3 ms median then holds with room, but T1
+rejected that shape because "it leaves the frame so short that the machine's own noise is most of what the
+99th percentile shows", and a budget that passes by being small is what T1 chose the heavy shape to avoid.
+(c) **Keep 3 ms and keep working.** The two measured levers are gone; what is left is a different sprite
+scheme (T1 measured three and chose this one) or fewer validations on the public path, neither of which looks
+like 0.7 ms. T8 stays blocked meanwhile and no baseline is recorded for the scene.
+**Answer:** _(owner)_
