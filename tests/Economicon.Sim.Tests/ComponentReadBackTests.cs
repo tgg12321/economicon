@@ -113,6 +113,51 @@ public class ComponentReadBackTests
         Assert.That(loaded.Age.Hash(), Is.EqualTo(saved.Age.Hash()));
     }
 
+    // The bug this catches: a read that restores each table as it reads it, so bytes that go wrong at the
+    // last table leave the component holding some of the saved world's rows and some of its own.
+    [Test]
+    public void ReadBytes_OfBytesThatGoWrongAtTheLastTable_LeavesTheComponentAsItWas()
+    {
+        using var host = new WorldHost();
+        var loaded = SmallHerd(host);
+        var before = loaded.Age.Hash();
+        var bytes = SmallHerdAges();
+
+        // The trees are the second of the ages' two tables: the first is read whole before this goes wrong.
+        bytes[^32] = 1;
+        bytes[^24] = 0;
+
+        Assert.Throws<ByteFormatException>(() => loaded.Age.ReadBytes(bytes));
+
+        Assert.That(loaded.Age.Hash(), Is.EqualTo(before));
+        Assert.That(Herding.AgesVisited(loaded), Is.EqualTo(new[] { AgeOfTheMule, AgeOfTheFirstTree, AgeOfTheLastTree }));
+    }
+
+    // More rows than a table of the loaded world started with: the read grows every column of the table it
+    // brings the rows to, as a batch of spawns does.
+    [Test]
+    public void ReadBytes_OfMoreRowsThanTheLoadedWorldsTableStartedWith_GrowsItAndHashesTheSame()
+    {
+        using var savedHost = new WorldHost();
+        using var loadedHost = new WorldHost(startingEntityRows: 4);
+        var saved = new HerdModule();
+        var savedWorld = savedHost.Build([saved]);
+        var ages = new long[20];
+        for (var i = 0; i < ages.Length; i++)
+        {
+            ages[i] = 1_000 + i;
+        }
+
+        Herding.SpawnTrees(savedWorld, saved, ages);
+        var loaded = new HerdModule();
+        _ = loadedHost.Build([loaded]);
+
+        RestoreEvery(saved, loaded);
+
+        Assert.That(loaded.Age.Hash(), Is.EqualTo(saved.Age.Hash()));
+        Assert.That(Herding.AgesVisited(loaded), Is.EqualTo(ages));
+    }
+
     [Test]
     public void ReadBytes_OfBytesWithAnotherFormVersion_IsRefusedNamingTheComponentAndBothVersions()
     {

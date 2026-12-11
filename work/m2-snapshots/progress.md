@@ -359,3 +359,163 @@ has a column of this type, so no store's bytes and no committed hash moved.
 - `IdTable.TryGetSection` walks the sections. With two or three that is right; a table with many sections
   would want a lookup.
 - `ContentRef` has no ordering. Nothing sorts references yet; `m3-defs-database` may want it.
+
+## T3: every store reads its own byte form back, and the allocator takes its state back, 2026-12-11
+
+`ReadBytes` on each store kind (`TableStore`, `Component`, `EntityIdStore`), the rows a component's bytes
+bring with them (`ArchetypeTable.Restore`, `EntityTables.Restore`), `EntityIdAllocator.Restore` with the
+check that tells a state of this world from one that is not, the guard that keeps a restore out of a running
+tick, and 62 tests.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 51.8s` (build, fast tests, guard scan).
+The new tests, all green: `EntityIdAllocatorRestoreTests` (13, in `Economicon.Core.Tests`),
+`TableStoreReadBackTests` (16), `EntityIdStoreReadBackTests` (12), `ComponentReadBackTests` (19),
+`TunablesStoreReadBackTests` (2), and one case added to `WorldStoreAccessTests`. Two bugs the tests caught
+while they were written, both fixed: a restored allocator kept the reuse counters of the slots its new state
+does not reach, so the first ID of such a slot carried the old counter
+(`Restore_OverAnAllocatorThatHandedOutIds_ReplacesWhatItHeld`,
+`ReadBytes_OfTheBytesOfAnAllocatorThatHandedOutNothing_LeavesAStoreThatStartsFromTheFirstSlot`); and the
+first draft of the component's read applied each table as it read it, which a refusal at the last table
+would have left half done (`ReadBytes_OfBytesThatGoWrongAtTheLastTable_LeavesTheComponentAsItWas`).
+
+**What I looked at, not only the tests.** A throwaway host in the gitignored `tmp/readback-look/`, built
+against `Economicon.Sim` through the public API alone, runs a world of one table store (grid-shaped), two
+components, two archetypes, a tunable and a spawning, writing and removing system for three ticks, then
+reads every store's bytes into a second world built from the same module and prints the result as JSON. Four
+of the five stores read back and hash to the saved world's number exactly (`look:ledger` 72 bytes,
+`look:count` 96, `look:name` 56, `engine:tunables` 32, each `"equal": true` with a different
+`loadedHashBefore`); the fifth, `engine:entity-ids`, is `"readBackPublicly": false`, because the world's own
+store of its entity IDs is internal and waits on T4's world-level restore (see the decision below). The
+loaded world's four live entities print by their own IDs (`2#1`, `4#1`, `1#1`, `3#1`) with their own counts
+and with the two that have a name having one, which is the same list the saved world prints: the archetype
+each entity sits in came back with the rows a component's bytes carry.
+
+### Decision: how reading a store's bytes back is exposed, and what it refuses (T3, 2026-12-11)
+**Options:**
+- **On each store, as `ReadBytes(ReadOnlySpan<byte>)`, public on `TableStore` and `Component` and internal on
+  `EntityIdStore`, taking exactly that store's bytes.** Every store already writes itself through
+  `IStateStore.WriteBytes` (src/Economicon.Sim/IStateStore.cs:21) and T1's measurement chose one pooled
+  writer per store, so a snapshot holds each store's bytes as a block of its own and a read of exactly one
+  block is the shape the snapshot already has. It also makes "bytes cut short" and "bytes left over" one
+  question a store can answer in its own terms: a table of a given registration has one byte length, so the
+  read refuses both by comparing that length, naming the store and both numbers.
+- **On each store, as `ReadBytes(ref ByteReader)`, reading out of the middle of a snapshot.** What
+  `IdTable.Read` does (src/Economicon.Content/IdTable.cs:100). Rejected here: a store that reads out of a
+  shared reader cannot tell bytes left over from the next store's bytes, so the "bytes after the end"
+  refusal the task asks for would belong to the caller and not name the store. T6 chunks the snapshot and
+  hands each store its own block, so nothing needs the shared-reader shape.
+- **On the world, as one call per store ID.** Rejected *for this task* and left to T4: a world-level restore
+  has to refuse before it changes anything (T5's "a world a restore refused is unchanged"), which means
+  checking every store against the snapshot before any of them is read, and it has the tick, the seed, the
+  queued commands and the ID table to restore beside the stores. That is T4's and T5's work, and it reaches
+  the stores through the internal `IWorldStore`; adding a world-level call here would have no caller.
+- **On the public `IStateStore`.** Rejected: `Economicon.Persistence` will reach stores through the
+  world-level call above, so a public read-back on the interface has no caller outside the engine, and it
+  would widen an interface that is what the hash trail and a snapshot read a store through. The one cost is
+  the look above: a host cannot restore `engine:entity-ids` by itself today. T4 closes that.
+
+**What a read refuses**, each with a test and each as `ByteFormatException` and no other type, naming the
+store: a form version that is not 1; a header that does not match the registration (a table's column count,
+row count or a column's type code; a component's value width or number of archetype tables; more slots than
+the world holds live IDs, or more free slots than slots); a row count past what the world may hold at once; a
+row under an entity ID whose slot this world cannot hand out or whose reuse counter is even (an entity that
+is gone); rows not in ascending entity ID order; an allocator state whose free list is not the slots its
+counters say are free (`EntityIdAllocator.ReasonItIsNotAState`); a byte of a block's zero padding that is not
+zero; and bytes cut short or left over at the end. The padding is checked rather than skipped for the reason
+`ByteReader.ReadBool` gives: a value has one byte form, so equal bytes and equal values stay one question.
+
+**Limits are the registration's, not constants and not passed in.** Every count a read takes is bounded by
+what the store was registered with - a table's own column and row counts, the world's `MaximumLiveEntityIds`
+(`EntityTables.MaximumRows`, `EntityIdAllocator.MaximumLiveIds`) - which is tighter than any number a caller
+could hand in, so `ReadBytes` takes no limit parameter. Nothing is sized by a count the bytes claim: the
+three allocation tests show a read that claims a billion rows or slots allocating only its refusal (1,256 B
+for a table, 1,440 B for the entity IDs, 1,544 B for a component, against bounds of 2,048 B), and reading
+back the 32,000,024-byte grid table of T1's shape allocates **exactly 0 bytes** over three measured reads
+(`ReadBytes_OfTheLargeGridTablesBytes_AllocatesNothing`).
+
+**Sources:** read in this session: src/Economicon.Sim/TableStore.cs:11-30 and :255-300 (the form, the
+eight-byte block alignment, and that a column's block is the array as it is in memory, so a read is one
+`CopyTo` into the array the table already has); src/Economicon.Sim/Component.cs:14-22 and :69-90 (the form's
+tables, their row counts and the entity ID of each row); src/Economicon.Sim/EntityIdStore.cs:11-21 and
+:53-66; src/Economicon.Sim/ArchetypeTable.cs:1-60 and :120-200 (what a table holds, and that `HoldRows` grows
+every column of the table through its components); src/Economicon.Sim/EntityTables.cs:24-30 and :180-200
+(`_locations` by slot, and that a stale entry cannot give a wrong answer because `Holds` compares the ID in
+the row); src/Economicon.Core/EntityIdAllocator.cs:30-60 and :100-175 (the free list as a chain through the
+slots, the counters, and that `Allocate` refuses a spent slot, which fixes 1 to `uint.MaxValue - 1` as the
+counters a state may carry); src/Economicon.Core/ByteReader.cs (every count checked against the bytes really
+left before it sizes anything, and `ReadBool`'s "a value has one byte form"); src/Economicon.Core/ByteFormatException.cs
+(its public constructor, so `Economicon.Sim` raises the one exception the reader does, as
+src/Economicon.Sim/SetTunable.cs:66-82 already does); src/Economicon.Core/NamespacedId.cs:166
+(`ReasonItIsNotAnId`, the pattern `ReasonItIsNotAState` follows: the owner of a rule words it, and whoever
+reads bytes wraps it in a `ByteFormatException`); src/Economicon.Sim/SystemStoreAccess.cs:180-230 (`Reading`
+lets a host read between two ticks and `Writing` refuses when no system runs, so a restore needed a check of
+its own rather than either).
+
+### Decision: no store's byte form has to change to be read back (T3, 2026-12-11)
+The task asks whether any form must change, naming two worries. Neither needs one, so **no golden file and no
+committed hash moved** - the gate's "Notes for review" list is T2's three files and nothing of this task.
+- **Which archetype each entity sits in.** A component's form already writes, per archetype table it is in,
+  that table's row count and the entity ID of every row (src/Economicon.Sim/Component.cs:14-22). So a
+  component's own bytes say which of its tables each of its entities is in and in which row, and reading them
+  back is what puts the rows there: `Component.ReadBytes` calls `EntityTables.Restore` for each of its tables.
+  Where a table has more than one component, each of them carries the same rows and the read writes them
+  again, which costs a copy at load and nothing at a tick. A table of an archetype with **no** component is
+  in no store's bytes at all; nothing in the engine or the tests registers one, and T4's whole-world snapshot
+  is where that would have to be refused or recorded (follow-up below).
+- **The allocator's free-slot order.** Already in the form: the free slots are written "in the order the next
+  allocations take them" (src/Economicon.Sim/EntityIdStore.cs:11-21), which is exactly what `Restore` rebuilds
+  the chain from. The counters give which slots are alive. Nothing else is in the allocator.
+- **A table store and the tunables store** are self-describing already (version, column count, row count, type
+  codes, then the columns), and the tunables store *is* a table store (`WorldTunables.Build`,
+  src/Economicon.Sim/WorldTunables.cs:144), so its rows come back in the ordinal ID order both worlds put them
+  in whatever order their modules registered.
+
+### Decision: a restore replaces what a store holds, and no system may make one (T3, 2026-12-11)
+**Options:**
+- **Replace, and refuse a restore while a system is running.** `ReadBytes` overwrites every value, row and
+  free slot the store held, and `SystemStoreAccess.Restoring` refuses it during a tick naming the system. A
+  host restores between two ticks, which is where `Reading` already lets it look at whatever it likes
+  (src/Economicon.Sim/SystemStoreAccess.cs:180-190). The alternative of going through the write check was
+  wrong both ways round: `Writing` refuses when *no* system is running, which is the one moment a restore
+  belongs in, and lets a system that declared the store rewrite every row under its own feet.
+- **Add to what the store holds, or refuse a store that is not empty.** Rejected: a world restored twice, or
+  restored after it ran, would then hold rows or slots of both, and `m2-saves` loading over a running world
+  would need a clearing call of its own. Replacing makes a restore the same operation whatever the store held,
+  which is what T5's continuation check rests on.
+- **Refusing when two components of one table disagree about its rows.** Not done: a store's read can check
+  its own bytes only, and the components of one snapshot agree by construction. A snapshot whose components
+  disagree is caught where it matters, by T5's "the restored world's hash equals the saved world's", because
+  the component whose rows were overwritten then hashes to something else. T4 may add the check at the
+  world level, where both components' bytes are in hand (follow-up below).
+**To change it later:** the three `ReadBytes` calls and `ArchetypeTable.Restore` would change; the refusals,
+the allocator's `Restore` and every test of them would stand.
+
+### Notes for review this task added
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares `EntityIdAllocator.Restore`,
+  `EntityIdAllocator.ReasonItIsNotAState` and `EntityIdAllocator.MaximumLiveIds` - the allocator restore
+  goal.md's *Owner files this goal may change* names for this task. `ReasonItIsNotAState` is public because
+  `EntityIdStore` is in another assembly and has to word the same rule as a `ByteFormatException`;
+  `MaximumLiveIds` is the bound the world was built with, which the refusal names. Nothing was removed.
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: declares `TableStore.ReadBytes` and `Component.ReadBytes`,
+  the two public store kinds' read-back, the same item. Nothing was removed.
+- No golden, baseline, test or setting was changed, and no existing test was renamed or removed:
+  `WorldStoreAccessTests` gained one case and nothing of it moved.
+
+### Follow-ups noticed (not tasks)
+- `TableStore` passed the guard's 400-line limit, so its read-back is a partial file,
+  `src/Economicon.Sim/TableStore.ReadBack.cs`. Nothing else moved.
+- An archetype with no component at all is in no store's bytes, so its entities would not survive a
+  whole-world snapshot. Nothing in the engine or the tests registers one; T4 either refuses it at build or
+  records those rows itself.
+- `EntityIdAllocator.ReasonItIsNotAState` allocates one byte per slot for its duplicate check (a free slot
+  named twice has to be told from one named once). That is a load, never a tick, and T7's zero-allocation
+  rule is about taking a snapshot; a restore that must not allocate would need another way to check.
+- T4 could check, where it has every store's bytes in hand, that the components of one archetype table claim
+  the same rows. A store's own read cannot.
+- The only public way to list every store of a world is still its hash trail, which needs a closed hash tick
+  (T1's follow-up, reached again by the look above). T4 needs one that does not.
+- One gate run was red on four **other** fixtures' fast tests (a log-writing test, a profiler test, an
+  8-thread job test and a field-image scenario) each taking 1.0 to 1.1 s against the 1 s limit, while a qemu
+  VM, Steam and two games were resident; the next run, quieter, was green in 33.7 s and no run ever failed a
+  test of this task. Judged as *Performance*'s "re-measured once the PC is quieter" rule allows, as T2's
+  entry records for the same fixtures.
