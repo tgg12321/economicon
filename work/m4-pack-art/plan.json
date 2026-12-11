@@ -21,7 +21,7 @@
         "At least two real options for reusing decode buffers (for example one buffer a loader thread keeps at the largest image it has seen, against an array pool) are compared against zero allocation on the frame thread, the limits and NativeAOT, with the choice and why."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

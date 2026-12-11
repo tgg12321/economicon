@@ -54,3 +54,351 @@ public), `src/Economicon.Core/PublicAPI.Unshipped.txt` (T5, only if the readback
 `PngEncoder` gains RGBA input), and `src/Economicon.Render/PublicAPI.Unshipped.txt` (T5 and T6). No process
 file is needed by any task; the field images' goldens and fingerprint are not changed (T5 proves they are
 untouched).
+
+## T1: the spike (2026-12-11)
+
+No public surface was built in this task. Everything below comes from a throwaway prototype under
+`tmp/png-spike/` (git-ignored, deleted at the end of the session) and from the pages listed under *Sources*,
+all opened in this session.
+
+**The machine, and what was running on it.** AMD Ryzen 9 9950X3D, 16 cores / 32 threads, 31.1 GB RAM,
+Windows 11 Pro 10.0.26300, .NET 10.0.16 x64, workstation GC with background collection, the process holding
+16 logical cores (the agent job's affinity). The owner's PC was in normal use: Chrome (several processes,
+1,831 s of CPU on the largest), Discord, Steam's web helper, MSI Afterburner, a Jagex launcher and
+Scapewatch. CPU load 1% at the time of the runs, 7.6 GB free. Every number below is "as measured on a busy
+PC" (workflow doc: a pass stands as measured).
+
+### Decision: which PNG forms the reader accepts (T1, 2026-12-11)
+
+**Options:**
+- *(a) Bit depth 8, non-interlaced, colour type 2 (truecolour) and 6 (truecolour with alpha).* The set
+  goal.md defaults to. Windows' own PNG codec, asked on this PC to save a 32-bit ARGB bitmap and a 24-bit RGB
+  one, wrote exactly these two forms and nothing else: `gdi-argb.png` came out bit depth 8, colour type 6,
+  interlace 0; `gdi-rgb24.png` bit depth 8, colour type 2, interlace 0. `PngEncoder` writes colour type 2.
+  So every PNG the repo itself produces, and every PNG Windows produces from a truecolour source, is in this
+  set.
+- *(b) The same plus colour type 3 (palette) and colour type 0 (8-bit greyscale).* Asked to save an 8-bit
+  indexed bitmap, Windows' codec wrote colour type 3 with a 768-byte `PLTE` and a 40-byte `tRNS`; a GIMP
+  forum thread reports GIMP's default PNG export picking "the most compact format possible based on the
+  file's content", which can be a palette image even from an RGB source. So a modder exporting with some
+  tools' defaults can land outside (a). Palette costs a `PLTE`/`tRNS` read and an index expansion;
+  greyscale costs a channel expansion.
+- *(c) Add 16-bit depths and interlace (Adam7).* 16-bit doubles every buffer for precision no 8-bit RGBA
+  texture uses; Adam7 is seven passes and cannot be decoded a row at a time, so it would force the whole
+  image into a scratch buffer and undo the shape chosen below.
+
+**Sources:** W3C PNG Specification Third Edition, https://www.w3.org/TR/png-3/ — §6.1/§11.2.1 (colour type is
+a sum of flags: 1 palette, 2 truecolour, 4 alpha; type 2 allows depths 8 and 16, type 6 allows 8 and 16),
+§8.1 ("Other values of interlace method are reserved"), §11.2.2 (`PLTE` optional for types 2 and 6, forbidden
+for 0 and 4), §4.4.2 (a suggested palette "may be constructed even when the PNG image is not
+indexed-color"), §13.2 ("Unexpected values in fields of known chunks ... shall be checked for and treated as
+errors"). Experiment on this PC: three bitmaps saved through `System.Drawing`'s PNG codec and their `IHDR`
+bytes read back (quoted above). GIMP default-export behaviour: https://gimpchat.com/viewtopic.php?f=8&t=13677
+(a forum thread, several years old — weak evidence, and it argues for the message, not for the set).
+
+**Chosen: (a).** goal.md's *Scope → Out* keeps palette, greyscale, 16-bit and interlaced out "unless the
+repo's own art reaches one", and nothing in the repo reaches one: the base art is written by `PngEncoder`
+(type 2) and the generated test art is type 6. The boundary is the one goal.md's risk section already
+accepted, and goal.md notes that adding a form later breaks no pack. What the GIMP evidence changes is not
+the set but the error: the refusal names the form found *and* the forms supported, so a modder who exported a
+palette image knows to re-export as RGBA rather than being told only "unsupported".
+
+One thing the prototype got wrong is worth recording for T3: handed `gdi-indexed8.png` it did not check the
+colour type and failed later with "inflated data shorter than the header implies" — an accurate-sounding but
+useless message. The colour type, bit depth and interlace checks belong in the header read, before a byte of
+pixel data is touched.
+
+### Decision: where the reader lives (T1, 2026-12-11)
+
+**Options:**
+- *(a) `Economicon.Core`, beside `PngEncoder`.* Tier L (`<EconomiconSimTier>L</EconomiconSimTier>`), headless,
+  no project references of its own. `Crc32` is `internal` to this project and the reader needs it for every
+  chunk, so here it needs no new public surface; anywhere else `Crc32` would have to become public API, which
+  its own doc comment argues against ("the engine's API is the encoder, not a checksum").
+- *(b) `Economicon.Content`.* Also tier L and headless, and it is where pack reading lives, which is where
+  the art comes from (T8). But it references `Economicon.Core`, so `Crc32` would have to go public, and the
+  reader is not content-shaped: it decodes bytes and knows nothing about packs.
+
+**Sources:** `src/Economicon.Core/Economicon.Core.csproj` (tier L, `InternalsVisibleTo` for its own tests),
+`src/Economicon.Core/Crc32.cs:12` (`internal static class Crc32`), `src/Economicon.Content/Economicon.Content.csproj`
+(references Core), `quality/BannedSymbols.Sim.txt`.
+
+**Chosen: (a) `Economicon.Core`.** It is goal.md's default, it keeps the encoder and the reader together, and
+it is the only placement that needs no new public surface for the checksum. Tier L binds the reader: no
+`System.Math` (the prototype's `Math.Min` becomes an integer comparison; the Paeth predictor is already
+written with integer comparisons, which is also what the specification's pseudocode is), no
+`System.Diagnostics.Stopwatch`, no `System.Random`, culture-invariant messages via `FormattableString.Invariant`
+as the encoder's refusals already do. Nothing the reader needs is on either banned list: `Stream` and
+`ZLibStream` are already used by `PngEncoder` in this project.
+
+### Decision: the reader's shape, and how decode buffers are reused (T1, 2026-12-11)
+
+This is the question goal.md's risk *Garbage collection from large decode buffers* asks about ("100 files of
+4 MB each land on the large object heap; a full collection can pause the frame thread").
+
+Measured on the file below: a generated 1024 x 1024 RGBA image (64-pixel tiles over a per-pixel gradient,
+alpha varying by tile, so it compresses like art rather than like a flat colour), Sub-filtered, written with
+`ZLibStream` at `CompressionLevel.Optimal`: **71,264 bytes** on disc, 4,194,304 bytes of pixels (4.00 MiB),
+a ratio of 58.9:1. Its filtered rows inflate to 4,195,328 bytes. Release build, after warm-up.
+
+**Options, each measured:**
+
+| Shape | One decode (11 runs) | Allocated per decode | Scratch held | On the large object heap |
+|-------|---------------------|----------------------|--------------|--------------------------|
+| Buffer every filtered row, a fresh buffer each time | 2.49 ms | 8,461,224 bytes | — | 4 MiB + 4 MiB, churned |
+| Buffer every filtered row, kept at the largest seen | median 1.78 ms (min 1.77, max 2.33, spread 0.56) | 312 bytes | 4 MiB per reader | yes, 4 MiB per reader |
+| Buffer every filtered row, `ArrayPool<byte>.Shared` | 1.70 ms | 312 bytes | pooled | yes, and shared process-wide |
+| **Stream the rows: two row buffers and two 64 KiB staging buffers** | median 4.36 ms (min 4.33, max 6.68, spread 2.35) | 568 bytes | **136 KiB per reader** | **no** |
+
+Over 100 decodes of that file:
+
+- fresh buffers each time: 249 ms, **807.0 MiB allocated**, 23 gen0 / 23 gen1 / **23 gen2** collections,
+  2.42 ms of GC pauses, the large object heap growing 28.3 -> 40.3 MiB.
+- buffers kept at the largest seen: 175 ms, **0.0 MiB allocated**, 0 collections of any generation, 0.00 ms
+  of GC pauses.
+- `ArrayPool<byte>.Shared`: 170 ms, 0.0 MiB allocated, 0 collections.
+
+With the pixels handed on rather than reused — the loader's real shape, 100 textures each keeping its own
+4 MiB buffer for the uploader, 400 MiB of pixels alive at the end:
+
+- buffering the filtered rows: 303 ms (3.03 ms a texture), 2 gen2 collections, **0.26 ms** of GC pauses in
+  total, **worst pause inside one load 0.15 ms**, large object heap 20 -> 368 MiB. No load paused over 1 ms;
+  none over 13.9 ms.
+- streaming the rows: 368 ms (3.68 ms a texture), 2 gen2 collections, 0.34 ms of pauses, worst inside one
+  load 0.19 ms, the same heap growth (it is the pixels, not the scratch).
+
+A spin loop on a second thread at above-normal priority, standing in for the frame thread while 100 textures
+(400 MiB of pixels) decoded on this one, saw a **worst interval of 0.84 ms over 398 iterations and nothing
+over 13.9 ms**. That is not a frame time — it is what the collector did to another thread — but it says the
+pauses this work causes are an order of magnitude inside the frame budget.
+
+**Chosen: stream the rows.** The reader walks the chunks without ever holding one, reads the consecutive
+`IDAT` chunks as one byte stream through a 64 KiB staging buffer (the mirror of the encoder's
+`IdatChunkStream`), inflates a row at a time into a two-row window — the filter byte travelling with its row,
+so it is one read a row through the inflater, not two — unfilters against the previous row and writes RGBA
+straight into a buffer the caller owns. The two row buffers are kept at the largest seen, as `PngEncoder`
+keeps its own.
+
+Why, against a shape that is 2.4 times faster: **the largest buffer the reader ever holds is 64 KiB, under
+the 85,000-byte large object heap threshold, whatever the file declares.** For the biggest image the limits
+allow, 4096 x 4096 RGBA, the buffering shape would hold **64 MiB** of scratch per loader thread for the life
+of the process; streaming held **160 KiB** and still decoded it exactly (33.92 ms, min 33.78, max 34.43 over
+5 runs; the file is 0.92 MiB, the pixels 64 MiB). The risk goal.md names stops existing by construction
+rather than by a buffer-reuse policy, and so does a whole class of untrusted-input problem: a file cannot
+make the reader hold memory in proportion to the size it declares, which is what "never by trusting the
+sizes a file declares" asks for. Decode time is explicitly "recorded as evidence, not budgeted" (goal.md,
+*Performance*), the frame budget is untouched, and 2.6 ms more per texture lands on a background thread.
+
+`ArrayPool<byte>.Shared` was rejected for the scratch even in the buffering shape: it allocates no less than
+a kept buffer (312 bytes either way), and `Shared` is process-wide, so what a loader thread holds would
+depend on what else in the process rented and returned — worse for predictability, for no gain. Streaming
+makes the question moot: 136 KiB is not worth pooling.
+
+**Against the other two things this choice has to answer to.** *Zero allocation on the frame thread*: the
+reader never runs on the frame thread - decoding is loader-thread work (goal.md, *Decisions already made*:
+"Loading may allocate (it is background work)"), so what the frame thread can see of this choice is not
+allocation but collection pauses, and those are what the numbers above measure (worst pause inside one load
+0.15 to 0.19 ms; the spin-loop thread's worst interval 0.84 ms, nothing over 13.9 ms). `Allocation.Measure`
+counts the calling thread only, which is why T6 can measure a frame while loaders run. The streaming shape
+helps here twice over: holding no large buffer is one fewer thing on the large object heap for a gen2
+collection to walk, and the 568 bytes a decode does allocate are the inflater and the two stream wrappers,
+all gen0. *NativeAOT*: `quality/Economicon.props:14` sets `IsAotCompatible` for every project, so the trim
+and AOT analyzers are build errors everywhere and not only in CI's `native-aot` job
+(`.github/workflows/ci.yml:109`), and the job republishes the CLI with `PublishAot=true` and compares its
+JSON output byte for byte against the JIT build's. The chosen shape has nothing for those analyzers to
+object to: arrays, spans, a `Stream` subclass (virtual calls, which AOT compiles like any other) and
+`ZLibStream`, which `PngEncoder` in this same project already publishes through that job. No reflection, no
+dynamic code, no generic instantiation over anything but `byte`. `ArrayPool<byte>.Shared` would also have
+been AOT-clean, so AOT did not decide between the options - it only rules out shapes nobody proposed.
+
+**Follow-up (not this goal):** inflating into a 64 KiB block and unfiltering rows out of it, instead of one
+read a row, should recover most of the 2.6 ms while keeping everything off the large object heap. It needs
+rows that straddle a block boundary handled, and the decode time is not budgeted, so it is not worth the code
+now. Worth revisiting only if T7's scene misses its budget.
+
+### Decision: does the reader check the zlib check value itself? (T1, 2026-12-11)
+
+The question goal.md's risk list raises (".NET's zlib stream may not check the zlib checksum unless read to
+the end"). Answered by experiment, output quoted verbatim from the prototype.
+
+**What .NET actually does.** A 65,536-byte payload packed to a 1,236-byte zlib stream:
+
+```
+  a wrong check value, read to the end: InvalidDataException: The archive entry was compressed using an unsupported compression method.
+  a wrong check value, stopping one byte short of the end: no exception, 65535 bytes out
+  a corrupt deflate body (one byte in the middle flipped): InvalidDataException: The archive entry was compressed using an unsupported compression method.
+  a wrong zlib header (CMF byte 0x99: window over 32768): InvalidDataException: The archive entry was compressed using an unsupported compression method.
+  reading fewer bytes than the stream holds, then stopping: no exception, 16 bytes out
+  asking for more bytes than the stream holds: no exception, 65536 bytes out
+  trailing rubbish after a whole, valid zlib stream: no exception, 65536 bytes out
+```
+
+So `ZLibStream` **does** verify the check value — but only if the stream is read to its end, and its message
+for every fault is the same misleading sentence about an unsupported compression method.
+
+**Truncation it never reports at all.** Cutting bytes off the end of that same stream:
+
+```
+  last 1 of 1236 bytes cut: no exception, 65536 bytes out
+  last 4 of 1236 bytes cut: no exception, 65536 bytes out
+  last 8 of 1236 bytes cut: no exception, 65009 bytes out
+  last 16 of 1236 bytes cut: no exception, 59333 bytes out
+  last 64 of 1236 bytes cut: no exception, 26309 bytes out
+  last 256 of 1236 bytes cut: no exception, 875 bytes out
+  last 1200 of 1236 bytes cut: no exception, 0 bytes out
+```
+
+Not one depth threw. Cutting exactly 4 bytes removes the whole check value and `ZLibStream` still returned
+all 65,536 bytes: **a missing check value is not an error to .NET, only a wrong one is.** A truncated file is
+therefore invisible unless the reader counts what came out.
+
+**What raw deflate gives instead.** `DeflateStream` (the same bytes without zlib's 2-byte header and 4-byte
+trailer) has no check value to verify, and it shows: of the 1,230 bytes of that deflate stream flipped one at
+a time, **71 threw, 627 returned a different length with no error, and 532 returned 65,536 bytes of silently
+wrong data**. Raw deflate detects structural damage only (an invalid block type, a broken Huffman table):
+
+```
+  first byte set to 0x07 (an invalid block type)     InvalidDataException
+  byte 40 set to 0xFF                                InvalidDataException
+  byte 200 set to 0xFF                               no exception, 65536 bytes out
+  every byte from 300 on set to 0xFF                 no exception, 7648 bytes out
+```
+
+**What the check value costs.** Over a 1024 x 1024 RGBA image's 4,195,328 filtered bytes:
+
+```
+  ZLibStream    inflate: median 0.84 ms (min 0.83, max 0.86)
+  DeflateStream inflate: median 0.80 ms (min 0.80, max 0.95)
+  DeflateStream inflate + Adler-32 here: median 1.71 ms (min 1.70, max 1.72)
+  Adler-32 here alone: median 1.54 ms (min 0.93, max 1.61)
+```
+
+`ZLibStream`'s own verification costs **0.04 ms**; computing it here costs **1.54 ms**, nearly doubling the
+decode. The spec never names the algorithm — §10.1 says only "The check value stored at the end of the zlib
+datastream is calculated on the uncompressed data represented by the datastream" and that it "is not the same
+as the CRC calculation used for PNG chunk CRC field values" — so the prototype settled it by arithmetic:
+Adler-32 as RFC 1950 §9 defines it came to `0x4155E2F7` for the test payload and `0xE895DC4E` for the 4 MiB
+one, matching each stream's own trailing four bytes exactly.
+
+**Chosen: `ZLibStream` inflates, and the reader counts the bytes it produced.** The check value is verified
+for free by .NET, so the reader does not compute it; what the reader must add is the count .NET does not
+check. It reads exactly `height x (1 + width x channels)` bytes and then asks for one more: a short read is
+"inflated data shorter than the header implies", a byte returned past the end is "longer than the header
+implies". The prototype proves both, against a file whose `IHDR` height was edited by hand and its CRC
+refixed:
+
+```
+  the honest file: decoded 64x64, 16384 bytes
+  rows for 64x64 but IHDR saying 64x63 (data longer): InvalidDataException: inflated data longer than the header implies
+  rows for 64x64 but IHDR saying 64x65 (data shorter): InvalidDataException: inflated data shorter than the header implies
+```
+
+Reading that one byte past the end is also what makes `ZLibStream` verify the check value, so the two
+requirements are satisfied by the same read. Two consequences T3 inherits are recorded as A2 below.
+
+### Decision: the limits (T1, 2026-12-11)
+
+Enforced while reading, by counting what arrives, never from a declared size.
+
+| Limit | Value | Where the number comes from |
+|-------|-------|------------------------------|
+| Widest and tallest | 16,384 pixels | The largest 2D texture dimension D3D12 and Vulkan guarantee at the feature levels this engine targets; past it no GPU could hold the texture the file decodes to. |
+| Most pixels | 16,777,216 | Exactly `PngEncoder.MaxPixels` (`src/Economicon.Core/PngEncoder.cs:26`), so the reader reads back everything the encoder can write, and goal.md's floor of 4096 x 4096 is met exactly (4096 x 4096 = 16,777,216). Together with the dimension limit it also admits any non-square shape within that count. |
+| One chunk's length | 67,108,864 bytes (64 MiB) | `ContentLimits.MaxFileBytes` (`src/Economicon.Content/ContentLimits.cs`), which defaults to 64 MiB: a chunk cannot be larger than the file holding it, so a tighter number would refuse files the pack layer admits and a looser one could not be reached. PNG's own ceiling is 2^31-1, which is what the limit is there to refuse. |
+| Total inflated bytes | 67,125,248 bytes | The filtered rows of the largest image allowed: `MaxPixels x 4 + MaxHeight`, which is exactly a 4096 x 4096 RGBA image's `4096 x (1 + 4096 x 4)`. Per file the reader uses the tighter figure the header implies; this is the ceiling a header can ask for at all. |
+
+The widest/tallest and pixel limits are checked in the header, before any pixel data is read, so a file
+declaring a huge image is refused having allocated nothing (goal.md's *Untrusted input* item, which T4
+proves with `Allocation.Measure`). The chunk-length limit is checked against the declared length before the
+chunk is walked — and because the reader streams, no chunk is ever held, so the limit bounds the work rather
+than an allocation. The inflated-byte limit is enforced by counting bytes out of the inflater: the prototype
+showed 64 MiB of zeros packing to 65,246 bytes, a ratio of 1029:1, and a 1 MiB produced-byte limit stopping
+that file after exactly 1,048,576 bytes with the rest left unread.
+
+goal.md's risk about `m3-content-packs`' one-file limit is already answered by those two numbers: 64 MiB
+admits the largest file the reader's limits allow (the 4096 x 4096 RGBA image the prototype decoded is
+0.92 MiB as a file, and even stored uncompressed its rows would be 64 MiB). T8 records the comparison again
+against whatever `ContentLimits` a host passes.
+
+**Who sets them.** goal.md's *Moddability* asks that "engine numbers a game or mod would tune (the reader's
+limits ...) are passed in by whoever creates the reader", so the limits are a record the caller may replace,
+in the shape `ContentLimits` already uses (`public sealed record` with `init` properties and defaults), not
+constants on the reader. T2 declares it.
+
+### Decision: which ancillary chunks the reader reads (T1, 2026-12-11)
+
+**Chosen: none. Every ancillary chunk is skipped, its CRC checked on the way past.** The reader recognises
+four chunk types by a four-byte comparison — `IHDR`, `PLTE`, `IDAT`, `IEND`, the four critical ones §4.8.2
+lists — and treats everything else by the case of its first letter: lowercase (ancillary) is skipped,
+uppercase (an unknown critical chunk) is refused.
+
+That follows the specification rather than a list of names, which matters because the list cannot be closed:
+§13.2 says "An unknown chunk type is **not** to be treated as an error unless it is a critical chunk", §13.1
+says "Encountering an unknown ancillary chunk is never an error. The chunk can simply be ignored" and
+"Encountering an unknown critical chunk is a fatal condition", and §13.5 says "Decoders shall recognize chunk
+types by a simple four-byte literal comparison; it is incorrect to perform case conversion on chunk types."
+
+What that means for the chunks goal.md asks about by name:
+
+- **`gAMA`, `cHRM`, `sRGB`, `iCCP`, `cICP` (gamma and colour profiles): read and ignored.** The pixels are
+  taken as the bytes in the file. Windows' codec wrote `sRGB` and `gAMA` into all three test files on this
+  PC, so these are not hypothetical; ignoring them means the engine treats art as already being in the colour
+  space `m4-render-core`'s texture format samples, which is that goal's decision, not this one (T6 quotes it).
+- **`pHYs`, `tIME`, `tEXt`/`iTXt`/`zTXt`, `bKGD`, `sBIT`, `eXIf`, `sPLT`, `hIST`, `tRNS`: ignored.** None
+  changes the RGBA of a truecolour image. `tRNS` in a truecolour image names one fully-transparent colour;
+  the repo's own art does not use it and goal.md's supported set does not include it, so it is ignored like
+  the rest — listed here because ignoring it is a choice, not an oversight.
+- **`acTL`, `fcTL`, `fdAT` (APNG): ignored**, which is what the spec intends — §4.9 says "a non-animated PNG
+  decoder will ignore the ancillary APNG-specific chunks and display the static image". An animated PNG
+  therefore decodes to its first frame rather than failing. Animation is out of scope (goal.md).
+- **`PLTE` in a truecolour image: recognised and ignored.** It is critical (uppercase), so it has to be known
+  by name or it would trip the unknown-critical-chunk refusal. §11.2.2 makes it optional for colour types 2
+  and 6, and §4.4.2 explains why it can be there at all — a suggested palette "may be constructed even when
+  the PNG image is not indexed-color" — with the spec recommending `sPLT` instead. The engine samples the
+  image's own pixels, so a suggestion is nothing to act on.
+
+### Sources opened in this session
+
+- W3C PNG Specification Third Edition (Recommendation, 24 June 2025): https://www.w3.org/TR/png-3/ —
+  §4.4.2 (suggested palette), §4.8.2 (the four critical chunks), §4.9 (APNG and static decoders), §5.3 and
+  §5.5 (chunk layout and CRC: the CRC covers type and data but not the length, initialised to all ones,
+  inverted out, stored most significant byte first), §5.4 (critical/ancillary by letter case), §5.6 Table 7
+  (IHDR "Shall be first", "Multiple IDAT chunks shall be consecutive", IEND "Shall be last"), §6.1/§11.2.1
+  (colour types and bit depths), §8.1 (interlace values), §9.2 Table 10 and 11 (the bytes x, a, b, c and the
+  five filters' reconstruction formulas; "Filters are applied to bytes, not to pixels"; "the bytes 'to the
+  left of' the first pixel in a scanline shall be treated as being zero"; "Unsigned arithmetic modulo 256 is
+  used"), §9.3 (Average: "The sum Orig(a) + Orig(b) shall be performed without overflow (using at least
+  nine-bit arithmetic)"), §9.4 (the PaethPredictor pseudocode; "The order in which the comparisons are
+  performed is critical and shall not be altered"), §10.1 (zlib: "shall specify method code 8 (deflate
+  compression) and an LZ77 window size of not more than 32768 bytes", "The additional flags shall not specify
+  a preset dictionary", and the check value's wording quoted above), §10.2 ("The concatenation of the contents
+  of all the IDAT chunks makes up a zlib datastream" and that the check value may be split across them),
+  §11.2.2 (`PLTE` and colour type), §11.2.3 (trailing bytes in the final IDAT: "A decoder should ignore these
+  trailing bytes"; zero-length chunk data), §13.1, §13.2 and §13.5 (error handling, quoted above).
+- RFC 1950, zlib format: §2.2 (the CMF/FLG header, `(CMF*256+FLG) mod 31 = 0`, FDICT) and §9 (the Adler-32
+  definition), checked by arithmetic in the prototype rather than read as a page.
+- GIMP's default PNG export picking the most compact form: https://gimpchat.com/viewtopic.php?f=8&t=13677
+- Experiments on this PC, all in `tmp/png-spike/`: three bitmaps through Windows' own PNG codec with their
+  `IHDR` bytes read back; the prototype reader against those files and against `PngEncoder`'s output; the
+  timing, allocation, large-object-heap and GC-pause runs quoted above; the `ZLibStream` and `DeflateStream`
+  fault matrices; the Adler-32 arithmetic.
+
+### How the outside-encoder test file was made (for T2)
+
+On this PC, in PowerShell with `System.Drawing` (Windows' own PNG codec, no library this repo references):
+a 64 x 64 `Format32bppArgb` bitmap filled with a 4 x 4 grid of 16-pixel tiles, alternating between an opaque
+blue-ish colour whose red and green vary by tile column and row and a half-transparent red-ish one, saved
+with `Bitmap.Save(..., ImageFormat.Png)`. It came out bit depth 8, colour type 6, interlace 0, with `sRGB`,
+`gAMA` and `pHYs` chunks before a single `IDAT` — 511 bytes. Its expected pixels were dumped by asking
+Windows to read the file back (`Bitmap.GetPixel` over all 4,096 pixels, written as straight RGBA), so the
+test data and its expectation both come from outside this repo.
+
+The prototype decoded it **exactly, all 4,096 pixels**, including the half-transparent tiles:
+`(0,0) = R32 G64 B200 A255`, `(16,8) = R219 G69 B31 A128`, `(63,63) = R176 G184 B200 A255`. The 24-bit file
+decoded to `R100 G149 B237 A255`, which is `Color.CornflowerBlue` with the alpha the reader supplies. T2
+commits the colour-type-6 file and its expected pixels and generates the rest; this session's prototype and
+its `outside/` folder are deleted with `tmp/`.
+
+The prototype also round-tripped each of the five row filters alone and all five mixed in one image (one per
+row, cycling), and `PngEncoder`'s own output read back exactly with alpha 255 — so the reader's shape is
+proved against the encoder before T2 writes the real one.

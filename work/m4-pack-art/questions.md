@@ -11,3 +11,44 @@ on CI runners and for anyone without that checkout, and the epic says CI never j
 runner.
 **Chosen:** (a). The owner can repeat each step from goal.md, *How the owner will check it*.
 **To change it later:** Nothing to redo.
+
+## A2 (T1, 2026-12-11): Pictures the engine reads are ordinary full-colour pictures, with or without transparency
+**Question:** Which PNG forms does the reader accept, and which does it refuse with a message?
+**Options:** (a) Bit depth 8, non-interlaced, full colour with and without an alpha channel (PNG colour
+types 2 and 6). Windows' own picture codec, asked on this PC to save a 32-bit and a 24-bit image, wrote
+exactly these two and nothing else; the engine's own writer writes the first. (b) Also palette and greyscale
+pictures: an 8-bit indexed bitmap through the same Windows codec came out as a palette picture, and a GIMP
+forum thread reports its default export choosing the most compact form for the content, so some tools'
+defaults land outside (a). (c) Also 16-bit channels and interlaced pictures: 16-bit doubles every buffer for
+precision an 8-bit texture never uses, and interlaced pictures cannot be read a row at a time, which would
+undo the memory shape chosen in T1.
+**Chosen:** (a), the set goal.md defaults to. Nothing in the repo reaches a palette, greyscale, 16-bit or
+interlaced picture: the base art is written by the engine's own writer and the test art is generated. What
+the GIMP finding changed is the error, not the set — a refusal names the form found *and* the forms accepted,
+so an art modder who exported a palette picture is told to re-export with transparency rather than just
+"unsupported".
+**To change it later:** Adding a form is additive and breaks no existing pack (goal.md says so too). Palette
+would need the palette and transparency chunks read and indices expanded, greyscale a channel expansion;
+both are small. Interlaced would need the whole image buffered, which would give up T1's decision to hold
+no large buffer.
+
+## A3 (T1, 2026-12-11): A damaged picture says its pixel data is damaged, without guessing how
+**Question:** goal.md asks for an error naming what is wrong for both a corrupt compressed stream and a
+wrong checksum. .NET reports the two identically. Does the reader tell them apart?
+**Options:** (a) One error naming the compressed pixel data as the fault and both causes. .NET's
+`ZLibStream` throws the same `InvalidDataException` with the same (and wrong) message - "The archive entry
+was compressed using an unsupported compression method." - for a corrupt deflate body, a wrong check value
+and a bad zlib header alike, measured in T1. (b) Tell them apart by inflating a second time as raw deflate
+on the error path and seeing whether that alone fails. Raw deflate detects only structural damage - of 1,230
+single-byte flips measured in T1, 71 threw and 532 returned silently wrong data - so the split would be
+accurate, and it would cost nothing on a good file. But it needs the bytes read twice, and the reader is
+handed a stream that may not rewind, so it is not always possible. (c) Compute the check value here instead
+of letting .NET do it: measured at 1.54 ms against 0.04 ms for .NET's own, nearly doubling a decode, for a
+distinction that tells a modder nothing extra.
+**Chosen:** (a). Both faults mean the same thing to whoever has to fix it - the picture file is damaged,
+export it again - and (b) cannot be relied on for a stream that does not rewind. The reader does add the
+check .NET does not do at all: T1 measured that `ZLibStream` never reports a truncated stream at any depth,
+and that a missing check value is not an error to it, so the reader counts the bytes it produced against the
+size the header implies and reports short or long data itself.
+**To change it later:** Option (b) is about twenty lines on the error path, for readers given a rewindable
+source; the two tests' expected messages would change with it.

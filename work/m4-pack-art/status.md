@@ -1,3 +1,3 @@
-**Now:** Planned in 8 steps; starting with research into picture files and what reading one costs
+**Now:** Researched how picture files are read and what one costs; building the reader next
 **Health:** on-track
-**Updated:** 2026-12-11T12:55:00Z
+**Updated:** 2026-12-11T19:00:45Z
