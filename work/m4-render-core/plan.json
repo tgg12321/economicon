@@ -143,7 +143,7 @@
         "T6",
         "T7"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 7; goal.md *Approach* 5, *Visibility* and *How the owner will check it* 2. `Economicon.Cli` gains a reference to `Economicon.Render` here, which goal.md's own headless list allows (outcome 8 names only `Economicon.Core`, `Economicon.Sim` and `Economicon.Testing`); see questions.md A1. A frame is measured as a `BenchmarkScenario` unit (questions.md A2). Only one lane at a time records a baseline, and 2560x1440 runs stay brief."
     },

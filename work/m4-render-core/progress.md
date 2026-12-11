@@ -1928,3 +1928,99 @@ owner's call on the provisional median of the sprites-load scene - 3 ms guessed,
 with the two non-provisional limits met with room), and T10 waits on `m4-platform-input` reaching `main`
 (`src/Economicon.Platform` on `origin/main` holds `App.cs` and `PlatformException.cs` and no window type, so
 the swapchain has nothing to attach to yet). status.md is `stuck` on Q2.
+
+## T8 closed: the owner answered Q2, the median is 4 ms and the scene has its baseline (2026-12-11)
+
+Q2 came back **"take the measured time"**: the provisional median of `engine-render:sprites-load` becomes
+4 ms, the 99th percentile (6.9 ms) and the maximum (13.9 ms) stay as design section 9 set them, the scene's
+shape is unchanged, and the first baseline for this PC is recorded against the new median. That was the only
+thing holding T8: everything else in it was built, tested and measured on 2026-12-11 (the entry above).
+
+### What changed
+- `src/Economicon.Cli/EngineSuite.Budgets.cs`: `SpritesLoadBudget.Median` is 4 ms instead of 3 ms, with the
+  comment saying whose number it is and why (the owner's answer to Q2), that the other two were never
+  provisional, and that no agent may loosen it further.
+- `tests/Economicon.Cli.Tests/EngineSuiteTests.cs`:
+  `Scenarios_TheEnginesRenderSuite_HoldSpritesLoadAtItsSceneAndBudget` pins the 4 ms median. Written first and
+  seen red ("Expected: Median = 00:00:00.0040000 But was: 00:00:00.0030000") before the budget moved.
+- `benchmarks/baselines.jsonl` gained the scene's baseline for this PC.
+
+Nothing else moved: the scene, the renderer, the suite and the report are as T8 built them.
+
+### The baseline, recorded on the owner's PC
+`econ bench --record` stores one run of a scenario at a time and the fifth run writes the median of the five
+as the baseline (`src/Economicon.Cli/BaselineRecording.cs`), and it refuses a run that is outside the
+scenario's own budget or its byte allowance. Release, `dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll
+bench engine-render --record`, six runs on this PC (Ryzen 9 9950X3D, RTX 3090, `direct3d12`, the agent job
+holding the session to processors 16-31), the scene at its own 2,560 by 1,440 and 102,400,000 covered pixels
+a frame:
+
+| run | median | 99th pct | maximum | hitches | bytes | recorded |
+|-----|--------|----------|---------|---------|-------|----------|
+| budget | ≤ 4 ms | ≤ 6.9 ms | ≤ 13.9 ms | - | 0 | |
+| 1 | 3.881 ms | 6.088 | 7.222 | 0 | 0 | run 1 of 5 |
+| 2 | 4.516 ms | 18.423 | 40.429 | 22 | 0 | **refused**, outside its budget |
+| 3 | 3.717 ms | 4.819 | 5.365 | 0 | 0 | run 2 of 5 |
+| 4 | 3.824 ms | 4.983 | 5.120 | 0 | 0 | run 3 of 5 |
+| 5 | 3.746 ms | 4.888 | 5.471 | 0 | 0 | run 4 of 5 |
+| 6 | 3.686 ms | 4.624 | 5.577 | 0 | 0 | run 5 of 5, baseline written |
+
+**Baseline for this machine: median 3,745,800 ns, 99th percentile 4,887,600 ns, maximum 5,470,500 ns.** Run 2
+was the owner's own programs taking the machine (22 hitches, a 40 ms worst frame); the recording path refused
+it rather than let it into the median, which is the behaviour the no-loosening rule wants and is why six runs
+made five. The `.recording.jsonl` file beside the baselines is gone, as it is meant to be once nothing is
+being recorded.
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 50.1s** (build 20.9s, fast tests 21.9s, guard scan
+  7.3s), with no note the goal did not already carry.
+- `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~EngineSuiteTests"`: 56 passed, 0
+  failed - the budget test and the two-suites test among them.
+- **The owner's own check 2**, `dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine-render`,
+  Release, **exit 0**:
+
+```
+ok      engine-render:sprites-load: median 3759100 ns, 99th percentile 4869400 ns, maximum 5299300 ns, hitches 0, bytes 0
+        engine-render:sprites-load: the median of 3759100 ns is +0.4 % against its baseline of 3745800 ns.
+        engine-render:sprites-load: the 99th percentile of 4869400 ns is -0.4 % against its baseline of 4887600 ns.
+        produced 106100000 sprites over 1061 frames on direct3d12, NVIDIA GeForce RTX 3090
+1 scenario: 1 passed, 0 failed.
+```
+
+- `--json` carries the last frame's report as an object (questions.md A6), read back from a real run:
+  `scenarios[0]` has `passes: true`, `medianNanoseconds: 3871500`, `allocatedBytes: 0`, `bytesAllowed: 0`,
+  `baseline` with the three recorded numbers, and `lastTick` with
+  `frameTimeMilliseconds 4.0987`, `cpuTimeToSubmitMilliseconds 2.339`, `targetWidth 2560`,
+  `targetHeight 1440`, `drawCalls 8`, `batches 8`, `spritesDrawn 100000`, `spritesSkipped 0`,
+  `uploadedBytes 0` and the four passes in order (`shadows`, `scene`, `overlays`, `ui`), the scene's 8 draw
+  calls all in `scene`.
+- **NativeAOT, re-proved on the merged tree** (the merge of `origin/main` landed after T8's own publish):
+  `dotnet publish src/Economicon.Cli -c Release -r win-x64 -p:PublishAot=true -o tmp/t8/econ-aot` ends at
+  `Economicon.Cli -> C:\Users\Trenton\source\repos\economicon--m4-render-core\tmp\t8\econ-aot\` with **0
+  warnings and 0 errors**, no trim or AOT warning. The native binary measures the scene and judges it against
+  the stored baseline: `tmp/t8/econ-aot/econ.exe bench engine-render` gives
+  `ok engine-render:sprites-load: median 3750500 ns, 99th percentile 4775500 ns, maximum 6425900 ns, hitches 0,
+  bytes 0`, `+0.1 %` against the baseline, exit 0. CI's `native-aot` job publishes the same for `linux-x64`.
+
+### Notes for review
+- `benchmarks/baselines.jsonl` gained `engine-render:sprites-load`. It is the scene's **first** baseline and
+  not a re-recording of one: the file held no entry for it, and `econ bench --record` never writes over a
+  stored baseline. The owner asked for it in his answer to Q2 ("record the first baseline for this PC against
+  the 4 ms median").
+- The median budget in `EngineSuite.Budgets.cs` moved from 3 ms to 4 ms. A provisional budget is loosened only
+  by the owner, and this is his decision in questions.md Q2, quoted in the comment beside the number.
+- `goal.md` *Performance* still prints the 3 ms median it was approved with. It is the owner's file and this
+  goal may change none, so the new number lives in questions.md Q2's answer, in the code's comment and here.
+
+### Follow-ups
+- The scene's median sits at 3.69 to 3.88 ms against the 4 ms budget on a PC the owner is using, which is 0.1
+  to 0.3 ms of room. `m4-frame-bench` runs this scene for 10,000 frames and will see more of its spread; the
+  two CPU costs T8 noticed and could not measure honestly (the GPU record built on the stack rather than
+  through a `ref`, and the write barrier on the `Texture` reference a sprite's batch key holds) are where to
+  look if that room is wanted back.
+
+**What is left in the goal.** T8 passing leaves **T10 alone**, and it waits on `m4-platform-input` reaching
+`main`: `origin/main` (`4ecb488`, fetched in this session) still holds only `App.cs` and `PlatformException.cs`
+under `src/Economicon.Platform` and no window type, so the swapchain has nothing to attach to. No task is
+workable here and nothing waits on the owner: status.md is `stuck` on that dependency, and the orchestrating
+session restarts the autopilot when the window work lands.

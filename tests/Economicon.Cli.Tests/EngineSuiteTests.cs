@@ -1909,8 +1909,10 @@ public class EngineSuiteTests
         // At least the thousand frames goal.md asks for, and an odd count, so the median is a frame that
         // really ran rather than the lower of two.
         Assert.That(spritesLoad.MeasuredTicks, Is.EqualTo(1_001));
+        // The median the owner set from T8's measurements (questions.md, Q2); the 99th percentile and the
+        // maximum are design section 9's own and were never provisional.
         Assert.That(spritesLoad.Budget, Is.EqualTo(new TickBudget(
-            Median: TimeSpan.FromMilliseconds(3),
+            Median: TimeSpan.FromMilliseconds(4),
             Percentile99: TimeSpan.FromMilliseconds(6.9),
             Maximum: TimeSpan.FromMilliseconds(13.9))));
 

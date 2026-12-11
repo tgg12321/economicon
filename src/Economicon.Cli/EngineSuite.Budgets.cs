@@ -305,13 +305,15 @@ public sealed partial class EngineSuite
     private const int SpritesLoadWarmUpFrames = 60;
     private const int SpritesLoadMeasuredFrames = 1_001;
 
-    // goal.md's provisional budget for the scene, unchanged: a median of 3 ms, a 99th percentile of 6.9 ms -
-    // design section 9's frame at 144 fps - and a maximum of 13.9 ms, twice that frame. A frame is measured
-    // where the GPU reports it finished (progress.md, T5), so these are the epic's frame time and not CPU
-    // time. A provisional budget may be tightened from a measurement and never loosened (goal.md,
-    // *Performance*); T8 measured the real loop against it and tightened nothing.
+    // The scene's budget: a median of 4 ms, a 99th percentile of 6.9 ms - design section 9's frame at 144 fps
+    // - and a maximum of 13.9 ms, twice that frame. A frame is measured where the GPU reports it finished
+    // (progress.md, T5), so these are the epic's frame time and not CPU time. The 6.9 and 13.9 ms figures are
+    // design section 9's own and were never provisional; the median was goal.md's provisional 3 ms, which the
+    // scene measured at 3.65 to 3.94 ms on the owner's PC after T8 took 0.9 ms of CPU out of the frame. Only
+    // the owner may loosen a provisional budget, and he set it to 4 ms from those measurements
+    // (work/m4-render-core/questions.md, Q2). No agent may loosen it further.
     private static readonly TickBudget SpritesLoadBudget = new(
-        Median: TimeSpan.FromMilliseconds(3),
+        Median: TimeSpan.FromMilliseconds(4),
         Percentile99: TimeSpan.FromMilliseconds(6.9),
         Maximum: TimeSpan.FromMilliseconds(13.9));
 }
