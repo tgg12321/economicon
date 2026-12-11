@@ -31,6 +31,20 @@ internal sealed class TradeModule : IModule
     /// <summary>How many carts the module's system spawns, one in each of the first ticks.</summary>
     private const int Carts = 3;
 
+    private readonly int _ledgerRows;
+    private readonly Type _ledgerRate;
+
+    /// <summary>
+    /// The module as a world of it is normally built. <paramref name="ledgerRows"/> and
+    /// <paramref name="ledgerRate"/> are the ledger's shape, which a restore test varies to build a world
+    /// whose store of that ID has another size or another byte form.
+    /// </summary>
+    internal TradeModule(int ledgerRows = LedgerRows, Type? ledgerRate = null)
+    {
+        _ledgerRows = ledgerRows;
+        _ledgerRate = ledgerRate ?? typeof(Fixed64);
+    }
+
     public NamespacedId Id { get; } = new("a:trade");
 
     public ModuleVersion Version => new(1, 0, 0);
@@ -54,7 +68,7 @@ internal sealed class TradeModule : IModule
 
     public void Register(ModuleBuilder builder)
     {
-        Ledger = builder.AddTableStore(LedgerId, LedgerRows, typeof(long), typeof(Fixed64));
+        Ledger = builder.AddTableStore(LedgerId, _ledgerRows, typeof(long), _ledgerRate);
         Heights = builder.AddTableStore(HeightsId, GridSide * GridSide, new GridShape(GridSide, GridSide), typeof(long));
         Tons = builder.AddComponent<long>(TonsId);
         Cart = builder.AddArchetype(Tons);

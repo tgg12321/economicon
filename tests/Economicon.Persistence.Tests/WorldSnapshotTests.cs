@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Buffers;
-using System.Globalization;
 using System.IO.Hashing;
 using Economicon.Content;
 using Economicon.Core;
@@ -50,7 +48,7 @@ public class WorldSnapshotTests
 
         Assert.That(snapshot.StoreCount, Is.EqualTo(world.StoreCount));
         Assert.That(Ids(snapshot), Is.EqualTo(StoresInIdOrder));
-        Assert.That(HexOfTheStores(snapshot), Is.EqualTo(HexOfTheStores(world)));
+        Assert.That(WorldLook.HexOfTheStores(snapshot), Is.EqualTo(WorldLook.HexOfTheStores(world)));
     }
 
     // The item goal.md calls "Same bytes as the hash": the bytes the snapshot holds are the bytes M1 hashes,
@@ -114,8 +112,8 @@ public class WorldSnapshotTests
         var snapshot = WorldSnapshot.Of(world);
 
         Assert.That(snapshot.QueuedCommandCount, Is.EqualTo(3));
-        Assert.That(Queued(snapshot), Is.EqualTo(QueuedOfTheWorld(world)));
-        Assert.That(Queued(snapshot)[0], Does.Contain("tick 5").And.Contain("slot 0"));
+        Assert.That(WorldLook.Queued(snapshot), Is.EqualTo(WorldLook.Queued(world)));
+        Assert.That(WorldLook.Queued(snapshot)[0], Does.Contain("tick 5").And.Contain("slot 0"));
     }
 
     [Test]
@@ -145,7 +143,7 @@ public class WorldSnapshotTests
             marks[at] = snapshot.GetStore(at).WrittenSinceItsLastHash;
         }
 
-        Assert.That(marks, Is.EqualTo(MarksOf(world)));
+        Assert.That(marks, Is.EqualTo(WorldLook.MarksOf(world)));
         Assert.That(marks, Is.EqualTo(MarksAfterFewTicks));
     }
 
@@ -221,10 +219,10 @@ public class WorldSnapshotTests
             Assert.That(snapshot.Seed.Value, Is.EqualTo(world.Seed.Value), "the world seed");
             Assert.That(
                 ReuseCountersOf(snapshot), Is.EqualTo(world.Entities.ReuseCounters.ToArray()), "every reuse counter");
-            Assert.That(FreeSlotsOf(snapshot), Is.EqualTo(FreeSlotsOf(world)), "the free slots in their order");
+            Assert.That(FreeSlotsOf(snapshot), Is.EqualTo(WorldLook.FreeSlotsOf(world)), "the free slots in their order");
             Assert.That(
-                Queued(snapshot), Is.EqualTo(QueuedOfTheWorld(world)), "the queued commands in apply order with their bytes");
-            Assert.That(MarksOf(snapshot), Is.EqualTo(MarksOf(world)), "each store's written mark");
+                WorldLook.Queued(snapshot), Is.EqualTo(WorldLook.Queued(world)), "the queued commands in apply order with their bytes");
+            Assert.That(WorldLook.MarksOf(snapshot), Is.EqualTo(WorldLook.MarksOf(world)), "each store's written mark");
         });
     }
 
@@ -236,14 +234,14 @@ public class WorldSnapshotTests
         using var host = new SnapshotHost();
         var world = Advanced(host, FewTicks);
         var snapshot = WorldSnapshot.Of(world);
-        var before = HexOfTheStores(snapshot);
+        var before = WorldLook.HexOfTheStores(snapshot);
         world.Advance();
 
         snapshot.TakeAgain();
 
         Assert.That(snapshot.Tick, Is.EqualTo(FewTicks + 1));
-        Assert.That(HexOfTheStores(snapshot), Is.Not.EqualTo(before));
-        Assert.That(HexOfTheStores(snapshot), Is.EqualTo(HexOfTheStores(world)));
+        Assert.That(WorldLook.HexOfTheStores(snapshot), Is.Not.EqualTo(before));
+        Assert.That(WorldLook.HexOfTheStores(snapshot), Is.EqualTo(WorldLook.HexOfTheStores(world)));
     }
 
     [TestCase(-1)]
@@ -290,60 +288,6 @@ public class WorldSnapshotTests
         return ids;
     }
 
-    private static string[] HexOfTheStores(WorldSnapshot snapshot)
-    {
-        var hex = new string[snapshot.StoreCount];
-        for (var at = 0; at < hex.Length; at++)
-        {
-            var store = snapshot.GetStore(at);
-            hex[at] = store.Id + " " + Convert.ToHexString(store.Bytes);
-        }
-
-        return hex;
-    }
-
-    private static string[] HexOfTheStores(World world)
-    {
-        var hex = new string[world.StoreCount];
-        for (var at = 0; at < hex.Length; at++)
-        {
-            var store = world.GetStore(at);
-            hex[at] = store.Id + " " + Convert.ToHexString(BytesOf(store));
-        }
-
-        return hex;
-    }
-
-    private static bool[] MarksOf(WorldSnapshot snapshot)
-    {
-        var marks = new bool[snapshot.StoreCount];
-        for (var at = 0; at < marks.Length; at++)
-        {
-            marks[at] = snapshot.GetStore(at).WrittenSinceItsLastHash;
-        }
-
-        return marks;
-    }
-
-    private static bool[] MarksOf(World world)
-    {
-        var marks = new bool[world.StoreCount];
-        for (var at = 0; at < marks.Length; at++)
-        {
-            marks[at] = world.GetStore(at).WrittenSinceItsLastHash;
-        }
-
-        return marks;
-    }
-
-    private static byte[] BytesOf(IStateStore store)
-    {
-        var written = new ArrayBufferWriter<byte>();
-        store.WriteBytes(written);
-        return written.WrittenSpan.ToArray();
-    }
-
-    // Every store's hash at the latest hash tick the world closed, in the trail's own order.
     private static (NamespacedId Store, ulong Hash)[] TrailOfTheLatestHashTick(World world)
     {
         var trail = world.HashTrail;
@@ -360,35 +304,6 @@ public class WorldSnapshotTests
         return [.. entries];
     }
 
-    private static string[] Queued(WorldSnapshot snapshot)
-    {
-        var queued = new string[snapshot.QueuedCommandCount];
-        for (var at = 0; at < queued.Length; at++)
-        {
-            queued[at] = Line(snapshot.GetQueuedCommand(at));
-        }
-
-        return queued;
-    }
-
-    private static string[] QueuedOfTheWorld(World world)
-    {
-        var queued = new string[world.QueuedCommandCount];
-        for (var at = 0; at < queued.Length; at++)
-        {
-            queued[at] = Line(world.GetQueuedCommand(at));
-        }
-
-        return queued;
-    }
-
-    private static string Line(in Command command) => string.Create(
-        CultureInfo.InvariantCulture,
-        $"{command.Type} slot {command.PlayerSlot} tick {command.TargetTick} sequence {command.Sequence} "
-        + $"payload {Convert.ToHexString(command.Payload)}");
-
-    // The entity ID store's byte form (src/Economicon.Sim/EntityIdStore.cs): the version, the free count,
-    // the slot count, one reuse counter a slot, zeros up to a multiple of eight, then the free slots.
     private static uint[] ReuseCountersOf(WorldSnapshot snapshot)
     {
         var reader = new ByteReader(EntityIdBytes(snapshot));
@@ -417,12 +332,6 @@ public class WorldSnapshotTests
         }
 
         return freeSlots;
-    }
-
-    private static int[] FreeSlotsOf(World world)
-    {
-        var free = new int[world.Entities.ReuseCounters.Length];
-        return free.AsSpan(0, world.Entities.CopyFreeSlots(free)).ToArray();
     }
 
     private static byte[] EntityIdBytes(WorldSnapshot snapshot)
