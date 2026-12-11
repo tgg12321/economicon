@@ -519,3 +519,187 @@ the allocator's `Restore` and every test of them would stand.
   VM, Steam and two games were resident; the next run, quieter, was green in 33.7 s and no run ever failed a
   test of this task. Judged as *Performance*'s "re-measured once the PC is quieter" rule allows, as T2's
   entry records for the same fixtures.
+
+## T4: the snapshot of a whole world, 2026-12-11
+
+`WorldSnapshot` in `Economicon.Persistence` with `SnapshotStore`, the four public reads it needs from
+`Economicon.Sim` (a world lists its stores, a store gives its written mark, a world says whether its entity
+command buffer is empty and which system is running), and 30 tests.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 34.9s` (build, fast tests, guard scan),
+and green again after the review pass below. The new tests, all green: `WorldSnapshotReadsTests` (13, in
+`Economicon.Sim.Tests`) and `WorldSnapshotTests` (17, in `Economicon.Persistence.Tests`, 171 ms). The two
+that carry the goal's own items are
+`GetStore_OfEverySnapshottedStore_HoldsBytesThatHashToItsHashInTheTrailAtTheSnapshotsTick` ("Same bytes as
+the hash": each store's snapshot bytes, hashed with xxHash3 by the test itself rather than asked of the
+store, equal that store's hash in the trail) and
+`Of_OfAWorld_HoldsEveryPieceOfStateThatLivesOutsideTheStores` (the list: the tick, the seed, every reuse
+counter, the free slots in their order, the queued commands in apply order with their bytes, each store's
+written mark - T5 extends this one through a restore).
+
+One bug the tests caught while they were written: the expected written marks assumed the tunables store is
+marked only when a tunable is set, and the engine's own command step declares that store as a write, so a
+tick marks it whether a tunable moved or not. The marks the snapshot keeps are what the world really holds
+(`GetStore_OfEverySnapshottedStore_HoldsTheWrittenMarkTheWorldsStoreHas` asserts both the world's marks and
+the exact five).
+
+**What I looked at, not only the tests.** A throwaway host in the gitignored `tmp/snapshot-look/`, built
+against `Economicon.Persistence` through the public API alone, runs a world of one module (a plain table
+store, a 3 x 3 grid-shaped one, a component with an archetype and a query, a tunable, a command type and a
+system that writes both tables, spawns three carts and removes one), advances 5 ticks with hash ticks 2
+apart, queues two commands for ticks 6 and 7, takes a snapshot and prints it as JSON. That JSON is the
+summary `econ inspect` prints later (goal.md, *Visibility*); here is what it showed:
+
+- 5 stores, 312 bytes together, each with its dense ID, byte size and hash: `engine:entity-ids` 40 B,
+  `engine:tunables` 32 B, `look:heights` 96 B, `look:ledger` 88 B, `look:tons` 56 B. **Every one printed
+  `"equalsTheTrailsHash": true`**, hashing the snapshot's own bytes against the trail at tick 4, the latest
+  hash tick the world closed.
+- The ID table: one section, `engine:stores`, 5 entries, `0 -> engine:entity-ids` through
+  `4 -> look:tons`, in the world's own store order. No content section (M3's).
+- The queued commands, in apply order and not submit order: `slot 0 tick 6 sequence 4` before
+  `slot 2 tick 7 sequence 1`, each with its payload hex.
+- The entity ID state inside the snapshot's bytes: 3 slots ever handed out, 1 free, reuse counters
+  `[2, 1, 1]` (slot 0's is even, so that cart is gone) and the free slots `[0]`, which is the removal the
+  system made on tick 3.
+- `TakeAgain()` after one more tick: tick 6, the same two commands, a different ledger hash - the same
+  buffers, filled again.
+
+### Decision: the snapshot's parts and the order they go in (T4, 2026-12-11)
+**Options:**
+- **Tick, seed, ID table, then every store in the world's store order (ID, written mark, byte form), then
+  the queued commands in apply order.** The table before the stores because the table is what names them, so
+  a reader knows what store a block belongs to before it reads the block (design section 4.3: whatever is
+  written out carries the table that maps the integers back). The queued commands last because they are the
+  only part whose length a tick changes, so a writer that appends them does not have to go back over
+  anything; the stores of one world are a fixed list and a fixed size each.
+- **Every store first, the table last** (as a trailer, the way a zip file puts its directory at the end).
+  Rejected: a reader then has to hold or seek past the whole snapshot before it can say which store the
+  first block is, and T6 reads a snapshot in bounded chunks. A trailer earns its place when the writer does
+  not know the directory until the end, and here the stores are known before the first byte.
+- **Interleaving each store's mark with the world state at the end.** Rejected: the mark is of its store and
+  reads next to the store's bytes, and keeping it there means a reader that refuses a store's block has not
+  read a mark it must then throw away.
+**Sources:** read in this session: src/Economicon.Sim/World.cs (the tick, the seed, the stores and the
+queue, and that `Advance` closes the hash tick before it raises the tick number);
+src/Economicon.Sim/WorldStores.cs:1-30 (the stores are an array in ordinal ID order, fixed at the world's
+build); src/Economicon.Sim/HashTrail.cs:60-120 (the trail's order is the same array's order, which is what
+"the same bytes as the hash" is compared in); src/Economicon.Sim/CommandQueue.cs:40-70 and
+src/Economicon.Sim/World.Commands.cs:20-35 (the queue's read-back is in apply order and its payload spans
+are good only until the next submit or tick, so a snapshot copies them); src/Economicon.Content/IdTable.cs
+(the table's own byte form, written and read with `ByteWriter` and `ByteReader`);
+docs/design/2026-12-04-engine-design.md sections 4.3, 4.7 and 6.
+**Chosen:** the first option. It is the order `WorldSnapshot`'s remarks state and the order T6 writes. **T4
+writes no bytes**: A1 split the in-memory copy from the chunked compressed form, so the layout above is
+what T6 frames, and this task's snapshot is the parts in that order in memory.
+
+### Decision: how the boundary copy goes into reused buffers (T4, 2026-12-11)
+**Options:**
+- **One `StoreByteBuffer` a store, held by the snapshot and filled again on every take.** This is T1's way 1
+  (each store's `WriteBytes` into a pooled growable `IBufferWriter<byte>`), which measured 1.485 to 1.510 ms
+  median over 600 copies of `autosave-load`'s world and **0 bytes** allocated on the copying thread
+  (progress.md, T1). The buffer doubles to what its store's form takes on the first take and never grows
+  again, so `TakeAgain()` on a world whose stores keep their size allocates nothing. A store's bytes are a
+  block of their own, which is what T3's read-back takes and what T6 chunks.
+- **One arena for the whole world's bytes, with each store's block at a fixed offset.** Rejected: T1
+  measured it as no faster (1.479 to 1.587 ms, inside the noise) and it needs a store to publish its byte
+  length before it writes, which `IStateStore` does not and which a mod's store could not be made to.
+- **An `ArrayPool<byte>` rent a store a take.** Rejected: a rent of 32 MB comes from the large-object heap
+  whatever the pool does, and the pool would hand the bytes back between takes, so the next take's rent is
+  a fresh array unless the pool happens to have kept it. Holding the buffer is the thing that makes the
+  second take free, and T7's pool is of whole snapshots rather than of arrays.
+**Sources:** the T1 measurement above, and read in this session: "System.Buffers - .NET"
+(https://learn.microsoft.com/en-us/dotnet/standard/io/buffers) - "GetSpan and GetMemory return a buffer with
+at least the requested amount of memory. Don't assume exact buffer sizes" and "A new buffer must be
+requested after calling Advance", which is why `StoreByteBuffer.GetSpan` gives back everything left in its
+array and grows only when what is left is under what was asked for; src/Economicon.Sim/TableStore.cs:176-192
+(a table writes its header then one `writer.Write` a column, so a buffer is asked for a handful of times and
+not once a value).
+**Chosen:** the first. `WorldSnapshot` holds one buffer a store for its life; T7 adds the pool of snapshots
+over it and the allocation test that pins 0 bytes.
+
+### Decision: a snapshot refuses what is half done before it refuses the running tick (T4, 2026-12-11)
+A snapshot makes three checks, in this order: the sim event queue, the entity command buffer, then whether a
+tick is running. The last two are what goal.md asks be "checked, not saved".
+**Options:**
+- **The two emptiness checks first, each message also naming the system that is running when one is.** Both
+  queues are empty at every tick boundary by construction (`World.Advance` clears the events where the tick
+  closes and drops a failed tick's, src/Economicon.Sim/World.cs:230-250; `EntityCommands.Apply` empties the
+  buffer in the tick and `DropTheFailedTicksRecords` drops the rest), so the only way a caller can reach
+  either refusal is from inside a running tick. Putting them first is what makes both reachable through the
+  public API, so both have a real end-to-end test
+  (`Of_AskedForWhileASimEventIsWaitingToBeRead_FailsNamingTheEventQueue`,
+  `Of_AskedForWhileASpawnIsWaitingToBeApplied_FailsNamingTheEntityCommandBuffer`), and it tells a caller
+  what of the tick is half done rather than only that a tick is running. Neither reason hides the other:
+  each of the two messages ends with the running system and its tick.
+- **The running-tick check first.** Rejected: the two refusals goal.md asks for would then be unreachable
+  through the public API, and the only test of them would be a call to an internal helper with two booleans,
+  which proves the message and not that a snapshot makes the check.
+- **Making the two checks debug-only assertions.** Rejected: design section 8 has anything read back from
+  bytes bounds-checked, and these two are the invariant a restore rests on; a release build that skipped
+  them would save a world whose events or spawns were silently dropped.
+**Sources:** read in this session: src/Economicon.Sim/World.cs:184-220 (`EventQueueIsEmpty`,
+`EntityCommandBufferIsEmpty`), src/Economicon.Sim/WorldEvents.cs:150-180 (`CloseTick` and
+`DropTheFailedTicksEvents`), src/Economicon.Sim/EntityCommands.cs:123-180 (`Apply` and
+`DropTheFailedTicksRecords`), docs/design sections 4.4 and 4.7.
+**Chosen:** the first.
+
+### Notes for review this task added
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: declares the reads a snapshot makes of a world, which
+  goal.md's *Owner files this goal may change* names for this task - `IStateStore.WrittenSinceItsLastHash`
+  (the written mark, which the snapshot keeps), `World.StoreCount` and `World.GetStore(int)` (the public way
+  to list every store without a closed hash tick, T1's follow-up), `World.EntityCommandBufferIsEmpty` (the
+  check goal.md asks for) and `World.RunningSystem` (what the refusal names). `Component` and `TableStore`
+  declare the interface's new mark. Nothing was removed.
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt`: declares `WorldSnapshot` and `SnapshotStore`, the
+  snapshot types the same item names. The file held only `#nullable enable`; nothing was removed.
+- `tests/Economicon.Sim.Tests/GridStoreImageTests.cs`: its `StoreOfNoTable` fake gained the interface's new
+  member. No test of it changed, and none was renamed or removed.
+
+### The public shape as built
+    // Economicon.Sim
+    public interface IStateStore { ...; bool WrittenSinceItsLastHash { get; } }
+    public sealed partial class World
+    {
+        public int StoreCount { get; }
+        public IStateStore GetStore(int index);          // ordinal ID order, the hash trail's order
+        public bool EntityCommandBufferIsEmpty { get; }
+        public NamespacedId RunningSystem { get; }       // the ID with no text between two ticks
+    }
+
+    // Economicon.Persistence
+    public readonly ref struct SnapshotStore
+    {
+        public NamespacedId Id { get; }
+        public ReadOnlySpan<byte> Bytes { get; }
+        public bool WrittenSinceItsLastHash { get; }
+    }
+
+    public sealed class WorldSnapshot
+    {
+        public static WorldSnapshot Of(World world);
+        public void TakeAgain();
+        public IdTable Ids { get; }                      // the engine:stores section, dense 0..StoreCount-1
+        public long Tick { get; }
+        public WorldSeed Seed { get; }
+        public int StoreCount { get; }
+        public SnapshotStore GetStore(int index);
+        public int QueuedCommandCount { get; }
+        public Command GetQueuedCommand(int index);      // apply order, payload over the snapshot's bytes
+    }
+
+`Economicon.Persistence` now references `Economicon.Content` directly (it had it transitively through
+`Economicon.Sim`), because a snapshot names `IdTable`. `Economicon.Content` is below `Economicon.Persistence`
+in design section 3's order, so `LayerDependencyTests` passes unchanged.
+
+### Follow-ups noticed (not tasks)
+- `WorldSnapshot` holds the world it was taken from, for `TakeAgain()`. A snapshot read back from bytes
+  (T6) has no world, so that path will need a second way to build one; the store IDs, the marks and the
+  bytes are already the snapshot's own and not read through the world.
+- `StoreByteBuffer.Advance` trusts its count, as an `IBufferWriter<byte>` of the engine's own may: nothing
+  outside `Economicon.Persistence` can reach it.
+- An archetype with no component at all is in no store's bytes (T3's follow-up). A whole-world snapshot
+  still does not refuse or record one; nothing in the engine or the tests registers such an archetype, and
+  T5's restore is where a world whose entities went missing would show.
+- The snapshot does not yet check that two components of one archetype table claim the same rows (T3's
+  follow-up). It has every store's bytes in hand, so it could; T5's "the restored world's hash equals the
+  saved world's" catches it where it matters.

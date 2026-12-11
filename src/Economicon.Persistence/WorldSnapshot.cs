@@ -31,6 +31,7 @@ public sealed class WorldSnapshot
     // into the buffer that store filled last time, which after the first snapshot is already its size
     // (work/m2-snapshots/progress.md, T1: each store's WriteBytes into a pooled writer).
     private readonly StoreByteBuffer[] _storeBytes;
+    private readonly NamespacedId[] _storeIds;
     private readonly bool[] _written;
 
     private SnapshotCommand[] _commands = [];
@@ -40,12 +41,16 @@ public sealed class WorldSnapshot
     {
         _world = world;
         _storeBytes = new StoreByteBuffer[world.StoreCount];
+        _storeIds = new NamespacedId[world.StoreCount];
         _written = new bool[world.StoreCount];
         var ids = new IdTableBuilder();
         for (var at = 0; at < _storeBytes.Length; at++)
         {
+            // The IDs are the snapshot's own: which stores a world has is fixed at its build, and a
+            // snapshot answers for the stores it holds and not for the world it was taken from.
             _storeBytes[at] = new StoreByteBuffer();
-            ids.Add(IdTable.StoreSection, at, world.GetStore(at).Id);
+            _storeIds[at] = world.GetStore(at).Id;
+            ids.Add(IdTable.StoreSection, at, _storeIds[at]);
         }
 
         // The content section stays out until the content database gives defs their dense IDs: a section
@@ -85,7 +90,7 @@ public sealed class WorldSnapshot
     {
         ArgumentNullException.ThrowIfNull(world);
         var snapshot = new WorldSnapshot(world);
-        snapshot.TakeAgain();
+        snapshot.Take();
         return snapshot;
     }
 
@@ -95,24 +100,7 @@ public sealed class WorldSnapshot
     /// the snapshot held before is replaced.
     /// </summary>
     /// <exception cref="InvalidOperationException">As <see cref="Of"/>.</exception>
-    public void TakeAgain()
-    {
-        RefuseAWorldThatIsNotAtATickBoundary(_world);
-        Tick = _world.Tick;
-        Seed = _world.Seed;
-        for (var at = 0; at < _storeBytes.Length; at++)
-        {
-            var store = _world.GetStore(at);
-
-            // Before the bytes: writing a store's form does not hash it, so the mark is of the store as it
-            // stands, and reading it first keeps that so whatever a store's WriteBytes comes to do.
-            _written[at] = store.WrittenSinceItsLastHash;
-            _storeBytes[at].Clear();
-            store.WriteBytes(_storeBytes[at]);
-        }
-
-        TakeTheQueuedCommands();
-    }
+    public void TakeAgain() => Take();
 
     /// <summary>
     /// The snapshot's <paramref name="index"/>th store, in the world's own store order, which is the order
@@ -125,7 +113,7 @@ public sealed class WorldSnapshot
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _storeBytes.Length);
-        return new SnapshotStore(_world.GetStore(index).Id, _storeBytes[index].Written, _written[index]);
+        return new SnapshotStore(_storeIds[index], _storeBytes[index].Written, _written[index]);
     }
 
     /// <summary>
@@ -147,6 +135,25 @@ public sealed class WorldSnapshot
             queued.TargetTick,
             queued.Sequence,
             _payloads.AsSpan(queued.PayloadOffset, queued.PayloadLength));
+    }
+
+    private void Take()
+    {
+        RefuseAWorldThatIsNotAtATickBoundary(_world);
+        Tick = _world.Tick;
+        Seed = _world.Seed;
+        for (var at = 0; at < _storeBytes.Length; at++)
+        {
+            var store = _world.GetStore(at);
+
+            // Before the bytes: writing a store's form does not hash it, so the mark is of the store as it
+            // stands, and reading it first keeps that so whatever a store's WriteBytes comes to do.
+            _written[at] = store.WrittenSinceItsLastHash;
+            _storeBytes[at].Clear();
+            store.WriteBytes(_storeBytes[at]);
+        }
+
+        TakeTheQueuedCommands();
     }
 
     // The world's queue copied in apply order, payloads and all: the queue's own bytes are good only until
