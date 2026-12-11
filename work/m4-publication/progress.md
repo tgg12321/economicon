@@ -1285,3 +1285,113 @@ leave an outside caller no way to end a tick, which would make the public API a 
   `RegisteredEntityPublication`) are rebuilt by every copy and swapped only after a hand-over, so a failed
   tick leaves them consistent; nothing to fix there, but a test naming that invariant does not exist.
 - T2's follow-up about a part-written buffer is corrected in place in that entry.
+
+## Adversary round 2 (2026-12-11)
+
+**Verdict: FIX FIRST.** Round 2 re-checked round 1's two findings only, at `a9ffc88`. It ran
+`dotnet test tests/Economicon.Sim.Tests` (611 passed, 0 failed, 0 skipped; 74 of 74 publication tests, the
+allocation tests included), mutated T9's fix both ways to show each of its two clears is tested, and wrote
+nine probes in its own worktree. It did not repeat the full gate, which this session ran green here
+(395.9 s).
+
+**Round 1's findings, re-checked**
+
+1. **Partly settled.** T9's fix to `Publication<T>`'s per-tick state is right and no mutation of it survived:
+   the clear at the start of `RegisteredPublication.Copy` and the clear at the end of `Publication<T>.Publish`
+   are each covered by tests that go red without it. Probes confirmed a failed tick leaves previous values,
+   `Unsubscribe`, a fresh subscriber, a re-subscribed `Publication<T>`, the declared-access check and the
+   entity publication's `_ids`/`_archetypes` all consistent. But the same bug class is still live one layer
+   down, in the hand-over - see the new finding below.
+2. **Settled.** The round 1 flake verdict stands. `Dispose_RemovesTheCopy` is in
+   `tests/Economicon.Quality.Tests/RepoCopyTests.cs`, which this goal does not touch, and it fails by timing
+   out while shelling `git add --all` in a repo copy; `main`'s own run 48738296171 failed the same way, and
+   in run 48856488462 only `check (windows-latest)` and the dependent `compare-trails` were red while ubuntu,
+   macOS and native-aot were green - a pattern no change inside `Economicon.Sim` produces.
+
+**New finding: a tick that fails wedges the world when more than one publication is subscribed**
+(`src/Economicon.Sim/PublicationHandover{T}.cs:189-193` with `src/Economicon.Sim/PublishStep.cs:84-88`).
+
+`PublishStep.Run` copies and hands over the subscribed publications one at a time, and `World.Advance` re-runs
+the *same tick number* after a failure. A publication that was already handed over on the failed tick has
+advanced its hand-over's `_published` watermark, so on the retried tick its own `Publish` throws
+`"Tick N is not after tick N"`. From then on every `Advance` throws from the *good* publication, and the
+message names neither the real cause nor the real publication. So T9's third acceptance item (a later tick
+that does not fit still fails with the real counts) holds only for a world with one subscribed publication.
+Two probes, both red at `a9ffc88`:
+
+- `P6`: two publications subscribed, one with buffers too small for its rows. The first `Advance` fails with
+  the capacity error goal item 6 chose; the second fails with `Tick 0 is not after tick 0` instead.
+- `P1`: two publications subscribed, the second one's reader's writer refusing its first column (T9's own
+  `RefusingPlaceWriter`). The first `Advance` throws the writer's exception; the second throws
+  `ArgumentOutOfRangeException` from `PublicationHandover<T>.Publish`, through `RegisteredTablePublication.Hand`.
+
+Goal item 3 supports several publications in a world, item 6 makes the capacity refusal the chosen behaviour,
+and item 5 puts a mod's publication (whose writer may throw) beside the engine's, so the case is reachable:
+one tick's failure in any publication bricks the world for the rest of the run.
+
+The adversary's suggested shape, recorded for whoever fixes it: make the tick's hand-over all-or-nothing -
+run every publication's copy pass first and the hand-over pass only after it, moving the
+`RowsEveryColumnCovers()` consistency check into the copy pass so `Hand` itself cannot fail; or have
+`RegisteredPublication` remember the tick it last handed over and skip a repeat of the same tick number.
+Relaxing the watermark to `tick < _published` alone is not enough: the already-handed-over publication's
+`_lastTick`/`_lastBuffer`/`_hasPublishedSinceSubscribing` would make the retried tick's previous values its
+own, so a moving row would sit still for one blend span. Whoever moves `PublishStep.Run`'s ordering must
+re-check that the four publication metrics are still summed after the hand-over pass.
+
+**This was the second round, so no task was added** (finish-goal skill, *One round per session, two rounds at
+most*). The finding goes to the owner in summary.md and the goal's status is **needs owner**. The engine's own
+use today subscribes one publication per world, which is why every test and `publish-load` pass.
+
+**Non-blocking notes round 2 recorded.** T9's double clear is coherent and both calls are justified
+(`Publication.Publish(long)` and `Publication.Copy(int, ...)` are both public, as the comment says).
+`_rowsPublished` is deliberately not cleared by `StartTheTick`, and `RowsLastCopied`/`BytesLastCopied` are
+written only after a successful hand-over while `Advance` throws before the tick's metric close, so no stale
+metric escapes. Round 1's own non-blocking notes were re-read and still judged non-blocking. The entity
+publication's per-tick lists survive a failed tick consistently, but no test names that invariant.
+
+**Gates re-run at round 2** (because T9 changed engine code after T8 measured it): this worktree
+`pwsh -NoProfile -File scripts/check.ps1 -Full` gave `GREEN in 395.9s` (build 28.5 s, all tests 365.0 s,
+guard scan 2.4 s) with the same six notes T2, T6 and T8 explain; and `tradegame-game` on `main` at `89dfc51`,
+`git status --porcelain` empty before and after, `EngineRoot` pointing at this worktree, gave `GREEN in 9.7s`,
+exit 0, with no file in that repo changed. Goal item 8's first two lines, re-proven at the head.
+
+## CI at the branch head (2026-12-11)
+
+Run 48866394489 on `477ee22`: `check (windows-latest)`, `check (macos-latest)` and `native-aot` **green**
+(so round 1's Windows `RepoCopyTests` flake did not recur), `check (ubuntu-latest)` **red**, and
+`compare-trails` red as a consequence - its step reported three trails instead of four, the three that
+arrived byte-identical, because the red job uploads none.
+
+**The ubuntu failure is this goal's own test, and it is racy.** Inside
+`PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted`
+(which runs a nested fast gate), that nested run went red on
+`WorldSubscriptionTests.SubscribeAndUnsubscribe_FromTheReadersThreadWhileTheWorldAdvances_StartAndStopTheCopy`
+(`tests/Economicon.Sim.Tests/WorldSubscriptionTests.cs:140`):
+
+```
+Assert.That(firstAfterResubscribing, Is.GreaterThanOrEqualTo(away.To))
+  Expected: greater than or equal to 3123
+  But was: 2370
+```
+
+**Why.** The quiet stretch asserts `away.Took <= 1`, so taking **nothing** during it is allowed. When the
+reader takes nothing, the publication the hand-over was still holding from before the `Unsubscribe` (a tick at
+or before `away.From`) is never taken, and the first `TryTake` after re-subscribing returns that one rather
+than a fresh copy. The hand-over is behaving correctly - it holds the newest publication until a reader takes
+it, and re-subscribing does not throw one away - so this is the test's assertion being too strong, not a bug
+in the hand-over. On the hosted ubuntu runner the reader thread was descheduled for the whole stretch (the
+world went from tick 2370 to 3123, 753 ticks, where the stretch asks for 50), which is exactly the case
+goal.md *Risks* names: "A reader thread on a loaded PC can be descheduled for long stretches... timing tests
+judge only counts and order, never wall time."
+
+**What the fix would be** (recorded, not done here): have the test drain the hand-over once after
+`Unsubscribe` and before re-subscribing - or assert `firstAfterResubscribing >= away.To` only when
+`away.Took == 1`, and otherwise assert that the one it took is the publication from before the gap. Either
+keeps what the test is for (a subscription taken up at the next copy) without depending on the reader thread
+being scheduled during the gap. The two other threads-and-ticks assertions in the same test (`away.Took <= 1`,
+`away.Newest <= away.From`) are already load-proof.
+
+**No task was added.** This was the second adversary round, so the finish-goal skill allows none; the failure
+goes to the owner in summary.md with the goal's status **needs owner**, beside round 2's finding. It is not a
+weakened check: nothing was skipped, loosened or suppressed, and the local full gate is green
+(`GREEN in 395.9s`), as are three of CI's four jobs.

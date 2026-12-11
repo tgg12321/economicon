@@ -1,3 +1,3 @@
-**Now:** In final review before it comes to you
-**Health:** on-track
-**Updated:** 2026-12-11T20:20:00Z
+**Now:** Finished and sent to you; two problems need your decision first
+**Health:** stuck
+**Updated:** 2026-12-11T20:36:30Z
