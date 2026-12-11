@@ -57,6 +57,7 @@ public class EngineSuiteTests
 
     private const string CoreLoad = "engine:core-load";
     private const string CommandLoad = EngineSuite.CommandLoadName;
+    private const string AutosaveLoad = EngineSuite.AutosaveLoadName;
 
     // The report's names for what the measured ticks of command-load really did (progress.md, T10).
     private const string CommandsApplied = "commandsApplied";
@@ -73,7 +74,7 @@ public class EngineSuiteTests
     private static readonly string[] WorldScenarios =
     [
         DiagLoad, ScheduleLoad, EntityLoad, CoreLoad, CommandLoad, WithNoDiagnostics, WithCaptureOff,
-        WithCaptureOn,
+        WithCaptureOn, AutosaveLoad,
     ];
 
     // Design section 9: 2 a usage error.
@@ -211,7 +212,7 @@ public class EngineSuiteTests
                 DiagLoad, FixedMath, DMath, RngDraws, EntityIds, ScheduleLoad, HashLoadScenario, FieldImage,
                 SerializeLoad, PackOrder, EntityLoad, ContentRead, RulesLoadName, JobsLoadOnOneThread,
                 JobsLoadOnEightThreads, CoreLoad, CommandLoad, WithNoDiagnostics, WithCaptureOff,
-                WithCaptureOn,
+                WithCaptureOn, AutosaveLoad,
             }));
         Assert.That(Named(scenarios, DiagLoad).WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(Named(scenarios, DiagLoad).MeasuredTicks, Is.EqualTo(MeasuredTicks));
@@ -812,7 +813,8 @@ public class EngineSuiteTests
         Assert.That(counts, Is.EqualTo(new Dictionary<string, long>(StringComparer.Ordinal) { [UnwrittenStoreHashCount] = 0 }));
     }
 
-    // Nothing but hash-load and the three scenarios that churn entities counts anything beside its times.
+    // Nothing but hash-load, autosave-load and the scenarios that churn entities counts anything beside its
+    // times.
     [Test]
     public void Scenarios_TheOthers_CountNothing()
     {
@@ -821,7 +823,7 @@ public class EngineSuiteTests
         var scenarios = engine.Scenarios();
         string[] thatCount =
             [HashLoadScenario, EntityLoad, CoreLoad, CommandLoad, WithNoDiagnostics, WithCaptureOff,
-                WithCaptureOn];
+                WithCaptureOn, AutosaveLoad];
 
         var thatCountNothing = scenarios.Where(
             scenario => !thatCount.Contains(scenario.Name, StringComparer.Ordinal));

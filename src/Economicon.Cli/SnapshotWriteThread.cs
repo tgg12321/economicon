@@ -86,9 +86,19 @@ public sealed class SnapshotWriteThread : IDisposable
     /// </summary>
     public void Dispose()
     {
+        WaitForTheSavesAskedFor();
+        Writer.Dispose();
+    }
+
+    /// <summary>
+    /// Writes the saves already asked for and ends the thread, for a host that reads what they cost before
+    /// it disposes this. No save asked for after it is taken, and calling it twice does nothing the first
+    /// call did not.
+    /// </summary>
+    public void WaitForTheSavesAskedFor()
+    {
         Writer.Stop();
         _thread.Join();
-        Writer.Dispose();
     }
 
     // The root of a thread, which is where a host catches what its work threw: nothing above would see it,
@@ -120,7 +130,9 @@ public sealed class SnapshotWriteThread : IDisposable
         var started = _time.GetTimestamp();
         Writer.WriteTheSaveWaiting();
         var cost = new SaveCost(
-            _time.GetTimestamp() - started, GC.GetAllocatedBytesForCurrentThread() - allocated);
+            _time.GetTimestamp() - started,
+            GC.GetAllocatedBytesForCurrentThread() - allocated,
+            Writer.Progress.TotalBytes);
 
         // The count last, as the writer's own is: it is what tells another thread the cost is there to read.
         var save = _recorded;
