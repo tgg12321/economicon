@@ -14,11 +14,12 @@ internal static class PresentationAssembly
     public const string SdlTypeName = @"\bSDL\.";
 
     /// <summary>
-    /// The lines of the assembly's declared public API. The build fails on a public member that is not
-    /// declared there, so they name every type a public signature uses.
+    /// The lines of the declared public API beside the project in <paramref name="projectFolder"/>, a path
+    /// from the repo's root. The build fails on a public member that is not declared there, so they name
+    /// every type a public signature uses.
     /// </summary>
-    public static IReadOnlyList<string> DeclaredPublicApi(string assembly) =>
-        [.. Directory.EnumerateFiles(Path.Combine(Worktree.Root, "src", assembly), "PublicAPI.*.txt").SelectMany(File.ReadLines)];
+    public static IReadOnlyList<string> DeclaredPublicApi(string projectFolder) =>
+        [.. Directory.EnumerateFiles(Path.Combine(Worktree.Root, projectFolder), "PublicAPI.*.txt").SelectMany(File.ReadLines)];
 
     /// <summary>
     /// The static fields the assembly's own code declares, as Type.Field. Constants are left out (they hold no

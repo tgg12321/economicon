@@ -16,6 +16,7 @@
       "benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj",
       "samples/SampleBasePack/SampleBasePack.csproj",
       "testmods/TestMod/TestMod.csproj",
+      "testmods/TestMod.Presentation/TestMod.Presentation.csproj",
       "tests/Economicon.Analyzers.Tests/Economicon.Analyzers.Tests.csproj",
       "tests/Economicon.Core.Tests/Economicon.Core.Tests.csproj",
       "tests/Economicon.Benchmarks.Tests/Economicon.Benchmarks.Tests.csproj",

@@ -1,0 +1,9 @@
+#nullable enable
+TestMod.Presentation.WidgetSign
+TestMod.Presentation.WidgetSign.Dispose() -> void
+TestMod.Presentation.WidgetSign.Paint(int grade, System.Span<byte> pixels) -> Economicon.Render.FrameReport!
+TestMod.Presentation.WidgetSign.WidgetSign(Economicon.Platform.App! app, Economicon.Core.JsonLinesLog! log) -> void
+const TestMod.Presentation.WidgetSign.Height = 8 -> int
+const TestMod.Presentation.WidgetSign.Width = 16 -> int
+static TestMod.Presentation.WidgetSign.Background.get -> Economicon.Render.Rgba
+static TestMod.Presentation.WidgetSign.GradePixels.get -> System.ReadOnlySpan<byte>

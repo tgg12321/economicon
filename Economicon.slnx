@@ -20,6 +20,7 @@
   </Folder>
   <Folder Name="/testmods/">
     <Project Path="testmods/TestMod/TestMod.csproj" />
+    <Project Path="testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Economicon.Analyzers.Tests/Economicon.Analyzers.Tests.csproj" />
@@ -39,5 +40,6 @@
     <Project Path="tests/Economicon.Content.Tests/Economicon.Content.Tests.csproj" />
     <Project Path="tests/Economicon.Net.Tests/Economicon.Net.Tests.csproj" />
     <Project Path="tests/Economicon.Session.Tests/Economicon.Session.Tests.csproj" />
+    <Project Path="tests/TestMod.Presentation.Tests/TestMod.Presentation.Tests.csproj" />
   </Folder>
 </Solution>

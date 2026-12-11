@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TestMod.Presentation</RootNamespace>
+    <!-- A presentation mod is tier P (design section 5): no EconomiconSimTier, so it takes none of the
+         determinism bans and nothing it holds is hashed. -->
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt, which the package
+         finds beside the project: an undeclared, removed or changed public member fails the build. A mod
+         declares its own API as the engine does, so what a game compiles against is written down. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The engine's public render API, and nothing else: this mod draws through exactly what the engine's
+         own code draws through. Economicon.Platform (the App that owns the GPU device) and Economicon.Core
+         (the structured log) arrive through it, as they do for any other caller of the renderer. -->
+    <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
+  </ItemGroup>
+</Project>
