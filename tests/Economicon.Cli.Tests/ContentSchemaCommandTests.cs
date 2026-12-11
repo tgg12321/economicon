@@ -17,7 +17,7 @@ namespace Economicon.Cli.Tests;
 /// mod loader exists (M6), as they do for <c>econ content validate</c>, so these run the same entry point as
 /// the binary with a registry handed in.
 /// </summary>
-public class ContentSchemaCommandTests
+public partial class ContentSchemaCommandTests
 {
     // Design section 9: 0 the schemas were written, 2 a usage error, 3 an engine error.
     private const int UsageError = 2;

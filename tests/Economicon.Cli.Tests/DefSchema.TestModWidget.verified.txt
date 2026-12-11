@@ -1,0 +1,82 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "testmod~widget.schema.json",
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "testmod:widget"
+    },
+    "id": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$"
+    },
+    "batch": {
+      "type": "integer",
+      "minimum": -9223372036854775808,
+      "maximum": 9223372036854775807
+    },
+    "price": {
+      "type": "number",
+      "minimum": -2147483648.0000000000,
+      "maximum": 2147483647.9999999998
+    },
+    "sold": {
+      "type": "boolean"
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 8192
+    },
+    "madeIn": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$"
+    },
+    "trail": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": {
+        "type": "integer",
+        "minimum": -9223372036854775808,
+        "maximum": 9223372036854775807
+      }
+    },
+    "grade": {
+      "type": "object",
+      "properties": {
+        "weight": {
+          "type": "number",
+          "minimum": -2147483648.0000000000,
+          "maximum": 2147483647.9999999998
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": -9223372036854775808,
+          "maximum": 9223372036854775807
+        }
+      },
+      "required": [
+        "weight",
+        "limit"
+      ],
+      "additionalProperties": false
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 8192
+    }
+  },
+  "required": [
+    "type",
+    "id",
+    "batch",
+    "price",
+    "sold",
+    "name",
+    "madeIn",
+    "trail",
+    "grade"
+  ],
+  "additionalProperties": false
+}
