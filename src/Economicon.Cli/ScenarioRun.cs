@@ -14,7 +14,7 @@ namespace Economicon.Cli;
 /// numbers each, and the report's bytes onto the stream as they are written, so a run of a million ticks
 /// holds no more than a run of ten (progress.md, T2).
 /// </summary>
-internal sealed class ScenarioRun : IDisposable
+internal sealed partial class ScenarioRun : IDisposable
 {
     // The world keeps the latest tick's times and metric samples alone: the run reads both as every tick
     // closes and puts what it keeps into its own buckets and ranges.
@@ -57,7 +57,6 @@ internal sealed class ScenarioRun : IDisposable
     private readonly TickTimes _tickTimes = new();
     private readonly TickTimes[] _systemTimes;
     private readonly RunMetrics _metricsOfTheRun;
-    private readonly List<RunError> _errors = [];
 
     private ScenarioRun(
         ScenarioFile scenario, RunFolder folder, TimeProvider time, bool writesTrace, bool capturesHitches,
@@ -110,32 +109,8 @@ internal sealed class ScenarioRun : IDisposable
     /// </summary>
     public long MostBytesBuffered => long.Max(_report.MostBytesBuffered, _hitches?.MostBytesBuffered ?? 0);
 
-    /// <summary>
-    /// Whether the run held: no engine error stopped a tick, and every claim the scenario made was reached
-    /// and true.
-    /// </summary>
-    public bool Passed => _errors.Count == 0 && _claims.Held;
-
     /// <summary>The claims the scenario made, as far as the run has answered them.</summary>
     public ReadOnlySpan<JudgedAssertion> Claims => _claims.All;
-
-    /// <summary>How many of the scenario's claims did not hold.</summary>
-    public int FailedClaims
-    {
-        get
-        {
-            var failed = 0;
-            foreach (var claim in _claims.All)
-            {
-                if (!claim.Held)
-                {
-                    failed++;
-                }
-            }
-
-            return failed;
-        }
-    }
 
     /// <summary>
     /// The hash the world's state last had in the run's hash trail, which is the hash of its last tick, or
@@ -234,6 +209,16 @@ internal sealed class ScenarioRun : IDisposable
         {
             _world.Advance();
         }
+        catch (InvariantFailedException broke)
+        {
+            // A rule the world was given is broken, which is a failed check and not an engine error: the run
+            // exits 1 and the report lists every rule that check found broken. An overflow arrives here too,
+            // as the engine's own rule. The log is flushed on this path as it is on the error path, so every
+            // line the failed tick wrote is in the file.
+            _brokenRules.AddRange(broke.Failures);
+            _log.Flush();
+            return false;
+        }
         catch (Exception failure)
         {
             // The load boundary a host has around a module's code, as WorldBuilder has around Register: what
@@ -273,6 +258,8 @@ internal sealed class ScenarioRun : IDisposable
         _report.TickTimes(_tickTimes);
         _report.Systems(_world, _systemTimes);
         _report.Metrics(_metricsOfTheRun);
+        _report.Invariants(_world);
+        _report.BrokenRules(_brokenRules);
         _report.Errors(_errors);
         _report.Hitches(_hitches);
         _report.Close();
@@ -283,14 +270,13 @@ internal sealed class ScenarioRun : IDisposable
             ChromeTrace.Write(_profiler, traceFile);
         }
 
-        // An engine error is the heavier answer: a run that broke says so, whatever its claims came to.
+        // An engine error is the heavier answer: a run that broke says so, whatever its claims came to. A
+        // broken rule is a failed check, which is the same code as a claim that did not hold (design
+        // section 9).
         return _errors.Count > 0
             ? ExitCode.EngineError
-            : _claims.Held ? ExitCode.Ok : ExitCode.ScenarioFailed;
+            : Passed ? ExitCode.Ok : ExitCode.ScenarioFailed;
     }
-
-    /// <summary>The engine errors the run met, each naming its tick, its system and that system's module.</summary>
-    public IReadOnlyList<RunError> Errors => _errors;
 
     // The log before the stream it writes: its own thread ends once every line is in the stream.
     public void Dispose()
@@ -321,6 +307,10 @@ internal sealed class ScenarioRun : IDisposable
             Jobs = jobs,
             ChunkSize = ChunkSize,
             MaximumLiveEntityIds = scenario.Settings.MaximumEntities,
+
+            // The scenario's own interval where it named one, and otherwise nothing, so the engine's switch
+            // decides: a run checks its world's rules exactly where it checks what its systems touch.
+            CheckInterval = scenario.Settings.CheckInterval,
 
             // Sized for every entity the scenario says its world may hold, in every archetype and in one
             // tick's commands: a tick that grows a table or a command buffer allocates, and a tick of a
@@ -372,27 +362,5 @@ internal sealed class ScenarioRun : IDisposable
         var hash = FinalHash!.Value;
         _report.HashTick(tick, hash);
         TrailFold = TrailFingerprint.Folded(TrailFingerprint.Folded(TrailFold, (ulong)tick), hash);
-    }
-
-    // Which system was running: the one whose ID the world set on the log when it started it, which it
-    // leaves there when the system throws.
-    private RunError TheErrorOf(long tick, Exception failure)
-    {
-        var system = _log.System;
-        return new RunError(tick, system, ModuleOf(system), failure.Message);
-    }
-
-    private string ModuleOf(string system)
-    {
-        for (var order = 0; order < _world.SystemCount; order++)
-        {
-            if (string.Equals(_world.GetSystem(order).ToString(), system, StringComparison.Ordinal))
-            {
-                return _world.GetModule(order).ToString();
-            }
-        }
-
-        // A line written between two ticks belongs to no system, so neither does what failed there.
-        return "";
     }
 }

@@ -19,6 +19,14 @@ public sealed partial class World
     public int InvariantCount => _invariants.Count;
 
     /// <summary>
+    /// How many times the world has checked its invariants, the check that found a broken rule included.
+    /// Read off the world rather than worked out again from <see cref="CheckInterval"/> and
+    /// <see cref="Tick"/>, so a run report states how often a world's rules were checked instead of a
+    /// reader redoing the tick's own arithmetic. Zero while checks are off.
+    /// </summary>
+    public long ChecksRun { get; private set; }
+
+    /// <summary>
     /// The invariant the world checks <paramref name="order"/>th, with the module that registered it, so
     /// what a world holds itself to can be read off the world rather than found in a failure.
     /// </summary>

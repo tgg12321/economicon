@@ -28,7 +28,8 @@ catalog, which until the mod loader exists (M6) is a host that hands it in.
     "checkpointInterval": 100,
     "hitchBudgetMicroseconds": 13900,
     "hitchLimit": 64,
-    "pageSize": 20
+    "pageSize": 20,
+    "bundleLogLines": 100
   },
   "assertions": []
 }
@@ -51,6 +52,8 @@ catalog, which until the mod loader exists (M6) is a host that hands it in.
 | Setting | Default | Least | What it is |
 |---------|---------|-------|------------|
 | `checkpointInterval` | 100 | 1 | How many ticks apart the world's hash goes into the report's hash trail. |
+| `checkInterval` | the engine's | 0 | How many ticks apart the world checks the rules its modules registered: every tick at 1, every seventh at 7, and never at 0. Left out, the engine's own switch decides - every tick in a run that checks what its systems touch, and never in one that does not - so a scenario says so only to turn the checks on in a measured run or off in a run that otherwise would check. A broken rule makes the run exit 1. |
+| `bundleLogLines` | 100 | 0 | How many of the run's last log lines a failure bundle keeps. |
 | `hitchBudgetMicroseconds` | 13900 | 1 | A tick over this is a hitch, and is captured with the zones of work it ran (design section 9's hitch line, 13.9 ms). |
 | `hitchLimit` | 64 | 0 | How many hitches the report holds in full. Past it, hitches are only counted. |
 | `pageSize` | 20 | 1 | How many entries of a list a verb prints before it says how many there are in all. |

@@ -98,6 +98,7 @@ internal static class RunCommand
         output.WriteLine($"Ran '{scenario.Name}': {ticks}. {(run.Passed ? "Pass" : "Fail")}.");
         output.WriteLine($"Run {run.Folder.RunId} written to {run.Folder.Path}");
         SayWhatDidNotHold(run, scenario.Settings.PageSize, output);
+        SayWhatWasBroken(run, scenario.Settings.PageSize, output);
         foreach (var error in run.Errors)
         {
             var where = FormattableString.Invariant(
@@ -130,6 +131,28 @@ internal static class RunCommand
         {
             output.WriteLine(FormattableString.Invariant(
                 $"{failed} of {run.Claims.Length} claims did not hold, {int.Min(failed, pageSize)} of them listed."));
+        }
+    }
+
+    // Bounded as the claims are: a page of the rules the world broke and then how many there were in all.
+    // Every one of them is in report.json whatever is printed.
+    private static void SayWhatWasBroken(ScenarioRun run, int pageSize, TextWriter output)
+    {
+        var broken = run.BrokenRules;
+        for (var i = 0; i < broken.Count && i < pageSize; i++)
+        {
+            var failure = broken[i];
+            var where = failure.Source == failure.Invariant
+                ? FormattableString.Invariant($"of module '{failure.Module}'")
+                : FormattableString.Invariant($"in '{failure.Source}' of module '{failure.Module}'");
+            output.WriteLine(FormattableString.Invariant(
+                $"Rule '{failure.Invariant}' {where} broke on tick {failure.Tick}: {failure.Message}"));
+        }
+
+        if (broken.Count > pageSize)
+        {
+            output.WriteLine(FormattableString.Invariant(
+                $"{broken.Count} rules broke, {pageSize} of them listed."));
         }
     }
 

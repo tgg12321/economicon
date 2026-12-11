@@ -275,6 +275,9 @@ public sealed partial class World
         // decision record). A world with checks off pays the one comparison that short-circuits here.
         if (CheckInterval > 0 && tick % CheckInterval == 0)
         {
+            // Counted before the check, so the check that finds a broken rule is one that ran: the count and
+            // the failure's own tick agree in what a run reports.
+            ChecksRun++;
             _invariants.Check(tick, _access);
         }
 

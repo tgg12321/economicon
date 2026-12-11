@@ -106,6 +106,7 @@ Economicon.Sim.SystemPhase.Update = 2 -> Economicon.Sim.SystemPhase
 Economicon.Sim.World
 Economicon.Sim.World.Advance() -> void
 Economicon.Sim.World.CheckInterval.get -> int
+Economicon.Sim.World.ChecksRun.get -> long
 Economicon.Sim.World.Entities.get -> Economicon.Core.EntityIdAllocator!
 Economicon.Sim.World.GetInvariant(int order) -> Economicon.Sim.RegisteredInvariant
 Economicon.Sim.World.GetPhase(int order) -> Economicon.Sim.SystemPhase

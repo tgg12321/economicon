@@ -27,6 +27,9 @@ public class SweepCommandTests
     // world's own seed into, so exactly one world of a range passes it.
     private const long TheSeedThatPasses = 2;
 
+    // Three worlds, of which the second broke one of its rules and the other two broke none.
+    private static readonly int[] OneRuleBrokenInTheSecondWorld = [0, 1, 0];
+
     private static readonly DateTimeOffset Now = new(2026, 12, 10, 22, 0, 0, TimeSpan.Zero);
 
     // What the three worlds of seeds 1 to 3 come to when the claim holds for seed 2 alone.
@@ -158,6 +161,55 @@ public class SweepCommandTests
             Assert.That(TotalsOfTheSweep(), Is.EqualTo((3, 1, 2, 1)));
             Assert.That(SeedsOfTheWorlds(), Is.EqualTo(new long[] { 1, 2, 3 }));
         });
+    }
+
+    /// <summary>
+    /// A world that broke a rule is a failed check and not a broken world: the sweep exits 1, the world is
+    /// counted among the failed and not among the errored, and its row says which rules it broke
+    /// (goal.md, Sweeps).
+    /// </summary>
+    [Test]
+    public void Sweep_WhereOneWorldBreaksARule_ExitsOne_CountingItAmongTheFailedAndNotTheErrored()
+    {
+        var path = _scenarios.Write(TheSeedScenario(claims: null));
+
+        var exitCode = TheSweep(path, "1..3", out var output, out var error, breaksTheRuleOnSeed: 2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, error), Is.EqualTo((ScenarioFailed, string.Empty)));
+            Assert.That(TotalsOfTheSweep(), Is.EqualTo((3, 2, 1, 0)));
+            Assert.That(BrokenRulesOfTheWorlds(), Is.EqualTo(OneRuleBrokenInTheSecondWorld));
+            Assert.That(output, Does.Contain(SeedWorldModule.RuleId).And.Contain(SeedWorldModule.RuleBroken));
+        });
+    }
+
+    // An engine error in any world is still the heavier answer: a sweep holding both a broken rule and a
+    // broken world exits 3, as design section 9 orders them.
+    [Test]
+    public void Sweep_WhereOneWorldBreaksARuleAndAnotherThrows_ExitsThree()
+    {
+        var path = _scenarios.Write(TheSeedScenario(claims: null));
+
+        var exitCode = TheSweep(path, "1..3", out _, out _, breaksOnSeed: 3, breaksTheRuleOnSeed: 2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(EngineError));
+            Assert.That(TotalsOfTheSweep(), Is.EqualTo((3, 1, 2, 1)));
+        });
+    }
+
+    // Every world of a sweep is held to the same rules, so each row says how often its world checked them
+    // and how many checks ran, and its own report lists them.
+    [Test]
+    public void Sweep_OfASeedRange_SaysHowManyChecksEachWorldRan()
+    {
+        var path = _scenarios.Write(TheSeedScenario(claims: null));
+
+        TheSweep(path, "1..2", out _, out _);
+
+        Assert.That(ChecksOfTheWorlds(), Is.EqualTo(new long[] { Ticks, Ticks }));
     }
 
     // The world that broke says where, as econ run does for one world.
@@ -459,6 +511,14 @@ public class SweepCommandTests
 
     private long[] SeedsOfTheWorlds() => [.. TheWorlds().Select(world => world.Seed)];
 
+    private int[] BrokenRulesOfTheWorlds() =>
+        [.. TheReport().GetProperty("worlds").EnumerateArray()
+            .Select(world => world.GetProperty("brokenRules").GetInt32())];
+
+    private long[] ChecksOfTheWorlds() =>
+        [.. TheReport().GetProperty("worlds").EnumerateArray()
+            .Select(world => world.GetProperty("checks").GetInt64())];
+
     private (long Seed, bool Pass, string FinalHash, int FailedAssertions, int Errors, long Ticks)[] TheWorlds() =>
         [.. TheReport().GetProperty("worlds").EnumerateArray()
             .Select(world => (
@@ -482,7 +542,7 @@ public class SweepCommandTests
 
     private int TheSweep(
         string path, string seeds, out string output, out string error, long? breaksOnSeed = null,
-        bool answersInJson = false, int? skip = null)
+        bool answersInJson = false, int? skip = null, long? breaksTheRuleOnSeed = null)
     {
         using var written = new StringWriter();
         using var problems = new StringWriter();
@@ -492,7 +552,7 @@ public class SweepCommandTests
                 .. answersInJson ? AsJson : [],
                 .. skip is { } over ? new[] { "--skip", over.ToString(CultureInfo.InvariantCulture) } : [],
             ],
-            written, problems, new FakeClock(Now), TheCatalog(breaksOnSeed));
+            written, problems, new FakeClock(Now), TheCatalog(breaksOnSeed, breaksTheRuleOnSeed));
         output = written.ToString();
         error = problems.ToString();
         RememberTheNewRun();
@@ -506,8 +566,8 @@ public class SweepCommandTests
         _runsBefore.Add(_lastRun);
     }
 
-    private static ModuleCatalog TheCatalog(long? breaksOnSeed = null) =>
-        new(() => new SeedWorldModule(breaksOnSeed));
+    private static ModuleCatalog TheCatalog(long? breaksOnSeed = null, long? breaksTheRuleOnSeed = null) =>
+        new(() => new SeedWorldModule(breaksOnSeed, breaksTheRuleOnSeed));
 
     // A claim on the store the module writes the world's seed into, which holds for that one seed alone, or
     // no claim at all where every world of the sweep is to hold.

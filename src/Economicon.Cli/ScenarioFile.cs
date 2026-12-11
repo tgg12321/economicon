@@ -172,6 +172,15 @@ internal sealed record ScenarioFile(
                 AtLeast(
                     path, "settings.checkpointInterval", read.CheckpointInterval, 1,
                     ScenarioSettings.DefaultCheckpointInterval),
+
+                // 0 is a world that never checks its rules, so the least an interval may be is 0 and not 1.
+                // A file silent about it leaves the engine's own switch to decide.
+                read.CheckInterval is null
+                    ? ScenarioSettings.DefaultCheckInterval
+                    : AtLeast(path, "settings.checkInterval", read.CheckInterval, least: 0),
+                AtLeast(
+                    path, "settings.bundleLogLines", read.BundleLogLines, 0,
+                    ScenarioSettings.DefaultBundleLogLines),
                 AtLeast(
                     path, "settings.hitchBudgetMicroseconds", read.HitchBudgetMicroseconds, 1,
                     ScenarioSettings.DefaultHitchBudgetMicroseconds),

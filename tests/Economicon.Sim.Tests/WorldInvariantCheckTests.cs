@@ -157,6 +157,44 @@ public class WorldInvariantCheckTests
         });
     }
 
+    // How many checks a run made is read off the world rather than worked out again from the interval and
+    // the tick count, so a run report that says how often a world's rules were checked states a fact the
+    // world kept (work/m2-invariants-bundles/progress.md, T7).
+    [Test]
+    public void ChecksRun_AfterARunCheckingEverySeventhTick_CountsTheChecksThatRan()
+    {
+        using var host = new WorldHost(checkInterval: 7);
+        var world = host.Build([OneInvariant(new RecordingInvariant())]);
+
+        Advance(world, Ticks);
+
+        Assert.That(world.ChecksRun, Is.EqualTo(EverySeventhTick.Length));
+    }
+
+    [Test]
+    public void ChecksRun_AfterARunWithChecksOff_IsZero()
+    {
+        using var host = new WorldHost(checkInterval: 0);
+        var world = host.Build([OneInvariant(new RecordingInvariant())]);
+
+        Advance(world, Ticks);
+
+        Assert.That(world.ChecksRun, Is.Zero);
+    }
+
+    // The check that found a broken rule ran: a report saying how many checks a run made counts the one that
+    // ended it, so the count and the failure's tick agree.
+    [Test]
+    public void ChecksRun_AfterACheckThatFoundABrokenRule_CountsThatCheck()
+    {
+        using var host = new WorldHost(checkInterval: 1);
+        var world = host.Build(TwoBrokenRules());
+
+        Assert.Throws<InvariantFailedException>(world.Advance);
+
+        Assert.That(world.ChecksRun, Is.EqualTo(1));
+    }
+
     [Test]
     public void Fail_OutsideACheckTheWorldAskedFor_IsRefused()
     {

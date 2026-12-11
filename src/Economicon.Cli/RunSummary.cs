@@ -19,6 +19,8 @@ internal sealed record RunSummary(
     int Ticks,
     int Systems,
     RunClaims Assertions,
+    RunInvariants Invariants,
+    RunBrokenRules BrokenRules,
     RunErrors Errors)
 {
     /// <summary>The run as it stands once it has finished, with its lists cut to the scenario's page size.</summary>
@@ -39,6 +41,8 @@ internal sealed record RunSummary(
             scenario.Ticks,
             run.SystemCount,
             RunClaims.Of(run.Claims, pageSize),
+            RunInvariants.Of(run.World, pageSize),
+            RunBrokenRules.Of(run.BrokenRules, pageSize),
             RunErrors.Of(run.Errors, pageSize));
     }
 }

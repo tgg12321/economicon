@@ -126,7 +126,13 @@ internal static class SweepCommand
     private static string SaidOf(SweptWorld world)
     {
         var said = FormattableString.Invariant(
-            $"Seed {world.Seed}: {(world.Pass ? "pass" : "fail")}, hash {HashOf(world)}, {world.FailedAssertions} claims did not hold");
+            $"Seed {world.Seed}: {(world.Pass ? "pass" : "fail")}, hash {HashOf(world)}, {world.FailedAssertions} claims did not hold, {world.BrokenRules} rules broke");
+        if (world.Broken is { } broken)
+        {
+            said = FormattableString.Invariant(
+                $"{said}. Rule '{broken.Invariant}' of module '{broken.Module}' broke on tick {broken.Tick}: {broken.Message}");
+        }
+
         return world.Error is { } error
             ? FormattableString.Invariant(
                 $"{said}. Engine error at tick {error.Tick} in system '{error.System}' of module '{error.Module}': {error.Message}")

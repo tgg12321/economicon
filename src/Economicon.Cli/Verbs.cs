@@ -140,10 +140,12 @@ internal static class Verbs
                 VerbOption.Alone("--trace", "Write trace.json as well, holding every zone of every tick."),
             ],
             [
-                VerbExit.Ok("every claim the scenario made held"),
-                new(ExitCode.ScenarioFailed, "a claim the scenario made did not hold"),
+                VerbExit.Ok("every claim the scenario made held and the world kept every rule it is held to"),
+                new(
+                    ExitCode.ScenarioFailed,
+                    "a claim the scenario made did not hold, or the world broke a rule; the report says which"),
                 VerbExit.UsageError(TheCommandLineWasWrong),
-                VerbExit.EngineError("a system threw while the world ticked; the report says where"),
+                VerbExit.EngineError("a system or an invariant threw while the world ticked; the report says where"),
             ],
             (options, host) => RunCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
         new(
@@ -164,10 +166,13 @@ internal static class Verbs
                 VerbOption.Alone("--trace", "Write each world's trace.json as well, holding every zone of every tick."),
             ],
             [
-                VerbExit.Ok("every world held: every claim of every seed was true"),
-                new(ExitCode.ScenarioFailed, "a claim did not hold in at least one world; the report says which seeds"),
+                VerbExit.Ok("every world held: every claim of every seed was true and every rule was kept"),
+                new(
+                    ExitCode.ScenarioFailed,
+                    "a claim did not hold or a rule broke in at least one world; the report says which seeds"),
                 VerbExit.UsageError(TheCommandLineWasWrong),
-                VerbExit.EngineError("a system threw while one of the worlds ticked; that world's report says where"),
+                VerbExit.EngineError(
+                    "a system or an invariant threw while one of the worlds ticked; that world's report says where"),
             ],
             (options, host) => SweepCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
     ];

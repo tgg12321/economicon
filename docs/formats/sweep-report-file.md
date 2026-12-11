@@ -55,6 +55,8 @@ runs.
       "pass": true,
       "finalHash": "c40b7e2a16f9d835",
       "failedAssertions": 0,
+      "brokenRules": 0,
+      "checks": 3,
       "errors": 0,
       "tickTimes": {
         "ticks": 100,
@@ -70,6 +72,8 @@ runs.
       "pass": false,
       "finalHash": "9b1d4406a8e2f571",
       "failedAssertions": 1,
+      "brokenRules": 0,
+      "checks": 3,
       "errors": 0,
       "tickTimes": {
         "ticks": 100,
@@ -99,7 +103,7 @@ runs.
 | `run` | The sweep's own ID, the folder it wrote into, and the name of this file. |
 | `scenario` | The scenario as the sweep read it, in the run report's own shape, except that it carries no `seed`: each world has a seed of its own and `seeds` below says which. `settings.workerThreads` is the count every world really ran on. |
 | `seeds` | The range swept, `from` and `to`, both of them run. |
-| `worlds` | One row per seed, in seed order: the seed, the world's folder and the name of its own report, whether it held, the hash its state ended on, how many of its claims did not hold, how many engine errors it met, and its own tick times. `finalHash` is `null` for a world no tick of which closed, which has no state to hash; its own report says where it broke. |
+| `worlds` | One row per seed, in seed order: the seed, the world's folder and the name of its own report, whether it held, the hash its state ended on, how many of its claims did not hold, how many of its rules it broke, how many checks it ran, how many engine errors it met, and its own tick times. A world that broke a rule is counted among the sweep's failed worlds and not among its errored ones, so a sweep whose only failures are broken rules exits 1. `finalHash` is `null` for a world no tick of which closed, which has no state to hash; its own report says where it broke. |
 | `pass` | Whether every world held. |
 | `totals` | How many worlds ran, how many held, how many did not, and how many met an engine error. A broken world is counted in `failed` as well as in `errored`, because it did not hold either; the two counts are both here, so a reader knows a broken world from one whose claims merely did not hold. |
 | `tickTimes` | Every tick of every world: how many there were and the median, 99th percentile and maximum of a whole tick in nanoseconds, taken the way the run report takes its own. |
