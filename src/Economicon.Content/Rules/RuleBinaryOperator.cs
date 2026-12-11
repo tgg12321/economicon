@@ -14,8 +14,11 @@ public enum RuleBinaryOperator
     /// <summary><c>*</c>.</summary>
     Multiply,
 
-    /// <summary><c>/</c>.</summary>
+    /// <summary><c>/</c>: always a <c>Fixed64</c>, so <c>7 / 2</c> is 3.5.</summary>
     Divide,
+
+    /// <summary><c>//</c>: the quotient rounded down, so <c>-7 // 2</c> is -4.</summary>
+    FloorDivide,
 
     /// <summary><c>&lt;</c>.</summary>
     Less,

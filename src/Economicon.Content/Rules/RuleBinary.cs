@@ -27,6 +27,7 @@ public sealed class RuleBinary : RuleSyntax
         RuleBinaryOperator.Subtract => "-",
         RuleBinaryOperator.Multiply => "*",
         RuleBinaryOperator.Divide => "/",
+        RuleBinaryOperator.FloorDivide => "//",
         RuleBinaryOperator.Less => "<",
         RuleBinaryOperator.LessOrEqual => "<=",
         RuleBinaryOperator.Greater => ">",

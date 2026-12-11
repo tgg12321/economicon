@@ -427,16 +427,17 @@ Economicon.Content.RuleBinary.Operator.get -> Economicon.Content.RuleBinaryOpera
 Economicon.Content.RuleBinary.Right.get -> Economicon.Content.RuleSyntax!
 Economicon.Content.RuleBinaryOperator
 Economicon.Content.RuleBinaryOperator.Add = 0 -> Economicon.Content.RuleBinaryOperator
-Economicon.Content.RuleBinaryOperator.And = 10 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.And = 11 -> Economicon.Content.RuleBinaryOperator
 Economicon.Content.RuleBinaryOperator.Divide = 3 -> Economicon.Content.RuleBinaryOperator
-Economicon.Content.RuleBinaryOperator.Equal = 8 -> Economicon.Content.RuleBinaryOperator
-Economicon.Content.RuleBinaryOperator.Greater = 6 -> Economicon.Content.RuleBinaryOperator
-Economicon.Content.RuleBinaryOperator.GreaterOrEqual = 7 -> Economicon.Content.RuleBinaryOperator
-Economicon.Content.RuleBinaryOperator.Less = 4 -> Economicon.Content.RuleBinaryOperator
-Economicon.Content.RuleBinaryOperator.LessOrEqual = 5 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.Equal = 9 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.FloorDivide = 4 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.Greater = 7 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.GreaterOrEqual = 8 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.Less = 5 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.LessOrEqual = 6 -> Economicon.Content.RuleBinaryOperator
 Economicon.Content.RuleBinaryOperator.Multiply = 2 -> Economicon.Content.RuleBinaryOperator
-Economicon.Content.RuleBinaryOperator.NotEqual = 9 -> Economicon.Content.RuleBinaryOperator
-Economicon.Content.RuleBinaryOperator.Or = 11 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.NotEqual = 10 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.Or = 12 -> Economicon.Content.RuleBinaryOperator
 Economicon.Content.RuleBinaryOperator.Subtract = 1 -> Economicon.Content.RuleBinaryOperator
 Economicon.Content.RuleBoolLiteral
 Economicon.Content.RuleBoolLiteral.Value.get -> bool

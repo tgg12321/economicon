@@ -160,7 +160,7 @@ public class RuleCheckerEntryTests
     public void TryCheckEffect_WithABoolGate_IsAcceptedAndKeepsTheGate()
     {
         var syntax = Effect(
-            "sample.closed", RuleEffectKind.Set, "true", when: "sample.stock == 0 or sample.debt / sample.stock > 3");
+            "sample.closed", RuleEffectKind.Set, "true", when: "sample.stock == 0 or sample.debt // sample.stock > 3");
 
         var accepted = RuleChecker.TryCheckEffect(syntax, SampleValues.Catalogue, out var effect, out var errors);
 
