@@ -22,7 +22,10 @@ public class GlyphSupplyBudgetTests
 
     // Glyph 34 at 16 pixels is an 8 by 8 box, which with a pixel of padding on every side reserves 10 by 10.
     private const int PixelsAGlyph = 100;
-    private const int GlyphsAFrame = 100;
+
+    // Enough glyphs a frame that the fifty thousand lookups the whole test makes stay inside the fast
+    // tier's second, and few enough that ten frames are needed for the five thousand glyphs.
+    private const int GlyphsAFrame = 500;
     private const int Budget = GlyphsAFrame * PixelsAGlyph;
 
     [Test]
