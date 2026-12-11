@@ -8,23 +8,36 @@ namespace Economicon.Render;
 
 /// <summary>
 /// A picture on the GPU that sprites draw parts of, made from RGBA pixels given in code by
-/// <see cref="IRenderer.CreateTexture"/>. Dispose it before its <see cref="App"/>.
+/// <see cref="IRenderer.CreateTexture"/>. Its pixels reach the GPU over the frames after it was made, so it
+/// is drawn once <see cref="IsReady"/>; until then a sprite of it is skipped and counted in the frame's
+/// report. Dispose it once it is ready, and before its <see cref="App"/>.
 /// </summary>
 public sealed unsafe class Texture : IDisposable
 {
     private readonly App _app;
+
+    // The pixels the upload thread copies, which the caller leaves unchanged until the texture is ready.
+    private ReadOnlyMemory<byte> _pixels;
+
     private SDL_GPUTexture* _texture;
 
+    // How much of the texture has reached the GPU: the rows the upload thread has copied into staging
+    // memory, which only it touches, and the rows the GPU has copied in, which only a frame touches.
+    private int _rowsStaged;
+    private int _rowsUploaded;
+    private bool _ready;
+
     /// <summary>
-    /// Creates the texture on the App's GPU device and uploads the pixels, top row first. The renderer has
-    /// already judged the size against its limit.
+    /// Creates the texture on the App's GPU device, its pixels still to be carried there. The renderer has
+    /// already judged the size against its limit and the pixels against the size.
     /// </summary>
-    /// <exception cref="PlatformException">SDL could not create the texture or upload its pixels.</exception>
-    internal Texture(App app, int width, int height, ReadOnlySpan<byte> pixels)
+    /// <exception cref="PlatformException">SDL could not create the texture.</exception>
+    internal Texture(App app, int width, int height, ReadOnlyMemory<byte> pixels)
     {
         _app = app;
         Width = width;
         Height = height;
+        _pixels = pixels;
 
         var texture = new SDL_GPUTextureCreateInfo
         {
@@ -41,32 +54,50 @@ public sealed unsafe class Texture : IDisposable
         {
             throw GpuCommands.Failure($"create a {width} by {height} texture");
         }
-
-        try
-        {
-            Upload(pixels);
-        }
-        catch (PlatformException)
-        {
-            Dispose();
-            throw;
-        }
     }
 
     public int Width { get; }
 
     public int Height { get; }
 
+    /// <summary>
+    /// Whether all of the texture's pixels have reached the GPU, which is when a sprite draws it. A frame
+    /// carries at most the renderer's per-frame share of an upload
+    /// (<see cref="RendererSettings.UploadBytesPerFrame"/>), so a large texture becomes ready some frames
+    /// after it was made.
+    /// </summary>
+    public bool IsReady => Volatile.Read(ref _ready);
+
+    /// <summary>Releases the texture's GPU memory.</summary>
+    /// <exception cref="InvalidOperationException">Its pixels are still being carried to the GPU.</exception>
     public void Dispose()
     {
-        if (_texture is not null)
+        if (_texture is null)
         {
-            SDL_ReleaseGPUTexture(_app.Device, _texture);
-            _texture = null;
+            return;
         }
+
+        // The upload thread may be reading these pixels into staging memory right now, and a frame may hold
+        // a copy of them for the GPU to run: releasing the texture under either would read freed memory.
+        if (!IsReady)
+        {
+            throw new InvalidOperationException(
+                $"The pixels of this {Width} by {Height} texture are still being carried to the GPU: run frames until it is ready before disposing it.");
+        }
+
+        SDL_ReleaseGPUTexture(_app.Device, _texture);
+        _texture = null;
     }
 
     internal SDL_GPUTexture* Handle => _texture;
+
+    internal int BytesPerRow => Width * OffscreenTarget.BytesPerPixel;
+
+    /// <summary>Rows whose pixels the upload thread has still to copy into staging memory.</summary>
+    internal int RowsLeftToStage => Height - _rowsStaged;
+
+    /// <summary>The next texture waiting for the upload thread, which queues them without allocating.</summary>
+    internal Texture? NextWaitingToUpload { get; set; }
 
     internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_texture is null, this);
 
@@ -75,46 +106,42 @@ public sealed unsafe class Texture : IDisposable
         rect.Left >= 0 && rect.Top >= 0 && rect.Width > 0 && rect.Height > 0
         && rect.Left + rect.Width <= Width && rect.Top + rect.Height <= Height;
 
-    // The pixels go through a staging buffer of their own, which SDL keeps until the copy has run. A later
-    // task (T7) moves this copy off the thread that runs frames; here it is one-off work at creation.
-    private void Upload(ReadOnlySpan<byte> pixels)
+    /// <summary>
+    /// Copies the next rows of the texture's pixels into the GPU's staging memory, on the upload thread, and
+    /// says which row of the texture they start at.
+    /// </summary>
+    internal int StageNextRows(Span<byte> staging, int rows)
     {
-        var upload = new SDL_GPUTransferBufferCreateInfo
+        var firstRow = _rowsStaged;
+        _pixels.Span.Slice(firstRow * BytesPerRow, rows * BytesPerRow).CopyTo(staging);
+        _rowsStaged = firstRow + rows;
+        return firstRow;
+    }
+
+    /// <summary>
+    /// Takes the next texture off the upload thread's queue, leaving this one with no link to it, so a
+    /// texture that has been uploaded holds nothing else alive.
+    /// </summary>
+    internal Texture? TakeTheNextWaitingToUpload()
+    {
+        var next = NextWaitingToUpload;
+        NextWaitingToUpload = null;
+        return next;
+    }
+
+    /// <summary>
+    /// Takes the rows a frame has now had the GPU copy in. The texture is ready once they are all in, and its
+    /// pixels are let go: the caller may change or free them from then on.
+    /// </summary>
+    internal void RowsUploaded(int rows)
+    {
+        _rowsUploaded += rows;
+        if (_rowsUploaded < Height)
         {
-            usage = SDL_GPUTransferBufferUsage.SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
-            size = (uint)pixels.Length,
-        };
-        var staging = SDL_CreateGPUTransferBuffer(_app.Device, &upload);
-        if (staging is null)
-        {
-            throw GpuCommands.Failure($"create an upload buffer of {pixels.Length} bytes");
+            return;
         }
 
-        try
-        {
-            var mapped = SDL_MapGPUTransferBuffer(_app.Device, staging, cycle: false);
-            if (mapped == 0)
-            {
-                throw GpuCommands.Failure("map the upload buffer");
-            }
-
-            pixels.CopyTo(new Span<byte>((void*)mapped, pixels.Length));
-            SDL_UnmapGPUTransferBuffer(_app.Device, staging);
-
-            var commands = GpuCommands.Acquire(_app.Device);
-            var copy = SDL_BeginGPUCopyPass(commands);
-            var source = new SDL_GPUTextureTransferInfo { transfer_buffer = staging };
-            var destination = new SDL_GPUTextureRegion { texture = _texture, w = (uint)Width, h = (uint)Height, d = 1 };
-            SDL_UploadToGPUTexture(copy, &source, &destination, cycle: false);
-            SDL_EndGPUCopyPass(copy);
-            if (!SDL_SubmitGPUCommandBuffer(commands))
-            {
-                throw GpuCommands.Failure($"submit the upload of a {Width} by {Height} texture");
-            }
-        }
-        finally
-        {
-            SDL_ReleaseGPUTransferBuffer(_app.Device, staging);
-        }
+        _pixels = default;
+        Volatile.Write(ref _ready, true);
     }
 }

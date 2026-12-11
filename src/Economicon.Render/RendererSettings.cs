@@ -6,8 +6,7 @@ namespace Economicon.Render;
 
 /// <summary>
 /// The engine numbers whoever creates a renderer chooses, rather than a constant inside it, so a game or a
-/// mod tunes them without a new engine (goal.md, Moddability). Later work adds the per-frame upload limit
-/// here.
+/// mod tunes them without a new engine (goal.md, Moddability).
 /// </summary>
 /// <param name="FramesInFlight">
 /// How many frames the GPU may have pending at once, between 1 and the 3 SDL allows. One makes every frame's
@@ -17,8 +16,14 @@ namespace Economicon.Render;
 /// How many sprites one frame may hold. The buffers for them are made once, at this size, so a frame
 /// allocates nothing; a sprite past it is refused.
 /// </param>
+/// <param name="UploadBytesPerFrame">
+/// How many bytes of a texture's pixels one frame carries to the GPU. A texture larger than this is carried
+/// over as many frames as it takes, so no one frame pays for all of it, and the renderer holds twice this
+/// much staging memory. At least one row of the largest texture it allows
+/// (<see cref="IRenderer.MaxTargetSize"/> pixels of 4 bytes), so every texture's rows fit.
+/// </param>
 [StructLayout(LayoutKind.Auto)]
-public readonly record struct RendererSettings(int FramesInFlight, int SpritesPerFrame)
+public readonly record struct RendererSettings(int FramesInFlight, int SpritesPerFrame, int UploadBytesPerFrame)
 {
     /// <summary>
     /// Two: SDL's own default, and the fastest and steadiest of the three at 100,000 moving sprites (median
@@ -32,4 +37,11 @@ public readonly record struct RendererSettings(int FramesInFlight, int SpritesPe
     /// costs 4 MB of staging and 4 MB of GPU memory.
     /// </summary>
     public const int DefaultSpritesPerFrame = 100_000;
+
+    /// <summary>
+    /// 2 MB, measured to cost a frame of the engine's own sprite load about a twentieth of its budget
+    /// (work/m4-render-core/progress.md, T7). The largest texture the renderer allows is carried in 32
+    /// frames at this rate.
+    /// </summary>
+    public const int DefaultUploadBytesPerFrame = 2 * 1024 * 1024;
 }

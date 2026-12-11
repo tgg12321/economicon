@@ -37,8 +37,8 @@ public sealed class FrameReport
     public int TargetHeight { get; private set; }
 
     /// <summary>
-    /// Sprites the frame was given but did not draw. None are skipped yet; a sprite whose texture has not
-    /// finished uploading is counted here once uploads are staged off the frame thread.
+    /// Sprites the frame was given but did not draw, which today are the sprites whose texture had not
+    /// finished being carried to the GPU (<see cref="Texture.IsReady"/>).
     /// </summary>
     public int SpritesSkipped { get; private set; }
 
@@ -53,6 +53,12 @@ public sealed class FrameReport
 
     /// <summary>How many sprites the whole frame drew.</summary>
     public int SpritesDrawn { get; private set; }
+
+    /// <summary>
+    /// How many bytes of textures' pixels this frame carried to the GPU, which is at most the renderer's
+    /// per-frame share of an upload (<see cref="RendererSettings.UploadBytesPerFrame"/>).
+    /// </summary>
+    public int UploadedBytes { get; private set; }
 
     /// <summary>
     /// The report as one JSON object, with each pass in the order it ran. Built here and nowhere else, so a
@@ -72,6 +78,7 @@ public sealed class FrameReport
             json.WriteNumber("batches", Batches);
             json.WriteNumber("spritesDrawn", SpritesDrawn);
             json.WriteNumber("spritesSkipped", SpritesSkipped);
+            json.WriteNumber("uploadedBytes", UploadedBytes);
             json.WriteStartArray("passes");
             foreach (var pass in _passes)
             {
@@ -97,6 +104,7 @@ public sealed class FrameReport
         int targetWidth,
         int targetHeight,
         int spritesSkipped,
+        int uploadedBytes,
         ReadOnlySpan<PassReport> passes)
     {
         FrameTime = frameTime;
@@ -104,6 +112,7 @@ public sealed class FrameReport
         TargetWidth = targetWidth;
         TargetHeight = targetHeight;
         SpritesSkipped = spritesSkipped;
+        UploadedBytes = uploadedBytes;
         passes.CopyTo(_passes);
 
         DrawCalls = 0;

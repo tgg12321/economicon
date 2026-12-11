@@ -33,6 +33,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     private readonly App _app;
     private readonly JsonLinesLogger _logger;
     private readonly SpriteQueue _sprites;
+    private readonly TextureUploads _uploads;
 
     // The camera each pass draws through, as the transform from world units to clip space the sprite shader
     // takes, and which of the passes this frame has given one. Both are made once, so a frame allocates
@@ -51,11 +52,13 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     private SDL_GPUCommandBuffer* _commands;
     private OffscreenTarget? _target;
     private long _started;
+    private int _spritesSkipped;
 
     /// <summary>Creates the renderer on the App's GPU device.</summary>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <see cref="RendererSettings.FramesInFlight"/> is outside the 1 to 3 SDL allows, or
-    /// <see cref="RendererSettings.SpritesPerFrame"/> is 0 or below.
+    /// <see cref="RendererSettings.FramesInFlight"/> is outside the 1 to 3 SDL allows,
+    /// <see cref="RendererSettings.SpritesPerFrame"/> is 0 or below, or
+    /// <see cref="RendererSettings.UploadBytesPerFrame"/> is below one row of the largest texture allowed.
     /// </exception>
     /// <exception cref="PlatformException">SDL would not allow that many frames in flight, or the sprite pipeline could not be created.</exception>
     public Renderer(App app, RendererSettings settings, JsonLinesLog log)
@@ -78,6 +81,15 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
                 "A renderer draws at least one sprite a frame.");
         }
 
+        var bytesOfTheLongestRow = SizeEveryBackendGuarantees * OffscreenTarget.BytesPerPixel;
+        if (settings.UploadBytesPerFrame < bytesOfTheLongestRow)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(settings),
+                settings.UploadBytesPerFrame,
+                $"A frame carries at least one row of the largest texture this renderer allows, which is {bytesOfTheLongestRow} bytes.");
+        }
+
         _app = app;
         _logger = log.CreateLogger(LogCategory);
 
@@ -87,12 +99,27 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         }
 
         _sprites = new SpriteQueue(app, settings.SpritesPerFrame);
+        _uploads = new TextureUploads(app, settings.UploadBytesPerFrame);
         RendererCreated(
-            _logger, app.GpuBackend, app.GpuDevice, settings.FramesInFlight, settings.SpritesPerFrame, MaxTargetSize);
+            _logger,
+            app.GpuBackend,
+            app.GpuDevice,
+            settings.FramesInFlight,
+            settings.SpritesPerFrame,
+            settings.UploadBytesPerFrame,
+            MaxTargetSize);
     }
 
     /// <inheritdoc/>
     public int MaxTargetSize => SizeEveryBackendGuarantees;
+
+    /// <summary>
+    /// The bytes the renderer's upload thread had allocated when it last finished copying a texture's rows,
+    /// so a measurement of a frame counts its bytes beside the frame thread's
+    /// (<c>Economicon.Testing.Allocation.MeasureEveryThread</c>). It only ever rises, and a reading taken
+    /// between two frames holds whatever the chunks before it allocated.
+    /// </summary>
+    public long BytesTheUploadThreadAllocated => _uploads.AllocatedOnTheUploadThread;
 
     /// <inheritdoc/>
     public OffscreenTarget CreateOffscreenTarget(int width, int height)
@@ -102,7 +129,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     }
 
     /// <inheritdoc/>
-    public Texture CreateTexture(int width, int height, ReadOnlySpan<byte> pixels)
+    public Texture CreateTexture(int width, int height, ReadOnlyMemory<byte> pixels)
     {
         ThrowIfOverTheLimit("texture", width, height);
         var byteCount = checked(width * height * OffscreenTarget.BytesPerPixel);
@@ -113,7 +140,10 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
                 nameof(pixels));
         }
 
-        return new Texture(_app, width, height, pixels);
+        // The pixels are read on the upload thread alone, so nothing here touches them.
+        var texture = new Texture(_app, width, height, pixels);
+        _uploads.Add(texture);
+        return texture;
     }
 
     /// <inheritdoc/>
@@ -148,6 +178,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         _commands = commands;
         _target = target;
         _started = started;
+        _spritesSkipped = 0;
 
         // A camera belongs to the frame that gave it, so every frame says again where each pass looks.
         _hasCamera.AsSpan().Clear();
@@ -214,6 +245,14 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
                 $"The {pass} pass was given no camera this frame: a pass is given its camera before the first sprite drawn into it.");
         }
 
+        // A texture whose pixels have not all reached the GPU would draw rows of whatever its memory held,
+        // and waiting for them would be the frame waiting for an upload (design section 4.2).
+        if (!texture.IsReady)
+        {
+            _spritesSkipped++;
+            return;
+        }
+
         _sprites.Add(pass, texture, material, sprite);
     }
 
@@ -227,23 +266,16 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
 
         // On the stack, so the frame's own numbers cost no allocation on the way to the report.
         Span<PassReport> passes = stackalloc PassReport[SpriteQueue.PassCount];
+        int uploadedBytes;
         try
         {
-            _sprites.Upload(commands);
-
-            // The frame's passes, in the order RenderPass declares them (design section 10). The shadow pass
-            // runs with nothing drawn in it until there are shadow casters.
-            for (var pass = 0; pass < SpriteQueue.PassCount; pass++)
-            {
-                var drawing = target.BeginLoadedPass(commands);
-                passes[pass] = _sprites.Draw(drawing, commands, (RenderPass)pass, _worldToClip[pass]);
-                SDL_EndGPURenderPass(drawing);
-            }
+            uploadedBytes = Fill(commands, target, passes);
         }
         catch (PlatformException)
         {
             SDL_CancelGPUCommandBuffer(commands);
             _sprites.Reset();
+            _uploads.FrameCancelled();
             throw;
         }
 
@@ -259,31 +291,58 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         _previousFinished = finished;
         _hasFinishedAFrame = true;
 
-        // Nothing is skipped yet: a sprite whose texture has not finished uploading is counted here once
-        // uploads are staged off the frame thread.
+        // The GPU has run the frame, so the rows it copied in are the textures' own from here on.
+        _uploads.FrameFinished();
+
         _report.Fill(
             frameTime,
             Stopwatch.GetElapsedTime(_started, submitted),
             target.Width,
             target.Height,
-            spritesSkipped: 0,
+            _spritesSkipped,
+            uploadedBytes,
             passes);
         return _report;
     }
 
-    /// <summary>Releases the GPU objects the renderer's frames draw with, before its <see cref="App"/>.</summary>
-    public void Dispose() => _sprites.Dispose();
+    // Everything the frame tells the GPU to do, in the order it must be told: the textures' pixels and the
+    // frame's sprite records first, then the passes in the order RenderPass declares them (design section
+    // 10). The shadow pass runs with nothing drawn in it until there are shadow casters.
+    private int Fill(SDL_GPUCommandBuffer* commands, OffscreenTarget target, Span<PassReport> passes)
+    {
+        var uploadedBytes = _uploads.UploadedBytesOf(commands);
+        _sprites.Upload(commands);
+        for (var pass = 0; pass < SpriteQueue.PassCount; pass++)
+        {
+            var drawing = target.BeginLoadedPass(commands);
+            passes[pass] = _sprites.Draw(drawing, commands, (RenderPass)pass, _worldToClip[pass]);
+            SDL_EndGPURenderPass(drawing);
+        }
+
+        return uploadedBytes;
+    }
+
+    /// <summary>
+    /// Stops the upload thread and releases the GPU objects the renderer's frames draw with, before its
+    /// <see cref="App"/>. The textures and targets it made are the caller's to dispose.
+    /// </summary>
+    public void Dispose()
+    {
+        _uploads.Dispose();
+        _sprites.Dispose();
+    }
 
     // What the renderer chose, so an agent reading the log knows which backend and GPU a run drew on.
     [LogMessage(
         LogLevel.Information,
-        "Renderer on GPU backend {GpuBackend} and device {GpuDevice}, with {FramesInFlight} frames in flight, {SpritesPerFrame} sprites a frame and a render target limit of {MaxTargetSize} pixels on a side")]
+        "Renderer on GPU backend {GpuBackend} and device {GpuDevice}, with {FramesInFlight} frames in flight, {SpritesPerFrame} sprites a frame, {UploadBytesPerFrame} bytes of texture upload a frame and a render target limit of {MaxTargetSize} pixels on a side")]
     private static partial void RendererCreated(
         JsonLinesLogger logger,
         string gpuBackend,
         string gpuDevice,
         long framesInFlight,
         long spritesPerFrame,
+        long uploadBytesPerFrame,
         long maxTargetSize);
 
     // Every target or texture the renderer refuses, with the size asked for and the limit, so an agent sees why.

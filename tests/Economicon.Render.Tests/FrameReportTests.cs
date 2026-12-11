@@ -57,12 +57,16 @@ public class FrameReportTests
     {
         _app = new App();
         _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
-        _renderer = new Renderer(_app, new RendererSettings(RendererSettings.DefaultFramesInFlight, SpritesPerFrame), _log);
+        _renderer = new Renderer(_app, new RendererSettings(RendererSettings.DefaultFramesInFlight, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
         _target = _renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
-        _white = _renderer.CreateTexture(1, 1, [255, 255, 255, 255]);
+        _white = _renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
 
         // A second texture, so a pass can be made to cut a batch between sprites of one material.
-        _grey = _renderer.CreateTexture(1, 1, [128, 128, 128, 255]);
+        _grey = _renderer.CreateTexture(1, 1, new byte[] { 128, 128, 128, 255 });
+
+        // The frames that carry both textures' pixels to the GPU, so the frames below draw them rather than
+        // having them skipped (T7).
+        Uploads.Finish(_renderer, _target, _white, _grey);
     }
 
     [OneTimeTearDown]
@@ -157,7 +161,7 @@ public class FrameReportTests
     [Test]
     public void EndFrame_OfTheFirstFrameARendererRuns_CountsThatFramesOwnSpanAsTheFrameTime()
     {
-        using var renderer = new Renderer(_app, new RendererSettings(1, SpritesPerFrame), _log);
+        using var renderer = new Renderer(_app, new RendererSettings(1, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
         using var target = renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
 
         renderer.BeginFrame(target, new Rgba(32, 64, 128, 255), clears: 1);

@@ -50,10 +50,14 @@ public class SpriteOrderTests
         for (var texture = 0; texture < Textures; texture++)
         {
             var colour = Colour(texture);
-            _textures[texture] = _renderer.CreateTexture(1, 1, [colour.Red, colour.Green, colour.Blue, colour.Alpha]);
+            _textures[texture] = _renderer.CreateTexture(1, 1, new byte[] { colour.Red, colour.Green, colour.Blue, colour.Alpha });
         }
 
         _pixels = new byte[TargetWidth * TargetHeight * OffscreenTarget.BytesPerPixel];
+
+        // The frames that carry every texture's pixels to the GPU, so the tests below draw them rather than
+        // having them skipped (T7).
+        Uploads.Finish(_renderer, _target, _textures);
     }
 
     [OneTimeTearDown]
@@ -72,7 +76,10 @@ public class SpriteOrderTests
 
     // Room for the second batching test's two materials over 10,000 sprites each.
     private static RendererSettings Settings =>
-        new(RendererSettings.DefaultFramesInFlight, (2 * BatchedSprites) + Sprites);
+        new(
+            RendererSettings.DefaultFramesInFlight,
+            (2 * BatchedSprites) + Sprites,
+            RendererSettings.DefaultUploadBytesPerFrame);
 
     private static Rgba ClearColour => new(32, 64, 128, 255);
 

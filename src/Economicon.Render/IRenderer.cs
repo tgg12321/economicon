@@ -30,11 +30,17 @@ public interface IRenderer
     /// premultiplied, as every colour here is (<see cref="Rgba"/>). The caller disposes it, before the
     /// <c>App</c> the renderer was created from.
     /// </summary>
+    /// <remarks>
+    /// The pixels are copied to the GPU on a thread of the renderer's own and carried in over the frames
+    /// that follow, so this never holds up a frame (design section 4.2): leave
+    /// <paramref name="pixels"/> unchanged until <see cref="Texture.IsReady"/>, and expect a sprite of the
+    /// texture to be skipped and counted in the frame's report until then.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">
     /// A side is 0 or below, or over <see cref="MaxTargetSize"/>.
     /// </exception>
     /// <exception cref="ArgumentException">The pixels are not the texture's size.</exception>
-    public Texture CreateTexture(int width, int height, ReadOnlySpan<byte> pixels);
+    public Texture CreateTexture(int width, int height, ReadOnlyMemory<byte> pixels);
 
     /// <summary>
     /// Starts a frame that draws into <paramref name="target"/>, clearing it to
@@ -64,6 +70,10 @@ public interface IRenderer
     /// lowest <see cref="Sprite.SortKey"/> to the highest, equal keys in the order they were given, however
     /// it batches them.
     /// </summary>
+    /// <remarks>
+    /// A sprite whose texture has not finished reaching the GPU (<see cref="Texture.IsReady"/>) is not
+    /// drawn and is counted in <see cref="FrameReport.SpritesSkipped"/>: a frame never waits for an upload.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The pass takes no sprite, the material's filter is not one of the engine's, or the sprite's part of
     /// its texture is not inside it.

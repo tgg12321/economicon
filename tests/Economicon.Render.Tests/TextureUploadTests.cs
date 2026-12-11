@@ -1,0 +1,312 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Buffers;
+using System.Globalization;
+using System.Numerics;
+using Economicon.Core;
+using Economicon.Platform;
+using Economicon.Testing;
+using Microsoft.Extensions.Logging;
+using NUnit.Framework;
+
+namespace Economicon.Render.Tests;
+
+// One App at a time in a process, and allocation is measured here, so this fixture never runs beside another.
+[NonParallelizable]
+public class TextureUploadTests
+{
+    // The texture a frame draws 1 pixel to 1 texel, so what reads back is the texture's own pixels and
+    // nothing else. Small enough that a frame on a software GPU stays well inside a fast test's 1 s.
+    private const int TextureWidth = 8;
+    private const int TextureHeight = 4;
+
+    // The largest texture this renderer takes, whose upload cannot fit in one frame's share.
+    private const int LargestSide = 4096;
+
+    private const int SpritesPerFrame = 2;
+
+    // Enough measured frames that an allocation of a few bytes a frame could not be missed, and few enough
+    // that the largest texture is still uploading when the last one ends.
+    private const int WarmUpFrames = 3;
+    private const int MeasuredFrames = 12;
+
+    private App _app;
+    private JsonLinesLog _log;
+    private Renderer _renderer;
+    private OffscreenTarget _target;
+    private byte[] _pixels;
+
+    // 64 MB of pixels, made once: the tests of the largest texture send the same pixels to the GPU.
+    private byte[] _largestPixels;
+
+    [OneTimeSetUp]
+    public void CreateTheAppTheRendererAndTheTarget()
+    {
+        _app = new App();
+        _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+        _renderer = new Renderer(_app, Settings, _log);
+        _target = _renderer.CreateOffscreenTarget(TextureWidth, TextureHeight);
+        _pixels = new byte[TextureWidth * TextureHeight * OffscreenTarget.BytesPerPixel];
+        _largestPixels = new byte[LargestSide * LargestSide * OffscreenTarget.BytesPerPixel];
+    }
+
+    [OneTimeTearDown]
+    public void DisposeTheTargetTheRendererAndTheApp()
+    {
+        _target.Dispose();
+        _renderer.Dispose();
+        _log.Dispose();
+        _app.Dispose();
+    }
+
+    private static RendererSettings Settings =>
+        new(
+            RendererSettings.DefaultFramesInFlight,
+            SpritesPerFrame,
+            RendererSettings.DefaultUploadBytesPerFrame);
+
+    private static Rgba ClearColour => new(32, 64, 128, 255);
+
+    private static Rgba White => new(255, 255, 255, 255);
+
+    private static Material PointSampled => new(TextureFilter.Nearest);
+
+    // How many frames the largest texture's upload takes: its bytes at the per-frame limit, which divides
+    // them exactly here.
+    private static int FramesForTheLargestTexture =>
+        LargestSide * LargestSide * OffscreenTarget.BytesPerPixel / RendererSettings.DefaultUploadBytesPerFrame;
+
+    [Test]
+    public void CreateTexture_BeforeAFrameHasCarriedItsPixels_GivesATextureThatIsNotReady()
+    {
+        var texture = Created();
+
+        try
+        {
+            Assert.That(texture.IsReady, Is.False);
+        }
+        finally
+        {
+            Uploads.Finish(_renderer, _target, texture);
+            texture.Dispose();
+        }
+    }
+
+    [Test]
+    public void CreateTexture_CopiesThePixelsIntoStagingMemory_OnAThreadThatIsNotTheOneRunningFrames()
+    {
+        using var watched = new WatchedPixels(Numbered());
+
+        var texture = _renderer.CreateTexture(TextureWidth, TextureHeight, watched.Memory);
+        try
+        {
+            Uploads.Finish(_renderer, _target, texture);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(watched.ReadOnThread, Is.Not.Zero, "the pixels were never read");
+                Assert.That(watched.ReadOnThread, Is.Not.EqualTo(Environment.CurrentManagedThreadId));
+            });
+        }
+        finally
+        {
+            texture.Dispose();
+        }
+    }
+
+    [Test]
+    public void DrawSprite_OfATextureWhoseUploadHasNotFinished_DrawsNothingAndCountsItSkipped()
+    {
+        using var texture = Created();
+
+        var report = DrawTheWholeTextureOverAClearedTarget(texture);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.SpritesSkipped, Is.EqualTo(1));
+            Assert.That(report.SpritesDrawn, Is.Zero);
+            Assert.That(report.DrawCalls, Is.Zero);
+            Assert.That(
+                Pixels.CountOtherThan(_pixels, ClearColour.Red, ClearColour.Green, ClearColour.Blue, ClearColour.Alpha),
+                Is.Zero,
+                "a sprite of a texture that is still uploading drew something");
+        });
+
+        Uploads.Finish(_renderer, _target, texture);
+    }
+
+    [Test]
+    public void Frames_AfterATextureIsCreated_MakeItReadyAndDrawEveryOneOfItsTexels()
+    {
+        var expected = Numbered();
+        using var texture = _renderer.CreateTexture(TextureWidth, TextureHeight, expected);
+
+        Uploads.Finish(_renderer, _target, texture);
+        var report = DrawTheWholeTextureOverAClearedTarget(texture);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(texture.IsReady, Is.True);
+            Assert.That(report.SpritesDrawn, Is.EqualTo(1));
+            Assert.That(report.SpritesSkipped, Is.Zero);
+            Assert.That(_pixels, Is.EqualTo(expected));
+        });
+    }
+
+    [Test]
+    public void EndFrame_OfAFrameThatCarriedNoPixels_ReportsNoUploadedBytes()
+    {
+        _renderer.BeginFrame(_target, ClearColour, clears: 1);
+
+        var report = _renderer.EndFrame();
+
+        Assert.That(report.UploadedBytes, Is.Zero);
+    }
+
+    [Test]
+    public void Upload_OfTheLargestTexture_IsSplitAcrossFramesByThePerFrameLimit()
+    {
+        using var texture = _renderer.CreateTexture(LargestSide, LargestSide, _largestPixels);
+
+        var (frames, most, total) = FramesUntilReady(texture);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(total, Is.EqualTo(_largestPixels.Length), "the whole texture reached the GPU");
+            Assert.That(
+                most,
+                Is.LessThanOrEqualTo(RendererSettings.DefaultUploadBytesPerFrame),
+                "a frame carried more than the per-frame limit");
+            Assert.That(frames, Is.GreaterThanOrEqualTo(FramesForTheLargestTexture));
+        });
+    }
+
+    [Test]
+    public void Frames_WhileTheLargestTextureIsStillUploading_AllocateNothingOnEitherThread()
+    {
+        using var texture = _renderer.CreateTexture(LargestSide, LargestSide, _largestPixels);
+
+        var bytes = Allocation.MeasureEveryThread(
+            WarmUpFrames, MeasuredFrames, _ => ClearedFrame(), () => _renderer.BytesTheUploadThreadAllocated);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(texture.IsReady, Is.False, "the upload had finished, so the frames measured nothing");
+            Assert.That(bytes.OnTheCallingThread, Is.Zero, "the frame thread");
+            Assert.That(bytes.OnOtherThreads, Is.Zero, "the upload thread");
+        });
+
+        Uploads.Finish(_renderer, _target, texture);
+    }
+
+    [Test]
+    public void Dispose_OfATextureWhoseUploadHasNotFinished_ThrowsNamingTheTexturesSize()
+    {
+        var texture = Created();
+
+        Assert.That(
+            texture.Dispose,
+            Throws.InstanceOf<InvalidOperationException>().With.Message.Contains($"{TextureWidth} by {TextureHeight}"));
+
+        Uploads.Finish(_renderer, _target, texture);
+        texture.Dispose();
+    }
+
+    [Test]
+    public void Renderer_WithAPerFrameUploadLimitBelowOneRowOfTheLargestTexture_ThrowsNamingTheLimitItNeeds()
+    {
+        var oneRow = LargestSide * OffscreenTarget.BytesPerPixel;
+
+        Assert.That(
+            () => new Renderer(_app, Settings with { UploadBytesPerFrame = oneRow - 1 }, _log),
+            Throws.InstanceOf<ArgumentOutOfRangeException>().With.Message.Contains(
+                oneRow.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    // A texture whose pixels have not been carried to the GPU yet: nothing has run a frame since it was made.
+    private Texture Created() => _renderer.CreateTexture(TextureWidth, TextureHeight, Numbered());
+
+    // Every texel a colour of its own, so a texture that reached the GPU with its rows shifted, mirrored or
+    // part-filled cannot pass.
+    private static byte[] Numbered()
+    {
+        var pixels = new byte[TextureWidth * TextureHeight * OffscreenTarget.BytesPerPixel];
+        for (var texel = 0; texel < TextureWidth * TextureHeight; texel++)
+        {
+            var at = texel * OffscreenTarget.BytesPerPixel;
+            pixels[at] = (byte)(texel + 1);
+            pixels[at + 1] = (byte)(255 - texel);
+            pixels[at + 2] = (byte)((texel * 7) + 3);
+            pixels[at + 3] = 255;
+        }
+
+        return pixels;
+    }
+
+    private FrameReport DrawTheWholeTextureOverAClearedTarget(Texture texture)
+    {
+        _renderer.BeginFrame(_target, ClearColour, clears: 1);
+        _renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(TextureWidth, TextureHeight));
+        _renderer.DrawSprite(
+            RenderPass.Scene,
+            texture,
+            PointSampled,
+            new Sprite(
+                Vector2.Zero,
+                new Vector2(TextureWidth, TextureHeight),
+                new TexelRect(0, 0, TextureWidth, TextureHeight),
+                White));
+        var report = _renderer.EndFrame();
+        _target.ReadPixels(_pixels);
+        return report;
+    }
+
+    private void ClearedFrame()
+    {
+        _renderer.BeginFrame(_target, ClearColour, clears: 1);
+        _renderer.EndFrame();
+    }
+
+    // How many frames the texture took, the most any one of them carried, and what they carried in all.
+    private (int Frames, int Most, long Total) FramesUntilReady(Texture texture)
+    {
+        var frames = 0;
+        var most = 0;
+        var total = 0L;
+        while (!texture.IsReady && frames < 4 * FramesForTheLargestTexture)
+        {
+            _renderer.BeginFrame(_target, ClearColour, clears: 1);
+            var report = _renderer.EndFrame();
+            most = Math.Max(most, report.UploadedBytes);
+            total += report.UploadedBytes;
+            frames++;
+        }
+
+        return (frames, most, total);
+    }
+
+    // A pixel source that records which thread read it, so a test can tell whether the copy into the GPU's
+    // staging memory ran on the thread that runs frames.
+    private sealed class WatchedPixels(byte[] pixels) : MemoryManager<byte>
+    {
+        private int _readOnThread;
+
+        public int ReadOnThread => Volatile.Read(ref _readOnThread);
+
+        public override Span<byte> GetSpan()
+        {
+            Volatile.Write(ref _readOnThread, Environment.CurrentManagedThreadId);
+            return pixels;
+        }
+
+        public override MemoryHandle Pin(int elementIndex = 0) =>
+            throw new NotSupportedException("The renderer reads these pixels as a span.");
+
+        public override void Unpin() =>
+            throw new NotSupportedException("The renderer reads these pixels as a span.");
+
+        protected override void Dispose(bool disposing)
+        {
+        }
+    }
+}

@@ -111,6 +111,7 @@ public static class SmokeRun
 
         var submitMilliseconds = new double[MeasuredFrames];
         var frameMilliseconds = new double[MeasuredFrames];
+        UntilTheTextureIsReady(renderer, target, texture);
         var allocated = BytesAllocatedByTheFrameLoop(
             renderer, target, texture, pixels, clearsPerFrame: 1, submitMilliseconds, frameMilliseconds);
         var (under, around) = PixelCheck.OfAQuad(
@@ -129,7 +130,7 @@ public static class SmokeRun
 
     // One sprite a frame is all this program draws, so the frame's sprite buffers stay small.
     private static Renderer RendererOn(App app, JsonLinesLog log) =>
-        new Renderer(app, new RendererSettings(RendererSettings.DefaultFramesInFlight, SpritesPerFrame), log);
+        new Renderer(app, new RendererSettings(RendererSettings.DefaultFramesInFlight, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), log);
 
     private static PixelCheck ClearAndCheck(Renderer renderer, OffscreenTarget target, byte[] pixels, Rgba colour)
     {
@@ -139,6 +140,18 @@ public static class SmokeRun
         return PixelCheck.OfOneColour(
             $"clear to {colour.Red}, {colour.Green}, {colour.Blue}, {colour.Alpha}",
             pixels, colour.Red, colour.Green, colour.Blue, colour.Alpha);
+    }
+
+    // A texture's pixels reach the GPU over the frames after it was made (work/m4-render-core/progress.md,
+    // T7), so these frames run first: a frame given a texture still on its way skips the sprite, and the
+    // pixel check below would find the clear colour where the quad should be.
+    private static void UntilTheTextureIsReady(Renderer renderer, OffscreenTarget target, Texture texture)
+    {
+        while (!texture.IsReady)
+        {
+            renderer.BeginFrame(target, new Rgba(FrameRed, FrameGreen, 0, FrameAlpha), clears: 1);
+            renderer.EndFrame();
+        }
     }
 
     // Read from the thread's own count, as Economicon.Testing's Allocation.Measure does. That helper is not

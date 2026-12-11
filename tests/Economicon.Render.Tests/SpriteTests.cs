@@ -46,8 +46,12 @@ public class SpriteTests
         _tiles = _renderer.CreateTexture(TextureWidth, TextureHeight, NumberedTiles());
 
         // One opaque white texel, so a sprite drawn through it shows its tint and nothing else.
-        _white = _renderer.CreateTexture(1, 1, [255, 255, 255, 255]);
+        _white = _renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
         _pixels = new byte[TargetWidth * TargetHeight * OffscreenTarget.BytesPerPixel];
+
+        // The frames that carry both textures' pixels to the GPU, so every test below draws them rather
+        // than having them skipped (T7).
+        Uploads.Finish(_renderer, _target, _tiles, _white);
     }
 
     [OneTimeTearDown]
@@ -62,7 +66,10 @@ public class SpriteTests
     }
 
     private static RendererSettings Settings =>
-        new(RendererSettings.DefaultFramesInFlight, RendererSettings.DefaultSpritesPerFrame);
+        new(
+            RendererSettings.DefaultFramesInFlight,
+            RendererSettings.DefaultSpritesPerFrame,
+            RendererSettings.DefaultUploadBytesPerFrame);
 
     private static Rgba ClearColour => new(32, 64, 128, 255);
 
@@ -292,7 +299,8 @@ public class SpriteTests
     [Test]
     public void DrawSprite_WithADisposedTexture_ThrowsObjectDisposed()
     {
-        var texture = _renderer.CreateTexture(1, 1, [255, 255, 255, 255]);
+        var texture = _renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
+        Uploads.Finish(_renderer, _target, texture);
         texture.Dispose();
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
 
@@ -344,7 +352,7 @@ public class SpriteTests
         var sprite = Nested(8, White);
         using var log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
         using var renderer = new Renderer(
-            _app, new RendererSettings(RendererSettings.DefaultFramesInFlight, TwoSprites), log);
+            _app, new RendererSettings(RendererSettings.DefaultFramesInFlight, TwoSprites, RendererSettings.DefaultUploadBytesPerFrame), log);
         renderer.BeginFrame(_target, ClearColour, clears: 1);
         renderer.UseCamera(RenderPass.Scene, InPixels);
         renderer.UseCamera(RenderPass.Ui, InPixels);
@@ -399,9 +407,17 @@ public class SpriteTests
     [Test]
     public void CreateTexture_OfTheSizeItWasAskedFor_GivesATextureOfThatSize()
     {
-        using var texture = _renderer.CreateTexture(TextureWidth, TextureHeight, NumberedTiles());
+        var texture = _renderer.CreateTexture(TextureWidth, TextureHeight, NumberedTiles());
+        Uploads.Finish(_renderer, _target, texture);
 
-        Assert.That((texture.Width, texture.Height), Is.EqualTo((TextureWidth, TextureHeight)));
+        try
+        {
+            Assert.That((texture.Width, texture.Height), Is.EqualTo((TextureWidth, TextureHeight)));
+        }
+        finally
+        {
+            texture.Dispose();
+        }
     }
 
     // One frame: the target cleared, one sprite drawn in the scene pass, then the pixels read back.

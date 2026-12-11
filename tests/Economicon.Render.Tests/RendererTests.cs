@@ -40,7 +40,7 @@ public class RendererTests
         _app = new App();
         _logLines = new MemoryStream();
         _log = new JsonLinesLog(_logLines, world: 0, LogLevel.Information);
-        _renderer = new Renderer(_app, new RendererSettings(RendererSettings.DefaultFramesInFlight, SpritesPerFrame), _log);
+        _renderer = new Renderer(_app, new RendererSettings(RendererSettings.DefaultFramesInFlight, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
     }
 
     [OneTimeTearDown]
@@ -144,7 +144,7 @@ public class RendererTests
     {
         var tooLong = _renderer.MaxTargetSize + 1;
 
-        Assert.That(() => _renderer.CreateTexture(tooLong, 1, []), Throws.Exception);
+        Assert.That(() => _renderer.CreateTexture(tooLong, 1, Array.Empty<byte>()), Throws.Exception);
 
         var logged = MessagesLogged();
         foreach (var message in logged)
@@ -180,7 +180,7 @@ public class RendererTests
     public void Create_WithFramesInFlightOutsideWhatSdlAllows_ThrowsNamingTheNumberAndTheRange(int framesInFlight)
     {
         Assert.That(
-            () => new Renderer(_app, new RendererSettings(framesInFlight, SpritesPerFrame), _log),
+            () => new Renderer(_app, new RendererSettings(framesInFlight, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log),
             Throws.InstanceOf<ArgumentOutOfRangeException>().With.Message
                 .Contains($"{framesInFlight}").And.Message.Contains("between 1 and 3 frames in flight"));
     }

@@ -39,17 +39,21 @@ public class CameraTests
         _app = new App();
         _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
         _renderer = new Renderer(
-            _app, new RendererSettings(RendererSettings.DefaultFramesInFlight, SpritesPerFrame: 4), _log);
+            _app, new RendererSettings(RendererSettings.DefaultFramesInFlight, SpritesPerFrame: 4, RendererSettings.DefaultUploadBytesPerFrame), _log);
         _target = _renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
         _bigger = _renderer.CreateOffscreenTarget(BiggerWidth, BiggerHeight);
         _thin = _renderer.CreateOffscreenTarget(ThinWidth, ThinHeight);
 
         // One opaque white texel, so a sprite drawn through it shows its tint and nothing else: these tests
         // are about where a sprite lands, not about what is on it.
-        _white = _renderer.CreateTexture(1, 1, [255, 255, 255, 255]);
+        _white = _renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
         _pixels = new byte[TargetWidth * TargetHeight * OffscreenTarget.BytesPerPixel];
         _biggerPixels = new byte[BiggerWidth * BiggerHeight * OffscreenTarget.BytesPerPixel];
         _thinPixels = new byte[ThinWidth * ThinHeight * OffscreenTarget.BytesPerPixel];
+
+        // The frames that carry the texture's pixels to the GPU, so every test below draws it rather than
+        // having it skipped (T7).
+        Uploads.Finish(_renderer, _target, _white);
     }
 
     [OneTimeTearDown]
