@@ -1416,3 +1416,12 @@ Two things that run showed, both for T8 rather than for this task:
 - A save that throws on the host's thread is kept in `SnapshotWriteThread.Failure` for the host to report.
   Nothing in `econ` reads it yet; `econ bench` should (T8), or a run whose saves all failed would report that
   they had not.
+
+### The stop gate's red run at the end of T7, 2026-12-11
+
+The gate was green when T7's work was committed, and the stop gate right after it came back red with **nine**
+fast tests over the one-second limit at once, across five projects, none of them this task's and none of them
+touched by it (the build took 64 s against 8 s, the guard scan 12.8 s against 2.4 s). The machine held 64
+`dotnet` processes with 6.5 GB, the newest 58 seconds old, none of them this session's: the other goals'
+worktrees building and testing. The same check, unchanged, then came back `GREEN in 44.6s`. The numbers are in
+Q1, which is exactly about this limit; nothing was changed to get green.

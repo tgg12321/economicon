@@ -106,6 +106,15 @@ session can break is a limit every goal will keep tripping over.
 - **Leave it.** The gate is green on most runs, and a red one names its own cause. The cost is a stopped
   unattended session each time (this one), and an agent that cannot tell this flake from a real failure
   without re-running.
+**What it did at the end of T7.** The strongest reading yet, and the reason this is the limit's question and
+not any test's: the session's stop gate came back red with **nine** fast tests over the second at once, in
+five different projects (a restore run, three job-pool cases, a log-writing case, a profiler case, an
+allocation-measuring case, a window case and a tick-timing case that read **6.1 s**), with the build itself
+taking 64 s against 8 s and the guard scan 12.8 s against 2.4 s in the green run two minutes earlier.
+Nothing of the repo had changed between them. The machine at that moment: **64 `dotnet` processes holding
+6.5 GB, the newest 58 seconds old**, none of them this session's. The next run of the same check, unchanged,
+was `GREEN in 44.6s`. A limit nine unrelated checks break together is measuring the PC, not the code.
+
 **Answer:** _(owner)_
 
 ## A4 (T7, 2026-12-11): A copy asked for while the last one is still being packed is turned down
