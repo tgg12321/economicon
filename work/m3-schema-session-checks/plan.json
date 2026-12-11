@@ -1,0 +1,165 @@
+{
+  "goal": "m3-schema-session-checks",
+  "outcomes": [
+    "**A schema per def type.** For every def type registered in a `DefTypeRegistry` there is one JSON Schema\n      object schema. It is built from the registry and its field-kind reading, the same source the loader binds\n      through, with no second list of fields. The schema holds:\n        - `type` as a constant equal to the def type's ID;\n        - `id` as a string under `NamespacedId`'s `pack:name` rule: its characters and `NamespacedId.MaxLength`;\n        - every field the loader accepts, under the name a file writes (camel case, exact), each with its kind:\n          - whole number: an integer within `long`'s range;\n          - `Fixed64`: a number within `Fixed64`'s range;\n          - true or false: a boolean;\n          - text (rule text included: a rule field is text here): a string;\n          - reference: a string under the `pack:name` rule;\n          - list: an array of its item kind;\n          - nested record: an object with its own fields, under the same rules.\n      Every required field is required and every optional field is not. `null` is accepted nowhere, because the\n      loader calls it a wrong value type. No field the loader would call unknown is accepted, at any depth. A\n      limit the loader enforces (list length, text length) appears where JSON Schema can state it. Tests:\n        - one test per field kind;\n        - one test per reserved field name (the seven `m3-defs-binding` fixed), showing the schema treats it as\n          the loader on `main` does;\n        - a test that, for every sample def type and TestMod's, compares each schema's fields, kinds and\n          required list against the registry's own, so a field the loader gains or loses without the schema\n          following makes it fail.\n      The decision record of the exporter spike (see *Approach*) names what the .NET schema exporter gives for\n      references, `Fixed64`, required and nullable fields, and nested records, and the option chosen.\n      *Waits* on `m3-defs-binding`.",
+    "**The verb.** `econ content schema <folder> [--json]` writes one schema file per def type into the\n      folder, plus whatever else *Agents decide* settles, and nothing outside it.\n        - File names map one-to-one from def type IDs and are valid on Windows, Linux and macOS. Tests: two IDs\n          that a naive mapping would merge (such as `sample:x.y` and `sample.x:y`) get two files; an ID whose\n          pack or name is a Windows device name (`con`, `nul`), one whose name ends in `.`, and one with `..`\n          each get a file inside the folder.\n        - The output is byte-identical across two runs and under the `tr-TR` culture, with one fixed field order\n          and `\\n` line endings.\n        - `--json` lists each def type ID with its file, in bounded output with a total and paging.\n        - Exit codes follow design §9 (0 written, 2 usage error such as a missing folder argument, 3 engine error\n          such as a folder that cannot be written), with a test for each code the verb can return. If\n          `econ help --json` (`m2-run-reports`) is on `main`, the verb has its entry there.\n        - The exporter builds with the AOT and trim analysis every project has (warnings as errors), and the\n          NativeAOT job publishes `econ` with the verb in it.\n      *Waits* on `m3-defs-binding`.",
+    "**Golden sample schema.** A committed expected copy of the schemas for the sample base pack's def types\n      and TestMod's def type is compared byte for byte by a test that runs the verb through the same entry point\n      as the binary. It is green on the Windows x64, Linux x64 and macOS ARM64 jobs. progress.md shows the test\n      going red when one field of a sample def type is renamed. *Waits* on `m3-defs-binding`.",
+    "**Inheriting and patching defs.** Once `m3-inheritance-patching` is on `main` (it is before any later\n      item can start, since `m3-fingerprint` needs it), the schema accepts `parent` and the patch operations\n      exactly where and as that loader accepts them, including a def that leaves required fields to its parent\n      or patches only some fields. The reserved-name tests and the golden copy are updated to match, and a test\n      shows one sample data mod def using each of them accepted. *Waits* on `m3-inheritance-patching`.",
+    "**Session start.** A multi-peer session over in-process peers compares the peers' content fingerprints\n      before any tick and refuses to start on a mismatch, with one refusal per difference:\n        - one peer loads the sample data mod and the other does not: the refusal names the pack, with its\n          version on the side that has it and \"missing\" on the other;\n        - both load the same packs in a different order: the refusal names the packs out of place;\n        - both load the same packs at the same versions, but one field of one peer's copy of the data mod is\n          edited: the refusal says the content differs with the same packs and versions, naming the pack when\n          the fingerprint's parts can tell which;\n        - TestMod (an `IModule`) is presented at two different `ModuleVersion`s: the refusal names the module\n          and both versions, once, with no second refusal for the same module from M2's module-list check.\n      Every refusal carries both fingerprints and their parts (pack list with versions in load order, module\n      list with versions, content hash) in its message and its JSON form. Peers with equal fingerprints start as\n      before. If a fingerprint crosses M2's transport as bytes, its decoding is bounds-checked and fuzz-tested\n      (CsCheck) like the replay section below. *Waits* on `m3-fingerprint` and `m2-multi-peer-checks`.",
+    "**Replays.** A replay records the content fingerprint and its parts beside M2's engine version and\n      module list.\n        - A replay recorded with the sample data mod and replayed without it is refused through the public\n          replay call and by `econ replay`, which exits 3 naming the pack.\n        - A replay recorded with a different TestMod version is refused naming the module and both versions,\n          once, with no second refusal from M2's module-list check, and with the exit code M2 documents for a\n          module-list refusal.\n        - Every refusal prints both fingerprints and their parts. The same content replays exactly as before\n          (exit 0, checkpoints equal).\n        - The fingerprint section of a replay file is untrusted input. Truncated, oversized and fuzzed (CsCheck)\n          fingerprint sections are refused with a clear error, never a crash or an unbounded allocation.\n      The in-process cases *wait* on `m3-fingerprint` and `m2-replays`. The `econ replay` case, recorded by\n      `econ run` on the sample content scenario, also *waits* on `m3-world-content`.",
+    "**Sample content as several peers.** A sample content scenario is shipped and runs as 2 and as 4\n      in-process peers over loopback in CI on all three operating systems on every push. It is a world built\n      from the sample base pack and the sample data mod, with synthetic content and assertions on values the\n      data mod changed. All peers' checkpoint hashes are equal and the assertions pass. If M2's multi-peer job\n      does not pick up every shipped scenario on its own, the scenario is added to it. *Waits* on\n      `m3-world-content` and `m2-multi-peer-checks`.",
+    "**A mod can use it.** TestMod's def type is in the exported schemas from its registration alone, with\n      no line of TestMod's or the engine's code added for the schema (`git grep` in the summary shows it). The\n      sample data mod and TestMod are what the session and replay refusals above name, so a mod pack and a\n      mod module are each named by their own ID.",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is also green in `../tradegame-game` built\n      against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS\n      jobs and the NativeAOT job, and, once the last items land, the multi-peer job."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Spike the schema exporter against a walk of our own, and record the choice",
+      "acceptance": [
+        "progress.md holds the decision record before a line of the schema is built: `JsonSchemaExporter` over the registry's metadata under the options `DefTypeRegistry.ReadWith` builds, beside a walk of our own over `DefFieldType.Of`, judged on references and `Fixed64` (both read by engine converters the exporter may say nothing about), required versus nullable, `null` refused, unknown fields refused at every depth, nested records, AOT and trim, and how much code each needs; with the sources opened in this session (links) and the output both produce for `ThingDef` and `GroupDef` pasted in.",
+        "The record names, one by one, what the .NET exporter gives for a reference, a `Fixed64`, a required field, a nullable field and a nested record, so the Done-when item's list is answered by what was seen and not by what was expected; and it names the option chosen and why.",
+        "The record says what each option costs under the AOT and trim analysis every project builds with (warnings as errors) and under NativeAOT, with the build output as the evidence; the spike code itself is deleted or kept only as the chosen path's first test, so nothing speculative lands.",
+        "questions.md gains an assumption entry each for: the exporter or our own walk; the JSON Schema draft and the `$schema` and `$id` form; and whether the schema builder is public.",
+        "`pwsh scripts/check.ps1` is green here and no loader behaviour changed: every existing `Economicon.Content` test passes unedited."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 1's last sentence (the exporter decision record) and goal.md, *Approach* step 1; the risk \"The exporter on custom types\". Its own task because goal.md, *Risks*, says to plan the spike and its implementation separately (context size). `JsonSchemaExporter` is in `System.Text.Json.Schema` and ships with .NET 9 and later, so it is available on net10.0 with no package. The converters it would have to say something about are `Fixed64JsonConverter` and `NamespacedIdJsonConverter` in `src/Economicon.Content`, plus the four rule converters, all wired in `DefTypeRegistry.ReadWith`. Nothing public is fixed before this record exists."
+    },
+    {
+      "id": "T2",
+      "title": "Build a def type's schema from the registry: its type, its id and every one-value field kind",
+      "acceptance": [
+        "For a def type registered in a `DefTypeRegistry` a schema object is built from the registry and its field-kind reading alone, with no second list of fields: a test registers a def type declared in the test assembly and gets its fields without naming any of them, and `type` comes out as a constant equal to the def type's ID.",
+        "`id` is a string under `NamespacedId`'s `pack:name` rule - its characters and `NamespacedId.MaxLength` - with a test that an ID the rule allows fits the schema's statement of it and ones it forbids (no colon, a forbidden character, one character past the limit) do not.",
+        "One test per one-value field kind, each showing the kind the schema states: a whole number is an integer within `long`'s range (`long.MinValue` and `long.MaxValue` inside it, one past each outside), a `Fixed64` is a number within `Fixed64`'s range, true or false is a boolean, text is a string, a reference is a string under the `pack:name` rule, and a rule field is a string with no rule syntax in it.",
+        "A required field is required and an optional one is not, with a test over a def type holding both; `null` is accepted nowhere, an optional field included, because the loader calls it a wrong value type.",
+        "Field names are the camel-case names a def file writes, matched exactly, read from the same `JsonSerializerOptions` the binder binds through: a test shows a property `MadeIn` comes out `madeIn` and not `MadeIn` or `made_in`. The builder lives in `Economicon.Content`, needs no file IO, is declared in `src/Economicon.Content/PublicAPI.Unshipped.txt` if T1's record made it public (with the one-line reason in progress.md), and `pwsh scripts/check.ps1` is green here."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 1, the first half; goal.md, *Approach* step 2. `DefFieldKind` on `main` is wider than goal.md's list: beside Whole, Step, Truth, Text, Reference, List and Record it has Rule, Modifier and Effect (from the rules work). A rule field is text here (goal.md, *Out*); modifier and effect are records and belong to T3. `Fixed64`'s range is `Fixed64.MinValue`/`MaxValue`; `NamespacedId.MaxLength` is 128 with a tighter limit on the pack part. The registry's own reading is `DefFieldType.Of` and `DefTypeRegistry.ReadWith`, which is the only source the schema may read, so the two cannot disagree (design section 7). Tier L applies: culture-invariant formatting, no float or double."
+    },
+    {
+      "id": "T3",
+      "title": "Finish the schema: lists, nested records, no unknown field at any depth, limits, reserved names",
+      "acceptance": [
+        "A list field is an array of its item kind and a nested record is an object with its own fields under the same rules, with a test per item kind a list can hold (whole, `Fixed64`, truth, text, reference, record) and a test for a record nested inside a record; a modifier and an effect come out as the records they are, with their rule fields as text.",
+        "No field the loader would call unknown is accepted, at any depth: the def object itself, every nested record, and a record inside a list each refuse an unknown field, with a test each.",
+        "One test per reserved field name (the seven in `ReservedFieldNames.All`), each showing the schema treats it as the loader on `main` does: `type` and `id` are the schema's own two fields, and `parent`, `add`, `replace`, `patch` and `remove` are refused, because no def type may declare them and the loader on `main` refuses a def that writes one.",
+        "Each limit the loader enforces appears where JSON Schema can state it, with a test each, and progress.md lists the limits considered and says which could not be stated and why: `NamespacedId.MaxLength` on `id` and on every reference, and any text or list length the loader enforces.",
+        "One test walks every def type of a registry holding the sample base pack's two and TestMod's one and compares each schema's field names, kinds and required list against the registry's own reading of the record, so a field the loader gains or loses without the schema following fails; progress.md shows it going red when a field is added to a sample def type. `pwsh scripts/check.ps1` is green here."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 1, the rest of it, including the registry comparison test and TestMod's type; goal.md, *Approach* step 2. The loader on `main` refuses the five patch and inheritance names outright (`DefTypeRegistry.ReasonAFieldCannotBind` names all seven), so that is what the schema states until T6 brings it in line with `m3-inheritance-patching`. `ContentLimits` holds file and archive limits, not field limits, so the limits to state are most likely only the ID rule's - say so in the record rather than inventing one. The comparison test is the guard the risk \"Inheritance and patches change what is required\" relies on. Rules nested in a record are refused by the registry, so no schema needs to state one."
+    },
+    {
+      "id": "T4",
+      "title": "Write the schemas from the command line: `econ content schema <folder>`, its bytes, `--json` and its exit codes",
+      "acceptance": [
+        "`econ content schema <folder> [--json]` writes one schema file per registered def type into the folder and nothing outside it, plus the def-file schema the layout decision settles; progress.md records the layout, the JSON output shape and what the verb does with files already in the folder, and questions.md gains an assumption entry for each.",
+        "File names map one-to-one from def type IDs and are valid on Windows, Linux and macOS, with a test each: `sample:x.y` and `sample.x:y` get two different files; an ID whose pack or name is a Windows device name (`con`, `nul`), one whose name ends in `.`, and one holding `..` each get a file inside the folder, with nothing written outside it.",
+        "The bytes are identical across two runs of the verb and under the `tr-TR` culture, with one fixed field order and `\\n` line endings, with a test for each of the three.",
+        "`--json` lists each def type ID with its file in bounded output - a total, a limit and a skip, as the other listings have - and the verb has its entry in `econ help --json` with its options and every exit code it can return.",
+        "Exit codes follow design section 9 with a test each: 0 when the schemas were written, 2 for a usage error such as a missing folder argument, 3 for an engine error such as a folder that cannot be written. The verb builds under the AOT and trim analysis with warnings as errors, and progress.md records the NativeAOT publish of `econ` showing the verb in it. `pwsh scripts/check.ps1` is green here."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 2; goal.md, *Approach* step 3, and *Visibility*. Writing files lives in the host: `ContentCommand.Run` in `src/Economicon.Cli` with a new value on `ContentVerb` and the entry in `src/Economicon.Cli/Verbs.cs`, whose `content` row already declares `validate|file|rules` and the exit codes; `ExitCode` has the four. `econ help --json` is on `main` (`HelpCommand`, `HelpReport.OfThisBinary`), so the entry is required rather than optional. The def types the verb writes are `VerbHost.DefTypes`, which the `econ` binary hands in as none, so a test hands in the sample and TestMod registry in-process the way `econ content validate` is tested. The risk \"Cross-OS bytes and file names\" is this task: `\\n` endings, invariant number formatting, and the names Windows reserves or trims."
+    },
+    {
+      "id": "T5",
+      "title": "Commit the golden sample schemas, and show TestMod's type arriving with no code of its own",
+      "acceptance": [
+        "A committed expected copy of the schemas for the sample base pack's def types and TestMod's def type is compared byte for byte by a test that runs the verb through the same entry point as the binary, with the def types handed in-process; no file under `src/` names the sample packs or TestMod.",
+        "progress.md shows the test going red when one field of a sample def type is renamed, with the failure output it printed.",
+        "TestMod's def type is in the written schemas from its registration alone, with no line of TestMod's or the engine's code added for the schema; progress.md holds the `git grep` that shows it, for the summary.",
+        "The golden test is green on the Windows x64, Linux x64 and macOS ARM64 jobs: progress.md names the CI run on the goal branch and what the three jobs said.",
+        "`pwsh scripts/check.ps1` is green here, and the gate in `../tradegame-game` built against this worktree is green with `git -C ../tradegame-game status --porcelain` printing nothing."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 3, the schema half of outcome 8 (\"A mod can use it\"), and the game repo's half of outcome 9; goal.md, *Approach* step 3. The repo's goldens are `*.verified.*` files beside their test (`tests/Economicon.Cli.Tests/WidgetSale.verified.txt` is the nearest pattern), so the schemas go the same way rather than through a new comparison helper. The sample pack is `samples/SampleBasePack` (`ThingDef`, `GroupDef`, with `MeasureDef` nested) and TestMod's type is `testmods/TestMod/WidgetDef.cs` (with `GradeDef` nested); both already register through `DefTypeRegistry.Add`, which is what makes the \"no extra code\" claim checkable. The refusal half of outcome 8 is T7 and T8."
+    },
+    {
+      "id": "T6",
+      "title": "Accept `parent` and the patch operations exactly where the loader accepts them",
+      "acceptance": [
+        "The task merges `origin/main` first; the schema accepts `parent` and each patch operation exactly where and as the loader on `main` accepts it, with a test per operation read off that loader's own behaviour rather than off this goal's guess.",
+        "A def that leaves required fields to its parent is accepted, and a def that patches only some fields is accepted, with a test each.",
+        "The reserved-name tests of T3 are brought in line with what the loader now does with `parent`, `add`, `replace`, `patch` and `remove`; progress.md names each changed test with its reason, and the registry comparison test still passes.",
+        "The golden copy is updated and the verb's bytes stay identical across two runs and under the `tr-TR` culture.",
+        "A test shows one sample data mod def using inheritance and one using each patch operation accepted by the schema; `pwsh scripts/check.ps1` is green here."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m3-inheritance-patching` reaching main",
+      "notes": "Outcome 4; goal.md, *Approach* step 4, and the risk \"Inheritance and patches change what is required\". `m3-inheritance-patching` has a goal folder but no plan and nothing on `main`, so this task is blocked, not an owner question (goal.md, *Dependencies and blocked work*): the orchestrating session restarts the autopilot when it lands. Until then T3's tests state what the loader on `main` states, which is that all five names are refused. Changing those tests is the agent's to do, with a reason, because this task changes that behaviour (workflow doc, *Settings and test changes are yours, with a reason*)."
+    },
+    {
+      "id": "T7",
+      "title": "Refuse a multi-peer session start when the peers' content fingerprints differ",
+      "acceptance": [
+        "First, the decision record in progress.md, against what `m3-fingerprint` and `m2-multi-peer-checks` actually shipped: how the fingerprint's parts are compared and the differences listed, and where this check sits relative to M2's module-list check so that one difference gives exactly one refusal; with an assumption entry in questions.md for each.",
+        "A multi-peer session over in-process peers compares the peers' content fingerprints before any tick: one peer loading the sample data mod and one not is refused, the refusal naming the pack with its version on the side that has it and \"missing\" on the other.",
+        "The same packs in a different load order is refused naming the packs out of place, and the same packs at the same versions with one field of one peer's copy of the data mod edited is refused saying the content differs with the same packs and versions, naming the pack where the fingerprint's parts can tell which; one test each.",
+        "TestMod presented at two different `ModuleVersion`s is refused naming the module and both versions, once, with no second refusal for that module from M2's module-list check; peers with equal fingerprints start as they do today. A test each, and progress.md records how the second version is presented without changing TestMod itself.",
+        "Every refusal carries both fingerprints and their parts - pack list with versions in load order, module list with versions, content hash - in its message and in its JSON form, with a test; if a fingerprint crosses M2's transport as bytes, its decoding is bounds-checked and fuzz-tested with CsCheck. `pwsh scripts/check.ps1` is green here."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": "waits on `m3-fingerprint` and `m2-multi-peer-checks` reaching main",
+      "notes": "Outcome 5 and the session half of outcome 8; goal.md, *Approach* step 5, and the risk \"Double refusals\". Neither dependency exists yet: nothing in `src/` computes a content fingerprint, `m3-fingerprint` and `m2-multi-peer-checks` have no goal folder, and `m2-play-sessions` (which they build on) is approved but not started, so this is blocked on work reaching `main`, not on an owner answer. It depends on no task of this goal - nothing here reads the schema - but goal.md orders it after the schema tasks and that order stands. `ModuleVersion` is in `src/Economicon.Sim`. Refusals are untrusted-input territory (design section 8): bounds-checked and size-limited."
+    },
+    {
+      "id": "T8",
+      "title": "Record the fingerprint in a replay and refuse a replay whose content differs",
+      "acceptance": [
+        "First, the decision record in progress.md, against what `m3-fingerprint` and `m2-replays` shipped: how the replay file stores the fingerprint and its parts under M2's format-version rules, and how `econ replay` learns which packs are present; an assumption entry in questions.md for each.",
+        "A replay records the content fingerprint and its parts beside M2's engine version and module list; a replay recorded with the sample data mod and replayed without it is refused through the public replay call, naming the pack, with a test.",
+        "A replay recorded with a different TestMod version is refused naming the module and both versions, once, with no second refusal from M2's module-list check, and with the exit code M2 documents for a module-list refusal; every refusal prints both fingerprints and their parts. The same content replays exactly as before: exit 0 with equal checkpoints.",
+        "The fingerprint section of a replay file is untrusted input: truncated, oversized and CsCheck-fuzzed sections are each refused with a clear error, never a crash and never an unbounded allocation, with a test each and the fuzz run in the slow tier if a fast one would not hold the gate's one second.",
+        "`pwsh scripts/check.ps1` is green here, with every new fast test inside the gate's one second."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m3-fingerprint` and `m2-replays` reaching main",
+      "notes": "Outcome 6, in-process half, and the replay half of outcome 8; goal.md, *Approach* step 6. `m2-replays` has no goal folder and nothing in `src/` writes a replay file, so this is blocked on work reaching `main`. It follows T7 so that one refusal shape, with its message and JSON form, serves both checks rather than two being written. The `econ replay` case recorded by `econ run` on the sample content scenario is T9, because it also waits on `m3-world-content`. CsCheck is already a test tool, so no package is needed (goal.md, *Decisions already made*)."
+    },
+    {
+      "id": "T9",
+      "title": "Ship the sample content scenario, run it as 2 and 4 peers in CI, and refuse its replay from the command line",
+      "acceptance": [
+        "A sample content scenario is shipped: a world built from the sample base pack and the sample data mod, with synthetic content and assertions on values the data mod changed; progress.md records the content, the assertions and how a scenario names its packs if `m3-world-content` did not ship that.",
+        "It runs as 2 and as 4 in-process peers over loopback with every peer's checkpoint hashes equal and every assertion passing, with a test.",
+        "If M2's multi-peer job does not pick up every shipped scenario on its own, the scenario is added to it in `.github/workflows/*.yml` (an owner file this goal may change), with the one-line reason in progress.md; the job runs it as 2 and as 4 peers on all three operating systems on every push.",
+        "`econ replay` on a replay that `econ run` recorded on that scenario, replayed without the sample data mod, exits 3 naming the pack, with a test through the same entry point as the binary.",
+        "`pwsh scripts/check.ps1` is green here, and progress.md names the CI run on the goal branch showing the multi-peer job green with this scenario in it."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m3-world-content`, `m2-multi-peer-checks` and `m2-replays` reaching main",
+      "notes": "Outcome 7 and the `econ replay` half of outcome 6; goal.md, *Approach* step 7. `m3-world-content` has no goal folder, so nothing yet builds a world from content: blocked on work reaching `main`. The risk \"Command-line def types and modules\" lands here - before M6 `econ` knows only the engine's def types and the modules in its catalog (`ModuleCatalog.OfTheEngine`, `VerbHost.Catalog`), so the scenario and the replay case run through the same entry point as the binary with the sample types handed in-process, as TestMod's scenario does today, and the summary names that test. The peers job is judged as M2 judges it: equal checkpoint hashes, no timing claim on a shared runner."
+    }
+  ]
+}
