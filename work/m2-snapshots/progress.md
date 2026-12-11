@@ -2124,3 +2124,17 @@ phrase "with the autosave numbers in it" is not met even though goal.md's *Done 
 A6, decided and recorded in questions.md with its reason: the scenario file runs the world and claims its
 grid, and the saves stay in `econ bench`, where the baseline and the budgets live. goal.md governs, A6 is the
 owner's to reverse, and no task follows.
+
+### Q1's evidence from a fifth session
+
+Closing this session, the quick check went red on the 1 s fast-test limit with **nothing uncommitted and the
+full gate green on the same commit fifteen minutes earlier**: `Advance_AfterARestoreMidRun_...(8,8)` at 1.1 s
+and `Run_WithAGpuDriverSdlDoesNotHave_...` at 1.7 s. The next run, no change made, was
+`[ok] build 6.9s / [ok] tests (fast) 12.3s / [ok] guard scan 3.3s` - **`GREEN in 22.5s`**. Two tests in two
+projects, one of them a render test that cannot touch a snapshot: it is the machine, and it is Q1's question
+exactly, now from a fifth session. Nothing changed in response - the limit is the owner's to raise.
+
+Also checked while here: the reviewer's note that no committed test restores into a world that has already
+run ticks is **right**. `Advance_AfterARestoreMidRun_...` and its slow-tier and full-size siblings name the
+tick the snapshot was *taken* at; all three call `loading.Build(...)` and restore into a world that has
+advanced nothing. The follow-up stands as written.
