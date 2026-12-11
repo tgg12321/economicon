@@ -31,6 +31,10 @@ public class PresentationArchitectureTests
     private static readonly string[] HeadlessProjects =
         ["Economicon.Core", "Economicon.Sim", "Economicon.Testing"];
 
+    // The folders the repo's layout keeps projects in (CLAUDE.md, *Layout*).
+    private static readonly string[] ProjectFolders =
+        ["src", "tests", "benchmarks", "samples", "testmods"];
+
     private static string[] PresentationAssemblies =>
         [.. PresentationProjects.Select(project => Path.GetFileName(project))];
 
@@ -54,6 +58,17 @@ public class PresentationArchitectureTests
                 "Economicon.Content", "Economicon.Core", "Economicon.Session", "Economicon.Sim",
                 "Economicon.Testing", "SampleBasePack", "TestMod",
             ]));
+    }
+
+    // Without this, a project in a folder the search does not reach would be held to no rule at all.
+    [Test]
+    public void ProjectFoldersSearched_HoldEveryProjectOfTheSolution()
+    {
+        var solution = XDocument.Load(Path.Combine(Worktree.Root, "Economicon.slnx"))
+            .Descendants("Project")
+            .Select(project => project.Attribute("Path")!.Value.Split('/')[0]);
+
+        Assert.That(solution.Distinct(StringComparer.Ordinal), Is.SubsetOf(ProjectFolders));
     }
 
     [Test]
@@ -91,11 +106,15 @@ public class PresentationArchitectureTests
         Assert.That(PresentationAssembly.StaticFields(assembly), Is.Empty);
     }
 
-    // Every project file in the repo whose tier stamp makes it a simulation assembly, and the headless
-    // projects beside them, each by its path from the repo's root. Build output is not source.
+    // Every project file the repo keeps whose tier stamp makes it a simulation assembly, and the headless
+    // projects beside them, each by its path from the repo's root. Only the folders the layout puts projects
+    // in are searched: build output is not source, and the slow tests write scratch projects of their own
+    // under the git-ignored tmp/ while this runs.
     private static IEnumerable<string> ProjectsHeldApartFromPresentation()
     {
-        var simulation = Directory.EnumerateFiles(Worktree.Root, "*.csproj", SearchOption.AllDirectories)
+        var simulation = ProjectFolders
+            .SelectMany(folder => Directory.EnumerateFiles(
+                Path.Combine(Worktree.Root, folder), "*.csproj", SearchOption.AllDirectories))
             .Select(project => Path.GetRelativePath(Worktree.Root, project).Replace('\\', '/'))
             .Where(project => !project.Split('/').Any(folder => folder is "bin" or "obj"))
             .Where(project => XDocument.Load(Path.Combine(Worktree.Root, project))
