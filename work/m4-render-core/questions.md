@@ -247,18 +247,29 @@ so the drawing this goal built works on Direct3D 12, Vulkan and Metal:
 - Earlier in this goal, run 48661862530 failed on
   `Economicon.Core.Tests.ByteFormatFuzzTests.Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory`,
   which is questions.md Q1 and also `main`'s own code.
-So two separate flakes of `main`'s own code stand between this branch and a green Windows job, and a third
-(the sim allocation reading -240 under load, seen at T2, T4 and once locally in this session) has appeared on
-that runner before.
+- [48699837530](https://github.com/tgg12321/economicon/actions/runs/48699837530) (`50c8901`, pushed after this
+  question was written):
+  `Economicon.Quality.Tests.GameOutsideTheSolutionTests.ReleaseBuild_WithTheEngineRootGivenFromOutside_ShipsTheEngineBesideTheGame`
+  timed out - `dotnet build ... -c Release` of a scratch game solution "was stopped after 00:01:00". Also
+  `main`'s own test, also untouched by this branch, and a fourth different thing in four runs. That run's
+  `tests (all)` took 846.9 s on Windows against 534.6 s in the run before it, so that runner's own speed
+  varies by a factor approaching two, and a 60 s build timeout on it is thin.
+
+So four runs have failed on four different things, three of them `main`'s own code and none of them drawing;
+a fifth (the sim allocation reading -240 under load, seen at T2, T4 and once locally in this session) has
+appeared on that runner before. The pattern is not one fault but a job whose slow tier is tuned tighter than
+that runner's speed varies.
 **Options:** (a) **Fix them as work of their own** (recommended). This goal's *Gates* item then waits on that
 work rather than on the owner, and T10 already waits on `m4-platform-input` reaching `main`, so the goal
 cannot finish before then anyway: nothing is lost by the wait. The fixes are small in shape - retry the
-worktree removal the way `FolderRemoval.Delete` already waits out a held folder for the quality tests, and
-Q1's 32 bytes - but neither can be reproduced on this PC (the worktree race is Windows-build-server timing,
-and Q1's needs a seed that reaches one input in 100,000), so neither can be proved here. (b) **Fix them in
-this goal.** It is two more tasks in parts of the engine (the base-build cache, the byte reader) that this
-goal has no other business in, and the proof would be "CI went green once", which a flake can give without
-the fault being gone. (c) **Leave the Windows job red** and judge the goal on the other two systems and the
-ahead-of-time job. The *Gates* item as written is then not met, and a real Windows-only fault in later
-drawing work would be invisible behind the noise.
+worktree removal the way `FolderRemoval.Delete` already waits out a held folder for the quality tests, give
+the scratch-game build a timeout matched to the runner, and Q1's 32 bytes - but none of them can be
+reproduced on this PC (they are that runner's timing, and Q1's needs a seed that reaches one input in
+100,000), so none can be proved here. A piece of work that owns the Windows job can also measure what the
+slow tier costs there and decide what belongs in it, which is the real question behind all four. (b) **Fix
+them in this goal.** It is three more tasks in parts of the engine (the base-build cache, the game-outside
+build, the byte reader) that this goal has no other business in, and the proof would be "CI went green once",
+which a flaky job can give without any fault being gone. (c) **Leave the Windows job red** and judge the goal
+on the other two systems and the ahead-of-time job. The *Gates* item as written is then not met, and a real
+Windows-only fault in later drawing work would be invisible behind the noise.
 **Answer:** _(owner)_

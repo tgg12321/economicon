@@ -1877,3 +1877,13 @@ caused it and has no business fixing it without being told to. With questions.md
 is the second flake of `main`'s own code standing between this branch and a green Windows job, so the choice
 is the owner's and **Q3 is parked**: T9's `blocked_by` names it. Its other four acceptance criteria are met
 and proved above.
+
+A fourth run, [48699837530](https://github.com/tgg12321/economicon/actions/runs/48699837530) on `50c8901`,
+failed on a fourth different thing, again `main`'s own and again not drawing:
+`Economicon.Quality.Tests.GameOutsideTheSolutionTests.ReleaseBuild_WithTheEngineRootGivenFromOutside_ShipsTheEngineBesideTheGame`
+timed out building a scratch game solution in Release after 60 s. Its `tests (all)` took 846.9 s where the
+run before took 534.6 s, so that runner's speed varies by nearly a factor of two and a 60 s build timeout on
+it is thin. Nothing in this branch touches that test or its helper. The evidence is in questions.md Q3, which
+now reads as a question about the Windows job rather than about two faults: four runs, four different
+failures, three of them `main`'s code. The three other jobs - Ubuntu, macOS and ahead-of-time - were green in
+every one of the four runs, so every pixel this goal draws is proved on Direct3D 12, Vulkan and Metal.
