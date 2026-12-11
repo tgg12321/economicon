@@ -193,9 +193,7 @@ public sealed partial class EngineSuite : IDisposable
         _coreLoadLog?.Dispose();
         _commandLoadMetrics?.Dispose();
         _commandLoadLog?.Dispose();
-        _coreLoadInSessionMetrics?.Dispose();
-        _coreLoadInSessionLog?.Dispose();
-        _coreLoadInSessionCommandLog?.Dispose();
+        DisposeCoreLoadInSession();
         _fieldImage?.Dispose();
         _runReport?.Dispose();
         DisposeSweepLoad();

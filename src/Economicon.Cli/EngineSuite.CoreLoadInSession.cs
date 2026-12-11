@@ -202,4 +202,12 @@ public sealed partial class EngineSuite
                 $"The session waited on the turn for tick {session.Tick}, which its own peer gathers."));
         }
     }
+
+    // The last pass's session holds a log and a command log whose writers end with the suite.
+    private void DisposeCoreLoadInSession()
+    {
+        _coreLoadInSessionMetrics?.Dispose();
+        _coreLoadInSessionLog?.Dispose();
+        _coreLoadInSessionCommandLog?.Dispose();
+    }
 }
