@@ -192,6 +192,14 @@ public sealed class EntityIdAllocator
             Array.Resize(ref _nextFreeSlot, reuseCounters.Length);
         }
 
+        // The counters this allocator held past the state's slots are cleared: a slot the state never handed
+        // out is one the next allocation hands out for the first time, and a counter left behind would make
+        // its first ID carry the old one.
+        if (_slotCount > reuseCounters.Length)
+        {
+            Array.Clear(_reuses, reuseCounters.Length, _slotCount - reuseCounters.Length);
+        }
+
         reuseCounters.CopyTo(_reuses);
         _slotCount = reuseCounters.Length;
         LiveCount = reuseCounters.Length - freeSlots.Length;

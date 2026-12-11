@@ -83,6 +83,10 @@ public class EntityIdAllocatorRestoreTests
         Assert.That(loaded.ReuseCounters.ToArray(), Is.EqualTo(CountersOfTheScript));
         Assert.That(loaded.LiveCount, Is.EqualTo(2));
         Assert.That(loaded.Allocate().ToString(), Is.EqualTo("1#3"));
+
+        // The slots past the state's three are slots nothing handed out: the next one comes up for the first
+        // time, with the counter a never-used slot has.
+        Assert.That(loaded.Allocate().ToString(), Is.EqualTo("3#1"));
     }
 
     [Test]
