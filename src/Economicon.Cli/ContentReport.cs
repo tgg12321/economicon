@@ -41,6 +41,12 @@ internal sealed record ContentReport
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RuleListing? Rules { get; init; }
 
+    /// <summary>
+    /// The schemas written, each def type with its file. Left out where no schemas were asked for.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SchemaListing? Schemas { get; init; }
+
     /// <summary>Every fault of the pack set.</summary>
     public required FaultListing Errors { get; init; }
 }

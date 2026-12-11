@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Economicon.Core;
@@ -74,6 +75,14 @@ public sealed class DefTypeRegistry
 
     /// <summary>Every def type of this load, in registration order.</summary>
     internal IReadOnlyList<(NamespacedId TypeId, Type Record)> DefTypes => _inOrder;
+
+    /// <summary>
+    /// The ID of every def type registered here, in registration order, which is the order a load binds and
+    /// reports them in. Public so that whoever is to say something about every kind of content there is -
+    /// the command line that writes the editor schemas, a game's or a mod's own tooling - can ask the
+    /// registry rather than keeping a second list beside it.
+    /// </summary>
+    public ImmutableArray<NamespacedId> TypeIds => [.. _inOrder.Select(each => each.TypeId)];
 
     /// <summary>The record type registered under <paramref name="typeId"/>, or null when none is.</summary>
     internal Type? RecordOf(NamespacedId typeId) => _defTypes.GetValueOrDefault(typeId);

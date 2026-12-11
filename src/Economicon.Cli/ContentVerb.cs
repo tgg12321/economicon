@@ -13,4 +13,10 @@ internal enum ContentVerb
 
     /// <summary>List the rules the set's defs carry, compiled, each beside where it was written.</summary>
     Rules,
+
+    /// <summary>
+    /// Write the JSON Schema of every registered def type into a folder, for a modder's editor. Reads no
+    /// pack: what a def file may hold comes from the def types alone.
+    /// </summary>
+    Schema,
 }

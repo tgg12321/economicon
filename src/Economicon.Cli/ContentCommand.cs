@@ -13,7 +13,7 @@ namespace Economicon.Cli;
 /// the rules its defs carry as they compiled, and every fault with its pack, file and line. This is how an
 /// agent looks at content without a game (.claude/rules/visibility.md).
 /// </summary>
-internal static class ContentCommand
+internal static partial class ContentCommand
 {
     /// <summary>
     /// Runs one <c>econ content</c> command line. <paramref name="defTypes"/> are the def types the packs'
@@ -29,6 +29,16 @@ internal static class ContentCommand
             return Usage(error, options);
         }
 
+        // What a def file may hold comes from the def types alone, so schema opens no pack: it writes the
+        // schema of every def type this run knows and reads nothing.
+        return asked.Verb == ContentVerb.Schema
+            ? WriteSchemas(asked, output, error, defTypes)
+            : ReadPacks(asked, options, output, error, defTypes);
+    }
+
+    private static int ReadPacks(
+        ContentOptions asked, string[] options, TextWriter output, TextWriter error, DefTypeRegistry? defTypes)
+    {
         PackSet packs;
         try
         {
@@ -302,6 +312,7 @@ internal static class ContentCommand
             + "[--player-order <id,id,...>] [--limit <n>] [--skip <n>]");
         error.WriteLine("       econ content file --path <path> <pack>... [the same options]");
         error.WriteLine("       econ content rules <pack>... [the same options]");
+        error.WriteLine("       econ content schema <folder> [--json] [--limit <n>] [--skip <n>]");
         error.WriteLine($"Got: econ content {string.Join(' ', options)}");
 
         // A pack's own kind and the game's version are things only the caller knows: the engine has no game
@@ -312,6 +323,10 @@ internal static class ContentCommand
             + "--player-order must name every pack exactly once and replaces the pack ID tie-break.");
         error.WriteLine(FormattableString.Invariant(
             $"--limit is at least 1 and {ContentOptions.DefaultLimit} by default; --skip pages through whichever list the verb prints."));
+        error.WriteLine(
+            "schema takes one folder and reads no pack: it writes the JSON Schema of every def type this "
+            + "run knows into it, one file each, plus one for a whole def file. The folder is made if it is "
+            + "not there, a file of the same name is replaced, and nothing else in it is touched.");
         error.WriteLine("Exit codes: 0 no faults, 1 content faults, 2 usage error, 3 engine error.");
         return ExitCode.UsageError;
     }

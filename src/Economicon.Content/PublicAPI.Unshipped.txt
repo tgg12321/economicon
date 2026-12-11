@@ -2,7 +2,9 @@
 Economicon.Content.DefTypeRegistry
 Economicon.Content.DefTypeRegistry.Add<TDef>(Economicon.Core.NamespacedId typeId, System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver! metadata) -> void
 Economicon.Content.DefTypeRegistry.DefTypeRegistry() -> void
+Economicon.Content.DefTypeRegistry.TypeIds.get -> System.Collections.Immutable.ImmutableArray<Economicon.Core.NamespacedId>
 Economicon.Content.DefSchema
+const Economicon.Content.DefSchema.Draft = "http://json-schema.org/draft-07/schema#" -> string!
 static Economicon.Content.DefSchema.Of(Economicon.Content.DefTypeRegistry! registry, Economicon.Core.NamespacedId typeId) -> System.Text.Json.Nodes.JsonObject!
 const Economicon.Content.ContentLimits.MaxPathLength = 200 -> int
 const Economicon.Content.ContentReader.MaxDepth = 64 -> int

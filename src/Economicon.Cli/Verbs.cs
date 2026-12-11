@@ -45,8 +45,9 @@ internal static class Verbs
         new(
             "content",
             "Loads a set of content packs through the API a game uses and shows what it found: the load "
-                + "order, where one path comes from, the rules the defs carry, and every fault with its place.",
-            "validate|file|rules <pack>...",
+                + "order, where one path comes from, the rules the defs carry, and every fault with its "
+                + "place; or writes the editor schema of every kind of content it knows.",
+            "validate|file|rules <pack>... | schema <folder>",
             [
                 VerbOption.Alone("--json", "Print the report as JSON instead of as text."),
                 new("--path", "path", "The path 'file' answers for, over the set's load order."),
@@ -56,10 +57,10 @@ internal static class Verbs
                 new("--skip", "n", "How many entries of that list to pass over first."),
             ],
             [
-                VerbExit.Ok("the packs loaded with no fault"),
+                VerbExit.Ok("the packs loaded with no fault, or the schemas were written"),
                 new(ExitCode.ContentFaults, "a pack has a fault, reported with its pack, file and line"),
                 VerbExit.UsageError(TheCommandLineWasWrong),
-                VerbExit.EngineError("a pack could not be read at all"),
+                VerbExit.EngineError("a pack could not be read at all, or the schemas could not be written"),
             ],
             (options, host) => ContentCommand.Run(options, host.Output, host.Error, host.DefTypes)),
         new(

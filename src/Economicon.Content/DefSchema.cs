@@ -18,9 +18,13 @@ namespace Economicon.Content;
 /// </remarks>
 public static class DefSchema
 {
-    // Draft-07: every keyword here means the same in it and in 2020-12, and it is the draft the editors
-    // modders write JSON in document full support for (questions.md, A7).
-    private const string Draft = "http://json-schema.org/draft-07/schema#";
+    /// <summary>
+    /// The JSON Schema draft every schema here is written in, which the file a tool writes beside them - the
+    /// schema of a whole def file, pointing at each def type's own - states as well. Draft-07: every keyword
+    /// these schemas use means the same in it and in 2020-12, and it is the draft the editors modders write
+    /// JSON in document full support for (questions.md, A7 of work/m3-schema-session-checks).
+    /// </summary>
+    public const string Draft = "http://json-schema.org/draft-07/schema#";
 
     // The 'pack:name' rule as a validator reads it: the characters NamespacedId allows on either side of one
     // colon, each side holding at least one. Its length limit is stated beside it, as NamespacedId states it.
