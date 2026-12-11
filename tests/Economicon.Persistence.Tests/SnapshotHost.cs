@@ -21,12 +21,21 @@ internal sealed class SnapshotHost : IDisposable
     private readonly JobScheduler _jobs;
     private readonly int _hashInterval;
     private readonly ulong _seed;
+    private readonly int _hashTickCapacity;
+    private readonly int _eventCapacity;
 
-    internal SnapshotHost(int threads = 1, int hashInterval = 1, ulong seed = 20_261_210)
+    internal SnapshotHost(
+        int threads = 1,
+        int hashInterval = 1,
+        ulong seed = 20_261_210,
+        int hashTickCapacity = 64,
+        int eventCapacity = 64)
     {
         _jobs = new JobScheduler(threads);
         _hashInterval = hashInterval;
         _seed = seed;
+        _hashTickCapacity = hashTickCapacity;
+        _eventCapacity = eventCapacity;
         Time = new StandingClock();
         Log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
         Metrics = new MetricSampler(capacity: 8);
@@ -54,7 +63,8 @@ internal sealed class SnapshotHost : IDisposable
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = 8,
             HashInterval = _hashInterval,
-            HashTickCapacity = 64,
+            HashTickCapacity = _hashTickCapacity,
+            EventCapacity = _eventCapacity,
             CommandCapacity = 32,
             CommandPayloadByteCapacity = 1024,
             CommandPayloadByteLimit = 64,
