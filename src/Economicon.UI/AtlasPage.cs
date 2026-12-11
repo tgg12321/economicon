@@ -90,6 +90,20 @@ internal sealed class AtlasPage
         return true;
     }
 
+    /// <summary>
+    /// Empties the page: no glyph is on it and none of its pixels is covered. It keeps the bytes it has
+    /// taken, so an atlas being filled a second time does not pay for them again.
+    /// </summary>
+    public void Clear()
+    {
+        _coverage?.AsSpan().Clear();
+        _spanX[0] = 0;
+        _spanY[0] = 0;
+        _spanWidth[0] = _size;
+        _spans = 1;
+        ReservedArea = 0;
+    }
+
     /// <summary>The page's coverage from one pixel on, for a rasterizer to write a glyph into.</summary>
     public Span<byte> From(int x, int y) => _coverage.AsSpan((y * _size) + x);
 

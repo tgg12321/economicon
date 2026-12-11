@@ -46,8 +46,10 @@ Economicon.UI.FontMetrics.FontMetrics(int Ascent, int Descent, int LineGap) -> v
 Economicon.UI.FontMetrics.LineGap.get -> int
 Economicon.UI.FontMetrics.LineGap.init -> void
 Economicon.UI.GlyphAtlas
+Economicon.UI.GlyphAtlas.Clear() -> void
 Economicon.UI.GlyphAtlas.GlyphAtlas(int pageSize, int pageCount, int padding) -> void
 Economicon.UI.GlyphAtlas.Padding.get -> int
+Economicon.UI.GlyphAtlas.PageCount.get -> int
 Economicon.UI.GlyphAtlas.PageSize.get -> int
 Economicon.UI.GlyphAtlas.StartFrame() -> void
 Economicon.UI.GlyphAtlas.Statistics.get -> Economicon.UI.AtlasStatistics
@@ -69,6 +71,13 @@ Economicon.UI.GlyphMetrics.Top.get -> int
 Economicon.UI.GlyphMetrics.Top.init -> void
 Economicon.UI.GlyphMetrics.Width.get -> int
 Economicon.UI.GlyphMetrics.Width.init -> void
+Economicon.UI.GlyphSupply
+Economicon.UI.GlyphSupply.GlyphSupply(Economicon.UI.GlyphAtlas! atlas, int pixelBudgetPerFrame, Economicon.Core.JsonLinesLogger! logger) -> void
+Economicon.UI.GlyphSupply.PixelBudgetPerFrame.get -> int
+Economicon.UI.GlyphSupply.Rasterize() -> int
+Economicon.UI.GlyphSupply.StartFrame() -> void
+Economicon.UI.GlyphSupply.Statistics.get -> Economicon.UI.AtlasStatistics
+Economicon.UI.GlyphSupply.TryGet(int font, int pixelSize, int glyph, Economicon.UI.IFontFace! face, out Economicon.UI.AtlasGlyph placed) -> bool
 Economicon.UI.IFontFace
 Economicon.UI.IFontFace.GlyphFor(int codePoint) -> int
 Economicon.UI.IFontFace.Kerning(int previousGlyph, int glyph, int pixelSize) -> int

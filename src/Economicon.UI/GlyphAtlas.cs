@@ -32,6 +32,8 @@ public sealed class GlyphAtlas
     private readonly int _pageSize;
     private readonly int _padding;
     private int _rasterizedThisFrame;
+    private int _evicted;
+    private int _refills;
 
     /// <summary>Builds an atlas of empty pages.</summary>
     /// <param name="pageSize">The width and the height of every page, in pixels.</param>
@@ -70,6 +72,9 @@ public sealed class GlyphAtlas
     /// <summary>The width and the height of every page, in pixels.</summary>
     public int PageSize => _pageSize;
 
+    /// <summary>How many pages the atlas may open.</summary>
+    public int PageCount => _pages.Length;
+
     /// <summary>The pixels of no coverage the atlas keeps around every glyph.</summary>
     public int Padding => _padding;
 
@@ -92,7 +97,8 @@ public sealed class GlyphAtlas
             }
 
             var used = pages == 0 ? 0 : reserved / (pages * (double)_pageSize * _pageSize);
-            return new AtlasStatistics(pages, used, _cached.Count, _rasterizedThisFrame, 0, 0, 0);
+            return new AtlasStatistics(
+                pages, used, _cached.Count, _rasterizedThisFrame, 0, _evicted, _refills);
         }
     }
 
@@ -179,6 +185,23 @@ public sealed class GlyphAtlas
 
     /// <summary>Starts counting <see cref="AtlasStatistics.RasterizedThisFrame"/> again from nothing.</summary>
     public void StartFrame() => _rasterizedThisFrame = 0;
+
+    /// <summary>
+    /// Throws every cached glyph out and empties every page, so the atlas can be filled again with the
+    /// glyphs still in use. The pages keep the memory they have taken, because an atlas that has been full
+    /// once will be filled again. Whoever asks for a glyph after this is given a new place for it, so no
+    /// place from before a call to this means anything afterwards.
+    /// </summary>
+    public void Clear()
+    {
+        _evicted += _cached.Count;
+        _refills++;
+        _cached.Clear();
+        foreach (var page in _pages)
+        {
+            page.Clear();
+        }
+    }
 
     /// <summary>
     /// Writes one page as a grey PNG, every channel of a pixel the coverage there, so an agent can open it
