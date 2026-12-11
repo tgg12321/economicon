@@ -18,6 +18,9 @@ internal sealed class SaveStream : Stream
     /// <summary>The managed id of the thread that wrote to this stream, or 0 while nothing has.</summary>
     internal int WritingThreadId { get; private set; }
 
+    /// <summary>The name of that thread, which says whether it was one of the tick pool's workers.</summary>
+    internal string? WritingThreadName { get; private set; }
+
     /// <summary>What a test reads at each write, which is where a save is in flight. Nothing by default.</summary>
     internal Action? AtEachWrite { get; set; }
 
@@ -60,6 +63,7 @@ internal sealed class SaveStream : Stream
     public override void Write(ReadOnlySpan<byte> buffer)
     {
         WritingThreadId = Environment.CurrentManagedThreadId;
+        WritingThreadName = Thread.CurrentThread.Name;
         AtEachWrite?.Invoke();
         _writing.Set();
         if (_bytes.Length >= _holdAfterBytes)

@@ -21,6 +21,9 @@ public class BackgroundSaveTests
 
     private const int FewTicks = 4;
 
+    /// <summary>What the job pool names its worker threads, which a save must not be written on.</summary>
+    private const string TickWorkerThreadName = "Economicon job worker";
+
     /// <summary>The ticks the world runs while a save of an earlier tick is still being written.</summary>
     private const int TicksWhileASaveIsWritten = 10;
 
@@ -47,6 +50,10 @@ public class BackgroundSaveTests
                 save.WritingThreadId,
                 Is.Not.EqualTo(Environment.CurrentManagedThreadId),
                 "not the thread the world ticks on");
+            Assert.That(
+                save.WritingThreadName,
+                Does.Not.StartWith(TickWorkerThreadName),
+                "not one of the pool's tick workers");
             Assert.That(save.Bytes, Is.Not.Empty, "the bytes written");
         });
     }
