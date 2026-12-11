@@ -247,3 +247,21 @@ fonts JSON, so an agent can see it without reading the log.
 **To change it later:** making `Load` throw instead would mean deciding what a half-read library is and what
 the thread that called it should do with a font error; making `Register` log instead would lose the pack and
 file in the message.
+
+## A9 (T8, 2026-12-11): A font is the file named after it in the fonts folder of the pack that names it
+
+**Question:** which file in a pack does a font's name stand for, and how does a mod replace that font?
+
+**Options:** the name stands for a file whose extension the engine fixes, and a later pack replaces the font
+by holding the same file (the way the largest modding ecosystem's resource packs work); or the name stands
+for any file with that name whatever its extension, so an author may ship either font format under it.
+
+**Chosen:** the first. A font called `base:body` is the file named `body` in the fonts folder of the pack
+`base`, under the common font extension, and a mod replaces it by holding a file at that same place, or adds
+a font of its own by holding one under its own pack's folder. One place per font means replacing works
+whatever the file inside is, and the engine reads a font file's contents rather than trusting its name, so a
+font saved in the other common format still works where it is put. The cost is that an author with the other
+format renames the file.
+
+**To change it later:** accepting a second extension needs the packs to be compared for which one loads
+later, a small addition to the content loading; no font already in a pack would move.

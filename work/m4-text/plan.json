@@ -142,7 +142,7 @@
       "depends": [
         "T6"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "The data-mod half of outcome 8; goal.md *Approach* step 7 and *Moddability*. `m3-content-packs` is already on `main`: the layered lookup is `ContentLookup.Find` with `LayeredFileResult` and `PackFileResult` (`src/Economicon.Content/PublicAPI.Unshipped.txt:272`), so this task is not blocked and no wait has to be cleared. The pattern for committed test packs is `tests/Economicon.Content.Tests/ModPackTests.cs` with the packs under `testmods/packs`, reached only through the public loading call. Before T7 lands, the test rasterizer needs a file it reads for a pack font to mean anything (goal.md, outcome 8), which is the smallest format that proves the lookup, not a font format of our own. If `m4-pack-art` is on `main` by then, take its ID-to-file rule rather than inventing a second one."
     },

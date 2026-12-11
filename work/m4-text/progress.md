@@ -1248,3 +1248,123 @@ The scratch files were deleted afterwards.
 - `TextLoadScene` lives in test code and T10 will want the same shape in `src/Economicon.Cli` beside the
   other loads. The shape, the sizes and the counts are recorded above so T10 carries them over rather than
   inventing them again.
+
+## 2026-12-11 - T8: fonts as pack files, and a data mod that replaces one and adds another
+
+A font is now read from the packs a game and its mods load, by its ID alone, through the same layered lookup
+every other pack file goes through. `FontLibrary.RegisterFromPacks(lookup, id)` finds the file the ID names,
+reads its bytes and registers it; `FontLibrary.Load` reads it into a face off the frame thread as before. A
+font that came from a pack carries the pack and the file it came from, so every line written about it - the
+read, the rasterizer's refusal, the fonts JSON - names them.
+
+New: `src/Economicon.UI/FontLibrary.Packs.cs` (the rule and the registration), `PackFontResult.cs`,
+`testmods/packs/testpack-base-game-fonts` and `testmods/packs/testpack-mod-fonts` (the data mod),
+`tests/Economicon.UI.Tests/BoxFontFile.cs` (the file the test rasterizer reads) and `PackFontTests.cs`.
+`Economicon.UI` now references `Economicon.Content`.
+
+### Decision: how a font ID names the file it is read from (T8, 2026-12-11)
+
+**Options:**
+- *The ID names the file, the loader appends the extension.* Minecraft resolves an identifier
+  `namespace:path` to `pack_type/namespace/object_type/name.suffix`, with the suffix taken from a per-kind
+  table and not from the identifier (`my_texture_pack:diamonds` resolves to the file
+  `assets/my_texture_pack/textures/diamonds.png`), and a pack higher in the selected list "replaces or
+  merges loaded assets with ones it contains" - that is, by the same path. One extension per kind: textures
+  are PNG, nothing else.
+- *Several extensions tried in order.* A font author could ship either TrueType or OpenType under its own
+  name. It needs one lookup per extension, and the extension order then beats the pack order: a mod shipping
+  an OpenType `body` file would silently fail to replace a base pack's TrueType `body` file, unless the
+  lookup also compared which pack each candidate came from, which `ContentLookup` gives no way to do (it
+  exposes the winning pack for a path, not that pack's place in the order).
+- *The ID names a file with no extension at all.* No ambiguity and no table, but a font file nobody can
+  double-click, and nothing else in a pack is written that way (`data/*.json`, `code/<pack-id>.dll`).
+
+**Sources:** minecraft.wiki/w/Identifier and minecraft.wiki/w/Resource_pack, read this session (the quotes
+above); `src/Economicon.Content/ContentLookup.cs:58` for what the layered lookup answers; design section 7
+for "a file in a later pack overrides the same ID in an earlier one".
+
+**Chosen:** the first. A font ID `pack:name` is the pack file under the font folder, the pack that names the
+font, and the font's name with the TrueType extension (`FontLibrary.FontFolder`,
+`FontLibrary.FontFileExtension`, `FontLibrary.FileOf`). The folder comes first, as `data/` and `code/`
+already do in this repo's packs, and the pack that names the font comes next, so a mod replacing a base
+pack's font puts it under that pack's own folder and the intent reads off the path. The extension is the
+loader's and not part of the ID, so one path identifies the font and the layered lookup overrides by ID with
+no second mechanism; a rasterizer reads a file's bytes and not its name, so an OpenType font is carried at
+the same path. `m4-pack-art` can take the same rule for textures by changing the folder and the extension.
+
+**Consequence if it is wrong:** an author with an OpenType file renames it. Accepting a second extension
+later needs the pack-order comparison above, which is a small addition to `Economicon.Content`, and no
+change to the ID or to any pack that already resolves.
+
+### Decision: does Economicon.UI reach the pack layer, or does the caller hand it bytes? (T8, 2026-12-11)
+
+**Options:**
+- *The caller resolves the ID and hands over bytes.* `Economicon.UI` would keep no content dependency, and
+  every game and mod would write the ID-to-file rule again. The error a bad mod font has to give - the font
+  ID, the pack and the file - would be each caller's to write, and the engine could not be tested for it.
+- *`Economicon.UI` reaches the lookup itself.* One rule, one call for the base pack and for a mod, and the
+  engine owns the error. The design's dependency rule (section 3: "a project may reference only projects in
+  rows below its own") puts presentation above content, so the reference is the allowed direction; the
+  architecture test already holds the other direction (nothing headless reaches presentation).
+
+**Sources:** design sections 3 and 7; `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs:17`
+for which direction is tested; `src/Economicon.Content/PackFile.cs:14` for the read a pack file answers.
+
+**Chosen:** the second. `Economicon.UI` references `Economicon.Content` and `RegisterFromPacks` takes the
+`ContentLookup` a game already has. A pack a player installed is untrusted input (design section 8), so a
+font the packs do not hold, one the pack itself refuses and one over the engine's font limit come back as a
+`ContentError` naming the font ID, the pack and the file, not as an exception - the convention the content
+layer already follows for a file a mod may or may not carry. `Register(id, bytes)` keeps throwing for the
+same cases, because there the caller is the engine's own code and a wrong call is a programming mistake
+(questions.md A8 chose that; this adds the pack path beside it rather than changing it).
+
+### What proves T8
+
+- *The rule.* `PackFontTests.FileOf_AFontId_IsTheFontUnderThePackThatNamesIt`.
+- *A font loads from a pack by its ID, by the same call for the base pack and a mod.*
+  `RegisterFromPacks_AFontTheBasePackHolds_LaysOutWithThatFilesMetrics` (text 42 pixels wide, the base
+  pack's file), `RegisterFromPacks_AFontAModReplaces_LaysOutWithTheModsFileAndNotTheBasePacks` (54 pixels,
+  the replacement's, and not 42) and `RegisterFromPacks_AFontAModAddsUnderItsOwnId_LaysOutWithTheModsFile`
+  (66 pixels). The three widths are the three box font files' own arithmetic, so a width says which file was
+  read.
+- *The errors name the font, the pack and the file.*
+  `RegisterFromPacks_AFontNoPackHolds_GivesAnErrorNamingTheFontAndTheFileItLookedFor` (no pack holds it, so
+  there is no pack to name: the ID and the path it looked for),
+  `RegisterFromPacks_AFontFileOverTheLimit_GivesAnErrorNamingTheFontThePackAndTheFile` and
+  `Load_AFontFileTheRasterizerRejects_LogsAnErrorNamingTheFontThePackAndTheFile`.
+- *Where a font came from is visible.* `Load_AFontFromAPack_LogsThePackAndTheFileItWasReadFrom` reads the log
+  line back, and `FontLibraryJsonTests.Write_AFontRegisteredFromAPack_NamesThePackAndTheFileItCameFrom` the
+  JSON.
+- *The test packs are a modder's packs as far as the engine is concerned.*
+  `TestPackNamesTests.NoFileTheEngineShips_NamesATestPack` passes with the two new packs in its scan, and
+  `CommittedPackTests` loads both through the one public loading call.
+- The fast gate: `GREEN in 21.8s` (build 8.0s, fast tests 11.8s, guard scan 2.0s).
+
+**Looked at, not only tested.** `econ content file` was asked for the base pack's body font path over the two
+packs in load order and answered `"found":true,"pack":"testpack.fonts-mod","overrides":["testpack.fonts-base"]`:
+the mod's file wins and the base pack is listed as the pack it overrides, which is the moddability claim read
+off the CLI rather than out of a test.
+
+### Notes for review added here, with their reasons
+
+- `src/Economicon.UI/PublicAPI.Unshipped.txt`: gains `FontLibrary.FileOf`, `FontFolder`,
+  `FontFileExtension`, `RegisterFromPacks` and `PackFontResult`, and `RegisteredFont` gains the pack file a
+  font came from. `Economicon.UI` has not shipped, so nothing outside this goal used the old shape.
+- `tests/Economicon.Quality.Tests/TestPackNamesTests.cs` and `CommittedPackTests.cs`: the two new test packs
+  are added to the inventories those tests pin, which is what makes them scanned and loaded. Neither guard
+  itself was touched: `NoFileTheEngineShips_NamesATestPack` now scans `src/` for two more names, and
+  `CommittedPackTests` asserts two more places in the load order.
+- No test was removed, skipped or loosened. `BoxFontFace` gained one optional constructor parameter and no
+  existing test's numbers changed.
+
+### Follow-ups noticed, not done here
+
+- `FolderPack.Read` throws `FileNotFoundException` for a file the pack listed when it was opened and that is
+  gone from disk by the time it is read (a player deleting a mod's file while the game runs). Every other
+  read fault is a returned `ContentError`; this one escapes as an exception. It belongs to
+  `Economicon.Content`, not to text, and `RegisterFromPacks` already passes a returned read fault through
+  with the font named. A probe test written for it is not committed, because the exception is the content
+  layer's to fix.
+- A pack's own largest-file limit is enforced when the pack is opened, so a file over it is not in the pack's
+  file list at all and a font at that path reports "no pack holds it" rather than "too large". The engine's
+  own font limit still reports the size. Worth one sentence in whatever documents pack limits.

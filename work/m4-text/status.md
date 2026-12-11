@@ -1,3 +1,3 @@
-**Now:** Fonts now load by name while you play, and a full screen of text leaves time to spare
+**Now:** A mod can now replace the game's fonts or add its own, by name
 **Health:** slowed
-**Updated:** 2026-12-11T17:49:50Z
+**Updated:** 2026-12-11T18:14:00Z
