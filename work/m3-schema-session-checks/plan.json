@@ -23,7 +23,7 @@
         "`pwsh scripts/check.ps1` is green here and no loader behaviour changed: every existing `Economicon.Content` test passes unedited."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 1's last sentence (the exporter decision record) and goal.md, *Approach* step 1; the risk \"The exporter on custom types\". Its own task because goal.md, *Risks*, says to plan the spike and its implementation separately (context size). `JsonSchemaExporter` is in `System.Text.Json.Schema` and ships with .NET 9 and later, so it is available on net10.0 with no package. The converters it would have to say something about are `Fixed64JsonConverter` and `NamespacedIdJsonConverter` in `src/Economicon.Content`, plus the four rule converters, all wired in `DefTypeRegistry.ReadWith`. Nothing public is fixed before this record exists."
     },

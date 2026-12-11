@@ -57,3 +57,41 @@ needs" keeps working, and the message names the mod and both versions, which is 
 have to learn it, and a missing pack already has its own code from the design.
 **Chosen:** (a), under the owner's delegation of 2026-12-09, proven in T8.
 **To change it later:** One constant and its tests, plus any script outside the repo that reads the code.
+
+## A6 (T1, 2026-12-10): The editor help is built from the engine's own reading of a field
+**Question:** Build each kind of content's description with the schema writer that comes with .NET, or with a
+walk of our own over the engine's own reading of a field?
+**Options:** (a) Our own walk. It describes the file a modder actually writes, and it states every point the
+goal asks for: each kind of field, which fields are needed, that nothing may be left empty, and that a field
+nobody declared is a mistake. (b) .NET's own writer, two lines of code: but it describes the shape the engine
+hands itself after it has already read the file, not the file; it says nothing at all about half the kinds of
+field, because the engine reads those itself; and it allows a field to be left empty and a field nobody
+declared, both of which loading refuses. (c) .NET's writer with our corrections patched over it: still leaves
+a list of references accepting anything, and still allows an optional field to be left empty.
+**Chosen:** (a), with the full evidence and the output of all three in progress.md.
+**To change it later:** The writer and the committed expected copies would be redone. Nothing outside them.
+
+## A7 (T1, 2026-12-10): The descriptions are written in the form editors fully support
+**Question:** Which version of the description format do the files declare?
+**Options:** (a) The 2019 version, which Visual Studio Code says it fully supports and the JetBrains editors
+also read. Everything these files use means the same in both versions, so nothing is given up. (b) The 2020
+version, which is the newest: the JetBrains editors read it, but Visual Studio Code's own documentation calls
+its support for it limited, and field suggestions as a modder types are exactly the part that is limited.
+**Chosen:** (a), reversing the plan's third assumption, which had picked the newest version because that is
+what .NET's own writer emits - and the spike showed it emits no version at all. Each file also names itself,
+so the one description covering a whole content file can point at the others by name alone.
+**To change it later:** One line per file and the committed expected copies. Nothing else reads it.
+
+## A8 (T1, 2026-12-10): Other people's tools can write the editor help too, not only ours
+**Question:** Is the schema builder public, or internal to `Economicon.Content` with the command line let in?
+**Options:** (a) Public. `econ content schema` lives in `Economicon.Cli`, a separate assembly, so a public
+member is what it reads anyway; and a game or a mod's own tooling can then write the schemas for the def
+types it registered, which is what makes the editor help reach a mod at all
+(.claude/rules/moddability.md). The engine's loading API is already public this way
+(`DefTypeRegistry`, `ContentLoad.Of`, `DefSet.Of` in `PublicAPI.Unshipped.txt`). (b) Internal, with
+`InternalsVisibleTo` for `econ`: a smaller surface, but then the only way to get a schema is the engine's own
+command line, and a modder's build cannot.
+**Chosen:** (a). T2 declares it in `src/Economicon.Content/PublicAPI.Unshipped.txt` and gives the one-line
+reason in progress.md. The member names are T2's (goal.md, *Agents decide*).
+**To change it later:** Removing a public member is a change the owner sees in the declared API file, and the
+command line would need `InternalsVisibleTo`. Cheap while nothing outside the repo uses it.
