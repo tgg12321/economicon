@@ -165,6 +165,16 @@ internal sealed class SnapshotChunkReader
             throw Refused(began, "a chunk's compressed bytes", FormattableString.Invariant(
                 $"{taken} of its {compressedBytes} bytes came back as {written} bytes, not the {uncompressedBytes} the chunk states"));
         }
+
+        // A decompressor may take a chunk's bytes into its own buffer and hand them out later, so a full
+        // destination is not on its own proof that the chunk held no more. Asked for one more byte with no
+        // more input, a chunk that is what it says has none to give.
+        var over = decoder.Decompress(default, _nothingToWrite, out _, out var extra);
+        if (extra != 0 || over == OperationStatus.DestinationTooSmall)
+        {
+            throw Refused(began, "a chunk's compressed bytes", FormattableString.Invariant(
+                $"they come back as more than the {uncompressedBytes} uncompressed bytes the chunk states"));
+        }
     }
 
     // The end marker: no uncompressed bytes of its own, the bytes that close the compressor's stream, and

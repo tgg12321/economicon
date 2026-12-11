@@ -1,13 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Economicon.Persistence.Tests</RootNamespace>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated
+         (SnapshotBytesRefusalTests, SnapshotBytesFuzzTests; Allocation.Measure refuses to measure in such a host). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
     <!-- xxHash3, so a test hashes a snapshot's store bytes itself and compares with the hash trail, rather
          than asking the store for the hash it already has (work/m2-snapshots/progress.md, T4). -->
     <PackageReference Include="System.IO.Hashing" />
+    <!-- The fuzz target for the snapshot reader (design section 11; the version line is in quality/Packages.props). -->
+    <PackageReference Include="CsCheck" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Persistence/Economicon.Persistence.csproj" />
+    <!-- Allocation.Measure, for the bounds of a refused and of a fuzzed read. -->
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
   </ItemGroup>
 </Project>
