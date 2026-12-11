@@ -67,6 +67,21 @@ measurements and where the copy happens are in progress.md, T4.
 **To change it later:** Two members of the hand-over's public surface and the copy at the end of each
 publish; every reader that blends would change with them.
 
+## A6 (T6, 2026-12-11): The mod's two halves share the name of what it publishes
+
+**Question:** `testmods/TestMod.Presentation` has to name the publication it subscribes to and know how many
+cells the floor has. Does it reference the mod's own simulation half for them, or repeat them?
+**Options:** (a) Reference `testmods/TestMod`: the ID and the floor's width and height are declared once, in
+the half that registers them, and the reference runs presentation -> simulation, which is the direction
+design section 3 allows (the architecture test pins that `TestMod` reaches nothing of the presentation half).
+A mod ships both halves in one pack, so they are versioned together anyway. (b) Repeat the `pack:name`
+string and the floor's size in the presentation half: it would then build with no mod reference at all, at
+the price of two copies of a stable ID that must not drift, with nothing but a test to hold them together.
+**Chosen:** (a). One declaration of the mod's own names, and the reference direction is the one the engine's
+rule is about.
+**To change it later:** The presentation half declares the ID and the size itself; nothing of the engine
+changes.
+
 ## Q1 (T2, 2026-12-11): Should the quick check fail a step that runs long while you play?
 **Decision:** The quick check fails any step that takes over a second. Keep that fixed, or let it stretch
 while the machine is busy?

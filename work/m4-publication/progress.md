@@ -687,3 +687,79 @@ warm-up, as every budget in this repo is.
 - The maximum copy after warm-up reached 2.1 ms in a run on a 33 to 60% busy PC, against 215 to 254 us in
   quieter ones. Nothing to fix here - the budget is on the median and the goal says a timing test judges
   counts and order only - but T8's baseline wants a quiet window.
+
+## T6 (2026-12-11): a mod publishes its own store and reads it from its own presentation half
+
+The whole way through for a mod, with no engine file naming it. `testmods/TestMod` (tier L) registers a
+publication of its floor store under `testmod:floor-warmth`, with the tick before's values, through
+`ModuleBuilder.AddPublication` - the same call the engine's own modules make - and the new
+`testmods/TestMod.Presentation` subscribes to that ID and reads each cell's warmth as a `float` on a thread
+of its own.
+
+**The project was created here.** `testmods/TestMod.Presentation` was not on `main`. It holds the reader and
+nothing else: no render reference, declared public API files (`PublicAPI.Shipped.txt` and
+`PublicAPI.Unshipped.txt`, the analyzer that checks them), no `EconomiconSimTier`, and `IsAotCompatible`,
+which `quality/Economicon.props` already sets for every project. It is in `Economicon.slnx` and in the macOS
+gate's solution filter. `m4-render-core` adds its drawing to it later.
+
+**Where the publication is registered.** In `FloorModule` itself, beside the store and the system that
+writes it: the module that owns the state is the one that says what may be watched, which is what an engine
+module does too. Only `FloorPictureTests` builds a world of that module, so nothing else gains the engine's
+publish step.
+
+**The reader's shape.** One public type, `FloorView`, which is the hand-over, the conversion and the
+subscription in one: it owns a `PublicationHandover<FloorCell>` with room for the previous values, is its own
+`IPublicationWriter<FloorCell>`, and `Subscribe(World)` hands its `Publication<FloorCell>` to the world and
+keeps nothing of it - presentation reads the buffers it was handed and never live sim state. Its row,
+`FloorCell`, is a sequential struct of one `float`. The `Fixed64` half of the writer is refused with a
+message naming the column, because the mod's floor publishes whole numbers only; a test pins the refusal.
+This is the shape `m4-game-host` will take the engine's own writer from (T2's record).
+
+**The architecture test, as A2 said it would be.** `PresentationArchitectureTests` now lists its presentation
+projects by folder rather than by assembly name, so `testmods/TestMod.Presentation` joins
+`Economicon.Platform` and `Economicon.Render` under all three of its rules (no sim tier stamp, no SDL type in
+the declared public API, no static field of its own), and `testmods/TestMod` joins the headless projects that
+may reach none of them - which is what pins that the mod's simulation half reaches nothing of its
+presentation half. `PresentationAssembly.DeclaredPublicApi` takes a project folder instead of an assembly
+name, because the mod's is not under `src/`. No second test: item 8's rule already had one (questions.md,
+A2). The engine still names no mod - `EngineSourcesNameNoModTests` searches every file under `src/` for
+"testmod" in any casing, so it covers the new mod half as it covers the old one.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 23.4s` (build 9.3 s, fast tests 12.2 s, guard scan).
+- Fast tests, 3 in `TestModPublicationTests` (`tests/Economicon.Cli.Tests`, where the mod's other tests live):
+  `FloorView_OnItsOwnThread_ReadsTheWarmthTheModsSystemWroteAndTheTickBefores` (a watcher thread of the mod's
+  own takes until it holds a publication of tick 1 or later while the test's thread advances the world; the
+  warmth it read equals the mod's own public arithmetic for that tick, the previous values equal the tick
+  before's, the read happened on another thread, and both wait counts are 0),
+  `Subscribe_AViewOfTheModsFloor_IsTheOnlyPublicationTheWorldHas`,
+  `Write_AColumnOfFixed64Values_IsRefusedBecauseTheModsFloorPublishesWholeNumbers`.
+- Fast tests, 16 in `PresentationArchitectureTests`, up from 12: one headless project more (`TestMod`) and
+  one presentation project more (`TestMod.Presentation`) over its three rules.
+- Looked at, not only asserted: the test's own reported lines - "The mod's own thread 33 read tick 1 beside
+  tick 0", "the stove's cell at 26 and 13 before it, while the world advanced on thread 28". The stove's cell
+  gains 13 a tick, so 26 beside 13 is the warmth of two ticks beside one tick's: the two halves of the
+  hand-over are of different ticks and the conversion to `float` came out exact. And
+  `dotnet run -c Release --project src/Economicon.Cli -- run scenarios/turn-order.json --json` gives exit 0
+  and `"pass":true` with the same 6 ticks, 1 system and 10 commands as before. Nothing of a publication is in
+  `econ` yet by design: no engine module registers one, and no scenario loads the mod's floor module, so T8
+  is what puts publications in front of the CLI (the world metrics and the `econ bench engine --json`
+  fields).
+
+### Notes for review
+
+- `.github/macos-gate.slnf`: the new project added to the filter, because `GateSolutionTests` holds the
+  filter to every project of the solution but the three that need a GPU device.
+- `testmods/TestMod.Presentation/PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt`: the new project's
+  declared public API - `FloorCell` with its one field and `FloorView` with its constructor, its hand-over,
+  `Subscribe` and the two halves of its writer. Nine lines, which is the whole reader.
+- The three others the check lists are T2's, with their reasons in T2's entry.
+
+### Follow-ups
+
+- `FloorView` is the mod's reader and its writer in one type. A game host that reads several publications
+  would want the writer apart from the view; `m4-game-host` is where that shape is settled.
+- Nothing in `econ` loads `FloorModule`, so the mod's floor and its publication can only be seen from a test.
+  A scenario of the mod's own that loads it would let `econ inspect` show the store; `m2-field-images` left
+  the same gap for the floor's picture.
