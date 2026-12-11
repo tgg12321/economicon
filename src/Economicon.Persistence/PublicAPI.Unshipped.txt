@@ -1,1 +1,16 @@
 #nullable enable
+Economicon.Persistence.SnapshotStore
+Economicon.Persistence.SnapshotStore.Bytes.get -> System.ReadOnlySpan<byte>
+Economicon.Persistence.SnapshotStore.Id.get -> Economicon.Core.NamespacedId
+Economicon.Persistence.SnapshotStore.SnapshotStore() -> void
+Economicon.Persistence.SnapshotStore.WrittenSinceItsLastHash.get -> bool
+Economicon.Persistence.WorldSnapshot
+Economicon.Persistence.WorldSnapshot.GetQueuedCommand(int index) -> Economicon.Sim.Command
+Economicon.Persistence.WorldSnapshot.GetStore(int index) -> Economicon.Persistence.SnapshotStore
+Economicon.Persistence.WorldSnapshot.Ids.get -> Economicon.Content.IdTable!
+Economicon.Persistence.WorldSnapshot.QueuedCommandCount.get -> int
+Economicon.Persistence.WorldSnapshot.Seed.get -> Economicon.Core.WorldSeed
+Economicon.Persistence.WorldSnapshot.StoreCount.get -> int
+Economicon.Persistence.WorldSnapshot.TakeAgain() -> void
+Economicon.Persistence.WorldSnapshot.Tick.get -> long
+static Economicon.Persistence.WorldSnapshot.Of(Economicon.Sim.World! world) -> Economicon.Persistence.WorldSnapshot!

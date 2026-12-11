@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Content;
+using Economicon.Core;
+using Economicon.Sim;
+
+namespace Economicon.Persistence;
+
+/// <summary>
+/// A copy of a whole world taken between two ticks (design section 6): every store's byte form, the
+/// <see cref="IdTable"/> that numbers those stores, and the world state that lives outside them. It is the
+/// copy in memory, over buffers it reuses; writing it to a file as compressed chunks is a layer above
+/// (work/m2-snapshots/questions.md, A1).
+/// </summary>
+/// <remarks>
+/// The parts, in the order a writer of this snapshot writes them: the tick, the world seed, the ID table,
+/// every store in the world's own store order (each as its ID, its written mark and its byte form), then the
+/// queued commands in apply order (each as its type, player slot, target tick, sequence and payload bytes).
+/// The stores come after the table because the table names them, and the queued commands last because they
+/// are the only part whose length a tick changes.
+/// </remarks>
+public sealed class WorldSnapshot
+{
+    // What the arrays of queued commands and of payload bytes grow to the first time a snapshot holds any.
+    private const int FirstCommands = 16;
+    private const int FirstPayloadBytes = 256;
+
+    private readonly World _world;
+
+    // One buffer a store, in the world's store order, kept from snapshot to snapshot: a store's bytes go
+    // into the buffer that store filled last time, which after the first snapshot is already its size
+    // (work/m2-snapshots/progress.md, T1: each store's WriteBytes into a pooled writer).
+    private readonly StoreByteBuffer[] _storeBytes;
+    private readonly bool[] _written;
+
+    private SnapshotCommand[] _commands = [];
+    private byte[] _payloads = [];
+
+    private WorldSnapshot(World world)
+    {
+        _world = world;
+        _storeBytes = new StoreByteBuffer[world.StoreCount];
+        _written = new bool[world.StoreCount];
+        var ids = new IdTableBuilder();
+        for (var at = 0; at < _storeBytes.Length; at++)
+        {
+            _storeBytes[at] = new StoreByteBuffer();
+            ids.Add(IdTable.StoreSection, at, world.GetStore(at).Id);
+        }
+
+        // The content section stays out until the content database gives defs their dense IDs: a section
+        // with no entry says nothing a missing section does not (work/m2-snapshots/goal.md, Out).
+        Ids = ids.Build();
+    }
+
+    /// <summary>
+    /// The table that maps the dense integers this snapshot's bytes use back to <c>pack:name</c> (design
+    /// sections 4.3 and 6). Its store section numbers the world's stores, in the world's own store order;
+    /// nothing changes it once the snapshot exists, because the world's stores are fixed at its build.
+    /// </summary>
+    public IdTable Ids { get; }
+
+    /// <summary>The number of the tick the saved world would have run next.</summary>
+    public long Tick { get; private set; }
+
+    /// <summary>The saved world's random root.</summary>
+    public WorldSeed Seed { get; private set; }
+
+    /// <summary>How many stores the snapshot holds: every store of the world.</summary>
+    public int StoreCount => _storeBytes.Length;
+
+    /// <summary>How many commands the snapshot holds: those queued for ticks the saved world had not run.</summary>
+    public int QueuedCommandCount { get; private set; }
+
+    /// <summary>
+    /// Takes a snapshot of <paramref name="world"/> as it stands. The world must be between two ticks with
+    /// nothing of a tick half done, which is where an autosave takes its copy.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="world"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A tick of the world is running, or a sim event or an entity command is waiting: a snapshot checks
+    /// both rather than keeping them, and names the one that is not empty.
+    /// </exception>
+    public static WorldSnapshot Of(World world)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        var snapshot = new WorldSnapshot(world);
+        snapshot.TakeAgain();
+        return snapshot;
+    }
+
+    /// <summary>
+    /// Takes a snapshot of the same world again, into the buffers this snapshot already has: what an
+    /// autosave every so many ticks does, so only the first copy of a world ever grows a buffer. Everything
+    /// the snapshot held before is replaced.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">As <see cref="Of"/>.</exception>
+    public void TakeAgain()
+    {
+        RefuseAWorldThatIsNotAtATickBoundary(_world);
+        Tick = _world.Tick;
+        Seed = _world.Seed;
+        for (var at = 0; at < _storeBytes.Length; at++)
+        {
+            var store = _world.GetStore(at);
+
+            // Before the bytes: writing a store's form does not hash it, so the mark is of the store as it
+            // stands, and reading it first keeps that so whatever a store's WriteBytes comes to do.
+            _written[at] = store.WrittenSinceItsLastHash;
+            _storeBytes[at].Clear();
+            store.WriteBytes(_storeBytes[at]);
+        }
+
+        TakeTheQueuedCommands();
+    }
+
+    /// <summary>
+    /// The snapshot's <paramref name="index"/>th store, in the world's own store order, which is the order
+    /// its <see cref="Ids"/> store section numbers and the order the hash trail lists.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="index"/> is negative or is not under <see cref="StoreCount"/>.
+    /// </exception>
+    public SnapshotStore GetStore(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _storeBytes.Length);
+        return new SnapshotStore(_world.GetStore(index).Id, _storeBytes[index].Written, _written[index]);
+    }
+
+    /// <summary>
+    /// The queued command that applies <paramref name="index"/>th: by target tick, then player slot, then
+    /// sequence, as the saved world's queue held them. Its payload is over the snapshot's own bytes, good
+    /// until the snapshot is taken again.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="index"/> is negative or is not under <see cref="QueuedCommandCount"/>.
+    /// </exception>
+    public Command GetQueuedCommand(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, QueuedCommandCount);
+        ref readonly var queued = ref _commands[index];
+        return new Command(
+            queued.Type,
+            queued.PlayerSlot,
+            queued.TargetTick,
+            queued.Sequence,
+            _payloads.AsSpan(queued.PayloadOffset, queued.PayloadLength));
+    }
+
+    // The world's queue copied in apply order, payloads and all: the queue's own bytes are good only until
+    // the next submit or tick, and a snapshot outlives both.
+    private void TakeTheQueuedCommands()
+    {
+        var count = _world.QueuedCommandCount;
+        if (_commands.Length < count)
+        {
+            Array.Resize(ref _commands, int.Max(count, int.Max(FirstCommands, checked(_commands.Length * 2))));
+        }
+
+        var payloadBytes = 0;
+        for (var at = 0; at < count; at++)
+        {
+            payloadBytes += _world.GetQueuedCommand(at).Payload.Length;
+        }
+
+        if (_payloads.Length < payloadBytes)
+        {
+            Array.Resize(
+                ref _payloads, int.Max(payloadBytes, int.Max(FirstPayloadBytes, checked(_payloads.Length * 2))));
+        }
+
+        var offset = 0;
+        for (var at = 0; at < count; at++)
+        {
+            var command = _world.GetQueuedCommand(at);
+            command.Payload.CopyTo(_payloads.AsSpan(offset));
+            _commands[at] = new SnapshotCommand
+            {
+                TargetTick = command.TargetTick,
+                Sequence = command.Sequence,
+                PlayerSlot = command.PlayerSlot,
+                PayloadOffset = offset,
+                PayloadLength = command.Payload.Length,
+                Type = command.Type,
+            };
+
+            offset += command.Payload.Length;
+        }
+
+        QueuedCommandCount = count;
+    }
+
+    // What the snapshot checks instead of keeping it (design sections 4.4 and 4.7): the sim event queue and
+    // the entity command buffer are empty at every tick boundary, so a snapshot of a world where either
+    // holds something is a snapshot of a world mid-tick. Those two come before the running-tick check, so a
+    // system that asks for one is told what of the tick is half done and not only that its tick is running;
+    // each message names the running system as well, so neither reason hides the other.
+    private static void RefuseAWorldThatIsNotAtATickBoundary(World world)
+    {
+        if (!world.EventQueueIsEmpty)
+        {
+            throw new InvalidOperationException(
+                "A snapshot of a world cannot be taken while a sim event is waiting to be read: the sim event "
+                + "queue is empty at every tick boundary, so a snapshot checks it rather than keeping it. "
+                + RunningNow(world));
+        }
+
+        if (!world.EntityCommandBufferIsEmpty)
+        {
+            throw new InvalidOperationException(
+                "A snapshot of a world cannot be taken while a spawn or a removal is waiting to be applied: "
+                + "the entity command buffer is empty at every tick boundary, so a snapshot checks it rather "
+                + "than keeping it. " + RunningNow(world));
+        }
+
+        if (world.RunningSystem != default)
+        {
+            throw new InvalidOperationException(FormattableString.Invariant(
+                $"System '{world.RunningSystem}' asked for a snapshot of its world while tick {world.Tick} runs: a snapshot is taken between two ticks, where no tick has half happened."));
+        }
+    }
+
+    private static string RunningNow(World world) =>
+        world.RunningSystem == default
+            ? "No system of the world is running."
+            : FormattableString.Invariant($"System '{world.RunningSystem}' is running tick {world.Tick}.");
+}
