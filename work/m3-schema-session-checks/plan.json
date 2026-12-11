@@ -74,7 +74,7 @@
       "depends": [
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 2; goal.md, *Approach* step 3, and *Visibility*. Writing files lives in the host: `ContentCommand.Run` in `src/Economicon.Cli` with a new value on `ContentVerb` and the entry in `src/Economicon.Cli/Verbs.cs`, whose `content` row already declares `validate|file|rules` and the exit codes; `ExitCode` has the four. `econ help --json` is on `main` (`HelpCommand`, `HelpReport.OfThisBinary`), so the entry is required rather than optional. The def types the verb writes are `VerbHost.DefTypes`, which the `econ` binary hands in as none, so a test hands in the sample and TestMod registry in-process the way `econ content validate` is tested. The risk \"Cross-OS bytes and file names\" is this task: `\\n` endings, invariant number formatting, and the names Windows reserves or trims."
     },

@@ -35,23 +35,23 @@ internal static partial class ContentCommand
             return AnEngineError(error, cannotWrite.Message);
         }
 
-        var report = new ContentReport
-        {
-            Ok = true,
-            GameVersion = null,
-            GameVersionsChecked = false,
-            DefsChecked = false,
-            Schemas = Listed(schemas, asked),
-            Errors = new FaultListing(0, asked.Skipped, asked.Limit, []),
-        };
-
+        var listing = Listed(schemas, asked);
         if (asked.Json)
         {
+            var report = new ContentReport
+            {
+                Ok = true,
+                GameVersion = null,
+                GameVersionsChecked = false,
+                DefsChecked = false,
+                Schemas = listing,
+                Errors = new FaultListing(0, asked.Skipped, asked.Limit, []),
+            };
             output.WriteLine(JsonSerializer.Serialize(report, EconJsonContext.Default.ContentReport));
         }
         else
         {
-            WriteSchemas(report.Schemas!, output);
+            WriteSchemas(listing, output);
         }
 
         return ExitCode.Ok;

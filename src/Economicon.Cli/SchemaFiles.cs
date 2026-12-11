@@ -33,8 +33,9 @@ internal static class SchemaFiles
 
     // The same bytes on every machine and in every culture: Utf8JsonWriter indents with the host's own line
     // ending unless it is told otherwise (CRLF on Windows), and a golden copy compared byte for byte on
-    // three operating systems cannot have one. The relaxed encoder leaves the ID rule's '+' as a '+' rather
-    // than as '+', which is the same string to a validator and not to the modder reading the file.
+    // three operating systems cannot have one. The relaxed encoder leaves the ID rule's one-or-more sign as
+    // itself rather than as its numeric escape, which is the same string to a validator and not to the
+    // modder reading the file.
     private static readonly JsonWriterOptions Formatting = new()
     {
         Indented = true,
@@ -82,7 +83,7 @@ internal static class SchemaFiles
     /// a file system does to one of its own: a name ending in a dot no longer does, and the part before the
     /// first dot is never a word Windows keeps for a device, because it holds the separator.
     /// </summary>
-    public static string FileNameOf(NamespacedId typeId) =>
+    private static string FileNameOf(NamespacedId typeId) =>
         typeId.ToString().Replace(':', InsteadOfTheColon) + Suffix;
 
     private static JsonObject OfEveryDefType(JsonArray ofEachDefType) => new()
@@ -96,19 +97,19 @@ internal static class SchemaFiles
         ["items"] = new JsonObject { ["oneOf"] = ofEachDefType },
     };
 
-    private static void Write(string folder, string file, JsonObject schema)
+    private static void Write(string folder, string name, JsonObject schema)
     {
         // The one thing a schema carries that depends on where it is saved, written where a reader looks
         // for it: right after the draft it is written in.
-        schema.Insert(1, "$id", (JsonNode?)file);
+        schema.Insert(1, "$id", (JsonNode?)name);
 
-        using var bytes = File.Create(Path.Combine(folder, file));
-        using (var writer = new Utf8JsonWriter(bytes, Formatting))
+        using var file = File.Create(Path.Combine(folder, name));
+        using (var writer = new Utf8JsonWriter(file, Formatting))
         {
             schema.WriteTo(writer);
         }
 
         // A text file's last line ends like every other one.
-        bytes.Write("\n"u8);
+        file.Write("\n"u8);
     }
 }

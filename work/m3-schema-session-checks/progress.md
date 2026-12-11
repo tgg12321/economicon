@@ -689,3 +689,232 @@ Notes for review this task added, with their reason:
   `$defs` entry per kind with a `$ref` to it is draft-07 and would shorten it. Not a correctness matter.
 - The ID pattern's `+` is still encoded `+` by the default JSON encoder (T2's follow-up). T4 chooses the
   encoder that writes the files.
+
+## 2026-12-11, T4: `econ content schema <folder>` writes the schemas, deterministically
+
+`econ content schema <folder>` writes one JSON Schema file per registered def type into the folder, plus one
+for a whole def file, and nothing outside it. The verb reads no pack at all: what a def file may hold comes
+from the def types alone, so it never opens a `PackSet`. Writing files is the host's
+(`src/Economicon.Cli/SchemaFiles.cs`); building a schema stays the engine's (`DefSchema.Of`), which is the
+split questions.md A9 settled.
+
+What it printed, run through the same entry point as the binary with the sample pack's two def types and
+TestMod's handed in (`Program.Run(..., defTypes)`, as `econ content validate` is tested):
+
+```
+3 def types in <folder>
+  sample:thing sample~thing.schema.json
+  sample:group sample~group.schema.json
+  testmod:widget testmod~widget.schema.json
+a whole def file: defs.schema.json
+```
+
+and with `--json`, from the native binary (which knows no def type of its own before M6):
+
+```json
+{"ok":true,"gameVersion":null,"gameVersionsChecked":false,"defsChecked":false,
+ "schemas":{"folder":"artifacts/econ-aot-t4-schemas","defFile":null,"total":0,"skipped":0,"limit":50,"shown":[]},
+ "errors":{"total":0,"skipped":0,"limit":50,"shown":[]}}
+```
+
+The head of `sample~thing.schema.json` as it was written, which is the only thing T2's and T3's printed
+schemas did not carry - the file's own name, added where it is saved:
+
+```json
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "sample~thing.schema.json",
+  "type": "object",
+  "properties": {
+```
+
+and `defs.schema.json`, which is what a modder points an editor at for a whole file:
+
+```json
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "defs.schema.json",
+  "type": "array",
+  "items": {
+    "oneOf": [
+      { "$ref": "sample~thing.schema.json" },
+      { "$ref": "sample~group.schema.json" },
+      { "$ref": "testmod~widget.schema.json" }
+    ]
+  }
+}
+```
+
+That is what I looked at for this task, beside the tests: the text output, the `--json` output, the head of a
+def type's file and the def-file schema, printed from the test that writes them
+(`ContentSchema_ADefTypesSchema_IsTheOneTheBuilderStatesWithTheFilesOwnNameInIt` prints the file it wrote to
+the test's own output, because there is no command line that shows this before M6).
+
+### Decision: how a def type's ID becomes a file name on Windows, Linux and macOS (T4, 2026-12-11)
+
+**The ID rule is the whole of the input.** `NamespacedId.ReasonItIsNotAnId`
+(`src/Economicon.Core/NamespacedId.cs:168-210`) allows lowercase ASCII letters, digits, `_`, `-` and `.` on
+either side of exactly one colon, up to `NamespacedId.MaxLength` of 128. So the only character of an ID a file
+name cannot hold is the colon, and no ID can hold an upper-case letter, a space, a path separator or any of
+`<>"|?*`.
+
+**Options:**
+
+- **The ID with the colon's place taken by `~`, under `.schema.json`.** One name per ID and back again,
+  because `~` is a character the ID rule forbids, so the first `~` is always the colon's place:
+  `sample:x.y` becomes `sample~x.y.schema.json` and `sample.x:y` becomes `sample.x~y.schema.json`.
+- **The ID with the colon's place taken by `.`**: `sample:x.y` and `sample.x:y` would both become
+  `sample.x.y.schema.json`, so one would overwrite the other. Rejected outright; it is the case the goal's
+  own test names.
+- **Doubling a character the ID rule does allow, such as `__`**: not one-to-one. Pack `a_` with name `b` and
+  pack `a` with name `_b` both give `a___b`.
+- **A folder per pack, `sample/thing.schema.json`**: one-to-one as well, since a pack ID cannot hold a path
+  separator, but it makes a *folder* named after the pack, and a folder is where the names Windows keeps for
+  its devices bite hardest (a folder may not be called `nul` at all, with no extension to save it). More code
+  for a worse failure.
+
+**Sources** (opened and run this session):
+
+- `https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file`: the reserved names
+  (`CON`, `PRN`, `AUX`, `NUL`, `COM0`-`COM9`, `LPT0`-`LPT9`), "do not use the following reserved names for the
+  name of a file", and "Do not end a file or directory name with a space or a period. Although the underlying
+  file system may support such names, the Windows shell and user interface does not."
+- `https://datatracker.ietf.org/doc/html/rfc3986#section-2.3`: `~` is one of the four unreserved marks
+  (`-`, `.`, `_`, `~`), so a name holding it needs no percent-encoding where one schema's `$ref` or `$id`
+  names another. (A `~` is special in a JSON Pointer, which is the *fragment* of a reference; these
+  references carry no fragment.)
+- **An experiment on this machine** (Windows 11, 10.0.26200), writing each name with
+  `System.IO.File.WriteAllText` and then asking for its length: `con~thing.schema.json`,
+  `con.x~y.schema.json`, `nul~a.schema.json`, `aux.q~r.schema.json`, `com1.z~w.schema.json`,
+  `lpt1~x.schema.json`, `prn.a~b.schema.json`, `a~b..schema.json`, `a..b~c.schema.json`,
+  `..~...schema.json` and `.~..schema.json` all became real files of 1 to 3 bytes. A bare `nul` did not:
+  `WriteAllText` returned with no error and no file existed afterwards, which is the device swallowing the
+  write. `con` and `con.txt` were real files here. So an extension is what keeps a name off the devices on
+  this Windows, and the separator makes the part before the first dot hold a `~` in every case the mapping
+  can produce anyway.
+
+**Chosen: the ID with `~` where the colon was, under `.schema.json`.** It is one-to-one by the ID rule rather
+than by a list of special cases; the suffix means no name the mapping can produce ends in a dot, and the
+separator means the part before the first dot is never one of the words Windows keeps. The three OS jobs are
+what prove it beyond this machine, which is T5's item.
+
+**What a def file's own schema is called:** `defs.schema.json`. Every def type's file holds a `~`, which that
+name does not, so no def type can ever collide with it.
+
+### Decision: the bytes, one fixed order and `\n` (T4, 2026-12-11)
+
+The schemas are written with `Utf8JsonWriter` over the `JsonObject` the builder hands back, under
+`JsonWriterOptions { Indented = true, IndentCharacter = ' ', IndentSize = 2, NewLine = "\n", Encoder =
+JavaScriptEncoder.UnsafeRelaxedJsonEscaping }`, with a final `\n` written after the writer flushes.
+
+- **`NewLine = "\n"` is not the default.** Read off the runtime this session: `new JsonWriterOptions().NewLine`
+  came back as the two bytes `13,10` on this machine, which is `Environment.NewLine`. Left alone, every schema
+  this verb writes would carry CRLF on Windows and LF on Linux, and the golden copy T5 commits could not be
+  compared byte for byte across the three OS jobs. Proven by experiment: commenting `NewLine` out turned
+  `ContentSchema_EveryFileItWrites_EndsEveryLineWithOneNewlineAndNoCarriageReturn` red on all four files, and
+  restoring it turned it green.
+- **One fixed field order** comes from the builder: a `JsonObject`'s properties are written in the order they
+  were added, and the builder adds them in the order the registry reads the record's properties, which is the
+  order the record declares them. Nothing sorts, nothing hashes. `$id` is inserted at index 1, right after
+  `$schema`, so a reader finds the two it looks for first.
+- **No culture reaches the bytes.** `Utf8JsonWriter` writes numbers itself, and the two `Fixed64` bounds are
+  carried as the JSON text `Fixed64.ToString` printed (T2), so there is no `ToString` of this verb's for a
+  culture to change. Held by a test under `tr-TR`.
+- **The relaxed encoder** is what leaves the ID rule's pattern readable: the default encoder writes the
+  one-or-more sign as its numeric escape, which is the same string to a validator and not to a person reading
+  the file (T2's and T3's follow-up). It escapes no character these schemas hold, so nothing is lost.
+
+### Exit codes, and the AOT publish
+
+Design section 9, one test each: 0 the schemas were written, 2 a usage error (no folder, two folders, or a
+folder of no name - the last was an unhandled `ArgumentException` from `Directory.CreateDirectory` until a
+test caught it, and is now a usage error like the other two), 3 an engine error (a file sitting at the
+folder's own path, which `Directory.CreateDirectory` refuses with an `IOException`). The verb cannot return 1:
+it reads no pack, so there is no content fault to report.
+
+`dotnet publish src/Economicon.Cli -c Release -r win-x64 -p:PublishAot=true` succeeded with no warning, so no
+IL2026, IL3050 or trim warning (both are errors here). `JsonArray.Add` had to be given a `JsonNode?` rather
+than a `JsonObject`, because the generic overload is annotated `RequiresDynamicCode` and
+`RequiresUnreferencedCode` - the build named it, and the cast picks the non-generic one. The native binary
+then ran the verb:
+
+```
+> econ.exe content schema artifacts/econ-aot-t4-schemas
+no def types reached this run, so no schema was written            (exit 0)
+> econ.exe content schema
+Usage: ... econ content schema <folder> [--json] [--limit <n>] [--skip <n>] ...   (exit 2)
+```
+
+and `econ help --json` from the same binary gives the `content` verb as
+`takes: "validate|file|rules <pack>... | schema <folder>"` with exit codes 0, 1, 2 and 3, each with what it
+means. The `econ` binary knows no def type of its own before M6 (`VerbHost.DefTypes` is null there), which is
+why the native run writes nothing; the registry reaches the verb in-process in the tests, as goal.md's
+*Command-line def types and modules* risk says it must.
+
+### T4 evidence
+
+`pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 28.8s` (build 12.2s, tests (fast) 14.8s, guard scan
+1.8s). 23 tests in `ContentSchemaCommandTests`, 342 ms:
+
+- `ContentSchema_WithTheSampleAndTheModsDefTypes_WritesOneFilePerDefTypeAndTheDefFilesOwn`,
+  `ContentSchema_WithTheSampleDefTypes_WritesNothingOutsideTheFolderItWasGiven`,
+  `ContentSchema_ADefTypesSchema_IsTheOneTheBuilderStatesWithTheFilesOwnNameInIt` (its fields compared against
+  `DefSchema.Of`'s own, so the file is the builder's schema and not a second statement of it),
+  `ContentSchema_TheDefFilesSchema_IsAListWhosePartsAreEveryDefTypesOwnFile`;
+- `ContentSchema_TwoDefTypeIdsANaiveMappingWouldMerge_GetTwoFiles` (`sample:x.y` and `sample.x:y`),
+  `ContentSchema_ADefTypeIdTheFileSystemWouldTripOver_GetsAFileInsideTheFolder` (six cases: `con:thing`,
+  `sample:nul`, `con.x:y`, `sample:thing.`, `sample:a..b`, `..:..`, each asserting the folder holds its file
+  and holds nothing else);
+- `ContentSchema_RunTwice_WritesTheSameBytesBothTimes`,
+  `ContentSchema_UnderATurkishCulture_WritesTheSameBytesAsUnderTheInvariantOne`,
+  `ContentSchema_EveryFileItWrites_EndsEveryLineWithOneNewlineAndNoCarriageReturn`;
+- `ContentSchema_WithJson_ListsEveryDefTypeWithItsFileAndTheDefFilesOwn`,
+  `ContentSchema_WithJsonAndAPageAskedFor_ShowsThatPageWithTheTotalAndWhatWasPassedOver`,
+  `ContentSchema_OverAFolderThatHoldsOtherFiles_ReplacesItsOwnAndLeavesTheRestAlone`;
+- `ContentSchema_WithoutTheOneFolderItTakes_IsAUsageError` (three cases),
+  `ContentSchema_WhereAFileSitsAtTheFoldersOwnPath_IsAnEngineError`,
+  `ContentSchema_WithNoDefTypes_WritesNoFileAndSaysNoneReachedTheRun`;
+- `Help_TheContentVerb_NamesSchemaAndEveryExitCodeItCanReturn`.
+
+TestMod's def type is in the written schemas from `WidgetPack.Register(registry)` alone - no line of the
+mod's code and none of the engine's names the schema - which is the half of outcome 8 T5 shows the `git grep`
+for.
+
+Notes for review this task added, with their reason:
+
+- `src/Economicon.Content/PublicAPI.Unshipped.txt`: declares `DefTypeRegistry.TypeIds` and `DefSchema.Draft`.
+  `TypeIds` because the verb that writes one file per def type must be able to ask the registry which def
+  types there are, and it lives in another assembly; keeping a second list beside the registry is the one
+  thing design section 7 forbids. `Draft` because the def-file schema, which the host builds, has to state
+  the same draft the def type schemas do, and reading it off one of them would be worse.
+- `src/Economicon.Cli/ContentCommand.cs` was split into itself and `ContentCommand.Schemas.cs`: the guard
+  refuses a file over 400 lines and the whole verb would have been 418. The split is the one the repo already
+  uses for a long file (`DefBinding.Values.cs`, `PackManifest.Reading.cs`), and it falls where the verb
+  divides - reading packs on one side, writing schemas on the other.
+
+### The gate on a busy PC
+
+The first four runs of the fast gate this session were red, each on different timing budgets and never on a
+test of this goal's: `MeasureEveryThread_OfAJobWhoseWorkersAllocate_AnswersTheirBytesAndNoneOfItsOwn` (2.5s,
+then 2.1s), `Sweep_OfAScenarioWhoseLastTickIsNoCheckpoint_GivesEachWorldTheFinalHashRunGivesThatSeedAlone`
+(1.1s), `RuntimeSettings_AreTheOnesEconRunsWith` (1.5s),
+`TryParse_TextsThatAreMostlyNotRules_EachGiveATreeOrAnErrorInsideTheText` (1.0s),
+`Report_OfARunOfMoreThreadsThanTheMachinesDefault_HoldsTheZonesOfTheChunksOnEveryThread` (1.3s),
+`NoFileTheEngineShips_NamesATestPack` and `EngineSources_NameTheStandInModNowhere` (2.1s each),
+`Advance_WithRandomAndDamagedPayloadBytes_AppliesOrRejectsEachAndRunsTheSameTwice` and
+`Advance_SomeTicks_LeaveTheFieldStoreFoldedInChunkOrder(8)` (1.0s each). Run alone each was far inside the
+budget (the two source-scanning ones took 327 ms for the pair, `RuntimeSettings` 6 ms, the worker-bytes nine
+1 s for all nine). The machine was 52% to 56% busy throughout on another process's work - a QEMU virtual
+machine, Windows Defender, Steam and a game - and the agent job runs below normal priority and off the game's
+cores by design (docs/agents/workflow.md). This is T1's follow-up again, now from four more runs: the tests
+that sit right on the 1 s line are on `main` and belong to `m1-jobs`, `m1-entities`, `m2-run-reports` and
+`m3-rules-compile`, not to this goal, and loosening a budget is the owner's call.
+
+### Follow-ups (not tasks)
+
+- The schemas repeat the bounds of a whole number and of a `Fixed64` on every field of that kind, which makes
+  a file a third longer than it needs to be (T3's follow-up). Now that the bytes are settled, a `$defs` entry
+  per kind with a `$ref` to it would shorten the golden copy. Not a correctness matter, and it would change
+  every committed copy, so it is not worth doing inside this goal.
+- The verb leaves a schema of a def type that has since been unregistered in the folder (A11). Nothing points
+  at it, so nothing reads it, but a modder clearing a folder by hand is the only way it goes.

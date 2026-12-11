@@ -279,8 +279,10 @@ public class ContentSchemaCommandTests
         });
     }
 
-    [TestCase("content schema")]
-    [TestCase("content schema one two")]
+    // One folder, and a folder with a name: none, two, and a name of no characters are each no command line.
+    [TestCase("content schema", TestName = "ContentSchema_WithNoFolderAtAll_IsAUsageError")]
+    [TestCase("content schema one two", TestName = "ContentSchema_WithTwoFolders_IsAUsageError")]
+    [TestCase("content schema ", TestName = "ContentSchema_WithAFolderOfNoName_IsAUsageError")]
     public void ContentSchema_WithoutTheOneFolderItTakes_IsAUsageError(string commandLine)
     {
         var run = Run(commandLine.Split(' '), Registered());

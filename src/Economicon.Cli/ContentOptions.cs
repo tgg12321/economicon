@@ -118,11 +118,11 @@ internal sealed record ContentOptions
         /// <summary>The whole command line, or null when what was read is not one.</summary>
         public ContentOptions? Whole()
         {
-            // schema reads no pack: the one word after its name is the folder it writes into, so neither
-            // none nor two of them is a command line.
+            // schema reads no pack: the one word after its name is the folder it writes into, so none, two,
+            // or a folder of no name at all is not a command line.
             if (verb == ContentVerb.Schema)
             {
-                return _sources.Count == 1 ? Read(sources: [], folder: _sources[0]) : null;
+                return _sources is [{ Length: > 0 } folder] ? Read(sources: [], folder) : null;
             }
 
             return _sources.Count == 0 || (verb == ContentVerb.File && _path.Length == 0)

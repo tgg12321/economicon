@@ -106,3 +106,40 @@ help anywhere else, and the builder would have to know how files are named befor
 **Chosen:** (a). The version of the format is in the description, since it does not depend on where the file
 goes; the file's own name is added by the step that saves it.
 **To change it later:** One member of the builder and the step that saves the files. Nothing outside them.
+
+## A10 (T4, 2026-12-11): One description file per kind of content, named after the kind itself
+**Question:** Which files does the command line write, and what is each called?
+**Options:** (a) One file per kind of content, named after that kind, plus one file covering a whole content
+file, which points at the others by name. A modder points their editor at the one covering a content file and
+gets suggestions for every kind in it; or at a single kind's file while editing only that kind.
+(b) One file holding every kind: the editor reloads the whole base game's description on every keystroke, and
+a modder cannot point at just the kind they are editing. (c) One folder per mod, a file per kind inside it:
+the same files one level deeper, with a folder named after the mod, which is a name some computers keep for
+themselves and would then have to be worked around.
+**Chosen:** (a). A kind's name has two parts and the character that joins them cannot be written in a file
+name, so its place is taken by one that can and that no name may hold: two kinds whose names differ only in
+where the join sits still get two files. Every file name also ends the same way, which is what keeps it clear
+of the names Windows keeps for its devices and of a name ending in a dot, which Windows trims.
+**To change it later:** A modder's editor setting would point at different files, and the committed expected
+copies would be rewritten. Nothing else reads them.
+
+## A11 (T4, 2026-12-11): Writing the descriptions replaces its own files and leaves anything else alone
+**Question:** The folder the command line writes into may already hold files. Empty it, refuse, or write over?
+**Options:** (a) Make the folder if it is not there, replace a file of the same name, and touch nothing else.
+The folder is whoever ran it's: it may hold a modder's own descriptions, or notes beside them, and a tool that
+deletes what it did not write is one nobody can point at a folder they care about. (b) Empty the folder
+first: every run then holds exactly what this content set has, and a description of a kind of content that has
+since been removed cannot linger - but a mistyped folder name would delete whatever was there. (c) Refuse
+unless the folder is empty: nothing is lost, but running it twice in a row needs a deletion by hand first.
+**Chosen:** (a). A run that cannot destroy anything is worth more than one that leaves no stale file; a stale
+one is named after a kind of content that no longer exists, so it describes nothing and nothing points at it.
+**To change it later:** One call in the writer and its test.
+
+## A12 (T4, 2026-12-11): What the command line prints is the list of kinds with the file each went to
+**Question:** What does the machine-readable output of the writing step hold?
+**Options:** (a) The folder, the file covering a whole content file, how many kinds there are in all, and a
+page of them, each kind's name beside its file - the same shape of page every other listing this tool prints
+has, so a tool that reads one reads them all. (b) The contents of each description as well: the same bytes
+twice over, once in the files and once in the output, and output that grows without limit.
+**Chosen:** (a), with the same page, total and passed-over count the other listings carry.
+**To change it later:** One record and its test.
