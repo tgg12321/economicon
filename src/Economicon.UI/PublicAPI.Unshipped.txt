@@ -42,6 +42,7 @@ Economicon.UI.FontLibrary.Load() -> int
 Economicon.UI.FontLibrary.Register(Economicon.Core.NamespacedId id, System.ReadOnlyMemory<byte> file) -> int
 Economicon.UI.FontLibrary.Registered(int font) -> Economicon.UI.RegisteredFont
 Economicon.UI.FontLibrary.TryFace(int font, out Economicon.UI.IFontFace? face) -> bool
+Economicon.UI.FontLibraryJson
 Economicon.UI.FontMetrics
 Economicon.UI.FontMetrics.Ascent.get -> int
 Economicon.UI.FontMetrics.Ascent.init -> void
@@ -151,6 +152,7 @@ static Economicon.UI.AtlasGlyph.operator ==(Economicon.UI.AtlasGlyph left, Econo
 static Economicon.UI.AtlasStatistics.operator !=(Economicon.UI.AtlasStatistics left, Economicon.UI.AtlasStatistics right) -> bool
 static Economicon.UI.AtlasStatistics.operator ==(Economicon.UI.AtlasStatistics left, Economicon.UI.AtlasStatistics right) -> bool
 static Economicon.UI.AtlasStatisticsJson.Write(Economicon.UI.AtlasStatistics statistics, System.IO.Stream! output) -> void
+static Economicon.UI.FontLibraryJson.Write(Economicon.UI.FontLibrary! fonts, System.IO.Stream! output) -> void
 static Economicon.UI.FontMetrics.operator !=(Economicon.UI.FontMetrics left, Economicon.UI.FontMetrics right) -> bool
 static Economicon.UI.FontMetrics.operator ==(Economicon.UI.FontMetrics left, Economicon.UI.FontMetrics right) -> bool
 static Economicon.UI.GlyphAtlas.PixelSizeFor(int wantedPixelSize) -> int
