@@ -103,6 +103,18 @@ public sealed class AutosaveLoad : IDisposable
     /// <summary>The bytes the pool's worker threads have allocated, for the zero-byte rule.</summary>
     public WorkerBytes Workers { get; }
 
+    /// <summary>
+    /// The saves the run has asked for and the writer took, the warm-up's among them. A save refused is not
+    /// one of them.
+    /// </summary>
+    public long SavesTaken => _warmUpSavesTaken + _savesTaken;
+
+    /// <summary>
+    /// The saves the thread they are written on has written in full, which a caller may wait to catch up
+    /// with <see cref="SavesTaken"/>. Read by any thread.
+    /// </summary>
+    public long SavesWritten => _saves.Writer.SavesWritten;
+
     /// <summary>One tick of the run, with the autosave's copy inside the tick it belongs to.</summary>
     public void RunTick(long tick)
     {

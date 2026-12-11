@@ -425,6 +425,7 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, WithCaptureOn, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, ContentRead, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, RulesLoadName, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, AutosaveLoad, new ScenarioBaseline(0, 0, 0));
 
         // One picture of the scenario's own grid, so the pass's whole output can be checked below without a
         // size written down here: a picture's compressed length is not promised between .NET versions or
