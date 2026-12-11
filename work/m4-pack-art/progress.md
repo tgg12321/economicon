@@ -758,3 +758,11 @@ mistake is reported when the decoder is made, before any file is read.
   `PngChunks` is made per `Read` and takes its buffer with it, so every decode allocates 64 KiB whatever the
   file's size. It is background work on a loader thread and nothing holds it, but T6 measures a loader's
   cost and may want it: the decoder would own the buffer and hand it to the walk, about five lines.
+
+### Where the goal stands after T4 (2026-12-11)
+
+T1 to T4 pass: the reader, its refusals and its limits are done and the fuzz target keeps them. **No task is
+workable now.** T5 to T8 each wait on `m4-render-core` reaching main, and on main
+`work/m4-render-core/` still holds only its `goal.md`, so that goal has not been merged: T5 needs its
+offscreen targets, T6 its staging and blending record, T7 and T8 build on T6. Nothing in this goal is red and
+nothing here needs changing; the next session can pick T5 the moment the drawing work lands.
