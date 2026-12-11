@@ -11,5 +11,6 @@
     <ProjectReference Include="../../testmods/TestMod/TestMod.csproj" />
     <!-- PresentationArchitectureTests reads the presentation assemblies this puts in the output folder. -->
     <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
+    <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
   </ItemGroup>
 </Project>

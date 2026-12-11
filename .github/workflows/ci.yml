@@ -125,11 +125,13 @@ jobs:
           cat "$RUNNER_TEMP/aot.json"
       # Both simulation assemblies the native binary carries: the one the numbers and IDs live in, and the one
       # the worlds, stores and the core-load systems live in (work/m1-acceptance/goal.md, Done when,
-      # "Visibility"). The step fails on the first grep that finds nothing.
+      # "Visibility"), and the presentation assembly it names with no tier (work/m4-text/goal.md, Done when,
+      # "Listed by econ"). The step fails on the first grep that finds nothing.
       - name: The native binary reports the tiers
         run: |
-          grep -F '{"name":"Economicon.Core","tier":"L"}' "$RUNNER_TEMP/aot.json"
-          grep -F '{"name":"Economicon.Sim","tier":"L"}' "$RUNNER_TEMP/aot.json"
+          grep -F '{"name":"Economicon.Core","tier":"L","presentation":false}' "$RUNNER_TEMP/aot.json"
+          grep -F '{"name":"Economicon.Sim","tier":"L","presentation":false}' "$RUNNER_TEMP/aot.json"
+          grep -F '{"name":"Economicon.UI","tier":null,"presentation":true}' "$RUNNER_TEMP/aot.json"
       - name: The two outputs are byte-identical
         run: cmp "$RUNNER_TEMP/jit.json" "$RUNNER_TEMP/aot.json"
       # Rules must give the same bits in the native binary (work/m3-rules-compile/goal.md, item 6). Each build

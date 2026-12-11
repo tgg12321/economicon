@@ -40,7 +40,7 @@
       "depends": [
         "T1"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 2; goal.md *Approach* step 2. Merge `origin/main` first and extend what landed. On `main` today the architecture test is `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs`, whose `PresentationAssemblies` is `[\"Economicon.Platform\", \"Economicon.Render\"]` and whose headless cases include `Economicon.Cli`; outcome 2 does not list `Economicon.Cli` among the headless projects, because the CLI is the host that names the presentation assembly `econ info` prints, so that case changes and the reason goes in progress.md. `econ info --json` comes from `EngineDescription.OfThisBuild()` and `EngineAssembly.Holding` in `src/Economicon.Cli`, which reach an assembly through a type it defines so trimming keeps it; `m4-platform-input` adds an `OfPresentationHolding` and a `Presentation` flag on its own branch, so if that is on `main` extend it and otherwise add the same shape here. A verb that does not draw must not load the library behind the assembly, so the anchor type's own code calls nothing of it. CI's NativeAOT job greps `econ info --json` and compares the JIT and AOT bytes, so the new line must print the same in both. `PublicAPI.*.txt` and `Economicon.slnx` changes are agents' with a reason. The test rasterizer's home is the agents' (default: test code shared by the test projects that need it)."
     },

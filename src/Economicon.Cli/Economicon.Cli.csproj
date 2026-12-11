@@ -28,5 +28,9 @@
     <ProjectReference Include="../Economicon.Persistence/Economicon.Persistence.csproj" />
     <ProjectReference Include="../Economicon.Net/Economicon.Net.csproj" />
     <ProjectReference Include="../Economicon.Session/Economicon.Session.csproj" />
+    <!-- econ info names every engine assembly this build holds through a type it defines, presentation
+         among them (work/m4-text/goal.md, *Listed by econ*). The anchor is the font interface, whose own
+         code calls nothing, so a verb that does not draw loads no rasterizer. -->
+    <ProjectReference Include="../Economicon.UI/Economicon.UI.csproj" />
   </ItemGroup>
 </Project>

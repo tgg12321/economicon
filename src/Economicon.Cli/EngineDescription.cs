@@ -2,6 +2,7 @@
 
 using Economicon.Core;
 using Economicon.Sim;
+using Economicon.UI;
 
 namespace Economicon.Cli;
 
@@ -19,6 +20,7 @@ internal sealed record EngineDescription(
         [
             EngineAssembly.Holding(typeof(EngineInfo)),
             EngineAssembly.Holding(typeof(World)),
+            EngineAssembly.OfPresentationHolding(typeof(IFontFace)),
             EngineAssembly.Holding(typeof(Program)),
         ],
         Cli.JobThreads.Default);

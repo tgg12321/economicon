@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
 using Economicon.Core;
 using NUnit.Framework;
 
@@ -26,7 +27,7 @@ public class InfoCommandTests
             {"engine":"{{EngineInfo.Name}}","contractVersion":{{EngineInfo.ContractVersion}},
             """;
         var assemblies = $$"""
-            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"econ","tier":null}],"jobThreads":{{JobThreads.Default}}}
+            "assemblies":[{"name":"Economicon.Core","tier":"L","presentation":false},{"name":"Economicon.Sim","tier":"L","presentation":false},{"name":"Economicon.UI","tier":null,"presentation":true},{"name":"econ","tier":null,"presentation":false}],"jobThreads":{{JobThreads.Default}}}
             """;
         var expected = engine + assemblies + "\n";
         Assert.Multiple(() =>
@@ -35,6 +36,39 @@ public class InfoCommandTests
             Assert.That(output.ToString(), Is.EqualTo(expected));
             Assert.That(error.ToString(), Is.Empty);
         });
+    }
+
+    // Design section 3 keeps presentation apart from the headless engine, so a reader of this JSON - an agent,
+    // a game's build script - has to be able to tell which assemblies are which without a list of its own
+    // (work/m4-text/goal.md, *Listed by econ*).
+    [Test]
+    public void InfoJson_ParsedBack_NamesEconomiconUiAsAPresentationAssemblyWithNoSimTier()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Program.Run(["info", "--json"], output, error);
+
+        var described = JsonSerializer.Deserialize(
+            output.ToString(), EconJsonContext.Default.EngineDescription);
+
+        Assert.That(
+            described!.Assemblies,
+            Has.Exactly(1).EqualTo(new EngineAssembly("Economicon.UI", null, Presentation: true)));
+    }
+
+    [Test]
+    public void InfoJson_ParsedBack_NamesTheSimulationAssembliesAsNoPresentation()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Program.Run(["info", "--json"], output, error);
+
+        var described = JsonSerializer.Deserialize(
+            output.ToString(), EconJsonContext.Default.EngineDescription);
+
+        Assert.That(
+            described!.Assemblies,
+            Has.Exactly(1).EqualTo(new EngineAssembly("Economicon.Sim", SimTier.L, Presentation: false)));
     }
 
     // The M0 gap this goal closes (work/m0-build-guarantees/summary.md): the line ended with the newline the

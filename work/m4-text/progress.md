@@ -379,3 +379,98 @@ can write the expected numbers as literals:
   the same bytes and no covered pixel is ever 0;
 - kerning is `-(p/8)` for `A` before `V` or `T`, `+(p/16)` for `o` before `o`, and 0 for every other pair —
   one negative and one positive pair, so T3 can test both directions.
+
+### What T2 built
+
+`src/Economicon.UI` and `tests/Economicon.UI.Tests`, both in `Economicon.slnx` and in the macOS gate's filter
+(it needs no GPU device). The project sets no `EconomiconSimTier`, takes `IsAotCompatible` from
+`quality/Economicon.props` like every other project, declares its public API in `PublicAPI.Shipped.txt` and
+`PublicAPI.Unshipped.txt`, and references no other project at all — not Core, not a presentation project.
+
+`IFontFace`, `FontMetrics(Ascent, Descent, LineGap)` and
+`GlyphMetrics(Advance, Left, Top, Width, Height)` are the whole public surface, as the decision record above
+describes them. `BoxFontFace` in the test project implements it with no font file.
+
+`econ info --json` now names four assemblies, each with a `presentation` flag:
+
+```
+{"engine":"Economicon","contractVersion":0,"assemblies":[{"name":"Economicon.Core","tier":"L","presentation":false},{"name":"Economicon.Sim","tier":"L","presentation":false},{"name":"Economicon.UI","tier":null,"presentation":true},{"name":"econ","tier":null,"presentation":false}],"jobThreads":15}
+```
+
+`m4-platform-input` had not reached `main` (its goal folder holds only `goal.md`), so `OfPresentationHolding`
+and the `Presentation` flag are added here in the shape the plan's note describes, for that child to extend.
+The anchor is `typeof(IFontFace)`: an interface, so reaching its assembly runs none of its code and a verb
+that does not draw loads no rasterizer.
+
+**Looked at, not only tested.** `dotnet run --project src/Economicon.Cli -- info --json` prints the line above,
+and `econ info` with no `--json` still prints the three lines for a person. The same binary published
+NativeAOT for `win-x64` (`dotnet publish src/Economicon.Cli -c Release -r win-x64 -p:PublishAot=true`) exited 0
+with no trim or AOT warning — they are errors in this repo — and the native `econ info --json` printed the same
+bytes as the JIT build's, `Economicon.UI` among them. That is what CI's NativeAOT job compares, so the new line
+was checked here before it got there. The scratch publish folder was removed afterwards.
+
+### Decision: Economicon.Cli reaches a presentation project, and what replaced the case that forbade it (T2, 2026-12-11)
+
+`econ info` names each engine assembly through a type it defines rather than by name, so that trimming and
+NativeAOT keep it (`src/Economicon.Cli/EngineAssembly.cs`). Naming `Economicon.UI` therefore means
+`Economicon.Cli` references it, and `Economicon.Cli` could no longer be one of the headless projects the
+architecture test holds to "reaches no presentation project". The plan's note for T2 foresaw this. Rather than
+delete the guarantee, the test now says something stronger and still true: of the presentation projects,
+`Economicon.Cli` and `Economicon.Benchmarks` (a host that runs through the CLI) reach **only**
+`Economicon.UI` — no project that opens a window or a GPU device, because no verb of `econ` draws. The
+headless list gained five projects that were never in it and belong there:
+`Economicon.Content`, `Economicon.Persistence`, `Economicon.Net`, `Economicon.Session` and `testmods/TestMod`
+(outcome 2 asks for "each later headless project as it appears" and for no tier L or A assembly). Nine headless
+cases now, against five before. T9 puts `Economicon.Render` behind `Economicon.UI` and will have to change the
+host case again; the comment on it says so, which is the point — that is a reference a task should take
+deliberately and not inherit.
+
+### The notes the gate lists for review, with their reasons
+
+- `.github/macos-gate.slnf` — the two new projects are added to it, because `GateSolutionTests` holds the
+  filter to every project of the solution but the three that need a GPU device, and `Economicon.UI.Tests`
+  needs none.
+- `.github/workflows/ci.yml` (three removed lines) — the NativeAOT job greps the assembly lines of
+  `econ info --json` with `grep -F`, and the two it grepped for ended in `}` right after the tier, which the
+  new `presentation` field moves. Both greps were extended with the new field and a third added for
+  `Economicon.UI`; the comment above them gained a clause and so counts as a removed line. Without this CI's
+  NativeAOT job would have gone red on the next push.
+- `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs:17` and `:55` — not skips or retries: line
+  17 is `PresentationAssemblies` gaining `Economicon.UI`, and line 55 is the test of what
+  `Economicon.Render.Tests` reaches, whose expectation was written as `[.. PresentationAssemblies, ...]` and
+  is now the three names spelled out, because adding a presentation assembly must not change what that test
+  claims about one test project's references.
+- `PresentationAssembly_NamesNoSdlTypeInItsDeclaredPublicApi` renamed to
+  `PresentationAssembly_NamesNoAdoptedLibraryTypeInItsDeclaredPublicApi` — the task adds a second kind of
+  adopted library to guard against, so the pattern it matches now covers `SDL`, `FontStashSharp`,
+  `StbTrueTypeSharp` and `StbTrueTypeNext` and the name had to follow. Nothing was weakened: the same
+  assemblies are checked against a wider pattern.
+- `src/Economicon.UI/PublicAPI.*.txt` — a new project's declared public API, which the build requires before
+  any public type compiles.
+
+`tests/Economicon.Quality.Tests/EconProcessTests.cs` and `tests/Economicon.Cli.Tests/InfoCommandTests.cs` both
+compare the whole `econ info --json` line byte for byte, so both carry the new field. That is the task
+changing behaviour those tests pin, not a loosened expectation: both still compare the entire line.
+
+### Follow-up noticed: the fast gate's 1 s limit under load
+
+T1 saw six fast tests cross the 1 s limit once and pass on every later run. It happened again here, four runs
+in a row, with a **different** set of tests each time (a GPU allocation test, a hash-trail section, two
+command-queue allocation tests, a job allocation measurement at 6.2 s, a scenario build, a chunk-zone report)
+and none of them in a project this task touches. Every one of them measures time or allocation.
+
+What the runs were competing with matters, and part of it was this session: a `dotnet publish` with NativeAOT,
+then `dotnet test` on single projects, and for two of the four runs a second `check.ps1` retrying in the
+background at the same time — all on a PC also running a QEMU virtual machine, two Steam helpers, a game and
+Chrome. Run alone, with nothing else of this session's going, the same check was **GREEN in 28.1 s**, as it had
+been at 61.3 s and 32.5 s earlier in the session. So the limit holds on this PC even with the owner playing;
+what breaks it is a second build or test run of our own beside it.
+
+Two things come out of that, both follow-ups rather than tasks (nothing in `m4-text` causes them and no
+*Done when* item needs them changed):
+
+- Never run `check.ps1` while another build or test run of this session is going. That is a working rule for
+  agents, not a code change.
+- There are now at least ten fast tests whose pass depends on how loaded the machine is. A test that measures
+  wall-clock time inside a 1 s gate limit is measuring the machine as much as the code. Worth a goal of its
+  own to decide whether those belong in the fast tier at all; not this goal's to make.
