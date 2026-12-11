@@ -1542,3 +1542,138 @@ $ econ help --json
 - **A tick's own submission is outside the time the tick is measured over.** A scenario's script is the
   run's doing between two ticks, as a host's `Submit` is; the bench scenario (T6) measures the session tick
   with its turn. A game that wanted the host's own cost in the number would measure it itself.
+
+## 2026-12-11 — T9: the four-slot scenario the engine ships, whose orders only work in one order
+
+The repo now ships a synthetic world and a scenario file in which four player slots give orders, several of
+one slot in one tick, orders of different slots in the same tick, and one order the world refuses. The
+world's orders do not commute, so the scenario's claims hold only where the tick applied its turn in (player
+slot, sequence) order: move two of its orders and the run fails and the world ends on another number.
+
+### Decision: the module, its stores and its commands (T9, 2026-12-11)
+
+**The shape the goal needs.** The scenario has to prove, from outside the sim, that a tick applies a turn in
+(player slot, sequence) order. A world whose commands commute cannot: any order of them leaves the same
+state and the same hash, so a scenario of such a world would pass however the turn was ordered. The engine's
+other synthetic worlds are all of that kind - `command-load` adds an amount to a row (`CommandLoad.Apply`),
+and addition commutes - so none of them could carry this proof.
+
+**Options for what a command does:**
+- (a) **One trail, one digit a command** (chosen): the world is one store, `engine:turn-order-trail`, of one
+  row and two columns - the trail and how many marks were applied. A command carries a mark from 1 to 9 and
+  the action writes it onto the end of the trail (`trail = trail * 10 + mark`, kept under `TrailBound`,
+  ten to the twelfth). Writing a digit onto the end of a number does not commute, so the trail *reads* as
+  the order the marks applied in: the shipped file's claim is `12345` at tick 1, and with two orders swapped
+  the run says `21345`. A reader of `report.json` sees the order itself and not a hash that merely differs.
+- (b) **A list of the marks as rows**, each command appending to the next free row. The same proof, but the
+  state is as many rows as the run has commands, the claims are one per row, and the store has to be sized
+  for the longest run - a scenario that cannot be made longer without resizing its world.
+- (c) **A non-commuting sum** (`trail = trail * 3 + mark`): as strong a proof, and no digits to read: a
+  failing claim says `expected 1234576, actual 2134576` in (a) and `expected 1186, actual 1222` here.
+  Readability is the whole reason a synthetic world exists.
+
+**Sources:** the shapes already in this repo - `CommandLoadModule` and `CommandLoad.Apply` (the commuting
+load this could not reuse), `QueuedCommand.CompareTo` (the (tick, slot, sequence) order the proof is about),
+`TestMod`'s `DispatchModule` (a mod's own command with a validation that refuses), and the scenario claim
+form of `docs/formats/scenario-file.md`. No external source: this is a question about this engine's shapes.
+
+- **Module:** `engine:turn-order` 1.0.0, in `Economicon.Sim` beside the other synthetic loads, and in the
+  binary's own catalog (`ModuleCatalog.OfTheEngine`), so `econ run` takes the shipped file with nothing
+  handed in.
+- **Stores:** `engine:turn-order-trail`, one row, two `long` columns: column 0 the trail, column 1 the marks
+  applied. Both are claimed by the shipped file through the ordinary selector form
+  (`engine:turn-order-trail/0/0`), so an agent reads the world's whole state out of `report.json`.
+- **Commands:** one type, `engine:turn-order-mark`, payload `TurnOrderMark(int Mark)`, four bytes. Its
+  action refuses a mark the trail has no digit for, with the module's own reason
+  `engine:turn-order-no-such-mark`; the scenario scripts one such order so a run of it carries a refusal.
+- **Systems:** none. Everything the world does, a command does - which is also why its tick is the thinnest
+  measurement of the session path there is.
+
+### The scenario as shipped
+
+`scenarios/turn-order.json`, format 2, 6 ticks, 4 slots, 10 orders. Tick 1 takes five: two of slot 0 and one
+each of slots 1, 2 and 3, listed in the file in an order that is *not* slot order, so the file proves the
+queue orders the turn and the session does not. Tick 3 takes two of two slots, tick 4 the refused one, tick 5
+two more. The claims are the trail at ticks 0, 1, 3, 4 and 5 and the marks applied at tick 5.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 38.7s** (build, fast tests, guard scan).
+
+- `TurnOrderModuleTests` (new, 6, `Economicon.Sim.Tests`): two marks of one slot left in sequence order; the
+  same two with their sequences swapped leaving another trail; a mark of each of two slots left in slot order
+  whatever order they were submitted in; a mark under the lowest and one over the highest each refused with
+  the module's reason and the trail untouched; and more marks than the trail's digits keeping its latest.
+- `TurnOrderScenarioTests` (new, 6, `Economicon.Cli.Tests`): the shipped file resolving against the binary's
+  own catalog with its four slots; `econ run` on it exiting 0 and passing; every slot's orders counted with
+  the refused one listed; the file with two orders of one slot in the other order failing a claim and ending
+  on another hash; the same with two orders' slots swapped; and every mark in the run folder's command log
+  with the tick and sequence the session gave it.
+- `TurnOrderAllocationTests` (new, 1): a tick of the scenario with a mark from every slot allocating exactly
+  0 bytes on the tick's thread and on the worker, over 200 measured ticks after 50 of warm-up
+  (`Allocation.MeasureEveryThread` with `WorkerBytes`), covering submitting, sending over the loopback,
+  gathering the turn, delivering, applying and recording the log. It runs the shipped module and the shipped
+  claim form with a mark for all four slots in *every* tick; the shipped file's ten orders cover six ticks
+  and a measurement needs a turn in each of 250, so the test writes that longer file itself.
+- Unchanged and green: the whole fast suite, `RunAllocationTests`, `ScriptedCommandTests`, `RunReportTests`,
+  `CoreLoadScenarioTests` and the catalog's own tests.
+
+**Proof the tests can fail** (each mutation made, run, and undone):
+
+| Mutation | What went red |
+|---|---|
+| the action adds the mark instead of writing it onto the end of the trail | 4 of 6 module tests and 3 of 7 scenario tests, the two swaps among them |
+| the action accepts any mark over the lowest | `Advance_WithAMarkOverTheHighestOne_RejectsItAndLeavesTheTrail` |
+| the module is left out of the binary's catalog | all 7 scenario and allocation tests |
+
+**Looked at it, not only the tests.** The owner's PC, the shipped file:
+
+```
+$ econ run scenarios/turn-order.json --runs tmp/t9-look/runs --json --threads 1        exit 0
+{"scenario":"engine:turn-order","pass":true,...,"ticksRun":6,"ticks":6,"systems":1,
+ "assertions":{"total":6,"failed":0,"listed":[]},"errors":{"total":0,"listed":[]},
+ "commands":{"submitted":10,"applied":9,"rejected":1}}
+
+$ report.json
+"commands": { "submitted": 10, "applied": 9, "rejected": 1, "rejectedLimit": 64, "rejectedListed": 1,
+  "slots": [ { "slot": 0, "submitted": 3, "applied": 3, "rejected": 0 },
+             { "slot": 1, "submitted": 2, "applied": 2, "rejected": 0 },
+             { "slot": 2, "submitted": 3, "applied": 2, "rejected": 1 },
+             { "slot": 3, "submitted": 2, "applied": 2, "rejected": 0 } ] },
+"rejectedCommands": [
+  { "tick": 4, "slot": 2, "sequence": 1, "type": "engine:turn-order-mark",
+    "reason": "engine:turn-order-no-such-mark" } ]
+"hashTrail" ends { "tick": 5, "hash": "db328d2d95c105c5" }
+every claim passed: trail 0 at tick 0, 12345 at 1, 1234576 at 3 and 4, 123457689 at 5, 9 marks applied
+
+$ the same file with the two orders of slot 0 in the other order                       exit 1
+4 claims failed: tick 1 expected 12345, actual 21345; tick 5 expected 123457689, actual 213457689
+"hashTrail" ends 0832619eb50988db
+
+$ the same file with those two orders' slots swapped                                   exit 1
+4 claims failed: tick 1 expected 12345, actual 23145; tick 5 expected 123457689, actual 231457689
+"hashTrail" ends 4ebf34745380c854
+
+$ econ sweep scenarios/turn-order.json --seeds 1..3 --runs tmp/t9-look/sweeps --json --threads 1   exit 0
+3 worlds, 3 passed, each ending on db328d2d95c105c5     the world draws nothing, so the seed moves nothing
+
+$ xxd the run folder's commands.ecmd | head -2        the marks behind the header
+00000000: 4543 4d44 0100 0400 0002 0000 0016 0000  ECMD............
+00000010: 0065 6e67 696e 653a 7475 726e 2d6f 7264  .engine:turn-ord
+```
+
+### Notes for review (the reason for each)
+
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: `TurnOrderModule` and `TurnOrderMark` with their members.
+  The module is in the binary's catalog and a mod or a game host may run the same world, as it may
+  `command-load`; the decision record above says why the world had to be a new one.
+- No test was removed, skipped or loosened, and no expected-output (`.verified.*`) file changed.
+
+### Follow-ups noticed
+
+- **The scenario has no claim about its own hash.** Its claims are about state, and the two swap tests
+  compare the hashes the runs reported. A hash claim in the file would pin the trail on every machine, but a
+  hash literal in a shipped file is a baseline, and `m2-multi-peer-checks` compares the hash of every
+  scenario across the three operating systems anyway.
+- **`econ` has no verb that reads a store directly.** The trail is read through the scenario's claims in
+  `report.json`; a state query verb is `m2-queries-watches`' work.
