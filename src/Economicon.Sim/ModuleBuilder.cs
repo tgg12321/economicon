@@ -17,6 +17,7 @@ public sealed class ModuleBuilder
     private readonly List<SystemRegistration> _systems;
     private readonly List<PartRegistration> _parts;
     private readonly List<StoreRegistration> _stores;
+    private readonly List<PublicationRegistration> _publications;
     private readonly RegisteredCommands _commands;
     private readonly WorldEvents _events;
     private readonly WorldTunables _tunables;
@@ -27,6 +28,7 @@ public sealed class ModuleBuilder
         List<SystemRegistration> systems,
         List<PartRegistration> parts,
         List<StoreRegistration> stores,
+        List<PublicationRegistration> publications,
         RegisteredCommands commands,
         WorldEvents events,
         WorldTunables tunables,
@@ -39,6 +41,7 @@ public sealed class ModuleBuilder
         _systems = systems;
         _parts = parts;
         _stores = stores;
+        _publications = publications;
         _commands = commands;
         _events = events;
         _tunables = tunables;
@@ -112,6 +115,20 @@ public sealed class ModuleBuilder
         var store = new TableStore(id, rowCount, shape, columnTypes);
         _stores.Add(new StoreRegistration(store, Module));
         return store;
+    }
+
+    /// <summary>
+    /// Registers a publication of the world being built: the store columns the sim copies into a reader's
+    /// own rows at every tick boundary, for whatever view subscribes to the publication's ID
+    /// (design section 4.2). The same call for engine and mod code. The world copies it only while a view is
+    /// subscribed (<see cref="World.Subscribe"/>), and the copy reads the stores the declaration names and
+    /// writes nothing. Two publications under one ID fail the world's load once every module has registered,
+    /// naming the ID and both modules.
+    /// </summary>
+    public void AddPublication(PublicationDeclaration publication)
+    {
+        ArgumentNullException.ThrowIfNull(publication);
+        _publications.Add(new PublicationRegistration(publication, Module));
     }
 
     /// <summary>

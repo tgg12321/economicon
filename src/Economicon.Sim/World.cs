@@ -21,8 +21,11 @@ public sealed partial class World
 
     private readonly Schedule _schedule;
     private readonly WorldStores _stores;
+    private readonly WorldPublications _publications;
     private readonly SystemStoreAccess _access;
     private readonly CommandQueue _commandQueue;
+    private readonly RegisteredCommands _registeredCommands;
+    private readonly RejectedCommands _rejectedCommands;
     private readonly WorldEvents _events;
     private readonly WorldTunables _tunables;
     private readonly Counter<long> _eventsPublished;
@@ -49,8 +52,11 @@ public sealed partial class World
     internal World(
         Schedule schedule,
         WorldStores stores,
+        WorldPublications publications,
         SystemStoreAccess access,
         CommandQueue commandQueue,
+        RegisteredCommands registeredCommands,
+        RejectedCommands rejectedCommands,
         WorldEvents events,
         WorldTunables tunables,
         EntityTables entities,
@@ -59,8 +65,11 @@ public sealed partial class World
     {
         _schedule = schedule;
         _stores = stores;
+        _publications = publications;
         _access = access;
         _commandQueue = commandQueue;
+        _registeredCommands = registeredCommands;
+        _rejectedCommands = rejectedCommands;
         _payload = new ByteWriter(built.CommandPayloadByteLimit);
         _events = events;
         _tunables = tunables;
@@ -176,24 +185,6 @@ public sealed partial class World
     /// </summary>
     public bool ChecksStoreAccess => _access.Checks;
 
-    /// <summary>
-    /// How many ticks apart the world's hash ticks are: a tick whose number is a multiple of this is one,
-    /// tick 0 first. What its host built it with (<see cref="WorldBuilder.HashInterval"/>).
-    /// </summary>
-    public int HashInterval { get; }
-
-    /// <summary>Every store's hash at each of the world's latest hash ticks.</summary>
-    public HashTrail HashTrail { get; }
-
-    /// <summary>
-    /// The world's state as one number: the hashes its stores had when its latest hash tick closed, combined
-    /// in the <see cref="HashTrail"/>'s order. Two worlds that give the same number held the same store hashes
-    /// at that tick; when they give different ones, the trail says at which tick and in which store they
-    /// first differ.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">The world has closed no hash tick yet.</exception>
-    public ulong FinalStateHash() => HashTrail.HashOfTheLatestTick();
-
     /// <summary>How many tunables the world's modules registered.</summary>
     public int TunableCount => _tunables.Count;
 
@@ -231,16 +222,6 @@ public sealed partial class World
     /// call that belongs between two ticks names when it refuses.
     /// </summary>
     public NamespacedId RunningSystem => _running == NoSystem ? default : _schedule.IdAt(_running);
-
-
-    /// <summary>
-    /// The world's state as one number as it stands now: every store's hash combined in the
-    /// <see cref="HashTrail"/>'s order, which is the number <see cref="FinalStateHash"/> gives when the
-    /// latest hash tick is the tick that just closed. A host that has to name the state of a tick its
-    /// <see cref="HashInterval"/> does not hash - the last tick of a run, or a tick a scenario asserts on -
-    /// takes it with this. The trail is left exactly as it was, and nothing is allocated.
-    /// </summary>
-    public ulong StateHashNow() => HashTrail.HashOfTheStoresNow();
 
     /// <summary>
     /// How many elements a chunk of a system's parallel work holds: what its host built it with

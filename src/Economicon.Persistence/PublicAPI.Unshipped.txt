@@ -61,3 +61,20 @@ Economicon.Persistence.SnapshotWriter.WaitForASave() -> bool
 Economicon.Persistence.SnapshotWriter.WriteTheSaveWaiting() -> void
 Economicon.Persistence.SnapshotWriter.Stop() -> void
 Economicon.Persistence.SnapshotWriter.Dispose() -> void
+Economicon.Persistence.CommandLogReader
+Economicon.Persistence.CommandLogReader.CommandLogReader() -> void
+Economicon.Persistence.CommandLogReader.CommandLogReader(System.ReadOnlySpan<byte> log) -> void
+Economicon.Persistence.CommandLogReader.CommandPayloadByteLimit.get -> int
+Economicon.Persistence.CommandLogReader.CommandTypes.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Persistence.CommandLogReader.TryReadNext(out Economicon.Sim.Command command) -> bool
+Economicon.Persistence.CommandLogReader.Version.get -> int
+Economicon.Persistence.CommandLogWriter
+Economicon.Persistence.CommandLogWriter.BufferByteCapacity.get -> int
+Economicon.Persistence.CommandLogWriter.BufferedByteCount.get -> int
+Economicon.Persistence.CommandLogWriter.CommandLogWriter(System.IO.Stream! output, System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>! commandTypes, int commandPayloadByteLimit, int bufferByteCapacity) -> void
+Economicon.Persistence.CommandLogWriter.CommandPayloadByteLimit.get -> int
+Economicon.Persistence.CommandLogWriter.Dispose() -> void
+Economicon.Persistence.CommandLogWriter.Flush() -> void
+Economicon.Persistence.CommandLogWriter.Record(in Economicon.Sim.Command command) -> void
+Economicon.Persistence.CommandLogWriter.RecordedCommandCount.get -> long
+const Economicon.Persistence.CommandLogWriter.DefaultBufferByteCapacity = 65536 -> int

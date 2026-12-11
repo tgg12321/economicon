@@ -169,6 +169,15 @@ public sealed class BenchmarkScenario
     /// </summary>
     public Func<IReadOnlyList<string>>? Faults { get; init; }
 
+    /// <summary>
+    /// What the publications of the world the latest pass ran cost it: the copy's time tick by tick, the
+    /// rows and bytes it handed over, and both sides' wait counts (design section 4.2, where the frame never
+    /// waits for the sim). <c>econ bench</c> reads it once after the pass, as it reads
+    /// <see cref="Produced"/>, so nothing it does is measured, and takes the numbers it reports from the raw
+    /// values itself. None for a scenario whose world has no publication, which is the default.
+    /// </summary>
+    public Func<ScenarioPublications>? Publications { get; init; }
+
     /// <summary>Makes the scenario new for one pass and returns its tick.</summary>
     public Action<long> Start(TimeProvider time) => _start(time);
 }

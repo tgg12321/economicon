@@ -1,3 +1,3 @@
-**Now:** Copies of the world without a stall is finished; saves that load after updates are next
+**Now:** Every game played the multiplayer way is finished; many players at once is next
 **Health:** on-track
-**Updated:** 2026-12-11T18:05:00Z
+**Updated:** 2026-12-11T07:05:00Z

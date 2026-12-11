@@ -132,8 +132,8 @@ public sealed partial class EngineSuite : IDisposable
     public BenchmarkScenario[] Scenarios() =>
     [
         .. ScenariosOnTheTickThread(), .. JobsLoadOnOneThreadAndOnEight(), CoreLoadScenario(),
-        CommandLoadScenarioOf(), CoreLoadRunReportScenario(), .. CoreLoadWorldsVariants(),
-        .. SweepLoadPair(), AutosaveLoadScenario(),
+        CommandLoadScenarioOf(), CoreLoadInSessionScenario(), CoreLoadRunReportScenario(),
+        .. CoreLoadWorldsVariants(), .. SweepLoadPair(), .. PublishLoadPair(), AutosaveLoadScenario(),
     ];
 
     // The scenarios whose tick runs on the thread that calls it and no other. Apart from the two that hand
@@ -193,12 +193,14 @@ public sealed partial class EngineSuite : IDisposable
         _coreLoadLog?.Dispose();
         _commandLoadMetrics?.Dispose();
         _commandLoadLog?.Dispose();
+        DisposeCoreLoadInSession();
         _fieldImage?.Dispose();
         _runReport?.Dispose();
         DisposeSweepLoad();
         _autosaveLoad?.Dispose();
         DisposeJobsLoad();
         DisposeCoreLoadWorlds();
+        this.DisposePublishLoad();
         _worldJobs.Dispose();
 
         // Last: the run folders of every pass that wrote any are in it, and their files are closed above.

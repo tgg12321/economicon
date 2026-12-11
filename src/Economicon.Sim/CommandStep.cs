@@ -27,6 +27,7 @@ internal sealed partial class CommandStep : ISystem
 
     private readonly CommandQueue _queue;
     private readonly WorldEvent<CommandRejected> _rejections;
+    private readonly RejectedCommands _refused;
     private readonly NamespacedId _noSuchCommandType;
     private readonly JsonLinesLogger _logger;
     private readonly Counter<long> _applied;
@@ -40,6 +41,7 @@ internal sealed partial class CommandStep : ISystem
     private CommandStep(
         CommandQueue queue,
         WorldEvent<CommandRejected> rejections,
+        RejectedCommands refused,
         RegisteredCommands registered,
         NamespacedId[] typeIds,
         CommandType[] types,
@@ -48,6 +50,7 @@ internal sealed partial class CommandStep : ISystem
     {
         _queue = queue;
         _rejections = rejections;
+        _refused = refused;
         _noSuchCommandType = registered.NoSuchCommandType;
         _typeIds = typeIds;
         _types = types;
@@ -68,6 +71,7 @@ internal sealed partial class CommandStep : ISystem
     internal static SystemRegistration For(
         CommandQueue queue,
         WorldEvent<CommandRejected> rejections,
+        RejectedCommands refused,
         RegisteredCommands registered,
         List<SystemRegistration> moduleSystems,
         JsonLinesLog log,
@@ -98,7 +102,7 @@ internal sealed partial class CommandStep : ISystem
         var step = new SystemDeclaration(
             new NamespacedId(StepId),
             SystemPhase.ApplyCommands,
-            new CommandStep(queue, rejections, registered, typeIds, types, log, metrics))
+            new CommandStep(queue, rejections, refused, registered, typeIds, types, log, metrics))
         {
             Before = before,
             Reads = reads,
@@ -163,9 +167,10 @@ internal sealed partial class CommandStep : ISystem
             : _types[type].Apply(in context, command.Payload);
     }
 
-    // The line an agent reads, and the event the sim's own packs and the host read. Both name the command
-    // type and the reason by what the ID already holds - its text for the line, its key for the event - so a
-    // refusal on the tick path builds nothing.
+    // The line an agent reads, the event the sim's own packs read, and the list the host reads once the tick
+    // closes. Each names the command type and the reason by what the ID already holds - its text for the
+    // line and the list, its key for the event, whose payload is a value a tick copies - so a refusal on the
+    // tick path builds nothing.
     private void Report(in SystemContext context, in Command command, NamespacedId reason)
     {
         CommandRejected(_logger, command.Type.ToString(), command.PlayerSlot, command.Sequence, reason.ToString());
@@ -173,5 +178,7 @@ internal sealed partial class CommandStep : ISystem
             in context,
             new CommandRejected(
                 command.Type.Key, command.PlayerSlot, command.TargetTick, command.Sequence, reason.Key));
+        _refused.Add(new RejectedCommand(
+            command.TargetTick, command.PlayerSlot, command.Sequence, command.Type, reason));
     }
 }

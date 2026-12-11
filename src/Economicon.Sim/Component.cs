@@ -178,6 +178,20 @@ public abstract partial class Component : IStateStore, IWorldStore
     /// <exception cref="StoreAccessException">The world checks, and the system did not declare the component to write.</exception>
     internal void CheckRecording(string act) => _check?.Recording(act, Id, _declared);
 
+    /// <summary>
+    /// The first <paramref name="rows"/> values of <paramref name="table"/>'s column, as they lie in memory
+    /// and in the table's row order: what a publication of entities copies out of them. Reading them reads
+    /// the component, so one a publication did not declare is refused.
+    /// </summary>
+    /// <exception cref="StoreAccessException">
+    /// The world checks store access, and what is running did not declare the component.
+    /// </exception>
+    internal ReadOnlySpan<byte> RowBytes(int table, int rows)
+    {
+        CheckRead();
+        return Bytes(table, rows);
+    }
+
     /// <summary>Gives <paramref name="table"/> a column and a staging column of <paramref name="rows"/> rows.</summary>
     internal void AddTable(ArchetypeTable table, int rows)
     {

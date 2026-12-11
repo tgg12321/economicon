@@ -51,6 +51,10 @@ public sealed partial class World
 
     private void RunTick(long tick)
     {
+        // The refusals a host reads are of the tick that ran last: the tick about to run takes the list, so
+        // nothing of the one before it is read as this one's and no run grows it.
+        _rejectedCommands.ForgetTheLastTicks();
+
         var changesAt = _schedule.StructuralChangesAt;
         RunSystems(0, changesAt, tick);
 

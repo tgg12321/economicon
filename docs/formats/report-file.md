@@ -10,7 +10,13 @@ The folder holds:
 |------|------|------------|
 | `report.json` | always, once the run's world was built | What ran, whether it passed, where the ticks went, what the metrics came to, the hash of the state at each checkpoint, and any engine error. |
 | `log.jsonl` | always | One JSON object per line, each carrying the `tick` and the `system` it was written in, and never a time. |
+| `commands.ecmd` | always | Every command of every turn the run's session gathered, in the order the ticks applied them (the command log's format). A run nobody gave an order to leaves its header alone. |
 | `trace.json` | with `--trace` | The zones the ticks opened, in the Chrome trace event format Perfetto opens. |
+
+Every world of a run is played inside a session, single-player included: a one-player session over a loopback
+transport at a turn delay of one tick, so a tick runs only once its turn has been gathered and every run
+takes the path peers take (principle 6, design section 8). A world played inside a session reaches exactly
+the state the same world stepped directly reaches.
 
 The run's ID is the second it started and six random hexadecimal digits, so folders sort by time and two runs
 started in the same second - by this process or another - still get folders of their own. No ID is reused and
@@ -31,6 +37,7 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
     "folder": "/tmp/runs/20261210-180405-9a1c7f",
     "log": "log.jsonl",
     "report": "report.json",
+    "commands": "commands.ecmd",
     "trace": null
   },
   "scenario": {
@@ -57,6 +64,20 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
     { "select": "testmod:stock/1/0", "tick": 9, "expected": 4, "actual": 4, "pass": true },
     { "select": "testmod:order/0#1/0", "tick": 9, "expected": 1, "actual": 1, "pass": true },
     { "select": "hash", "tick": 9, "expected": "c40b7e2a16f9d835", "actual": "c40b7e2a16f9d835", "pass": true }
+  ],
+  "commands": {
+    "submitted": 3,
+    "applied": 2,
+    "rejected": 1,
+    "rejectedLimit": 64,
+    "rejectedListed": 1,
+    "slots": [
+      { "slot": 0, "submitted": 2, "applied": 1, "rejected": 1 },
+      { "slot": 1, "submitted": 1, "applied": 1, "rejected": 0 }
+    ]
+  },
+  "rejectedCommands": [
+    { "tick": 2, "slot": 0, "sequence": 1, "type": "testmod:dispatch", "reason": "testmod:lane-full" }
   ],
   "tickTimes": {
     "ticks": 10,
@@ -96,11 +117,13 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
 |-------|------------|
 | `formatVersion` | The format the file is written in, read before anything else, as the scenario file's is. This engine writes `1`. |
 | `engine` | The engine's name and the version of the data contract it exposes to games (bumped on breaking changes). |
-| `run` | The run's ID, the folder it wrote into, and the files it holds. `trace` is `null` when the run was not asked for one. |
+| `run` | The run's ID, the folder it wrote into, and the files it holds. `commands` is the run's command log, always written. `trace` is `null` when the run was not asked for one. |
 | `scenario` | The scenario as the run read it: its `pack:name`, the file it came from, the seed, the tick count, its modules with the exact versions the run used, and the settings that were in force (the file's, or the engine's default where the file was silent). `settings.workerThreads` is the count the run really ran on, which is the verb's `--threads` where it was given, so the times beside it say which threads they were measured on. |
 | `hashTrail` | The world's state as one number at every checkpoint tick and at the run's last tick, oldest first. A checkpoint tick is one whose number is a multiple of `checkpointInterval`, tick 0 first. `hash` is the sixteen lower-case hexadecimal digits of a 64-bit xxHash3 of every store's hash, which is what `econ hash-trail` writes too. |
 | `pass` | Whether the run held: no engine error stopped it, and every assertion it made was true. |
 | `assertions` | Every claim the scenario made, in the order it made them (the scenario file's format has the claims themselves). `select` is the claim's selector, or `hash` for a claim about the world hash; `tick` is the tick it was judged at; `expected` and `actual` are written as the field's own type - a whole number, a decimal to ten places, or a hash's sixteen digits. A claim about a tick the run never reached, and one about an entity that was not in the world at its tick, both have `actual` `null` and `pass` `false`. A run with any `pass` `false` here and no error exits 1. |
+| `commands` | What the run's orders came to: `submitted` is how many the run gave its session, `applied` how many a tick applied and `rejected` how many a tick's own checks refused, over the whole run and then slot by slot in `slots`, one entry for each player slot the scenario has. `rejectedLimit` is how many refused orders the report holds in full and `rejectedListed` how many it holds. A run nobody gave an order to has zeros and an empty `slots` of one entry a slot. |
+| `rejectedCommands` | The orders the run's world refused, in the order its ticks refused them, the `rejectedLimit` earliest of them: the tick that refused it, the player slot it came from, its sequence number among that slot's orders, its command type and the reason, both as `pack:name`. The reason is the refusing action's own, or one of the engine's (`engine:no-such-command-type`, `engine:unreadable-payload`, `engine:no-such-entity`, `engine:no-such-tunable`, `engine:tunable-wrong-type`, `engine:tunable-out-of-range`). A refused order does not fail a run: it is play, and the run's exit code is what its claims and its errors say. |
 | `tickTimes` | How many ticks ran, and the median, 99th percentile and maximum of a whole tick in nanoseconds. |
 | `systems` | Every system the world ran, in the order it ran them, each with the module that brought it, the phase it runs in, and its own three times. The module is what says which module - the engine's or a mod's - spent the tick. |
 | `metrics` | Every metric series the run's modules registered, in ordinal order of their names: the value of its last sample, and the least and greatest value it was sampled at over the whole run. |
@@ -147,7 +170,8 @@ but for:
 - `hitchCapture` and `hitches`: which ticks went over the budget is what the machine did, not what the world
   computed.
 
-Everything else - the format, the engine, the scenario, `pass`, `assertions`, `metrics`, `hashTrail` and
+Everything else - the format, the engine, the scenario, `pass`, `assertions`, `commands`,
+`rejectedCommands`, `metrics`, `hashTrail` and
 `errors` - is the run's result and is the same on every run and every machine.
 
 ## What the verb prints
@@ -175,12 +199,16 @@ shell; `report.json` in the folder it names holds every claim and every error in
     "failed": 5,
     "listed": [{ "select": "hash", "tick": 0, "expected": "0000000000000000", "actual": "9f2c1b4e55a07d31" }]
   },
-  "errors": { "total": 0, "listed": [] }
+  "errors": { "total": 0, "listed": [] },
+  "commands": { "submitted": 3, "applied": 2, "rejected": 1 }
 }
 ```
 
 `expected` and `actual` are text here, in the same digits `report.json` prints them in; the report carries
 each in the field's own JSON type. `actual` is `null` for a claim about a tick the run never reached, and for one about an entity that was not
 in the world at its tick.
+`commands` is how many orders the run gave its session, how many a tick applied and how many a tick's own
+checks refused; which slot each came from and which were refused are in the report's `commands` and
+`rejectedCommands`.
 `ticksRun` is how far the run got, which is below `ticks` only when an engine error stopped it. One `econ run`
 meets at most one engine error, because the tick a system threw on is the run's last.

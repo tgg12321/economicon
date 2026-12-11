@@ -16,6 +16,13 @@ internal static class RunFiles
     public const string Trace = "trace.json";
 
     /// <summary>
+    /// The run's command log: every command of every turn the session gathered, in the order the ticks
+    /// applied them (docs/formats/command-log-file.md). Always written, because every world of a run is
+    /// played inside a session, and a run of a world nobody gave an order to leaves its header alone.
+    /// </summary>
+    public const string Commands = "commands.ecmd";
+
+    /// <summary>
     /// Where the hitches go while the run runs, spliced into the report when it ends and gone with it: the
     /// report keeps its hash trail open from the first tick, so a hitch cannot go straight into it
     /// (progress.md, T5). A run folder a reader sees never holds this file.
