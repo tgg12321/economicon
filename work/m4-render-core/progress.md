@@ -1842,12 +1842,27 @@ GPU is shared; docs/agents/workflow.md, "a check that only holds on an idle PC i
 `PublicApiGateTests`, which runs the whole gate again on a copy of the repo, so the Windows job's nested gate
 went red and took the job with it.
 
-**The fix** keeps every claim about the renderer and drops both claims about the machine: `delayed` is still
-held to `>= Delay`, which load can only push further up, and `unhurried` and `after` are now compared with
-`delayed` instead of with 30 ms. The test still bites, proved with two faults in `Renderer.EndFrame`, both
-reverted:
+**The first fix** kept every claim about the renderer and dropped both claims about the machine: `delayed` is
+still held to `>= Delay`, which load can only push further up, and `unhurried` and `after` are now compared
+with `delayed` instead of with 30 ms. The test still bites, proved with two faults in `Renderer.EndFrame`,
+both reverted:
 - frame time taken from the submit rather than from the previous frame's finish
   (`GetElapsedTime(_hasFinishedAFrame ? submitted : _started, finished)`): failed, `delayed` read 0.13 ms
   against the 30 ms floor. This is the fault the test exists for.
 - frame time as a running total (`... + _report.FrameTime`): failed on `after` being 50.28 ms against
   `delayed`'s 50.07 ms.
+
+That was not enough. Run [48693721480](https://github.com/tgg12321/economicon/actions/runs/48693721480) on
+`009e686`: the three other jobs green again, and `check (windows-latest)` red on the same test, now on
+`unhurried` reading **59.1 ms** against a `delayed` of **45.5 ms**. On that runner a frame of this fixture
+takes 15 to 59 ms - it has no GPU of its own and the failing run is a gate nested inside a gate, three of
+them at once - so its frame-to-frame noise was twice the 30 ms the test idled for. No comparison between two
+single frames can survive that.
+
+**The second fix** makes the idle dominate the noise instead of trying to out-argue it: `Delay` is 250 ms,
+four times the worst frame measured on that runner, so an ordinary frame cannot be mistaken for a delayed one
+on any machine the test runs on. The three assertions are unchanged. The test is now
+`[Category("Slow")]`: a quarter second of idling plus four frames would come close to the fast tier's 1 s
+ceiling on that same loaded runner, which would trade one machine-dependent failure for another, and the
+`PublicApiGateTests` gates that run nested inside the Windows job run the fast tier only. The full gate and
+all four CI jobs still run it; only the TDD loop and those nested gates no longer do. It takes 262 ms here.

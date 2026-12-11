@@ -30,9 +30,12 @@ public class FrameReportTests
 
     private const int SpritesPerFrame = Overdraws;
 
-    // How long the delay test holds the frame thread between two frames. Far above the sub-millisecond frame
-    // of this fixture's target, so the interval cannot be mistaken for the frame's own work.
-    private static readonly TimeSpan Delay = TimeSpan.FromMilliseconds(30);
+    // How long the delay test holds the frame thread between two frames. It has to be far above how long a
+    // frame of this fixture takes on the slowest machine the test runs on, or an ordinary frame there looks
+    // like a delayed one. A frame here is under a millisecond on the owner's PC and 15 to 59 ms on the
+    // Windows build server, whose gate runs nested inside another gate on a software GPU, so 30 ms was not
+    // enough (CI runs 48690775665 and 48693721480): this is four times the worst frame measured there.
+    private static readonly TimeSpan Delay = TimeSpan.FromMilliseconds(250);
 
     // Made once: a frame of the allocation test may allocate nothing, not even the passes it walks.
     private static readonly RenderPass[] DrawingPasses = [RenderPass.Scene, RenderPass.Overlays, RenderPass.Ui];
@@ -136,7 +139,11 @@ public class FrameReportTests
         });
     }
 
+    // Slow, not because it is long but because a quarter second of deliberate idling plus four frames on a
+    // loaded build server comes close enough to the fast tier's 1 s ceiling to go red on the machine rather
+    // than on the renderer. The full gate and CI run it; the TDD loop has no use for it.
     [Test]
+    [Category("Slow")]
     public void EndFrame_WhenTheFrameBeforeItWasLongAgo_CountsTheWholeIntervalBetweenThemAsTheFrameTime()
     {
         FrameOfSpritesInEveryDrawingPass();
@@ -148,11 +155,10 @@ public class FrameReportTests
         var after = FrameOfSpritesInEveryDrawingPass().FrameTime;
 
         // A frame time is the interval between the GPU finishing one frame and finishing the next, so a frame
-        // thread that idled for 30 ms reports it; a submit-to-finish duration would not. The frames either
+        // thread that idled reports the whole idle; a submit-to-finish duration would not. The frames either
         // side of it are back to their own pace, so the interval is not a running total. Only the delayed
-        // frame is held to a wall-clock figure, and load can only push that one up: the other two are
-        // compared with it, because on a loaded machine an ordinary frame of this fixture can itself take
-        // 30 ms (CI run 48690775665, where this test read 30.9 ms for an undelayed frame).
+        // frame is held to a wall-clock figure, and load can only push that one further up; the other two are
+        // compared with it rather than with the clock.
         Assert.Multiple(() =>
         {
             Assert.That(delayed, Is.GreaterThanOrEqualTo(Delay));
