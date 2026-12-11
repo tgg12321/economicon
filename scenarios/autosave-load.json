@@ -1,0 +1,24 @@
+{
+  "formatVersion": 1,
+  "name": "engine:autosave-load",
+  "modules": [
+    { "id": "engine:core-load", "version": "1.0.0" },
+    { "id": "engine:autosave-load", "version": "1.0.0" }
+  ],
+  "seed": 1,
+  "ticks": 200,
+  "settings": {
+    "checkpointInterval": 1,
+    "hitchBudgetMicroseconds": 13900,
+    "hitchLimit": 64,
+    "pageSize": 20,
+    "maximumEntities": 100000,
+    "workerThreads": 8
+  },
+  "assertions": [
+    { "select": "engine:autosave-grid/0/0", "expected": 0 },
+    { "select": "engine:autosave-grid/0/3", "expected": 3 },
+    { "select": "engine:autosave-grid/1/0", "expected": 7 },
+    { "select": "engine:autosave-grid/999999/3", "expected": 6999996 }
+  ]
+}

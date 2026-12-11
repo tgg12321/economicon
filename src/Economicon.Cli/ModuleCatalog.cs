@@ -43,7 +43,11 @@ public sealed class ModuleCatalog
 
     /// <summary>The catalog the <c>econ</c> binary runs with: the engine's own synthetic modules, and nothing else.</summary>
     public static ModuleCatalog OfTheEngine { get; } =
-        new(() => new DiagModule(), () => new ScheduleLoadModule(), () => new CoreLoadModule());
+        new(
+            () => new DiagModule(),
+            () => new ScheduleLoadModule(),
+            () => new CoreLoadModule(),
+            () => new AutosaveLoadModule());
 
     /// <summary>Every module in the catalog as <c>pack:name version</c>, in the order it was handed in.</summary>
     internal string NamesWithVersions => string.Join(", ", _modules.Select(module => module.ToString()));
