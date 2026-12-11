@@ -256,3 +256,126 @@ Two more follow-ups noticed, neither earning a task:
 - `FontStashSharp.Base` 1.3.1 also ships `Rasterizers.FreeType`, `Rasterizers.SharpAstro` and a HarfBuzz text
   shaper. The HarfBuzz one is the shaping the design defers; worth knowing it is behind the same `Base` package
   when complex scripts come up.
+
+## 2026-12-11 — T2: `Economicon.UI`, the font interface, the generated rasterizer
+
+### Decision: how a font face at a pixel size is described, and how one glyph reaches a caller-owned buffer (T2, 2026-12-11)
+
+Written before the interface was built, as T2's first acceptance criterion asks.
+
+**Options**
+
+1. **The size belongs to the face** (FreeType's model). `FT_Set_Pixel_Sizes(FT_Face, FT_UInt pixel_width,
+   FT_UInt pixel_height)` changes the face's one *active* size, and every later call takes no size:
+   "An `FT_Face` has one _active_ `FT_Size` object that is used by functions like `FT_Load_Glyph`", and
+   `FT_Load_Glyph(FT_Face face, FT_UInt glyph_index, FT_Int32 load_flags)` has no size parameter. The glyph's
+   metrics and bitmap then live in a slot the face owns — "A face object also owns a single `FT_GlyphSlot`
+   object", reached as `face->glyph`, and "each time you call `FT_Load_Glyph` or `FT_Load_Char`, the slot's
+   content is erased by the new glyph data". There is no call that renders into a buffer the caller gives:
+   "Note that the address and content of the bitmap buffer can change between calls of `FT_Load_Glyph`", so a
+   caller that wants its own 8-bit buffer copies out of `slot->bitmap` after every render. FreeType does say
+   the bitmap it produces is coverage: "When FreeType outputs a bitmap of a glyph, it really outputs an alpha
+   coverage map."
+
+2. **The size is a per-call scale, and the caller owns the destination** (stb_truetype's model). `stbtt_fontinfo`
+   has no size field ("you should treat it as opaque"); the size arrives per call as a scale from
+   `float stbtt_ScaleForPixelHeight(const stbtt_fontinfo *info, float pixels)`. Rasterizing writes into the
+   caller's memory with an explicit stride:
+   `void stbtt_MakeCodepointBitmap(const stbtt_fontinfo *info, unsigned char *output, int out_w, int out_h,
+   int out_stride, float scale_x, float scale_y, int codepoint)` — "the same as stbtt_GetCodepointBitmap, but
+   you pass in storage for the bitmap" "in the form of 'output', with row spacing of 'out_stride' bytes", and
+   "the bitmap is clipped to out_w/out_h bytes". Vertical metrics come as three separate numbers,
+   `void stbtt_GetFontVMetrics(const stbtt_fontinfo *info, int *ascent, int *descent, int *lineGap)`, but
+   "these are expressed in unscaled coordinates, so you must multiply by the scale factor for a given size",
+   and the caller is told to "advance the vertical position by `*ascent - *descent + *lineGap`". A code point
+   the font lacks has no special glyph: `stbtt_FindGlyphIndex` "Returns 0 if the character codepoint is not
+   defined in the font."
+
+3. **The size is a per-call `float`, the destination is a `byte[]` with an offset and a stride**
+   (`FontStashSharp.Base`'s `IFontSource`, the interface the adapter of T7 will sit on). One source per font
+   file; `GetMetricsForSize(float fontSize, out int ascent, out int descent, out int lineHeight)`,
+   `int? GetGlyphId(int codepoint)` (null for a code point the font lacks),
+   `GetGlyphMetrics(int glyphId, float fontSize, out int advance, out int x0, out int y0, out int x1, out int y1)`,
+   `RasterizeGlyphBitmap(int glyphId, float fontSize, byte[] buffer, int startIndex, int outStride)` and
+   `int GetGlyphKernAdvance(int previousGlyphId, int glyphId, float fontSize)`
+   (`tmp/t1-src-fss-base-1.3.1/src/FontStashSharp.Base/IFontLoader.cs:8-88`). Its `stb` implementation keeps
+   the unscaled vertical metrics from `stbtt_GetFontVMetrics` and scales them per call, rounding ascent up and
+   descent down, and reports no line gap of its own: it returns `lineHeight = ascent - descent + lineGap`
+   scaled (`tmp/t1-src-fss-base-1.3.1/src/FontStashSharp.Rasterizers.StbTrueTypeSharp/StbTrueTypeSharpSource.cs:38-85`).
+
+**Sources** (all opened in this session)
+
+- https://freetype.org/freetype2/docs/reference/ft2-sizing_and_scaling.html — `FT_Set_Pixel_Sizes`,
+  `FT_Set_Char_Size`, the one active `FT_Size` per face.
+- https://freetype.org/freetype2/docs/reference/ft2-face_creation.html — the face's own glyph slot, the
+  default size, and the thread-safety sentences quoted below.
+- https://freetype.org/freetype2/docs/reference/ft2-glyph_retrieval.html — `FT_Load_Glyph`, `FT_Render_Glyph`,
+  the slot's bitmap and metrics, the moving bitmap buffer, the coverage wording.
+- https://freetype.org/freetype2/docs/reference/ft2-library_setup.html — `FT_Library` per thread.
+- https://raw.githubusercontent.com/nothings/stb/master/stb_truetype.h — `stbtt_ScaleForPixelHeight`,
+  `stbtt_GetFontVMetrics`, `stbtt_GetCodepointHMetrics`, `stbtt_MakeCodepointBitmap`,
+  `stbtt_FindGlyphIndex` and their doc comments.
+- `tmp/t1-src-fss-base-1.3.1/src/FontStashSharp.Base/IFontLoader.cs` and
+  `.../FontStashSharp.Rasterizers.StbTrueTypeSharp/StbTrueTypeSharpSource.cs`, the sources downloaded in T1
+  and re-read here.
+
+**Chosen.** `IFontFace`: one face per font file, the pixel size an `int` parameter on every call, and
+rasterizing into a caller-owned `Span<byte>` with an explicit stride — option 2's shape, with three
+departures from all three options.
+
+- **The size stays out of the face.** Option 1 would need one face object per (font, size) pair, because our
+  atlas keys glyphs by font, size and glyph and holds several sizes of one font at once; a face per size is an
+  object to allocate, own and dispose per size, and FreeType's own answer to that (`FT_New_Size` /
+  `FT_Activate_Size`) is mutable state on a shared face, which the frame thread and the rasterizing thread
+  cannot both hold. A size on every call keeps the face immutable after loading, which is what lets the
+  threading contract below be as weak as it is.
+- **The caller owns the destination, with a stride.** This is the one thing option 1 cannot do at all: its
+  bitmap lives in a slot the library owns and may move, so every glyph costs a copy. With option 2's shape the
+  atlas hands `Rasterize` a span into the page it is filling and the glyph lands in the atlas with no copy and
+  no allocation, which is what outcome 7 ("Looking up cached glyphs and the per-frame update allocate exactly
+  0 bytes") needs. `Span<byte>` rather than option 3's `byte[] buffer, int startIndex`: a span carries its own
+  length, so "a buffer too small" is a check the implementation can actually make, and it does not tie the
+  destination to an array (an atlas page could later be a pinned or native buffer).
+- **Whole pixels at the size asked for, and a line gap of its own.** Options 2 and 3 both leak the font's own
+  units: stb returns unscaled metrics and expects the caller to multiply, and `IFontSource` reports a line
+  height with the gap already folded in. Our *Done when* asks for "ascent, descent and line gap", so
+  `FontMetrics` carries the three separately, in whole pixels at the requested size, with ascent and descent
+  both positive distances from the baseline (stb's descent is negative — "it is typically negative" — and
+  folding the sign in here is one subtraction nobody has to remember). Line height is then
+  `Ascent + Descent + LineGap`, which T3 computes; the adapter of T7 recovers the gap as
+  `lineHeight - (ascent - descent)` from `GetMetricsForSize`'s three numbers. Whole pixels, not floats: every
+  glyph position the layout produces is snapped to a pixel anyway, and integers give the same bytes on every
+  machine without a word about rounding modes.
+- **A missing code point maps to the face's own missing glyph**, not to null (option 3) or to a bare 0
+  (option 2). `MissingGlyph` is a member of the face, because glyph 0 being `.notdef` is a TrueType fact and
+  not a fact about every rasterizer, and `GlyphFor` returning it means layout has one path and not two:
+  outcome 3 wants a lone surrogate and an absent code point "both laid out as the missing glyph and counted".
+
+**The threading contract it promises.** A face may be called from any thread, and that thread need not be the
+one the frame runs on — which is the whole point, since §4.2 keeps rasterizing off the frame thread. One face
+may not be called from two threads at the same time: the caller serializes calls on a face. Nothing else is
+promised, and in particular a face is not required to be free of internal scratch state, which is what lets
+T7's adapter keep one reusable `byte[]` for the library's `byte[]`-shaped rasterize call. This is exactly the
+contract FreeType documents for the same job — "An `FT_Face` object can only be safely used from one thread at
+a time" (ft2-face_creation.html) — and it is enough for the atlas, which rasterizes on one background worker.
+Two faces, or two sizes of two faces, may be rasterized on two threads at once. `FontFaceThreadTests` holds it:
+every member answers the same on a thread that is not the test's own as on the test's.
+
+**The test rasterizer.** `BoxFontFace`, in `tests/Economicon.UI.Tests`, shared with other test projects by
+`<Compile Include="../Economicon.UI.Tests/BoxFontFace.cs" Link="BoxFontFace.cs" />` — the way
+`Economicon.Cli.Tests` already borrows `WhileTheCultureIs.cs` from `Economicon.Core.Tests`. It is test code and
+not `Economicon.Testing`, because the architecture test forbids that headless assembly from reaching
+`Economicon.UI` at all. Everything it reports is integer arithmetic on the glyph and the pixel size, so a test
+can write the expected numbers as literals:
+
+- it covers code points 32 to 126 and 0x1F600 to 0x1F60F (the second range so a surrogate pair has somewhere
+  to land in T3), and maps them to glyphs 1 to 95 and 96 to 111; every other code point gives glyph 0, the
+  missing glyph;
+- at pixel size `p`: `Ascent = 3p/4`, `Descent = p/4`, `LineGap = p/8`;
+- the space glyph (1) has advance `p/2` and an empty box; every other glyph `g` has a box
+  `Width = p(2 + g % 3)/6`, `Height = p(3 + g % 2)/6`, `Left = 1`, `Top = -Height` (the box sits on the
+  baseline) and `Advance = Width + 2`;
+- coverage is a patterned box: 255 on the box's edge, `(byte)(2g + 1)` inside, so two glyphs never rasterize
+  the same bytes and no covered pixel is ever 0;
+- kerning is `-(p/8)` for `A` before `V` or `T`, `+(p/16)` for `o` before `o`, and 0 for every other pair —
+  one negative and one positive pair, so T3 can test both directions.
