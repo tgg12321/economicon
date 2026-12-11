@@ -710,25 +710,37 @@ in design section 3's order, so `LayerDependencyTests` passes unchanged.
 change nothing, `WorldSnapshot.RestoreInto(World)` in `Economicon.Persistence`, the check-before-apply split
 of the three store kinds' read-back, and 22 tests.
 
-**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 35.2s`, and `GREEN in 60.2s` on the last run of the task (build, fast tests, guard scan).
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 17.2s` and `GREEN in 17.6s` on the last
+two runs of the task (build, fast tests, guard scan), after the tier split below; `GREEN in 35.2s` and
+`GREEN in 60.2s` on the runs before it.
 The new tests, all green: `WorldRestoreTests` (11, in `Economicon.Sim.Tests`, 78 ms),
-`WorldRestoreTests` (9, in `Economicon.Persistence.Tests`) and `RestoredWorldContinuationTests` (5 fast in
-1 s together, plus the slow-tier full-size run). The ones that carry the goal's own items:
+`WorldRestoreTests` (9, in `Economicon.Persistence.Tests`) and `RestoredWorldContinuationTests` (5 fast,
+6 slow). The ones that carry the goal's own items:
 
 - `RestoreInto_AWorldBuiltFromTheSameModulesAndInputs_GivesItTheSavedWorldsStateHash` - a world of the same
   modules, restored, hashes to the state hash of the trail the snapshot came from.
 - `RestoreInto_AWorldBuiltFromTheSameModulesAndInputs_GivesItEveryPieceOfStateOutsideTheStores` - T4's list
   test carried through the restore: the tick, the seed, every reuse counter, the free slots in their order,
   the queued commands in apply order with their bytes, each store's written mark, every store's bytes.
-- `Advance_AfterARestoreMidRun_GivesTheSameHashTrailAsTheRunItWasTakenFrom(1,1)`, `(8,8)`, `(1,8)`, `(8,1)` -
-  `command-load`'s world at a fast size (four orders a tick from two player slots, every tenth refused),
-  taken at tick 300 and run to 600: 1,200 trail entries equal, in both directions of worker-thread count.
+- `Advance_AfterARestoreAtTick300_GivesTheSameHashTrailAsTheUninterruptedRunTo600(1,1)`, `(8,8)`, `(1,8)`,
+  `(8,1)` (`[Category("Slow")]`) - `command-load`'s world at a fast size (four orders a tick from two player
+  slots, every tenth refused), taken at tick 300 and run to 600: 1,200 trail entries equal, in both
+  directions of worker-thread count, and the run really applied and really refused commands.
+  `Advance_AfterARestoreMidRun_GivesTheSameHashTrailAsTheRunItWasTakenFrom(1,1)` and its three other thread
+  pairs are the same check over a tenth of the ticks (taken at 30, run to 60), in the fast tier. **Why the
+  span is split:** the gate caught the 300-to-600 run at 1.2 s against the fast tier's 1 s a test while the
+  owner's PC was busy, which is the PC agents measure on (docs/agents/workflow.md: a check that only holds
+  on an idle PC is wrong). One tick of that world is 10,000 sim events and its orders, so the span, not the
+  check, is what moved: nothing was loosened, deleted or skipped, and every thread pair still runs the
+  goal's own span in the slow tier.
 - `Advance_AfterARestoreMidRunOfTheFullSizedWorld_GivesTheSameHashTrailAsTheRunItWasTakenFrom`
   (`[Category("Slow")]`, 16 s) - the same on the world `econ bench` runs: `core-load`'s 100,000 churning
   entities beside the thousand orders and ten thousand sim events a tick, on 8 worker threads.
-- `Advance_AfterARestoreOfASnapshotWithCommandsAlreadyQueued_AppliesThemAtTheirOwnTicks` - a snapshot taken
-  with two ticks' orders already queued; the loaded world applies them at their own ticks with the host
-  submitting nothing.
+- `Advance_AfterARestoreOfASnapshotWithTick301sCommandsQueued_AppliesThemAtTheirOwnTicks`
+  (`[Category("Slow")]`, goal.md's own case: the orders of ticks 301 and 302 queued at the snapshot) and
+  `Advance_AfterARestoreOfASnapshotWithCommandsAlreadyQueued_AppliesThemAtTheirOwnTicks` (the same over the
+  short span, in the fast tier) - the loaded world applies them at their own ticks with the host submitting
+  nothing.
 - `RestoreInto_AWorldWithAStoreTheSnapshotHasNot_IsRefusedNamingThatStore`,
   `RestoreInto_AWorldWithoutAStoreTheSnapshotHas_IsRefusedNamingThatStore`,
   `RestoreInto_AWorldWhoseStoreIsOfAnotherSize_IsRefusedNamingTheStoreAndWhatItWrites`,

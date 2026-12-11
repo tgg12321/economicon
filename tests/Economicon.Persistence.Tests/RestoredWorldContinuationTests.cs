@@ -14,9 +14,18 @@ namespace Economicon.Persistence.Tests;
 /// </summary>
 public class RestoredWorldContinuationTests
 {
-    /// <summary>The tick the snapshot is taken at, and the tick both runs end at.</summary>
+    /// <summary>The tick the snapshot is taken at, and the tick both runs end at, as goal.md words it.</summary>
     private const int SavedAt = 300;
     private const int RunTo = 600;
+
+    /// <summary>
+    /// The same check over a tenth of those ticks, for the fast tier. One run of the world below is 10,000
+    /// sim events and its tick's orders a tick, so the three hundred ticks of the span above take over the
+    /// second a fast test may take when the owner's PC is busy, which is the PC agents measure on
+    /// (docs/agents/workflow.md). The span above is kept, with every thread count, in the slow tier.
+    /// </summary>
+    private const int FastSavedAt = 30;
+    private const int FastRunTo = 60;
 
     /// <summary>
     /// The orders one tick of the fast-sized world is given, from two player slots, every tenth of them an
@@ -30,61 +39,32 @@ public class RestoredWorldContinuationTests
     [TestCase(1, 8)]
     [TestCase(8, 1)]
     public void Advance_AfterARestoreMidRun_GivesTheSameHashTrailAsTheRunItWasTakenFrom(
-        int threadsWhenSaved, int threadsWhenLoaded)
-    {
-        var type = CommandLoadModule.OrderId;
-        using var saving = ACommandLoadHost(threadsWhenSaved);
-        var orders = new CommandLoadModule();
-        var saved = saving.Build(orders);
-        AdvanceWithItsOrders(saved, type, until: SavedAt);
-        var snapshot = WorldSnapshot.Of(saved);
-        AdvanceWithItsOrders(saved, type, until: RunTo);
-        using var loading = ACommandLoadHost(threadsWhenLoaded);
-        var loaded = loading.Build(new CommandLoadModule());
+        int threadsWhenSaved, int threadsWhenLoaded) =>
+        TheSameTrailAfterARestore(threadsWhenSaved, threadsWhenLoaded, FastSavedAt, FastRunTo);
 
-        snapshot.RestoreInto(loaded);
-        AdvanceWithItsOrders(loaded, type, until: RunTo);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(TrailFrom(loaded, SavedAt), Is.EqualTo(TrailFrom(saved, SavedAt)));
-            Assert.That(loaded.FinalStateHash(), Is.EqualTo(saved.FinalStateHash()));
-
-            // The run really applied commands from both player slots and the action really refused some of
-            // them: a run whose commands all fell away would compare two worlds nothing changed.
-            Assert.That(orders.CommandsApplied, Is.GreaterThan(0), "commands applied");
-            Assert.That(orders.CommandsRejected, Is.GreaterThan(0), "commands rejected");
-        });
-    }
+    // goal.md's own span: taken at tick 300 and run to 600, with 1 and with 8 worker threads in both
+    // directions. It is the same check as the fast-tier one above over ten times the ticks.
+    [TestCase(1, 1)]
+    [TestCase(8, 8)]
+    [TestCase(1, 8)]
+    [TestCase(8, 1)]
+    [Category("Slow")]
+    public void Advance_AfterARestoreAtTick300_GivesTheSameHashTrailAsTheUninterruptedRunTo600(
+        int threadsWhenSaved, int threadsWhenLoaded) =>
+        TheSameTrailAfterARestore(threadsWhenSaved, threadsWhenLoaded, SavedAt, RunTo);
 
     // The commands a world has already received for later ticks are state a snapshot keeps, so a loaded
     // world applies them at their own ticks without the host submitting them again. The bug this catches is
     // a restore that drops them: the two runs then differ from the first tick the dropped commands targeted.
     [Test]
-    public void Advance_AfterARestoreOfASnapshotWithCommandsAlreadyQueued_AppliesThemAtTheirOwnTicks()
-    {
-        var type = CommandLoadModule.OrderId;
-        using var saving = ACommandLoadHost(threads: 1);
-        var saved = saving.Build(new CommandLoadModule());
-        AdvanceWithItsOrders(saved, type, until: SavedAt);
-        SubmitTheOrdersOf(saved, type, SavedAt);
-        SubmitTheOrdersOf(saved, type, SavedAt + 1);
-        var snapshot = WorldSnapshot.Of(saved);
-        AdvanceWithItsOrders(saved, type, until: RunTo);
-        using var loading = ACommandLoadHost(threads: 1);
-        var loaded = loading.Build(new CommandLoadModule());
+    public void Advance_AfterARestoreOfASnapshotWithCommandsAlreadyQueued_AppliesThemAtTheirOwnTicks() =>
+        TheSameTrailAfterARestoreWithCommandsAlreadyQueued(FastSavedAt, FastRunTo);
 
-        snapshot.RestoreInto(loaded);
-        loaded.Advance();
-        loaded.Advance();
-        AdvanceWithItsOrders(loaded, type, until: RunTo);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(snapshot.QueuedCommandCount, Is.EqualTo(2 * OrdersPerTick), "queued at the snapshot");
-            Assert.That(TrailFrom(loaded, SavedAt), Is.EqualTo(TrailFrom(saved, SavedAt)));
-        });
-    }
+    // goal.md's own case: the snapshot is taken while the commands for tick 301 and later are queued.
+    [Test]
+    [Category("Slow")]
+    public void Advance_AfterARestoreOfASnapshotWithTick301sCommandsQueued_AppliesThemAtTheirOwnTicks() =>
+        TheSameTrailAfterARestoreWithCommandsAlreadyQueued(SavedAt, RunTo);
 
     // The same check on the world econ bench runs: core-load's hundred thousand churning entities beside the
     // command module's thousand orders and ten thousand events a tick, on the eight worker threads the
@@ -111,6 +91,59 @@ public class RestoredWorldContinuationTests
         {
             Assert.That(TrailFrom(loaded, filled + SavedAt), Is.EqualTo(TrailFrom(saved, filled + SavedAt)));
             Assert.That(loaded.FinalStateHash(), Is.EqualTo(saved.FinalStateHash()));
+        });
+    }
+
+    private static void TheSameTrailAfterARestore(
+        int threadsWhenSaved, int threadsWhenLoaded, long savedAt, long runTo)
+    {
+        var type = CommandLoadModule.OrderId;
+        using var saving = ACommandLoadHost(threadsWhenSaved);
+        var orders = new CommandLoadModule();
+        var saved = saving.Build(orders);
+        AdvanceWithItsOrders(saved, type, until: savedAt);
+        var snapshot = WorldSnapshot.Of(saved);
+        AdvanceWithItsOrders(saved, type, until: runTo);
+        using var loading = ACommandLoadHost(threadsWhenLoaded);
+        var loaded = loading.Build(new CommandLoadModule());
+
+        snapshot.RestoreInto(loaded);
+        AdvanceWithItsOrders(loaded, type, until: runTo);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(TrailFrom(loaded, savedAt), Is.EqualTo(TrailFrom(saved, savedAt)));
+            Assert.That(loaded.FinalStateHash(), Is.EqualTo(saved.FinalStateHash()));
+
+            // The run really applied commands from both player slots and the action really refused some of
+            // them: a run whose commands all fell away would compare two worlds nothing changed.
+            Assert.That(orders.CommandsApplied, Is.GreaterThan(0), "commands applied");
+            Assert.That(orders.CommandsRejected, Is.GreaterThan(0), "commands rejected");
+        });
+    }
+
+    private static void TheSameTrailAfterARestoreWithCommandsAlreadyQueued(long savedAt, long runTo)
+    {
+        var type = CommandLoadModule.OrderId;
+        using var saving = ACommandLoadHost(threads: 1);
+        var saved = saving.Build(new CommandLoadModule());
+        AdvanceWithItsOrders(saved, type, until: savedAt);
+        SubmitTheOrdersOf(saved, type, savedAt);
+        SubmitTheOrdersOf(saved, type, savedAt + 1);
+        var snapshot = WorldSnapshot.Of(saved);
+        AdvanceWithItsOrders(saved, type, until: runTo);
+        using var loading = ACommandLoadHost(threads: 1);
+        var loaded = loading.Build(new CommandLoadModule());
+
+        snapshot.RestoreInto(loaded);
+        loaded.Advance();
+        loaded.Advance();
+        AdvanceWithItsOrders(loaded, type, until: runTo);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(snapshot.QueuedCommandCount, Is.EqualTo(2 * OrdersPerTick), "queued at the snapshot");
+            Assert.That(TrailFrom(loaded, savedAt), Is.EqualTo(TrailFrom(saved, savedAt)));
         });
     }
 
