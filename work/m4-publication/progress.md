@@ -184,3 +184,153 @@ contended path longer than one exchange.
 - The reader's `PublishedRows<T>` span stays readable after `Release()`, which only the next `TryTake` makes
   the sim's again. Nothing in the repo reads a released span; a presentation-side wrapper that makes it
   impossible is `m4-game-host`'s to add if it wants one.
+
+## T2 (2026-12-11): the float boundary, outside tier L
+
+`IPublicationWriter<T>` and `Publication<T>` in `src/Economicon.Sim` put the conversion to the numbers a
+frame draws from inside the sim's copy without naming a float anywhere in `Economicon.Sim`. The sim copies
+each column of a tick (`Publication<T>.Copy`) and hands the rows over (`Publication<T>.Publish`); the
+conversion itself is done by the reader's own `IPublicationWriter<T>`, which in this goal is
+`PublishedPlaceWriter` in `tests/Economicon.Sim.Tests` (T6 adds `TestMod.Presentation`'s). `Economicon.Core`
+gained `explicit operator float(Fixed64)`.
+
+### Decision: how the conversion to floating point sits inside the copy (T2, 2026-12-11)
+
+**Options:**
+
+- **A reader-side writer the sim calls once per column** (chosen). An interface in `Economicon.Sim`
+  (`IPublicationWriter<T>.Write(int column, ReadOnlySpan<Fixed64> values, Span<T> rows)`, and the same for a
+  column of `long`), implemented in an assembly with no sim tier. The sim is generic over the reader's row
+  type and over nothing else, so no float is named in tier L and ECON0100 has nothing to report: the rule
+  reads a type parameter as holding no floating point
+  (`src/Economicon.Analyzers/FloatingPointType.cs`, `ReadsFieldsOf`), while a `float` field, array, cast,
+  local or parameter anywhere in a tier L assembly is refused. One call per column, so nothing is a call per
+  row. Measured here at `publish-load`'s size: **102.2 us median** copy of 100,000 rows from two `Fixed64`
+  columns and one count, 123.9 us 99th, both wait counts 0.
+- **A reader-side conversion the sim calls once per row**, through a struct type parameter so the call can be
+  inlined rather than dispatched (`TFrom.From(east, north, people)` with `where TFrom : struct, I...`). The
+  same ECON0100 position, and it passes over the rows once instead of once per column. Measured here on the
+  same payload and the same run shape: **384.3 us median**, 3.8 times the per-column shape, which is 77% of
+  the 0.5 ms budget before previous values or entities are added. Rejected on that number.
+- **Converting after the hand-over, on the reader's thread.** Rejected by the goal: item 2 says converting
+  after the hand-over does not count, and the epic places the conversion inside `Publish`.
+- **A delegate per column instead of an interface.** Same cost as the chosen shape, but a publication would
+  hold one delegate per column and per value kind rather than one object, and the code-quality rule prefers a
+  delegate for a *single* seam; this seam has two value kinds.
+
+No shape needed a new project, a change to any analyzer or a line in `quality/approved-exceptions.txt`, so
+the owner question item 2 holds in reserve was not reached.
+
+**The floating-point form: `float`.** Half the bytes of a `double` in the reader's buffers, which is what the
+copy's cost is made of at 100,000 rows, and the form a GPU takes, so a double would only be converted again
+before anything is drawn. The row type belongs to the reader, so a game that needs more precision declares a
+row of doubles and writes `(double)` in its own writer: `Economicon.Core` now carries both conversions and
+the engine forces neither. What `float` costs is precision above 2^24: a whole number larger than that
+arrives rounded, so a game whose world is wider than 16 million units publishes a camera-relative or scaled
+value. That is the reader's choice, in the reader's writer.
+
+**The rounding: nearest, an exact half to the even float, in one rounding.**
+`Fixed64.Raw / (float)RawOne` converts the raw count to a float once and then divides by 2^32, which is
+exact (a power of two, and the result's magnitude is at most 2^31, far inside the normal range). A cast
+through the existing conversion to a `double` would round twice and so sometimes the wrong way, which is why
+this conversion is its own operator and not a chain: `Fixed64.FromRaw((1L << 62) + (3L << 38) - 1)` is one
+step under the halfway point between two floats, so the nearest float is the one below, 1073741952; rounded
+to a double first it lands exactly on the halfway point - a double's step there is 2^10 raw steps - and the
+tie then goes to the even neighbour above, 1073742080.
+`ToFloat_AValueJustUnderAFloatTie_RoundsOnceAndNotThroughADouble` pins both numbers.
+
+**Where `m4-game-host` takes the engine's own writer from:** `src/Economicon.Render`, which is on `main`,
+sets no `EconomiconSimTier` and is already the presentation side (it holds the shaders and the GPU types). A
+row type and an `IPublicationWriter<T>` for it live there with the drawing that reads them; nothing in this
+goal needs them, so none is built here. `Economicon.Sim` does not and will not reference it: the interface it
+calls is its own.
+
+**Sources** (opened this session):
+
+- https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/types - the C#
+  specification, 8.3.7 Floating-point types: "The `float` and `double` types are represented using the
+  32-bit single-precision and 64-bit double-precision IEC 60559 formats", and "The result of a floating-point
+  operation is rounded to the nearest representable value in the destination format." It names no
+  tie-breaking rule for `float` or `double` (it does for `decimal`, in 8.3.8), so ties to even is not
+  something the language promises: the tests pin it instead, and the fingerprint row below checks it on all
+  three CI systems.
+- https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/conversions - the
+  same specification, 10.2.3 Implicit numeric conversions: `long` to `float` "may cause a loss of precision,
+  but will never cause a loss of magnitude", with no rounding mode given; 10.3.2 Explicit numeric
+  conversions: "For a conversion from `double` to `float`, the `double` value is rounded to the nearest
+  `float` value."
+- https://docs.oracle.com/cd/E19957-01/806-3568/ncg_goldberg.html - Goldberg, "What Every Computer Scientist
+  Should Know About Floating-Point Arithmetic" (Computing Surveys, March 1991), which names the hazard this
+  conversion avoids: of rounding a product to single-extended and then to single, "Rounding to single
+  precision would give 12. But that answer is not correct, because rounding the product to single precision
+  should give 13. The error is due to double rounding." On ties it says "One way of obtaining this 50%
+  behavior to require that the rounded result have its least significant digit be even. Thus 12.5 rounds to
+  12 rather than 13 because 2 is even", and gives Reiser and Knuth's reason: under round up "computations can
+  gradually drift upward, whereas when using round to even the theorem says this cannot happen".
+- `src/Economicon.Analyzers/FloatingPointInSource.cs` and `FloatingPointType.cs`, read this session: the
+  boundary ECON0100 admits is `IsConversionOutForDisplay`, an explicit conversion operator whose target type
+  is floating point, and its body; everything else in a tier L assembly is reported, and a type parameter is
+  not read as floating point, which is what makes the generic shape above fit.
+
+**Measurements** (owner's PC, Ryzen 9 9950X3D, Windows 11, Release, `PublicationScaleTests`, other lanes and
+the owner's machine busy as usual):
+
+| Shape | Copy of 100,000 rows (12 bytes, two `Fixed64` columns and one count), 2,000 publications |
+|-------|------|
+| One call per column (chosen) | 102.2 us median, 123.9 us 99th, 1957.1 us max, 2,000 takes, waits 0 and 0 |
+| One call per row | 384.3 us median, 399.5 us 99th, 1493.6 us max, 2,000 takes, waits 0 and 0 |
+
+102.2 us is 20% of the 0.5 ms `publish-load` budget with the conversion included, against T1's 33.4 us for a
+hand-over of the same row count with no conversion. Each maximum is five to twenty times its median and is
+the busy PC, not the copy. Previous values (T4) roughly double the rows, which would put the copy near 40%
+of the budget; T5 measures the real thing over a table store.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 43.1s` (build 29.2 s, fast tests 12.4 s, guard scan).
+- Fast tests, 9 in `PublicationTests`: `Publish_AFixed64Column_HandsTheReaderTheValuesInItsOwnNumbers`,
+  `Publish_ALongColumn_...`, `Publish_EveryColumnOfARow_FillsEachRowFromAllOfThem`,
+  `Publish_OfASecondTick_CopiesEveryColumnAgainIntoTheBufferItNowFills`,
+  `Copy_ConvertsOnTheThreadThatCopies_AndNeverOnTheReaders` (the writer's recorded thread is the copying
+  thread, and a take on another thread changes nothing it recorded: nothing is converted after the
+  hand-over), `Publish_WithNoColumnCopiedSinceTheLastOne_IsRefused`,
+  `Copy_AColumnOfADifferentLengthFromTheFirst_IsRefusedNamingBothCounts`,
+  `Copy_MoreRowsThanTheReadersBuffersHold_IsRefusedNamingTheCapacity`,
+  `CopyAndPublish_AfterWarmUp_AllocateNothing` (0 bytes, `Allocation.Measure`).
+- Fixed inputs, 9 in `Fixed64DisplayTests`: 0, one, minus one, a half, the smallest step, the lowest and
+  highest values, a value one step over a float and both exact halves either side of one with the tie going
+  down and up, in both signs, and the double-rounding case above.
+- `Fixed64FingerprintTests` has a `to float` row, `0x0CD5_9AB0_B9BF_5229`, folded over the same million
+  generated inputs as every other operation. It is a slow test, so CI runs it on Windows x64, Linux x64 and
+  macOS ARM64: the conversion and its ties are the same bits on all three or that row turns red on the odd
+  one out.
+- `FloatingPointInTierLAnalyzerTests.Over_ArithmeticOnAValueConvertedOutForDisplay_IsReported`: a tier L
+  snippet that converts a `Fixed64` and multiplies the result is refused by ECON0100, which is the rule this
+  whole shape is built around. Every tier L assembly builds clean, with no suppression, no analyzer change
+  and no new line in `quality/approved-exceptions.txt`.
+- Looked at, not only asserted: the Release run's reported lines for both shapes, quoted in the table above.
+  There is still nothing of this in `econ` by design - a world publishes nothing until T3, and the copy time,
+  rows, bytes and wait counts become world metrics and `econ bench engine --json` fields in T8.
+
+### Notes for review
+
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: one line for `explicit operator float(Fixed64)`, the
+  conversion goal item 2 asks for when `float` is the form chosen.
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: the 8 lines of `IPublicationWriter<T>` and
+  `Publication<T>`, the reader-side seam and the sim-side copy this task adds, plus the lines the merge of
+  `origin/main` brought with `m2-play-sessions`.
+- `tests` - test renamed:
+  `NoFloatingPointInFixedMathTests.FixedMathSources_NameFloatingPointOnlyWhereFixed64ConvertsOutForDisplay`
+  is now `..._NameFloatingPointOnlyWhereFixed64ConvertsOut`, and its allowlist holds both conversions out
+  rather than one. The task adds a second conversion of exactly the kind the test exists to allow; every
+  other float in those sources still fails it.
+
+### Follow-ups
+
+- The per-column copy writes the row array once per column, so a row of three fields is three strided passes
+  over it. A row of one field per hand-over (struct of arrays) would be one contiguous pass each, and the
+  measurement above does not say which wins at larger rows. `publish-load` (T8) measures the real shape and
+  can try it then; at 20% of the budget there is nothing to buy yet.
+- `Publication<T>.Copy` sets the publication's row count before the writer runs, so a writer that throws
+  leaves a part-written buffer that the next `Publish` would hand over. Nothing in the repo has a writer that
+  throws; a presentation-side guard is `m4-game-host`'s if it wants one.

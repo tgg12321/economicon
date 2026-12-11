@@ -1,3 +1,3 @@
-**Now:** The game can hand a finished copy over without waiting; 1 of 8 steps done
+**Now:** Moving values into the picture's own numbers as they are copied; 2 of 8 steps done
 **Health:** on-track
-**Updated:** 2026-12-11T07:56:00Z
+**Updated:** 2026-12-11T08:34:00Z

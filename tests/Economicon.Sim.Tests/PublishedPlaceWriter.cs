@@ -45,6 +45,8 @@ internal sealed class PublishedPlaceWriter : IPublicationWriter<PublishedPlace>
         this.Wrote();
         for (var row = 0; row < values.Length; row++)
         {
+            // No cast: a long widens to a float on its own, rounding to the nearest and an exact half to
+            // the even float, exactly as the conversion from a Fixed64 does.
             rows[row].People = values[row];
         }
     }
