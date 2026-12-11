@@ -38,7 +38,7 @@
         "A CsCheck fuzz run of the table's reader over random byte arrays and mutated valid tables raises only `ByteFormatException` and never hangs: at least 100,000 cases in the slow tier (`[Category(\"Slow\")]`) and a sample in the fast tier within the gate's 1 s, with the time and allocation bounds stated in the test. progress.md records the public shape as built for `m3-defs-database`'s two waiting tasks, and this task's work is committed on its own."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

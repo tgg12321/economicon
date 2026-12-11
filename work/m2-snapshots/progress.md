@@ -164,3 +164,198 @@ snapshot through `IStateStore.WriteBytes` into one pooled writer per store.
   into the right columns. T3 has to add that (it is the read-back task).
 - A world whose modules register no tunable has no tunables store, so T5's "a store the snapshot has and the
   world does not" refusal must not assume the tunables store is always there.
+
+## T2: the content-reference type and the ID table, 2026-12-11
+
+Two public types in `Economicon.Content` (`ContentRef`, `IdTable` with `IdTableSection` and `IdTableBuilder`),
+the two changes in `Economicon.Sim` that let a reference sit in the state a world keeps, and 50 tests. Nothing
+here needs a world, a snapshot or `Economicon.Persistence`, so `m3-defs-database` T7 and T8 can take these
+types as soon as they reach `main`.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 36.1s` (build, fast tests, guard scan).
+The tests, all green: `ContentRefTests` (11), `ContentRefGoldenTests` (1), `ContentRefInStateTests` (5, in
+`Economicon.Sim.Tests`), `IdTableTests` (13), `IdTableBytesTests` (18), `IdTableFuzzTests` (2, the fast tier
+at 43 ms and the slow tier at 1 s). The slow fuzz tier reported
+`100000 cases, 14570 read whole; the most allocated was 9264 B, on 698 bytes of input`.
+
+Two earlier gate runs were red on between two and six **other** fixtures' fast tests (8-worker job tests, the
+`econ` SDL test, the hash-trail tests), a different set each run, while a qemu VM, Steam, two games and a
+browser were resident; the third run, quieter, was green, and no run ever failed a test of this task. Judged
+as *Performance*'s "re-measured once the PC is quieter" rule allows.
+
+**What I looked at, not only the tests.** A throwaway host in the gitignored `tmp/idtable-look/`, built
+against `Economicon.Content` **through the public API alone** (no `InternalsVisibleTo`), builds a table of
+four stores and two content entries, writes its bytes, reads them back and prints it as JSON: 195 bytes, 2
+sections (`engine:content` with 2 entries, `engine:stores` with 4), each entry's dense ID, its `pack:name`,
+the reference of that dense ID (`content 0` to `content 3`) and that the name is found again from the
+reference's dense ID (true for all six), and the no-content reference printing as `no content`. That is the
+shape `econ inspect` will print for a snapshot's table (`m2-queries-watches`), and it is how an agent sees a
+table today.
+
+### The public shape as built, for `m3-defs-database` T7 and T8
+
+    // Economicon.Content - [ByteFormat], LayoutKind.Sequential, eight bytes
+    public readonly partial struct ContentRef : IEquatable<ContentRef>
+        public const int NoContent = -1;
+        public static ContentRef None { get; }                 // == default
+        public static ContentRef Of(int denseId);              // ArgumentOutOfRangeException when negative
+        public int DenseId { get; }                            // NoContent when it points at nothing
+        public bool HasContent { get; }
+        public static void Write(ByteWriter writer, in ContentRef value);  // written by the build
+        public static ContentRef Read(ref ByteReader reader);              // written by the build
+        Equals, GetHashCode, ToString ("content 42" or "no content"), == and !=
+
+    public sealed class IdTable
+        public static NamespacedId StoreSection { get; }       // engine:stores
+        public static NamespacedId ContentSection { get; }     // engine:content
+        public int SectionCount { get; }
+        public IdTableSection SectionAt(int index);            // ascending by section ID
+        public bool TryGetSection(NamespacedId id, out IdTableSection? section);
+        public void WriteBytes(ByteWriter writer);
+        public static IdTable Read(ref ByteReader reader, int maxSections, int maxEntriesPerSection);
+
+    public sealed class IdTableSection
+        public NamespacedId Id { get; }
+        public int Count { get; }
+        public int DenseIdAt(int entry);                       // ascending by dense ID
+        public NamespacedId NameAt(int entry);                 // in the same order
+        public bool TryGetName(int denseId, out NamespacedId name);
+        public bool TryGetDenseId(NamespacedId name, out int denseId);
+
+    public sealed class IdTableBuilder
+        public IdTableBuilder Add(NamespacedId section, int denseId, NamespacedId name);  // chains
+        public IdTable Build();
+
+What `m3-defs-database` does with it: `builder.Add(IdTable.ContentSection, def.Slot, def.Id)` for every loaded
+def, and a reference field binds to `ContentRef.Of(target.Slot)`. The content section is empty until it does:
+a table this goal's code builds has only `engine:stores`, and `TryGetSection(IdTable.ContentSection, ...)` is
+false. Printing the section in dense-ID order, bounded, is `SectionAt`, `DenseIdAt` and `NameAt`.
+`m2-snapshots` fills `engine:stores` (T4) and owns no other section yet; a section is named by a
+`NamespacedId`, so a later goal adds one without touching this type.
+
+### Decision: the content-reference type's width, its name and its "no content" value (T2, 2026-12-11)
+**Options:**
+- **Eight bytes (one 64-bit number), named `ContentRef`, with the no-content value as the default.** A table
+  store column holds `long` or `Fixed64` only, both eight bytes, and the store's byte form is "each column's
+  values as they are in memory" with every block eight-aligned (src/Economicon.Sim/TableStore.cs:11-30 and
+  :270-294; `ByteForm.ZerosAfter` pads to 8). An eight-byte reference becomes a column type exactly as
+  `Fixed64` is, by one type code, and every byte-form invariant T3's read-back and T6's chunking rest on
+  ("every store's byte form is a multiple of 8 B, so a chunk boundary never splits a value", T1 above) is
+  untouched.
+- **Four bytes (one 32-bit number).** Half the bytes in state, and `ComponentLayout` already holds four-byte
+  fields (src/Economicon.Sim/ComponentLayout.cs:71-86). But a four-byte **column** would be the first whose
+  block is not a multiple of eight: a column of three references ends 12 bytes in, so the next column's block
+  would start unaligned and the form would need per-block padding, a change to the byte form of every table,
+  which is `m1-table-stores-hashing`'s and not this goal's. Keeping the type four bytes *and* out of table
+  columns would leave "it can sit in a table store column" (goal.md, *Done when*) unmet.
+- **No "no content" value at all.** A game would reserve a def for "nothing". Rejected: a new table column
+  and a new component start as zero bytes, and under a plain dense ID those zeros name the def at dense ID 0.
+  The precedent in this engine is the other way: the default entity ID is "one no allocator can ever hand
+  out" (src/Economicon.Core/EntityId.cs:26-31).
+
+**Sources:** read in this session: src/Economicon.Sim/TableStore.cs:11-30 and :255-294 (the column types, the
+form, and the eight-byte block alignment); src/Economicon.Sim/ComponentLayout.cs:24-86 (which types a
+component holds, and why the list is fixed - the build games ship as keeps only the registered type's
+fields); src/Economicon.Core/EntityId.cs:7-33 (the default value made unreachable on purpose);
+src/Economicon.Analyzers/ByteFormatSource.cs:28-40 and :134-150 (the generator's kinds have a fixed size and
+are written through `ByteWriter` calls, and `ByteWriter` lives in `Economicon.Core`, **below**
+`Economicon.Content`, so a content reference can never be a kind of the format; a marked struct inside
+another is written through its own generated `Write`, and the generated reader sets every member in an object
+initializer, so the member it sets must be settable); src/Economicon.Core/ByteWriter.cs and
+src/Economicon.Core/ByteReader.cs (the calls the generated code makes); work/m3-defs-database/goal.md:136-139
+and :264-266 ("M2 owns both types ... this goal never defines its own version of either", and "the dense ID
+is the slot", so a dense ID starts at 0 and 0 cannot mean nothing). The task's acceptance names
+`m3-defs-database`'s A4 and A5 among the sources; that goal has **no questions.md yet**, only goal.md, so
+what stands in for them is its own *Decisions already made* above, and A5's "one dense-ID space over every
+def" is work/m2-snapshots/goal.md's wording of it.
+
+**Chosen:** eight bytes, named `ContentRef`, holding **the dense ID plus one**, with the no-content value as
+the default and `DenseId` giving `NoContent` (-1) for it. The shift is what makes the zero bytes of a new
+column or a new component mean no content rather than the first def, while leaving `m3-defs-database` free to
+keep "the dense ID is the slot". It also makes every one of the eight bytes' values a reference: a number
+outside a dense ID's range (negative, or past `int.MaxValue` plus one) reads back as no content, so bytes from
+a save or a peer can never be read as a def slot that is not there, which the generated reader cannot check
+for itself. `ContentRef` is itself marked for the byte format, so a marked struct may hold one; its one
+member is private, because what a caller means is the dense ID and not the number held. The form is frozen in
+tests/Economicon.Content.Tests/ContentRef.Bytes.verified.txt.
+
+### Decision: the ID table's sections, its builder and its byte layout (T2, 2026-12-11)
+**Options:**
+- **A section named by a `NamespacedId`, with `engine:stores` and `engine:content` as the two the engine
+  uses.** Any goal can add a section without changing the type, which is what the moddability rule asks of a
+  set anything might add to (.claude/rules/moddability.md, "No closed sets of content"), and it is the same
+  `pack:name` identity everything else in the engine is named by.
+- **A fixed set of sections (an enum, or two named members on the table).** Smaller, and two sections are all
+  that is known to be needed. Rejected: `m3-save-pack-changes` remaps through this table and `m2-saves` may
+  number more than the stores; an enum would have to be edited by each, and an enum over a set that grows is
+  what the moddability rule bans outright.
+- **Entries written in the order they were added.** Fewer parts. Rejected: two tables with the same mapping
+  would then have different bytes depending on the order a caller built them in, and `m3-defs-database` needs
+  "the same packs give an equal table in two runs" (work/m3-defs-database/goal.md:94-99). Sorting at build,
+  sections by their ID and entries by their dense ID, gives one table one byte form, and lets the reader's
+  "strictly ascending" check refuse a repeated section or a repeated dense ID by the order alone, so neither
+  needs a second check.
+- **Refusing a clash at `Build()` rather than at `Add`.** Rejected: at `Add` the message can name what the
+  entry being added clashed with, and the caller's own line is the one that throws.
+
+**Sources:** read in this session: src/Economicon.Core/ByteReader.cs (every count is given a limit and a
+smallest element size and is checked against the bytes really left; an ID read is capped at
+`NamespacedId.MaxLength` and refuses whatever the ID rule refuses; a length of zero reads back as the default
+ID); src/Economicon.Core/ByteWriter.cs:107-124; src/Economicon.Core/ByteFormatException.cs (its constructor is
+public, so `Economicon.Content` raises the same one exception the reader does, the pattern
+src/Economicon.Sim/SetTunable.cs:66-82 already follows); src/Economicon.Core/NamespacedId.cs:70-100 (ordinal
+comparison, so the sort is the same on every machine and under any culture, and a key-based hash code, so a
+dictionary of IDs is not salted per process); src/Economicon.Sim/TableStore.cs:11-30 (a store's form starts
+with a version, which this one follows); work/m3-defs-database/goal.md:94-99 (what the content section must
+give); docs/design/2026-12-04-engine-design.md sections 4.3 and 6 (every snapshot carries the table; a dense
+integer means nothing outside its run).
+
+**Chosen:** sections named by `NamespacedId`, two constants for the engine's own (`engine:stores`,
+`engine:content`), a builder that refuses a clash as it arrives, and this byte form, version 1, every number
+little-endian:
+
+    version (UInt32, 1)
+    how many sections (Count, under maxSections)
+      each section, ascending by its ID:
+        its ID (NamespacedId)
+        how many entries (Count, under maxEntriesPerSection)
+          each entry, ascending by its dense ID:
+            the dense ID (UInt32)
+            the pack:name (NamespacedId)
+
+Read under the limits the caller passes, never constants. A table is refused with `ByteFormatException`, and
+no other exception, for: a version that is not 1; a section or a name with no text; sections or dense IDs not
+strictly ascending (which covers a repeat of either); one `pack:name` twice in a section; a dense ID past
+`int.MaxValue`; a count past the caller's limit or past the bytes left; and being cut short anywhere. Each
+message says which byte **of the table** went wrong, counted from the table's own start, because a table is
+read out of the middle of a snapshot and the reader gives what is left rather than where it is.
+**What it would cost to change later:** the byte form is frozen in
+tests/Economicon.Content.Tests/IdTable.Bytes.verified.txt; changing it before `m2-saves` ships costs that
+golden and T4's snapshot writer, and after a save exists costs a migration.
+
+### Notes for review this task added
+- `src/Economicon.Content/PublicAPI.Unshipped.txt`: declares `ContentRef` (its members and the `Write` and
+  `Read` the build generates into it), `IdTable`, `IdTableSection` and `IdTableBuilder` - the types goal.md's
+  *Owner files this goal may change* names for this task. Nothing was removed.
+- `tests/Economicon.Content.Tests/ContentRef.Bytes.verified.txt` (new): freezes the content reference's fixed
+  little-endian byte form, which goal.md's *Done when* asks for.
+- `tests/Economicon.Content.Tests/IdTable.Bytes.verified.txt` (new): freezes the ID table's byte form, which
+  the same item asks for.
+- No existing golden, baseline, test or setting was changed, and `Economicon.Sim`'s declared public API did
+  not move: a column's type code and the list of types a component field may be are both internal.
+
+### What changed in `Economicon.Sim`, and why it belongs to this task
+Goal.md's *Done when* says the reference exists "so it can sit in a table store column, an entity component
+and a `[ByteFormat]` struct", and the task's acceptance asks for a test of each. A component of references
+and a component struct holding one needed one condition in `ComponentLayout.BytesOf` (that list is fixed on
+purpose, for the build games ship as); a column of references needed a type code in `TableStore`
+(`ContentRefCode = 3`), its array, its block and its refusal message. Both are additive: no table that exists
+has a column of this type, so no store's bytes and no committed hash moved.
+
+### Follow-ups noticed (not tasks)
+- A grid-shaped table with a reference column cannot be drawn as a picture; `GridStoreImage` already refuses
+  it with the right message (src/Economicon.Sim/GridStoreImage.cs:85-93), which until now no world could
+  reach. A test through a real world would retire `m2-field-images`' A8 note; nothing is wrong today.
+- `IdTable.TryGetSection` walks the sections. With two or three that is right; a table with many sections
+  would want a lookup.
+- `ContentRef` has no ordering. Nothing sorts references yet; `m3-defs-database` may want it.
