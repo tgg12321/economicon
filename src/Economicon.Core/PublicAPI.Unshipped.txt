@@ -122,6 +122,7 @@ static Economicon.Core.Fixed64.operator *(Economicon.Core.Fixed64 left, Economic
 static Economicon.Core.Fixed64.operator /(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
 override Economicon.Core.Fixed64.ToString() -> string!
 static Economicon.Core.Fixed64.explicit operator double(Economicon.Core.Fixed64 value) -> double
+static Economicon.Core.Fixed64.explicit operator float(Economicon.Core.Fixed64 value) -> float
 Economicon.Core.DMath
 static Economicon.Core.DMath.Abs(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
 static Economicon.Core.DMath.Abs(long value) -> long
