@@ -918,3 +918,159 @@ that sit right on the 1 s line are on `main` and belong to `m1-jobs`, `m1-entiti
   every committed copy, so it is not worth doing inside this goal.
 - The verb leaves a schema of a def type that has since been unregistered in the folder (A11). Nothing points
   at it, so nothing reads it, but a modder clearing a folder by hand is the only way it goes.
+
+## 2026-12-11, T5: the sample's and the mod's schemas, frozen as committed copies
+
+The four files `econ content schema` writes for a registry holding the sample base pack's two def types and
+the stand-in mod's one are committed beside the test that writes them, and compared as bytes:
+
+| committed copy | the file the verb writes |
+|---|---|
+| `tests/Economicon.Cli.Tests/DefSchema.SampleThing.verified.txt` | `sample~thing.schema.json` |
+| `tests/Economicon.Cli.Tests/DefSchema.SampleGroup.verified.txt` | `sample~group.schema.json` |
+| `tests/Economicon.Cli.Tests/DefSchema.TestModWidget.verified.txt` | `testmod~widget.schema.json` |
+| `tests/Economicon.Cli.Tests/DefSchema.DefFile.verified.txt` | `defs.schema.json` |
+
+`ContentSchema_TheFileItWrote_IsTheCommittedCopyOfItByteForByte` (four cases, one per file) runs
+`Program.Run(["content", "schema", <folder>], registry)` - the same entry point as the binary, with the def
+types handed in-process, because `econ` knows none of its own before M6 - and compares what landed in the
+folder with the committed copy.
+
+What I looked at, beside the tests: all four files as they were written, checked by hand against the records
+behind them before being committed. `sample~thing.schema.json` has a field of every kind (`count` an integer
+in `long`'s range, `rate` a number in `Fixed64`'s, `enabled` a boolean, `label` text, `needs` a reference
+under the `pack:name` rule, `steps` an array of integers, `measure` the nested record with its own two
+fields, `output` the rule field as text) and a `required` list of exactly the seven `required` properties of
+`ThingDef` plus `type` and `id`, with the two nullable ones (`output`, `note`) left out of it;
+`sample~group.schema.json` is lists of each kind including a list of records; `testmod~widget.schema.json`
+carries `madeIn` camel-cased, which is the name a def file writes; `defs.schema.json` is the array whose
+items are a `oneOf` over the three def types' files, in registration order.
+
+### Decision: how a golden schema is compared, and why text comparison is byte comparison here (T5, 2026-12-11)
+
+**Options:**
+
+- **`Golden.Verify` on the file's text, plus one assertion that the file's bytes are that text in UTF-8.**
+  `Golden.Verify` (`src/Economicon.Testing/Golden.cs`) is the repo's own golden helper: it compares the text
+  ordinally, names the first differing line, and leaves a `.received.txt` beside the golden on a failure. It
+  reads the golden with `File.ReadAllText`, which does not touch line endings but does swallow a
+  byte-order mark, so on its own it would be green over a golden that carried one. The second assertion
+  closes that: `File.ReadAllBytes(written)` equals `Encoding.UTF8.GetBytes(File.ReadAllText(written))` only
+  if the written file is that text in UTF-8 with nothing in front of it.
+- **A bytes overload of `Golden`.** A true byte comparison in one call, but it means a new public member on
+  `Economicon.Testing` (a declared public API change) for a difference the two lines above already cover, and
+  a worse failure message unless it decodes the bytes to find the differing line - which is the text
+  comparison again.
+
+**Evidence** (read and run this session): `.gitattributes` holds `* text=auto eol=lf`, so a `.verified.txt`
+is LF in the working tree on all three operating systems, and `File.ReadAllText` keeps whatever line ending
+the file holds - a golden checked out as CRLF would turn the test red, never falsely green.
+`ContentSchema_EveryFileItWrites_EndsEveryLineWithOneNewlineAndNoCarriageReturn` (T4) already holds the
+written side to LF.
+
+**Chosen: `Golden.Verify` on the text with the UTF-8 assertion beside it.** It is the comparison the repo
+already uses for a frozen format, it needs no new public surface, and the pair is byte-exact.
+
+### The test goes red when a field of a sample def type is renamed
+
+`ThingDef.Note` was renamed to `Remark` (`samples/SampleBasePack/ThingDef.cs`, the one line) and the test run
+again:
+
+```
+Failed ContentSchema_TheFileItWrote_IsTheCommittedCopyOfItByteForByte("sample~thing.schema.json","DefSchema.SampleThing")
+  Line 69 is '    "note": {' but the test produced '    "remark": {' in golden file
+  ...\tests\Economicon.Cli.Tests\DefSchema.SampleThing.verified.txt. What the test produced is in
+  ...\tests\Economicon.Cli.Tests\DefSchema.SampleThing.received.txt. A golden file freezes a format: change
+  it only when the change is meant.
+Failed!  - Failed: 1, Passed: 3, Skipped: 0, Total: 4
+```
+
+The other three cases stayed green, which is what a one-file-per-def-type copy is for: a renamed field of one
+def type names that def type's own file. The rename was reverted (`git checkout -- samples/SampleBasePack/ThingDef.cs`)
+and the `.received.txt` it left deleted; `git status --porcelain` is clean of both.
+
+### The mod's kind of content arrives from its registration alone
+
+```
+> git grep -n -i "schema" -- testmods/ samples/
+(no output)
+> git grep -n -i -E "SampleBasePack|TestMod|sample:thing|sample:group|testmod:widget" -- src/
+(no output)
+```
+
+No line of the stand-in mod's code and no line of the sample pack's names the schema; the mod's def type is
+in the written schemas because `WidgetPack.Register(registry)` calls `DefTypeRegistry.Add<WidgetDef>`, the
+one public call every def type goes through (`testmods/TestMod/WidgetPack.cs:21-25`). And no file under
+`src/` names either of them, which `NoFileTheEngineShips_NamesATestPack`
+(`tests/Economicon.Quality.Tests/TestPackNamesTests.cs`) and `EngineSources_NameTheStandInModNowhere`
+(`tests/Economicon.Quality.Tests/EngineSourcesNameNoModTests.cs`) hold on every run.
+
+### The golden test on the three operating systems
+
+CI run 48732900926 on `goal/m3-schema-session-checks`, the push of commit `d3cf5b0` (the commit that adds the
+golden test and the four committed copies). Every job green:
+
+| job | what it said |
+|---|---|
+| `check (windows-latest)` | `GREEN in 755.0s` |
+| `check (ubuntu-latest)` | `GREEN in 670.8s` |
+| `check (macos-latest)` | `GREEN in 968.6s` |
+| `native-aot` | success |
+| `compare-trails` | success |
+
+Each `check` job runs `scripts/check.ps1 -Full`, which runs the whole suite, so the four golden cases ran on
+all three operating systems and the bytes the verb writes are the same on each. The gate prints a summary
+rather than test names, so the per-OS evidence is the green gate, not a line naming the test.
+
+### T5 evidence
+
+`pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 47.4s` (build 18.6s, tests (fast) 25.6s, guard scan
+3.2s). The new test is `ContentSchema_TheFileItWrote_IsTheCommittedCopyOfItByteForByte`, four cases, 74 ms
+for all four.
+
+The gate in the game repo, built against this worktree, with the engine root pointed at it and the game repo
+as the working folder:
+
+```
+[ok  ] build            10.8s
+[ok  ] tests (fast)      7.1s
+[ok  ] guard scan        0.2s
+GREEN in 18.1s
+```
+
+and `git status --porcelain` in that repo printed nothing afterwards. `EngineRoot` is the override the game
+repo's `Directory.Build.props:5` documents for exactly this ("override with -p:EngineRoot=<path>/"), read
+from the environment, so no file in that repo changed to point it at a worktree.
+
+Notes for review this task added, with their reason:
+
+- `tests/Economicon.Cli.Tests/DefSchema.SampleThing.verified.txt`,
+  `DefSchema.SampleGroup.verified.txt`, `DefSchema.TestModWidget.verified.txt` and
+  `DefSchema.DefFile.verified.txt`: the committed copy of the written schemas this task's own Done-when item
+  asks for. New golden files, not a re-recording of an existing one; each was read by hand against the record
+  behind it before it was committed (above). They carry JSON under a `.verified.txt` name because that is
+  what `Golden.Verify` compares against, which is the repo's one golden helper.
+- `src/Economicon.Content/PublicAPI.Unshipped.txt` is still listed from T2 and T4; T5 changed no public
+  member.
+
+### Follow-ups (not tasks)
+
+- Nothing new. T3's and T4's follow-up (the bounds of a whole number and of a `Fixed64` repeated on every
+  field of that kind) is now visible in the committed copies, which are 1.7 kB each for a nine-field def
+  type; a `$defs` entry per kind would roughly halve them. It would change every committed copy, so it stays
+  a follow-up rather than work inside this goal.
+
+### No task is left to work
+
+With T5 passing, every remaining task is blocked on another child reaching `main`, which is what goal.md's
+*Dependencies and blocked work* says to do rather than guess at a shape that is not written yet:
+
+- T6 waits on `m3-inheritance-patching` (`parent` and the patch operations in the schema);
+- T7 waits on `m3-fingerprint` and `m2-multi-peer-checks` (the session-start comparison);
+- T8 waits on `m3-fingerprint` and `m2-replays` (the fingerprint in a replay file);
+- T9 waits on `m3-world-content`, `m2-multi-peer-checks` and `m2-replays` (the sample content scenario).
+
+None of the four is an owner question. `m3-inheritance-patching` has a goal folder but no plan, and the other
+three have no goal folder at all. The orchestrating session restarts the autopilot on this goal when the
+first of them lands. status.md is `stuck` for that reason: the schema half of the goal (its first three
+*Done when* items) is finished and green on all three operating systems.

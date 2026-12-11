@@ -91,7 +91,7 @@
       "depends": [
         "T4"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 3, the schema half of outcome 8 (\"A mod can use it\"), and the game repo's half of outcome 9; goal.md, *Approach* step 3. The repo's goldens are `*.verified.*` files beside their test (`tests/Economicon.Cli.Tests/WidgetSale.verified.txt` is the nearest pattern), so the schemas go the same way rather than through a new comparison helper. The sample pack is `samples/SampleBasePack` (`ThingDef`, `GroupDef`, with `MeasureDef` nested) and TestMod's type is `testmods/TestMod/WidgetDef.cs` (with `GradeDef` nested); both already register through `DefTypeRegistry.Add`, which is what makes the \"no extra code\" claim checkable. The refusal half of outcome 8 is T7 and T8."
     },
