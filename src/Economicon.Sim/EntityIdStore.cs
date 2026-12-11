@@ -85,9 +85,9 @@ internal sealed class EntityIdStore : IWorldStore
         var length = bytes.Length;
         var (counterBytes, freeBytes) = ReadTheHeader(ref reader, length);
         var counters = MemoryMarshal.Cast<byte, uint>(reader.ReadRawBytes("EntityIdStore.ReuseCounters", counterBytes));
-        RefuseBytesThatAreNotZero(ref reader, length, counterBytes, "EntityIdStore.CounterPadding");
+        ByteForm.ReadTheZerosAfter(Id, ref reader, length, counterBytes, "EntityIdStore.CounterPadding");
         var freeSlots = MemoryMarshal.Cast<byte, int>(reader.ReadRawBytes("EntityIdStore.FreeSlots", freeBytes));
-        RefuseBytesThatAreNotZero(ref reader, length, freeBytes, "EntityIdStore.FreeSlotPadding");
+        ByteForm.ReadTheZerosAfter(Id, ref reader, length, freeBytes, "EntityIdStore.FreeSlotPadding");
 
         var reason = Ids.ReasonItIsNotAState(counters, freeSlots);
         if (reason is not null)
@@ -163,18 +163,6 @@ internal sealed class EntityIdStore : IWorldStore
 
     // A block of the form with the zero bytes that fill it up to a multiple of eight.
     private static int Padded(int blockBytes) => blockBytes + ByteForm.ZerosAfter(blockBytes).Length;
-
-    // Checked rather than skipped: a byte of the padding that is not zero is one no writer of the form
-    // produced, and reading it back as a state would give one state two byte forms.
-    private void RefuseBytesThatAreNotZero(ref ByteReader reader, int length, int blockBytes, string what)
-    {
-        var padding = reader.ReadRawBytes(what, ByteForm.ZerosAfter(blockBytes).Length);
-        if (padding.IndexOfAnyExcept((byte)0) >= 0)
-        {
-            throw Refused(length, reader.Remaining, what, FormattableString.Invariant(
-                $"store '{Id}' fills each block up to a multiple of eight bytes with zeros, and these bytes are not all zero"));
-        }
-    }
 
     // The byte the refused value ends at, counted from the store's own start.
     private ByteFormatException Refused(int length, int left, string what, string reason) =>

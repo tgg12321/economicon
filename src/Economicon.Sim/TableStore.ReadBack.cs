@@ -84,14 +84,7 @@ public sealed partial class TableStore
             }
         }
 
-        // Checked rather than skipped: a byte of the padding that is not zero is a byte no writer of the
-        // form produced, and reading it back as a table would give one table two byte forms.
-        var padding = reader.ReadRawBytes("TableStore.HeaderPadding", _header.Length - TypeCodesOffset - _columns.Length);
-        if (padding.IndexOfAnyExcept((byte)0) >= 0)
-        {
-            throw Refused(length, reader.Remaining, "TableStore.HeaderPadding", FormattableString.Invariant(
-                $"store '{Id}' fills its header up to a multiple of {BlockAlignment} bytes with zeros, and these bytes are not all zero"));
-        }
+        ByteForm.ReadTheZerosAfter(Id, ref reader, length, TypeCodesOffset + _columns.Length, "TableStore.HeaderPadding");
     }
 
     // The byte the refused value ends at, counted from the store's own start.

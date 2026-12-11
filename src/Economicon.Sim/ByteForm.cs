@@ -20,6 +20,27 @@ internal static class ByteForm
         Zeros[..((BlockAlignment - (length % BlockAlignment)) % BlockAlignment)];
 
     /// <summary>
+    /// Reads the zero bytes that follow a block of <paramref name="blockBytes"/> bytes and refuses any that
+    /// is not zero. Checked rather than skipped: a byte of the padding that is not zero is one no writer of
+    /// a form produced, and reading it back would give one store two byte forms.
+    /// </summary>
+    /// <param name="store">The store the bytes are being read into.</param>
+    /// <param name="reader">The bytes, positioned at the padding.</param>
+    /// <param name="length">The store's whole byte form, for the byte a refusal names.</param>
+    /// <param name="blockBytes">The block the padding follows.</param>
+    /// <param name="what">What is being read, for the message of a refusal.</param>
+    internal static void ReadTheZerosAfter(
+        NamespacedId store, ref ByteReader reader, int length, int blockBytes, string what)
+    {
+        var padding = reader.ReadRawBytes(what, ZerosAfter(blockBytes).Length);
+        if (padding.IndexOfAnyExcept((byte)0) >= 0)
+        {
+            throw Refused(store, length - reader.Remaining, what, FormattableString.Invariant(
+                $"store '{store}' fills each block of its byte form up to a multiple of {BlockAlignment} bytes with zeros, and these bytes are not all zero"));
+        }
+    }
+
+    /// <summary>
     /// Bytes that are not <paramref name="store"/>'s byte form. The byte counts from the store's own start,
     /// because a store's bytes are read out of the middle of a snapshot and the reader gives what is left of
     /// the input rather than where it is in it.

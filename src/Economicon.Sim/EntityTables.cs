@@ -39,6 +39,25 @@ internal sealed class EntityTables
     /// <summary>Every component registered, in the order the modules registered them.</summary>
     internal IReadOnlyList<Component> Components => _components;
 
+    /// <summary>The most entities the world may hold at once: what bounds every row count read back.</summary>
+    internal int MaximumRows => _maximumRows;
+
+    /// <summary>
+    /// Replaces the rows of <paramref name="table"/> with <paramref name="ids"/>, which a component read
+    /// back out of its own byte form: the IDs are in every one of the table's components' bytes, so each of
+    /// them brings the same rows and the first to be read is what the table takes.
+    /// </summary>
+    internal void Restore(ArchetypeTable table, ReadOnlySpan<EntityId> ids)
+    {
+        // The IDs are ascending, so the last one has the highest slot of them all.
+        if (!ids.IsEmpty)
+        {
+            HoldSlot(ids[^1].Slot);
+        }
+
+        table.Restore(ids, _locations);
+    }
+
     internal void Add(Component component) => _components.Add(component);
 
     /// <summary>Registers the archetype of exactly <paramref name="components"/>.</summary>

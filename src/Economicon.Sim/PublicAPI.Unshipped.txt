@@ -444,3 +444,4 @@ static Economicon.Sim.CommandLoadOrder.operator ==(Economicon.Sim.CommandLoadOrd
 ~override Economicon.Sim.CommandLoadOrder.Equals(object obj) -> bool
 ~override Economicon.Sim.CommandLoadOrder.ToString() -> string
 Economicon.Sim.TableStore.ReadBytes(System.ReadOnlySpan<byte> bytes) -> void
+Economicon.Sim.Component.ReadBytes(System.ReadOnlySpan<byte> bytes) -> void
