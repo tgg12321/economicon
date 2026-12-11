@@ -145,7 +145,8 @@ public static class RuleChecker
         faults.Add(new RuleTypeError(
             RuleTypeErrorKind.WrongResultType,
             tree.Position,
-            $"this gives a {RuleValueTypeNames.Of(rule.Type)}, but {wanted}"));
+            $"this gives a {RuleValueTypeNames.Of(rule.Type)}, but {wanted}"
+            + RuleWholeDivision.HintFor([tree], node => rule.TypeOf(node))));
         return null;
     }
 

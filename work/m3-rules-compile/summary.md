@@ -41,8 +41,9 @@ dotnet run --project src/Economicon.Cli -- content validate <pack set> --json
 ```
 
 `bench engine --json` exits 0 with `rules-load` at 0 bytes and 0 hitches. `rules samples --json` prints
-`{"samples":10000,"rows":82800,"rowsThatFail":23676,"fingerprint":"0x6B7EAA2172098DAB"}` - the constant the
-tests, the three OS CI jobs and the NativeAOT binary all reproduce. `content rules` lists a pack set's
+`{"samples":10000,"rows":82912,"rowsThatFail":23133,"fingerprint":"0x73AC6E0BC80181A4"}` - the constant the
+tests, the three OS CI jobs and the NativeAOT binary all reproduce (it was `0x6B7EAA2172098DAB` over 82800 rows
+until the owner's 2026-12-10 reversal of A5 added `//`; progress.md, the division addendum). `content rules` lists a pack set's
 compiled rules by def and field with `--skip`/`--limit` paging; note that both `content` verbs need the def
 types in-process, so on a real command line they print `"defsChecked":false` until a goal (M6) gives the
 verb a way to load def types from a pack - the broken-rule check of goal.md's step 3 is proved in
@@ -68,7 +69,7 @@ became follow-ups 29 and 30.
 | A2 | The speed trial is throwaway code, and the speed baseline is recorded once, at the end |
 | A3 | Until content files could carry rules, tests built them in code and fractions waited |
 | A4 | Rules are short formulas in plain text, such as `base * 1.5 + 2`, typed into content files |
-| A5 | Dividing whole numbers drops the remainder (`7 / 2` is 3, `-7 / 2` is -3) |
+| A5 | Dividing whole numbers drops the remainder (`7 / 2` is 3, `-7 / 2` is -3) - reversed by you 2026-12-10: `/` gives 3.5, `//` gives 3 and -4 |
 | A6 | Rules are worked out for many rows at a time, a step at a time, not row by row |
 | A7 | A rule may be up to 1,024 characters long and nest up to 32 levels deep |
 | A8 | A minus sign before a number is part of the number, with or without a space |

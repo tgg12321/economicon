@@ -6,6 +6,11 @@
     <EconomiconSimTier>L</EconomiconSimTier>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The scenarios the mod ships travel with the mod, in a folder of its own: a mod's files never land
+         among the engine's, so two packs' scenarios cannot collide (work/m2-run-reports/progress.md, T7). -->
+    <Content Include="scenarios/*.json" Link="testmod/scenarios/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- The engine assemblies a mod sees, and only their public API: Core's numbers, IDs and instruments,
          and Sim's modules, systems and world. -->
     <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />

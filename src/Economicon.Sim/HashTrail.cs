@@ -21,12 +21,17 @@ public sealed class HashTrail
     private int _nextTick;
     private int _ticksHeld;
 
+    // Where the hashes of a tick the trail is not recording are gathered to be combined. Taken once with
+    // the ring, so a host that asks for the world's hash at such a tick allocates nothing for it either.
+    private readonly ulong[] _now;
+
     internal HashTrail(WorldStores stores, int tickCapacity)
     {
         _stores = stores;
         TickCapacity = tickCapacity;
         _ticks = new long[tickCapacity];
         _hashes = new ulong[tickCapacity * stores.All.Length];
+        _now = new ulong[stores.All.Length];
     }
 
     /// <summary>How many of the latest hash ticks the trail keeps.</summary>
@@ -81,6 +86,22 @@ public sealed class HashTrail
         // memory is little-endian wherever a world exists: none is built on any other machine.
         var newest = (_nextTick == 0 ? TickCapacity : _nextTick) - 1;
         return StateHash.Of(MemoryMarshal.AsBytes(_hashes.AsSpan(newest * StoreCount, StoreCount)));
+    }
+
+    /// <summary>
+    /// Every store's hash as it stands right now, combined as <see cref="HashOfTheLatestTick"/> combines a
+    /// recorded tick's: the same number that tick would give had the trail recorded it. Nothing is written
+    /// to the trail, so what it holds is untouched (see <see cref="World.StateHashNow"/>).
+    /// </summary>
+    internal ulong HashOfTheStoresNow()
+    {
+        var stores = _stores.All;
+        for (var store = 0; store < stores.Length; store++)
+        {
+            _now[store] = stores[store].Hash();
+        }
+
+        return StateHash.Of(MemoryMarshal.AsBytes(_now.AsSpan()));
     }
 
     /// <summary>

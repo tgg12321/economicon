@@ -9,8 +9,8 @@
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Net sits on Persistence in design section 3 (Core, Content, Sim, Persistence, Net, Session); until
-         Persistence exists, the layer below is Sim. It sets no tier: it carries bytes and decides nothing. -->
-    <ProjectReference Include="../Economicon.Sim/Economicon.Sim.csproj" />
+    <!-- Net sits on Persistence in design section 3 (Core, Content, Sim, Persistence, Net, Session). It sets
+         no tier: it carries bytes and decides nothing. -->
+    <ProjectReference Include="../Economicon.Persistence/Economicon.Persistence.csproj" />
   </ItemGroup>
 </Project>

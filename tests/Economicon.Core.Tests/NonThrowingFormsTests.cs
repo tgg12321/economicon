@@ -57,6 +57,16 @@ public class NonThrowingFormsTests
             2,
             o => DMath.Multiply(o[0], o[1]),
             (long[] o, out long result) => DMath.TryMultiply(o[0], o[1], out result));
+        yield return Form(
+            "DMath.TryFloorDivide(long)",
+            2,
+            o => DMath.FloorDivide(o[0], o[1]),
+            (long[] o, out long result) => DMath.TryFloorDivide(o[0], o[1], out result));
+        yield return Form(
+            "DMath.TryFloorDivide(Fixed64)",
+            2,
+            o => DMath.FloorDivide(Fixed(o[0]), Fixed(o[1])).Raw,
+            (long[] o, out long result) => Raw(DMath.TryFloorDivide(Fixed(o[0]), Fixed(o[1]), out var quotient), quotient, out result));
         yield return Form("DMath.TryAbs", 1, o => DMath.Abs(o[0]), (long[] o, out long result) => DMath.TryAbs(o[0], out result));
         yield return Form(
             "DMath.TryClamp",

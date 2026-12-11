@@ -68,16 +68,27 @@ public class EngineSuiteTests
     private const string SimEventsPublished = "simEventsPublished";
     private const string SimEventsRead = "simEventsRead";
 
+    private const string CoreLoadRunReport = EngineSuite.CoreLoadRunReportName;
+    private const string SweepLoadSolo = EngineSuite.SweepLoadSoloName;
+    private const string SweepLoad = EngineSuite.SweepLoadName;
+
+    // The sweep pair's definition: 32 core-load worlds a pass, and the sweep's median world at most a tenth
+    // over the same world run alone (goal.md, *Performance*).
+    private const int SweptWorlds = 32;
+    private const int ATenthOver = 110;
     private const string WithNoDiagnostics = EngineSuite.CoreLoadWorldsWithNoDiagnostics;
     private const string WithCaptureOff = EngineSuite.CoreLoadWorldsWithCaptureOff;
     private const string WithCaptureOn = EngineSuite.CoreLoadWorldsWithCaptureOn;
 
-    // The scenarios of the suite whose tick advances a world, in the order one pass runs them: every one of
-    // them reports the order its systems ran in, their times and its state, and no other scenario does.
+    // The scenarios of the suite whose tick advances one world, in the order one pass runs them: every one
+    // of them reports the order its systems ran in, their times and its state, and no other scenario does.
+    // The sweep pair is not among them: a measured tick of either runs a world of its own from end to end,
+    // so no one world's systems or state is the pass's, and what they report instead is every world's trail
+    // (EngineSuite.SweepLoad.cs).
     private static readonly string[] WorldScenarios =
     [
-        DiagLoad, ScheduleLoad, EntityLoad, CoreLoad, CommandLoad, WithNoDiagnostics, WithCaptureOff,
-        WithCaptureOn,
+        DiagLoad, ScheduleLoad, EntityLoad, CoreLoad, CommandLoad, CoreLoadRunReport, WithNoDiagnostics,
+        WithCaptureOff, WithCaptureOn,
     ];
 
     // Design section 9: 2 a usage error.
@@ -174,6 +185,14 @@ public class EngineSuiteTests
     // The report's name for the entities the pass left alive (progress.md, T9).
     private const string LiveEntityCount = "liveEntityCount";
 
+    // The report's names for what a pass of core-load-run-report did beside its times.
+    private const string TicksRecorded = "ticksRecorded";
+    private const string BytesBuffered = "bytesBuffered";
+
+    // Enough for the one entry that reaches the report writer's flush bound of 4,096 bytes, which is the
+    // bound the hitch writer holds itself to as well (HitchCaptureTests).
+    private const long FlushBoundAndOneEntry = 8 * 1024;
+
     // core-load's definition at the size the epic names (goal.md, *Performance*): 100,000 entities in four
     // archetypes, 1,000 removed and 1,000 spawned a tick, a field store of 65,536 rows, hash interval 1, on
     // eight worker threads. Its churn ratio is entity-load's, so its warm-up is that scenario's 300 ticks -
@@ -214,8 +233,8 @@ public class EngineSuiteTests
             {
                 DiagLoad, FixedMath, DMath, RngDraws, EntityIds, ScheduleLoad, HashLoadScenario, FieldImage,
                 SerializeLoad, PackOrder, EntityLoad, ContentRead, RulesLoadName, JobsLoadOnOneThread,
-                JobsLoadOnEightThreads, CoreLoad, CommandLoad, WithNoDiagnostics, WithCaptureOff,
-                WithCaptureOn, SpritesLoad,
+                JobsLoadOnEightThreads, CoreLoad, CommandLoad, CoreLoadRunReport, WithNoDiagnostics,
+                WithCaptureOff, WithCaptureOn, SweepLoadSolo, SweepLoad, SpritesLoad,
             }));
         Assert.That(Named(scenarios, DiagLoad).WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(Named(scenarios, DiagLoad).MeasuredTicks, Is.EqualTo(MeasuredTicks));
@@ -428,6 +447,9 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, WithCaptureOn, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, ContentRead, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, RulesLoadName, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, CoreLoadRunReport, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, SweepLoadSolo, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, SweepLoad, new ScenarioBaseline(0, 0, 0));
 
         // One picture of the scenario's own grid, so the pass's whole output can be checked below without a
         // size written down here: a picture's compressed length is not promised between .NET versions or
@@ -824,8 +846,8 @@ public class EngineSuiteTests
 
         var scenarios = engine.Scenarios();
         string[] thatCount =
-            [HashLoadScenario, EntityLoad, CoreLoad, CommandLoad, WithNoDiagnostics, WithCaptureOff,
-                WithCaptureOn];
+            [HashLoadScenario, EntityLoad, CoreLoad, CommandLoad, CoreLoadRunReport, WithNoDiagnostics,
+                WithCaptureOff, WithCaptureOn, SweepLoadSolo, SweepLoad];
 
         var thatCountNothing = scenarios.Where(
             scenario => !thatCount.Contains(scenario.Name, StringComparer.Ordinal));
@@ -1110,8 +1132,10 @@ public class EngineSuiteTests
     }
 
     // Loading is the one kind of work this suite measures that may allocate: it runs as a background job and
-    // never inside a tick (docs, design section 4.2). Every other scenario is a tick and says nothing of the
-    // sort, so one byte still fails it (the test below).
+    // never inside a tick (docs, design section 4.2). The sweep pair is loading too, a world built for every
+    // measured tick, and each holds the ticks of its own worlds to zero bytes itself
+    // (EngineSuite.SweepLoad.cs). Every other scenario is a tick and says nothing of the sort, so one byte
+    // still fails it (the test below).
     [Test]
     public void Scenarios_OfTheEnginesSuite_OnlyTheLoadingOnesMayAllocate()
     {
@@ -1121,7 +1145,7 @@ public class EngineSuiteTests
 
         Assert.That(
             scenarios.Where(static scenario => scenario.MayAllocate).Select(static scenario => scenario.Name),
-            Is.EqualTo(new[] { PackOrder, ContentRead }));
+            Is.EqualTo(new[] { PackOrder, ContentRead, SweepLoadSolo, SweepLoad }));
     }
 
     [Test]
@@ -1527,6 +1551,96 @@ public class EngineSuiteTests
             scenario.GetProperty("parallelWork").GetProperty("threadCount").GetInt32(),
             Is.EqualTo(CoreLoadThreads));
         Assert.That(exitCode, Is.Zero);
+    }
+
+    // The scenario that runs core-load through econ run's own path - the report recording, log.jsonl and
+    // hitch capture all on - handed to the verb after plain core-load, which its allowance is read against
+    // (goal.md, *Performance*). The pass leaves no byte allocated on any thread that ran its ticks, its
+    // writers never hold more than their flush bound however many ticks it records, and its times are
+    // reported as a difference from core-load's of the same pass.
+    // Slow: the two passes between them run 2,700 ticks of a world of 100,000 entities.
+    [Test]
+    [Category("Slow")]
+    public void BenchJson_TheRunReportScenario_RecordsEveryTickAtNoAllocationAndReadsAgainstCoreLoad()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+        var baselines = BaselineFile.ReadFrom(path);
+        baselines.Record(TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, CoreLoadRunReport, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var scenarios = engine.Scenarios();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--json", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [Named(scenarios, CoreLoad), Named(scenarios, CoreLoadRunReport)]);
+
+        using var report = JsonDocument.Parse(output.ToString());
+        var scenario = report.RootElement.GetProperty("scenarios")[1];
+        var counts = scenario.GetProperty("counts");
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(scenario.GetProperty("scenario").GetString(), Is.EqualTo(CoreLoadRunReport));
+
+        // Every tick of the pass went through the run's own recording, warm-up and measured alike, and the
+        // world it ticked is the load's, with the fold its scenario file asks for.
+        Assert.That(
+            counts.GetProperty(TicksRecorded).GetInt64(),
+            Is.EqualTo(CoreLoadWarmUpTicks + CoreLoadMeasuredTicks));
+        Assert.That(
+            scenario.GetProperty("systems").EnumerateArray()
+                .Select(system => system.GetProperty("system").GetString()),
+            Does.Contain(CoreLoadModule.FoldSystemId.ToString()));
+        Assert.That(scenario.GetProperty("finalStateHash").GetString(), Is.Not.Empty);
+
+        // The report is written as the run goes: its writers held the flush bound and the one entry that
+        // reached it, and nothing like the bytes of 1,301 ticks of trail (goal.md, *Hitch capture*).
+        Assert.That(counts.GetProperty(BytesBuffered).GetInt64(), Is.InRange(1, FlushBoundAndOneEntry));
+
+        // The bytes of every thread that ran the tick, the tick thread's and the eight pool threads'
+        // (goal.md, *Done when*, "Hitch capture": exactly 0 bytes a tick with the recording and the capture
+        // on).
+        Assert.That(scenario.GetProperty("allocatedBytes").GetInt64(), Is.Zero);
+
+        // Its median and 99th percentile are read against plain core-load's of this same pass.
+        Assert.That(
+            scenario.GetProperty("addedCost").GetProperty("overScenario").GetString(), Is.EqualTo(CoreLoad));
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    // The sweep pair as the suite declares it: 32 worlds a pass, no warm-up world, and the sweep's median
+    // world held to a tenth over the same world run alone earlier in the same pass (goal.md, *Performance*).
+    // A pass of the pair is 64 full-size worlds, minutes of work on the owner's PC and far past what a
+    // hosted runner may spend, so the pair's own numbers are measured in Release and recorded in
+    // progress.md (questions.md, A1 of work/m1-jobs); that a swept world matches the same seed run alone is
+    // proved at a size the suite can run by SweepCommandTests.
+    [Test]
+    public void Scenarios_TheSweepPair_Run32WorldsAndHoldTheSweepToATenthOverThemRunAlone()
+    {
+        using var engine = new EngineSuite();
+
+        var scenarios = engine.Scenarios();
+        var solo = Named(scenarios, SweepLoadSolo);
+        var swept = Named(scenarios, SweepLoad);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((solo.WarmUpTicks, solo.MeasuredTicks), Is.EqualTo((0, SweptWorlds)));
+            Assert.That((swept.WarmUpTicks, swept.MeasuredTicks), Is.EqualTo((0, SweptWorlds)));
+            Assert.That(solo.MedianLimit, Is.Null);
+            Assert.That(swept.MedianLimit, Is.EqualTo(new MedianLimit(SweepLoadSolo, ATenthOver)));
+
+            // Both split their worlds' work across the one pool of eight the suite's core-load scenarios run
+            // on, which is the pool the goal states the sweep's budget over.
+            Assert.That(swept.ParallelWork!.Value.ThreadCount, Is.EqualTo(CoreLoadThreads));
+            Assert.That(solo.ParallelWork!.Value.ThreadCount, Is.EqualTo(CoreLoadThreads));
+        });
     }
 
     // Every scenario of the suite that ticks a world answers for its systems and for its state, and no other

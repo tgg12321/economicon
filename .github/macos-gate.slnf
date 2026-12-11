@@ -11,6 +11,7 @@
       "src/Economicon.Render/Economicon.Render.csproj",
       "src/Economicon.RenderSmoke/Economicon.RenderSmoke.csproj",
       "src/Economicon.Content/Economicon.Content.csproj",
+      "src/Economicon.Persistence/Economicon.Persistence.csproj",
       "src/Economicon.Net/Economicon.Net.csproj",
       "src/Economicon.Session/Economicon.Session.csproj",
       "benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj",
@@ -28,6 +29,7 @@
       "tests/Economicon.Testing.BackgroundCollection.Tests/Economicon.Testing.BackgroundCollection.Tests.csproj",
       "tests/Economicon.Sim.Tests/Economicon.Sim.Tests.csproj",
       "tests/Economicon.Content.Tests/Economicon.Content.Tests.csproj",
+      "tests/Economicon.Persistence.Tests/Economicon.Persistence.Tests.csproj",
       "tests/Economicon.Net.Tests/Economicon.Net.Tests.csproj",
       "tests/Economicon.Session.Tests/Economicon.Session.Tests.csproj"
     ]
