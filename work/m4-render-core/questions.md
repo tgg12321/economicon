@@ -192,6 +192,8 @@ scheme (T1 measured three and chose this one) or fewer validations on the public
 like 0.7 ms. T8 stays blocked meanwhile and no baseline is recorded for the scene.
 **Answer:** _(owner)_
 
+**Answer:** Take the measured time (the recommended choice). Owner, 2026-12-11: the provisional median for the sprites scene becomes 4 ms; the 99th percentile (6.9 ms) and maximum (13.9 ms) stay as they are, and the scene's shape is unchanged. Record the first baseline for this PC against the 4 ms median.
+
 ## A7 (T9, 2026-12-11): The pretend mod's drawing is checked by a test suite of its own
 **Question:** Where does the test that reads the presentation mod's pixels back live?
 **Options:** (a) A test project of its own, `tests/TestMod.Presentation.Tests`, as every other project in the
