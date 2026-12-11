@@ -19,6 +19,9 @@ public class PackOrderTests
     /// <summary>The line a test manifest declares the game versions it works with on.</summary>
     private const int GameVersionsLine = 4;
 
+    /// <summary>The versions every pack of the six-pack set is at, as a range a dependency may ask for.</summary>
+    private const string ARangeEverySixPackIsInside = "[1.0.0,2.0.0)";
+
     private static readonly string[] ByIdAlone = ["aaa", "mmm", "zulu"];
     private static readonly string[] AfterItsDependency = ["zulu", "aaa"];
     private static readonly string[] TheOneSixPackOrder = ["base mmm nnn yankee zulu aaa"];
@@ -404,27 +407,65 @@ public class PackOrderTests
         Assert.That(Ids(order), Is.EqualTo(BaseThenMod));
     }
 
+    [TestCase("0.0.0", TestName = "the lowest version there is")]
+    [TestCase("999999999.999999999.999999999", TestName = "the highest version there is")]
+    public void Of_AnEntryByIdAloneOnAPackAtAVersionNoRangeWouldHaveNamed_OrdersItWithNoFault(string found)
+    {
+        var order = PackOrder.Of([At("base", found), Manifest("mod", "base")]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(order.Ok, Is.True, Faults(order));
+            Assert.That(Ids(order), Is.EqualTo(BaseThenMod));
+        });
+    }
+
+    [Test]
+    public void Of_TheSixPacksWithASatisfiedRangeOnEveryEntryInAllOrders_GivesThatSameOneLoadOrder()
+    {
+        var orders = EverySixPackOrderWithRanges().Select(each => string.Join(" ", Ids(PackOrder.Of(each))));
+
+        Assert.That(orders.Distinct(StringComparer.Ordinal), Is.EqualTo(TheOneSixPackOrder));
+    }
+
     private static ImmutableArray<ContentErrorKind> Kinds(PackOrder order) =>
         [.. order.Errors.Select(each => each.Kind).Distinct().Order()];
+
+    /// <summary>Every fault of an order, for the message of an assertion that expected none.</summary>
+    private static string Faults(PackOrder order) =>
+        string.Join("; ", order.Errors.Select(fault => fault.ToString()));
 
     /// <summary>A pack that depends on nothing and declares the game versions it works with.</summary>
     private static PackManifest WorkingWith(string id, string gameVersions) =>
         Written(id, "1.0.0", gameVersions, []);
 
+    private static ImmutableArray<PackManifest> TheSixPacks() => SixPacksNeeding(string.Empty);
+
+    /// <summary>
+    /// The same six packs, every dependency entry asking for versions the pack it names is at: a satisfied
+    /// range adds no fault and moves no pack, so the set loads in the one order it loads in without ranges.
+    /// </summary>
+    private static ImmutableArray<PackManifest> TheSixPacksWithRanges() =>
+        SixPacksNeeding(" " + ARangeEverySixPackIsInside);
+
     // The six-pack set the determinism test drives: two packs with nothing to follow, three following
-    // `base`, and `aaa` - which sorts first of all six - following `zulu`, which sorts last.
-    private static ImmutableArray<PackManifest> TheSixPacks() =>
+    // `base`, and `aaa` - which sorts first of all six - following `zulu`, which sorts last. Every one of
+    // them is at 1.0.0, so one range covers them all.
+    private static ImmutableArray<PackManifest> SixPacksNeeding(string versions) =>
     [
-        Manifest("aaa", "zulu"),
+        Manifest("aaa", "zulu" + versions),
         Manifest("base"),
         Manifest("mmm"),
-        Manifest("nnn", "base"),
-        Manifest("yankee", "base"),
-        Manifest("zulu", "base"),
+        Manifest("nnn", "base" + versions),
+        Manifest("yankee", "base" + versions),
+        Manifest("zulu", "base" + versions),
     ];
 
     private static IEnumerable<ImmutableArray<PackManifest>> EverySixPackOrder() =>
         Permutations([.. TheSixPacks()]).Select(each => each.ToImmutableArray());
+
+    private static IEnumerable<ImmutableArray<PackManifest>> EverySixPackOrderWithRanges() =>
+        Permutations([.. TheSixPacksWithRanges()]).Select(each => each.ToImmutableArray());
 
     private static IEnumerable<List<PackManifest>> Permutations(List<PackManifest> left)
     {
