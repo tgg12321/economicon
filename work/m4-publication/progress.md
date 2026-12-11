@@ -163,6 +163,10 @@ contended path longer than one exchange.
   `TryTake_WithNothingPublishedSinceTheLastTake_ReportsNothingYet`,
   `Constructor_FewerBuffersThanTheSchemeNeeds_FailsNamingTheMinimum`,
   `PublishTakeAndRelease_AfterWarmUp_AllocateNothing` (0 bytes, `Allocation.Measure`).
+- CI at the head of the branch (`8d81f29`): all five jobs green - Windows x64, Linux x64 and macOS ARM64,
+  the NativeAOT job and the hash comparison. The macOS ARM64 job is the one that matters here: it runs the
+  100,000 hand-over stress test on the weaker memory ordering, which is where a scheme that leans on ordinary
+  reads and writes would fail (goal.md, Risks).
 - Slow tests, 3 in `PublicationHandoverScaleTests`: the million-publication run, the `publish-load`-size
   measurement, and the sequence lock's own numbers on the same payload. They report times and assert only
   counts and order, so a busy PC cannot make them red (A1).
