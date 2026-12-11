@@ -490,7 +490,10 @@ public class EngineSuiteTests
             engine.FieldImageBytesWritten,
             Is.EqualTo((FieldImageWarmUpTicks + FieldImageMeasuredTicks) * onePicture.BytesWritten));
         Assert.That(output.ToString(), Does.Contain($"produced {engine.FieldImageBytesWritten} bytes"));
-        Assert.That(exitCode, Is.Zero);
+
+        // The whole report as the message: a pass that failed on one machine and not another says which
+        // scenario and which number it was, without another run to find out (progress.md, T11).
+        Assert.That(exitCode, Is.Zero, output.ToString());
     }
 
     // The verb handed this scenario alone, so the sum checked below is of its own 106 ticks and says nothing

@@ -149,3 +149,22 @@ every save, and `SnapshotWriter`'s counters (`SavesWritten`, `SavesRefused`, `Pr
 reads while a save is being written.
 **To change it later:** one line where a save is handed over or written, and the benchmark's own byte-per-save
 number would move; nothing of the byte form, the pool or the report would.
+
+## A6 (T10, 2026-12-11): The shipped scenario runs the world and claims its grid; saves stay in the benchmark
+**Question:** The shipped `autosave-load` scenario file is meant to leave a report "with the autosave numbers
+in it". Scenario file format 1 has no setting for taking saves and report format 1 has no section for them,
+so what does the shipped file's report carry?
+**Options:** (a) Extend both formats: a `settings.autosaveEveryTicks` in the scenario file and a `saves`
+section in `report.json`. Format 1 refuses a file holding a field it does not have
+(`docs/formats/scenario-file.md`, *What is refused*, reason 4), so this is a new format version of two
+shipped formats, their readers, their goldens and their docs - a goal of its own, and goal.md's own *Done
+when* item for this task asks only that "`econ run` on it exits 0 and later children run it like any other".
+(b) Ship the world and let the report carry the world's own numbers, with claims about the grid so the report
+shows the state the snapshot work added. The save numbers already have a reader: `econ bench --json` reports
+every save of the `autosave-load` suite scenario (T8), which is where goal.md's *Report* item puts them.
+**Chosen:** (b). `scenarios/autosave-load.json` names `engine:core-load` and `engine:autosave-load`, runs 200
+ticks on 8 threads with a checkpoint every tick, and claims four of the grid's cells, so `report.json` carries
+both modules, a hash trail of a state that holds the 32 MB grid, and four claims about the grid's own values,
+all held. Measured: `econ run scenarios/autosave-load.json --json` exits 0, `pass` true, 4 of 4 claims held.
+**To change it later:** the file gains a settings field and the report a section, both behind a format
+version bump; the file's modules, its claims and the catalog entry would stay as they are.

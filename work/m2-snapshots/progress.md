@@ -1783,3 +1783,127 @@ either.
   never be loaded into one that has none - it is refused for the engine's store before it reaches any mod's.
   That is correct and tested as it stands; `m2-saves`' refusal listing the *modules* a save needs is the
   message that will say it in the player's terms.
+
+## 2026-12-11, T10: `autosave-load` as a shipped scenario file
+
+`m2-run-reports` is on `main`, so the task was not blocked: `origin/main` carries `scenarios/core-load.json`,
+`scenarios/diag-load.json` and `docs/formats/scenario-file.md`.
+
+### `origin/main` merged first
+The branch was 86 commits behind. Nine files conflicted; all nine were both sides adding to the same place,
+and the resolution kept both sides:
+
+- `src/Economicon.Sim/Component.cs` and `Component{T}.cs`: this branch's `RestoreColumn` and main's
+  `ValueBytes` are different members. Both kept.
+- `src/Economicon.Sim/ComponentLayout.cs`, `ModuleBuilder.cs`: doc comments only.
+- `src/Economicon.Sim/World.cs`: both sides had added `StoreCount` and a `GetStore(int)`. Main's naming
+  (`order`) is the one on `main`, so it stands, with this branch's sentence about the snapshot kept in the
+  doc comment. The duplicate `World.GetStore(int index)` line was dropped from
+  `src/Economicon.Sim/PublicAPI.Unshipped.txt`, which now declares `GetStore(int order)` once.
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`, `src/Economicon.Sim/PublicAPI.Unshipped.txt`: the union of
+  both sides' entries, checked afterwards with `comm -23` against each side: no entry of either was lost,
+  and no line is in either file twice.
+- `src/Economicon.Cli/EngineSuite.cs` and `tests/.../EngineSuiteTests.cs`: main added
+  `core-load-run-report` and the sweep pair to the scenario list, the disposal, the world-scenario list, the
+  baselines and the counting list; this branch added `autosave-load` to the same five places. Both, with
+  `autosave-load` last in each, which is the order the suite had it in.
+
+Afterwards `git show <ref>:<file>` was used to list every member signature of both sides of `World.cs` and
+`Component.cs` and check each is still present in the merged pair of files: all present on both sides.
+
+The merge put two files over the guard's 400-line limit, which is a real failure and not a setting to
+loosen, so each was split along a responsibility it already had:
+
+- `src/Economicon.Sim/World.Tick.cs` (new): `Advance`, `RunTick`, `RunSystems` and `ContextAt` - how a world
+  runs one tick, beside `World.Commands.cs` and `World.Restore.cs`. `World.cs` 414 to 288 lines.
+- `src/Economicon.Sim/Component.ReadBytes.cs` (new): `ReadBytes`, `CheckItCanBeRestoredFrom`, the four
+  readers and `_restored` - the half that refuses, every check before a row or value has moved. `Component`
+  became `partial`. `Component.cs` 437 to 288 lines.
+
+Both splits are line moves: no statement changed, and the signature check above covers them.
+
+### What T10 added
+- `scenarios/autosave-load.json`: `engine:autosave-load`, naming `engine:core-load 1.0.0` and
+  `engine:autosave-load 1.0.0` in that order, seed 1, 200 ticks, a checkpoint every tick,
+  `maximumEntities` 100,000 and `workerThreads` 8 - `core-load.json`'s own shape - and four claims about the
+  grid's cells (`engine:autosave-grid/0/0` = 0, `/0/3` = 3, `/1/0` = 7, `/999999/3` = 6,999,996, which is
+  the fill's `(row * 7) + column`).
+- `src/Economicon.Cli/ModuleCatalog.cs`: `AutosaveLoadModule` joins `OfTheEngine`, so the shipped file
+  resolves against the catalog the binary hands in.
+- `docs/formats/scenario-file.md`: the new file named beside the other two in the list of what ships.
+- `tests/Economicon.Cli.Tests/AutosaveLoadScenarioTests.cs`: three tests, modelled on
+  `CoreLoadScenarioTests`.
+
+### Evidence
+- **Red first:** all three new tests failed with "Could not find file '...\scenarios\autosave-load.json'".
+- `TheShippedAutosaveLoadScenario_NamesBothModulesOfTheBinarysOwnCatalog` - the file's name is
+  `engine:autosave-load` and `ModuleCatalog.OfTheEngine.Build` makes both modules, in the file's order.
+- `TheShippedAutosaveLoadScenario_AsksForTheLoadsOwnShape_AndClaimsTheGridsOwnCells` - 100,000 entities, a
+  checkpoint every tick, more ticks than `CoreLoadModule.FillTicks`, and every claim names the grid store.
+- `Run_OnTheShippedAutosaveLoadScenario_ExitsZero_AndReportsTheGridItClaims` (Slow, 1 s) - `econ run` on
+  the published file exits 0 with nothing on the error stream, the report's `pass` is true, its
+  `scenario.modules` are both modules, every one of its four claims is in it with `pass` true, and its hash
+  trail has one entry per tick.
+- **`pwsh -NoProfile -File scripts/check.ps1`** (fast): `GREEN in 24.8s`.
+
+### Looked at, not only tested
+`econ run scenarios/autosave-load.json --runs tmp/t10 --json` in Release printed
+`{"scenario":"engine:autosave-load","pass":true,...,"ticksRun":200,"ticks":200,"systems":13,"assertions":{"total":4,"failed":0,...},"errors":{"total":0,...}}`,
+exit 0, and left a run folder holding `log.jsonl` and `report.json`. `report.json` read back: both modules
+with their versions, the settings in force, 200 hash-trail entries (tick 0 `417041fa0cc45057`, tick 199
+`c0ad091f4ee148e9`), the four grid claims each with its `expected`, its `actual` and `pass` true, 13
+systems, three metric series, `tickTimes` median 1.62 ms, and one captured hitch (the first tick, 40.5 ms,
+the fill and the JIT - `core-load.json` behaves the same way at the same budget).
+
+### The full gate, before and after the scenario file
+Same machine, same command, one after the other so the load is the same:
+
+- **Before** (the merge commit `4a58152`, in a detached worktree under the gitignored `tmp/`):
+  `[ok] build 31.6s / [ok] tests (all) 363.0s / [ok] guard scan 3.1s` - **`GREEN in 397.6s`**, exit 0.
+- **After** (this branch's head): `[ok] build 6.9s / [ok] tests (all) 397.7s / [ok] guard scan 3.3s` -
+  **`GREEN in 407.9s`**, exit 0.
+
+Tests went 363.0 s to 397.7 s. The scenario file's own cost is three tests, one of them the 1 s run above,
+so +34.7 s is the machine, not the file: the spread on this PC is at least ±50 s (T9's entry measured the
+same merge base at 545.9 s and then 502.2 s), and a third run of this same head came in at 433.1 s of tests.
+
+**The first "after" run was RED, and the cause was the measurement itself.** The `tmp/before-t10` worktree
+sat inside this repo's root, and `Economicon.Quality.Tests.CommittedPackTests` scans the whole worktree root
+for `pack.json`, skipping only `bin/` and `obj/`, so it read the nested worktree's sample pack too and
+reported two packs called `sample`. Removing the worktree (`git worktree remove --force` on the absolute
+path, after `git worktree list` confirmed it was the detached one at `4a58152`) and re-running gave the
+`GREEN in 407.9s` above. Nothing in the repo was changed for it. **Follow-up:** a worktree made under `tmp/`
+for a measurement breaks that test; measurement worktrees belong outside the repo root.
+
+### The branch's CI is red, from before this task
+`gh run list --branch goal/m2-snapshots`: the run on this task's push (48733777122) failed on
+`windows-latest` with `Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated:
+Assert.That(exitCode, Is.Zero) Expected: 0 But was: 1`, and the trail comparison then failed for want of
+that job's trail. The same test failed the same way on run 48727812164, pushed before this task and before
+the merge, so it came in with T8's `autosave-load` bench scenario and is not T10's.
+
+It does not reproduce here: this branch's own full gate is green twice over, and the test passes in Release
+both plainly and with `DOTNET_PROCESSOR_COUNT=4`, which is the runner's core count. That test runs the pass
+on a `StandingClock` with every baseline recorded as zero, so no time and no hitch can fail it; what is left
+is `AutosaveLoad.Faults()` - a generation 2 collection, a refused or missing save, or a save that threw -
+and the test threw the report away. One line now carries it:
+`Assert.That(exitCode, Is.Zero, output.ToString())` in `EngineSuiteTests.cs`, so the next CI run names the
+scenario and the number. Logged as **T11**, because goal.md's *Done when* for `autosave-load` asks for no
+full collection and for the run to exit 0, and that is not met on that machine.
+
+Separately, `econ bench engine --json` run by hand here while the gate's processes were still settling had
+`autosave-load` over its 99th-percentile and maximum budgets (31.1 ms and 76.9 ms against 6.9 ms and
+13.9 ms, 37 hitches) with no collection of any generation, no refused save and 13 of 13 saves written. That
+is the machine under load, not the scenario, and it is the measurement T11 has to separate from the real
+cause.
+
+### Notes for review this task added
+None. The six the check lists are T2's, T3's, T4's, T6's and T7's, each with its reason in the entries
+above. No test was skipped, removed or renamed; `Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_...` gained a
+failure message and no assertion. No setting, golden, baseline, package or CI file changed.
+
+### Follow-ups noticed (not tasks)
+- A measurement worktree under `tmp/` fails `CommittedPackTests`, as above. Worth a line in the workflow's
+  own guidance if a second agent trips on it.
+- `scenarios/autosave-load.json` carries no autosave settings and `report.json` no save section
+  (questions.md, A6). If the owner wants `econ run` to take saves, both formats need a version bump.

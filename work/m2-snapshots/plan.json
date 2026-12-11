@@ -166,6 +166,20 @@
       "depends": [
         "T8"
       ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "`autosave-load`'s bench pass on the CI Windows runner, where it exits 1 and here it does not",
+      "acceptance": [
+        "The reason the whole-suite bench pass exits 1 on `windows-latest` is named from the report the failing assertion now carries: which scenario, which number, and whether it is a full collection, a refused or missing save, or a save that threw.",
+        "The scenario holds on that runner without loosening any budget or re-recording any baseline: a budget or baseline change is an owner question, not this task's work.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green locally and the branch's CI is green on every job, with the trail comparison reaching all four trails."
+      ],
+      "depends": [
+        "T8"
+      ],
       "passes": false,
       "blocked_by": null
     }
