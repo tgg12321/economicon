@@ -55,7 +55,7 @@
       "depends": [
         "T2"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 2 (the fault, the no-follow-on rule and the range edges); goal.md, *Approach* step 3. The check goes where the version of the other pack is known: `PackFaults` in `src/Economicon.Content/PackOrder.cs`, which already walks the packs in ID order and reads each dependency, so one comparison of three integers per entry is added there and the order the faults come out in stays a function of the pack set alone. Ordering runs only when reading found no fault, so a manifest that could not be read never reaches here. The range check must not change load order (goal.md, *Decisions already made*): `Ordered` and the player order are untouched. A pack with no range on an entry is not checked at all."
     },

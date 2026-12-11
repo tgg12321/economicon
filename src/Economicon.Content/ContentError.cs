@@ -68,6 +68,7 @@ public sealed record ContentError
         "rule-syntax",
         "rule-type",
         "malformed-dependency-versions",
+        "dependency-version-mismatch",
     ];
 
     // Indexed by ContentStage, for the same reason.

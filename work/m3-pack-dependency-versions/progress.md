@@ -222,3 +222,62 @@ goal.md grants under *Owner files this goal may change*.
 above), not by the ID the manifest declares, because `UnderTheIdItDeclares` runs after reading. That is
 `main`'s behaviour for every reading fault and no *Done when* item asks for it to change, so it stays as it
 is.
+
+## T3 done: a pack a dependency needs, at a version it does not work with, is a fault (2026-12-11)
+
+**What changed.** When packs are ordered, a dependency entry that asks for versions of a pack the set has
+at a version outside them is one new fault, `DependencyVersionMismatch` (51,
+`dependency-version-mismatch`), appended after `main`'s last kind and declared in the public API. It is a
+stage (a) ordering fault at the range's own line and column, naming the pack, the manifest file, the
+dependency's ID, the version found and the range wanted, with the pack and the dependency as its IDs - the
+same two `MissingDependency` carries. A pack set holding one has no load order, as with every other ordering
+fault.
+
+The check lives in `PackOrder.PackFaults`, where the other pack's version is known, and `PackFaults`' one
+walk over the packs in ID order was kept: the dependency half of it moved into `DependencyFaults`, a method
+of its own, because the grown method passed the 50-line limit. `Ordered`, the player order and the reasons a
+pack sits where it does were not touched, so a range adds a fault and never moves a pack. An entry naming a
+pack by ID alone carries no range and is not checked at all.
+
+**The no-follow-on rule.** The missing-dependency check now looks the dependency's place up instead of
+asking whether it exists, and an entry whose pack the set has not stops there: it is one missing-dependency
+fault and no version fault, because the missing pack is the one thing the modder must fix (and the version
+check has no version to read). A pack depending on a pack that carries a version fault gets no fault of its
+own, because the check only ever reads a pack's own entries. A version fault and a circle on one entry are
+each reported, from two independent passes.
+
+**Evidence.** `pwsh scripts/check.ps1`: GREEN in 33.1s (build, fast tests, guard scan). Red first: the four
+references to the new kind would not compile; then, with the kind in place and the fault block taken out
+again, the 11 new behaviour tests failed, and with the fault block in but the missing-dependency `continue`
+dropped, `Of_ADependencyWithARangeThePackSetHasNot_IsOnlyMissingAndNotAlsoOutsideItsRange` failed - so every
+one of the 12 new behaviours bites. `PackOrderTests` 44 passed. New tests:
+`Of_ADependencyPresentAtAVersionOutsideItsRange_NamesBothPacksTheVersionAndTheRange`,
+`Of_APackSetWithAVersionFault_GivesNoLoadOrderAtAll`,
+`Of_ADependencyWithARangeThePackSetHasNot_IsOnlyMissingAndNotAlsoOutsideItsRange`,
+`Of_APackDependingOnAPackWithAVersionFault_GetsNoFaultOfItsOwnForThat`,
+`Of_AVersionFaultAndACircleOnTheSameEntry_ReportsEachOfThem`,
+`Of_ADependencyRangeAtItsEdges_FaultsOnlyWhenTheVersionFoundIsOutsideIt` (11 cases: the low and the high
+bound included and excluded, above and below an open side, a pinned version found and not found, and
+`(,)`), `Of_AnEntryWithARangeBesideOneWithNone_ChecksOnlyTheEntryThatAsksForVersions`,
+`Of_OnePackNamedTwiceWithRangesItIsOutside_IsOneFaultPerEntryAtItsOwnLine` (A6: two faults, lines 6 and 7)
+and `Of_OnePackNamedTwiceWithRangesItSatisfies_IsOrderedWithoutAFault`. No existing test's body or
+expectation changed; the file's private manifest helpers took a version parameter and a dependency entry
+written as `"<id> <range>"` now becomes the object form, so a test can state a pack's own version and a
+dependency's range while every entry still sits on its own line.
+
+**Looked at it.** Three scratch packs (`t3base` at 1.2.0, `t3mod` needing
+`{ "id": "t3base", "versions": "[1.2.0,2.0.0)" }`, `t3modbad` needing `"[2.0.0,)"`), through
+`econ content validate`. The pair that fits: exit 0, `"ok":true`, `t3base` then `t3mod` with reasons
+`id-tie-break` and `follows-dependency`. The one that does not: exit 1, no pack in the load order and one
+fault, `{"stage":"ordering","kind":"dependency-version-mismatch","pack":"t3modbad","path":"pack.json",`
+`"line":6,"column":35,...,"ids":["t3modbad","t3base"]}`, its message "pack 't3modbad' needs pack 't3base' at
+versions [2.0.0,) and the one being loaded is 1.2.0"; the text output the same fault on one line with
+`t3modbad/pack.json:6:35`. Column 35 is the range's, not the entry's, so the modder is pointed at the text he
+has to change. The CLI still lists a dependency as its ID alone, with no range - that is T5. The scratch
+folder was removed.
+
+**Notes for review.** `src/Economicon.Content/PublicAPI.Unshipped.txt : changed (the declared public API)` -
+the new `DependencyVersionMismatch` kind, which goal.md grants under *Owner files this goal may change*.
+
+**Follow-up noticed.** Nothing new. The CLI's dependency listing and the precise-errors sets are T5's, the
+mod-pack proof through `PackSet.Open` alone is T4's, both already planned.

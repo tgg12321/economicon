@@ -170,4 +170,9 @@ public enum ContentErrorKind
     /// version could match.
     /// </summary>
     MalformedDependencyVersions = 50,
+
+    /// <summary>
+    /// A pack a dependency names is there, at a version outside the versions that dependency says it needs.
+    /// </summary>
+    DependencyVersionMismatch = 51,
 }

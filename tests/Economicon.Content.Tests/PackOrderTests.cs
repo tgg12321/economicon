@@ -35,6 +35,16 @@ public class PackOrderTests
     private static readonly ContentErrorKind[] TheTwoRootFaults =
         [ContentErrorKind.MissingDependency, ContentErrorKind.DependencyCycle];
 
+    private static readonly ContentErrorKind[] TheMissingDependencyAlone = [ContentErrorKind.MissingDependency];
+
+    private static readonly ContentErrorKind[] TheVersionFaultAlone =
+        [ContentErrorKind.DependencyVersionMismatch];
+
+    private static readonly ContentErrorKind[] TheCircleAndTheVersionFault =
+        [ContentErrorKind.DependencyCycle, ContentErrorKind.DependencyVersionMismatch];
+
+    private static readonly int[] TheFirstTwoDependencyLines = [FirstDependencyLine, FirstDependencyLine + 1];
+
     [Test]
     public void Of_PacksThatDependOnNothing_OrdersThemByOrdinalPackId()
     {
@@ -290,12 +300,116 @@ public class PackOrderTests
         Assert.That(refused!.Message, Does.Contain("same"));
     }
 
+    [Test]
+    public void Of_ADependencyPresentAtAVersionOutsideItsRange_NamesBothPacksTheVersionAndTheRange()
+    {
+        var order = PackOrder.Of([At("base", "1.0.0"), Manifest("mod", "base [2.0.0,)")]);
+
+        var fault = order.Errors.Single();
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.DependencyVersionMismatch));
+        Assert.That(fault.Stage, Is.EqualTo(ContentStage.Ordering));
+        Assert.That(fault.Where.Pack, Is.EqualTo("mod"));
+        Assert.That(fault.Where.Path, Is.EqualTo(PackManifest.FileName));
+        Assert.That(fault.Where.Line, Is.EqualTo(FirstDependencyLine));
+        Assert.That(fault.Ids, Is.EqualTo(ModNeedsBase));
+        Assert.That(fault.Message, Does.Contain("[2.0.0,)").And.Contain("1.0.0"));
+    }
+
+    [Test]
+    public void Of_APackSetWithAVersionFault_GivesNoLoadOrderAtAll()
+    {
+        var order = PackOrder.Of([At("base", "1.0.0"), Manifest("mod", "base [2.0.0,)")]);
+
+        Assert.That(order.Ok, Is.False);
+        Assert.That(order.Packs, Is.Empty);
+    }
+
+    [Test]
+    public void Of_ADependencyWithARangeThePackSetHasNot_IsOnlyMissingAndNotAlsoOutsideItsRange()
+    {
+        var order = PackOrder.Of([Manifest("mod", "missing [2.0.0,)")]);
+
+        Assert.That(Kinds(order), Is.EqualTo(TheMissingDependencyAlone));
+        Assert.That(order.Errors.Single().Ids, Is.EqualTo(ModNeedsMissing));
+    }
+
+    [Test]
+    public void Of_APackDependingOnAPackWithAVersionFault_GetsNoFaultOfItsOwnForThat()
+    {
+        var order = PackOrder.Of(
+            [At("base", "1.0.0"), Manifest("mod", "base [2.0.0,)"), Manifest("onmod", "mod")]);
+
+        Assert.That(order.Errors.Single().Ids, Is.EqualTo(ModNeedsBase));
+        Assert.That(order.Errors.SelectMany(each => each.Ids), Has.No.Member("onmod"));
+    }
+
+    [Test]
+    public void Of_AVersionFaultAndACircleOnTheSameEntry_ReportsEachOfThem()
+    {
+        var order = PackOrder.Of([Written("one", "1.0.0", "(,)", ["two [2.0.0,)"]), Manifest("two", "one")]);
+
+        Assert.That(Kinds(order), Is.EqualTo(TheCircleAndTheVersionFault));
+        Assert.That(
+            order.Errors.Where(each => each.Kind == ContentErrorKind.DependencyVersionMismatch),
+            Has.Exactly(1).Items);
+    }
+
+    [TestCase("[1.0.0,2.0.0]", "1.0.0", true, TestName = "the low bound, included")]
+    [TestCase("(1.0.0,2.0.0]", "1.0.0", false, TestName = "the low bound, excluded")]
+    [TestCase("[1.0.0,2.0.0]", "2.0.0", true, TestName = "the high bound, included")]
+    [TestCase("[1.0.0,2.0.0)", "2.0.0", false, TestName = "the high bound, excluded")]
+    [TestCase("(,2.0.0]", "0.0.1", true, TestName = "no low side to fall below")]
+    [TestCase("(,2.0.0]", "2.0.1", false, TestName = "above an open low side's high bound")]
+    [TestCase("[1.0.0,)", "999.0.0", true, TestName = "no high side to rise above")]
+    [TestCase("[1.0.0,)", "0.9.9", false, TestName = "below an open high side's low bound")]
+    [TestCase("[1.2.3]", "1.2.3", true, TestName = "a pinned version, found")]
+    [TestCase("[1.2.3]", "1.2.4", false, TestName = "a pinned version, not found")]
+    [TestCase("(,)", "0.0.0", true, TestName = "every version there is")]
+    public void Of_ADependencyRangeAtItsEdges_FaultsOnlyWhenTheVersionFoundIsOutsideIt(
+        string range,
+        string found,
+        bool inside)
+    {
+        var order = PackOrder.Of([At("base", found), Manifest("mod", $"base {range}")]);
+
+        Assert.That(order.Ok, Is.EqualTo(inside));
+    }
+
+    [Test]
+    public void Of_AnEntryWithARangeBesideOneWithNone_ChecksOnlyTheEntryThatAsksForVersions()
+    {
+        var order = PackOrder.Of(
+            [At("base", "1.0.0"), At("other", "0.5.0"), Manifest("mod", "base [2.0.0,)", "other")]);
+
+        Assert.That(order.Errors.Single().Ids, Is.EqualTo(ModNeedsBase));
+    }
+
+    [Test]
+    public void Of_OnePackNamedTwiceWithRangesItIsOutside_IsOneFaultPerEntryAtItsOwnLine()
+    {
+        var order = PackOrder.Of(
+            [At("base", "1.0.0"), Manifest("mod", "base [2.0.0,)", "base [3.0.0,)")]);
+
+        Assert.That(Kinds(order), Is.EqualTo(TheVersionFaultAlone));
+        Assert.That(order.Errors.Select(each => each.Where.Line), Is.EqualTo(TheFirstTwoDependencyLines));
+    }
+
+    [Test]
+    public void Of_OnePackNamedTwiceWithRangesItSatisfies_IsOrderedWithoutAFault()
+    {
+        var order = PackOrder.Of(
+            [At("base", "1.5.0"), Manifest("mod", "base [1.0.0,)", "base [1.2.0,2.0.0)")]);
+
+        Assert.That(order.Ok, Is.True);
+        Assert.That(Ids(order), Is.EqualTo(BaseThenMod));
+    }
+
     private static ImmutableArray<ContentErrorKind> Kinds(PackOrder order) =>
         [.. order.Errors.Select(each => each.Kind).Distinct().Order()];
 
     /// <summary>A pack that depends on nothing and declares the game versions it works with.</summary>
     private static PackManifest WorkingWith(string id, string gameVersions) =>
-        Written(id, gameVersions, []);
+        Written(id, "1.0.0", gameVersions, []);
 
     // The six-pack set the determinism test drives: two packs with nothing to follow, three following
     // `base`, and `aaa` - which sorts first of all six - following `zulu`, which sorts last.
@@ -342,15 +456,34 @@ public class PackOrderTests
     /// line below.
     /// </summary>
     private static PackManifest Manifest(string id, params string[] dependsOn) =>
-        Written(id, "(,)", dependsOn);
+        Written(id, "1.0.0", "(,)", dependsOn);
 
-    private static PackManifest Written(string id, string gameVersions, string[] dependsOn)
+    /// <summary>
+    /// A pack at a version of its own that depends on nothing: the version a dependency's range on it is
+    /// checked against.
+    /// </summary>
+    private static PackManifest At(string id, string version) =>
+        Written(id, version, "(,)", []);
+
+    /// <summary>
+    /// One dependency entry: a pack ID alone is written as a bare string, as a manifest has always written
+    /// one, and a pack ID and a range with a space between them as the entry form that carries the range.
+    /// </summary>
+    private static string Entry(string dependsOn)
     {
-        var deps = string.Concat(dependsOn.Select(each => $"\n    \"{each}\","));
+        var space = dependsOn.IndexOf(' ', StringComparison.Ordinal);
+        return space < 0
+            ? $"\n    \"{dependsOn}\","
+            : $"\n    {{ \"id\": \"{dependsOn[..space]}\", \"versions\": \"{dependsOn[(space + 1)..]}\" }},";
+    }
+
+    private static PackManifest Written(string id, string version, string gameVersions, string[] dependsOn)
+    {
+        var deps = string.Concat(dependsOn.Select(Entry));
         var text = $$"""
             {
               "id": "{{id}}",
-              "version": "1.0.0",
+              "version": "{{version}}",
               "gameVersions": "{{gameVersions}}",
               "dependencies": [{{deps}}
               ]

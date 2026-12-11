@@ -651,6 +651,7 @@ Economicon.Content.CompiledRules.Rules.get -> System.Collections.Immutable.Immut
 Economicon.Content.ContentErrorKind.RuleSyntax = 48 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.RuleType = 49 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.MalformedDependencyVersions = 50 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.DependencyVersionMismatch = 51 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentLoad.Rules.get -> Economicon.Content.CompiledRules!
 Economicon.Content.ContentStage.Rules = 4 -> Economicon.Content.ContentStage
 Economicon.Content.DefEffect
