@@ -455,3 +455,26 @@ Economicon.Sim.Component.FieldTypeAt(int field) -> System.Type!
 Economicon.Sim.Component.TryReadField(Economicon.Core.EntityId entity, int field, out long value) -> bool
 Economicon.Sim.World.CommandTypeCount.get -> int
 Economicon.Sim.World.GetCommandType(int order) -> Economicon.Core.NamespacedId
+Economicon.Sim.World.CommandPayloadReads(Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> bool
+Economicon.Sim.World.GetRejectedCommand(int index) -> Economicon.Sim.RejectedCommand
+Economicon.Sim.World.RejectedCommandCount.get -> int
+Economicon.Sim.RejectedCommand
+Economicon.Sim.RejectedCommand.RejectedCommand() -> void
+Economicon.Sim.RejectedCommand.RejectedCommand(long Tick, int PlayerSlot, long Sequence, Economicon.Core.NamespacedId Type, Economicon.Core.NamespacedId Reason) -> void
+Economicon.Sim.RejectedCommand.Deconstruct(out long Tick, out int PlayerSlot, out long Sequence, out Economicon.Core.NamespacedId Type, out Economicon.Core.NamespacedId Reason) -> void
+Economicon.Sim.RejectedCommand.Equals(Economicon.Sim.RejectedCommand other) -> bool
+Economicon.Sim.RejectedCommand.PlayerSlot.get -> int
+Economicon.Sim.RejectedCommand.PlayerSlot.init -> void
+Economicon.Sim.RejectedCommand.Reason.get -> Economicon.Core.NamespacedId
+Economicon.Sim.RejectedCommand.Reason.init -> void
+Economicon.Sim.RejectedCommand.Sequence.get -> long
+Economicon.Sim.RejectedCommand.Sequence.init -> void
+Economicon.Sim.RejectedCommand.Tick.get -> long
+Economicon.Sim.RejectedCommand.Tick.init -> void
+Economicon.Sim.RejectedCommand.Type.get -> Economicon.Core.NamespacedId
+Economicon.Sim.RejectedCommand.Type.init -> void
+override Economicon.Sim.RejectedCommand.GetHashCode() -> int
+static Economicon.Sim.RejectedCommand.operator !=(Economicon.Sim.RejectedCommand left, Economicon.Sim.RejectedCommand right) -> bool
+static Economicon.Sim.RejectedCommand.operator ==(Economicon.Sim.RejectedCommand left, Economicon.Sim.RejectedCommand right) -> bool
+~override Economicon.Sim.RejectedCommand.Equals(object obj) -> bool
+~override Economicon.Sim.RejectedCommand.ToString() -> string

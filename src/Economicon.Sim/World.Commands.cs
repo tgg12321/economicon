@@ -33,6 +33,53 @@ public sealed partial class World
         return _registeredCommands.Types[order].Id;
     }
 
+    /// <summary>
+    /// Whether <paramref name="payload"/> reads as the input of the command type <paramref name="type"/>:
+    /// the question the tick that applies a command asks of its bytes
+    /// (<see cref="CommandRejections.UnreadablePayload"/>), asked before anything is submitted. A host that
+    /// writes commands of its own - a scenario file's scripted ones, a tool's - refuses bytes that are not
+    /// an input rather than watching a run reject every command of them.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// No module of this world registered a command type under <paramref name="type"/>, so there is no
+    /// input to read the bytes as (<see cref="CommandTypeCount"/> lists the ones there are).
+    /// </exception>
+    public bool CommandPayloadReads(NamespacedId type, ReadOnlySpan<byte> payload)
+    {
+        foreach (var registered in _registeredCommands.Types)
+        {
+            if (registered.Id == type)
+            {
+                return registered.PayloadReads(payload);
+            }
+        }
+
+        throw new ArgumentException(
+            $"No module of this world registered a command type '{type}'.", nameof(type));
+    }
+
+    /// <summary>
+    /// How many commands the last tick that ran refused: a tick that refused none, and a world that has not
+    /// advanced, have none. Every refusal is also a sim event of the engine's own type for the world's own
+    /// packs (<see cref="CommandRejections.EventType"/>).
+    /// </summary>
+    public int RejectedCommandCount => _rejectedCommands.Count;
+
+    /// <summary>
+    /// The <paramref name="index"/>th command the last tick that ran refused, in the order it refused them,
+    /// which is the order it applied them: what it was and why, with its type and reason named
+    /// (<see cref="RejectedCommand"/>).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="index"/> is negative or is not under <see cref="RejectedCommandCount"/>.
+    /// </exception>
+    public RejectedCommand GetRejectedCommand(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _rejectedCommands.Count);
+        return _rejectedCommands[index];
+    }
+
     /// <summary>How many commands are queued for ticks the world has not run yet.</summary>
     public int QueuedCommandCount => _commandQueue.Count;
 

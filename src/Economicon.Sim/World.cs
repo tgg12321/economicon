@@ -24,6 +24,7 @@ public sealed partial class World
     private readonly SystemStoreAccess _access;
     private readonly CommandQueue _commandQueue;
     private readonly RegisteredCommands _registeredCommands;
+    private readonly RejectedCommands _rejectedCommands;
     private readonly WorldEvents _events;
     private readonly WorldTunables _tunables;
     private readonly Counter<long> _eventsPublished;
@@ -49,6 +50,7 @@ public sealed partial class World
         SystemStoreAccess access,
         CommandQueue commandQueue,
         RegisteredCommands registeredCommands,
+        RejectedCommands rejectedCommands,
         WorldEvents events,
         WorldTunables tunables,
         EntityTables entities,
@@ -60,6 +62,7 @@ public sealed partial class World
         _access = access;
         _commandQueue = commandQueue;
         _registeredCommands = registeredCommands;
+        _rejectedCommands = rejectedCommands;
         _payload = new ByteWriter(built.CommandPayloadByteLimit);
         _events = events;
         _tunables = tunables;
@@ -301,6 +304,10 @@ public sealed partial class World
 
     private void RunTick(long tick)
     {
+        // The refusals a host reads are of the tick that ran last: the tick about to run takes the list, so
+        // nothing of the one before it is read as this one's and no run grows it.
+        _rejectedCommands.ForgetTheLastTicks();
+
         var changesAt = _schedule.StructuralChangesAt;
         RunSystems(0, changesAt, tick);
 
