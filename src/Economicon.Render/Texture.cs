@@ -37,6 +37,8 @@ public sealed unsafe class Texture : IDisposable
         _app = app;
         Width = width;
         Height = height;
+        TexelsAcross = 1f / width;
+        TexelsDown = 1f / height;
         _pixels = pixels;
 
         var texture = new SDL_GPUTextureCreateInfo
@@ -59,6 +61,13 @@ public sealed unsafe class Texture : IDisposable
     public int Width { get; }
 
     public int Height { get; }
+
+    // One texel as a fraction of the texture, kept rather than divided for: a frame of 100,000 sprites turns
+    // four texel edges into texture coordinates for every one of them, and four divisions a sprite cost
+    // 0.14 ms of the frame where four multiplications cost nothing measurable (progress.md, T8).
+    internal float TexelsAcross { get; }
+
+    internal float TexelsDown { get; }
 
     /// <summary>
     /// Whether all of the texture's pixels have reached the GPU, which is when a sprite draws it. A frame

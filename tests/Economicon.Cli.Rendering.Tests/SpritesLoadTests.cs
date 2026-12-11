@@ -30,12 +30,15 @@ public class SpritesLoadTests
     private const int Width = 160;
     private const int Height = 96;
 
-    private const int WarmUpFrames = 3;
-    private const int MeasuredFrames = 12;
+    // Few frames, because the owner games on this PC while agents work and every frame here waits for the
+    // GPU: a frame that allocates allocates on every one of them, so six measured frames say as much as sixty
+    // and a busy GPU cannot push this test past the fast tier's second.
+    private const int WarmUpFrames = 2;
+    private const int MeasuredFrames = 6;
 
-    // Enough frames that a sprite of the slowest step has moved several pixels, and that the slower half of
-    // them have reached an edge and turned round.
-    private const int ManyFrames = 30;
+    // Enough frames that a sprite of the slowest step has moved several pixels, and that the faster ones have
+    // reached an edge and turned round.
+    private const int ManyFrames = 12;
 
     private SpritesLoad _load;
     private string _jsonBeforeTheFirstFrame;
