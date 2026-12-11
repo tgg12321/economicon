@@ -244,4 +244,11 @@ stretch, before re-subscribing, so the publication kept from before `Unsubscribe
 taken afterwards. Every assertion is unchanged, `firstAfterResubscribing >= away.To` included, and the
 drained take is held to `away.Took <= 1` and `away.Newest <= away.From` too. With the drain held off and the
 reader yielding through the stretch, the test failed locally the way CI did; with it, it passes. Nothing was
-skipped, loosened or suppressed. CI on `e0a5bda` (runs 48871825519 and 48871833220) was still running when this was written.
+skipped, loosened or suppressed. CI on `a017bc5` (runs 48872937558 and 48872946344, the push and the pull request
+for the same commit): `check (ubuntu-latest)` and `native-aot` green in both, `check (macos-latest)` and
+`check (windows-latest)` green in one each. Each red job was a timeout inside
+`PublicApiGateTests`' nested gate, not one of this goal's tests: on Windows `git add --all was stopped after
+00:01:00` in a repo copy (round 1's hosted-runner flake, which `main`'s run 48738296171 shares), on macOS the
+nested gate `was stopped after 00:05:00` in a 1,449 s test run. `compare-trails` was red only because each
+red job uploads no trail; the three trails that arrived were byte-identical in both runs. No test this goal
+added or changed failed anywhere.

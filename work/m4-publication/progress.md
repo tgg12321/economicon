@@ -1444,3 +1444,10 @@ time over `engine:publish-load-no-view` against the 500,000 ns allowed, allocate
 as failed for "the baseline for this machine is missing": this session ran outside the agent job, so the
 machine key read 32 logical processors where every stored baseline was recorded inside it at 16. That is the
 environment, not a regression, and nothing was re-recorded.
+
+**CI on `a017bc5`** (runs 48872937558 and 48872946344, push and pull request for one commit): ubuntu and
+native-aot green in both; macOS and Windows green in one each. The two red jobs were timeouts in
+`PublicApiGateTests`' nested gate (Windows: `git add --all was stopped after 00:01:00`, round 1's runner
+flake; macOS: the nested gate stopped after 5 minutes in a 1,449 s test run), and `compare-trails` red only for
+the missing fourth trail, the three that arrived byte-identical. No publication or subscription test failed.
+Re-running the red jobs is a `gh` command outside the agent's set, so it is left to the owner.
