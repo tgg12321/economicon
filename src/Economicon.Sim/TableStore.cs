@@ -20,7 +20,7 @@ namespace Economicon.Sim;
 /// row count (8), one type code per column, zero bytes up to a multiple of 8, then each column's values in
 /// row order as they are in memory. The store's ID is not in it.
 /// </remarks>
-public sealed class TableStore : IStateStore, IWorldStore
+public sealed partial class TableStore : IStateStore, IWorldStore
 {
     private const uint FormVersion = 1;
     private const int ColumnCountOffset = 4;
@@ -29,6 +29,9 @@ public sealed class TableStore : IStateStore, IWorldStore
 
     // Every column block starts at a multiple of this, so a reader can map a block straight into an array.
     private const int BlockAlignment = 8;
+
+    // What one value of any column type takes: the types a column holds are the eight-byte ones.
+    private const int ValueBytes = 8;
 
     private const byte LongCode = 1;
     private const byte Fixed64Code = 2;
@@ -282,16 +285,19 @@ public sealed class TableStore : IStateStore, IWorldStore
         columnType == typeof(long) ? LongCode : columnType == typeof(Fixed64) ? Fixed64Code : ContentRefCode;
 
     // A column's block of the form: its values' bytes as they are in memory.
-    private ReadOnlySpan<byte> Block(int column)
+    private ReadOnlySpan<byte> Block(int column) => MutableBlock(column);
+
+    // The same block to write, which is where a column's values are read back into.
+    private Span<byte> MutableBlock(int column)
     {
         if (_columnTypes[column] == typeof(long))
         {
-            return MemoryMarshal.AsBytes<long>((long[])_columns[column]);
+            return MemoryMarshal.AsBytes(((long[])_columns[column]).AsSpan());
         }
 
         return _columnTypes[column] == typeof(Fixed64)
-            ? MemoryMarshal.AsBytes<Fixed64>((Fixed64[])_columns[column])
-            : MemoryMarshal.AsBytes<ContentRef>((ContentRef[])_columns[column]);
+            ? MemoryMarshal.AsBytes(((Fixed64[])_columns[column]).AsSpan())
+            : MemoryMarshal.AsBytes(((ContentRef[])_columns[column]).AsSpan());
     }
 
     /// <summary>

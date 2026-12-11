@@ -203,6 +203,24 @@ internal sealed class SystemStoreAccess
                     + "names every store it reads or writes when it is declared.");
     }
 
+    /// <summary>
+    /// A store's bytes are being read back into it, which replaces every value it holds. A host does it
+    /// between two ticks; no system may, whatever it declared, because the rows and values it is holding
+    /// would move under it.
+    /// </summary>
+    /// <exception cref="StoreAccessException">A system is running.</exception>
+    internal void Restoring(NamespacedId store)
+    {
+        if (_running == NoSystem)
+        {
+            return;
+        }
+
+        throw new StoreAccessException(
+            $"Something reads bytes back into store '{store}' while system '{_schedule.IdAt(_running)}' is "
+            + "running: a store is restored between two ticks, never during one.");
+    }
+
     /// <summary>A store is being written, which only the run of a system that declared the write may do.</summary>
     /// <exception cref="StoreAccessException">
     /// No system is running, or the system or action that is did not declare the store to write.
