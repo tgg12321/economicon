@@ -19,7 +19,7 @@ public class RunAllocationTests
     // taken and one trail entry is written into the report on every single tick.
     private const string DiagLoadHashedEveryTick = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "name": "test:diag-load",
           "modules": [{ "id": "diag:load", "version": "1.0.0" }],
           "seed": 7,
@@ -38,7 +38,7 @@ public class RunAllocationTests
 
     private const string EveryTickOverTheHitchBudget = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "name": "test:every-tick-a-hitch",
           "modules": [{ "id": "slowmod:mod", "version": "1.0.0" }],
           "seed": 7,
@@ -142,7 +142,7 @@ public class RunAllocationTests
             .Select(tick => $$"""{ "select": "testmod:order/0#1/0", "expected": 1, "tick": {{tick}} }""");
         return $$"""
             {
-              "formatVersion": 1,
+              "formatVersion": 2,
               "name": "test:bench-claimed",
               "modules": [{ "id": "testmod:workbench", "version": "1.0.0" }],
               "seed": 7,
@@ -160,7 +160,7 @@ public class RunAllocationTests
             : $$"""{ "hash": "0000000000000000", "tick": {{tick}} }""");
         return $$"""
             {
-              "formatVersion": 1,
+              "formatVersion": 2,
               "name": "test:stock-claimed",
               "modules": [{ "id": "testmod:stockroom", "version": "1.0.0" }],
               "seed": 7,

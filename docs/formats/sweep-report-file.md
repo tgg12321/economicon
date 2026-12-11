@@ -8,7 +8,7 @@ The folder holds:
 | Entry | What it is |
 |-------|------------|
 | `report.json` | This format: which scenario was swept over which seeds, a row per world, and the totals. |
-| `seed-<n>/` | One folder per seed, each a run folder in its own right: the world's `report.json`, its `log.jsonl` and, with `--trace`, its `trace.json` (the run report's format). |
+| `seed-<n>/` | One folder per seed, each a run folder in its own right: the world's `report.json`, its `log.jsonl`, its `commands.ecmd` and, with `--trace`, its `trace.json` (the run report's format). |
 
 The sweep's ID is made as a run's is, and no file is ever written over. The worlds run one after another on
 the whole pool, not side by side on a thread each, so every world reaches exactly the state `econ run` gives

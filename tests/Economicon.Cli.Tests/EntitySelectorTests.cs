@@ -216,7 +216,7 @@ public class EntitySelectorTests
     private static string ScenarioOf(string module, string claims) =>
         $$"""
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "name": "test:entity-claims",
           "modules": [{ "id": "{{module}}", "version": "1.0.0" }],
           "seed": 7,

@@ -1,5 +1,5 @@
 {
-  "formatVersion": 1,
+  "formatVersion": 2,
   "name": "testmod:stockroom-deliveries",
   "modules": [{ "id": "testmod:stockroom", "version": "1.0.0" }],
   "seed": 11,

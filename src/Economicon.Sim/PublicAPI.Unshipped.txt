@@ -470,3 +470,60 @@ Economicon.Sim.PublishedRows<T>.Rows.get -> System.ReadOnlySpan<T>
 Economicon.Sim.PublishedRows<T>.Tick.get -> long
 const Economicon.Sim.PublicationHandover<T>.MinimumBufferCount = 3 -> int
 const Economicon.Sim.PublicationHandover<T>.NothingPublished = -1 -> long
+Economicon.Sim.World.CommandTypeCount.get -> int
+Economicon.Sim.World.GetCommandType(int order) -> Economicon.Core.NamespacedId
+Economicon.Sim.World.CommandPayloadReads(Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> bool
+Economicon.Sim.World.GetRejectedCommand(int index) -> Economicon.Sim.RejectedCommand
+Economicon.Sim.World.RejectedCommandCount.get -> int
+Economicon.Sim.RejectedCommand
+Economicon.Sim.RejectedCommand.RejectedCommand() -> void
+Economicon.Sim.RejectedCommand.RejectedCommand(long Tick, int PlayerSlot, long Sequence, Economicon.Core.NamespacedId Type, Economicon.Core.NamespacedId Reason) -> void
+Economicon.Sim.RejectedCommand.Deconstruct(out long Tick, out int PlayerSlot, out long Sequence, out Economicon.Core.NamespacedId Type, out Economicon.Core.NamespacedId Reason) -> void
+Economicon.Sim.RejectedCommand.Equals(Economicon.Sim.RejectedCommand other) -> bool
+Economicon.Sim.RejectedCommand.PlayerSlot.get -> int
+Economicon.Sim.RejectedCommand.PlayerSlot.init -> void
+Economicon.Sim.RejectedCommand.Reason.get -> Economicon.Core.NamespacedId
+Economicon.Sim.RejectedCommand.Reason.init -> void
+Economicon.Sim.RejectedCommand.Sequence.get -> long
+Economicon.Sim.RejectedCommand.Sequence.init -> void
+Economicon.Sim.RejectedCommand.Tick.get -> long
+Economicon.Sim.RejectedCommand.Tick.init -> void
+Economicon.Sim.RejectedCommand.Type.get -> Economicon.Core.NamespacedId
+Economicon.Sim.RejectedCommand.Type.init -> void
+override Economicon.Sim.RejectedCommand.GetHashCode() -> int
+static Economicon.Sim.RejectedCommand.operator !=(Economicon.Sim.RejectedCommand left, Economicon.Sim.RejectedCommand right) -> bool
+static Economicon.Sim.RejectedCommand.operator ==(Economicon.Sim.RejectedCommand left, Economicon.Sim.RejectedCommand right) -> bool
+~override Economicon.Sim.RejectedCommand.Equals(object obj) -> bool
+~override Economicon.Sim.RejectedCommand.ToString() -> string
+Economicon.Sim.TurnOrderMark
+Economicon.Sim.TurnOrderMark.Deconstruct(out int Mark) -> void
+Economicon.Sim.TurnOrderMark.Equals(Economicon.Sim.TurnOrderMark other) -> bool
+Economicon.Sim.TurnOrderMark.Mark.get -> int
+Economicon.Sim.TurnOrderMark.Mark.init -> void
+Economicon.Sim.TurnOrderMark.TurnOrderMark() -> void
+Economicon.Sim.TurnOrderMark.TurnOrderMark(int Mark) -> void
+Economicon.Sim.TurnOrderModule
+Economicon.Sim.TurnOrderModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.TurnOrderModule.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.TurnOrderModule.MarksApplied.get -> long
+Economicon.Sim.TurnOrderModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
+Economicon.Sim.TurnOrderModule.Trail.get -> long
+Economicon.Sim.TurnOrderModule.TurnOrderModule() -> void
+Economicon.Sim.TurnOrderModule.Version.get -> Economicon.Sim.ModuleVersion
+const Economicon.Sim.TurnOrderMark.ByteCount = 4 -> int
+const Economicon.Sim.TurnOrderModule.AppliedColumn = 1 -> int
+const Economicon.Sim.TurnOrderModule.HighestMark = 9 -> int
+const Economicon.Sim.TurnOrderModule.LowestMark = 1 -> int
+const Economicon.Sim.TurnOrderModule.NoSuchMark = "engine:turn-order-no-such-mark" -> string!
+const Economicon.Sim.TurnOrderModule.TrailBound = 1000000000000 -> long
+const Economicon.Sim.TurnOrderModule.TrailColumn = 0 -> int
+const Economicon.Sim.TurnOrderModule.TrailDigitValues = 10 -> int
+override Economicon.Sim.TurnOrderMark.GetHashCode() -> int
+static Economicon.Sim.TurnOrderMark.Read(ref Economicon.Core.ByteReader reader) -> Economicon.Sim.TurnOrderMark
+static Economicon.Sim.TurnOrderMark.Write(Economicon.Core.ByteWriter! writer, in Economicon.Sim.TurnOrderMark value) -> void
+static Economicon.Sim.TurnOrderMark.operator !=(Economicon.Sim.TurnOrderMark left, Economicon.Sim.TurnOrderMark right) -> bool
+static Economicon.Sim.TurnOrderMark.operator ==(Economicon.Sim.TurnOrderMark left, Economicon.Sim.TurnOrderMark right) -> bool
+static Economicon.Sim.TurnOrderModule.MarkId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.TurnOrderModule.TrailId.get -> Economicon.Core.NamespacedId
+~override Economicon.Sim.TurnOrderMark.Equals(object obj) -> bool
+~override Economicon.Sim.TurnOrderMark.ToString() -> string

@@ -115,6 +115,54 @@ internal sealed class RunReport : IDisposable
     }
 
     /// <summary>
+    /// What the run's orders came to: the counts over the whole run and slot by slot, and the orders its
+    /// world refused, up to the limit the run passed in and with how many there were in all. A run nobody
+    /// gave an order to says so with zeros and an empty list.
+    /// </summary>
+    public void Commands(CommandTally tally)
+    {
+        ArgumentNullException.ThrowIfNull(tally);
+
+        _writer.WriteStartObject("commands");
+        _writer.WriteNumber("submitted", tally.Submitted);
+        _writer.WriteNumber("applied", tally.Applied);
+        _writer.WriteNumber("rejected", tally.Rejected);
+        _writer.WriteNumber("rejectedLimit", tally.RejectedLimit);
+        _writer.WriteNumber("rejectedListed", tally.Listed.Length);
+        _writer.WriteStartArray("slots");
+        for (var slot = 0; slot < tally.SlotCount; slot++)
+        {
+            var counts = tally.Of(slot);
+            _writer.WriteStartObject();
+            _writer.WriteNumber("slot", counts.Slot);
+            _writer.WriteNumber("submitted", counts.Submitted);
+            _writer.WriteNumber("applied", counts.Applied);
+            _writer.WriteNumber("rejected", counts.Rejected);
+            _writer.WriteEndObject();
+            FlushWhenTheBufferIsFull();
+        }
+
+        _writer.WriteEndArray();
+        _writer.WriteEndObject();
+
+        _writer.WriteStartArray("rejectedCommands");
+        foreach (var refused in tally.Listed)
+        {
+            _writer.WriteStartObject();
+            _writer.WriteNumber("tick", refused.Tick);
+            _writer.WriteNumber("slot", refused.PlayerSlot);
+            _writer.WriteNumber("sequence", refused.Sequence);
+            _writer.WriteString("type", refused.Type.ToString());
+            _writer.WriteString("reason", refused.Reason.ToString());
+            _writer.WriteEndObject();
+            FlushWhenTheBufferIsFull();
+        }
+
+        _writer.WriteEndArray();
+        FlushWhenTheBufferIsFull();
+    }
+
+    /// <summary>
     /// What a whole tick of the run took, as the median, the 99th percentile and the maximum of the ticks
     /// that ran, with how many of them there were.
     /// </summary>
@@ -267,6 +315,10 @@ internal sealed class RunReport : IDisposable
         _writer.WriteString("folder", folder.Path);
         _writer.WriteString("log", RunFiles.Log);
         _writer.WriteString("report", RunFiles.Report);
+
+        // Always written: every world of a run is played inside a session, and a run nobody gave an order to
+        // leaves the log's header alone (work/m2-play-sessions/goal.md, The command log).
+        _writer.WriteString("commands", RunFiles.Commands);
         if (writesTrace)
         {
             _writer.WriteString("trace", RunFiles.Trace);
