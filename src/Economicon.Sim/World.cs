@@ -135,6 +135,27 @@ public sealed partial class World
         _stores.Find(id) ?? throw new ArgumentException($"The world has no store '{id}'.", nameof(id));
 
     /// <summary>
+    /// How many stores the world has: what its modules registered, the entity components among them, and the
+    /// world's own store of its entity IDs.
+    /// </summary>
+    public int StoreCount => _stores.All.Length;
+
+    /// <summary>
+    /// The world's <paramref name="index"/>th store, in ordinal ID order whatever order the modules
+    /// registered them in, which is also the order of the <see cref="HashTrail"/>'s entries. A snapshot
+    /// lists the stores through this, so it needs no closed hash tick to find them.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="index"/> is negative or is not under <see cref="StoreCount"/>.
+    /// </exception>
+    public IStateStore GetStore(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _stores.All.Length);
+        return _stores.All[index];
+    }
+
+    /// <summary>
     /// Whether the world fails a system that touches a store it did not declare: what its host built it
     /// with (<see cref="WorldBuilder.ChecksStoreAccess"/>).
     /// </summary>
@@ -182,6 +203,19 @@ public sealed partial class World
     /// (design section 4.7).
     /// </summary>
     public bool EventQueueIsEmpty => _events.NoneQueued;
+
+    /// <summary>
+    /// Whether no spawn and no removal is waiting to be applied. The world applies the lot where
+    /// <see cref="SystemPhase.ApplyStructuralChanges"/> begins and drops what a failed tick recorded, so this
+    /// is true at every tick boundary and a snapshot of the world keeps no record (design section 4.4).
+    /// </summary>
+    public bool EntityCommandBufferIsEmpty => _entityCommands.NoneRecorded;
+
+    /// <summary>
+    /// The ID of the system a tick is running right now, and the ID with no text between two ticks: what a
+    /// call that belongs between two ticks names when it refuses.
+    /// </summary>
+    public NamespacedId RunningSystem => _running == NoSystem ? default : _schedule.IdAt(_running);
 
 
     /// <summary>

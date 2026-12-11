@@ -116,6 +116,8 @@ internal sealed class EntityIdStore : IWorldStore
         return _lastHash;
     }
 
+    public bool WrittenSinceItsLastHash => _writtenSinceItsLastHash;
+
     public void CheckedBy(SystemStoreAccess check) => _check = check;
 
     public void DeclaredAs(DeclaredAccess access) => _declared = access;

@@ -445,3 +445,10 @@ static Economicon.Sim.CommandLoadOrder.operator ==(Economicon.Sim.CommandLoadOrd
 ~override Economicon.Sim.CommandLoadOrder.ToString() -> string
 Economicon.Sim.TableStore.ReadBytes(System.ReadOnlySpan<byte> bytes) -> void
 Economicon.Sim.Component.ReadBytes(System.ReadOnlySpan<byte> bytes) -> void
+Economicon.Sim.IStateStore.WrittenSinceItsLastHash.get -> bool
+Economicon.Sim.World.EntityCommandBufferIsEmpty.get -> bool
+Economicon.Sim.World.GetStore(int index) -> Economicon.Sim.IStateStore!
+Economicon.Sim.World.RunningSystem.get -> Economicon.Core.NamespacedId
+Economicon.Sim.World.StoreCount.get -> int
+Economicon.Sim.Component.WrittenSinceItsLastHash.get -> bool
+Economicon.Sim.TableStore.WrittenSinceItsLastHash.get -> bool

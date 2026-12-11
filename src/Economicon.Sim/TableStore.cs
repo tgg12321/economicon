@@ -208,6 +208,8 @@ public sealed partial class TableStore : IStateStore, IWorldStore
         return _lastHash;
     }
 
+    public bool WrittenSinceItsLastHash => _writtenSinceItsLastHash;
+
     void IWorldStore.CheckedBy(SystemStoreAccess check) => _check = check;
 
     void IWorldStore.DeclaredAs(DeclaredAccess access) => _declared = access;
