@@ -1172,3 +1172,47 @@ full size, beside the hash-trail tests T5 pinned it with.
   which `PublicationAllocationTests` already does at the fast tier's size.
 - `engine:publish-load-no-view` exists to be the pair's other half and has a baseline of its own. If the
   suite ever gains a limit on a named system's time, that scenario and its baseline could go.
+
+## Adversary round 1 (2026-12-11)
+
+**Verdict: FIX FIRST.** The adversary ran `scripts/check.ps1 -Full` green in its own detached worktree at
+`3cde303` (507.9 s on a busy PC), ran `econ bench engine --json` in Release (26 scenarios, 26 passed, no
+baseline moved more than +-0.7%, `engine:publish-load` copy median 356.7 us, 0 bytes, both wait counts 0, the
+watched and unwatched passes ending on the same hash `0xB927F6CD922FC1C5`), probed the copy at 100,000,
+400,000 and 800,000 entities with `Allocation.Measure` at 0 bytes at every size, read the hand-over's memory
+ordering line by line, and mutated six behaviours - every mutation was caught by the existing suite.
+
+**Findings**
+
+1. **A tick whose copy threw leaves the publication's per-tick state behind, and the world then never
+   publishes again** (`src/Economicon.Sim/Publication{T}.cs:331-355`, `RegisteredPublication.Copy`). `RowsFor`
+   advances `_copied[column]` before the reader's writer runs, and `StartTheNextTick` is only reached after a
+   successful `Publish`. `World.Advance`'s own contract is the opposite: after a failed tick "the next Advance
+   runs the tick over on a world whose per-tick state is empty". So one exception out of a reader's writer
+   poisons the publication for the rest of the run: every later tick appends to the stale column counts and
+   fails with a misleading capacity error, even once the writer is fine again. The goal ships writers that
+   throw by design (`PublishLoadPlaceWriter`'s count overload, `FloorView`'s two refusals), so a mod that
+   declares a column kind its writer does not handle lands here, and so does any writer bug. T2's follow-up
+   named this case but claimed nothing in the repo has a writer that throws, which is not accurate.
+   **Taken as a task (T9).** It breaks an engine contract the goal's own use reaches, and the fix is to reset
+   the per-tick state at the start of the copy rather than after the publish.
+
+2. **CI is red at the head commit** (run 48856488462: `check (windows-latest)` and `compare-trails` failed;
+   ubuntu, macOS and native-aot green). The Windows failure is `Dispose_RemovesTheCopy` in
+   `tests/Economicon.Quality.Tests/RepoCopyTests.cs`, a file this goal does not touch, timing out on
+   `git add --all` after 60 s on the hosted runner; `compare-trails` then had 3 of 4 trails (the three that
+   arrived are byte-identical). `main`'s own run 48738296171 failed the same way on a different quality test,
+   so this is a pre-existing hosted-runner flake and not this goal's code. **Not a task:** the branch is
+   pushed again with T9's work, and the next finish session judges CI on its own head commit.
+
+**Non-blocking notes recorded here, not taken as tasks** (workflow doc, *Keep the goal the size it was
+approved at*): the wait counts are compile-time `0`, so no test would notice a spin added later (the
+wait-freedom itself was traced path by path and holds); a table publication that outgrows the reader's
+buffers fails mid-tick without naming the publication, where the entity path names it, and a table store's
+row count is known at build time so `World.Subscribe` could refuse it instead; the four publication metric
+series are only reachable through `econ bench engine` (already a T8 follow-up); subscribing one
+`Publication<T>` to two IDs or two worlds is not refused and fails later from the hand-over; a
+`PublishedRows<T>` span stays readable after `Release()`; and the copy's cost past publish-load's size is
+3.9 ns a row at 100,000 but 7.2 ns a row at 800,000, so a world four times the size would need re-measuring.
+The full gate measured 729.6 s in this worktree (busy PC) against the 363.4 s recorded under T8; the gate's
+time is not a budget and both runs were green.

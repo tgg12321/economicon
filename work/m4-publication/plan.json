@@ -133,6 +133,22 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Start every publication's copy from a clean slate, so a tick that failed does not poison it",
+      "acceptance": [
+        "A publication whose reader's writer throws during one tick publishes normally on the next tick: a two-tick test with a writer that refuses the first call and writes on every later one shows the first Advance throwing and the second one handing over the tick's rows, with the taken rows and tick correct (the adversary's probe, Advance_AfterATickWhoseWriterThrew_StillPublishesTheNextTick).",
+        "The per-tick state a copy builds up (the rows each column covers, the column count and the entity ids) is reset at the start of the copy rather than after a successful Publish, so World.Advance's contract that a failed tick leaves the world's per-tick state empty holds for publications too.",
+        "The misleading capacity error is gone: after a failed tick, a later tick that does not fit the reader's buffers still fails with the real counts, and a later tick that does fit does not fail at all.",
+        "progress.md records the fix and corrects T2's follow-up, which claimed no writer in the repo throws (PublishLoadPlaceWriter's count overload and FloorView's two refusals do).",
+        "The fast check is green, and the publication allocation tests still show 0 bytes per tick on the sim thread."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
