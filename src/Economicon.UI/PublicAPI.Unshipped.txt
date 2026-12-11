@@ -1,4 +1,39 @@
 #nullable enable
+Economicon.UI.AtlasGlyph
+Economicon.UI.AtlasGlyph.AtlasGlyph() -> void
+Economicon.UI.AtlasGlyph.AtlasGlyph(int Page, int X, int Y, int Width, int Height) -> void
+Economicon.UI.AtlasGlyph.Deconstruct(out int Page, out int X, out int Y, out int Width, out int Height) -> void
+Economicon.UI.AtlasGlyph.Equals(Economicon.UI.AtlasGlyph other) -> bool
+Economicon.UI.AtlasGlyph.Height.get -> int
+Economicon.UI.AtlasGlyph.Height.init -> void
+Economicon.UI.AtlasGlyph.Page.get -> int
+Economicon.UI.AtlasGlyph.Page.init -> void
+Economicon.UI.AtlasGlyph.Width.get -> int
+Economicon.UI.AtlasGlyph.Width.init -> void
+Economicon.UI.AtlasGlyph.X.get -> int
+Economicon.UI.AtlasGlyph.X.init -> void
+Economicon.UI.AtlasGlyph.Y.get -> int
+Economicon.UI.AtlasGlyph.Y.init -> void
+Economicon.UI.AtlasStatistics
+Economicon.UI.AtlasStatistics.AtlasStatistics() -> void
+Economicon.UI.AtlasStatistics.AtlasStatistics(int Pages, double FractionUsed, int GlyphsCached, int RasterizedThisFrame, int Pending, int Evicted, int Refills) -> void
+Economicon.UI.AtlasStatistics.Deconstruct(out int Pages, out double FractionUsed, out int GlyphsCached, out int RasterizedThisFrame, out int Pending, out int Evicted, out int Refills) -> void
+Economicon.UI.AtlasStatistics.Equals(Economicon.UI.AtlasStatistics other) -> bool
+Economicon.UI.AtlasStatistics.Evicted.get -> int
+Economicon.UI.AtlasStatistics.Evicted.init -> void
+Economicon.UI.AtlasStatistics.FractionUsed.get -> double
+Economicon.UI.AtlasStatistics.FractionUsed.init -> void
+Economicon.UI.AtlasStatistics.GlyphsCached.get -> int
+Economicon.UI.AtlasStatistics.GlyphsCached.init -> void
+Economicon.UI.AtlasStatistics.Pages.get -> int
+Economicon.UI.AtlasStatistics.Pages.init -> void
+Economicon.UI.AtlasStatistics.Pending.get -> int
+Economicon.UI.AtlasStatistics.Pending.init -> void
+Economicon.UI.AtlasStatistics.RasterizedThisFrame.get -> int
+Economicon.UI.AtlasStatistics.RasterizedThisFrame.init -> void
+Economicon.UI.AtlasStatistics.Refills.get -> int
+Economicon.UI.AtlasStatistics.Refills.init -> void
+Economicon.UI.AtlasStatisticsJson
 Economicon.UI.FontMetrics
 Economicon.UI.FontMetrics.Ascent.get -> int
 Economicon.UI.FontMetrics.Ascent.init -> void
@@ -10,6 +45,15 @@ Economicon.UI.FontMetrics.FontMetrics() -> void
 Economicon.UI.FontMetrics.FontMetrics(int Ascent, int Descent, int LineGap) -> void
 Economicon.UI.FontMetrics.LineGap.get -> int
 Economicon.UI.FontMetrics.LineGap.init -> void
+Economicon.UI.GlyphAtlas
+Economicon.UI.GlyphAtlas.GlyphAtlas(int pageSize, int pageCount, int padding) -> void
+Economicon.UI.GlyphAtlas.Padding.get -> int
+Economicon.UI.GlyphAtlas.PageSize.get -> int
+Economicon.UI.GlyphAtlas.StartFrame() -> void
+Economicon.UI.GlyphAtlas.Statistics.get -> Economicon.UI.AtlasStatistics
+Economicon.UI.GlyphAtlas.TryFind(int font, int pixelSize, int glyph, out Economicon.UI.AtlasGlyph placed) -> bool
+Economicon.UI.GlyphAtlas.TryRasterize(int font, int pixelSize, int glyph, Economicon.UI.IFontFace! face, out Economicon.UI.AtlasGlyph placed) -> bool
+Economicon.UI.GlyphAtlas.WritePage(int page, System.IO.Stream! destination) -> void
 Economicon.UI.GlyphMetrics
 Economicon.UI.GlyphMetrics.Advance.get -> int
 Economicon.UI.GlyphMetrics.Advance.init -> void
@@ -63,12 +107,20 @@ Economicon.UI.LaidOutText.Width.init -> void
 Economicon.UI.LaidOutTextJson
 Economicon.UI.TextLayout
 const Economicon.UI.TextLayout.LargestPixelSize = 512 -> int
+override Economicon.UI.AtlasGlyph.GetHashCode() -> int
+override Economicon.UI.AtlasStatistics.GetHashCode() -> int
 override Economicon.UI.FontMetrics.GetHashCode() -> int
 override Economicon.UI.GlyphMetrics.GetHashCode() -> int
 override Economicon.UI.LaidOutGlyph.GetHashCode() -> int
 override Economicon.UI.LaidOutText.GetHashCode() -> int
+static Economicon.UI.AtlasGlyph.operator !=(Economicon.UI.AtlasGlyph left, Economicon.UI.AtlasGlyph right) -> bool
+static Economicon.UI.AtlasGlyph.operator ==(Economicon.UI.AtlasGlyph left, Economicon.UI.AtlasGlyph right) -> bool
+static Economicon.UI.AtlasStatistics.operator !=(Economicon.UI.AtlasStatistics left, Economicon.UI.AtlasStatistics right) -> bool
+static Economicon.UI.AtlasStatistics.operator ==(Economicon.UI.AtlasStatistics left, Economicon.UI.AtlasStatistics right) -> bool
+static Economicon.UI.AtlasStatisticsJson.Write(Economicon.UI.AtlasStatistics statistics, System.IO.Stream! output) -> void
 static Economicon.UI.FontMetrics.operator !=(Economicon.UI.FontMetrics left, Economicon.UI.FontMetrics right) -> bool
 static Economicon.UI.FontMetrics.operator ==(Economicon.UI.FontMetrics left, Economicon.UI.FontMetrics right) -> bool
+static Economicon.UI.GlyphAtlas.PixelSizeFor(int wantedPixelSize) -> int
 static Economicon.UI.GlyphMetrics.operator !=(Economicon.UI.GlyphMetrics left, Economicon.UI.GlyphMetrics right) -> bool
 static Economicon.UI.GlyphMetrics.operator ==(Economicon.UI.GlyphMetrics left, Economicon.UI.GlyphMetrics right) -> bool
 static Economicon.UI.LaidOutGlyph.operator !=(Economicon.UI.LaidOutGlyph left, Economicon.UI.LaidOutGlyph right) -> bool
@@ -77,6 +129,10 @@ static Economicon.UI.LaidOutText.operator !=(Economicon.UI.LaidOutText left, Eco
 static Economicon.UI.LaidOutText.operator ==(Economicon.UI.LaidOutText left, Economicon.UI.LaidOutText right) -> bool
 static Economicon.UI.LaidOutTextJson.Write(Economicon.UI.LaidOutText laidOut, System.ReadOnlySpan<Economicon.UI.LaidOutGlyph> glyphs, System.IO.Stream! output) -> void
 static Economicon.UI.TextLayout.Of(System.ReadOnlySpan<char> text, Economicon.UI.IFontFace! face, int pixelSize, int wrapWidth, System.Span<Economicon.UI.LaidOutGlyph> glyphs, int? lineHeight = null) -> Economicon.UI.LaidOutText
+~override Economicon.UI.AtlasGlyph.Equals(object obj) -> bool
+~override Economicon.UI.AtlasGlyph.ToString() -> string
+~override Economicon.UI.AtlasStatistics.Equals(object obj) -> bool
+~override Economicon.UI.AtlasStatistics.ToString() -> string
 ~override Economicon.UI.FontMetrics.Equals(object obj) -> bool
 ~override Economicon.UI.FontMetrics.ToString() -> string
 ~override Economicon.UI.GlyphMetrics.Equals(object obj) -> bool

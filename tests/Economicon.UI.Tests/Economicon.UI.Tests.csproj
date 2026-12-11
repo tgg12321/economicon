@@ -6,6 +6,15 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Property tests over every glyph size the packing must hold for. -->
+    <PackageReference Include="CsCheck" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Reads a written page back the way the PNG specification says it is laid out, without trusting the
+         encoder that wrote it. -->
+    <Compile Include="../Economicon.Core.Tests/PngFile.cs" Link="PngFile.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
   </ItemGroup>

@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Numerics;
+using Economicon.Core;
+
+namespace Economicon.UI;
+
+/// <summary>
+/// The glyphs a run of text draws from, rasterized once each and kept on pages of 8-bit coverage
+/// (design section 10: glyphs are cached in an atlas). Looking a cached glyph up allocates nothing and
+/// happens on the frame thread; rasterizing one never does, because it is heavy one-off work (section 4.2).
+/// </summary>
+/// <remarks>
+/// The page size, the page count and the padding are the caller's, so a game or a mod can tune them without
+/// a rewrite, and the atlas holds no state of its own outside the instance.
+/// </remarks>
+public sealed class GlyphAtlas
+{
+    /// <summary>
+    /// How many sizes the atlas keeps between one size and twice it. A size someone asks for is rounded up
+    /// to the next one it keeps, so a size that grows smoothly - a label zooming, a tooltip opening - does
+    /// not rasterize a fresh set of glyphs for every pixel it passes through, while the size it is drawn at
+    /// is never more than a sixty-fourth away from the size asked for. Below 64 pixels, where nearly all
+    /// text on screen lives, every whole size is kept.
+    /// </summary>
+    private const int SizesPerDoubling = 64;
+
+    private const int ChannelsPerPixel = 3;
+
+    private readonly AtlasPage[] _pages;
+    private readonly Dictionary<GlyphKey, AtlasGlyph> _cached = [];
+    private readonly int _pageSize;
+    private readonly int _padding;
+    private int _rasterizedThisFrame;
+
+    /// <summary>Builds an atlas of empty pages.</summary>
+    /// <param name="pageSize">The width and the height of every page, in pixels.</param>
+    /// <param name="pageCount">How many pages the atlas may open.</param>
+    /// <param name="padding">
+    /// The pixels of no coverage kept between a glyph and its neighbours, and between a glyph and the edge of
+    /// its page.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A page is not at least one pixel square, the atlas has no pages, the padding is negative, or a page
+    /// has no room for a glyph once its padding is taken.
+    /// </exception>
+    public GlyphAtlas(int pageSize, int pageCount, int padding)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pageSize);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pageCount);
+        ArgumentOutOfRangeException.ThrowIfNegative(padding);
+        if (2 * padding >= pageSize)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(padding),
+                padding,
+                FormattableString.Invariant(
+                    $"A page of {pageSize} pixels has no room for a glyph padded {padding} on every side."));
+        }
+
+        _pageSize = pageSize;
+        _padding = padding;
+        _pages = new AtlasPage[pageCount];
+        for (var page = 0; page < pageCount; page++)
+        {
+            _pages[page] = new AtlasPage(pageSize);
+        }
+    }
+
+    /// <summary>The width and the height of every page, in pixels.</summary>
+    public int PageSize => _pageSize;
+
+    /// <summary>The pixels of no coverage the atlas keeps around every glyph.</summary>
+    public int Padding => _padding;
+
+    /// <summary>What the atlas can say about itself. Reading it allocates nothing.</summary>
+    public AtlasStatistics Statistics
+    {
+        get
+        {
+            var pages = 0;
+            long reserved = 0;
+            foreach (var page in _pages)
+            {
+                if (!page.InUse)
+                {
+                    continue;
+                }
+
+                pages++;
+                reserved += page.ReservedArea;
+            }
+
+            var used = pages == 0 ? 0 : reserved / (pages * (double)_pageSize * _pageSize);
+            return new AtlasStatistics(pages, used, _cached.Count, _rasterizedThisFrame, 0, 0, 0);
+        }
+    }
+
+    /// <summary>
+    /// The size the atlas rasterizes and keeps a glyph at when someone asks for
+    /// <paramref name="wantedPixelSize"/>. Whoever lays text out at a size asks for this size first and lays
+    /// it out at that, so the metrics the layout used and the glyph the atlas holds are the same size.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The size is not positive, or larger than <see cref="TextLayout.LargestPixelSize"/>.
+    /// </exception>
+    public static int PixelSizeFor(int wantedPixelSize)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(wantedPixelSize);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(wantedPixelSize, TextLayout.LargestPixelSize);
+
+        var step = Math.Max(
+            1, (int)BitOperations.RoundUpToPowerOf2((uint)wantedPixelSize) / SizesPerDoubling);
+        return (wantedPixelSize + step - 1) / step * step;
+    }
+
+    /// <summary>
+    /// Where a glyph the atlas already holds sits, for the frame thread: it never rasterizes and never
+    /// allocates, so a glyph nothing has rasterized yet simply is not here.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The size is not one <see cref="PixelSizeFor"/> accepts.
+    /// </exception>
+    public bool TryFind(int font, int pixelSize, int glyph, out AtlasGlyph placed) =>
+        _cached.TryGetValue(new GlyphKey(font, PixelSizeFor(pixelSize), glyph), out placed);
+
+    /// <summary>
+    /// Where a glyph sits, rasterizing it onto a page first if the atlas does not hold it yet. Rasterizing is
+    /// heavy one-off work, so this is called off the frame thread; it answers false when no page has room
+    /// left for the glyph.
+    /// </summary>
+    /// <param name="font">Which font the glyph belongs to; the caller's own numbering.</param>
+    /// <param name="pixelSize">The size asked for, which <see cref="PixelSizeFor"/> rounds.</param>
+    /// <param name="glyph">The glyph, as <see cref="IFontFace.GlyphFor"/> gave it.</param>
+    /// <param name="face">The face of <paramref name="font"/>, which rasterizes the glyph.</param>
+    /// <param name="placed">Where the glyph sits, or the default where no page had room.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="face"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The size is not one <see cref="PixelSizeFor"/> accepts, or the face has no such glyph.
+    /// </exception>
+    public bool TryRasterize(int font, int pixelSize, int glyph, IFontFace face, out AtlasGlyph placed)
+    {
+        ArgumentNullException.ThrowIfNull(face);
+
+        var size = PixelSizeFor(pixelSize);
+        var key = new GlyphKey(font, size, glyph);
+        if (_cached.TryGetValue(key, out placed))
+        {
+            return true;
+        }
+
+        var box = face.MetricsOf(glyph, size);
+        if (box.Width == 0 || box.Height == 0)
+        {
+            // A space, and anything else with nothing to draw: it takes no room on a page, and it is cached
+            // so that asking for it again does not ask the face again.
+            placed = default;
+            _cached[key] = placed;
+            return true;
+        }
+
+        foreach (var page in _pages)
+        {
+            if (!page.TryReserve(box.Width + (2 * _padding), box.Height + (2 * _padding), out var x, out var y))
+            {
+                continue;
+            }
+
+            placed = new AtlasGlyph(Array.IndexOf(_pages, page), x + _padding, y + _padding, box.Width, box.Height);
+            face.Rasterize(glyph, size, page.From(placed.X, placed.Y), _pageSize);
+            _cached[key] = placed;
+            _rasterizedThisFrame++;
+            return true;
+        }
+
+        placed = default;
+        return false;
+    }
+
+    /// <summary>Starts counting <see cref="AtlasStatistics.RasterizedThisFrame"/> again from nothing.</summary>
+    public void StartFrame() => _rasterizedThisFrame = 0;
+
+    /// <summary>
+    /// Writes one page as a grey PNG, every channel of a pixel the coverage there, so an agent can open it
+    /// and see which glyphs the atlas holds and how they are laid out. It reads a whole page and compresses
+    /// it, so it runs off the frame thread, and nothing may rasterize onto that page while it runs.
+    /// </summary>
+    /// <param name="page">The page to write, from 0.</param>
+    /// <param name="destination">
+    /// The stream to write to, which the caller owns: this neither closes it nor rewinds it, and leaves it
+    /// positioned after the last byte written.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="destination"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The atlas has no such page.</exception>
+    public void WritePage(int page, Stream destination)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        ArgumentOutOfRangeException.ThrowIfNegative(page);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(page, _pages.Length);
+
+        var pixels = new byte[_pageSize * _pageSize * ChannelsPerPixel];
+        var coverage = _pages[page].Coverage;
+        for (var pixel = 0; pixel < coverage.Length; pixel++)
+        {
+            pixels.AsSpan(pixel * ChannelsPerPixel, ChannelsPerPixel).Fill(coverage[pixel]);
+        }
+
+        new PngEncoder().Write(destination, _pageSize, _pageSize, pixels);
+    }
+}

@@ -8,4 +8,9 @@
          so projects that reference Economicon.UI are not checked. -->
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The atlas writes its pages as PNG through Economicon.Core's shared encoder, so an agent can open
+         them; nothing else in presentation writes an image. -->
+    <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
+  </ItemGroup>
 </Project>
