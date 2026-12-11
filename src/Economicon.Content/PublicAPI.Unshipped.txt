@@ -705,3 +705,18 @@ static Economicon.Content.DefModifier.operator !=(Economicon.Content.DefModifier
 static Economicon.Content.DefModifier.operator ==(Economicon.Content.DefModifier? left, Economicon.Content.DefModifier? right) -> bool
 static Economicon.Content.DefRule.operator !=(Economicon.Content.DefRule? left, Economicon.Content.DefRule? right) -> bool
 static Economicon.Content.DefRule.operator ==(Economicon.Content.DefRule? left, Economicon.Content.DefRule? right) -> bool
+Economicon.Content.ContentRef
+Economicon.Content.ContentRef.ContentRef() -> void
+Economicon.Content.ContentRef.DenseId.get -> int
+Economicon.Content.ContentRef.Equals(Economicon.Content.ContentRef other) -> bool
+Economicon.Content.ContentRef.HasContent.get -> bool
+const Economicon.Content.ContentRef.NoContent = -1 -> int
+override Economicon.Content.ContentRef.Equals(object? obj) -> bool
+override Economicon.Content.ContentRef.GetHashCode() -> int
+override Economicon.Content.ContentRef.ToString() -> string!
+static Economicon.Content.ContentRef.None.get -> Economicon.Content.ContentRef
+static Economicon.Content.ContentRef.Of(int denseId) -> Economicon.Content.ContentRef
+static Economicon.Content.ContentRef.Read(ref Economicon.Core.ByteReader reader) -> Economicon.Content.ContentRef
+static Economicon.Content.ContentRef.Write(Economicon.Core.ByteWriter! writer, in Economicon.Content.ContentRef value) -> void
+static Economicon.Content.ContentRef.operator !=(Economicon.Content.ContentRef left, Economicon.Content.ContentRef right) -> bool
+static Economicon.Content.ContentRef.operator ==(Economicon.Content.ContentRef left, Economicon.Content.ContentRef right) -> bool
