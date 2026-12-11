@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
 using NUnit.Framework;
 
 namespace Economicon.Sim.Tests;
@@ -13,6 +14,9 @@ namespace Economicon.Sim.Tests;
 public class WorldPublicationTests
 {
     private const int Buffers = PublicationHandover<PublishedPlace>.MinimumBufferCount;
+    private const int Ticks = 100;
+
+    private static readonly NamespacedId Other = new("places:other-view");
 
     [Test]
     public void Advance_WithAViewSubscribed_HandsItTheColumnsTheTickLeft()
@@ -33,5 +37,161 @@ public class WorldPublicationTests
             Assert.That(taken.Rows[row].North, Is.EqualTo((float)PlacesModule.NorthOn(tick: 0, row)));
             Assert.That(taken.Rows[row].People, Is.EqualTo((float)PlacesModule.PeopleOn(tick: 0, row)));
         }
+    }
+
+    [Test]
+    public void Publications_OfAWorld_AreTheOnesItsModulesRegistered()
+    {
+        using var host = new WorldHost();
+
+        var world = host.Build([new PlacesModule(), ViewingModule.Of("places:other", Other)]);
+
+        Assert.That(world.PublicationCount, Is.EqualTo(2));
+
+        // Ordinal ID order, whatever order the modules registered them in.
+        Assert.That(world.GetPublication(0), Is.EqualTo(Other));
+        Assert.That(world.GetPublication(1), Is.EqualTo(PlacesModule.View));
+    }
+
+    [Test]
+    public void CopyCountOf_OverAHundredTicks_CountsTheSubscribedPublicationAndNotTheOther()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new PlacesModule(), ViewingModule.Of("places:other", Other)]);
+        var handover = new PublicationHandover<PublishedPlace>(Buffers, PlacesModule.Rows);
+        world.Subscribe(PlacesModule.View, new Publication<PublishedPlace>(handover, new PublishedPlaceWriter()));
+
+        for (var tick = 0; tick < Ticks; tick++)
+        {
+            world.Advance();
+
+            // The reader keeps up, so every publication the sim hands over is one it took.
+            Assert.That(handover.TryTake(out var taken), Is.True);
+            Assert.That(taken.Tick, Is.EqualTo(tick));
+            handover.Release();
+        }
+
+        Assert.That(world.CopyCountOf(PlacesModule.View), Is.EqualTo(Ticks));
+        Assert.That(world.CopyCountOf(Other), Is.Zero);
+    }
+
+    [Test]
+    public void Subscribe_ToAnIdNoModuleRegistered_FailsNamingTheId()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new PlacesModule()]);
+        var handover = new PublicationHandover<PublishedPlace>(Buffers, PlacesModule.Rows);
+        var reader = new Publication<PublishedPlace>(handover, new PublishedPlaceWriter());
+
+        var failure = Assert.Throws<ArgumentException>(() => world.Subscribe(Other, reader));
+
+        Assert.That(failure.Message, Does.Contain("'places:other-view'"));
+    }
+
+    [Test]
+    public void Build_WithTwoPublicationsUnderOneId_FailsNamingTheIdAndBothModules()
+    {
+        using var host = new WorldHost();
+        var builder = host.Builder(
+            [new PlacesModule(), ViewingModule.Of("places:second", PlacesModule.View)]);
+
+        var failure = Assert.Throws<WorldLoadException>(() => builder.Build());
+
+        Assert.That(
+            failure.Message,
+            Does.Contain("'places:view'").And.Contain("'places:mod'").And.Contain("'places:second'"));
+    }
+
+    [Test]
+    public void Advance_WhenAPublicationCopiesAStoreItDidNotDeclare_FailsNamingThePublicationAndTheStore()
+    {
+        using var host = new WorldHost();
+        var world = host.Build(
+            [
+                new PlacesModule(),
+                new ViewingModule(
+                    "places:peeking",
+                    Other,
+                    [new PublishedColumn(PlacesModule.Towns, PlacesModule.EastColumn)],
+                    reads: []),
+            ]);
+        var handover = new PublicationHandover<PublishedPlace>(Buffers, PlacesModule.Rows);
+        world.Subscribe(Other, new Publication<PublishedPlace>(handover, new PublishedPlaceWriter()));
+
+        var failure = Assert.Throws<StoreAccessException>(world.Advance);
+
+        Assert.That(
+            failure.Message,
+            Does.Contain("'places:other-view'").And.Contain("'places:towns'").And.Contain("reads"));
+    }
+
+    [Test]
+    public void Advance_OfTwoWorldsOneModuleBuilt_CopiesOnlyThePublicationOfTheWorldSubscribedTo()
+    {
+        var module = new PlacesModule();
+
+        // A host apiece: each world records its own series on its own sampler, which is what "two worlds
+        // share nothing" means for everything the world is handed.
+        using var watching = new WorldHost();
+        using var ignoring = new WorldHost();
+        var watched = watching.Build([module]);
+        var unwatched = ignoring.Build([module]);
+        var handover = new PublicationHandover<PublishedPlace>(Buffers, PlacesModule.Rows);
+        watched.Subscribe(PlacesModule.View, new Publication<PublishedPlace>(handover, new PublishedPlaceWriter()));
+
+        watched.Advance();
+        unwatched.Advance();
+
+        Assert.That(watched.CopyCountOf(PlacesModule.View), Is.EqualTo(1));
+        Assert.That(unwatched.CopyCountOf(PlacesModule.View), Is.Zero);
+    }
+
+    [Test]
+    public void Build_WithAPublicationOfAStoreNoModuleRegistered_FailsNamingThePublicationAndTheStore()
+    {
+        using var host = new WorldHost();
+        var builder = host.Builder(
+            [
+                new PlacesModule(),
+                new ViewingModule(
+                    "places:stray", Other, [new PublishedColumn(new NamespacedId("places:nowhere"), 0)], []),
+            ]);
+
+        var failure = Assert.Throws<WorldLoadException>(() => builder.Build());
+
+        Assert.That(
+            failure.Message, Does.Contain("'places:other-view'").And.Contain("'places:nowhere'"));
+    }
+
+    [Test]
+    public void Build_WithAPublicationOfAColumnTheStoreDoesNotHave_FailsNamingTheColumnAndTheCount()
+    {
+        using var host = new WorldHost();
+        var builder = host.Builder(
+            [
+                new PlacesModule(),
+                new ViewingModule(
+                    "places:wide",
+                    Other,
+                    [new PublishedColumn(PlacesModule.Towns, PlacesModule.PeopleColumn + 1)],
+                    [PlacesModule.Towns]),
+            ]);
+
+        var failure = Assert.Throws<WorldLoadException>(() => builder.Build());
+
+        Assert.That(
+            failure.Message,
+            Does.Contain("'places:other-view'").And.Contain("column 3").And.Contain("3 columns"));
+    }
+
+    [Test]
+    public void Build_WithAPublicationThatCopiesNoColumn_FailsNamingThePublication()
+    {
+        using var host = new WorldHost();
+        var builder = host.Builder([new PlacesModule(), new ViewingModule("places:blank", Other, [], [])]);
+
+        var failure = Assert.Throws<WorldLoadException>(() => builder.Build());
+
+        Assert.That(failure.Message, Does.Contain("'places:other-view'").And.Contain("no column"));
     }
 }

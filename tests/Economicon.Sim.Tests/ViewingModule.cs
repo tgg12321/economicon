@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+
+namespace Economicon.Sim.Tests;
+
+/// <summary>
+/// A module that registers one publication and nothing else, over the columns and with the declared reads a
+/// test names: how a test registers a publication of another module's store, or one that names what it must
+/// not.
+/// </summary>
+internal sealed class ViewingModule(
+    string id, NamespacedId publication, PublishedColumn[] columns, NamespacedId[] reads) : IModule
+{
+    public NamespacedId Id { get; } = new(id);
+
+    public ModuleVersion Version => new(1, 0, 0);
+
+    public IReadOnlyList<NamespacedId> DependsOn => [];
+
+    /// <summary>A module whose publication copies every column of the places store and declares that read.</summary>
+    internal static ViewingModule Of(string id, NamespacedId publication) =>
+        new(
+            id,
+            publication,
+            [
+                new PublishedColumn(PlacesModule.Towns, PlacesModule.EastColumn),
+                new PublishedColumn(PlacesModule.Towns, PlacesModule.NorthColumn),
+                new PublishedColumn(PlacesModule.Towns, PlacesModule.PeopleColumn),
+            ],
+            [PlacesModule.Towns]);
+
+    public void Register(ModuleBuilder builder) =>
+        builder.AddPublication(new PublicationDeclaration(publication, columns) { Reads = reads });
+}

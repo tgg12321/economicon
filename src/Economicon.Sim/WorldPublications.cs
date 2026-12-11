@@ -44,8 +44,8 @@ internal sealed class WorldPublications
     /// declared read resolved to the stores of the world being built.
     /// </summary>
     /// <exception cref="WorldLoadException">
-    /// Two publications share an ID, or one names a store no module registered, a store that is not a table,
-    /// or a column that store does not have.
+    /// Two publications share an ID, or one names no column at all, a store no module registered, a store
+    /// that is not a table, or a column that store does not have.
     /// </exception>
     internal static WorldPublications Of(IReadOnlyList<PublicationRegistration> registered, WorldStores stores)
     {
@@ -66,6 +66,13 @@ internal sealed class WorldPublications
     {
         var declaration = registration.Declaration;
         var columns = declaration.Columns;
+        if (columns.Length == 0)
+        {
+            throw new WorldLoadException(
+                $"Publication '{declaration.Id}' of module '{registration.Module}' copies no column: a "
+                + "publication names the store columns it copies when it is declared.");
+        }
+
         var tables = new TableStore[columns.Length];
         var numbers = new int[columns.Length];
         var holdsCounts = new bool[columns.Length];

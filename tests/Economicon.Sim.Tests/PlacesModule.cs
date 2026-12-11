@@ -18,6 +18,9 @@ internal sealed class PlacesModule : IModule
     internal const int NorthColumn = 1;
     internal const int PeopleColumn = 2;
 
+    /// <summary>The people a correction of the Publish phase adds to every row, after the settle.</summary>
+    internal const long Correction = 1;
+
     internal static readonly NamespacedId Towns = new("places:towns");
     internal static readonly NamespacedId View = new("places:view");
 
@@ -32,13 +35,23 @@ internal sealed class PlacesModule : IModule
 
     internal static Fixed64 NorthOn(long tick, int row) => -EastOn(tick, row);
 
-    internal static long PeopleOn(long tick, int row) => ((tick + 1) * 100) + row;
+    /// <summary>
+    /// What the module's two systems leave between them: the settle in Update and the correction the
+    /// Publish phase makes, which is what a view must be handed (the copy runs after both).
+    /// </summary>
+    internal static long PeopleOn(long tick, int row) => SettledPeopleOn(tick, row) + Correction;
 
     public void Register(ModuleBuilder builder)
     {
         var towns = builder.AddTableStore(Towns, Rows, typeof(Fixed64), typeof(Fixed64), typeof(long));
         builder.AddSystem(
             new SystemDeclaration(new NamespacedId("places:settle"), SystemPhase.Update, new Settling(towns))
+            {
+                Writes = [Towns],
+            });
+        builder.AddSystem(
+            new SystemDeclaration(
+                new NamespacedId("places:correct"), SystemPhase.Publish, new Correcting(towns))
             {
                 Writes = [Towns],
             });
@@ -52,6 +65,8 @@ internal sealed class PlacesModule : IModule
         });
     }
 
+    private static long SettledPeopleOn(long tick, int row) => ((tick + 1) * 100) + row;
+
     private sealed class Settling(TableStore towns) : ISystem
     {
         public void Run(in SystemContext context)
@@ -63,7 +78,19 @@ internal sealed class PlacesModule : IModule
             {
                 east[row] = EastOn(context.Tick, row);
                 north[row] = NorthOn(context.Tick, row);
-                people[row] = PeopleOn(context.Tick, row);
+                people[row] = SettledPeopleOn(context.Tick, row);
+            }
+        }
+    }
+
+    private sealed class Correcting(TableStore towns) : ISystem
+    {
+        public void Run(in SystemContext context)
+        {
+            var people = towns.Write<long>(PeopleColumn);
+            for (var row = 0; row < people.Length; row++)
+            {
+                people[row] += Correction;
             }
         }
     }
