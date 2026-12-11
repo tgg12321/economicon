@@ -435,3 +435,117 @@ No other test's body or expectation changed, and no paging or exit-code test was
 this task declared nothing public, because the listing types are internal to the CLI.
 
 **Follow-up noticed.** Nothing new.
+
+## T6 done: today's behaviour held - the committed packs, the 720 orders and every test unedited (2026-12-11)
+
+**What changed.** Four tests and no production code. Nothing in `src/` was touched by this task, which is
+the point of it: a range is a field a pack may now write, and a pack that writes none has to load exactly as
+it did before the field existed.
+
+- `CommittedPackTests` (`tests/Economicon.Quality.Tests`) now loads the committed packs through
+  `PackSet.Open`, not only their manifests through the reader.
+  `Open_EveryCommittedPackThatMeansToLoad_LoadsInTheOrderAndForTheReasonsItAlwaysHas` holds the load order
+  and the reason for each place against a recorded list; a pack committed later belongs in that list, which
+  the file says. `Open_EveryCommittedPackIncludingTheOneCommittedToFault_FaultsOnThatPackAndNoOther` adds
+  the pack committed with a version fault on purpose and gets that one fault, on that pack, with no load
+  order.
+- `PackOrderTests` gained `Of_TheSixPacksWithASatisfiedRangeOnEveryEntryInAllOrders_GivesThatSameOneLoadOrder`
+  (the 720-order determinism test's set with `[1.0.0,2.0.0)` on every dependency entry, which every pack of
+  that set is inside) and
+  `Of_AnEntryByIdAloneOnAPackAtAVersionNoRangeWouldHaveNamed_OrdersItWithNoFault`, which puts the depended-on
+  pack at `0.0.0` and at `999999999.999999999.999999999` - the lowest and the highest version there is - and
+  the entry by ID alone still loads it with no fault.
+- The six-pack set is now written once, in `SixPacksNeeding(versions)`, which `TheSixPacks()` and
+  `TheSixPacksWithRanges()` both call. The existing 720-order test's body is unchanged.
+
+**The comparison with `main`, and how the `main` side was obtained.** A throwaway detached worktree of
+`main` (`f39f275`) under the temp folder the engine's own base builds use, and in it
+`dotnet run --project src/Economicon.Cli -- content validate <the four packs main has> --json`; the same
+command in this worktree for this side; the worktree was removed afterwards. The four packs are
+`samples/SampleBasePack/pack` and the three `testmods/packs` folders `main` has. `main`'s pack-loading code
+and committed packs are byte for byte the merge base's
+(`git diff d9b99b6 main -- src/Economicon.Content/Pack* src/Economicon.Content/GameVersion*
+src/Economicon.Content/ContentError* testmods samples src/Economicon.Cli/ContentCommand.cs
+src/Economicon.Cli/PackListed.cs` is empty), so `main` and the main this goal branched from give one answer.
+
+| | `main` (f39f275) | this branch |
+|---|---|---|
+| `ok` | true | true |
+| load order | sample, testpack.base, testpack.a-mod, testpack.z-mod | the same |
+| reasons | id-tie-break, id-tie-break, follows-dependency (testpack.base), id-tie-break | the same |
+| versions and `carriesCode` | 1.0.0, 1.0.0, 2.0.0, 0.3.1; only z-mod carries code | the same |
+| faults | `"total":0` | `"total":0` |
+| a dependency in the listing | `["testpack.base"]` | `[{"id":"testpack.base","versions":null}]` |
+
+The last row is the one difference, and it is T5's intended change to that output (A9). Everything that
+decides where a pack loads, why it loads there and whether it faults is identical. The test packs of
+`tests/Economicon.Content.Tests` are those same committed `testmods/packs` folders, copied beside the tests
+by `Economicon.Content.Tests.csproj:30`, so the comparison covers them.
+
+The whole committed set in this worktree (the four above plus the three packs T4 committed) loads as
+`sample, testpack.base, testpack.a-mod, testpack.asks-for-any-version, testpack.asks-for-versions,
+testpack.z-mod` - `main`'s four in `main`'s order with the two new packs that mean to load in their ID
+places - and adding the pack committed to fault gives one fault and no load order.
+
+**Evidence.** `pwsh scripts/check.ps1`: GREEN in 31.3s (build, fast tests, guard scan).
+
+Red first, by mutating `src/Economicon.Content/PackOrder.cs:172` and reverting it (characterisation tests
+pass the moment they are written, so each was made to fail for its own reason):
+
+- Dropping the `!` from `!wanted.Allows(found)`, so a satisfied range faults: `PackOrderTests` 19 failed /
+  28 passed, the new 720-with-ranges test among them, and `CommittedPackTests` 2 failed / 2 passed - the
+  load-order test with `Ok` False and the fault test naming `testpack.asks-for-versions` instead of
+  `testpack.asks-for-a-later-base`.
+- Reading a missing range as the pinned range `[1.0.0]`, so an entry by ID alone is checked: `PackOrderTests`
+  3 failed / 44 passed - both cases of the new ID-alone test and the existing
+  `Of_AnEntryWithARangeBesideOneWithNone_ChecksOnlyTheEntryThatAsksForVersions`.
+
+Green after reverting each: `PackOrderTests` 47 passed, `CommittedPackTests` 4 passed.
+
+**Every existing test unedited.** No test method anywhere in `tests/` was removed or renamed since the merge
+base: the sorted list of test method names at `d9b99b6` is a subset of the list at `HEAD`
+(`git grep -E "public (void|async Task) ..."` over `tests/**/*.cs` at both, diffed - nothing only on the
+base side), which is also why `check.ps1`'s guard scan lists no removed or renamed test. The existing test
+code this goal touched at all, and why, all of it recorded in the task that did it:
+
+- `tests/Economicon.Cli.Tests/ContentCommandTests.cs` - the one expected value this goal changes
+  (`dependencies[0]` read as a string, now as `dependencies[0].id`), plus the two seeded-fault lists and the
+  player order gaining the new kinds and the seventh pack (T5).
+- `tests/Economicon.Cli.Tests/PackFolder.cs` and `PackOrderTests`' own `Written`/`Manifest` helpers - a
+  dependency argument that can carry a range (T3, T5). Helpers, no expectation.
+- `tests/Economicon.Content.Tests/PackManifestFuzzTests.cs` - the generator's corpus gained entries of the
+  new form and the soundness check moved from `GameVersionRange` to `PackVersionRange` (T1, T2).
+- `tests/Economicon.Content.Tests/PackVersionRangeTests.cs` - the file and type renamed from
+  `GameVersionRangeTests`, every test method kept its name (T1, A3).
+- `tests/Economicon.Quality.Tests/TestPackNamesTests.cs` - the scan's list of test pack names gained the
+  three new packs (T4).
+
+**The game repo.** `../tradegame-game` on `main` at `89dfc51`, `git status --porcelain` empty before the run.
+With the environment variable `EngineRoot` set to this worktree's path with its trailing slash and the
+working directory in that repo, `pwsh -NoProfile -File scripts/check.ps1 -Full`:
+
+```
+[ok  ] build             6.9s
+[ok  ] tests (all)       3.1s
+[ok  ] guard scan        0.1s
+GREEN in 10.2s
+```
+
+exit 0, and `git status --porcelain` printed nothing afterwards: no file in that repo changed. It really
+built against this worktree - the `Economicon.Core.dll` it shipped
+(`src/Game/bin/Release/net10.0/Economicon.Core.dll`) is md5 `e8e6ec75...`, the same bytes and the same
+timestamp as this worktree's Release build and not the `economicon` checkout's (`583e8401...`).
+
+**Looked at it.** `econ content validate` on every committed pack that means to load, as text: six packs in
+load order, `needs:testpack.base@[1.0.0,2.0.0)` on the mod that asks for versions, `needs:testpack.base` on
+the three that name it by ID alone, `needs:-` on the two that depend on nothing, then `no faults`. The same
+set as `--json` is the load order the test records. Adding the pack committed to fault: `ok:false`, no pack
+in the load order, one `dependency-version-mismatch` at `pack.json:8:42`.
+
+**Notes for review.** No new line. The one `check.ps1` still lists
+(`src/Economicon.Content/PublicAPI.Unshipped.txt : changed`) is T1 to T3's, with its reason in their entries;
+this task changed no production code at all.
+
+**Follow-up noticed.** `CommittedPackTests`' recorded load order has to gain a line when a pack is committed
+to this repo, and nothing tells its author that except the test failing. A scan that derives the expectation
+would not hold anything; leaving it is the trade. One line here, not a task.

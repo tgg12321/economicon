@@ -107,7 +107,7 @@
         "T4",
         "T5"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 3, and part of outcome 7 (the game repo's gate). It runs after T5 because T5 is the one change to an existing expectation this goal makes, so 'unedited apart from those' is checkable only once they are edited. The 720-order test is `PackOrderTests`' permutation test on `main`; the second half of criterion 2 is the same six manifests with a satisfied range on each entry, which proves a range adds a fault and never moves a pack (goal.md, *Decisions already made*). Nothing in `tradegame-game` may change (goal.md, *Scope*)."
     },
