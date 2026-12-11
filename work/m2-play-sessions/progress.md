@@ -1118,3 +1118,7 @@ and `Economicon.Content.Tests`, all on `main`, and in that run the build itself 
 the gate's per-test limit is what a busy PC trips first, and the tests it trips are the ones that start eight
 threads - and not worth a task here: nothing this task added is timed in the fast tier, and the limit is the
 gate's own (`scripts/`, the owner's).
+
+## Merge hygiene (orchestrator note, 2026-12-11T03:01Z)
+
+Three lanes merge into main in parallel. Put any new benchmark scenario in its own `src/Economicon.Cli/EngineSuite.<Scenario>.cs` partial, and keep edits to shared lists (engine suite scenario list, PublicAPI files, baselines.jsonl, .github/macos-gate.slnf) to appended lines. Main merged in at this point (run reports, division change, flaky-test fixes); EngineSuite.Dispose split to stay under the complexity limit.
