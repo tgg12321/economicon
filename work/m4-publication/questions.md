@@ -82,6 +82,22 @@ rule is about.
 **To change it later:** The presentation half declares the ID and the size itself; nothing of the engine
 changes.
 
+## A7 (T8, 2026-12-11): The speed test builds its own crowd of 100,000 things
+
+**Question:** The goal says the speed test should hand over two positions of each of the engine's own
+100,000-thing world, and that world has only one such number on every thing. What does the test measure?
+**Options:** (a) Build a world of the test's own at the same size and churn - 100,000 things in four groups,
+1,000 appearing and 1,000 going away every step, two position numbers on each - which is the shape the goal
+itself names as the fallback and the shape the half-millisecond promise was written for. (b) Use the engine's
+existing world and hand over its one number: half the data the promise was made about, and a number an
+earlier step of this goal already measured, so it would settle nothing. (c) Add a second position number to
+the engine's existing world: that would change a world whose speed is already recorded and make its recorded
+numbers meaningless, which the goal forbids.
+**Chosen:** (a). The promise is about handing over two positions of 100,000 moving things, so that is what
+the test does. Every number is in progress.md, T8.
+**To change it later:** The test names which world and which numbers it watches in one place; pointing it at
+the engine's existing world is a few lines and a fresh recording of its speed.
+
 ## Q1 (T2, 2026-12-11): Should the quick check fail a step that runs long while you play?
 **Decision:** The quick check fails any step that takes over a second. Keep that fixed, or let it stretch
 while the machine is busy?

@@ -31,14 +31,13 @@ internal sealed record PublicationReport(
     {
         ArgumentNullException.ThrowIfNull(publications);
 
-        var times = publications.CopyNanoseconds.ToArray();
-        Array.Sort(times);
+        var times = Sorted(publications.CopyNanoseconds);
         return new PublicationReport(
-            times.Length == 0 ? 0 : ScenarioMeasurement.AtPercent(times, 50),
-            times.Length == 0 ? 0 : ScenarioMeasurement.AtPercent(times, 99),
+            AtPercentOrNothing(times, 50),
+            AtPercentOrNothing(times, 99),
             times.Length == 0 ? 0 : times[^1],
-            MedianOf(publications.Rows),
-            MedianOf(publications.Bytes),
+            AtPercentOrNothing(Sorted(publications.Rows), 50),
+            AtPercentOrNothing(Sorted(publications.Bytes), 50),
             publications.Copied,
             publications.SimWaits,
             publications.ReaderWaits);
@@ -56,15 +55,15 @@ internal sealed record PublicationReport(
         + FormattableString.Invariant($"rows {RowsPerTick}, bytes {BytesPerTick}, sim waits {SimWaits}, ")
         + FormattableString.Invariant($"reader waits {ReaderWaits}");
 
-    private static long MedianOf(ReadOnlySpan<long> values)
+    private static long[] Sorted(ReadOnlySpan<long> values)
     {
-        if (values.Length == 0)
-        {
-            return 0;
-        }
-
         var sorted = values.ToArray();
         Array.Sort(sorted);
-        return ScenarioMeasurement.AtPercent(sorted, 50);
+        return sorted;
     }
+
+    // A scenario that has not run yet holds no tick, and nothing is the median of nothing, as a system
+    // report of a world that never ran is zero (SystemReport).
+    private static long AtPercentOrNothing(long[] sorted, int percent) =>
+        sorted.Length == 0 ? 0 : ScenarioMeasurement.AtPercent(sorted, percent);
 }

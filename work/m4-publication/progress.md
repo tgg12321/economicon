@@ -937,3 +937,238 @@ shape.
   which is two arrays of the reader's capacity per subscription. A hand-over of more than three buffers keeps
   publications further back than one tick, and a reader blending from one of those would want its own
   previous values; nothing does, and design section 4.2 asks only for the newest.
+
+## T8 (2026-12-11): publish-load, its budget, and the copy's numbers in front of the CLI
+
+`engine:publish-load` is in `EngineSuite`, with `engine:publish-load-no-view` beside it: the same world of
+100,000 entities over the same ticks, one with a view subscribed and a reader thread taking continuously and
+one with nobody watching. The copy's own time, the rows and bytes it hands over and the sim side's wait count
+are world metrics on every world with publications (`World.PublicationCopyNanosecondSeries` and the three
+names beside it), and `econ bench engine --json` carries them, with both wait counts, in a `publications`
+field of its own.
+
+### Decision: what world `publish-load` publishes, and which values (T8, 2026-12-11)
+
+**Options:**
+
+- **A world of the scenario's own at `core-load`'s entity shape, publishing a place of two `Fixed64` values**
+  (chosen). `PublishLoadModule` registers 100,000 entities in four archetypes, each carrying `east` and
+  `north`, a system that moves both every tick, 1,000 removals and 1,000 spawns a tick, and the publication
+  of both values with the tick before's beside them. That is exactly the shape goal.md's *Performance* names
+  ("a position of two `Fixed64` values on each"), so the 0.5 ms budget is measured on the payload it was
+  stated for.
+- **`core-load`'s own world, publishing its `level`.** goal.md prefers this ("If `m1-acceptance`'s
+  `core-load` world is on `main` ... the scenario publishes two `Fixed64` component values (standing for a
+  position) of each of its entities"), and `core-load` is on `main`. But it cannot give two: read this
+  session, `CoreLoad`'s constructor registers `level` (one `Fixed64`, on all four archetypes), `extent`
+  (`CoreLoadExtent`, two fields, which a publication refuses - T7's record) and `weight` (one `long`, on two
+  archetypes). So the only component on every one of its 100,000 entities is one `Fixed64`, and a
+  publication naming `level` and `weight` covers the 50,000 entities of two archetypes, not 100,000.
+  Publishing `level` alone would measure half the payload the budget is stated on; T7 already measured that
+  case at 347.8 us median, so it would prove nothing new. Adding a second `Fixed64` to `CoreLoad` would
+  change `core-load`'s own world and void its committed baseline, which the goal forbids.
+- **Naming `level` twice in one publication.** It would copy two columns of 100,000 `Fixed64` values and so
+  cost what the real shape costs, but a row's two values would be the same number dressed as a place.
+  Rejected: a scenario that reports a payload it does not have is not evidence.
+
+**Sources:** the repo itself, read this session - `src/Economicon.Sim/CoreLoad.cs:44-55` (the three
+components and the four archetypes), `WorldPublications.cs:118-131` (a published component is one `Fixed64`
+or one count, and a component of several fields is refused), and goal.md *Performance*, whose own fallback
+names this shape ("Otherwise the scenario builds the same entity shape itself (100,000 entities in 4
+archetypes, 1,000 spawns and 1,000 removals per tick, a position of two `Fixed64` values on each), and
+progress.md records that"). The condition goal.md puts on that fallback is `core-load` not being on `main`;
+the reason it exists - that nothing else supplies two fixed-point values an entity - holds anyway, which is
+what this record says for the owner.
+
+**Chosen:** the scenario's own world, which is the fallback goal.md already describes. The reader's row is
+`PublishLoadPlace` in `Economicon.Cli`: an `EntityId` and two `float`s, 16 bytes, which is the row T7's
+follow-up asked `publish-load` to declare rather than reuse the 24-byte test one.
+
+### Decision: how the copy's 0.5 ms is enforced (T8, 2026-12-11)
+
+**Options:**
+
+- **A pair of passes and an added-cost allowance** (chosen). The watched pass's median may add at most
+  500 us over the unwatched one's (`AddedCostLimit`, the mechanism `command-load` states the epic's
+  millisecond with). The two are the same world over the same ticks and differ in the subscription and the
+  reader thread alone, so the difference is the copy and the hand-over and nothing else - which is what
+  goal.md *Performance* asks for ("the time of the `Publish` copy of the subscribed publications, measured
+  as its own step rather than as the whole tick"). Both medians are measured in one pass on one machine, so
+  the allowance holds or fails whatever the machine's speed.
+- **A 0.5 ms budget on the whole tick.** One scenario and no new baseline, and strictly stronger than the
+  goal's number, so it would be a tightening and not a loosening. Rejected on the measurements below: the
+  world's move and churn cost 103 us of median between them and the tick's own median is 615 to 683 us, so
+  a 0.5 ms whole-tick budget would fail on work the goal never budgeted and would hide whether the copy
+  itself was inside 0.5 ms.
+- **A new limit kind: a budget on one named system of the scenario's world.** The copy is a system
+  (`engine:publish`), and its three times are already reported per system, so this would judge the number
+  directly. Rejected for now: it is a new public shape on `BenchmarkScenario` and in `ScenarioJudgement`
+  for one scenario, where an allowance between two passes is a mechanism the suite already has and the owner
+  has already seen (`command-load`). Noted as a follow-up.
+
+**Sources:** `src/Economicon.Cli/ScenarioJudgement.cs:124-175` (how an added-cost allowance is read and
+failed) and `EngineSuite.CoreLoadBudgets.cs:100-106` (`command-load`'s own use of it, the owner's reviewed
+precedent), both read this session; and the measurements below, which are this session's own runs.
+
+**Chosen:** the pair. The copy's own median, 99th percentile and maximum are reported beside it from the
+world's metric series, so the owner reads the direct number as well as the judged difference.
+
+### Decision: where an outbound sim event channel would sit (T8, 2026-12-11)
+
+Design section 4.7 names outbound events as "what presentation, logs and metrics receive at `Publish`", and
+section 4.2 puts the data copy at the same boundary. No channel is built here; this is where one goes.
+
+**Where it sits.** `WorldEvents` keeps one buffer per event type and clears them when the tick closes, and
+read this session, `World.RunTick` (`World.cs:293-311`) runs the Publish phase - and so `PublishStep` -
+*before* `_events.CloseTick()`. So the tick's outbound events are still queued at the moment the copy runs:
+the step already stands at the one point where both the data and the events of the tick are available.
+
+**What it reuses unchanged.** `PublishStep` walks `WorldPublications.All` and asks each
+`RegisteredPublication` to copy; T7 split that into `RegisteredTablePublication` and
+`RegisteredEntityPublication`. A channel is a third sibling, `RegisteredEventPublication`, copying the
+tick's events of one type into the same `Publication<T>` and the same `PublicationHandover<T>` the data
+uses - one event a row, the row count the events of the tick, previous values off. Every member of
+`Publication`, `Publication<T>`, `PublicationHandover<T>`, `World.Subscribe`, `World.Unsubscribe` and
+`World.CopyCountOf` keeps its meaning, the wait counts and the capacity refusal are the ones already tested,
+and the copy's time, rows, bytes and waits already count it (the metrics are over `All`).
+
+**What it would add, and nothing it would change.** One optional list on `PublicationDeclaration`
+(`Events`, beside `Columns` and `Components`, refused together with them as those two already refuse each
+other), and one more `Write` overload on `IPublicationWriter<T>` for a span of one event type - additive in
+exactly the way T7 added `Write(ReadOnlySpan<EntityId>, Span<T>)`. No existing member changes, so no reader
+written against this goal's surface would have to be rewritten to keep reading data.
+
+### Measurements (owner's PC, Ryzen 9 9950X3D, Windows 11 x64, 16 logical processors, Release)
+
+`econ bench engine`, 1,001 measured ticks after 300 warm-up, beside the owner's own load (a QEMU virtual
+machine, Steam and Docker), which is how a number measured on a busy PC is judged (goal.md, *Decisions
+already made*). The five `--record` runs that made the baselines:
+
+| Run | The tick with a view (ns) | The tick with none (ns) | What the view added (ns) | The copy itself, median (ns) |
+|-----|-----|-----|-----|-----|
+| 1 | 683,100 | 260,200 | 422,900 | 358,800 |
+| 2 | 676,000 | 286,700 | 389,300 | 379,600 |
+| 3 | 615,200 | 255,900 | 359,300 | 353,600 |
+| 4 | 592,600 | 250,800 | 341,800 | 325,000 |
+| 5 | 626,700 | 252,600 | 374,100 | 359,500 |
+
+**The budget.** The copy may add 500,000 ns to the median; the five runs added 341,800 to 422,900 ns, so the
+widest is 85 % of it. The copy's own median off the world's metric series was 325,000 to 379,500 ns, 65 to
+76 % of the same 500,000 ns. Both numbers are inside the budget on every run, on a PC that was not quiet.
+
+**The committed baselines** (`benchmarks/baselines.jsonl`, two lines added and no existing line touched),
+the median of those five runs each:
+
+| Scenario | Median | 99th | Max |
+|------|------|------|------|
+| `engine:publish-load` | 626,700 ns | 747,800 ns | 880,200 ns |
+| `engine:publish-load-no-view` | 255,900 ns | 376,400 ns | 495,900 ns |
+
+**The judged run** that follows those five, `econ bench engine --json` against the baselines just
+committed: **26 scenarios, 26 passed, 0 failed**, so every scenario the suite already had still meets its
+budget and its stored baseline, and neither of those baselines was re-recorded. `engine:publish-load` came
+in at a median of 630,300 ns, adding **360,500 ns** over `engine:publish-load-no-view`'s 269,800 ns against
+the 500,000 ns it may add, and allocating **0 bytes**.
+
+**What the world itself reports** in that judged run, from its own metric series: a copy median of
+**355,000 ns**, a 99th percentile of 369,400 ns and a maximum of 396,500 ns; **100,000 rows** and
+**3,200,000 bytes** a tick (100,000 rows of 16 bytes, twice over, because the place of the tick before
+travels beside this tick's); **1** publication copied; **sim waits 0** and **reader waits 0**. The reader
+thread took **1,301** publications, which is every tick of the pass, warm-up included. The pass nobody
+watches reports the same four series with 0 rows, 0 bytes, 0 publications and a copy median of 0 ns, which
+is the walk over one publication that has no subscriber.
+
+**What the rest of the tick costs**, which is why the budget is read as a difference and not as a whole-tick
+limit: the move takes 63,900 to 70,200 ns of median and the churn 37,300 to 46,500 ns, and
+`engine:publish` - the copy - takes 200 ns in the pass nobody watches, which is the walk over one
+publication that has no subscriber.
+
+**Publishing still changes nothing.** Both passes end on the same final state hash,
+`0xB927F6CD922FC1C5`, over the same 1,401 ticks: the one with a subscriber, previous values and a reader on
+another thread leaves the world exactly where the one with no subscriber does. That is goal item 4's rule at
+full size, beside the hash-trail tests T5 pinned it with.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 21.4s` (build 7.1 s, fast tests 12.2 s, guard scan),
+  after one red run whose only failure was an unrelated passing test, `Run_TimesTheMeasuredTicks_...`, at
+  1.0 s on a machine busy with the owner's load: the limit Q1 is parked about, not a finding about this task.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 363.4s` (Release build 10.4 s, all tests
+  350.8 s, guard scan 2.2 s), which is goal item 8's first line. One red run before it, whose only failure
+  was `Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated`: that test records a
+  zero baseline for every scenario of the suite, so the two new ones had to be added to its list - the
+  legitimate kind of test change, because this task adds those scenarios (the tests rule, *Never weaken a
+  test to get green*).
+- `tradegame-game` on `main` at `89dfc51`, `git status --porcelain` empty before the run, with the
+  environment variable `EngineRoot` set to this worktree's path with its trailing slash and the working
+  directory in that repo: `pwsh -NoProfile -File scripts/check.ps1 -Full` gave `GREEN in 7.9s` (build 4.4 s,
+  all tests 3.3 s, guard scan 0.1 s), exit 0, and `git status --porcelain` printed nothing afterwards - no
+  file in that repo changed. Goal item 8's second line.
+- `econ bench engine --json` in Release on the owner's PC: **26 scenarios, 26 passed**, the numbers above.
+- Fast tests, 7 in `WorldPublicationMetricTests` (`tests/Economicon.Sim.Tests`): the four series a world with
+  publications samples, each pinned to a number the test owns rather than to the machine - the clock the host
+  hands the world steps by a fixed amount per reading, so the copy's time is exactly that step in
+  nanoseconds. `Advance_WithAViewSubscribed_SamplesTheRowsAndTheBytesTheCopyHandedOver`,
+  `..._SamplesWhatTheCopyTook`, `..._SamplesASimSideWaitCountOfZero`,
+  `Advance_WithNoViewSubscribed_SamplesNoRowsAndNoBytesButStillTheTimeOfTheStep`,
+  `Advance_AfterAViewUnsubscribed_SamplesNoRowsAndNoBytesAgain` (the bug it catches: leaving the last copied
+  tick's rows standing as the world's latest numbers after a view goes away),
+  `Advance_WithAPublicationOfPreviousValues_SamplesTheBytesOfBothHalves`, and
+  `Metrics_OfAWorldWhoseModulesRegisteredNoPublication_HaveNoCopySeries` (a world with nothing to publish
+  gains no series, which is what "any world with publications" means).
+- Fast tests, 4 in `PublishLoadTests` (`tests/Economicon.Sim.Tests`), the scenario's world at the fast tier's
+  size: `Advance_OfAFilledWorld_PublishesEveryEntitysPlace`,
+  `Advance_OfASecondTick_HandsEveryEntityThePlaceItHadTheTickBefore`,
+  `Advance_OfAHundredTicks_KeepsTheWorldAtTheSizeItChurnsAt` (the churn removes as many as it spawns and the
+  copy ran on every tick), `Module_OfASizeThatDoesNotSpreadOverItsArchetypes_IsRefused`.
+- Fast tests, 4 in `EngineSuitePublishLoadTests` (`tests/Economicon.Cli.Tests`):
+  `Scenarios_TheEnginesSuite_HoldThePublicationPairAtCoreLoadsEntityShape` (the sizes, the allowance, and
+  that neither pass may allocate), `Publications_BeforeAPassHasRun_AreNoTicksAndNoPublications`,
+  `Write_AColumnOfCounts_IsRefusedBecauseThePlacesAreFixedPoint`,
+  `Write_AColumnOfPlaces_ConvertsEachToTheFloatingPointARowHolds`.
+- Slow test, 1 added to `EngineSuitePublishLoadTests`:
+  `BenchJson_ThePublicationPair_CarriesTheCopysTimesItsRowsAndBytesAndBothWaitCounts` - a real pass of both
+  scenarios through the verb, asserting the `publications` field's three times, 100,000 rows,
+  3,200,000 bytes, one publication copied, both wait counts 0, 0 bytes allocated, a positive reader take
+  count and 100,000 entities left alive, and that the unwatched pass copied nothing.
+- Looked at, not only asserted: the text report's own line for the watched pass -
+  "publications 1, copy median 364200 ns, 99th percentile 401800 ns, maximum 429000 ns, rows 100000,
+  bytes 3200000, sim waits 0, reader waits 0" - and its systems line, where `engine:publish` is the slowest
+  system of the tick at 364,500 ns while the same world unwatched spends 200 ns there. The two passes'
+  final state hashes printed the same 16 digits, which is publishing changing nothing at full size. And
+  `dotnet run -c Release --project src/Economicon.Cli -- run scenarios/turn-order.json --json` still gives
+  exit 0 and `"pass":true`, so a world whose modules registered no publication is untouched.
+
+### Notes for review
+
+- `benchmarks/baselines.jsonl`: two lines added, `engine:publish-load` and `engine:publish-load-no-view`,
+  each the median of five `--record` runs on the owner's PC. No existing line was touched - the verb records
+  only a scenario whose one failure is its missing baseline (`BenchCommand`), and the diff is two added
+  lines and nothing else.
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: 27 lines added - the four metric series names on `World`, so
+  a host or a mod can find the copy's numbers on a world's sampler by name rather than by guessing a string,
+  and `PublishLoadModule`'s own surface, which is a scenario world a host builds exactly as it builds
+  `CoreLoadModule`'s.
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: 10 lines added - `ScenarioPublications` and
+  `BenchmarkScenario.Publications`, which is how a scenario of the engine's, a game's or a mod's says what
+  its world's publications cost, beside the `Systems` and `StateHashes` it already says.
+- `tests` - two scenario lists in `EngineSuiteTests` extended by the two new names (`WorldScenarios` and
+  the list in `Scenarios_TheOthers_CountNothing`), because the pair runs a world and counts numbers of its
+  own. No test's expectation was weakened; both lists are exhaustive by construction.
+- The notes the check lists from T2, T6 and T7 have their reasons in those entries.
+
+### Follow-ups
+
+- A budget on one named system of a scenario's world would judge the copy's own median directly, where the
+  pair judges the difference between two medians. The decision record above weighs it; nothing else in the
+  suite wants it yet.
+- Nothing in `econ run` loads a module that registers a publication, so a world's four publication series
+  can only be seen through `econ bench`. A scenario file naming `engine:publish-load` and a line in
+  `ModuleCatalog.OfTheEngine` would show them through `econ run --json` too, for a world with no subscriber;
+  a world with one needs the frame loop `m4-game-host` builds. T6 left the same gap for the mod's floor.
+- `PublishLoad`'s move is single-threaded, where `core-load`'s visits are chunked. The scenario measures the
+  copy and not the visit, so the tick around it is deliberately light; a scenario that wanted the copy
+  beside a full parallel tick would run `core-load`'s world with a publication of its `level` beside it,
+  which `PublicationAllocationTests` already does at the fast tier's size.
+- `engine:publish-load-no-view` exists to be the pair's other half and has a baseline of its own. If the
+  suite ever gains a limit on a named system's time, that scenario and its baseline could go.

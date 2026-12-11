@@ -1,3 +1,3 @@
-**Now:** Things that move hand over where they were; 7 of 8 steps done
-**Health:** slowed
-**Updated:** 2026-12-11T18:26:00Z
+**Now:** Speed checked: 100,000 moving things handed over in 0.36 ms; all 8 steps done
+**Health:** on-track
+**Updated:** 2026-12-11T19:12:24Z
