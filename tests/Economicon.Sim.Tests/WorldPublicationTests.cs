@@ -125,6 +125,37 @@ public class WorldPublicationTests
             Does.Contain("'places:other-view'").And.Contain("'places:towns'").And.Contain("reads"));
     }
 
+    /// <summary>
+    /// A publication has no way to write a store: it is handed no store, no system context and no world, so
+    /// its own API makes a write impossible (work/m4-publication/progress.md, T3). The world's check on
+    /// declared access is the second line, which this shows by smuggling a store into the reader's writer:
+    /// the write is refused, naming the publication and the store, and no tick of the world goes through.
+    /// </summary>
+    [Test]
+    public void Advance_WhenAPublicationsWriterWritesAStore_FailsNamingThePublicationAndTheStore()
+    {
+        using var host = new WorldHost();
+        var places = new PlacesModule();
+        var world = host.Build([places]);
+        var handover = new PublicationHandover<PublishedPlace>(Buffers, PlacesModule.Rows);
+        world.Subscribe(
+            PlacesModule.View,
+            new Publication<PublishedPlace>(handover, new StoreWritingPlaceWriter(places.Table)));
+
+        var failure = Assert.Throws<StoreAccessException>(world.Advance);
+
+        Assert.That(
+            failure.Message, Does.Contain("'places:view'").And.Contain("'places:towns'").And.Contain("writes"));
+
+        // The refusal is the end of the tick: nothing of a world a publication tried to write is handed
+        // over, and the store the write was refused is unchanged.
+        Assert.Multiple(() =>
+        {
+            Assert.That(handover.TryTake(out _), Is.False);
+            Assert.That(world.CopyCountOf(PlacesModule.View), Is.Zero);
+        });
+    }
+
     [Test]
     public void Advance_OfTwoWorldsOneModuleBuilt_CopiesOnlyThePublicationOfTheWorldSubscribedTo()
     {

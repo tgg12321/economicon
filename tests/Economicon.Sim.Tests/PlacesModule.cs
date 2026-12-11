@@ -9,8 +9,9 @@ namespace Economicon.Sim.Tests;
 /// written by the module's own system every tick, and a publication naming all three. What a test of
 /// registering a publication, subscribing to it and copying it needs.
 /// </summary>
-internal sealed class PlacesModule : IModule
+internal sealed class PlacesModule(int rowCount = PlacesModule.Rows) : IModule
 {
+    /// <summary>The rows the store has unless a test asks for more.</summary>
     internal const int Rows = 3;
 
     /// <summary>The store's columns, in the order a reader's row holds them.</summary>
@@ -30,6 +31,12 @@ internal sealed class PlacesModule : IModule
 
     public IReadOnlyList<NamespacedId> DependsOn => [];
 
+    /// <summary>
+    /// The store of the world this module last registered itself with, for a test that has to reach it from
+    /// outside a system - which nothing a publication is handed can (see <see cref="StoreWritingPlaceWriter"/>).
+    /// </summary>
+    internal TableStore Table { get; private set; } = null!;
+
     /// <summary>What the module's system leaves in row <paramref name="row"/> on <paramref name="tick"/>.</summary>
     internal static Fixed64 EastOn(long tick, int row) => Fixed64.FromRaw((tick + 1) * (row + 1) << 32);
 
@@ -43,7 +50,8 @@ internal sealed class PlacesModule : IModule
 
     public void Register(ModuleBuilder builder)
     {
-        var towns = builder.AddTableStore(Towns, Rows, typeof(Fixed64), typeof(Fixed64), typeof(long));
+        var towns = builder.AddTableStore(Towns, rowCount, typeof(Fixed64), typeof(Fixed64), typeof(long));
+        Table = towns;
         builder.AddSystem(
             new SystemDeclaration(new NamespacedId("places:settle"), SystemPhase.Update, new Settling(towns))
             {

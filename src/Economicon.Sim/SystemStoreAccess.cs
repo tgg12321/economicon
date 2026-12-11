@@ -240,13 +240,22 @@ internal sealed class SystemStoreAccess
 
     /// <summary>A store is being written, which only the run of a system that declared the write may do.</summary>
     /// <exception cref="StoreAccessException">
-    /// No system is running, or the system or action that is did not declare the store to write.
+    /// No system is running, a publication's copy is running (a publication only reads), or the system or
+    /// action that is running did not declare the store to write.
     /// </exception>
     internal void Writing(NamespacedId store, DeclaredAccess declared)
     {
         if (declared == DeclaredAccess.Write)
         {
             return;
+        }
+
+        if (_publication is { } publication)
+        {
+            throw new StoreAccessException(
+                $"Publication '{publication.Id}' of module '{publication.Module}' writes store '{store}': a "
+                + "publication only reads the columns it copies, and the frame it is copied for never writes "
+                + "back to the world.");
         }
 
         if (_actions.Running)
