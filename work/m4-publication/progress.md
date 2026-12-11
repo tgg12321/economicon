@@ -1395,3 +1395,52 @@ being scheduled during the gap. The two other threads-and-ticks assertions in th
 goes to the owner in summary.md with the goal's status **needs owner**, beside round 2's finding. It is not a
 weakened check: nothing was skipped, loosened or suppressed, and the local full gate is green
 (`GREEN in 395.9s`), as are three of CI's four jobs.
+
+## Fixes after the final review (2026-12-11)
+
+Both problems above were fixed on this branch after the review, by the orchestrator's instruction (the
+owner's standing instruction is to fix technical problems with the recommended option). No new task was
+added to plan.json; this section is the record.
+
+**The racy subscription test** (`34d891e`, `test: drain the hand-over before subscribing again`). The
+helper behind `SubscribeAndUnsubscribe_FromTheReadersThreadWhileTheWorldAdvances_StartAndStopTheCopy` now
+takes once more after the quiet stretch, which is the drain a reader held off for all of it still makes, so
+the publication the hand-over kept from before `Unsubscribe` can no longer be the first one taken after
+subscribing again. Every assertion is unchanged and at full strength: `away.Took <= 1` and
+`away.Newest <= away.From` now also cover the drained take, and `firstAfterResubscribing >= away.To` stays.
+Red first: with the drain held off and the reader yielding through the stretch, the test failed the way CI
+did (`Expected: greater than or equal to 323, But was: 158`); with the drain it passes.
+
+**The wedge after a failed tick** (`e0a5bda`, `fix: hand a tick's publications over all or nothing`).
+`PublishStep.Run` now makes two passes: every subscribed publication is copied first, and only when all
+copies succeeded does a second pass hand them over and sum the four metrics. `RegisteredPublication.Copy(long)`
+became `Copy()` and `HandOver(long)`, and the columns-cover-the-same-rows check moved into the copy pass as
+`Publication.CheckTheCopy()`, so the hand-over itself cannot refuse after another publication was handed over.
+A failed tick therefore hands nothing over, and the retried tick number is still above every watermark. Three
+tests in `WorldPublicationTests`, each red at `34d891e` with `Tick 0 is not after tick 0` (or the
+`ArgumentOutOfRangeException` from the hand-over) on the retry:
+
+- `Advance_AfterATickWhoseSecondPublicationDidNotFitItsReader_FailsWithTheRealCauseUntilItFits`: the retry
+  fails with the capacity refusal again, and once the reader's buffers fit, both readers take tick 0.
+- `Advance_AfterATickWhoseSecondPublicationsWriterThrew_HandsEveryPublicationTheTickOver`: after the writer's
+  throw, both readers take the same later tick with the right values.
+- `Advance_AfterATickWhoseSecondPublicationsColumnsCoverDifferentRows_FailsWithTheRealCause`: pins the moved
+  consistency check, the third way a copy can be refused.
+
+"places:other-view" sorts before "places:view" in the ordinal order `PublishStep` runs, so in each test the
+good publication's copy comes first, which is the order that wedged. All new members are internal: no public
+API file, baseline or budget changed. `PublicationAllocationTests` (0 bytes a tick) passes unchanged.
+
+**Gates.** Fast gate `GREEN in 17.2s` with the same six notes as before; the publication filter
+(`FullyQualifiedName~Publication` in `Economicon.Sim.Tests`) 77 passed, 74 before the fix;
+`pwsh -NoProfile -File scripts/check.ps1 -Full` `GREEN in 256.2s` (build 14.5 s, all tests 239.4 s, guard scan
+2.3 s) with the same six notes.
+
+**`publish-load` after the fix** (`dotnet run -c Release --project src/Economicon.Cli -- bench engine --json`,
+Ryzen 9 9950X3D, Windows 11 x64, a busy machine): `engine:publish-load` adds **345,300 ns** of median tick
+time over `engine:publish-load-no-view` against the 500,000 ns allowed, allocates **0 bytes** a tick, copies
+100,000 rows and 3,200,000 bytes, sim waits 0 and reader waits 0, and ends on the same final state hash
+`0xB927F6CD922FC1C5`. Its median, 598,800 ns, is under the stored 626,700 ns. That run printed 25 scenarios
+as failed for "the baseline for this machine is missing": this session ran outside the agent job, so the
+machine key read 32 logical processors where every stored baseline was recorded inside it at 16. That is the
+environment, not a regression, and nothing was re-recorded.

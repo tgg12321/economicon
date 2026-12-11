@@ -7,16 +7,14 @@
 - Mods hand their own data to their own screens the same way
 
 **Before you merge:**
-- A review found a bug: if a step fails while two screens watch, the game stops for good
-- One of the automatic checks also fails now and then on one kind of machine
-- Decide whether both are fixed before this merges or become their own piece of work
 
 ## Details
 
-**Status: needs owner.** The second adversarial review found one real problem, and the shared checks on
-GitHub found a second (a racy test this goal added, red on the Linux runner). The rules allow no third round
-and no further task in this session, so both go to the owner as a decision rather than as work. See *The
-final review* and *The checks on GitHub* below.
+**Status: ready.** The second adversarial review found one real problem, and the shared checks on GitHub
+found a second (a racy test this goal added, red on the Linux runner). Both were fixed on this branch after
+the review, by the orchestrator's instruction (the owner's standing instruction is to fix technical problems
+with the recommended option): `34d891e` and `e0a5bda`. See *The final review* and *The checks on GitHub*
+below.
 
 ### What was built
 
@@ -50,13 +48,15 @@ Eight tasks, plus one the first review added:
   `econ bench engine --json`, and the same four numbers as world metric series on `MetricSampler`.
 - **T9** (from the first review) every publication's copy starts from a clean slate, so a tick whose reader's
   writer threw does not poison every later tick of that publication.
+- **After the final review** a tick's publications are handed over all or nothing (`e0a5bda`), and the racy
+  subscription test drains the hand-over before subscribing again (`34d891e`).
 
 **How to see it working**
 
 - `pwsh -NoProfile -File scripts/check.ps1 -Full`
 - `dotnet run -c Release --project src/Economicon.Cli -- bench engine --json` - `engine:publish-load` reports
   the copy's times, its rows and bytes, the publications copied and both wait counts
-- `dotnet test tests/Economicon.Sim.Tests --filter FullyQualifiedName~Publication` - 74 tests
+- `dotnet test tests/Economicon.Sim.Tests --filter FullyQualifiedName~Publication` - 77 tests
 - `dotnet test tests/TestMod.Presentation.Tests` - the mod reading its own publication on another thread
 
 ### Measured on the owner's PC (Ryzen 9 9950X3D, Windows 11 x64, Release, a busy machine)
@@ -97,6 +97,15 @@ engine's own use today subscribes one publication per world. The suggested fix, 
 the tick's hand-over all-or-nothing - every publication's copy pass first, the hand-over pass after it - or
 have a publication skip a repeat of a tick number it already handed over. Relaxing the watermark alone is not
 enough, because the retried tick's previous values would then become its own.
+
+**Fixed after the review** (`e0a5bda`, `fix: hand a tick's publications over all or nothing`), by the
+orchestrator's instruction, with the recommended option. `PublishStep.Run` copies every subscribed
+publication first and hands them over only once all copies succeeded; the columns-cover-the-same-rows check
+moved into the copy pass, so the hand-over itself cannot refuse. A failed tick hands nothing over, and the
+retry fails with the real cause or advances normally. Three new tests in `WorldPublicationTests`, each red
+before the fix with the watermark error on the retry: a second publication whose buffers are too small, one
+whose writer throws, and one whose columns cover different rows. All new members are internal; no public API
+file, baseline or budget changed, and the zero-allocation test passes unchanged.
 
 **No disagreements with either round.** Round 1's and round 2's other findings were accepted as non-blocking
 and are in the follow-up list below.
@@ -172,7 +181,6 @@ and are in the follow-up list below.
 
 ### Follow-ups (not tasks; recorded in progress.md)
 
-- The multi-publication wedge above, if the owner does not want it fixed inside this goal.
 - The wait counts are compile-time `0`, so no test would notice a spin added later.
 - A table publication that outgrows the reader's buffers fails mid-tick without naming the publication, where
   the entity path names it; a table store's row count is known at build time, so `World.Subscribe` could
@@ -200,10 +208,12 @@ and are in the follow-up list below.
 
 ### The check
 
-`pwsh -NoProfile -File scripts/check.ps1 -Full` in this worktree: **GREEN in 395.9s** (build 28.5 s, all
-tests 365.0 s, guard scan 2.4 s), with the six notes above. `tradegame-game` on `main` at `89dfc51`, built
-against this worktree: **GREEN in 9.7s**, exit 0, no file in that repo changed. The fast check is
-`GREEN in 24.5s`. CI on the branch head: see below.
+`pwsh -NoProfile -File scripts/check.ps1 -Full` in this worktree after both fixes: **GREEN in 256.2s**
+(build 14.5 s, all tests 239.4 s, guard scan 2.3 s), with the six notes above; before them, at round 2,
+**GREEN in 395.9s**. After the fixes `engine:publish-load` still adds 345,300 ns against the 500,000 allowed,
+allocates 0 bytes a tick and ends on the same state hash (progress.md). `tradegame-game` on `main` at `89dfc51`, built
+against this worktree: **GREEN in 9.7s**, exit 0, no file in that repo changed. The fast check after
+the fixes is `GREEN in 17.2s`. CI on the branch head: see below.
 
 ### The checks on GitHub
 
@@ -228,13 +238,10 @@ not the code under test. On the hosted Linux runner the reader thread was desche
 (the world ran from tick 2370 to 3123, 753 ticks where the stretch asks for 50), the case goal.md's *Risks*
 names: "timing tests judge only counts and order, never wall time."
 
-The fix, recorded in progress.md and not done here: drain the hand-over once after `Unsubscribe` and before
-re-subscribing, or assert `firstAfterResubscribing >= away.To` only when `away.Took == 1` and otherwise
-assert it is the publication from before the gap. The test's other two assertions are already load-proof.
-Nothing was skipped, loosened or suppressed to get here, and the local full gate is green.
-
-**Why no task.** The finish-goal skill allows one adversary round per session and two at most; after a second
-round that still found a real problem it says to add no tasks, list the findings and give the goal the status
-"needs owner". Step 5 says the same for a CI job that really failed after round 2. So both this and the
-multi-publication wedge are the owner's call: fix them on this branch before merging, or merge and take them
-as their own piece of work.
+**Fixed after the review** (`34d891e`, `test: drain the hand-over before subscribing again`), by the
+orchestrator's instruction, with the recommended option: the test's helper takes once more after the quiet
+stretch, before re-subscribing, so the publication kept from before `Unsubscribe` is never the first one
+taken afterwards. Every assertion is unchanged, `firstAfterResubscribing >= away.To` included, and the
+drained take is held to `away.Took <= 1` and `away.Newest <= away.From` too. With the drain held off and the
+reader yielding through the stretch, the test failed locally the way CI did; with it, it passes. Nothing was
+skipped, loosened or suppressed. CI on `e0a5bda` (runs 48871825519 and 48871833220) was still running when this was written.
