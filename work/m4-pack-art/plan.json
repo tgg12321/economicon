@@ -1,0 +1,138 @@
+{
+  "goal": "m4-pack-art",
+  "outcomes": [
+    "**PNG reader.** Our own reader in a headless project (*Agents decide*; default `Economicon.Core`, beside the field images' `PngEncoder`) reads a PNG from a stream or bytes into its width, height and 8-bit RGBA pixels, row 0 at the top. It reads the forms the decision record lists (default: non-interlaced, bit depth 8, truecolour and truecolour with alpha; truecolour reads with alpha 255), so every file `PngEncoder` writes reads back exactly. It reconstructs all five row filters (None, Sub, Up, Average, Paeth), since an encoder may choose any of them per row; checks every chunk's CRC and the zlib checksum; inflates `IDAT` data split over any number of chunks at any byte; skips ancillary chunks; and accepts and ignores a `PLTE` chunk in a truecolour image (the PNG specification allows a suggested palette there). Tests, with a test-side writer that sets each row's filter by hand: each filter alone and all five mixed in one image; one small image's `IDAT` data split at every byte offset; ancillary chunks before and between `IDAT`s; a `PLTE` in a truecolour image; 1×1, non-square, and a row length that is a multiple of neither 4 nor 8; a file `PngEncoder` wrote reads back to the pixels it was given. At least one small generated image (checkerboard or numbered tiles) saved by an encoder outside this repo (for example Windows' own image codec), committed as test data with how it was made in progress.md, decodes to its expected pixels.",
+    "**Clear errors.** Every form outside the supported set (with the default set: each other bit depth, greyscale, greyscale with alpha, palette, interlaced) gives an error naming the form and the forms supported. Every malformed file gives an error naming what is wrong, with a test each: a bad signature, a CRC mismatch, `IHDR` missing or not first, a header field out of range (zero width or height, an unknown compression, filter or interlace method), `IDAT` chunks not consecutive, no `IDAT`, no `IEND`, an unknown critical chunk, a truncated chunk, a corrupt deflate stream, a wrong zlib checksum, an invalid filter byte, and inflated data shorter or longer than the header's size implies. The error carries the name of the source it was given (pack and file once textures come from packs) and is never another exception type.",
+    "**Untrusted input.** Limits on width, height, pixel count, one chunk's length and the total inflated bytes (values in the decision record; at least 4096×4096 pixels, the size `PngEncoder.MaxPixels` allows) are enforced while reading, by counting bytes actually produced, never by trusting the sizes a file declares. A small file whose header declares an image far over the limit, and one whose data inflates far past its declared size, are each stopped at the limit with an error naming it, without allocating the declared size (checked with `Allocation.Measure` in the test). CsCheck fuzz tests drive the reader with random inputs and with mutations of valid files: each case gives an image or the reader's error, never another exception and never a read past a limit, under a per-case timeout generous enough for a busy PC (agents set and record it). At least 10,000 cases run in `check.ps1 -Full`; a failing case prints the seed that reproduces it.",
+    "**One shared writer, and readback to PNG** *(waits on `m2-field-images` and `m4-render-core`)*. Images are written by the `PngEncoder` that `m2-field-images` built; no second PNG encoder exists under `src/`. If the decision record keeps alpha in readbacks, the encoder gains RGBA input as a public addition, and the field images' fingerprint constant and golden pictures are unchanged. Any offscreen target within `PngEncoder.MaxPixels` reads back to a PNG file whose decode through our reader equals the target's pixels exactly (alpha as the record decides); a larger target gives an error naming its size and the limit (tested). The encoding runs off the frame thread (a test checks which thread), and the frame thread still allocates exactly 0 bytes per frame while it runs. An `econ bench` option (no new top-level verb) saves a scene's last frame as a PNG and prints its path in the JSON; progress.md records that the agent opened one such file with its image viewer and what it saw.",
+    "**Textures by ID, loaded off the frame thread** *(waits on `m4-render-core`)*. Asking the renderer for a texture by its `pack:name` ID (`NamespacedId`) reads it through the art source the renderer was given (a test source until packs land), decodes and stages it on a thread that is not the frame thread (a test checks which), converts its alpha to what `m4-render-core`'s blending record requires, and uploads it through `m4-render-core`'s staging within its per-frame upload limit. A test holds a load open (a source that blocks until the test releases it): frames keep running and the texture's sprites draw as `m4-render-core` decided for a texture not yet uploaded (default: skipped and counted); once released, the sprite reads back exactly the file's pixels, with a half-transparent pixel matching the blending formula within 1 per channel. The same ID asked for twice loads once. A file that fails to load leaves the texture failed, with an error naming the ID and its source that the caller can read and the structured log records, and frames go on. The frame report counts textures pending, loaded and failed. With `Allocation.Measure`, a frame drawing sprites while textures load allocates exactly 0 bytes per frame on the frame thread after warm-up (fast test, small target).",
+    "**Load while drawing** *(scene: waits on `m4-render-core`; baseline: waits on `m3-content-packs`)*. `econ bench` has the scene of *Performance*, its art generated before timing and never committed. Before packs land it is measured from generated files through the same loader, as evidence only; its baseline is recorded once, with the textures read from a generated pack. On the owner's PC in Release it exits 0 within its budget: no frame over 13.9 ms, the frame thread waits on a load 0 times (a count the scene reports), and the frame thread allocates 0 bytes per frame. Its `--json` carries the last frame's report and each texture's decode and upload time. The numbers are in progress.md.",
+    "**Textures from packs; a mod replaces one** *(waits on `m3-content-packs`)*. A texture ID resolves to an art file through `m3-content-packs`' layered lookup (`ContentLookup`), by the rule the decision record sets, so a later pack's file for the same ID replaces the texture. The same texture from a folder pack and a zip pack gives the same pixels. An ID no pack provides gives an error naming the ID and the path looked for; a broken or unsupported art file gives a `ContentError` (the type `m3-content-packs` ships) naming pack and file. Through the public API alone, with synthetic test packs of generated art: a data mod pack replaces a base pack's texture and adds one of its own; `testmods/TestMod.Presentation` draws both by ID into an offscreen target, and the readback shows the mod's pixels for the replaced one. No file under `src/` names a test pack or mod.",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs and the NativeAOT job, with the GPU tests running the way `m4-gpu-spike` set them up. Every project this goal touches builds clean under `m1-determinism-analyzers`' rules with no suppression."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Spike: the PNG forms the repo needs, what one decode costs, and the reader's placement and limits",
+      "acceptance": [
+        "progress.md holds the decision record for the reader before any public surface exists: the PNG forms it supports (with evidence on what common image editors export by default and what the repo's own art needs), the headless project it lives in and why that meets the dependency rule, the value of each limit and where that number comes from, and which ancillary chunks it reads and which it ignores (gamma and colour profiles among them). Sources are the ones opened in this session, with links. No public surface is built in this task.",
+        "A generated 1024 by 1024 RGBA PNG is decoded in a throwaway prototype in Release on the owner's PC: the record gives its size in bytes, at least five runs with the median and the spread, the bytes one decode allocates, and what 100 such decodes do to the large object heap and to collection pauses, with what else was running on the PC.",
+        "The record answers from a throwaway experiment, with its output quoted, whether .NET's zlib stream verifies the stream's checksum and what it does when the inflated data is longer or shorter than the header implies, and states whether the reader checks that checksum itself.",
+        "At least two real options for reusing decode buffers (for example one buffer a loader thread keeps at the largest image it has seen, against an array pool) are compared against zero allocation on the frame thread, the limits and NativeAOT, with the choice and why."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Decode a PNG to RGBA pixels: chunks, CRCs, the header, inflate and all five row filters",
+      "acceptance": [
+        "A public reader in the project T1 chose decodes a PNG from a stream and from bytes into its width, height and 8-bit RGBA pixels with row 0 at the top, checking every chunk's CRC and the stream's checksum; truecolour without alpha reads with alpha 255, so every file `PngEncoder` writes reads back exactly the pixels it was given. The project's declared public API file records the new surface.",
+        "A test-side writer in the test project sets each row's filter byte by hand, and the reader reconstructs each of None, Sub, Up, Average and Paeth alone and all five mixed in one image.",
+        "One small image's `IDAT` data split at every byte offset decodes to the same pixels; `IDAT` data split over any number of chunks is inflated; ancillary chunks before and between `IDAT`s are skipped; a `PLTE` chunk in a truecolour image is accepted and ignored.",
+        "A 1 by 1 image, a non-square image, and an image whose row length is a multiple of neither 4 nor 8 each decode to their expected pixels.",
+        "At least one small generated image (a checkerboard or numbered tiles) saved by an encoder outside this repo is committed as test data and decodes to its expected pixels; progress.md says how it was made."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Refuse every unsupported form and malformed file with an error that says what is wrong",
+      "acceptance": [
+        "Every form outside the set T1's record fixed gives an error naming the form and the forms supported, with a test each: each other bit depth, greyscale, greyscale with alpha, palette, and interlaced.",
+        "A test each, giving one error naming what is wrong: a bad signature, a CRC mismatch, `IHDR` missing, `IHDR` not first, and a header field out of range (zero width, zero height, an unknown compression method, an unknown filter method, an unknown interlace method).",
+        "A test each, giving one error naming what is wrong: `IDAT` chunks not consecutive, no `IDAT`, no `IEND`, an unknown critical chunk, and a truncated chunk.",
+        "A test each, giving one error naming what is wrong: a corrupt deflate stream, a wrong stream checksum, an invalid filter byte, and inflated data shorter and then longer than the header's size implies.",
+        "Every one of these faults is the reader's own exception type and never another, and its message carries the name of the source the reader was given, which a test passes in and finds in the message."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Hold the reader to its limits on untrusted input and fuzz it",
+      "acceptance": [
+        "The limits T1's record set on width, height, pixel count, one chunk's length and the total inflated bytes (at least 4096 by 4096 pixels, the size `PngEncoder.MaxPixels` allows) are enforced while reading, by counting the bytes actually produced and never by trusting the sizes the file declares, with a test for each limit whose error names the limit it hit.",
+        "A small file whose header declares an image far over the limit, and one whose data inflates far past its declared size, are each stopped at the limit with that error while `Allocation.Measure` in the test shows the declared size was never allocated.",
+        "A CsCheck fuzz test drives the reader with random inputs and with mutations of valid files: every case gives an image or the reader's error, never another exception and never a read past a limit, within a per-case timeout generous enough for a busy PC that progress.md records with the measurement behind it.",
+        "At least 10,000 cases run in `pwsh scripts/check.ps1 -Full` and a failing case prints the seed that reproduces it; the fuzz test is in the slow tier and progress.md gives the fast gate's time before and after."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Read any offscreen target back to a PNG file through the shared encoder, encoded off the frame thread",
+      "acceptance": [
+        "progress.md records whether readbacks keep alpha and why. If they do, `PngEncoder` gains RGBA input as the smallest public addition that needs (its declared public API file updated), no second PNG encoder exists under `src/`, and the field images' fingerprint constant and golden pictures are unchanged with their tests untouched.",
+        "Any offscreen target within `PngEncoder.MaxPixels` reads back to a PNG file whose decode through our reader equals the target's pixels exactly, alpha as the record decides; a target larger than that gives an error naming its size and the limit, with a test.",
+        "A test checks that the encoding runs on a thread that is not the frame thread, and `Allocation.Measure` shows the frame thread still allocates exactly 0 bytes per frame while it runs.",
+        "An `econ bench` option, with no new top-level verb, saves a scene's last frame as a PNG and prints its path in the `--json` output, with a test; progress.md records the option's name and where it writes files.",
+        "progress.md records that the agent opened one such file with its image viewer and what it saw."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m4-render-core` reaching main"
+    },
+    {
+      "id": "T6",
+      "title": "Load a texture by its pack:name ID off the frame thread and upload it through staging",
+      "acceptance": [
+        "Asking the renderer for a texture by its `pack:name` ID (`NamespacedId`) reads it through the art source the renderer was given (a test source until packs land), and a test checks that the decode and the staging happen on a thread that is not the frame thread; progress.md records the art source's shape, the loader's threads and how many loads run at once.",
+        "The texture's alpha is converted to what `m4-render-core`'s blending record requires (quoted in progress.md) and uploaded through that goal's staging within its per-frame upload limit, with a test.",
+        "With a source that blocks until the test releases it, frames keep running and the texture's sprites draw as `m4-render-core` decided for a texture not yet uploaded; once released, the sprite reads back exactly the file's pixels, with a half-transparent pixel matching the blending formula within 1 per channel.",
+        "The same ID asked for twice loads once, proved by a counting test source. A file that fails to load leaves the texture failed, with an error naming the ID and its source that the caller can read and the structured log records, and frames go on.",
+        "The frame report counts textures pending, loaded and failed, and `Allocation.Measure` shows a frame drawing sprites while textures load allocates exactly 0 bytes per frame on the frame thread after warm-up (a fast test on a small target)."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m4-render-core` reaching main"
+    },
+    {
+      "id": "T7",
+      "title": "Measure the load-while-drawing scene in econ bench against its budget",
+      "acceptance": [
+        "`econ bench` has the scene of the goal's *Performance* table, its art generated before timing and never committed; progress.md records the scene's name and its shape within that table (how many frames it runs beyond the time every texture takes to load and be drawn, at least 1,000, and how many loads run at once).",
+        "On the owner's PC in Release the scene exits 0 within its budget: no frame over 13.9 ms, the frame thread waits on a load 0 times (a count the scene reports), and the frame thread allocates 0 bytes per frame. Before packs land it is measured from generated files through the same loader, as evidence only.",
+        "The scene's `--json` carries the last frame's report and each texture's decode and upload time, with a test.",
+        "The numbers are in progress.md with the machine and what else was running on it, and the decode time of one 1024 by 1024 file is recorded there as evidence."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m4-render-core` reaching main"
+    },
+    {
+      "id": "T8",
+      "title": "Resolve textures to pack art, let a mod replace one, and record the scene's baseline",
+      "acceptance": [
+        "A texture ID resolves to an art file through `m3-content-packs`' layered lookup (`ContentLookup`) by the rule progress.md records, so a later pack's file for the same ID replaces the texture, and the same texture from a folder pack and from a zip pack gives the same pixels.",
+        "An ID no pack provides gives an error naming the ID and the path looked for; a broken or unsupported art file gives a `ContentError` naming pack and file. progress.md says whether `m3-content-packs`' one-file size limit admits the largest art file the reader's limits allow, and what the texture error says if it does not.",
+        "Through the public API alone, with synthetic test packs of generated art: a data mod pack replaces a base pack's texture and adds one of its own, `testmods/TestMod.Presentation` draws both by ID into an offscreen target, and the readback shows the mod's pixels for the replaced one. No file under `src/` names a test pack or mod.",
+        "The scene of T7 reads its textures from a generated pack and its baseline is recorded once, with the numbers in progress.md.",
+        "`pwsh scripts/check.ps1 -Full` is green here and green in `../tradegame-game` built against this worktree with no file in that repo changed, and every project this goal touched builds under `m1-determinism-analyzers`' rules with no suppression."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m4-render-core` reaching main"
+    }
+  ]
+}
