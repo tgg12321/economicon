@@ -134,6 +134,16 @@ public sealed class BenchmarkScenario
     public Func<IReadOnlyDictionary<string, long>>? Counts { get; init; }
 
     /// <summary>
+    /// What the last measured tick of the latest pass reported about itself, as one JSON object, which
+    /// <c>econ bench --json</c> carries nested under the scenario. A rendering scenario answers with its
+    /// frame report, so a reader of the report sees what the frame drew and not only how long it took
+    /// (work/m4-render-core/goal.md, <c>Visibility</c>). <c>econ bench</c> reads it once, after the pass, so
+    /// building the JSON is not measured, and the tick itself never builds it. None when the scenario reports
+    /// nothing about its last tick, which is the default.
+    /// </summary>
+    public Func<string>? LastTickJson { get; init; }
+
+    /// <summary>
     /// What each system of the world the latest pass ran took, tick by tick, in the clock's own units.
     /// <c>econ bench</c> reads it once after the pass, as it reads <see cref="Produced"/>, so nothing it does
     /// is measured, and takes the numbers it reports from the raw times itself. None for a scenario that runs

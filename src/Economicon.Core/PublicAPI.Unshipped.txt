@@ -487,3 +487,5 @@ static Economicon.Core.Fixed64.TryMultiply(Economicon.Core.Fixed64 left, Economi
 static Economicon.Core.NumberText.SaidPlainly(Economicon.Core.NumberTextFault fault) -> string!
 Economicon.Core.AddedCostLimit.AddedCostLimit(string! ofScenario, System.TimeSpan atMostOnItsMedian) -> void
 Economicon.Core.AddedCostLimit.AtMostOnItsMedian.get -> System.TimeSpan?
+Economicon.Core.BenchmarkScenario.LastTickJson.get -> System.Func<string!>?
+Economicon.Core.BenchmarkScenario.LastTickJson.init -> void

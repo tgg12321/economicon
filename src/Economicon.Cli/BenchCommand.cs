@@ -278,7 +278,21 @@ internal static class BenchCommand
             scenario.StateHashes?.Invoke()) with
         {
             ParallelWork = scenario.ParallelWork,
+            LastTick = LastTickOf(scenario),
         };
+
+    // What the pass's last tick reported about itself, as an object of the report rather than text in it.
+    // Cloned off the document that parsed it, which is thrown away here: the element outlives it.
+    private static JsonElement? LastTickOf(BenchmarkScenario scenario)
+    {
+        if (scenario.LastTickJson?.Invoke() is not { } reported)
+        {
+            return null;
+        }
+
+        using var parsed = JsonDocument.Parse(reported);
+        return parsed.RootElement.ValueKind == JsonValueKind.Null ? null : parsed.RootElement.Clone();
+    }
 
     // One scenario's pass, or none when it threw: a scenario is a mod's code or a game's and may throw
     // anything, so anything is caught here and nowhere deeper - this pass is the verb's own boundary

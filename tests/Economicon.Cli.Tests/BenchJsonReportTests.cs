@@ -297,6 +297,50 @@ public class BenchJsonReportTests
         Assert.That(asText.Output, Does.Not.Contain("counted"));
     }
 
+    // A rendering scenario's own report of its last tick, which for sprites-load is the frame report
+    // (work/m4-render-core/goal.md, *Zero allocation and benchmark*): it reaches a reader of econ's JSON as
+    // one nested object, not as text, so every field of it can be read back as the number or string it is.
+    [Test]
+    public void BenchJson_AScenarioThatReportsItsLastTick_CarriesThatReportAsANestedObject_AndSoDoesTheTextReport()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
+
+        var asJson = TestBench.Run(["bench", "test", "--json", "--baselines", path], OneScenarioThatReportsItsLastTick);
+        var asText = TestBench.Run(["bench", "test", "--baselines", path], OneScenarioThatReportsItsLastTick);
+
+        using var report = JsonDocument.Parse(asJson.Output);
+        var lastTick = report.RootElement.GetProperty("scenarios")[0].GetProperty("lastTick");
+
+        Assert.That(asJson.ExitCode, Is.Zero);
+        Assert.That(lastTick.ValueKind, Is.EqualTo(JsonValueKind.Object));
+        Assert.That(lastTick.GetProperty("frameTimeMilliseconds").GetDouble(), Is.EqualTo(3.5).Within(0.0001));
+        Assert.That(lastTick.GetProperty("spritesDrawn").GetInt32(), Is.EqualTo(100_000));
+        Assert.That(lastTick.GetProperty("passes")[0].GetProperty("pass").GetString(), Is.EqualTo("shadows"));
+        Assert.That(asText.Output, Does.Contain($"last tick {TheLastTickReport}"));
+    }
+
+    // A scenario that reports no last tick carries none, as one that produced nothing carries no value: the
+    // field is there and empty, so a reader always finds it, and the text report says nothing.
+    [Test]
+    public void BenchJson_AScenarioThatReportsNoLastTick_CarriesNone()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
+
+        var asJson = TestBench.Run(["bench", "test", "--json", "--baselines", path], OneFiftyMicrosecondScenario);
+        var asText = TestBench.Run(["bench", "test", "--baselines", path], OneFiftyMicrosecondScenario);
+
+        using var report = JsonDocument.Parse(asJson.Output);
+        var scenario = report.RootElement.GetProperty("scenarios")[0];
+
+        Assert.That(asJson.ExitCode, Is.Zero);
+        Assert.That(scenario.GetProperty("lastTick").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(asText.Output, Does.Not.Contain("last tick"));
+    }
+
     private static long MicrosecondsOfTick(long tick) => tick switch
     {
         TestBench.LastTick => 10_000,
@@ -324,6 +368,14 @@ public class BenchJsonReportTests
                 ["storesHashed"] = long.MaxValue,
             }),
     ];
+
+    // The shape of a frame report, shortened: a number, a whole number and an array of objects, so a reader
+    // of the nested object gets each back as what it is (FrameReport.ToJson, Economicon.Render).
+    private const string TheLastTickReport =
+        """{"frameTimeMilliseconds":3.5,"spritesDrawn":100000,"passes":[{"pass":"shadows"}]}""";
+
+    private static BenchmarkScenario[] OneScenarioThatReportsItsLastTick(FakeClock clock) =>
+        [TestBench.FiftyMicrosecondTicks(clock, "test:one", lastTickJson: () => TheLastTickReport)];
 
     // Handed in the other way round, so the report's order is the pass's and not the name's.
     private static BenchmarkScenario[] TwoScenarios(FakeClock clock) =>
