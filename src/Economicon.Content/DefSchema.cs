@@ -140,9 +140,9 @@ public static class DefSchema
     }
 
     // Text: as long as the loader lets one text value be. The loader counts the bytes the file wrote
-    // (DefSet.MaxTextBytes) and a validator counts characters, and no character is fewer than one byte, so
-    // this refuses no text the loader accepts; text of several bytes a character passes it and is then
-    // refused at load, which is the closest a character count comes to a byte limit (progress.md, T3).
+    // (DefSet.MaxTextBytes) while maxLength counts the string's length, and no character of UTF-8 is fewer
+    // than one byte, so this refuses no text the loader accepts; text of several bytes a character passes it
+    // and is then refused at load, which is the closest a length comes to a byte limit (progress.md, T3).
     private static JsonObject Text() => new()
     {
         ["type"] = (JsonNode?)"string",

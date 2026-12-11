@@ -491,3 +491,201 @@ the spike rejected option A for). T3 replaces the guard and its test
   pattern readable in the golden copy.
 - T3's limits: `DefSet.MaxTextBytes` is a byte count and JSON Schema's `maxLength` counts characters, so a
   text limit cannot be stated exactly. T3's record settles what to say.
+
+## 2026-12-11, T3: the rest of a def type's schema - depth, limits and the guard that holds it to the loader
+
+`DefSchema.Of` now states every kind the registry reads, to whatever depth a def has: a list is an array of
+its one item kind, a nested record is an object of its own fields under the same rules, and a modifier and an
+effect are the records they are with their rule fields as text. Every object in a schema - the def itself,
+every record nested in it, and a record inside a list - carries `"additionalProperties": false`, because the
+loader calls a field no record declares an unknown field at every depth (`DefBinding.CheckUnknownField`: on
+the def it lets through only `type` and `id`, and inside a nested record nothing at all).
+
+What the sample pack's `sample:thing` states, as it ran (printed through `JsonObject.ToJsonString` indented;
+the `econ` verb that writes the files is T4):
+
+```json
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "type": { "const": "sample:thing" },
+    "id": { "type": "string", "maxLength": 128, "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$" },
+    "count": { "type": "integer", "minimum": -9223372036854775808, "maximum": 9223372036854775807 },
+    "rate": { "type": "number", "minimum": -2147483648.0000000000, "maximum": 2147483647.9999999998 },
+    "enabled": { "type": "boolean" },
+    "label": { "type": "string", "maxLength": 8192 },
+    "needs": { "type": "string", "maxLength": 128, "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$" },
+    "steps": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": { "type": "integer", "minimum": -9223372036854775808, "maximum": 9223372036854775807 }
+    },
+    "measure": {
+      "type": "object",
+      "properties": {
+        "weight": { "type": "number", "minimum": -2147483648.0000000000, "maximum": 2147483647.9999999998 },
+        "limit": { "type": "integer", "minimum": -9223372036854775808, "maximum": 9223372036854775807 }
+      },
+      "required": [ "weight", "limit" ],
+      "additionalProperties": false
+    },
+    "output": { "type": "string", "maxLength": 8192 },
+    "note": { "type": "string", "maxLength": 8192 }
+  },
+  "required": [ "type", "id", "count", "rate", "enabled", "label", "needs", "steps", "measure" ],
+  "additionalProperties": false
+}
+```
+
+A modifier, from the rule-bearing def type's `modifiers` list, as it ran:
+
+```json
+{
+  "type": "array",
+  "maxItems": 4096,
+  "items": {
+    "type": "object",
+    "properties": {
+      "target": { "type": "string", "maxLength": 8192 },
+      "kind": { "type": "string", "maxLength": 8192 },
+      "value": { "type": "string", "maxLength": 8192 },
+      "when": { "type": "string", "maxLength": 8192 }
+    },
+    "required": [ "target", "kind", "value" ],
+    "additionalProperties": false
+  }
+}
+```
+
+TestMod's `testmod:widget` came out of the same call with the sample pack's two, from
+`WidgetPack.Register(registry)` and nothing else - no schema code of the mod's and none of the engine's that
+names it. Its `madeIn` is the reference rule, `trail` the array of integers, `grade` the nested object with
+`additionalProperties: false`, and `note` the one optional field. That is what I looked at for this task,
+beside the tests.
+
+### Decision: which limits the schema states, and which it cannot (T3, 2026-12-11)
+
+**The limits the loader enforces on one value**, read off the loader rather than listed from memory:
+
+| Limit | Where the loader applies it | What the schema states |
+|-------|------------------------------|------------------------|
+| `NamespacedId.MaxLength` (128) and the ID rule | `DefSet.cs:286` for a def's own ID, `DefBinding.Values.cs:201` for every reference | `maxLength: 128` with the `pattern`, on `id` and on every reference, at every depth |
+| `DefSet.MaxListLength` (4096) | `DefBinding.Values.cs:79`, per list value | `maxItems: 4096` on every array |
+| `DefSet.MaxTextBytes` (8192) | `DefBinding.Values.cs:173`, per text value, rules included | `maxLength: 8192` on every string that is text or a rule |
+| `ContentLimits` (file and archive sizes, def counts) | when a pack file is opened and read | nothing: no field schema can state the size of the file it is in |
+
+**Options for the text limit**, which is the one that cannot be stated exactly:
+
+- **`maxLength: 8192`.** JSON Schema's `maxLength` constrains the length of the string, while the loader
+  counts the bytes the file wrote (`DefSet.MaxTextBytes`, and `DefBinding.WriteText` measures
+  `QuotedText.Length - 2`, which is the file's own bytes). The two are not the same count, and the page does
+  not say which unit it counts in; it does not have to be settled, because in UTF-8 no character, code unit
+  or code point is fewer than one byte, and an escape (`\n`) is two bytes for one character, so the string's
+  length is at most its byte length under any of those readings. So this refuses no text the loader accepts,
+  and it refuses text the loader also refuses. Text of several bytes a character - a page of Cyrillic - can
+  pass the schema and still be too long at load.
+- **Say nothing about text length.** A modder writing a 20 kB label is told by the engine and never by the
+  editor, for a limit that is stated exactly for every other kind of value.
+- **`maxLength: 8192 / 4`,** the shortest text 8192 bytes can hold. It would refuse ordinary text the loader
+  accepts, which is the one direction a schema must never be wrong in.
+
+**Sources** (opened this session):
+
+- `https://json-schema.org/understanding-json-schema/reference/string`: "The length of a string can be
+  constrained using the `minLength` and `maxLength` keywords" and "For both keywords, the value must be a
+  non-negative number." The page says nothing about the unit it counts in - characters, code points or bytes
+  - and its only related line is that a string "may contain Unicode characters", which is about what a string
+  holds and not about how its length is measured.
+- `https://json-schema.org/understanding-json-schema/reference/array`: "The length of the array can be
+  specified using the `minItems` and `maxItems` keywords" and "The value of each keyword must be a
+  non-negative number", which is the exact statement of a list's limit.
+- The loader itself: `src/Economicon.Content/DefBinding.Values.cs:79` (the list limit) and `:173` (the text
+  limit, on the file's bytes), and `src/Economicon.Content/DefSet.cs:29,38` for the two numbers.
+
+**Chosen: `maxLength: 8192`,** the loader's byte limit stated as characters, with the comment in `DefSchema`
+saying why it is a bound and not an equality. A limit stated loosely in the direction that never refuses good
+content is what a schema for an editor is for; the loader stays the judge, as goal.md's *Decisions already
+made* has it ("The engine does not validate against it").
+
+### Holding the schema to the loader
+
+`DefSchemaRegistryTests` walks every def type of a registry holding the sample base pack's two and TestMod's
+one and compares, per def type, three things against the registry's own reading of the record
+(`registry.Reading().GetTypeInfo(record).Properties`): the field names in order, the kind stated for each
+field, and the required list. The only thing written out in the test is which JSON Schema keyword each
+`DefFieldKind` maps to, which is what makes it a comparison rather than a restatement.
+
+What it does and does not catch, tried both ways this session:
+
+- **A field added to a sample def type** (a `required long Extra` on `SampleBasePack.ThingDef`): the test
+  stays **green** - 9 of 9 - and it should, because the schema is generated from the same reading of the
+  record, so it gained the field in the same run. (A first attempt with `long? Extra` was refused by the
+  registry itself: an optional whole number is not a field kind a def file writes.) The committed golden copy
+  of T5 is what turns a field a sample def type gains into a red test; this test's job is the schema
+  following the loader at all.
+- **The schema failing to follow** (one field skipped in `DefSchema.Fields`): **red**, 3 of 3, naming the
+  field:
+
+```
+Failed Of_ADefTypeTheRegistryKnows_StatesTheFieldsTheRegistryReadsOffTheRecord(sample:thing)
+  Assert.That(Schemas.OwnFieldNamesOf(schema), Is.EqualTo(fields.Select(field => field.Name)))
+  Values differ at index [4]
+  Expected: "needs"
+  But was:  "steps"
+Failed Of_ADefTypeTheRegistryKnows_RequiresTheFieldsTheRegistryCallsRequiredAndTheLoadersTwo(sample:thing)
+  Values differ at index [6]
+  Expected: "needs"
+  But was:  "steps"
+Failed Of_ADefTypeTheRegistryKnows_StatesTheKindTheRegistryReadsForEachField(sample:thing)
+```
+
+The third failed with a `NullReferenceException` on the first run, which is a worse failure than it needs to
+be, so `Schemas.KindOf` now reads a field the schema does not state as null and the comparison prints the
+missing field instead of throwing. Both experiments were reverted; `git status --porcelain` is clean of them.
+
+### T3 evidence
+
+`pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 22.8s` (build 9.7s, tests (fast) 11.8s, guard scan 1.3s).
+59 tests across `DefSchemaTests`, `DefSchemaDepthTests`, `DefSchemaReservedNameTests` and
+`DefSchemaRegistryTests`, 52 ms. The new ones:
+
+- `Of_AListField_IsAnArrayOfItsItemKind` (six cases: whole, `Fixed64`, truth, text, reference, record),
+  `Of_AListOfReferences_HoldsItemsUnderThePackNameRule`,
+  `Of_AListOfRecords_HoldsItemsStatingTheRecordsOwnFields`, `Of_AListOfRules_IsAnArrayOfText`;
+- `Of_ANestedRecord_IsAnObjectOfItsOwnFieldsWithNoTypeAndNoIdOfItsOwn`,
+  `Of_ARecordInsideARecord_IsStatedToItsFullDepth`,
+  `Of_AModifierOrAnEffect_IsTheRecordItIsWithItsRuleFieldsAsText` (a modifier and an effect);
+- `Of_ADefTypesOwnObject_RefusesAFieldNobodyDeclared`,
+  `Of_ARecordNestedInADef_RefusesAFieldNobodyDeclared`,
+  `Of_ARecordInsideAList_RefusesAFieldNobodyDeclared`,
+  `Of_ARecordInsideARecord_RefusesAFieldNobodyDeclared`;
+- `Of_AListField_HoldsNoMoreItemsThanTheLoaderBinds`,
+  `Of_ATextField_HoldsNoMoreCharactersThanTheLoadersByteLimit` (text and a rule),
+  `Of_AListsItemsAndANestedRecordsFields_CarryTheSameLimitsAsADefsOwn`;
+- the seven reserved names, one case each:
+  `Of_ANameTheLoaderReadsOffEveryDef_IsAFieldOfTheSchemasOwnAndIsRequired` for `type` and `id`,
+  `Of_ANameKeptForPatching_IsStatedNowhereAndRefusedAsTheLoaderRefusesIt` for `parent`, `add`, `replace`,
+  `patch` and `remove`, and `All_TheNamesTheseTestsCover_AreEveryNameTheLoaderKeeps`, which fails if the
+  loader starts keeping an eighth name with no case here saying what the schema does with it;
+- the three registry comparisons above, one case per def type (`sample:thing`, `sample:group`,
+  `testmod:widget`).
+
+Notes for review this task added, with their reason:
+
+- None new. `src/Economicon.Content/PublicAPI.Unshipped.txt` is still listed from T2 (it declares `DefSchema`
+  and `DefSchema.Of`; the reason is in T2's entry) and T3 changed no public member.
+- `tests/Economicon.Content.Tests/Economicon.Content.Tests.csproj` gained a project reference to TestMod, so
+  the registry comparison covers a mod's kind of content as well as the sample pack's. The guard gives no note
+  for a test project reference; the reason is this line.
+- T2's transient test `Of_ADefTypeHoldingAList_SaysWhichFieldItCannotStateYet` is deleted: it asserted the
+  guard this task replaces with the real walk, which is the split T2's entry said it was (the guard scan gives
+  no note because the test never existed on `main`).
+
+### Follow-ups (not tasks)
+
+- `Fixed64`'s bounds are written on every whole-number and step field of every schema, which makes a file of a
+  dozen fields a third longer than it needs to be. T4 settles the bytes; if the golden copy reads badly, a
+  `$defs` entry per kind with a `$ref` to it is draft-07 and would shorten it. Not a correctness matter.
+- The ID pattern's `+` is still encoded `+` by the default JSON encoder (T2's follow-up). T4 chooses the
+  encoder that writes the files.

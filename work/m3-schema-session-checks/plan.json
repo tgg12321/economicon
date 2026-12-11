@@ -57,7 +57,7 @@
       "depends": [
         "T2"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 1, the rest of it, including the registry comparison test and TestMod's type; goal.md, *Approach* step 2. The loader on `main` refuses the five patch and inheritance names outright (`DefTypeRegistry.ReasonAFieldCannotBind` names all seven), so that is what the schema states until T6 brings it in line with `m3-inheritance-patching`. `ContentLimits` holds file and archive limits, not field limits, so the limits to state are most likely only the ID rule's - say so in the record rather than inventing one. The comparison test is the guard the risk \"Inheritance and patches change what is required\" relies on. Rules nested in a record are refused by the registry, so no schema needs to state one."
     },
