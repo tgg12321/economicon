@@ -1,3 +1,3 @@
-**Now:** The autosave keeps every copy on a slow machine; waiting on the build service
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-11T08:26:00Z
+**Updated:** 2026-12-11T09:05:00Z
