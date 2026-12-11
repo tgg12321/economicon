@@ -129,10 +129,40 @@ public sealed partial class World
     /// </exception>
     public SystemPhase GetPhase(int order) => _schedule.PhaseAt(InRunOrder(order));
 
+    /// <summary>
+    /// The ID of the module that brought the system a tick runs <paramref name="order"/>th, or that added
+    /// the part whose step it is: what a report attributes that system's time to, so a run says which
+    /// module, engine or mod, spent the tick.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="order"/> is negative or is not under <see cref="SystemCount"/>.
+    /// </exception>
+    public NamespacedId GetModule(int order) => _schedule.RegistrationAt(InRunOrder(order)).Module;
+
     /// <summary>The store a module registered under <paramref name="id"/>.</summary>
     /// <exception cref="ArgumentException">No module registered a store under <paramref name="id"/>.</exception>
     public IStateStore GetStore(NamespacedId id) =>
         _stores.Find(id) ?? throw new ArgumentException($"The world has no store '{id}'.", nameof(id));
+
+    /// <summary>
+    /// How many stores the world holds: every table and component its modules registered, and its own store
+    /// of entity IDs. Whatever lists a world's state walks them by <see cref="GetStore(int)"/>.
+    /// </summary>
+    public int StoreCount => _stores.All.Length;
+
+    /// <summary>
+    /// The store at <paramref name="order"/>, which is ordinal ID order whatever order the modules
+    /// registered them in, so the same number names the same store in every run and on every machine.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="order"/> is negative or is not under <see cref="StoreCount"/>.
+    /// </exception>
+    public IStateStore GetStore(int order)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(order);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(order, StoreCount);
+        return _stores.All[order];
+    }
 
     /// <summary>
     /// Whether the world fails a system that touches a store it did not declare: what its host built it
@@ -183,6 +213,15 @@ public sealed partial class World
     /// </summary>
     public bool EventQueueIsEmpty => _events.NoneQueued;
 
+
+    /// <summary>
+    /// The world's state as one number as it stands now: every store's hash combined in the
+    /// <see cref="HashTrail"/>'s order, which is the number <see cref="FinalStateHash"/> gives when the
+    /// latest hash tick is the tick that just closed. A host that has to name the state of a tick its
+    /// <see cref="HashInterval"/> does not hash - the last tick of a run, or a tick a scenario asserts on -
+    /// takes it with this. The trail is left exactly as it was, and nothing is allocated.
+    /// </summary>
+    public ulong StateHashNow() => HashTrail.HashOfTheStoresNow();
 
     /// <summary>
     /// How many elements a chunk of a system's parallel work holds: what its host built it with

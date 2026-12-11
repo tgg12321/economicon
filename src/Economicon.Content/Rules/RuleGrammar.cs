@@ -15,7 +15,7 @@ namespace Economicon.Content;
 /// not         = "not" not | comparison ;
 /// comparison  = sum [ ( "&lt;" | "&lt;=" | "&gt;" | "&gt;=" | "==" | "!=" ) sum ] ;
 /// sum         = product { ( "+" | "-" ) product } ;
-/// product     = unary   { ( "*" | "/" ) unary } ;
+/// product     = unary   { ( "*" | "/" | "//" ) unary } ;
 /// unary       = "-" unary | primary ;
 /// primary     = NUMBER | "true" | "false" | call | REFERENCE | "(" rule ")" ;
 /// call        = NAME "(" [ rule { "," rule } ] ")" ;
@@ -98,6 +98,7 @@ internal sealed class RuleGrammar
         (Chain.Sum, RuleTokenKind.Minus) => RuleBinaryOperator.Subtract,
         (Chain.Product, RuleTokenKind.Star) => RuleBinaryOperator.Multiply,
         (Chain.Product, RuleTokenKind.Slash) => RuleBinaryOperator.Divide,
+        (Chain.Product, RuleTokenKind.SlashSlash) => RuleBinaryOperator.FloorDivide,
         _ => null,
     };
 

@@ -21,7 +21,7 @@ public class GameOutsideTheSolutionTests
     [Test]
     public async Task ReleaseBuild_WithTheEngineRootInTheGamesOwnProps_ShipsTheEngineBesideTheGame()
     {
-        using var engine = await RepoCopy.CreateAsync();
+        using var engine = await RepoCopy.CreateFilesOnlyAsync();
 
         await AssertTheGameBuildsAndShipsTheEngineAsync(engine, engine.Root);
     }
@@ -31,7 +31,7 @@ public class GameOutsideTheSolutionTests
     [Test]
     public async Task ReleaseBuild_WithTheEngineRootGivenFromOutside_ShipsTheEngineBesideTheGame()
     {
-        using var engine = await RepoCopy.CreateAsync();
+        using var engine = await RepoCopy.CreateFilesOnlyAsync();
 
         await AssertTheGameBuildsAndShipsTheEngineAsync(
             engine, NoEngine, $"-p:EngineRoot={FixtureGame.EngineRootFor(engine.Root)}");
@@ -44,7 +44,7 @@ public class GameOutsideTheSolutionTests
         var solution = FixtureGame.Write(folder, engineRootInTheGamesProps);
 
         var build = await DotnetBuild.RunAsync(
-            solution, FixtureGame.BuildTimeout, ["-c", Configuration, .. extraArguments]);
+            solution, FixtureGame.BuildTimeout, ["-c", Configuration, FixtureGame.BuiltRules, .. extraArguments]);
 
         Assert.That(build.Errors, Is.Empty, build.Output);
         Assert.That(build.ExitCode, Is.Zero, build.Output);

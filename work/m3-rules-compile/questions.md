@@ -82,6 +82,7 @@ third convention.
 divides `Fixed64` values and uses `round`.
 **To change it later:** one operation in the evaluator and in the non-throwing Core addition (T6), the
 fingerprint constant (T7), and any content rule that relied on the remainder being dropped.
+**Owner reversed (2026-12-10):** / now always gives a fraction; // is whole-number division rounding down (Python 3 / Lua 5.3 convention).
 
 ## A6 (T2, 2026-12-09): Rules are worked out for many rows at a time, a step at a time, not row by row
 **Question:** What flat form does a rule compile to, and how is it evaluated, so that 100,000 formula-and-
