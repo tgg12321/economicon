@@ -31,6 +31,10 @@ public class ScriptedCommandTests
 
     private const long Crates = 3;
 
+    // The payload bytes an order of the payload-byte test carries: the most one command of a session may
+    // carry, so the fewest orders reach the limit.
+    private const int PayloadBytes = Economicon.Session.PlaySessionBuilder.DefaultCommandPayloadByteLimit;
+
     private static readonly DateTimeOffset Now = new(2026, 12, 11, 9, 0, 0, TimeSpan.Zero);
 
     // What the report says of two slots' orders, in slot order, when every one of them was applied.
@@ -249,6 +253,85 @@ public class ScriptedCommandTests
         });
     }
 
+    /// <summary>
+    /// A tick carries the orders its session's ordering peer and its world's command queue hold at once, and
+    /// a file that puts more than that after one tick is refused when it is read, naming the order that goes
+    /// over and the limit. The bug this catches is a run that crashes in the middle of a tick on the order
+    /// that does not fit - an unhandled refusal out of the session, a stack trace for a shell to read, and a
+    /// run folder left holding a report with no verdict in it (adversary round 1, finding 2).
+    /// </summary>
+    [Test]
+    public void Run_WithMoreOrdersAfterOneTickThanATickCarries_ExitsTwo_NamingTheEntryAndTheLimit()
+    {
+        var overTheLimit = OnePlayerSession.OrdersOfOneTick + 1;
+        var path = _scenarios.Write(TheDeskWith(Dispatches(overTheLimit, afterTick: 0)));
+
+        var exitCode = RunTheVerb(path, out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, output), Is.EqualTo((UsageError, string.Empty)));
+            Assert.That(error, Does.Contain(path));
+            Assert.That(error, Does.Contain($"commands[{OnePlayerSession.OrdersOfOneTick}]"));
+            Assert.That(error, Does.Contain(Number(overTheLimit)));
+            Assert.That(error, Does.Contain(Number(OnePlayerSession.OrdersOfOneTick)));
+        });
+    }
+
+    // The payload bytes of one tick's orders are bounded as their count is, and by the same two things: the
+    // order whose bytes go over is named with the limit.
+    [Test]
+    public void Run_WithMoreOrderPayloadBytesAfterOneTickThanATickCarries_ExitsTwo_NamingTheEntryAndTheLimit()
+    {
+        var ordersThatFit = OnePlayerSession.PayloadBytesOfOneTick / PayloadBytes;
+        var orders = new string[ordersThatFit + 1];
+        Array.Fill(orders, AnOrderOf(PayloadBytes));
+        var path = _scenarios.Write(TheDeskWith(string.Join(",\n", orders)));
+
+        var exitCode = RunTheVerb(path, out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, output), Is.EqualTo((UsageError, string.Empty)));
+            Assert.That(error, Does.Contain(path));
+            Assert.That(error, Does.Contain($"commands[{ordersThatFit}]"));
+            Assert.That(error, Does.Contain(Number(OnePlayerSession.PayloadBytesOfOneTick)));
+        });
+    }
+
+    // A refused scenario leaves nothing half written: no run folder at all, so no report without a verdict,
+    // command counts or tick times in it.
+    [Test]
+    public void Run_WithMoreOrdersAfterOneTickThanATickCarries_LeavesNoRunFolder()
+    {
+        var path = _scenarios.Write(TheDeskWith(Dispatches(OnePlayerSession.OrdersOfOneTick + 1, afterTick: 0)));
+
+        RunTheVerb(path, out _, out _);
+
+        Assert.That(_runs.Runs(), Is.Empty);
+    }
+
+    /// <summary>
+    /// The limit is the one a tick really carries: as many orders after one tick as a tick holds runs, every
+    /// one of them submitted. The bug this catches is a refusal one order early, which would refuse a
+    /// scenario the session plays.
+    /// </summary>
+    [Test]
+    public void Run_WithAsManyOrdersAfterOneTickAsATickCarries_ExitsZero_AndSubmitsThemAll()
+    {
+        var scenario = TheDeskWith(Dispatches(OnePlayerSession.OrdersOfOneTick, afterTick: 0));
+
+        var exitCode = Run(scenario, out _, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, error), Is.EqualTo((Ok, string.Empty)));
+            Assert.That(
+                TheReport().GetProperty("commands").GetProperty("submitted").GetInt64(),
+                Is.EqualTo(OnePlayerSession.OrdersOfOneTick));
+        });
+    }
+
     // Nothing of the run happened: a refused scenario leaves no run folder with a report in it.
     [Test]
     public void Run_WithAScriptedCommandTheWorldCannotTake_RunsNoTick()
@@ -275,6 +358,24 @@ public class ScriptedCommandTests
         BitConverter.TryWriteBytes(bytes.AsSpan(sizeof(int)), crates);
         return Convert.ToHexString(bytes);
     }
+
+    // One tick's worth of the mod's own order, as a file lists them: enough to reach a limit and no more.
+    private static string Dispatches(int count, int afterTick)
+    {
+        var orders = new string[count];
+        Array.Fill(orders, Dispatching(slot: 0, afterTick, Lane, Crates));
+        return string.Join(",\n", orders);
+    }
+
+    // An order of exactly as many payload bytes as asked for. Nothing reads the bytes: a tick's payload
+    // bytes are counted and refused before the world is built.
+    private static string AnOrderOf(int payloadBytes) =>
+        $$"""
+        { "slot": 0, "afterTick": 0, "type": "testmod:dispatch", "payload": "{{new string('0', payloadBytes * 2)}}" }
+        """;
+
+    private static string Number(int value) =>
+        value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static string TheDeskWith(string commands, string claims = "", int slots = 1) =>
         $$"""

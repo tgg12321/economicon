@@ -40,6 +40,21 @@ internal static class OnePlayerSession
     public const int TurnDelay = 1;
 
     /// <summary>
+    /// How many orders one tick of a run carries: the commands the session's ordering peer holds for ticks
+    /// to come, which at a turn delay of one tick is one tick's worth, and the same number as the commands
+    /// the world's command queue holds at once. Neither can be asked to take one more once the tick has it
+    /// in hand, so a scenario that scripts more than this after one tick is refused when its file is read
+    /// (<see cref="ScenarioFile"/>).
+    /// </summary>
+    public const int OrdersOfOneTick = PlaySessionBuilder.DefaultGatheredCommandCapacity;
+
+    /// <summary>
+    /// How many payload bytes the orders of one tick carry, bounded for the same reason and by the same two
+    /// things as <see cref="OrdersOfOneTick"/>.
+    /// </summary>
+    public const int PayloadBytesOfOneTick = PlaySessionBuilder.DefaultGatheredPayloadByteCapacity;
+
+    /// <summary>
     /// A session over <paramref name="world"/> holding <paramref name="slotCount"/> player slots, carrying
     /// the command types the world's modules registered and recording every command of every turn in
     /// <paramref name="commandLog"/>, or none where that is null.

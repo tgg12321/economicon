@@ -89,6 +89,12 @@ Two orders of one slot submitted after the same tick are given their sequence nu
 lists them, so a file that lists them one way and a file that lists them the other reach different states
 where the two orders do not commute.
 
+**One tick carries 4,096 orders and 65,536 payload bytes.** That is what the session's ordering peer holds
+for ticks to come and what the world's command queue holds at once, and a turn delay of one tick puts every
+order of a tick in both. A file that lists more than either after one `afterTick` is refused when it is read,
+naming the order that goes over and the limit: the session takes an order as a tick closes, so there is no
+answering a refusal once the tick is under way.
+
 **The payload is bytes, which is a stopgap.** A command type's payload has no text form yet: what a module
 registers is a reader over the bytes, so a scenario writes the bytes themselves. A later format will let an
 order write its payload as the values it stands for, and will carry that change in `formatVersion`.
@@ -188,8 +194,8 @@ and the field or the position in it. The reasons, in the order they are found:
    assertion that names neither a hash nor a selector or both of them, a hash that is not sixteen
    hexadecimal digits, a selector that is not `pack:name/row/field`, a tick the run does not reach, a
    `slots` under 1, an order of a slot the scenario has not, an order whose `afterTick` is negative or
-   whose tick plus the turn delay is past the run's last tick, or a payload that is not an even number of
-   hexadecimal digits.
+   whose tick plus the turn delay is past the run's last tick, a payload that is not an even number of
+   hexadecimal digits, or more orders or payload bytes after one tick than a tick carries (above).
 7. It names a module the program does not have, or names one at another version than the program's. Both
    versions are named: a scenario runs on the exact version it names.
 8. A selector names a store the world has not; a row of a store that is not a table store, or an entity of

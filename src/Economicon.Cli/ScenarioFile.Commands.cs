@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Runtime.InteropServices;
+
 namespace Economicon.Cli;
 
 /// <summary>
@@ -19,13 +21,44 @@ internal sealed partial record ScenarioFile
         }
 
         var commands = new ScenarioCommand[read.Length];
+        var ofATick = new Dictionary<int, TickOrders>();
         for (var i = 0; i < read.Length; i++)
         {
-            commands[i] = ACommand(
-                path, FormattableString.Invariant($"commands[{i}]"), read[i], ticks, slots);
+            var field = FormattableString.Invariant($"commands[{i}]");
+            commands[i] = ACommand(path, field, read[i], ticks, slots);
+            RefuseMoreThanOneTickCarries(path, field, commands[i], ofATick);
         }
 
         return commands;
+    }
+
+    // What one tick's orders come to as the file is read, so the order that puts a tick over what the
+    // session and the world can hold is refused with the rest of the file. Refusing it here is the whole
+    // point: the session takes an order as a tick closes, and a refusal there is an exception the run cannot
+    // answer - the tick is already under way, and the run folder would be left with a report that has no
+    // verdict in it (adversary round 1, finding 2).
+    private static void RefuseMoreThanOneTickCarries(
+        string path, string field, ScenarioCommand command, Dictionary<int, TickOrders> ofATick)
+    {
+        ofATick.TryGetValue(command.AfterTick, out var counted);
+        var orders = counted.Count + 1;
+        var payloadBytes = counted.PayloadBytes + command.Payload.Length;
+        ofATick[command.AfterTick] = new TickOrders(orders, payloadBytes);
+        if (orders > OnePlayerSession.OrdersOfOneTick)
+        {
+            throw CannotRead(
+                path,
+                FormattableString.Invariant(
+                    $"'{field}' is order {orders} submitted after tick {command.AfterTick}, and one tick of a run carries {OnePlayerSession.OrdersOfOneTick} orders."));
+        }
+
+        if (payloadBytes > OnePlayerSession.PayloadBytesOfOneTick)
+        {
+            throw CannotRead(
+                path,
+                FormattableString.Invariant(
+                    $"'{field}' takes the orders submitted after tick {command.AfterTick} to {payloadBytes} payload bytes, and one tick of a run carries {OnePlayerSession.PayloadBytesOfOneTick}."));
+        }
     }
 
     // One scripted command: the slot that gives it, the tick it is submitted after, its type and its
@@ -136,4 +169,9 @@ internal sealed partial record ScenarioFile
                 read.WorkerThreads is null
                     ? ScenarioSettings.DefaultWorkerThreads
                     : AtLeast(path, "settings.workerThreads", read.WorkerThreads, least: 1));
+
+    // How many orders one tick has so far and what their payloads come to: counted in a long, because what
+    // a file lists is bounded by nothing this engine chose.
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct TickOrders(int Count, long PayloadBytes);
 }
