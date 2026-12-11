@@ -73,6 +73,14 @@ public abstract class Publication
     internal abstract void Publish(long tick, ReadOnlySpan<int> fromRows);
 
     /// <summary>
+    /// Refuses a copy whose columns do not cover the same rows, which <see cref="Publish(long)"/> would
+    /// refuse. The world asks once the tick's columns are copied and before it hands any publication of the
+    /// tick over, so a tick this refuses hands nothing over.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The columns copied for this tick do not cover the same rows.</exception>
+    internal abstract void CheckTheCopy();
+
+    /// <summary>
     /// The world has taken this reader's subscription up, so the next publication is the first of it: what
     /// was published before belongs to ticks this subscription was not copied on.
     /// </summary>

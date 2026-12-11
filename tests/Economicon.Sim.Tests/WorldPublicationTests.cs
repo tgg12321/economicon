@@ -22,7 +22,17 @@ public class WorldPublicationTests
     // What the refusal of a copy of TooManyRows rows into buffers of PlacesModule.Rows says.
     private const string RealCounts = "of 5 rows does not fit buffers of 3 rows";
 
+    // What the refusal of a copy of the store's rows into buffers one row short says.
+    private const string OneRowShort = "of 3 rows does not fit buffers of 2 rows";
+
+    // What the refusal of a publication whose columns cover different rows says.
+    private const string UnevenColumns = "every column of one publication covers the same rows";
+
+    // Ordinal ID order puts this before PlacesModule.View and UnevenView, so its copy runs first and it is
+    // the publication a failure of theirs could leave handed over on a tick that did not happen.
     private static readonly NamespacedId Other = new("places:other-view");
+
+    private static readonly NamespacedId UnevenView = new("places:uneven-view");
 
     [Test]
     public void Advance_WithAViewSubscribed_HandsItTheColumnsTheTickLeft()
@@ -99,6 +109,127 @@ public class WorldPublicationTests
             Assert.That(first.Message, Does.Contain(RealCounts));
             Assert.That(second.Message, Does.Contain(RealCounts));
             Assert.That(handover.TryTake(out _), Is.False);
+        });
+    }
+
+    /// <summary>
+    /// A tick's hand-over is all or nothing: when one publication's copy fails, no publication of the tick
+    /// reaches any reader, so the world runs the same tick over (<see cref="World.Advance"/>) with nothing
+    /// of the failed one handed over. The bug it catches: the publication copied before the failing one
+    /// was already handed over, and on the retried tick refused the tick's number as one it had published,
+    /// naming neither the real cause nor the real publication, on every tick from then on.
+    /// </summary>
+    [Test]
+    public void Advance_AfterATickWhoseSecondPublicationDidNotFitItsReader_FailsWithTheRealCauseUntilItFits()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new PlacesModule(), ViewingModule.Of("places:other", Other)]);
+        var first = new PublicationHandover<PublishedPlace>(Buffers, PlacesModule.Rows);
+        var tooSmall = new PublicationHandover<PublishedPlace>(Buffers, PlacesModule.Rows - 1);
+        var second = new PublicationHandover<PublishedPlace>(Buffers, PlacesModule.Rows);
+        world.Subscribe(Other, new Publication<PublishedPlace>(first, new PublishedPlaceWriter()));
+        world.Subscribe(PlacesModule.View, new Publication<PublishedPlace>(tooSmall, new PublishedPlaceWriter()));
+
+        var failed = Assert.Throws<ArgumentOutOfRangeException>(world.Advance);
+        var firstWasHandedTheFailedTick = first.TryTake(out _);
+        first.Release();
+        var retried = Assert.Throws<ArgumentOutOfRangeException>(world.Advance);
+        world.Subscribe(PlacesModule.View, new Publication<PublishedPlace>(second, new PublishedPlaceWriter()));
+        world.Advance();
+
+        var firstTook = first.TryTake(out var fromFirst);
+        var secondTook = second.TryTake(out var fromSecond);
+        var ticks = (fromFirst.Tick, fromSecond.Tick);
+        var people = (fromFirst.Rows[1].People, fromSecond.Rows[1].People);
+        Assert.Multiple(() =>
+        {
+            Assert.That(failed.Message, Does.Contain(OneRowShort));
+            Assert.That(retried.Message, Does.Contain(OneRowShort));
+            Assert.That(firstWasHandedTheFailedTick, Is.False, "nothing of a failed tick reaches a reader");
+            Assert.That(firstTook && secondTook, Is.True);
+            Assert.That(ticks, Is.EqualTo((0L, 0L)), "the tick that went through is the failed one over again");
+            Assert.That(people, Is.EqualTo(((float)PlacesModule.PeopleOn(0, 1), (float)PlacesModule.PeopleOn(0, 1))));
+            Assert.That(world.Tick, Is.EqualTo(1));
+        });
+    }
+
+    /// <summary>
+    /// The same when the second publication's reader's writer throws: the tick fails with the writer's own
+    /// refusal, and the tick run over hands both publications over as if the failed one never ran.
+    /// </summary>
+    [Test]
+    public void Advance_AfterATickWhoseSecondPublicationsWriterThrew_HandsEveryPublicationTheTickOver()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new PlacesModule(), ViewingModule.Of("places:other", Other)]);
+        var first = new PublicationHandover<PublishedPlace>(Buffers, PlacesModule.Rows);
+        var second = new PublicationHandover<PublishedPlace>(Buffers, PlacesModule.Rows);
+        world.Subscribe(Other, new Publication<PublishedPlace>(first, new PublishedPlaceWriter()));
+        world.Subscribe(
+            PlacesModule.View,
+            new Publication<PublishedPlace>(second, new RefusingPlaceWriter(refusesCall: 1)));
+
+        Assert.Throws<NotSupportedException>(world.Advance);
+        var firstWasHandedTheFailedTick = first.TryTake(out _);
+        first.Release();
+        world.Advance();
+        world.Advance();
+
+        var firstTook = first.TryTake(out var fromFirst);
+        var secondTook = second.TryTake(out var fromSecond);
+        var ticks = (fromFirst.Tick, fromSecond.Tick);
+        var east = (fromFirst.Rows[2].East, fromSecond.Rows[2].East);
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstWasHandedTheFailedTick, Is.False, "nothing of a failed tick reaches a reader");
+            Assert.That(firstTook && secondTook, Is.True);
+            Assert.That(ticks, Is.EqualTo((1L, 1L)), "both went on to the tick after the one run over");
+            Assert.That(east, Is.EqualTo(((float)PlacesModule.EastOn(1, 2), (float)PlacesModule.EastOn(1, 2))));
+        });
+    }
+
+    /// <summary>
+    /// The same when the second publication's columns cover different rows, which is refused once its
+    /// columns are copied: that check belongs to the copy, before any publication of the tick is handed
+    /// over, or it wedges the world as the two failures above would.
+    /// </summary>
+    [Test]
+    public void Advance_AfterATickWhoseSecondPublicationsColumnsCoverDifferentRows_FailsWithTheRealCause()
+    {
+        using var host = new WorldHost();
+        var uneven = new ViewingModule(
+            "places:uneven",
+            UnevenView,
+            [
+                new PublishedColumn(PlacesModule.Towns, PlacesModule.EastColumn),
+                new PublishedColumn(FieldsModule.Total, FieldsModule.Column),
+            ],
+            [PlacesModule.Towns, FieldsModule.Total]);
+        var world = host.Build(
+            [new PlacesModule(), new FieldsModule(rows: 2), ViewingModule.Of("places:other", Other), uneven]);
+        var first = new PublicationHandover<PublishedPlace>(Buffers, PlacesModule.Rows);
+        world.Subscribe(Other, new Publication<PublishedPlace>(first, new PublishedPlaceWriter()));
+        world.Subscribe(
+            UnevenView,
+            new Publication<PublishedPlace>(
+                new PublicationHandover<PublishedPlace>(Buffers, PlacesModule.Rows), new PublishedPlaceWriter()));
+
+        var failed = Assert.Throws<InvalidOperationException>(world.Advance);
+        var firstWasHandedTheFailedTick = first.TryTake(out _);
+        first.Release();
+        var retried = Assert.Throws<InvalidOperationException>(world.Advance);
+        world.Unsubscribe(UnevenView);
+        world.Advance();
+
+        var firstTook = first.TryTake(out var fromFirst);
+        var tick = fromFirst.Tick;
+        Assert.Multiple(() =>
+        {
+            Assert.That(failed.Message, Does.Contain(UnevenColumns));
+            Assert.That(retried.Message, Does.Contain(UnevenColumns));
+            Assert.That(firstWasHandedTheFailedTick, Is.False, "nothing of a failed tick reaches a reader");
+            Assert.That(firstTook, Is.True);
+            Assert.That(tick, Is.Zero, "the tick that went through is the failed one over again");
         });
     }
 

@@ -88,10 +88,11 @@ internal abstract class RegisteredPublication
     internal void Dropped() => Volatile.Write(ref _asked, _noView);
 
     /// <summary>
-    /// Copies the tick's values into the subscriber's rows and hands them over. A publication nobody
+    /// Copies the tick's values into the subscriber's rows, without handing them over: the world copies
+    /// every publication of the tick before it hands any over (<see cref="HandOver"/>). A publication nobody
     /// subscribed to costs the comparison below and nothing else.
     /// </summary>
-    internal void Copy(long tick)
+    internal void Copy()
     {
         if (Volatile.Read(ref _asked) is not null)
         {
@@ -126,6 +127,22 @@ internal abstract class RegisteredPublication
             // Also when a read was refused: the stores the publication declared are nobody's between two
             // copies, and the tick fails with the refusal.
             _check?.LeavePublication(this);
+        }
+
+        // Part of the copy rather than of the hand-over, so every refusal a tick's publications can meet
+        // comes before the first of them is handed over.
+        _subscriber.CheckTheCopy();
+    }
+
+    /// <summary>
+    /// Hands what <see cref="Copy"/> copied over as the publication of <paramref name="tick"/>, once every
+    /// publication of the tick has been copied.
+    /// </summary>
+    internal void HandOver(long tick)
+    {
+        if (_subscriber is null)
+        {
+            return;
         }
 
         this.Hand(_subscriber, tick);

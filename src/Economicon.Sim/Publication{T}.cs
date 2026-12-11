@@ -97,6 +97,8 @@ public sealed class Publication<T> : Publication
         this.StartTheTick();
     }
 
+    internal override void CheckTheCopy() => _ = this.RowsEveryColumnCovers();
+
     internal override void Subscribed() => _handover.StartsAfresh();
 
     internal override void StartTheTick()
