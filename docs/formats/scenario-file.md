@@ -7,8 +7,10 @@ must end up having. `econ run <scenario>` runs one, and
 nothing in it names C# code.
 
 The engine's own scenarios live in `scenarios/`, and are published beside the `econ` binary: `diag-load.json`
-(the diagnostics load) and `core-load.json` (the whole-system world of 100,000 entities, which `econ bench`
-measures and CI runs on both builds to compare their hash trails). A mod ships
+(the diagnostics load), `core-load.json` (the whole-system world of 100,000 entities, which `econ bench`
+measures and CI runs on both builds to compare their hash trails) and `turn-order.json` (four player slots
+giving the synthetic `engine:turn-order` world marks, whose commands do not commute, so its claims hold only
+where a tick applied its turn in (player slot, sequence) order). A mod ships
 its own in a folder of its own, published beside the binary under the mod's name, so two packs' files can
 never collide: the stand-in mod's `testmods/TestMod/scenarios/stockroom.json` is published as
 `testmod/scenarios/stockroom.json`. A scenario naming a mod's module runs only where that module is in the
