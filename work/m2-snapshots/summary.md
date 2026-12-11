@@ -8,7 +8,6 @@
 
 **Before you merge:**
 - Two things wait for your answer: the one-second check limit, and the memory-pause rule
-- The build service is red on two machines for reasons outside this work; it needs a re-run
 - The last review found one problem that only you can settle, so this comes to you unfinished
 
 ## Details
@@ -179,7 +178,8 @@ package or CI setting touched anywhere in the goal.
   `[ok] build 28.6s / [ok] tests (all) 426.2s / [ok] guard scan 12.8s` - **`GREEN in 467.7s`**, exit 0, the
   six notes above. The adversary's independent full run in its own worktree of the same commit:
   **`GREEN in 488.6s`**, exit 0, the same six notes.
-- CI: the branch was green on all five jobs earlier in the day (run 48744756199). On the two newest commits
-  it is red for reasons outside this goal's code - once the Q2 collection counter on macOS, once a five-minute
-  timeout inside a `main` test's nested gate on Windows plus a macOS runner that was never allocated.
-  Re-running a CI job is not in the agent's allowed command set, so the re-run is the owner's.
+- CI on the branch head (`2bc0585`, run 48840306809): **green on all five jobs** - Windows, Ubuntu, macOS,
+  the AOT build, and the four hash trails the same bytes. The two commits before it were red for reasons
+  outside this goal's code: once the Q2 collection counter on macOS, once a five-minute timeout inside a
+  `main` test's nested gate on Windows plus a macOS runner that was never allocated. Both passed on the next
+  run with nothing changed, which is Q2's and Q1's evidence rather than a defect here.

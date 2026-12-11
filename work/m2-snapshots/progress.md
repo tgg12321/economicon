@@ -2346,3 +2346,8 @@ re-run is the owner's:
   against the head (`GREEN in 42.6s`), so this goal did not lengthen what that nested gate has to run.
 - `48744756199` (an earlier commit of this branch) was green on all five jobs, and the full gate is green on
   `a278db7` on this PC twice over (mine and the reviewer's).
+- `48840306809` (`2bc0585`, this session's finishing commit, watched to the end): **green on all five jobs** -
+  windows-latest 20m17s, ubuntu-latest 19m19s, macos-latest 21m35s, native-aot 1m50s, and `compare-trails`
+  agreeing that the four hash trails are the same bytes. So neither red above was this goal's code: macOS ran
+  the same tests green with nothing changed, which is Q2's evidence, and the Windows nested-gate timeout did
+  not recur, which is Q1's.
