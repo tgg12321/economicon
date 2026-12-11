@@ -5,13 +5,18 @@ using System.Runtime.InteropServices;
 namespace Economicon.Content;
 
 /// <summary>
-/// The game versions a pack says it works with, written in the bracket notation NuGet documents
+/// A range of pack versions, written in the bracket notation NuGet documents
 /// (learn.microsoft.com/en-us/nuget/concepts/package-versioning, <em>Version ranges</em>): a square bracket
 /// includes its bound, a round one excludes it, a missing bound is open, and <c>[1.2.3]</c> pins one version
 /// exactly. A bare version is refused, because a minimum and an exact pin would read the same.
+/// <para>
+/// This is the one notation a pack writes versions in: the game versions a pack says it works with and the
+/// versions of another pack a dependency says it needs are the same text read by this one reader, so a
+/// modder learns it once and the two can never drift apart.
+/// </para>
 /// </summary>
 [StructLayout(LayoutKind.Auto)]
-public readonly record struct GameVersionRange
+public readonly record struct PackVersionRange
 {
     // The text it was read from, which is also what a fault shows the modder. Null in the default value, so
     // a range nobody read allows nothing rather than quietly allowing every version.
@@ -24,7 +29,7 @@ public readonly record struct GameVersionRange
     private readonly PackVersion _smallest;
     private readonly PackVersion _largest;
 
-    private GameVersionRange(string text, PackVersion smallest, PackVersion largest)
+    private PackVersionRange(string text, PackVersion smallest, PackVersion largest)
     {
         _text = text;
         _smallest = smallest;
@@ -40,7 +45,7 @@ public readonly record struct GameVersionRange
     /// comes from a pack a player shares. A range no version at all could match is refused here, so a pack
     /// can never declare one and then be refused by every game that loads it.
     /// </summary>
-    public static bool TryRead(string text, out GameVersionRange range)
+    public static bool TryRead(string text, out PackVersionRange range)
     {
         ArgumentNullException.ThrowIfNull(text);
 
@@ -73,7 +78,7 @@ public readonly record struct GameVersionRange
             return false;
         }
 
-        range = new GameVersionRange(text, smallest, largest);
+        range = new PackVersionRange(text, smallest, largest);
         return true;
     }
 
@@ -91,7 +96,7 @@ public readonly record struct GameVersionRange
     // One version and no comma pins it exactly, which only square brackets can say: NuGet's own table lists
     // the round-bracket form as invalid.
     private static bool TryPin(
-        string text, ReadOnlySpan<char> inside, bool lowestIncluded, bool highestIncluded, out GameVersionRange range)
+        string text, ReadOnlySpan<char> inside, bool lowestIncluded, bool highestIncluded, out PackVersionRange range)
     {
         range = default;
         if (!lowestIncluded || !highestIncluded || !PackVersion.TryRead(inside.ToString(), out var pinned))
@@ -99,7 +104,7 @@ public readonly record struct GameVersionRange
             return false;
         }
 
-        range = new GameVersionRange(text, pinned, pinned);
+        range = new PackVersionRange(text, pinned, pinned);
         return true;
     }
 

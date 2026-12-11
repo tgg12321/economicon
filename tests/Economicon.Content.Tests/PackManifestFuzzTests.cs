@@ -124,7 +124,7 @@ public class PackManifestFuzzTests
         Assert.That(NamespacedId.ReasonItIsNotAPackId(manifest.Id), Is.Null, shown);
         Assert.That(manifest.Id, Is.Not.EqualTo(PackManifest.ReservedId), shown);
         Assert.That(PackVersion.TryRead(manifest.Version.ToString(), out _), Is.True, shown);
-        Assert.That(GameVersionRange.TryRead(manifest.GameVersions.ToString(), out _), Is.True, shown);
+        Assert.That(PackVersionRange.TryRead(manifest.GameVersions.ToString(), out _), Is.True, shown);
         Assert.That(manifest.Where.Line, Is.GreaterThan(0), shown);
         Assert.That(manifest.IdWhere.Line, Is.GreaterThan(0), shown);
         Assert.That(manifest.GameVersionsWhere.Line, Is.GreaterThan(0), shown);

@@ -47,3 +47,112 @@ a busy PC (T7, re-measured quieter before a miss counts).
 (the range type's name and the dependency's range), T2 (the entry form's surface) and T3 (the new fault kind),
 which goal.md grants under *Owner files this goal may change*. No other owner or process file is needed; if one
 turns out to be, that is a question for the owner.
+
+## T1 done: one range reader for both fields, and a range nothing can match is refused (2026-12-11)
+
+**What changed.** `GameVersionRange` is now `PackVersionRange` (file, type, test class and the declared
+public API), its doc comment says it is the one notation both a game-version field and a dependency write,
+and its reader refuses a range no version at all could match. `TakeGameVersions` in
+`src/Economicon.Content/PackManifest.cs` is the only caller and reads through the renamed type; nothing else
+in `src/` or `tests/` named the old type.
+
+**How the no-match check works now.** The reader used to keep the two written bounds and a flag each for the
+brackets, and asked whether the bounds differed - which is not the same question, because a version's parts
+are whole numbers. It now works each side out to the version it actually allows (an excluded low bound means
+the next version there is; an excluded high bound the previous one; an open side the smallest or largest
+version there is) and keeps those two. A range nothing fits is then one comparison: its smallest is above its
+largest. `Allows` fell from seven fields and four branches to two fields and one comparison, and the check
+now covers the one-sided cases the old one skipped (`(999999999.999999999.999999999,)` and `(,0.0.0)`).
+
+**Evidence.** `pwsh scripts/check.ps1`: GREEN in 43.0s (build, fast tests, guard scan). Red first: four cases
+failed before the fix (`(1.0.0,1.0.1)`, `(1.0.999999999,1.1.0)`, `(999999999.999999999.999999999,)`,
+`(,0.0.0)`), then `PackVersionRangeTests` 67 passed. Tests:
+`TryRead_NotARangeOrARangeNoVersionCouldMatch_IsRefused` gained those four and `(2.0.0,1.0.0)`;
+`Allows_AVersionInsideOrOutsideTheRange_SaysWhich` and `ToString_TheTextARangeWasReadFrom_PrintsThatTextAgain`
+gained `[1.0.0,1.0.0]`, `(1.0.0,1.0.2)`, `(1.0.0,1.1.0)` and `(1.0.999999999,1.1.1)` (the range edges T1 asks
+for; `[1.2.3]`, `[1.2.0,)`, `(,2.0.0]` and `(,)` were already there);
+`PackManifestTests.Read_AMalformedGameVersionRange_IsMalformedGameVersionsAtItsLineNamingIt` gained
+`(1.0.0,1.0.1)` as a case, so a manifest writing one is one `malformed-game-versions` fault at its line with
+its pack, file and line - no existing case or assertion of that test changed.
+
+**The run over every committed pack.** New `tests/Economicon.Quality.Tests/CommittedPackTests.cs` scans the
+whole worktree for `pack.json` (build output aside) and reads each through `PackManifest.Read`: all four
+(`samples/SampleBasePack/pack`, `testmods/packs/testpack-base-game`, `-mod-sorting-first`, `-mod-sorting-last`)
+read with no fault, so the tightening breaks none of them. It is in the quality suite because it is a claim
+about the repo's committed files, which is what that project's `Worktree.Root` tests are for, and it is found
+by scanning so a pack committed later is read the day it is written. Proof that it bites: with
+`testpack-base-game`'s `gameVersions` set to `(1.0.0,1.0.1)` by hand the test failed naming that file and
+line, and the edit was reverted.
+
+**Looked at it.** `econ content validate testmods/packs/testpack-base-game
+testmods/packs/testpack-mod-sorting-first testmods/packs/testpack-mod-sorting-last --json`: exit 0,
+`"ok":true`, the three packs in load order with reasons `id-tie-break`, `follows-dependency`, `id-tie-break` -
+the same output as before this task, since T1 changes no output shape. A scratch pack declaring
+`"gameVersions": "(1.0.0,1.0.1)"`: exit 1 and one fault, `{"stage":"reading","kind":"malformed-game-versions",
+"pack":"emptyrange","path":"pack.json","line":4,"column":19,...,"ids":["(1.0.0,1.0.1)"]}`, and the text output
+the same fault on one line. The scratch folder was removed.
+
+**Notes for review.** `src/Economicon.Content/PublicAPI.Unshipped.txt : changed (the declared public API)` -
+the range type's rename, which goal.md grants under *Owner files this goal may change*; the entries are the
+same members under the new name, nothing added or removed.
+
+### Decision: how does a dependency entry carry a version range? (T1, 2026-12-11)
+
+**Options:**
+
+- **(a) The entry is either a pack-ID string, as today, or an object with the ID and the range**
+  (`{"id": "testpack.base", "versions": "[1.2.0,)"}`), goal.md's own default. The range is A18's bracket
+  notation read by `PackVersionRange`. NuGet's documented table is a single interval with a lower and/or upper
+  bound - `[1.0,2.0]`, `(1.0,2.0)`, `[1.0,2.0)`, `[1.0,)`, `(,1.0]`, `[1.0]`, with `(1.0)` listed invalid and
+  a bare `1.0` meaning "Minimum version, inclusive" - which is exactly the shape A18 already adopted for
+  `gameVersions`, so this option needs no second notation and no second reader.
+- **(b) Factorio's dependency string**: the entry stays a string and carries the range inside it,
+  `"<prefix> internal-mod-name <equality-operator> <version>"`, e.g. `"? some-other-mod >= 4.2.0"`. The page
+  is explicit that an entry "consists of up to three parts", that the operators are `<, <=, =, >= or >`, and
+  it gives no two-sided form at all: a range with both ends needs two entries, and the page does not say
+  whether that is allowed. Its later declarations are prefix characters in the same string (`!`
+  incompatibility, `?` optional, `+` recommended, `(?)` hidden optional, `~` no effect on load order), so
+  adding one changes how the whole string parses.
+- **(c) npm's map**: `dependencies` becomes an object from pack ID to range string. npm's own page says
+  "Dependencies are specified in a simple object that maps a package name to a version range", and its ranges
+  are space-separated comparators with `||` unions (`">=1.0.2 <2.1.2"`), not an interval. Telling is what npm
+  had to do when a per-dependency flag was wanted: `peerDependenciesMeta` is a *separate* object keyed by
+  package name ("it allows peer dependencies to be marked as optional"), because a string value has no room
+  for a field.
+
+**Sources** (all opened in this session): learn.microsoft.com/en-us/nuget/concepts/package-versioning, the
+*Version ranges* table; lua-api.factorio.com/latest/auxiliary/mod-structure.html, the `dependencies` field and
+its *Dependency* subsection; docs.npmjs.com/cli/v10/configuring-npm/package-json, `dependencies`,
+`peerDependenciesMeta` and `optionalDependencies`. (wiki.factorio.com/Tutorial:Mod_structure, which
+`m3-content-packs` cited, is now only a redirect notice to the lua-api page.)
+
+**Chosen: (a).** Three reasons, in order of weight.
+
+1. **A18's notation is already the engine's, and only (a) can carry it.** A dependency range has to be able to
+   say "1.2.0 up to but not including 2.0.0", which is one interval; Factorio's single comparison cannot say it
+   in one entry and npm's comparator strings say it in a grammar A18 did not adopt. (a) is the only option
+   where `gameVersions` and a dependency's range are the same text through the same reader, which is what the
+   goal's "one way of writing versions" is.
+2. **Room for the later declarations, with nothing reinterpreted.** goal.md keeps optional dependencies,
+   load-before rules and incompatible-with out of scope but requires that a later field not change what an
+   entry written now means. On the object form, each is a new named field: an entry with `id` and `versions`
+   keeps exactly those two values whatever is added beside them, and an unknown field in a manifest is already
+   a reading fault today (`ContentErrorKind.UnknownField`), so no pack can be relying on another field meaning
+   anything. The check against the rule, concretely: adding `"optional": true` later leaves
+   `{"id": "x", "versions": "[1.0.0,)"}` a required dependency needing those versions, because absent means
+   the default and the default is what it means today. Option (b) fails this check - a new prefix character
+   changes how the whole string parses, and Factorio's own `!` already has to override the version part
+   ("if incompatibility is used, version is ignored") - and (c) fails it too, as npm's own
+   `peerDependenciesMeta` shows a flag has to go in a second parallel map.
+3. **The range gets its own line and column.** Design §7 wants every content error at the line a modder
+   edits. In the object form the range is its own JSON value with its own position, so a fault about the
+   range points at the range and a fault about the ID points at the ID. A combined string has one position
+   for both, and splitting it on spaces also makes a malformed ID and a malformed range harder to report as
+   the two different faults they are.
+
+The field is named `versions`, camelCase per A15, and it reads beside `gameVersions` the way it should: the
+game's versions in the manifest's own field, the dependency's versions on the dependency.
+
+**Rejected for (b) and (c) beyond the above:** (b) brings prefixes for declarations this goal puts out of
+scope, so adopting its string form would invite them in by the back door; (c) replaces the dependency array
+with a map, which would break every `pack.json` already written - the one thing this goal must not do.

@@ -21,7 +21,7 @@
         "The range type carries the name the record chose, every caller is moved to it, its declared public API in `src/Economicon.Content/PublicAPI.Unshipped.txt` is updated (an owner file this goal may change), and its doc comment says it is the one notation a game-version field and a dependency both write. `pwsh scripts/check.ps1` is green here."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 1 (the notation and the no-match half) and the risk 'The no-match fix tightens `gameVersions`'; goal.md, *Approach* step 1. `GameVersionRange.AnyVersionFitsBetween` on `main` compares the two bounds and so accepts `(1.0.0,1.0.1)`, which its own doc comment says is refused (the `m3-content-packs` follow-up): versions are three whole numbers, so 'some version lies strictly between' is not the same as 'the bounds differ'. The entry form is decided here but built in T2, so the tightening and the rename land on their own and every later task reads one reader. Tier L rules apply (`Economicon.Content`): integer comparison, no culture-dependent parsing. A18's notation itself is the owner's and is not reopened."
     },

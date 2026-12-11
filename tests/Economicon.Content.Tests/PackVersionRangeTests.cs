@@ -5,10 +5,12 @@ using NUnit.Framework;
 namespace Economicon.Content.Tests;
 
 /// <summary>
-/// The game versions a pack says it works with, written in the bracket notation NuGet documents: a square
-/// bracket includes the bound, a round one excludes it, and a missing bound is open.
+/// The one notation a pack writes versions in, for the game versions it works with and for the versions of
+/// another pack a dependency needs: the bracket notation NuGet documents, where a square bracket includes
+/// the bound, a round one excludes it and a missing bound is open. A range no version could match is refused
+/// here, where it is written, rather than at every game that loads the pack.
 /// </summary>
-public class GameVersionRangeTests
+public class PackVersionRangeTests
 {
     [TestCase("[1.0.0,2.0.0]", "1.0.0", true)]
     [TestCase("[1.0.0,2.0.0]", "2.0.0", true)]
@@ -44,7 +46,7 @@ public class GameVersionRangeTests
     [TestCase("(1.0.999999999,1.1.1)", "1.0.999999999", false)]
     public void Allows_AVersionInsideOrOutsideTheRange_SaysWhich(string range, string version, bool allowed)
     {
-        Assert.That(GameVersionRange.TryRead(range, out var read), Is.True, range);
+        Assert.That(PackVersionRange.TryRead(range, out var read), Is.True, range);
         Assert.That(PackVersion.TryRead(version, out var running), Is.True, version);
 
         Assert.That(read.Allows(running), Is.EqualTo(allowed));
@@ -75,7 +77,7 @@ public class GameVersionRangeTests
     [TestCase("[1.0.0, 2.0.0]")]
     public void TryRead_NotARangeOrARangeNoVersionCouldMatch_IsRefused(string text)
     {
-        Assert.That(GameVersionRange.TryRead(text, out _), Is.False);
+        Assert.That(PackVersionRange.TryRead(text, out _), Is.False);
     }
 
     [TestCase("[1.0.0,2.0.0]")]
@@ -91,7 +93,7 @@ public class GameVersionRangeTests
     [TestCase("(1.0.0,1.1.0)")]
     public void ToString_TheTextARangeWasReadFrom_PrintsThatTextAgain(string text)
     {
-        Assert.That(GameVersionRange.TryRead(text, out var range), Is.True);
+        Assert.That(PackVersionRange.TryRead(text, out var range), Is.True);
 
         Assert.That(range.ToString(), Is.EqualTo(text));
     }
@@ -99,6 +101,6 @@ public class GameVersionRangeTests
     [Test]
     public void Allows_TheDefaultRange_AllowsNoVersionAtAll()
     {
-        Assert.That(default(GameVersionRange).Allows(new PackVersion(1, 0, 0)), Is.False);
+        Assert.That(default(PackVersionRange).Allows(new PackVersion(1, 0, 0)), Is.False);
     }
 }

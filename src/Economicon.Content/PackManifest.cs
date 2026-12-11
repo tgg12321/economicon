@@ -32,7 +32,7 @@ public sealed class PackManifest
     private PackManifest(
         string id,
         PackVersion version,
-        GameVersionRange gameVersions,
+        PackVersionRange gameVersions,
         ImmutableArray<PackDependency> dependencies,
         bool carriesCode,
         ContentLocation where,
@@ -56,7 +56,7 @@ public sealed class PackManifest
     public PackVersion Version { get; }
 
     /// <summary>The game versions the pack says it works with.</summary>
-    public GameVersionRange GameVersions { get; }
+    public PackVersionRange GameVersions { get; }
 
     /// <summary>The packs that must load before this one, in the order the manifest names them.</summary>
     public ImmutableArray<PackDependency> Dependencies { get; }
@@ -282,7 +282,7 @@ public sealed class PackManifest
         }
 
         var text = value.Text;
-        if (!GameVersionRange.TryRead(text, out var range))
+        if (!PackVersionRange.TryRead(text, out var range))
         {
             return Error(
                 value,
@@ -390,7 +390,7 @@ public sealed class PackManifest
         public ContentLocation IdWhere;
         public PackVersion Version;
         public bool HasVersion;
-        public GameVersionRange GameVersions;
+        public PackVersionRange GameVersions;
         public bool HasGameVersions;
         public ContentLocation GameVersionsWhere;
         public ImmutableArray<PackDependency> Dependencies;
