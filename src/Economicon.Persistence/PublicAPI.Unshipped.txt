@@ -36,3 +36,26 @@ Economicon.Persistence.SnapshotSummary.Tick.get -> long
 Economicon.Persistence.SnapshotSummary.UncompressedByteCount.get -> int
 Economicon.Persistence.WorldSnapshot.WriteTo(System.IO.Stream! to, int chunkSizeBytes) -> void
 static Economicon.Persistence.SavedWorld.ReadFrom(System.IO.Stream! from, int maxChunkBytes, int maxUncompressedBytes) -> Economicon.Persistence.SavedWorld!
+Economicon.Persistence.SaveProgress
+Economicon.Persistence.SaveProgress.DoneBytes.get -> long
+Economicon.Persistence.SaveProgress.DoneBytes.init -> void
+Economicon.Persistence.SaveProgress.Deconstruct(out long DoneBytes, out long TotalBytes) -> void
+Economicon.Persistence.SaveProgress.Equals(Economicon.Persistence.SaveProgress other) -> bool
+Economicon.Persistence.SaveProgress.SaveProgress() -> void
+Economicon.Persistence.SaveProgress.SaveProgress(long DoneBytes, long TotalBytes) -> void
+Economicon.Persistence.SaveProgress.TotalBytes.get -> long
+Economicon.Persistence.SaveProgress.TotalBytes.init -> void
+override Economicon.Persistence.SaveProgress.GetHashCode() -> int
+~override Economicon.Persistence.SaveProgress.Equals(object obj) -> bool
+~override Economicon.Persistence.SaveProgress.ToString() -> string
+static Economicon.Persistence.SaveProgress.operator !=(Economicon.Persistence.SaveProgress left, Economicon.Persistence.SaveProgress right) -> bool
+static Economicon.Persistence.SaveProgress.operator ==(Economicon.Persistence.SaveProgress left, Economicon.Persistence.SaveProgress right) -> bool
+Economicon.Persistence.SnapshotWriter
+Economicon.Persistence.SnapshotWriter.SnapshotWriter(Economicon.Sim.World! world, int pooledCopyCount, int chunkSizeBytes) -> void
+Economicon.Persistence.SnapshotWriter.Progress.get -> Economicon.Persistence.SaveProgress
+Economicon.Persistence.SnapshotWriter.SavesWritten.get -> long
+Economicon.Persistence.SnapshotWriter.SavesRefused.get -> long
+Economicon.Persistence.SnapshotWriter.TrySave(System.IO.Stream! to) -> bool
+Economicon.Persistence.SnapshotWriter.WriteOneSave() -> bool
+Economicon.Persistence.SnapshotWriter.Stop() -> void
+Economicon.Persistence.SnapshotWriter.Dispose() -> void

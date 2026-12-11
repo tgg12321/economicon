@@ -32,6 +32,7 @@ internal sealed class SnapshotHost : IDisposable
         int eventCapacity = 64)
     {
         _jobs = new JobScheduler(threads);
+        Workers = new WorkerBytes(_jobs, threads);
         _hashInterval = hashInterval;
         _seed = seed;
         _hashTickCapacity = hashTickCapacity;
@@ -43,6 +44,9 @@ internal sealed class SnapshotHost : IDisposable
     }
 
     internal TimeProvider Time { get; }
+
+    /// <summary>The bytes the pool's worker threads have allocated, for an allocation test of a tick.</summary>
+    internal WorkerBytes Workers { get; }
 
     internal JsonLinesLog Log { get; }
 

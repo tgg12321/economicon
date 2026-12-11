@@ -33,11 +33,17 @@ internal sealed class SnapshotChunkWriter
     private byte[] _chunkHashes = new byte[FirstChunkHashes * sizeof(ulong)];
     private int _chunkCount;
 
-    // The save being written. Both are of the call to Write and nothing else, which is why a writer is used
-    // by one save at a time.
+    // The save being written. All of these are of the call to Write and nothing else, which is why a writer
+    // is used by one save at a time.
     private Stream _to = Stream.Null;
     private BrotliEncoder _encoder;
     private int _filled;
+    private SaveProgressCounter _progress = new();
+
+    // The pass over the snapshot's parts that counts its bytes rather than writing them, which is how a
+    // save's total is known before its first chunk goes out.
+    private bool _measuring;
+    private long _measured;
 
     internal SnapshotChunkWriter(int chunkBytes)
     {
@@ -48,9 +54,14 @@ internal sealed class SnapshotChunkWriter
     /// <summary>How many uncompressed bytes each of this writer's chunks holds.</summary>
     internal int ChunkBytes => _chunk.Length;
 
-    /// <summary>Writes <paramref name="snapshot"/> to <paramref name="to"/>.</summary>
-    internal void Write(Stream to, WorldSnapshot snapshot)
+    /// <summary>
+    /// Writes <paramref name="snapshot"/> to <paramref name="to"/>, counting what it has written into
+    /// <paramref name="progress"/> as each chunk goes out.
+    /// </summary>
+    internal void Write(Stream to, WorldSnapshot snapshot, SaveProgressCounter progress)
     {
+        _progress = progress;
+        progress.Starts(BytesOf(snapshot));
         _to = to;
         _filled = 0;
         _chunkCount = 0;
@@ -68,6 +79,25 @@ internal sealed class SnapshotChunkWriter
             _encoder.Dispose();
             _to = Stream.Null;
         }
+    }
+
+    // The snapshot's own uncompressed byte count: the parts appended once more, counted and not written.
+    // One pass over the structure and none over the bytes, because a store's bytes are counted by their
+    // length; what it costs is the ID table and the command headers written into the part writer twice.
+    private long BytesOf(WorldSnapshot snapshot)
+    {
+        _measured = 0;
+        _measuring = true;
+        try
+        {
+            AppendTheParts(snapshot);
+        }
+        finally
+        {
+            _measuring = false;
+        }
+
+        return _measured;
     }
 
     // The snapshot's parts, in the order WorldSnapshot's own remarks give them: the tick, the seed, the ID
@@ -113,6 +143,12 @@ internal sealed class SnapshotChunkWriter
     // copied through the one chunk buffer and never held compressed in full.
     private void Append(ReadOnlySpan<byte> bytes)
     {
+        if (_measuring)
+        {
+            _measured += bytes.Length;
+            return;
+        }
+
         while (!bytes.IsEmpty)
         {
             var room = int.Min(_chunk.Length - _filled, bytes.Length);
@@ -149,6 +185,7 @@ internal sealed class SnapshotChunkWriter
 
         BinaryPrimitives.WriteUInt64LittleEndian(_chunkHashes.AsSpan(_chunkCount * sizeof(ulong)), hash);
         _chunkCount++;
+        _progress.Did(_filled);
         _filled = 0;
     }
 

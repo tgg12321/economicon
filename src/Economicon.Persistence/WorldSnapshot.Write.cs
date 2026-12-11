@@ -13,6 +13,10 @@ public sealed partial class WorldSnapshot
     // at one chunk size for the life of the world.
     private SnapshotChunkWriter? _chunks;
 
+    // The progress of a save of this snapshot nobody reads: a SnapshotWriter hands in its own, which its
+    // host reads while the save is written.
+    private SaveProgressCounter? _progressNobodyReads;
+
     /// <summary>
     /// Writes the snapshot to <paramref name="to"/> as compressed chunks of
     /// <paramref name="chunkSizeBytes"/> uncompressed bytes each, which
@@ -26,7 +30,14 @@ public sealed partial class WorldSnapshot
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="chunkSizeBytes"/> is under 64 bytes or over 256 MiB.
     /// </exception>
-    public void WriteTo(Stream to, int chunkSizeBytes)
+    public void WriteTo(Stream to, int chunkSizeBytes) =>
+        WriteTo(to, chunkSizeBytes, _progressNobodyReads ??= new SaveProgressCounter());
+
+    /// <summary>
+    /// The same write, counting into <paramref name="progress"/> as it goes: what
+    /// <see cref="SnapshotWriter"/> calls on the host's thread so the host can read how far the save has got.
+    /// </summary>
+    internal void WriteTo(Stream to, int chunkSizeBytes, SaveProgressCounter progress)
     {
         ArgumentNullException.ThrowIfNull(to);
         ArgumentOutOfRangeException.ThrowIfLessThan(chunkSizeBytes, SnapshotChunks.SmallestChunkBytes);
@@ -37,6 +48,6 @@ public sealed partial class WorldSnapshot
             _chunks = new SnapshotChunkWriter(chunkSizeBytes);
         }
 
-        _chunks.Write(to, this);
+        _chunks.Write(to, this, progress);
     }
 }

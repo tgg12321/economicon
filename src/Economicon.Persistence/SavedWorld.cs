@@ -9,7 +9,7 @@ namespace Economicon.Persistence;
 /// <summary>
 /// A saved world read back from the bytes a <see cref="WorldSnapshot"/> was written as: the same state a
 /// snapshot in memory holds, so it restores a world exactly as that snapshot does
-/// (<see cref="WorldSnapshot.WriteTo"/>).
+/// (<see cref="WorldSnapshot.WriteTo(System.IO.Stream, int)"/>).
 /// </summary>
 /// <remarks>
 /// The bytes may come from anyone - a save, a replay, another player - so reading one is bounded by the
