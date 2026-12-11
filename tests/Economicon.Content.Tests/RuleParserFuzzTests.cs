@@ -183,7 +183,7 @@ public class RuleParserFuzzTests
     {
         private static readonly string[] Comparisons = ["<", "<=", ">", ">=", "==", "!="];
         private static readonly string[] Additive = ["+", "-"];
-        private static readonly string[] Multiplicative = ["*", "/"];
+        private static readonly string[] Multiplicative = ["*", "/", "//"];
         private static readonly string[] Functions = ["abs", "min", "max", "clamp", "sqrt", "round", "unknown_1"];
         private static readonly string[] Gaps = ["", " ", " ", "  ", "\t"];
 
@@ -343,7 +343,7 @@ public class RuleParserFuzzTests
         [
             "and", "or", "not", "true", "false", "self", "self.base", "self.a.b", "sample.stock", "x", "abs", "max",
             "0", "7", "42", "2.5", "0.0", "1.", "9223372036854775807", "9223372036854775808", "(", ")", ",", "+", "-",
-            "*", "/", "<", "<=", ">", ">=", "==", "!=", "=", "!", "%", ".", "&&", "||",
+            "*", "/", "//", "<", "<=", ">", ">=", "==", "!=", "=", "!", "%", ".", "&&", "||",
         ];
 
         private static readonly string[] Gaps = ["", " ", " ", "\t"];

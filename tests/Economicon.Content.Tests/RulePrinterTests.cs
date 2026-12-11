@@ -14,9 +14,9 @@ public class RulePrinterTests
 
     private static readonly RuleValueCatalogue Stock = new([new RuleValue("w", RuleValueType.Whole) { Readable = true }]);
 
-    // The rule starts at column 20 of line 12: 'w' 20, '==' 22, '0' 25, 'or' 27, '10' 30, '/' 33, 'w' 35,
-    // '>' 37, '3' 39. Its right side can fail, so it sits in a bracket.
-    private static CompiledRule GuardedDivision => Compiled.Rule("w == 0 or 10 / w > 3", RuleValueType.Bool, Stock);
+    // The rule starts at column 20 of line 12: 'w' 20, '==' 22, '0' 25, 'or' 27, '10' 30, '//' 33, 'w' 36,
+    // '>' 38, '3' 40. Its right side can fail, so it sits in a bracket.
+    private static CompiledRule GuardedDivision => Compiled.Rule("w == 0 or 10 // w > 3", RuleValueType.Bool, Stock);
 
     [Test]
     public void ToText_ARule_PrintsItsSlotsAndEachStepBesideItsPlace()
@@ -30,8 +30,8 @@ public class RulePrinterTests
             values: v0 = w
             0: Equal r0 <- v0, c0 at base defs/sample.json:12:22
             1: OnlyWhereFalse r0 at base defs/sample.json:12:27
-            2: DivideLong r1 <- c1, v0 at base defs/sample.json:12:33
-            3: Greater r1 <- r1, c2 at base defs/sample.json:12:37
+            2: FloorDivideLong r1 <- c1, v0 at base defs/sample.json:12:33
+            3: Greater r1 <- r1, c2 at base defs/sample.json:12:38
             4: EndOnly at base defs/sample.json:12:27
             5: Or r0 <- r0, r1 at base defs/sample.json:12:27
             6: Return r0 at base defs/sample.json:12:27
@@ -48,8 +48,8 @@ public class RulePrinterTests
             """{"type":"bool","constants":[0,10,3],"values":["w"],"steps":["""
             + """{"operation":"Equal","target":"r0","operands":["v0","c0"],"pack":"base","file":"defs/sample.json","line":12,"column":22},"""
             + """{"operation":"OnlyWhereFalse","operands":["r0"],"pack":"base","file":"defs/sample.json","line":12,"column":27},"""
-            + """{"operation":"DivideLong","target":"r1","operands":["c1","v0"],"pack":"base","file":"defs/sample.json","line":12,"column":33},"""
-            + """{"operation":"Greater","target":"r1","operands":["r1","c2"],"pack":"base","file":"defs/sample.json","line":12,"column":37},"""
+            + """{"operation":"FloorDivideLong","target":"r1","operands":["c1","v0"],"pack":"base","file":"defs/sample.json","line":12,"column":33},"""
+            + """{"operation":"Greater","target":"r1","operands":["r1","c2"],"pack":"base","file":"defs/sample.json","line":12,"column":38},"""
             + """{"operation":"EndOnly","operands":[],"pack":"base","file":"defs/sample.json","line":12,"column":27},"""
             + """{"operation":"Or","target":"r0","operands":["r0","r1"],"pack":"base","file":"defs/sample.json","line":12,"column":27},"""
             + """{"operation":"Return","operands":["r0"],"pack":"base","file":"defs/sample.json","line":12,"column":27}]}"""));

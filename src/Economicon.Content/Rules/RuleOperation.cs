@@ -5,7 +5,7 @@ namespace Economicon.Content;
 /// <summary>
 /// What one step of a compiled rule does. A <c>Fixed64</c> is held as its raw steps, so every operation that
 /// is the same arithmetic on those as on a <c>long</c> is one operation for both types; only multiplying and
-/// dividing differ.
+/// whole-number dividing differ. <c>/</c> is one operation for both, because it always gives a <c>Fixed64</c>.
 /// </summary>
 internal enum RuleOperation
 {
@@ -25,8 +25,9 @@ internal enum RuleOperation
     Subtract,
     MultiplyLong,
     MultiplyFixed,
-    DivideLong,
-    DivideFixed,
+    Divide,
+    FloorDivideLong,
+    FloorDivideFixed,
     Min,
     Max,
     Pow,

@@ -47,4 +47,14 @@ public sealed record AddedCostLimit(string OfScenario, int PercentOfItsMedian)
     /// one said as a share of it, which is <see cref="PercentOfItsMedian"/>.
     /// </summary>
     public TimeSpan? AtMostOnItsMedian { get; }
+
+    /// <summary>
+    /// The most this scenario's 99th percentile may add to that scenario's, in whole percent of it. Zero,
+    /// the default, leaves the 99th percentile reported and judged by nothing, which is what an allowance
+    /// over work of a different shape has to do: the 99th percentile of such a difference swung from -1.2 to
+    /// +7.4 ms over quiet passes of the engine's own diagnostics pair (work/m1-jobs/questions.md, Q1). A
+    /// scenario sets it where the two passes are the same work measured over the same ticks, and the share
+    /// is then the tolerance a run of it is read against from one build to the next.
+    /// </summary>
+    public int PercentOfItsPercentile99 { get; init; }
 }

@@ -29,6 +29,9 @@ public abstract class Component : IStateStore, IWorldStore
 
     private readonly int _valueBytes;
 
+    // Where each field of a value is and what it holds, worked out when the component was registered.
+    private readonly ComponentField[] _fields;
+
     // The tables whose archetype has the component, in the order tables are visited in.
     private readonly List<ArchetypeTable> _tables = [];
 
@@ -46,12 +49,14 @@ public abstract class Component : IStateStore, IWorldStore
     // What the system now running declared it does with the component; none between two runs.
     private DeclaredAccess _declared;
 
-    private protected Component(NamespacedId id, NamespacedId module, EntityTables tables, int valueBytes)
+    private protected Component(
+        NamespacedId id, NamespacedId module, EntityTables tables, int valueBytes, ComponentField[] fields)
     {
         Id = id;
         Module = module;
         Tables = tables;
         _valueBytes = valueBytes;
+        _fields = fields;
     }
 
     /// <summary>The component's identity, <c>pack:name</c>, the same in every run.</summary>
@@ -60,11 +65,56 @@ public abstract class Component : IStateStore, IWorldStore
     /// <summary>How many times the component was really hashed: a request it answered with the hash it had does not count.</summary>
     public long HashCount { get; private set; }
 
+    /// <summary>
+    /// How many fields one of the component's values has, numbered from 0 in the order the value's type
+    /// declares them, which is the order their bytes are in. A component of one whole number, one
+    /// <see cref="Fixed64"/> or one <see cref="EntityId"/> has one field: the value itself.
+    /// </summary>
+    public int FieldCount => _fields.Length;
+
     /// <summary>The module that registered the component: the one a load error about it names.</summary>
     internal NamespacedId Module { get; }
 
     /// <summary>The tables of the one world the component was registered for.</summary>
     internal EntityTables Tables { get; }
+
+    /// <summary>
+    /// The type a field holds, for whatever has to pick how to read a value before it reads one (a
+    /// scenario's claim about an entity's component, say).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The component's values have no such field.</exception>
+    public Type FieldTypeAt(int field) => Field(field).Type;
+
+    /// <summary>
+    /// The value <paramref name="entity"/> has in <paramref name="field"/>, widened to 64 bits as the
+    /// field's own type says: a signed whole number keeps its sign, an unsigned one widens by zero, a
+    /// <see cref="Fixed64"/> gives the whole number of steps it is, and an <see cref="EntityId"/> gives its
+    /// bits. False, with no value, when the entity is not alive in this world or its archetype has not the
+    /// component: whatever names state as text asks whether a value is there rather than catching a throw.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The component's values have no such field.</exception>
+    /// <exception cref="StoreAccessException">
+    /// The world checks store access, and the system now running did not declare the component.
+    /// </exception>
+    public bool TryReadField(EntityId entity, int field, out long value)
+    {
+        var at = Field(field);
+        CheckRead();
+        value = 0;
+        if (!Tables.TryLocate(entity, out var where))
+        {
+            return false;
+        }
+
+        var bytes = ValueBytes(where.Table, where.Row);
+        if (bytes.IsEmpty)
+        {
+            return false;
+        }
+
+        value = Widened(bytes.Slice(at.Offset, at.Bytes), at.Signed);
+        return true;
+    }
 
     public void WriteBytes(IBufferWriter<byte> writer)
     {
@@ -152,6 +202,12 @@ public abstract class Component : IStateStore, IWorldStore
     /// <summary>The first <paramref name="rows"/> values of the table's column, as they are in memory.</summary>
     private protected abstract ReadOnlySpan<byte> Bytes(int table, int rows);
 
+    /// <summary>
+    /// The bytes of the value in one row of the table's column, as they are in memory; empty when the
+    /// table's archetype has not the component.
+    /// </summary>
+    private protected abstract ReadOnlySpan<byte> ValueBytes(int table, int row);
+
     /// <summary>The component's values, hash or bytes are being read.</summary>
     /// <exception cref="StoreAccessException">The world checks, and the system now running did not declare the component.</exception>
     private protected void CheckRead() => _check?.Reading(Id, _declared);
@@ -178,6 +234,29 @@ public abstract class Component : IStateStore, IWorldStore
         }
 
         return _hasher.GetCurrentHashAsUInt64();
+    }
+
+    // Read where the value is, in the machine's own byte order: these are live bytes of the column and not
+    // the component's byte form, which is little-endian whatever the machine.
+    private static long Widened(ReadOnlySpan<byte> bytes, bool signed) => bytes.Length switch
+    {
+        sizeof(byte) => signed ? (sbyte)bytes[0] : bytes[0],
+        sizeof(short) => signed ? MemoryMarshal.Read<short>(bytes) : MemoryMarshal.Read<ushort>(bytes),
+        sizeof(int) => signed ? MemoryMarshal.Read<int>(bytes) : MemoryMarshal.Read<uint>(bytes),
+        _ => MemoryMarshal.Read<long>(bytes),
+    };
+
+    private ComponentField Field(int field)
+    {
+        if ((uint)field >= (uint)_fields.Length)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(field),
+                FormattableString.Invariant(
+                    $"Component '{Id}' has no field {field}: one of its values has {_fields.Length}."));
+        }
+
+        return _fields[field];
     }
 
     private ReadOnlySpan<byte> Header(Span<byte> header)

@@ -183,18 +183,33 @@ internal sealed class EntityTables
     /// <exception cref="ArgumentException"><paramref name="entity"/> has no row in this world.</exception>
     internal EntityLocation Locate(EntityId entity)
     {
-        var slot = entity.Slot;
-        if ((uint)slot < (uint)_locations.Length)
+        if (TryLocate(entity, out var at))
         {
-            var at = _locations[slot];
-            if (_tables[at.Table].Holds(at.Row, entity))
-            {
-                return at;
-            }
+            return at;
         }
 
         ThrowHasNoRow(entity);
         return default;
+    }
+
+    /// <summary>
+    /// Where the row of <paramref name="entity"/> is, or false when it has none here: for a caller that asks
+    /// whether an entity is alive in this world rather than being thrown at.
+    /// </summary>
+    internal bool TryLocate(EntityId entity, out EntityLocation at)
+    {
+        var slot = entity.Slot;
+        if ((uint)slot < (uint)_locations.Length)
+        {
+            at = _locations[slot];
+            if (_tables[at.Table].Holds(at.Row, entity))
+            {
+                return true;
+            }
+        }
+
+        at = default;
+        return false;
     }
 
     [DoesNotReturn]

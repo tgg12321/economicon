@@ -19,8 +19,8 @@ public sealed class Component<T> : Component
     private T[]?[] _columns = [];
     private T[]?[] _staged = [];
 
-    internal Component(NamespacedId id, NamespacedId module, EntityTables tables)
-        : base(id, module, tables, Unsafe.SizeOf<T>())
+    internal Component(NamespacedId id, NamespacedId module, EntityTables tables, ComponentField[] fields)
+        : base(id, module, tables, Unsafe.SizeOf<T>(), fields)
     {
     }
 
@@ -120,6 +120,9 @@ public sealed class Component<T> : Component
 
     private protected override ReadOnlySpan<byte> Bytes(int table, int rows) =>
         MemoryMarshal.AsBytes(_columns[table].AsSpan(0, rows));
+
+    private protected override ReadOnlySpan<byte> ValueBytes(int table, int row) =>
+        _columns[table] is { } column ? MemoryMarshal.AsBytes(column.AsSpan(row, 1)) : default;
 
     internal override void Grow(int table, int rows) => Array.Resize(ref _columns[table], rows);
 

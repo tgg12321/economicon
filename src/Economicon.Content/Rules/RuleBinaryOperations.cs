@@ -42,41 +42,34 @@ internal static class RuleBinaryOperations
         }
     }
 
-    // C#'s own division, which drops the remainder (work/m3-rules-compile/questions.md, A5). It throws for a
-    // zero divisor and for the lowest value divided by -1, whose quotient does not fit, so neither reaches it.
-    public readonly struct DivideLong : IRuleCheckedBinaryOperation
-    {
-        public static RuleFailureKind Apply(long left, long right, out long result)
-        {
-            result = 0;
-            if (right == 0)
-            {
-                return RuleFailureKind.DivideByZero;
-            }
-
-            if (left == long.MinValue && right == -1)
-            {
-                return RuleFailureKind.Overflow;
-            }
-
-            result = left / right;
-            return RuleFailureKind.None;
-        }
-    }
-
-    public readonly struct DivideFixed : IRuleCheckedBinaryOperation
+    // '/' gives a Fixed64 for two Fixed64 values and for two longs alike (work/m3-rules-compile/questions.md,
+    // A5, reversed 2026-12-10). Fixed64's divide takes the quotient of two raw step counts, and the quotient of
+    // two longs is the same ratio, so one call serves both: the exact quotient rounded to the nearest step, ties
+    // to even, as (Fixed64)left / (Fixed64)right gives wherever both convert - and no long is converted first,
+    // so a long outside a Fixed64's range divides as well, failing only when the quotient does not fit.
+    public readonly struct Divide : IRuleCheckedBinaryOperation
     {
         public static RuleFailureKind Apply(long left, long right, out long result)
         {
             var succeeded = Fixed64.TryDivide(Fixed64.FromRaw(left), Fixed64.FromRaw(right), out var quotient);
             result = quotient.Raw;
-            if (succeeded)
-            {
-                return RuleFailureKind.None;
-            }
+            return Failure(succeeded, right);
+        }
+    }
 
-            // The two ways the operator throws (Fixed64.TryDivide).
-            return right == 0 ? RuleFailureKind.DivideByZero : RuleFailureKind.Overflow;
+    public readonly struct FloorDivideLong : IRuleCheckedBinaryOperation
+    {
+        public static RuleFailureKind Apply(long left, long right, out long result) =>
+            Failure(DMath.TryFloorDivide(left, right, out result), right);
+    }
+
+    public readonly struct FloorDivideFixed : IRuleCheckedBinaryOperation
+    {
+        public static RuleFailureKind Apply(long left, long right, out long result)
+        {
+            var succeeded = DMath.TryFloorDivide(Fixed64.FromRaw(left), Fixed64.FromRaw(right), out var quotient);
+            result = quotient.Raw;
+            return Failure(succeeded, right);
         }
     }
 
@@ -99,6 +92,17 @@ internal static class RuleBinaryOperations
 
             return left == 0 ? RuleFailureKind.DivideByZero : RuleFailureKind.Overflow;
         }
+    }
+
+    // The two ways each divide fails, which the divisor tells apart (Fixed64.TryDivide, DMath.TryFloorDivide).
+    private static RuleFailureKind Failure(bool succeeded, long divisor)
+    {
+        if (succeeded)
+        {
+            return RuleFailureKind.None;
+        }
+
+        return divisor == 0 ? RuleFailureKind.DivideByZero : RuleFailureKind.Overflow;
     }
 
     public readonly struct Min : IRuleBinaryOperation

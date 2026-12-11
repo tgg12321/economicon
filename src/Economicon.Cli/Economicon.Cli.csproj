@@ -8,6 +8,18 @@
     <TieredPGO>true</TieredPGO>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The scenarios the engine ships travel with the binary, so econ run can be handed one wherever it was
+         published - a CI job, the owner's machine - without anyone locating the repository. -->
+    <Content Include="../../scenarios/*.json" Link="scenarios/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- For the test assembly alone: the verb's own parts - the scenario it read, the report it writes, the
+         buckets its percentiles come off, the folder it writes into - stay internal, because a host reaches
+         a run through Program.Run and a catalog alone, and their tests reach them here
+         (work/m2-run-reports/progress.md, T2). -->
+    <InternalsVisibleTo Include="Economicon.Cli.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
     <!-- The engine suite's hash-load scenario takes the state hash, so the NativeAOT publish of econ holds
          the hashing code (work/m1-table-stores-hashing/goal.md, Done when, item 8). -->

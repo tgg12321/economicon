@@ -4,11 +4,12 @@ namespace Economicon.Cli.Tests;
 
 /// <summary>
 /// A new folder under the machine's temporary folder for a test's runs, removed on dispose, and only if it
-/// holds nothing but run folders: a recursive delete cannot be undone.
+/// holds nothing but run folders: a recursive delete cannot be undone. A sweep's folder holds a folder per
+/// world under it, so a run folder may be one level further down (<c>SweepRun</c>).
 /// </summary>
 internal sealed class RunsFolder : IDisposable
 {
-    private static readonly string[] RunFiles = ["log.jsonl", "metrics.json", "trace.json"];
+    private static readonly string[] RunFiles = ["log.jsonl", "metrics.json", "report.json", "trace.json"];
 
     private RunsFolder(string path) => Path = path;
 
@@ -39,8 +40,13 @@ internal sealed class RunsFolder : IDisposable
         Directory.Delete(Path, recursive: true);
     }
 
+    // A folder of the runs folder, or a world's folder under one of those: nothing deeper.
     private bool IsRunFolder(string entry) =>
-        Directory.Exists(entry) && string.Equals(System.IO.Path.GetDirectoryName(entry), Path, StringComparison.Ordinal);
+        Directory.Exists(entry)
+        && (IsUnderTheRunsFolder(entry) || IsUnderTheRunsFolder(System.IO.Path.GetDirectoryName(entry)));
+
+    private bool IsUnderTheRunsFolder(string? entry) =>
+        string.Equals(System.IO.Path.GetDirectoryName(entry), Path, StringComparison.Ordinal);
 
     private bool IsRunFile(string entry) =>
         File.Exists(entry)

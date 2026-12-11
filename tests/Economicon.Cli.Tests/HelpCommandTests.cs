@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json;
+using Economicon.Core;
+using NUnit.Framework;
+
+namespace Economicon.Cli.Tests;
+
+/// <summary>
+/// The verb <c>econ help</c>, and the one table the binary dispatches by. The table is the only list of
+/// verbs there is: <c>help</c> prints it and <see cref="Program"/> looks a verb up in it, so a verb the
+/// binary runs and a verb help names cannot come apart. This is how an agent learns what the binary can do
+/// without reading its code (.claude/rules/visibility.md).
+/// </summary>
+public class HelpCommandTests
+{
+    private const int Ok = 0;
+    private const int UsageError = 2;
+
+    // Every option econ run takes, in the order its usage line writes them.
+    private static readonly string[] TheRunVerbsOptions = ["--hitches", "--json", "--no-hitches", "--runs", "--threads", "--trace"];
+
+    // What the binary answers a word that is no verb of its own with.
+    private const string UnknownCommand = "Unknown command";
+
+    /// <summary>
+    /// Every entry of the table is a verb the binary dispatches: handed its name and an option no verb has,
+    /// the binary answers with that verb's own usage and never with the unknown-command line. An entry
+    /// nothing dispatches would fail here.
+    /// </summary>
+    [Test]
+    [TestCaseSource(nameof(EveryVerb))]
+    public void Run_OfAVerbTheTableNames_ReachesThatVerb_AndNotTheUnknownCommandLine(string verb)
+    {
+        var exitCode = TheBinary([verb, "--no-verb-has-this-option"], out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(error + output, Does.Not.Contain(UnknownCommand));
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+        });
+    }
+
+    /// <summary>
+    /// A word the table has not is no verb: exit 2, and the message names the verbs the table does have, so
+    /// a reader is told what to type instead of what not to.
+    /// </summary>
+    [Test]
+    public void Run_OfAWordTheTableHasNot_ExitsTwo_NamingEveryVerbTheTableHas()
+    {
+        var exitCode = TheBinary(["sweeep"], out _, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+            Assert.That(error, Does.Contain(UnknownCommand).And.Contain("sweeep"));
+            Assert.That(error, Does.Contain(string.Join(", ", EveryVerb())));
+        });
+    }
+
+    // What --json lists is the table itself: the same names, in the same order.
+    [Test]
+    public void Help_WithJson_ListsEveryVerbOfTheTableInItsOrder()
+    {
+        var exitCode = TheBinary(["help", "--json"], out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, error), Is.EqualTo((Ok, string.Empty)));
+            Assert.That(VerbNamesOf(output), Is.EqualTo(EveryVerb()));
+        });
+    }
+
+    // Every verb is listed with what it does, the options it takes and the codes it can leave behind: an
+    // agent reads this instead of the source to learn how to call one.
+    [Test]
+    [TestCaseSource(nameof(EveryVerb))]
+    public void Help_WithJson_GivesEveryVerbItsSummaryOptionsAndExitCodes(string verb)
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        var listed = TheVerbNamed(output, verb);
+        Assert.Multiple(() =>
+        {
+            Assert.That(listed.GetProperty("summary").GetString(), Is.Not.Empty);
+            Assert.That(ExitCodesOf(listed), Is.Not.Empty.And.All.InRange(ExitCode.Ok, ExitCode.EngineError));
+            Assert.That(
+                listed.GetProperty("options").EnumerateArray().Select(option => option.GetProperty("name").GetString()),
+                Is.Unique);
+        });
+    }
+
+    // The options of the verb this goal adds, as the verb's own usage line takes them.
+    [Test]
+    public void Help_WithJson_GivesTheRunVerbEveryOptionItTakes()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        Assert.That(OptionNamesOf(output, "run"), Is.EqualTo(TheRunVerbsOptions));
+    }
+
+    /// <summary>
+    /// The file formats this goal defines, each with the version its files carry, so a tool that reads a run
+    /// knows which format it is about to read before it opens one.
+    /// </summary>
+    [Test]
+    public void Help_WithJson_ListsTheFileFormatsWithTheirVersionsAndWhereTheyAreDocumented()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        var formats = TheAnswer(output).GetProperty("formats").EnumerateArray()
+            .Select(format => (
+                format.GetProperty("name").GetString(),
+                format.GetProperty("formatVersion").GetInt32(),
+                format.GetProperty("documented").GetString()))
+            .ToArray();
+        Assert.That(formats, Is.EqualTo(new[]
+        {
+            ("report.json", RunReport.Format, "docs/formats/report-file.md"),
+            ("scenario file", ScenarioFile.Format, "docs/formats/scenario-file.md"),
+            ("sweep report.json", SweepReport.Format, "docs/formats/sweep-report-file.md"),
+        }));
+    }
+
+    // Without --json the same facts are printed for a person to read: every verb with its options and the
+    // codes it can leave behind.
+    [Test]
+    public void Help_WithoutJson_PrintsEveryVerbWithItsOptionsAndItsExitCodes()
+    {
+        var exitCode = TheBinary(["help"], out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, error), Is.EqualTo((Ok, string.Empty)));
+            Assert.That(output, Does.Contain("econ run").And.Contain("--threads").And.Contain("3"));
+            Assert.That(EveryVerb().All(verb => output.Contains($"econ {verb}", StringComparison.Ordinal)));
+        });
+    }
+
+    // Its own option is the only one it has: anything else is a mistake, answered with the usage line.
+    [Test]
+    public void Help_WithAnOptionItDoesNotKnow_ExitsTwo_NamingItsUsage()
+    {
+        var exitCode = TheBinary(["help", "--verbose"], out _, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+            Assert.That(error, Does.Contain("Usage: econ help").And.Contain("--verbose"));
+        });
+    }
+
+    // The engine the help is of, as econ info --json names it: a reader keeps a help answer beside a build.
+    [Test]
+    public void Help_WithJson_NamesTheEngineAndItsContractVersion()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        Assert.That(
+            (TheAnswer(output).GetProperty("engine").GetString(),
+                TheAnswer(output).GetProperty("contractVersion").GetInt32()),
+            Is.EqualTo((EngineInfo.Name, EngineInfo.ContractVersion)));
+    }
+
+    // One byte ends the line, whatever newline the writer or the platform would choose, as econ info --json
+    // ends its own: a machine compares this answer between builds and platforms.
+    [Test]
+    public void Help_WithJson_EndsItsLineWithTheOneByte()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        Assert.That(output, Does.EndWith("}\n").And.Not.Contain("\r"));
+    }
+
+    private static JsonElement TheVerbNamed(string json, string verb) => VerbsOf(json)
+        .Single(entry => string.Equals(entry.GetProperty("name").GetString(), verb, StringComparison.Ordinal));
+
+    private static string[] EveryVerb() => [.. Verbs.All.Select(verb => verb.Name)];
+
+    private static string[] VerbNamesOf(string json) =>
+        [.. VerbsOf(json).Select(verb => verb.GetProperty("name").GetString()!)];
+
+    private static string[] OptionNamesOf(string json, string verb) =>
+    [
+        .. TheVerbNamed(json, verb)
+            .GetProperty("options").EnumerateArray().Select(option => option.GetProperty("name").GetString()!),
+    ];
+
+    private static int[] ExitCodesOf(JsonElement verb) =>
+        [.. verb.GetProperty("exitCodes").EnumerateArray().Select(code => code.GetProperty("code").GetInt32())];
+
+    private static JsonElement[] VerbsOf(string json) => [.. TheAnswer(json).GetProperty("verbs").EnumerateArray()];
+
+    private static JsonElement TheAnswer(string json) => JsonDocument.Parse(json).RootElement;
+
+    private static int TheBinary(string[] args, out string output, out string error)
+    {
+        using var written = new StringWriter();
+        using var problems = new StringWriter();
+        var exitCode = Program.Run(args, written, problems);
+        output = written.ToString();
+        error = problems.ToString();
+        return exitCode;
+    }
+}
