@@ -703,3 +703,224 @@ in design section 3's order, so `LayerDependencyTests` passes unchanged.
 - The snapshot does not yet check that two components of one archetype table claim the same rows (T3's
   follow-up). It has every store's bytes in hand, so it could; T5's "the restored world's hash equals the
   saved world's" catches it where it matters.
+
+## T5: a world restored from a snapshot, and the refusals of one that is not its own, 2026-12-11
+
+`World.Restore(ISavedWorldState)` in `Economicon.Sim` with the two-phase check that makes a refused restore
+change nothing, `WorldSnapshot.RestoreInto(World)` in `Economicon.Persistence`, the check-before-apply split
+of the three store kinds' read-back, and 22 tests.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 35.2s`, and `GREEN in 60.2s` on the last run of the task (build, fast tests, guard scan).
+The new tests, all green: `WorldRestoreTests` (11, in `Economicon.Sim.Tests`, 78 ms),
+`WorldRestoreTests` (9, in `Economicon.Persistence.Tests`) and `RestoredWorldContinuationTests` (5 fast in
+1 s together, plus the slow-tier full-size run). The ones that carry the goal's own items:
+
+- `RestoreInto_AWorldBuiltFromTheSameModulesAndInputs_GivesItTheSavedWorldsStateHash` - a world of the same
+  modules, restored, hashes to the state hash of the trail the snapshot came from.
+- `RestoreInto_AWorldBuiltFromTheSameModulesAndInputs_GivesItEveryPieceOfStateOutsideTheStores` - T4's list
+  test carried through the restore: the tick, the seed, every reuse counter, the free slots in their order,
+  the queued commands in apply order with their bytes, each store's written mark, every store's bytes.
+- `Advance_AfterARestoreMidRun_GivesTheSameHashTrailAsTheRunItWasTakenFrom(1,1)`, `(8,8)`, `(1,8)`, `(8,1)` -
+  `command-load`'s world at a fast size (four orders a tick from two player slots, every tenth refused),
+  taken at tick 300 and run to 600: 1,200 trail entries equal, in both directions of worker-thread count.
+- `Advance_AfterARestoreMidRunOfTheFullSizedWorld_GivesTheSameHashTrailAsTheRunItWasTakenFrom`
+  (`[Category("Slow")]`, 16 s) - the same on the world `econ bench` runs: `core-load`'s 100,000 churning
+  entities beside the thousand orders and ten thousand sim events a tick, on 8 worker threads.
+- `Advance_AfterARestoreOfASnapshotWithCommandsAlreadyQueued_AppliesThemAtTheirOwnTicks` - a snapshot taken
+  with two ticks' orders already queued; the loaded world applies them at their own ticks with the host
+  submitting nothing.
+- `RestoreInto_AWorldWithAStoreTheSnapshotHasNot_IsRefusedNamingThatStore`,
+  `RestoreInto_AWorldWithoutAStoreTheSnapshotHas_IsRefusedNamingThatStore`,
+  `RestoreInto_AWorldWhoseStoreIsOfAnotherSize_IsRefusedNamingTheStoreAndWhatItWrites`,
+  `RestoreInto_AWorldWhoseStoreHasAnotherByteForm_IsRefusedNamingTheStoreAndTheColumn` - the four refusals,
+  and `RestoreInto_AWorldItRefuses_LeavesEveryPieceOfThatWorldsStateAsItWas` - a world a restore refused
+  keeps its state hash, every store's bytes, its tick and the commands it had queued.
+
+**The teeth of the two that matter most, checked by breaking the code.** With the check pass over the stores
+cut out of `World.Restore`, `RestoreInto_AWorldItRefuses_...` fails: the first store in store order has been
+replaced and the tick and queue have moved, which is exactly what the two-phase restore exists to stop. With
+the restore of one store (the orders table) skipped, all five continuation tests fail. The recomputed state
+hash, not `FinalStateHash()`, is what the refusal test compares: the trail holds a number recorded at a past
+tick, and a restore that half happened does not move it.
+
+**The restore time of a snapshot of `autosave-load`'s shape** (the item asks for it reported, with no
+budget), owner's PC, Release, throwaway host in the gitignored `tmp/restore-look/`, `core-load` on 8 worker
+threads plus the 1,000,000-row by 4-column grid store, 8 stores and 36,524,528 bytes:
+
+| | |
+|---|---|
+| restore, median of 30 | **2.898 ms** |
+| restore, max | 3.083 ms |
+| restore, min | 2.778 ms |
+| allocated on the restoring thread | 300,072 B a restore |
+
+That is about 12 GB/s, which is the memory copy and little else. The 300 KB is the load's own, not a tick's:
+`EntityIdAllocator.ReasonItIsNotAState` takes one byte per slot to find a free slot named twice, and the
+two-phase restore asks it twice (once to check, once to read), so 100,000 entities cost about 200 KB of it.
+A load budget is `m2-saves`', and the follow-up below says how to halve this if that budget wants it.
+
+**What I looked at, not only the tests.** The same throwaway host prints what a host sees of the loaded
+world as JSON. It built two autosave-load-shaped worlds, advanced the second one two ticks past the first so
+their state hashes differed, restored the snapshot into it and printed: tick 101, seed 1, **100,000 live
+entities**, no queued command, and all 8 stores with `"equalsTheSnapshotsBytes": true` - the 32,000,024-byte
+grid, `core-load`'s five stores, the 400,016-byte entity ID store and the tunables store. `timedTicksHeld`
+printed **0**, which is the change below: a world restored to a tick it never ran reports no system times
+until it runs one of its own.
+
+### Decision: how a world is restored from a snapshot it cannot name (T5, 2026-12-11)
+**Options:**
+- **`World.Restore(ISavedWorldState)` in `Economicon.Sim`, with the snapshot implementing that interface.**
+  The dependency rule is Core -> Content -> Sim -> Persistence (design section 3), so a world cannot name
+  `WorldSnapshot`; the interface is the inversion that lets the restore live where the stores are. That
+  matters because the restore has to refuse a saved state that is not this world's **before it changes
+  anything**, which needs every store checked before any is read - something only code holding the internal
+  `IWorldStore` can do. One public method and one public interface, and a half-restored world is not
+  reachable through the public API.
+- **A set of public mutators on `World`** (`RestoreStore`, `RestoreWrittenMark`, `RestoreTick`, clear the
+  queue), with `Economicon.Persistence` orchestrating. Rejected: five public members instead of two, every
+  one of them meaningless on its own, a world left half restored if a caller stops in the middle, and the
+  "refused before any state changes" guarantee would move to the caller, where a mod's own loader could not
+  be relied on to keep it.
+- **`[InternalsVisibleTo("Economicon.Persistence")]` on `Economicon.Sim`.** Rejected: goal.md's *Scope*
+  asks for the public additions a restore needs, and a game or a mod that writes its own loader needs the
+  same reach a snapshot has. Internals shared between two assemblies would also make the two versions of the
+  engine inseparable, which is the opposite of a declared API.
+- **A rollback copy**: take a snapshot of the target world, apply the restore, and put the copy back if a
+  store refuses. Rejected: it doubles the peak memory of a load (another 35 MB for `autosave-load`'s world),
+  it makes the refusal "undone" rather than "never done", and the rollback itself would be an untested path
+  that only ever runs after a failure.
+**Sources:** read in this session: src/Economicon.Sim/World.cs (the tick, the seed, the ring of system times
+and what `Advance` does at a tick's close), src/Economicon.Sim/WorldStores.cs (the stores are an array in
+ordinal ID order, so the world's and the snapshot's lists are walked together),
+src/Economicon.Sim/CommandQueue.cs (`Submit`'s refusals and `RemoveFirst`, which `Clear` is),
+src/Economicon.Sim/Component.cs:106-140 (the read already checked every table before it changed one, which
+is the same shape one step up), src/Economicon.Sim/EntityIdStore.cs,
+src/Economicon.Sim/TableStore.ReadBack.cs, src/Economicon.Sim/SystemStoreAccess.cs:200-230 (`Restoring`),
+src/Economicon.Core/ByteFormatException.cs, docs/design sections 3, 6 and 8. Prior art opened this session:
+"Deep Dive: Creating and fine tuning the save system of Shadow Gambit" (Mimimi Games, Philipp
+Wittershagen, 2023-12-06, https://www.gamedeveloper.com/programming/deep-dive-the-save-system-of-shadow-gambit):
+its load "first clean up all our save-roots and recreate all objects from the Passive Data Structure", with
+no validation step before the cleanup and nothing about rollback - a teardown-and-rebuild load, which a
+game can afford because it reloads a level and the engine here cannot, since a refused load must leave the
+running world alone. The same article is evidence for the state a load has to put back beside the objects:
+"Time: We want the time to continue at the moment of the save", "Random: We restore the seed after loads" -
+the tick and the random root, which are two of the pieces goal.md lists. (`lib.rs`' page for
+`bevy_atomic_save`, the other prior art I went for, answered 403 to an automated fetch; nothing of it is
+used here.)
+**Chosen:** the first.
+
+### Decision: a restore checks every store before it reads any (T5, 2026-12-11)
+`World.Restore` runs in two passes: the seed, the store IDs walked against the snapshot's, every store asked
+`CheckItCanBeRestoredFrom`, and the queued commands checked against the queue's capacities and apply order;
+then, and only then, the tick, the queue and every store's bytes are replaced.
+**Options:**
+- **Two passes, with each store kind's read split into a check and an apply** (`TableStore`, `Component` and
+  `EntityIdStore` each gained an internal `CheckItCanBeRestoredFrom` that their public `ReadBytes` now calls
+  first). The checks are the ones T3 already wrote, moved one step earlier; no refusal and no message
+  changed, and T3's 62 read-back tests still pass unchanged. The cost is reading each store's header (and a
+  component's row IDs) twice, which is microseconds of a load that copies 35 MB.
+- **Checking only what can be told apart without reading the payload** (the store IDs and the byte lengths).
+  Rejected: it would miss exactly the refusal goal.md names, "a store whose byte form ... differs". Two
+  worlds can register a store of one ID and one byte length whose columns hold different types, and only the
+  header says so; the test
+  `RestoreInto_AWorldWhoseStoreHasAnotherByteForm_IsRefusedNamingTheStoreAndTheColumn` is that case.
+- **One pass, refusing where it finds the trouble.** Rejected: it is what the item "refused before any state
+  changes" forbids, and the mutation above shows what it costs - the stores before the bad one are already
+  replaced, the tick has moved and the world's own queued commands are gone.
+**Sources:** as above; `Component.ReadBytes` was already written this way one level down
+(src/Economicon.Sim/Component.cs:114-116: "Every table checked before any of them is changed"), which is
+what suggested the same shape for the world.
+**Chosen:** the first.
+
+### Decision: what a restore refuses, and what it leaves to `m2-saves` (T5, 2026-12-11)
+**What `World.Restore` refuses**, each with a test, all as `ByteFormatException` - the one exception reading
+bytes back raises (design section 8), so a host catches one type for every way a save does not fit its world:
+- a store the saved world has not, and a store this world has not, naming it (the two lists are walked
+  together in ordinal ID order, so the first place they differ names the one store that is in one of them);
+- a store whose byte form or size differs, named by the store's own read-back refusal from T3 (the version,
+  the column count, the row count, a column's type code, a component's value width or table count, an
+  allocator state with more slots than the world holds live IDs, the padding, and bytes cut short or left
+  over);
+- a saved world under another random root, naming both numbers;
+- more queued commands, or more payload bytes, than this world's queue holds; a command whose payload is
+  over the limit a command of this world may carry; commands that are not in apply order (which is also what
+  two commands of one slot with one sequence for one tick look like); and a command for a tick the saved
+  world had already run.
+
+A tick of the world running is an `InvalidOperationException` naming the system and the tick, as a snapshot
+asked for during a tick is (T4): that is a caller using the call in the wrong place, not bytes that do not
+fit.
+
+**What it does not do, and why that is `m2-saves`':** remapping a snapshot into a world that registered the
+same stores in another order (this restore matches by ID and refuses anything else, so a remap is a layer
+above it, where the ID table's store section is read); migrations of a store whose byte form changed between
+versions (there is no format version outside the stores' own yet - the save file carries it); and refusal
+naming a missing module (a world is built from modules before a restore is asked for, so the module list
+belongs to the save file's metadata, which is `m2-saves`'). goal.md's *Out* puts all three there.
+
+**What a restore does not take back, because it is of the run and not of the world:** the hash trail, the
+per-system times, the log, the metric samples and each store's `HashCount`. A loaded world starts its own.
+Two consequences worth stating: a store the snapshot marks unwritten is hashed once by the restore, so the
+hash it keeps is the one its restored bytes give and its mark is clear, as the saved store's was - which
+costs that store one `HashCount` the saved world did not have, and is what makes the loaded world's next
+hash tick record what the saved world's would have. And the ring of per-system times is now counted rather
+than worked out from the tick number (`World.TimedTickCount`), so a world restored to tick 300 reports no
+times until it runs a tick of its own instead of reporting eight ticks of zeros as if they were
+measurements.
+**To change it later:** the refusals and their tests; the seed check would have to become a seed restore,
+which `WorldBuilder` does not allow today and which would make a loaded world's draws differ from the saved
+run's without anything saying so.
+
+### Notes for review this task added
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: declares `ISavedWorldState` with its eight members and
+  `World.Restore`, which goal.md's *Owner files this goal may change* names for this task ("the public
+  additions to `Economicon.Sim` ... that restore needs: ... setting the tick, the queued commands and the
+  written marks"). Nothing was removed.
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt`: declares `WorldSnapshot.RestoreInto`, the public
+  call a host restores a world through. Nothing was removed.
+- No golden, baseline or setting changed. No test was skipped, removed or renamed: `TradeModule` gained two
+  optional constructor arguments (the ledger's rows and its second column's type) so a restore test can
+  build a world whose store of that ID has another size or another byte form, and every existing test of it
+  builds it as before; `SnapshotHost` gained two optional arguments (the trail's capacity and the event
+  capacity) for the continuation runs. The helpers that read a world and a snapshot in the same terms moved
+  out of `WorldSnapshotTests` into `WorldLook`, and that fixture's 17 tests pass unchanged.
+
+### The public shape as built
+    // Economicon.Sim
+    public interface ISavedWorldState
+    {
+        long Tick { get; }
+        WorldSeed Seed { get; }                         // checked, not restored: a build input
+        int StoreCount { get; }
+        NamespacedId StoreIdAt(int index);              // ordinal ID order, the hash trail's order
+        ReadOnlySpan<byte> StoreBytesAt(int index);
+        bool StoreWrittenMarkAt(int index);
+        int QueuedCommandCount { get; }
+        Command GetQueuedCommand(int index);            // apply order
+    }
+
+    public sealed partial class World
+    {
+        public void Restore(ISavedWorldState saved);    // between two ticks; refuses before it changes
+    }
+
+    // Economicon.Persistence
+    public sealed class WorldSnapshot : ISavedWorldState
+    {
+        public void RestoreInto(World world);           // the three store accessors are implemented
+    }                                                   // explicitly, so they are not Persistence's API
+
+### Follow-ups noticed (not tasks)
+- A restore allocates about 300 KB for `autosave-load`'s world, two thirds of it
+  `EntityIdAllocator.ReasonItIsNotAState`'s one byte a slot, asked for twice because the entity ID store is
+  both checked and read. A load with a budget (`m2-saves`) can halve it by having the allocator's check hand
+  its working array back, or by keeping one buffer for it on the store.
+- `ISavedWorldState` has no way to say a store's bytes are not held in one piece. T6 writes a snapshot as
+  chunks; it reads each store's bytes back into one buffer before it restores, so nothing changes here, but
+  a future restore that streamed a store's bytes would need a different shape.
+- The archetype table of an archetype with no component at all is still in no store's bytes (T3's and T4's
+  follow-up). A restore replaces the rows of every table a component is in and leaves such a table as it
+  was; nothing in the engine or the tests registers one.
+- `World.Restore` refuses a saved state whose commands are not in apply order, which is also the duplicate
+  refusal. A snapshot read back from bytes (T6) could hold both; its own reader is where a clearer message
+  about a duplicate would belong.

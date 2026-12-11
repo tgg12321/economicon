@@ -34,7 +34,8 @@ public class RestoredWorldContinuationTests
     {
         var type = CommandLoadModule.OrderId;
         using var saving = ACommandLoadHost(threadsWhenSaved);
-        var saved = saving.Build(new CommandLoadModule());
+        var orders = new CommandLoadModule();
+        var saved = saving.Build(orders);
         AdvanceWithItsOrders(saved, type, until: SavedAt);
         var snapshot = WorldSnapshot.Of(saved);
         AdvanceWithItsOrders(saved, type, until: RunTo);
@@ -48,6 +49,11 @@ public class RestoredWorldContinuationTests
         {
             Assert.That(TrailFrom(loaded, SavedAt), Is.EqualTo(TrailFrom(saved, SavedAt)));
             Assert.That(loaded.FinalStateHash(), Is.EqualTo(saved.FinalStateHash()));
+
+            // The run really applied commands from both player slots and the action really refused some of
+            // them: a run whose commands all fell away would compare two worlds nothing changed.
+            Assert.That(orders.CommandsApplied, Is.GreaterThan(0), "commands applied");
+            Assert.That(orders.CommandsRejected, Is.GreaterThan(0), "commands rejected");
         });
     }
 
