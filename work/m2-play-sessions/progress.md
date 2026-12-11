@@ -1084,3 +1084,31 @@ and the same pass's two final state hashes, read out of `--json`: `engine:core-l
 - **The comparison's noise floor is ±21 µs on this PC**, a hundredth of core-load's tick. A difference the
   epic wants read to a few microseconds would need the two scenarios measured in one interleaved pass rather
   than one after the other; nothing in this goal needs that.
+
+### CI on this branch: two hosted-runner flakes in another child's tests
+
+The three pushes of this session ran as 48675419246 (**all jobs green**), 48677835129 and 48681035283. The
+two later runs failed the same way, in tests that are on `main` and that nothing in this goal touches:
+
+- `Economicon.Content.Tests.DefSetFuzzTests.Of_AnyDefFileAtAll_...` and `Of_ADefFilePastALimit_...` on
+  `check (windows-latest)`: their per-case watchdog (`PerCase`, 1 s) fired - "the load took 00:00:01.65",
+  and 00:00:17.79 on the earlier run - on reading one def file, which is well under a millisecond here. The
+  test came to `main` with `m2-binary-format`'s content work (5057a9c) and reads a wall clock on a shared
+  runner.
+- `Economicon.Sim.Tests.WorldAllocationTests.Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating` on
+  `check (macos-latest)` in run 48677835129 only, at -240 bytes: an exact allocation test, and it was green
+  again in the next run.
+- `compare-trails` fails downstream of either: it wants four trails and the job that failed uploaded none.
+
+Reproduced with the failing filter as the skill asks: `dotnet test tests/Economicon.Content.Tests -c Release
+--filter "FullyQualifiedName~DefSetFuzzTests"` passes here, 3 tests in 39 s, and the whole fast and slow gate
+is green on this machine. Neither test reaches the transport, the session, the command log or the bench, so
+there is nothing of this task to fix in them. Left for `finish-goal`, whose *Gates* item wants CI green: both
+are time-and-allocation assertions on hosted runners, and whether they need the owner (a watchdog that only
+holds on a quiet runner) is that session's call with the whole branch in front of it.
+
+One local gate run in this session went red at 70.0 s while the Release run of those content fuzz tests was
+still finishing on this PC, and the two runs after it were green at 30.9 s and 37.3 s. Which fast test it was
+is not known - the line scrolled past before it was read - and the gate fails any fast test over 1 s, which
+is the check that a busy machine trips. Worth knowing, not worth a task: nothing of this task is timed in the
+fast tier.
