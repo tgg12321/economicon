@@ -79,25 +79,14 @@ internal sealed class EntityIdStore : IWorldStore
     /// </exception>
     public void ReadBytes(ReadOnlySpan<byte> bytes)
     {
-        _check?.Restoring(Id);
-
-        var reader = new ByteReader(bytes);
-        var length = bytes.Length;
-        var (counterBytes, freeBytes) = ReadTheHeader(ref reader, length);
-        var counters = MemoryMarshal.Cast<byte, uint>(reader.ReadRawBytes("EntityIdStore.ReuseCounters", counterBytes));
-        ByteForm.ReadTheZerosAfter(Id, ref reader, length, counterBytes, "EntityIdStore.CounterPadding");
-        var freeSlots = MemoryMarshal.Cast<byte, int>(reader.ReadRawBytes("EntityIdStore.FreeSlots", freeBytes));
-        ByteForm.ReadTheZerosAfter(Id, ref reader, length, freeBytes, "EntityIdStore.FreeSlotPadding");
-
-        var reason = Ids.ReasonItIsNotAState(counters, freeSlots);
-        if (reason is not null)
-        {
-            throw Refused(length, reader.Remaining, "EntityIdStore.FreeSlots", reason);
-        }
-
+        CheckItCanBeRestoredFrom(bytes, out var counters, out var freeSlots);
         Ids.Restore(counters, freeSlots);
         _writtenSinceItsLastHash = true;
     }
+
+    /// <inheritdoc/>
+    public void CheckItCanBeRestoredFrom(ReadOnlySpan<byte> bytes) =>
+        CheckItCanBeRestoredFrom(bytes, out _, out _);
 
     /// <summary>
     /// xxHash3 with seed 0 over the byte form. A store whose allocator handed out and took back no ID since
@@ -123,6 +112,29 @@ internal sealed class EntityIdStore : IWorldStore
     public void DeclaredAs(DeclaredAccess access) => _declared = access;
 
     public void MarkWritten() => _writtenSinceItsLastHash = true;
+
+    // Everything a read refuses, before a counter or a free slot of the allocator has moved: the form's own
+    // numbers, and that what they say is a state an allocator of this world could be in. It gives back the
+    // two blocks the allocator takes its state from.
+    private void CheckItCanBeRestoredFrom(
+        ReadOnlySpan<byte> bytes, out ReadOnlySpan<uint> counters, out ReadOnlySpan<int> freeSlots)
+    {
+        _check?.Restoring(Id);
+
+        var reader = new ByteReader(bytes);
+        var length = bytes.Length;
+        var (counterBytes, freeBytes) = ReadTheHeader(ref reader, length);
+        counters = MemoryMarshal.Cast<byte, uint>(reader.ReadRawBytes("EntityIdStore.ReuseCounters", counterBytes));
+        ByteForm.ReadTheZerosAfter(Id, ref reader, length, counterBytes, "EntityIdStore.CounterPadding");
+        freeSlots = MemoryMarshal.Cast<byte, int>(reader.ReadRawBytes("EntityIdStore.FreeSlots", freeBytes));
+        ByteForm.ReadTheZerosAfter(Id, ref reader, length, freeBytes, "EntityIdStore.FreeSlotPadding");
+
+        var reason = Ids.ReasonItIsNotAState(counters, freeSlots);
+        if (reason is not null)
+        {
+            throw Refused(length, reader.Remaining, "EntityIdStore.FreeSlots", reason);
+        }
+    }
 
     // The version and the two counts, each checked before any memory is sized by it: the slots against what
     // the world may hold alive, the free slots against the slots, and the whole form's one length against

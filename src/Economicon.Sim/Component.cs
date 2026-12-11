@@ -105,30 +105,7 @@ public abstract class Component : IStateStore, IWorldStore
     /// </exception>
     public void ReadBytes(ReadOnlySpan<byte> bytes)
     {
-        _check?.Restoring(Id);
-
-        var reader = new ByteReader(bytes);
-        var length = bytes.Length;
-        ReadTheHeader(ref reader, length);
-
-        // Every table checked before any of them is changed, so bytes that go wrong at the last table leave
-        // the component as it was.
-        if (_restored.Length < _tables.Count)
-        {
-            _restored = new RestoredRows[_tables.Count];
-        }
-
-        for (var table = 0; table < _tables.Count; table++)
-        {
-            _restored[table] = ReadTheRowsOf(ref reader, length, table);
-        }
-
-        if (reader.Remaining != 0)
-        {
-            throw Refused(length, reader.Remaining, "Component", FormattableString.Invariant(
-                $"store '{Id}' writes the rows of its {_tables.Count} archetype tables and nothing after them, and these bytes have {reader.Remaining} left over"));
-        }
-
+        CheckItCanBeRestoredFrom(bytes);
         for (var table = 0; table < _tables.Count; table++)
         {
             var rows = _restored[table];
@@ -164,6 +141,36 @@ public abstract class Component : IStateStore, IWorldStore
     void IWorldStore.DeclaredAs(DeclaredAccess access) => _declared = access;
 
     void IWorldStore.MarkWritten() => MarkWritten();
+
+    void IWorldStore.CheckItCanBeRestoredFrom(ReadOnlySpan<byte> bytes) => CheckItCanBeRestoredFrom(bytes);
+
+    // Everything a read refuses, before a row or a value of the component has moved: the header the
+    // registration fixes, then every table's rows, so bytes that go wrong at the last table leave the
+    // component as it was. It leaves where each table's rows and values are in _restored, which the read
+    // that follows it takes them from.
+    private void CheckItCanBeRestoredFrom(ReadOnlySpan<byte> bytes)
+    {
+        _check?.Restoring(Id);
+
+        var reader = new ByteReader(bytes);
+        var length = bytes.Length;
+        ReadTheHeader(ref reader, length);
+        if (_restored.Length < _tables.Count)
+        {
+            _restored = new RestoredRows[_tables.Count];
+        }
+
+        for (var table = 0; table < _tables.Count; table++)
+        {
+            _restored[table] = ReadTheRowsOf(ref reader, length, table);
+        }
+
+        if (reader.Remaining != 0)
+        {
+            throw Refused(length, reader.Remaining, "Component", FormattableString.Invariant(
+                $"store '{Id}' writes the rows of its {_tables.Count} archetype tables and nothing after them, and these bytes have {reader.Remaining} left over"));
+        }
+    }
 
     /// <summary>
     /// Marks the component written, so its next hash hashes it again: when a value is handed out to write,

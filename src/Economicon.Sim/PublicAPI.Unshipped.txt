@@ -452,3 +452,13 @@ Economicon.Sim.World.RunningSystem.get -> Economicon.Core.NamespacedId
 Economicon.Sim.World.StoreCount.get -> int
 Economicon.Sim.Component.WrittenSinceItsLastHash.get -> bool
 Economicon.Sim.TableStore.WrittenSinceItsLastHash.get -> bool
+Economicon.Sim.ISavedWorldState
+Economicon.Sim.ISavedWorldState.GetQueuedCommand(int index) -> Economicon.Sim.Command
+Economicon.Sim.ISavedWorldState.QueuedCommandCount.get -> int
+Economicon.Sim.ISavedWorldState.Seed.get -> Economicon.Core.WorldSeed
+Economicon.Sim.ISavedWorldState.StoreBytesAt(int index) -> System.ReadOnlySpan<byte>
+Economicon.Sim.ISavedWorldState.StoreCount.get -> int
+Economicon.Sim.ISavedWorldState.StoreIdAt(int index) -> Economicon.Core.NamespacedId
+Economicon.Sim.ISavedWorldState.StoreWrittenMarkAt(int index) -> bool
+Economicon.Sim.ISavedWorldState.Tick.get -> long
+Economicon.Sim.World.Restore(Economicon.Sim.ISavedWorldState! saved) -> void

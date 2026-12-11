@@ -14,3 +14,4 @@ Economicon.Persistence.WorldSnapshot.StoreCount.get -> int
 Economicon.Persistence.WorldSnapshot.TakeAgain() -> void
 Economicon.Persistence.WorldSnapshot.Tick.get -> long
 static Economicon.Persistence.WorldSnapshot.Of(Economicon.Sim.World! world) -> Economicon.Persistence.WorldSnapshot!
+Economicon.Persistence.WorldSnapshot.RestoreInto(Economicon.Sim.World! world) -> void

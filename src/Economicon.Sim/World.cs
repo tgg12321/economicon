@@ -39,6 +39,10 @@ public sealed partial class World
     private readonly long[] _times;
     private int _nextTimedTick;
 
+    // How many of the latest ticks the ring holds times for. Counted rather than worked out from the tick
+    // number, because a world restored from a save stands at a tick it never ran (Restore).
+    private int _timedTicksHeld;
+
     // The run order of the system a tick is running right now.
     private int _running = NoSystem;
 
@@ -229,9 +233,11 @@ public sealed partial class World
 
     /// <summary>
     /// How many ticks' times the world holds right now: every tick it has run, up to
-    /// <see cref="TimedTickCapacity"/>, after which each tick overwrites the oldest one held.
+    /// <see cref="TimedTickCapacity"/>, after which each tick overwrites the oldest one held. A world
+    /// restored from a save holds none until it runs a tick of its own: the saved run's times are not state
+    /// a snapshot keeps.
     /// </summary>
-    public int TimedTickCount => Tick < TimedTickCapacity ? (int)Tick : TimedTickCapacity;
+    public int TimedTickCount => _timedTicksHeld;
 
     /// <summary>
     /// What the system a tick runs <paramref name="order"/>th took on <paramref name="timedTick"/>, counted
@@ -248,7 +254,7 @@ public sealed partial class World
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(timedTick, TimedTickCount);
 
         var at = InRunOrder(order);
-        var oldest = Tick < TimedTickCapacity ? 0 : _nextTimedTick;
+        var oldest = _timedTicksHeld < TimedTickCapacity ? 0 : _nextTimedTick;
         var slot = (oldest + timedTick) % TimedTickCapacity;
         return _times[(slot * _schedule.Count) + at];
     }
@@ -321,6 +327,11 @@ public sealed partial class World
         _eventsPublished.Add(_events.CloseTick());
         Metrics.EndTick(tick);
         _nextTimedTick = _nextTimedTick + 1 == TimedTickCapacity ? 0 : _nextTimedTick + 1;
+        if (_timedTicksHeld < TimedTickCapacity)
+        {
+            _timedTicksHeld++;
+        }
+
         Tick = tick + 1;
     }
 

@@ -19,7 +19,7 @@ namespace Economicon.Persistence;
 /// The stores come after the table because the table names them, and the queued commands last because they
 /// are the only part whose length a tick changes.
 /// </remarks>
-public sealed class WorldSnapshot
+public sealed class WorldSnapshot : ISavedWorldState
 {
     // What the arrays of queued commands and of payload bytes grow to the first time a snapshot holds any.
     private const int FirstCommands = 16;
@@ -93,6 +93,29 @@ public sealed class WorldSnapshot
         snapshot.Take();
         return snapshot;
     }
+
+    /// <summary>
+    /// Restores <paramref name="world"/> from this snapshot: every store's byte form and written mark, the
+    /// tick, and the commands queued for ticks the saved world had not run. The world must be built from the
+    /// same modules and inputs and be between two ticks; everything it held is replaced, and it is refused
+    /// without changing anything when its stores are not this snapshot's (<see cref="World.Restore"/>).
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="world"/> is null.</exception>
+    /// <exception cref="Economicon.Core.ByteFormatException">
+    /// The world's stores or its random root are not the snapshot's, naming what differs.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">A tick of the world is running.</exception>
+    public void RestoreInto(World world)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        world.Restore(this);
+    }
+
+    NamespacedId ISavedWorldState.StoreIdAt(int index) => GetStore(index).Id;
+
+    ReadOnlySpan<byte> ISavedWorldState.StoreBytesAt(int index) => GetStore(index).Bytes;
+
+    bool ISavedWorldState.StoreWrittenMarkAt(int index) => GetStore(index).WrittenSinceItsLastHash;
 
     /// <summary>
     /// Takes a snapshot of the same world again, into the buffers this snapshot already has: what an

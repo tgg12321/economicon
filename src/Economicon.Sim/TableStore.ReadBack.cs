@@ -26,6 +26,24 @@ public sealed partial class TableStore
     /// </exception>
     public void ReadBytes(ReadOnlySpan<byte> bytes)
     {
+        var reader = CheckedReaderOver(bytes);
+        for (var column = 0; column < _columns.Length; column++)
+        {
+            var values = MutableBlock(column);
+            reader.ReadRawBytes("TableStore.Column", values.Length).CopyTo(values);
+        }
+
+        _writtenSinceItsLastHash = true;
+    }
+
+    /// <inheritdoc/>
+    void IWorldStore.CheckItCanBeRestoredFrom(ReadOnlySpan<byte> bytes) => _ = CheckedReaderOver(bytes);
+
+    // Everything a read refuses, before a value of the table has moved: the length of the form a table of
+    // this shape writes and the header the shape fixes. It gives back the reader positioned at the first
+    // column, so the read itself is the columns alone.
+    private ByteReader CheckedReaderOver(ReadOnlySpan<byte> bytes)
+    {
         _check?.Restoring(Id);
 
         // The form of a table of this shape has one length, so bytes cut short and bytes left over at the
@@ -38,13 +56,7 @@ public sealed partial class TableStore
 
         var reader = new ByteReader(bytes);
         ReadHeader(ref reader, bytes.Length);
-        for (var column = 0; column < _columns.Length; column++)
-        {
-            var values = MutableBlock(column);
-            reader.ReadRawBytes("TableStore.Column", values.Length).CopyTo(values);
-        }
-
-        _writtenSinceItsLastHash = true;
+        return reader;
     }
 
     // How many bytes a table of this shape writes: the header, then every column's values.
