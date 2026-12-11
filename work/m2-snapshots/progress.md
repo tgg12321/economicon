@@ -1260,3 +1260,13 @@ no process of mine was left running - I checked). The tests are not marginal; th
 test a spike lands on is chance. Raising `$FastTestLimitSeconds` is a `scripts/` change and a loosened check,
 both of which are the owner's (docs/agents/workflow.md, *Stop for the owner*), so it is Q1 with the numbers
 and three options. It blocks no task: T7 can be worked while it stands, and the gate is green on most runs.
+
+**What the load actually was.** A later stop-gate run read 5.2 s for
+`MeasureEveryThread_OfAJobWhoseWorkersAllocate_AnswersTheirBytesAndNoneOfItsOwn` - five times the limit, not
+a hair over it - and 1.1 s for `Advance_OfTheCoreLoadWorldAfterWarmUp_AllocatesNothingOnTheTickThreadOrAnyWorker(8)`,
+which the sweep had at 283 ms. At that moment the machine held **63 `dotnet` processes with 7.8 GB of its
+31 GB, all of them one minute old**, and their command lines name the other goals' worktrees
+(`economicon--m2-play-sessions`, `economicon--m4-render-core`) with five `Economicon.Quality.Tests` among
+them, each of which runs a whole nested gate of its own. None of them was mine: `dotnet build-server
+shutdown` changed nothing, and the processes were starting, not lingering. So the gate's 1 s fast limit is
+broken by **this project's own parallel sessions**, not by anything in this goal, and that evidence is in Q1.

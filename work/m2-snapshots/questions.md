@@ -79,10 +79,22 @@ only holds on an idle PC is wrong"):
 - `Section_WrittenTwiceInOneProcess_HoldsTheSameLines` (tests/Economicon.Cli.Tests/CoreLoadTrailTests.cs:62)
   at 1.0 s, one run in eight. Identical on `main`.
 - `ClearAndReadFrame_FrameAfterFrame_AllocatesNothing` at 1.0 s, in the run the stop gate took.
+- `MeasureEveryThread_OfAJobWhoseWorkersAllocate_AnswersTheirBytesAndNoneOfItsOwn` at **5.2 s** and
+  `Advance_OfTheCoreLoadWorldAfterWarmUp_AllocatesNothingOnTheTickThreadOrAnyWorker(8)` at 1.1 s, in a later
+  stop-gate run. The first measures 5 times its limit, not a hair over it.
+
 A full fast run measured right after, with the same programs resident, put **every one of 1,645 fast tests
-under 342 ms**, and only five over 270 ms. So these are not marginal tests: any test can read over a second
-when the machine spikes, and which one does is chance. That is what makes it the limit's question and not
-each test's.
+under 342 ms**, and only five over 270 ms (`Advance_OfTheCoreLoadWorldAfterWarmUp_...` among them, at
+283 ms). So these are not marginal tests: any test can read over a second when the machine spikes, and which
+one does is chance. That is what makes it the limit's question and not each test's.
+
+**What the spikes are.** While the stop gate was reading 5.2 s, this machine had **63 `dotnet` processes
+holding 7.8 GB of its 31 GB, every one of them a minute old**: not leftovers of mine, but builds and test
+runs of the other goals' worktrees (`economicon--m2-play-sessions` and `economicon--m4-render-core` appear in
+their command lines), five of them `Economicon.Quality.Tests`, whose own tests each run a whole nested gate.
+So the load that makes the limit fail is not only the owner playing a game - it is **the project's own
+parallel agent sessions**, which is the normal way this repo is worked. A limit that a second concurrent
+session can break is a limit every goal will keep tripping over.
 **Options:**
 - **Raise `$FastTestLimitSeconds` to 3.0** (recommended). The slowest fast test is 342 ms, so a 3 s limit is
   still nine times the real worst and would still catch a test that has become genuinely slow, while a spike
