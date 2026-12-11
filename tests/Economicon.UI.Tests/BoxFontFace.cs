@@ -8,8 +8,16 @@ namespace Economicon.UI.Tests;
 /// are patterned boxes - an outline of full coverage around an interior the glyph alone produces - so no two
 /// glyphs rasterize the same bytes and a test can tell from the pixels which glyph was drawn.
 /// </summary>
-internal sealed class BoxFontFace : IFontFace
+/// <param name="narrowestWidthSixths">
+/// How many sixths of the pixel size the narrowest box is wide, which is the one number a box font differs
+/// from another one by: two faces built with different numbers advance differently, so a test can tell from
+/// a laid-out width which of two fonts was used (<see cref="BoxFontFile"/>).
+/// </param>
+internal sealed class BoxFontFace(int narrowestWidthSixths = BoxFontFace.NarrowestWidthSixths) : IFontFace
 {
+    /// <summary>The narrowest box of the face a test builds when it does not care how wide the boxes are.</summary>
+    public const int NarrowestWidthSixths = 2;
+
     /// <summary>Full coverage, on the edge of every box.</summary>
     public const byte Edge = 255;
 
@@ -54,7 +62,7 @@ internal sealed class BoxFontFace : IFontFace
         }
 
         // Three widths and two heights over the glyphs, so a line of text has boxes of several sizes in it.
-        var width = pixelSize * (2 + (glyph % 3)) / 6;
+        var width = pixelSize * (narrowestWidthSixths + (glyph % 3)) / 6;
         var height = pixelSize * (3 + (glyph % 2)) / 6;
         return new GlyphMetrics(width + LeftSideBearing + 1, LeftSideBearing, -height, width, height);
     }

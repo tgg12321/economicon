@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Runtime.InteropServices;
+using Economicon.Content;
 using Economicon.Core;
 
 namespace Economicon.UI;
@@ -11,5 +12,9 @@ namespace Economicon.UI;
 /// <param name="MicrosecondsToLoad">
 /// How long reading its file into a face took, 0 for a font not read yet.
 /// </param>
+/// <param name="File">
+/// The pack file it was read from, or null where the caller handed its bytes over itself.
+/// </param>
 [StructLayout(LayoutKind.Auto)]
-public readonly record struct RegisteredFont(NamespacedId Id, FontState State, long MicrosecondsToLoad);
+public readonly record struct RegisteredFont(
+    NamespacedId Id, FontState State, long MicrosecondsToLoad, PackFile? File);

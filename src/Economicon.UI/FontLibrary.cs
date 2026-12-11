@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using Economicon.Content;
 using Economicon.Core;
 using Microsoft.Extensions.Logging;
 
@@ -80,9 +81,17 @@ public sealed partial class FontLibrary
     /// </exception>
     public int Register(NamespacedId id, ReadOnlyMemory<byte> file)
     {
+        RefuseAFileThatIsNotWorthReading(id, file);
+        return Add(id, file, from: null);
+    }
+
+    // Takes a font the caller's checks have passed into the registry, under the next number. A font read from
+    // a pack brings the file it came from, which every line written about it names.
+    private int Add(NamespacedId id, ReadOnlyMemory<byte> file, PackFile? from)
+    {
         lock (_registering)
         {
-            RefuseAFileThatIsNotWorthReading(id, file);
+            RefuseASecondFontUnderOneId(id);
             var registry = _registry;
             var number = registry.Count;
             var entries = registry.Entries;
@@ -94,7 +103,7 @@ public sealed partial class FontLibrary
                 registry.Entries.CopyTo(entries, 0);
             }
 
-            entries[number] = new Font(id, file);
+            entries[number] = new Font(id, file, from);
             _numbers.Add(id, number);
 
             // The array and the count in one write, so no frame can read a count the array is not that long.
@@ -125,7 +134,7 @@ public sealed partial class FontLibrary
         var state = Volatile.Read(ref entry.Face) is not null
             ? FontState.Ready
             : Volatile.Read(ref entry.Unreadable) ? FontState.Unreadable : FontState.Loading;
-        return new RegisteredFont(entry.Id, state, Volatile.Read(ref entry.MicrosecondsToLoad));
+        return new RegisteredFont(entry.Id, state, Volatile.Read(ref entry.MicrosecondsToLoad), entry.From);
     }
 
     /// <summary>
@@ -201,7 +210,21 @@ public sealed partial class FontLibrary
             // engine cannot read must never close the game, so every one of them is reported the same way.
             font.File = ReadOnlyMemory<byte>.Empty;
             Volatile.Write(ref font.Unreadable, true);
-            FontRefused(_logger, font.Id.ToString(), refused.GetType().Name, refused.Message);
+            if (font.From is { } unreadable)
+            {
+                FontFromAPackRefused(
+                    _logger,
+                    font.Id.ToString(),
+                    unreadable.Pack.Pack,
+                    unreadable.Path,
+                    refused.GetType().Name,
+                    refused.Message);
+            }
+            else
+            {
+                FontRefused(_logger, font.Id.ToString(), refused.GetType().Name, refused.Message);
+            }
+
             return false;
         }
 
@@ -211,7 +234,15 @@ public sealed partial class FontLibrary
 
         // The face last, so a frame that sees one sees the time beside it.
         Volatile.Write(ref font.Face, face);
-        FontRead(_logger, font.Id.ToString(), microseconds);
+        if (font.From is { } came)
+        {
+            FontReadFromAPack(_logger, font.Id.ToString(), came.Pack.Pack, came.Path, microseconds);
+        }
+        else
+        {
+            FontRead(_logger, font.Id.ToString(), microseconds);
+        }
+
         return true;
     }
 
@@ -255,7 +286,10 @@ public sealed partial class FontLibrary
                     _largestFontBytes),
                 nameof(file));
         }
+    }
 
+    private void RefuseASecondFontUnderOneId(NamespacedId id)
+    {
         if (_numbers.ContainsKey(id))
         {
             throw new ArgumentException(
@@ -266,9 +300,19 @@ public sealed partial class FontLibrary
     [LogMessage(LogLevel.Information, "Read font {Font} in {Microseconds} us")]
     private static partial void FontRead(JsonLinesLogger logger, string font, long microseconds);
 
+    [LogMessage(LogLevel.Information, "Read font {Font} from pack {Pack} file {File} in {Microseconds} us")]
+    private static partial void FontReadFromAPack(
+        JsonLinesLogger logger, string font, string pack, string file, long microseconds);
+
     [LogMessage(LogLevel.Error, "Font {Font} cannot be read: {Refusal} ({Reason})")]
     private static partial void FontRefused(
         JsonLinesLogger logger, string font, string refusal, string reason);
+
+    [LogMessage(
+        LogLevel.Error,
+        "Font {Font} from pack {Pack} file {File} cannot be read: {Refusal} ({Reason})")]
+    private static partial void FontFromAPackRefused(
+        JsonLinesLogger logger, string font, string pack, string file, string refusal, string reason);
 
     // The registered fonts as one value: the entries, of which the first Count are fonts. A record, so one
     // write publishes an array and how much of it is filled together.
@@ -276,7 +320,7 @@ public sealed partial class FontLibrary
 
     // One font's file and what reading it came to. A class, so recording that a font is now there never has
     // to touch the array the frame thread reads.
-    private sealed class Font(NamespacedId id, ReadOnlyMemory<byte> file)
+    private sealed class Font(NamespacedId id, ReadOnlyMemory<byte> file, PackFile? from)
     {
         public IFontFace? Face;
         public bool Unreadable;
@@ -287,5 +331,8 @@ public sealed partial class FontLibrary
         public ReadOnlyMemory<byte> File = file;
 
         public NamespacedId Id => id;
+
+        /// <summary>The pack file the font was read from, or null where the caller handed over its bytes.</summary>
+        public PackFile? From => from;
     }
 }

@@ -12,5 +12,9 @@
     <!-- The atlas writes its pages as PNG through Economicon.Core's shared encoder, so an agent can open
          them; nothing else in presentation writes an image. -->
     <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
+    <!-- A font is a pack file named by its ID, read through the same layered lookup as every other pack
+         file (design section 7), so the pack a game ships its fonts in and a mod replacing one go one way.
+         Presentation sits above content in the dependency rule (design section 3). -->
+    <ProjectReference Include="../Economicon.Content/Economicon.Content.csproj" />
   </ItemGroup>
 </Project>

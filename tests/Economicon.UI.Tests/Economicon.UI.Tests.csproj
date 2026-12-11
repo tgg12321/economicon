@@ -15,6 +15,13 @@
     <Compile Include="../Economicon.Core.Tests/PngFile.cs" Link="PngFile.cs" />
   </ItemGroup>
   <ItemGroup>
+    <!--
+      The committed test packs (PackFontTests): copied beside the tests so a load reads the same bytes on
+      every machine and from a path no checkout layout decides, as Economicon.Content.Tests copies them.
+    -->
+    <Content Include="../../testmods/packs/**/*" LinkBase="testpacks" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
   </ItemGroup>

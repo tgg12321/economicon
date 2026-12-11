@@ -6,7 +6,8 @@ namespace Economicon.UI;
 
 /// <summary>
 /// Writes the fonts a library holds as JSON, so an agent can see which fonts the engine was given, which of
-/// them it can draw with, and how long each took to read, without a window to look at.
+/// them it can draw with, which pack file each came from, and how long each took to read, without a window
+/// to look at.
 /// </summary>
 public static class FontLibraryJson
 {
@@ -34,6 +35,11 @@ public static class FontLibraryJson
             writer.WriteNumber("font", number);
             writer.WriteString("id", font.Id.ToString());
             writer.WriteString("state", Said(font.State));
+
+            // Empty where the caller handed the bytes over itself rather than naming a pack file, so a tool
+            // reading this finds both fields on every font.
+            writer.WriteString("pack", font.File?.Pack.Pack ?? "");
+            writer.WriteString("file", font.File?.Path ?? "");
             writer.WriteNumber("microsecondsToLoad", font.MicrosecondsToLoad);
             writer.WriteEndObject();
         }

@@ -16,6 +16,8 @@ public class TestPackNamesTests
     private static readonly string[] WhatTheTestPacksAreCalled =
     [
         "testpack-base-game",
+        "testpack-base-game-fonts",
+        "testpack-mod-fonts",
         "testpack-mod-sorting-first",
         "testpack-mod-sorting-last",
         "testpack-mod-with-a-range-that-fits",
@@ -26,6 +28,8 @@ public class TestPackNamesTests
         "testpack.asks-for-any-version",
         "testpack.asks-for-versions",
         "testpack.base",
+        "testpack.fonts-base",
+        "testpack.fonts-mod",
         "testpack.z-mod",
     ];
 

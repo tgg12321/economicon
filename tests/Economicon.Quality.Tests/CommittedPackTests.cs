@@ -27,8 +27,8 @@ public class CommittedPackTests
     /// <summary>
     /// Where each committed pack that means to load sits in the load order, and the reason it sits there:
     /// the order `main` gives for the packs it has, with the two packs this repo gained when a dependency
-    /// could first name versions in their places (work/m3-pack-dependency-versions/progress.md, T6). A pack
-    /// committed later belongs in this list.
+    /// could first name versions, and the two it gained when a font could be read from a pack
+    /// (work/m4-text/progress.md, T8), in their places. A pack committed later belongs in this list.
     /// </summary>
     private static readonly string[] TheOrderTheCommittedPacksLoadIn =
     [
@@ -37,6 +37,8 @@ public class CommittedPackTests
         "testpack.a-mod FollowsDependency testpack.base",
         "testpack.asks-for-any-version IdTieBreak -",
         "testpack.asks-for-versions IdTieBreak -",
+        "testpack.fonts-base IdTieBreak -",
+        "testpack.fonts-mod FollowsDependency testpack.fonts-base",
         "testpack.z-mod IdTieBreak -",
     ];
 
