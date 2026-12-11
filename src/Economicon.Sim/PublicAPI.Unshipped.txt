@@ -478,3 +478,35 @@ static Economicon.Sim.RejectedCommand.operator !=(Economicon.Sim.RejectedCommand
 static Economicon.Sim.RejectedCommand.operator ==(Economicon.Sim.RejectedCommand left, Economicon.Sim.RejectedCommand right) -> bool
 ~override Economicon.Sim.RejectedCommand.Equals(object obj) -> bool
 ~override Economicon.Sim.RejectedCommand.ToString() -> string
+Economicon.Sim.TurnOrderMark
+Economicon.Sim.TurnOrderMark.Deconstruct(out int Mark) -> void
+Economicon.Sim.TurnOrderMark.Equals(Economicon.Sim.TurnOrderMark other) -> bool
+Economicon.Sim.TurnOrderMark.Mark.get -> int
+Economicon.Sim.TurnOrderMark.Mark.init -> void
+Economicon.Sim.TurnOrderMark.TurnOrderMark() -> void
+Economicon.Sim.TurnOrderMark.TurnOrderMark(int Mark) -> void
+Economicon.Sim.TurnOrderModule
+Economicon.Sim.TurnOrderModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.TurnOrderModule.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.TurnOrderModule.MarksApplied.get -> long
+Economicon.Sim.TurnOrderModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
+Economicon.Sim.TurnOrderModule.Trail.get -> long
+Economicon.Sim.TurnOrderModule.TurnOrderModule() -> void
+Economicon.Sim.TurnOrderModule.Version.get -> Economicon.Sim.ModuleVersion
+const Economicon.Sim.TurnOrderMark.ByteCount = 4 -> int
+const Economicon.Sim.TurnOrderModule.AppliedColumn = 1 -> int
+const Economicon.Sim.TurnOrderModule.HighestMark = 9 -> int
+const Economicon.Sim.TurnOrderModule.LowestMark = 1 -> int
+const Economicon.Sim.TurnOrderModule.NoSuchMark = "engine:turn-order-no-such-mark" -> string!
+const Economicon.Sim.TurnOrderModule.TrailBound = 1000000000000 -> long
+const Economicon.Sim.TurnOrderModule.TrailColumn = 0 -> int
+const Economicon.Sim.TurnOrderModule.TrailDigitValues = 10 -> int
+override Economicon.Sim.TurnOrderMark.GetHashCode() -> int
+static Economicon.Sim.TurnOrderMark.Read(ref Economicon.Core.ByteReader reader) -> Economicon.Sim.TurnOrderMark
+static Economicon.Sim.TurnOrderMark.Write(Economicon.Core.ByteWriter! writer, in Economicon.Sim.TurnOrderMark value) -> void
+static Economicon.Sim.TurnOrderMark.operator !=(Economicon.Sim.TurnOrderMark left, Economicon.Sim.TurnOrderMark right) -> bool
+static Economicon.Sim.TurnOrderMark.operator ==(Economicon.Sim.TurnOrderMark left, Economicon.Sim.TurnOrderMark right) -> bool
+static Economicon.Sim.TurnOrderModule.MarkId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.TurnOrderModule.TrailId.get -> Economicon.Core.NamespacedId
+~override Economicon.Sim.TurnOrderMark.Equals(object obj) -> bool
+~override Economicon.Sim.TurnOrderMark.ToString() -> string
