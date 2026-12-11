@@ -343,3 +343,95 @@ that carries a range - the range is read and checked but not yet shown, which is
 (`src/Economicon.Content/PublicAPI.Unshipped.txt : changed`) is T1 to T3's, with its reason in their entries.
 
 **Follow-up noticed.** Nothing new.
+
+## T5 done: `econ content validate` shows the versions a dependency asks for (2026-12-11)
+
+**What changed.** A dependency in the pack listing is no longer a bare pack ID: it is the ID and the range
+the manifest asked for, in both outputs.
+
+- `--json`: `"dependencies":[{"id":"testpack.base","versions":"[1.0.0,2.0.0)"}]`, and `"versions":null` for
+  an entry that named a pack by ID alone (A7: any version of it). A new `DependencyListed` record carries
+  the pair; `PackListed.Dependencies` holds those instead of strings. Both are internal to the CLI, so no
+  declared public API changed.
+- The text line: `needs:testpack.base@[1.0.0,2.0.0)`, and `needs:testpack.base` with no range.
+
+Nothing else about the output moved: the totals, `limit`, `skipped` and paging for packs and for faults are
+what they were (A32), the exit codes are 0, 1, 2, 3 as before, and the version fault is reported through
+`ContentError`'s existing JSON form, which T3 already gave it - this task added no reporting path for it.
+
+### Decision: the JSON and text shape of a dependency in `econ content` output (T5, 2026-12-11)
+**Options:** (a) An object with `id` and `versions`, the two field names the manifest itself writes (A2), and
+`versions` null when the entry carried none. What the tool prints then reads as what the modder wrote, so
+there is one vocabulary for the file and for the output, and a later field on a dependency entry (an optional
+or incompatible-with declaration, which goal.md leaves to a later goal) is a new field here too rather than a
+reshaping. (b) Keep the array of ID strings and add a second, parallel array or object of ranges beside it
+(what npm had to do for `peerDependenciesMeta`, read in T1 and recorded in A2): nothing in the output would
+break, but a reader would have to join two lists by index to answer "which versions does this entry ask
+for", and a third per-entry field would need a third list. (c) Keep a string and encode the range in it
+(`"testpack.base@[1.0.0,2.0.0)"`): no new type, but every reader would have to parse it, which is what a
+structured output exists to avoid (.claude/rules/visibility.md).
+**Sources:** the repo in this session - `src/Economicon.Cli/ContentCommand.cs` and
+`src/Economicon.Cli/PackListed.cs` for the shape on `main`, `src/Economicon.Content/PackDependency.cs` for
+what a dependency now is, and A2's record of npm's parallel-object workaround. No external source decides a
+shape of this repo's own output; the two runs below are the measurement.
+**Chosen:** (a). It is the only option under which the output names a dependency's parts the way the manifest
+names them, and it costs one 14-line internal record. The text line is for a person, so it stays one word
+per dependency: `id@range`, where the `@` cannot be confused with the ID because a pack ID holds only
+lowercase letters, digits, `_`, `-` and `.` (`NamespacedId.ReasonItIsNotAPackId`). Entries on that line are
+still joined with `,` and a range writes a `,` inside its brackets, which a person reads without trouble and
+a tool never has to: a tool reads `--json`.
+
+**Evidence.** `pwsh scripts/check.ps1`: GREEN in 23.3s (build, fast tests, guard scan). Red first:
+`ContentValidate_ADependencyThatNamesVersions_ListsThePackIdAndTheRangeItNeeds`,
+`ContentValidate_ADependencyNamedByIdAlone_ListsItWithNoRangeAtAll`,
+`ContentValidate_WithoutJson_ShowsADependencysRangeBesideItsPackId` and the existing whole-pack-set listing
+test all failed against the old shape (4 failed / 47 passed), so each new behaviour bites. Green after the
+change: `ContentCommandTests` 51 passed. Also new:
+`ContentValidate_ADependencyAtAVersionOutsideItsRange_NamesBothPacksTheVersionAndTheRange` (the fault's
+kind, stage, pack, its two IDs in order, a line above zero and the message carrying both versions).
+
+The precise-errors sets gained the two new kinds:
+`ContentValidate_APackSetSeededWithOneFault_ExitsOne_AndReportsItExactlyOnce` has a case for
+`malformed-dependency-versions` (a manifest whose dependency range is `"nope"`) and one for
+`dependency-version-mismatch` (a base pack at 1.0.0 beside a mod asking for `[2.0.0,)`), each exiting 1 with
+that fault once and nothing else, with pack, file, line, stage and kind;
+`ContentValidate_EveryKindOfOrderingFaultOnePerManifest_ReportsThemAllInOneRun` gained a seventh pack
+(`wants-later`, asking `before` for `[2.0.0,)`) and still reports every ordering kind exactly once in one
+run; `ContentValidate_EveryKindOfReadingFaultOnePerPack_ReportsThemAllInOneRun` gained a pack with a
+dependency range that is not one and still reports every reading kind once.
+`ContentValidate_TheSamePacksWithoutTheirFaults_ExitsZeroWithNoFaults` now gives one of those packs a range
+its dependency satisfies and still exits 0 with no faults.
+
+**The tests edited, and why.** Two files, both in `tests/Economicon.Cli.Tests`:
+
+- `ContentCommandTests.cs`, one expectation:
+  `ContentValidate_AWholePackSet_ExitsZero_AndListsThePacksInLoadOrderWithTheReasonForEachPlace` read
+  `dependencies[0]` as a string and now reads `dependencies[0].id`. It is the one test whose expected JSON
+  this goal changes, and the change is exactly the shape the task was given to build.
+- `PackFolder.cs`, the manifest helper: its `dependencies` argument now separates entries with `;` instead of
+  `,`, because a version range writes a `,` inside its own brackets, and an entry may be written as
+  `<id> <range>` to get the object form. Every call site passes a single dependency, so none changed. This is
+  the same convention `PackOrderTests`' helper took in T3.
+
+No other test's body or expectation changed, and no paging or exit-code test was touched.
+
+**Looked at it.** `econ content validate` on the committed test packs, by hand:
+- base + the fitting mod + the ID-alone mod, `--json`: exit 0, `"ok":true`,
+  `{"id":"testpack.base","versions":"[1.0.0,2.0.0)"}` on `testpack.asks-for-versions`,
+  `{"id":"testpack.base","versions":null}` on `testpack.asks-for-any-version`, and `"dependencies":[]` on the
+  base pack; `"errors":{"total":0,...}` and the packs' `total`, `skipped` and `limit` as before.
+- the same three as text: exit 0, `needs:testpack.base@[1.0.0,2.0.0)` on the mod that asks for versions and
+  `needs:testpack.base` on the one that does not, `needs:-` on the base pack, then `no faults`.
+- base + the mod whose range misses, `--json`: exit 1, `"packs":{"total":0,...}` (no load order) and one
+  fault, `{"stage":"ordering","kind":"dependency-version-mismatch","pack":"testpack.asks-for-a-later-base",`
+  `"path":"pack.json","line":8,"column":42,...,"ids":[...]}`, message "pack
+  'testpack.asks-for-a-later-base' needs pack 'testpack.base' at versions [2.0.0,) and the one being loaded
+  is 1.0.0".
+- the same as text: exit 1, `0 packs in load order`, then
+  `ordering testpack.asks-for-a-later-base/pack.json:8:42: dependency-version-mismatch: ...` on one line.
+
+**Notes for review.** No new line. The one `check.ps1` still lists
+(`src/Economicon.Content/PublicAPI.Unshipped.txt : changed`) is T1 to T3's, with its reason in their entries;
+this task declared nothing public, because the listing types are internal to the CLI.
+
+**Follow-up noticed.** Nothing new.

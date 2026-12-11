@@ -89,7 +89,7 @@
       "depends": [
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 2 (the precise-errors tests) and 5; goal.md, *Approach* step 4 and *Visibility*. The listing is `Listed` in `src/Economicon.Cli/ContentCommand.cs` with `src/Economicon.Cli/PackListed.cs`, whose `Dependencies` is a list of ID strings today, and the one text line is `OneLineOf(PackListed)` ('needs:a,b'). The risk 'The `econ content` JSON shape changes' is this task: a dependency that was a string becomes something with an ID and a range, which breaks any test or agent reading the old shape, so the new shape and every edited expectation are recorded. The fault itself needs no new reporting path - `ContentError`'s existing JSON form carries it (A31)."
     },

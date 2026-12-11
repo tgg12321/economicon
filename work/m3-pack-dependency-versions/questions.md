@@ -110,3 +110,18 @@ opening brace when the entry is written over several lines, which is not the lin
 range in the file to point at.
 **To change it later:** Dropping a field of `PackDependency` from the declared public API, and the faults
 that point through it would have to pick another place.
+
+## A9 (T5, 2026-12-11): A listed dependency is an ID and the versions asked for, named as the manifest names them
+**Question:** What shape does a dependency take in `econ content validate` output, where it was a bare pack
+ID string?
+**Options:** (a) An object with `id` and `versions`, the manifest's own two field names (A2), `versions`
+null for an entry that named a pack by ID alone; on the text line one word, `id@range`, with no `@` possible
+inside a pack ID. (b) Keep the array of ID strings and put the ranges in a second, parallel list, which is
+the workaround npm needed for a per-dependency flag (A2) and which makes a reader join two lists by index.
+(c) Keep one string per entry and encode the range in it, which every reader would then have to parse.
+**Chosen:** (a). The output then names a dependency's parts the way the file names them, so there is one
+vocabulary for both, and a later field on an entry is a new field here too rather than a reshaping. The full
+record, with the sources, is in progress.md.
+**To change it later:** One internal record and the one test whose expected JSON reads it; anything outside
+the repo already reading `dependencies` as strings would have to change, which is why the shape is recorded
+for the owner now, before any game pack exists outside the repo.
