@@ -422,6 +422,8 @@ public class RunReportTests
             ["metrics"] = report.GetProperty("metrics").GetRawText(),
             ["hashTrail"] = report.GetProperty("hashTrail").GetRawText(),
             ["errors"] = report.GetProperty("errors").GetRawText(),
+            ["commands"] = report.GetProperty("commands").GetRawText(),
+            ["rejectedCommands"] = report.GetProperty("rejectedCommands").GetRawText(),
             ["ticks"] = report.GetProperty("tickTimes").GetProperty("ticks").GetRawText(),
             ["systems"] = string.Join(
                 ", ",

@@ -1,3 +1,3 @@
-**Now:** Every world now plays the multiplayer way, and each run keeps its record of orders
+**Now:** Test worlds now take orders from several players; 8 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-11T03:39:39Z
+**Updated:** 2026-12-11T04:18:00Z

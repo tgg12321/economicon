@@ -201,6 +201,26 @@ public class ScriptedCommandTests
         Assert.That(TheCommandLog(), Is.EqualTo(TheTwoDispatches));
     }
 
+    /// <summary>
+    /// Which orders a run refuses, and why, is the simulation's answer and not the machine's: two runs of
+    /// one scenario say the same thing, down to the sequence numbers and the reasons. The bug this catches
+    /// is a refusal that depends on when an order reached the session rather than on what the world held.
+    /// </summary>
+    [Test]
+    public void Run_TwiceOfAScenarioWithOrders_RefusesTheSameOnesForTheSameReasons()
+    {
+        var scenario = _scenarios.Write(TheDeskWith(string.Join(",\n", [
+            Dispatching(slot: 0, afterTick: 0, Lane, Crates),
+            Dispatching(slot: 0, afterTick: 1, Lane, DispatchModule.CratesALaneHolds + 1),
+        ])));
+
+        RunTheVerb(scenario, out _, out _);
+        RunTheVerb(scenario, out _, out _);
+        var runs = _runs.Runs();
+
+        Assert.That(TheOrdersOf(runs[1]), Is.EqualTo(TheOrdersOf(runs[0])));
+    }
+
     // The four things a scripted order can be wrong about, each refused before any tick runs, naming the
     // order's own entry in the file and the part that is wrong.
     [TestCase(
@@ -287,6 +307,15 @@ public class ScriptedCommandTests
             + $"sequence {refused.GetProperty("sequence").GetInt64()} {refused.GetProperty("type").GetString()} "
             + $"{refused.GetProperty("reason").GetString()}")),
     ];
+
+    // The command section of one run's report as its text: what two runs of one scenario must agree on
+    // (docs/formats/report-file.md).
+    private static string TheOrdersOf(string folder)
+    {
+        var report = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, "report.json"))).RootElement;
+        return report.GetProperty("commands").GetRawText()
+            + report.GetProperty("rejectedCommands").GetRawText();
+    }
 
     private JsonElement TheReport() =>
         JsonDocument.Parse(File.ReadAllBytes(Path.Combine(_runs.Runs()[0], "report.json"))).RootElement;

@@ -1322,3 +1322,223 @@ $ econ hash-trail engine --out tmp/t7-look/trail.txt --json   exit 0, byte-ident
   what a session already holds - the received buffer and the kept turn are each the message limit - but a
   host that builds many sessions in one process pays it per session. A turn's largest size could be computed
   from the gathered-command capacity instead; nothing in this goal needs it.
+
+## 2026-12-11 — T8: a scenario gives its world orders, and the report says what became of them
+
+A scenario file can now list the orders its players give, and `econ run` and `econ sweep` submit each to the
+session its world is played inside: the file gives a player slot, the tick the order is submitted after, the
+command type and the payload bytes, and the session gives it that slot's next sequence number and the tick
+its turn delay points at. What the file alone cannot be right about is refused before any tick runs, with
+exit code 2. An order the world's own checks refuse is play rather than a broken run: the run exits on its
+claims, and `report.json` says which order was refused and why.
+
+### Decision: how a host reads which orders a tick refused, and whether bytes are an order's input
+
+The report has to name a refused order's command type and its reason as `pack:name`
+(.claude/rules/moddability.md: what is written out carries the string ID or the table that maps the integers
+back). Nothing outside the sim could:
+
+- the engine's rejection event (`engine:command-rejected`, `CommandRejected`) carries both as
+  `NamespacedId.Key`, because a sim event's payload is an `unmanaged` value a tick copies. A key is FNV-1a
+  plus Moremur over the text: it resolves to nothing, and a reason's text is nowhere else in the world. A
+  reason is an action's own ID and no registry holds the set of them, so the CLI could not build a table of
+  its own either;
+- reading the event at all needs a module (`ModuleBuilder.GetEventType`), and a host has none. A module the
+  CLI slipped into every scenario's world would also change the module list and the registration order every
+  world hash is taken over - the thing T7 proved had not moved.
+
+**Options for the refusals:**
+- (a) **Two readings on `World`, filled by the command step** (chosen): `World.RejectedCommandCount` and
+  `World.GetRejectedCommand(int)` over a new public `RejectedCommand` (tick, player slot, sequence, type,
+  reason as IDs), held in `RejectedCommands` - one array taken at the command queue's capacity, which is the
+  most refusals a tick can have, forgotten as each tick starts. The step already has both IDs in hand where
+  it publishes the event and the log line; writing a struct of two string references into a taken array
+  allocates nothing, which `WorldAllocationTests`' tick with rejections still proves.
+- (b) **A text form for every rejection reason**, declared by each action at registration
+  (`ActionDeclaration.Rejects`). Every mod would then have to list its reasons, and a reason an action
+  returned but did not declare would be unreportable: a moddability trade-off for a reporting problem, and
+  outside this goal's size.
+- (c) **Leave the report with the keys** and let a reader guess. That is the lie the moddability rule names:
+  a hash in the one file a replay and the owner read.
+
+**Options for the payload check** (goal.md's refusal "its payload does not read as its type's payload"):
+- (a) **`World.CommandPayloadReads(type, payload)`** (chosen), which runs the command type's own reader and
+  nothing else - the same `TryRead` the tick uses, so the check and the tick cannot disagree. A type the
+  world has not is an `ArgumentException`, because that is a question about the world and the caller asks
+  `CommandTypeCount` first.
+- (b) **Submit the order and watch for `engine:unreadable-payload`**: the refusal would then come from tick
+  k rather than before tick 0, against the goal's "refused before any tick runs", and a scenario of twenty
+  bad orders would run to the end and pass.
+- (c) **Read the payload in the CLI**: a command type's input is a mod's struct and reflection is banned
+  (principle 8), so the CLI cannot know its shape.
+
+**Sources:** the three paths a refusal already takes (`CommandStep.Report`), `WorldEvent<T>`'s `unmanaged`
+constraint, `NamespacedId.Key` (one-way by construction, work/m1-rng-ids/progress.md T3), and the rules named
+above. No external source: this is a question about this engine's own shapes.
+
+### Decision: the scenario format's new fields, and what they are refused for
+
+`formatVersion` is **2**. The reader refuses a field the format does not have, so a file carrying `commands`
+could not call itself format 1; the three shipped scenario files and every test scenario say 2, and
+`econ help --json` lists `"scenario file", 2`.
+
+- **`slots`** (optional, at least 1, default 1): how many players give the world orders. Top level beside
+  `ticks` rather than in `settings`, because it is the shape of the run and not a number to tune: the session
+  is built with it, and an order of a slot the scenario has not is refused.
+- **`commands`** (optional): `slot`, `afterTick`, `type` (`pack:name`) and `payload`. The names say what they
+  are to someone writing one by hand: `afterTick` and not `tick` because the turn delay decides which tick
+  applies it, which is the thing a scenario writer gets wrong otherwise.
+- **`payload` is the bytes in hexadecimal**, two digits a byte, which questions.md A5 chose and goal.md
+  allows as a stopgap: `m2-commands-events` ships no text form for a command payload. Documented as a
+  stopgap in the format, with the follow-up below.
+- **Which project feeds them in:** `Economicon.Cli`, beside the scenario runner (goal.md's default).
+  `ScriptedCommands` resolves the orders against the world and submits them; the session and the transport
+  know nothing of scenarios.
+
+Refused by the reader (exit 2, naming the file and the entry): a slot outside `slots`, an `afterTick` under 0
+or one whose tick plus the turn delay is past the run's last tick, a type that is not `pack:name`, a payload
+that is not an even number of hexadecimal digits, and any of the four fields missing. Refused once the world
+is built, before its first tick: a type no module of the scenario registers (the message lists the ones it
+does, bounded by `pageSize`), and a payload that is not that type's input.
+
+### Decision: the report's command section and its limit
+
+```json
+"commands": {
+  "submitted": 2, "applied": 0, "rejected": 2, "rejectedLimit": 64, "rejectedListed": 2,
+  "slots": [ { "slot": 0, "submitted": 1, "applied": 0, "rejected": 1 } ]
+},
+"rejectedCommands": [
+  { "tick": 1, "slot": 0, "sequence": 0, "type": "engine:set-tunable", "reason": "engine:no-such-tunable" }
+]
+```
+
+Shaped like the report's hitches - a counted object and a bounded list beside it - so a reader of one reads
+the other. The limit is **64**, `CommandTally.DefaultRejectedLimit`, passed in by the run rather than read
+inside the tally, and the same number the hitch limit defaults to: a page an agent or the owner can read,
+with the total beside it (.claude/rules/visibility.md). It is not a scenario setting, because nothing in the
+goal asks a scenario to set it. `econ run --json` carries `commands` with the three totals; which slot and
+which order are in the report, as the claims and the errors already are.
+
+**`report.json` stays format 1.** The two fields are added, not changed, and a reader of format 1 that does
+not know them reads everything it did before - the same step T7 took with `run.commands`. The scenario
+format had to move because its reader refuses an unknown field; nothing reads a report that way.
+
+**Applied is counted, not inferred from the exit code.** The tally knows how many orders of each slot are in
+the turn of the tick about to run, and takes that tick's refusals off the world when it closes: applied is
+the rest. A run an engine error stops therefore counts the orders of the tick that failed as neither applied
+nor refused, which is what happened.
+
+### What the build added
+
+- **`src/Economicon.Sim`**: `RejectedCommand` (public), `RejectedCommands` (internal, one tick's refusals),
+  `World.RejectedCommandCount`, `World.GetRejectedCommand(int)`, `World.CommandPayloadReads(...)`,
+  `CommandType.PayloadReads(...)`, and the one line in `CommandStep.Report` that notes the refusal for the
+  host beside the event and the log line. `World.Advance` forgets the last tick's as each tick starts.
+- **`src/Economicon.Cli`**: `ScenarioCommandJson`, `ScenarioCommand`, `ScenarioFile.Commands.cs` (the
+  reader's refusals), `ScriptedCommands` (resolved against the world, submitted tick by tick in `afterTick`
+  then file order), `CommandTally` and `SlotCommands` (the counts and the bounded list), `CommandCounts`
+  (the `--json` summary's), `RunReport.Commands`, and `ScenarioRun.Orders.cs`.
+- **`OnePlayerSession.Over`** now takes the player slots, so a scenario of four slots is played in one
+  session over one peer; the three verbs that script nothing keep one slot.
+- **`docs/formats/scenario-file.md`** (version 2, `slots`, `commands`, the hex stopgap, the two new refusals)
+  and **`docs/formats/report-file.md`** (the command section, the refused orders, and both in what two runs
+  may not differ in).
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 32.0s** (build, fast tests, guard scan).
+
+- `ScriptedCommandTests` (new, 10): an order submitted after tick 1 applied in tick 2 and not in tick 1 (the
+  scenario's own claims at both ticks); two slots counted apart; an order the mod's validation refuses giving
+  exit 0 with every tick run and the refusal listed with `testmod:lane-full`; more refusals than the limit
+  listed to the limit and counted in full; the `--json` summary's counts; both orders in the run folder's
+  command log with the sequence numbers the session gave them; the two world-level refusals (exit 2, no
+  report written); and two runs of one scenario refusing the same orders for the same reasons.
+- `RunCommandTests`: eight new cases of the reader's refusals (a slot count under 1, a missing slot, a slot
+  the scenario has not, a target tick past the run, an `afterTick` under 0, a type that is not `pack:name`,
+  a payload that is not hexadecimal, a payload of an odd number of digits).
+- `WorldRejectedCommandTests` (new, 4) and three new cases in `CommandPayloadTests`
+  (`Economicon.Sim.Tests`): the refusals of the last tick with their type and reason, the list emptied as
+  each tick starts, the index refusal, and the payload check agreeing with the tick on bytes that are and
+  are not an input.
+- Unchanged and green: every `RunReportTests`, `RunSessionTests`, `RunAllocationTests` (a run's and a
+  sweep's ticks still allocate exactly 0), `SweepCommandTests`, `HitchCaptureTests`,
+  `WorldAllocationTests` (a tick that rejects commands still allocates 0), and the whole fast suite.
+
+**Proof the tests can fail** (each mutation made, run, and undone):
+
+| Mutation | What went red |
+|---|---|
+| the command step notes the refusal with the command's type as its reason | `GetRejectedCommand_AfterATickThatRefusedCommands_NamesEachWithItsTypeAndReason` |
+| the world keeps the last tick's refusals instead of forgetting them | `RejectedCommandCount_AfterATickThatRefusedNone_IsZero` |
+| the run submits the scripted orders before the tick rather than after it | 3 of 10: the turn-delay claim, the per-slot counts and the command log's ticks |
+| the tally reads no refusals off the world | 3 of 10: the per-slot counts, the refused listing and the `--json` counts |
+| the tally lists every refusal rather than the limit | `Report_OfMoreRefusedCommandsThanTheLimit_ListsTheLimitAndSaysHowManyThereWere` |
+| the reader does not bound a slot by the scenario's slot count | `Run_WithAScriptedCommandOfASlotTheScenarioHasNot_ExitsTwo` |
+| the payload check is not made | `Run_WithAScriptedCommandWhosePayloadIsNotItsTypesInput_ExitsTwo` |
+| the unknown-type refusal is not made | `Run_WithAScriptedCommandOfATypeTheModulesDoNotRegister_ExitsTwo` and `..._RunsNoTick` |
+
+**Looked at it, not only the tests.** Release build, the owner's PC, a scenario of two slots each giving one
+`engine:set-tunable` order to a world of `diag:load`, which registers no tunable, so both are refused:
+
+```
+$ econ run tmp/t8-look/set-tunable.json --runs tmp/t8-look/runs --json --threads 1     exit 0
+{"scenario":"test:scripted-orders","pass":true,...,"ticksRun":4,"ticks":4,"systems":11,
+ "assertions":{"total":0,"failed":0,"listed":[]},"errors":{"total":0,"listed":[]},
+ "commands":{"submitted":2,"applied":0,"rejected":2}}
+
+$ report.json
+"commands": { "submitted": 2, "applied": 0, "rejected": 2, "rejectedLimit": 64, "rejectedListed": 2,
+  "slots": [ { "slot": 0, "submitted": 1, "applied": 0, "rejected": 1 },
+             { "slot": 1, "submitted": 1, "applied": 0, "rejected": 1 } ] },
+"rejectedCommands": [
+  { "tick": 1, "slot": 0, "sequence": 0, "type": "engine:set-tunable", "reason": "engine:no-such-tunable" },
+  { "tick": 2, "slot": 1, "sequence": 0, "type": "engine:set-tunable", "reason": "engine:no-such-tunable" } ]
+
+$ xxd runs/*/commands.ecmd | head -3        both orders recorded behind the header
+00000000: 4543 4d44 0100 0400 0001 0000 0012 0000  ECMD............
+00000010: 0065 6e67 696e 653a 7365 742d 7475 6e61  .engine:set-tuna
+00000020: 626c 6501 0000 0000 0000 0000 0000 0000  ble.............
+
+$ the four refusals, each exit 2
+Cannot run '...': its order 'commands[0]' names a command type 'engine:nothing' no module of this scenario
+  registers. It registers: engine:set-tunable.
+Cannot run '...': its order 'commands[0]' carries a payload of 2 bytes that does not read as the input of
+  command type 'engine:set-tunable'.
+Cannot read '...' as a scenario: 'commands[0].slot' is 2, and the scenario's player slots are 0 to 1.
+Cannot read '...' as a scenario: 'commands[0].afterTick' is 3, so the order would be applied in tick 4, and
+  the run's ticks are 0 to 3.
+
+$ econ sweep tmp/t8-look/set-tunable.json --seeds 1..2 --runs tmp/t8-look/sweeps2 --json --threads 1  exit 0
+{'worlds': 2, 'passed': 2, ...}     each seed's own report: 2 submitted, 2 rejected, 2 listed
+
+$ econ help --json
+{ "name": "scenario file", "formatVersion": 2, "documented": "docs/formats/scenario-file.md" }
+```
+
+### Notes for review (the reason for each)
+
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: `RejectedCommand` with its members, and `World`'s three new
+  readings. The decision record above says why a host cannot read a refusal or check a payload without them.
+- No test was removed, skipped or loosened. `scenarios/*.json`, `testmods/TestMod/scenarios/stockroom.json`
+  and every test scenario say `"formatVersion": 2` because the format moved; the one case that asserts a
+  format this engine does not read says 3, which is what it is for.
+- `src/Economicon.Cli/ScenarioFile.Commands.cs`, `ScenarioRun.Orders.cs` and `ScenarioRun.Zones.cs` are
+  partials split off `ScenarioFile.cs` and `ScenarioRun.cs`, which the guard scan's 400-line limit stopped
+  at 410 and 414. Each is one responsibility: the reader's orders, the run's orders, and what a run records
+  of itself.
+
+### Follow-ups noticed
+
+- **A scripted payload is written in hexadecimal.** The stopgap A5 chose. A later goal that gives command
+  types a text form changes what the field holds, carried by `formatVersion`.
+- **`econ run` without `--json` says nothing about refused orders.** A person reading the shell sees the
+  claims that did not hold and the engine errors; the refusals are in `report.json` and in `--json`. One
+  bounded line would match how the claims are printed.
+- **The command log is not in `econ help --json`'s format list.** `report.json`, the scenario file and the
+  sweep report are; `commands.ecmd` has a version in its header and a format document but no entry, because
+  `CommandLogWriter` does not expose its version as a constant. One line each once it does.
+- **A tick's own submission is outside the time the tick is measured over.** A scenario's script is the
+  run's doing between two ticks, as a host's `Submit` is; the bench scenario (T6) measures the session tick
+  with its turn. A game that wanted the host's own cost in the number would measure it itself.
