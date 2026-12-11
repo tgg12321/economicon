@@ -359,3 +359,12 @@ static Economicon.Platform.InputBindingDef.operator !=(Economicon.Platform.Input
 static Economicon.Platform.InputBindingDef.operator ==(Economicon.Platform.InputBindingDef? left, Economicon.Platform.InputBindingDef? right) -> bool
 static Economicon.Platform.InputBindings.DefType.get -> Economicon.Core.NamespacedId
 static Economicon.Platform.InputStateJson.Write(Economicon.Platform.InputState! state, Economicon.Platform.InputBindings! bindings, System.IO.Stream! output) -> void
+Economicon.Platform.ActionCommands
+Economicon.Platform.ActionCommands.ActionCommands(Economicon.Platform.CommandSubmission! submit, int payloadByteLimit) -> void
+Economicon.Platform.ActionCommands.Add(Economicon.Core.NamespacedId action, Economicon.Core.NamespacedId commandType, Economicon.Platform.CommandPayloadWriter! payload) -> void
+Economicon.Platform.ActionCommands.Count.get -> int
+Economicon.Platform.ActionCommands.SubmitWhatWasPressed(Economicon.Platform.InputBindings! bindings) -> void
+Economicon.Platform.CommandPayloadWriter
+Economicon.Platform.CommandSubmission
+virtual Economicon.Platform.CommandPayloadWriter.Invoke(Economicon.Core.ByteWriter! payload) -> void
+virtual Economicon.Platform.CommandSubmission.Invoke(Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> void
