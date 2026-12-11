@@ -1,7 +1,9 @@
 # Questions for the owner
 
-Nothing is parked. The one choice `goal.md` reserves for the owner (a different state layout, if copying the
-stores at a tick boundary cannot meet the budget) is parked by T1 only if its measurement says so.
+One question is parked, Q1, and it blocks no task: it is about the quick check's own time limit, not about
+anything this goal builds. The one choice `goal.md` reserves for the owner (a different state layout, if
+copying the stores at a tick boundary cannot meet the budget) was **not** parked: T1's measurement met the
+budget with room.
 
 ## A1 (planning, 2026-12-10): The copy in memory and the compressed file are two layers, built in that order
 **Question:** Does the snapshot exist as an in-memory copy of the stores before it is chunked and compressed,
@@ -51,3 +53,45 @@ not move: it carries no compressor or level, so a copy written at another qualit
 reader. A file written before the change still reads, because Brotli reads any quality it wrote. What would
 have to be redone is the numbers in progress.md and `autosave-load`'s baseline, since both the save's time
 and its size would move.
+
+## Q1 (T6, 2026-12-11): Should a quick check allow more than a second for one check while you play?
+**Decision:** The quick check fails any single check that takes over a second. Raise that to three seconds?
+**Why it matters:** The quick check runs after every step of every goal. While you have a game, a browser and
+a virtual machine open, it fails for no reason, and the work stops until someone looks.
+**Choices:**
+- **Allow three seconds** (recommended): the same checks, judged against a limit your own machine can meet
+  while you play. Three times the room, and anything genuinely slow is still caught.
+- **Keep one second, move the slowest checks to the thorough check**: the quick check stays as quick as it is,
+  but a few things are then only checked at the end of a goal and on the build service.
+- **Leave it as it is**: nothing to decide now, and whoever hits it runs the check again and carries on. It
+  costs a few minutes each time and can stop an unattended session.
+**Recommendation:** The limit is there to keep the quick check quick, and it still would be: the slowest of
+the 1,645 checks takes a third of a second. One second only ever fails because your machine is busy.
+**Question:** Should `$FastTestLimitSeconds` in `scripts/check.ps1:22` be raised from 1.0 s, and to what?
+**Context:** The limit makes `check.ps1` red when any fast test's reported duration is over 1.0 s
+(scripts/check.ps1:102-107). Three different fast tests have tripped it in this session, on a PC where
+`steamwebhelper`, `qemu-system-x86_64`, `chrome` and a game were resident (the condition
+docs/agents/workflow.md calls the normal one: "The owner games on this PC while agents work... a check that
+only holds on an idle PC is wrong"):
+- `Advance_AfterARestoreMidRun_GivesTheSameHashTrailAsTheRunItWasTakenFrom(8,8)` at 1.2 s - T5's, and the one
+  real case: two worlds of 10,000 sim events a tick over thirty ticks each. Fixed in T6 by taking the fast
+  span to ten ticks, where it measures 117 ms at worst.
+- `Section_WrittenTwiceInOneProcess_HoldsTheSameLines` (tests/Economicon.Cli.Tests/CoreLoadTrailTests.cs:62)
+  at 1.0 s, one run in eight. Identical on `main`.
+- `ClearAndReadFrame_FrameAfterFrame_AllocatesNothing` at 1.0 s, in the run the stop gate took.
+A full fast run measured right after, with the same programs resident, put **every one of 1,645 fast tests
+under 342 ms**, and only five over 270 ms. So these are not marginal tests: any test can read over a second
+when the machine spikes, and which one does is chance. That is what makes it the limit's question and not
+each test's.
+**Options:**
+- **Raise `$FastTestLimitSeconds` to 3.0** (recommended). The slowest fast test is 342 ms, so a 3 s limit is
+  still nine times the real worst and would still catch a test that has become genuinely slow, while a spike
+  of three times a test's own time no longer makes the gate red. One line of `scripts/check.ps1`.
+- **Keep 1.0 s and move whatever trips it to `[Category("Slow")]`.** Rejected as the first answer: the two
+  that tripped are an allocation test and a trail-agreement test, both of which the performance and test
+  rules want in the fast tier precisely because they are exact and quick, and the measurement says the
+  problem is not their own time. It is also unbounded work: any of the 1,645 can be next.
+- **Leave it.** The gate is green on most runs, and a red one names its own cause. The cost is a stopped
+  unattended session each time (this one), and an agent that cannot tell this flake from a real failure
+  without re-running.
+**Answer:** _(owner)_

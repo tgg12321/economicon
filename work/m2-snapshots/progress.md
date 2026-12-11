@@ -1250,3 +1250,13 @@ is the same test on `main` and the same marginal case there. It is left alone: c
 tier to buy headroom for load is not T6's to do, and the file is one `main` would have to take the change in
 anyway. Seven of the eight runs were green, and the eighth names its own cause. Logged here so the adversary
 and the owner see it; whoever takes the `main` merge can raise it there.
+
+**Parked as Q1: the quick check's own time limit.** A third fast test,
+`ClearAndReadFrame_FrameAfterFrame_AllocatesNothing`, read 1.0 s in the run the stop gate took, after
+`Section_WrittenTwiceInOneProcess_HoldsTheSameLines` had done the same in one of eight runs. So I measured the
+whole fast tier instead of chasing a third test: **all 1,645 fast tests came in under 342 ms**, with only
+five over 270 ms, on the same busy PC (`steamwebhelper`, `qemu-system-x86_64`, `chrome` and a game resident;
+no process of mine was left running - I checked). The tests are not marginal; the 1.0 s limit is, and which
+test a spike lands on is chance. Raising `$FastTestLimitSeconds` is a `scripts/` change and a loosened check,
+both of which are the owner's (docs/agents/workflow.md, *Stop for the owner*), so it is Q1 with the numbers
+and three options. It blocks no task: T7 can be worked while it stands, and the gate is green on most runs.
