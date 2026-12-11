@@ -19,7 +19,7 @@ namespace Economicon.Persistence;
 /// The stores come after the table because the table names them, and the queued commands last because they
 /// are the only part whose length a tick changes.
 /// </remarks>
-public sealed class WorldSnapshot : ISavedWorldState
+public sealed partial class WorldSnapshot : ISavedWorldState
 {
     // What the arrays of queued commands and of payload bytes grow to the first time a snapshot holds any.
     private const int FirstCommands = 16;

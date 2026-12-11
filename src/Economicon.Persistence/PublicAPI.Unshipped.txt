@@ -15,3 +15,24 @@ Economicon.Persistence.WorldSnapshot.TakeAgain() -> void
 Economicon.Persistence.WorldSnapshot.Tick.get -> long
 static Economicon.Persistence.WorldSnapshot.Of(Economicon.Sim.World! world) -> Economicon.Persistence.WorldSnapshot!
 Economicon.Persistence.WorldSnapshot.RestoreInto(Economicon.Sim.World! world) -> void
+Economicon.Persistence.SavedWorld
+Economicon.Persistence.SavedWorld.GetQueuedCommand(int index) -> Economicon.Sim.Command
+Economicon.Persistence.SavedWorld.Ids.get -> Economicon.Content.IdTable!
+Economicon.Persistence.SavedWorld.QueuedCommandCount.get -> int
+Economicon.Persistence.SavedWorld.RestoreInto(Economicon.Sim.World! world) -> void
+Economicon.Persistence.SavedWorld.Seed.get -> Economicon.Core.WorldSeed
+Economicon.Persistence.SavedWorld.StoreCount.get -> int
+Economicon.Persistence.SavedWorld.Summary() -> Economicon.Persistence.SnapshotSummary!
+Economicon.Persistence.SavedWorld.Tick.get -> long
+Economicon.Persistence.SnapshotSummary
+Economicon.Persistence.SnapshotSummary.ChunkByteCountAt(int chunk) -> int
+Economicon.Persistence.SnapshotSummary.ChunkCount.get -> int
+Economicon.Persistence.SnapshotSummary.Ids.get -> Economicon.Content.IdTable!
+Economicon.Persistence.SnapshotSummary.StoreByteCountAt(int index) -> int
+Economicon.Persistence.SnapshotSummary.StoreCount.get -> int
+Economicon.Persistence.SnapshotSummary.StoreHashAt(int index) -> ulong
+Economicon.Persistence.SnapshotSummary.StoreIdAt(int index) -> Economicon.Core.NamespacedId
+Economicon.Persistence.SnapshotSummary.Tick.get -> long
+Economicon.Persistence.SnapshotSummary.UncompressedByteCount.get -> int
+Economicon.Persistence.WorldSnapshot.WriteTo(System.IO.Stream! to, int chunkSizeBytes) -> void
+static Economicon.Persistence.SavedWorld.ReadFrom(System.IO.Stream! from, int maxChunkBytes, int maxUncompressedBytes) -> Economicon.Persistence.SavedWorld!
