@@ -1866,3 +1866,14 @@ on any machine the test runs on. The three assertions are unchanged. The test is
 ceiling on that same loaded runner, which would trade one machine-dependent failure for another, and the
 `PublicApiGateTests` gates that run nested inside the Windows job run the fast tier only. The full gate and
 all four CI jobs still run it; only the TDD loop and those nested gates no longer do. It takes 262 ms here.
+
+The third run, [48696891125](https://github.com/tgg12321/economicon/actions/runs/48696891125) on `48a27e7`,
+has the frame-time test green on Windows and the three other jobs green, and failed on something else again:
+`Economicon.Quality.Tests.BaseBuildCacheTests.Of_ACommit_LeavesNothingInTheWorktreeItRanIn`, where
+`git worktree remove --force` exited 255 with "Invalid argument" because a build's own file handles were still
+open on the folder. That is `main`'s code from `bench-ab` (`src/Economicon.Cli/BaseBuildCache.cs:186-203`),
+and `git diff --stat origin/main...HEAD` is empty for both that file and its test, so this goal cannot have
+caused it and has no business fixing it without being told to. With questions.md Q1's byte-reader bound, that
+is the second flake of `main`'s own code standing between this branch and a green Windows job, so the choice
+is the owner's and **Q3 is parked**: T9's `blocked_by` names it. Its other four acceptance criteria are met
+and proved above.

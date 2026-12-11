@@ -210,3 +210,55 @@ system that has a GPU. The cost is two lines of bookkeeping: the project in `Eco
 `GateSolutionTests.TestsThatNeedAGpuDevice` beside the four rendering test projects already there.
 **To change it later:** moving the tests into another project, and loosening or re-stating the reference test
 that option (b) would break. Nothing in the mod or the engine would change.
+
+## Q3 (T9, 2026-12-11): The check on one system keeps failing on work from elsewhere
+**Decision:** Should this work stop to steady that system's check, or carry on while it is fixed elsewhere?
+**Why it matters:** Everything this work added is proved on all three systems, but the one check that must be
+green before you see it keeps tripping over older faults, so the work cannot be handed over as finished.
+**Choices:**
+- **Fix them in their own piece of work** (recommended): this work carries on and reaches you as soon as the
+  picture goes on screen; the check is steadied separately, and nothing here waits on it.
+- **Fix them inside this work**: two older faults, in parts of the engine this work never touches, get fixed
+  here. It adds time and widens what this work was approved to cover.
+- **Hand it over with that one check red**: you see the work sooner, but one of the three systems stays red,
+  so a real fault could hide behind the noise later.
+**Recommendation:** Neither fault has anything to do with drawing and both are in older parts of the engine;
+fixing them here would widen this work, and neither can be tried out on the machine where they happen.
+**Question:** `check (windows-latest)` has failed three runs in a row on three different things. One was this
+goal's and is fixed here. The other two are `main`'s own code, which this branch does not touch
+(`git diff --stat origin/main...HEAD` is empty for both files). Does this goal fix them, or does the *Gates*
+item wait on work of its own?
+**Context:** The three runs, each with `check (ubuntu-latest)`, `check (macos-latest)` and `native-aot` green,
+so the drawing this goal built works on Direct3D 12, Vulkan and Metal:
+- [48690775665](https://github.com/tgg12321/economicon/actions/runs/48690775665) (`1a3cc40`):
+  `Economicon.Render.Tests.FrameReportTests.EndFrame_WhenTheFrameBeforeItWasLongAgo_CountsTheWholeIntervalBetweenThemAsTheFrameTime`,
+  **this goal's own test**, asserting an undelayed frame finishes inside 30 ms on a runner where a frame takes
+  15 to 59 ms. Fixed here (progress.md, T9): the idle is 250 ms and the test is slow-tier. It passed in the
+  third run.
+- [48693721480](https://github.com/tgg12321/economicon/actions/runs/48693721480) (`009e686`): the same test,
+  first fix not yet enough. Also fixed.
+- [48696891125](https://github.com/tgg12321/economicon/actions/runs/48696891125) (`48a27e7`):
+  `Economicon.Quality.Tests.BaseBuildCacheTests.Of_ACommit_LeavesNothingInTheWorktreeItRanIn`. `git worktree
+  remove --force` exited 255 with "error: failed to delete '...': Invalid argument", and the teardown then hit
+  "The process cannot access the file 'Economicon.Cli.sourcelink.json' because it is being used by another
+  process". A build's own file handles are still open when `BaseBuildCache.Remove`
+  (`src/Economicon.Cli/BaseBuildCache.cs:186-203`) asks git to delete the worktree. `main`'s code, from
+  `bench-ab`; this branch changes neither that file nor its test.
+- Earlier in this goal, run 48661862530 failed on
+  `Economicon.Core.Tests.ByteFormatFuzzTests.Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory`,
+  which is questions.md Q1 and also `main`'s own code.
+So two separate flakes of `main`'s own code stand between this branch and a green Windows job, and a third
+(the sim allocation reading -240 under load, seen at T2, T4 and once locally in this session) has appeared on
+that runner before.
+**Options:** (a) **Fix them as work of their own** (recommended). This goal's *Gates* item then waits on that
+work rather than on the owner, and T10 already waits on `m4-platform-input` reaching `main`, so the goal
+cannot finish before then anyway: nothing is lost by the wait. The fixes are small in shape - retry the
+worktree removal the way `FolderRemoval.Delete` already waits out a held folder for the quality tests, and
+Q1's 32 bytes - but neither can be reproduced on this PC (the worktree race is Windows-build-server timing,
+and Q1's needs a seed that reaches one input in 100,000), so neither can be proved here. (b) **Fix them in
+this goal.** It is two more tasks in parts of the engine (the base-build cache, the byte reader) that this
+goal has no other business in, and the proof would be "CI went green once", which a flake can give without
+the fault being gone. (c) **Leave the Windows job red** and judge the goal on the other two systems and the
+ahead-of-time job. The *Gates* item as written is then not met, and a real Windows-only fault in later
+drawing work would be invisible behind the noise.
+**Answer:** _(owner)_
