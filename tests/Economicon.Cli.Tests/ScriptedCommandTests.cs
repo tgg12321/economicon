@@ -225,7 +225,7 @@ public class ScriptedCommandTests
         Assert.That(TheOrdersOf(runs[1]), Is.EqualTo(TheOrdersOf(runs[0])));
     }
 
-    // The four things a scripted order can be wrong about, each refused before any tick runs, naming the
+    // The things a scripted order can be wrong about, each refused before any tick runs, naming the
     // order's own entry in the file and the part that is wrong.
     [TestCase(
         """{ "slot": 0, "afterTick": 0, "type": "testmod:nothing", "payload": "010000000300000000000000" }""",
@@ -235,6 +235,10 @@ public class ScriptedCommandTests
         """{ "slot": 0, "afterTick": 0, "type": "testmod:dispatch", "payload": "0100" }""",
         "commands[0]", "payload",
         TestName = "Run_WithAScriptedCommandWhosePayloadIsNotItsTypesInput_ExitsTwo")]
+    [TestCase(
+        """{ "slot": 0, "afterTick": 2147483647, "type": "testmod:dispatch", "payload": "010000000300000000000000" }""",
+        "commands[0]", "afterTick", "2147483647",
+        TestName = "Run_WithAScriptedCommandAfterTheLargestTick_ExitsTwo")]
     public void Run_WithAScriptedCommandTheWorldCannotTake_ExitsTwo_NamingTheEntryAndWhatIsWrong(
         string command, params string[] whatItMustSay)
     {

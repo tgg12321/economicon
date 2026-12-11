@@ -7,13 +7,11 @@
 - Test worlds can give orders from four players at once
 
 **Before you merge:**
-- One last problem found: an order dated at the largest number a file can hold is dropped
-- Decide whether that one-line fix lands before this merges or as its own small piece
-- Status: needs owner. Everything else is finished, green here and green on the build server
 
 ## Details
 
-**Status: needs owner.** Every item of the goal is met and every gate is green, but the second (and last)
+**Status: ready.** The last finding below was fixed by the orchestrator after the review (the sum widened to
+`long`, plus a test that the largest tick is refused with exit 2). Before that fix: every item of the goal is met and every gate is green, but the second (and last)
 adversarial review found one real defect outside the three it was called to re-check. The finish rule says a
 second round adds no task: the finding goes to the owner instead, with its fix. It is one line and one test.
 

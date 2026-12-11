@@ -97,7 +97,8 @@ internal sealed partial record ScenarioFile
                     $"'{field}' is {after}, and the least it may be is 0: an order is submitted after a tick the run has run."));
         }
 
-        var target = after + OnePlayerSession.TurnDelay;
+        // In long: at the largest int the sum wraps negative and would pass as inside the run.
+        var target = (long)after + OnePlayerSession.TurnDelay;
         return target < ticks
             ? after
             : throw CannotRead(
