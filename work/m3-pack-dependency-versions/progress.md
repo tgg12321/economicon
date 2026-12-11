@@ -549,3 +549,116 @@ this task changed no production code at all.
 **Follow-up noticed.** `CommittedPackTests`' recorded load order has to gain a line when a pack is committed
 to this repo, and nothing tells its author that except the test failing. A scan that derives the expectation
 would not hold anything; leaving it is the trade. One line here, not a task.
+
+## T7 done: the scenario against its budget, and what a range on every entry costs (2026-12-11)
+
+**What changed.** No code at all, in `src/` or in `tests/`: this task measures. The one file it wrote, a
+scratch test that measured the new form, was deleted when its numbers were recorded, as `m3-content-packs`'
+T1 did with `ScratchTimingTests` (questions.md, A1: proof that needs this PC is recorded output, not a test).
+
+**The machine, and what else was running.** AMD Ryzen 9 9950X3D, 16 logical processors, x64, Windows 11,
+Release build, `benchmarks/baselines.jsonl` as committed. No other lane was building or testing (no `dotnet`
+process at the start of the task) and the owner was not playing; a `qemu-system-x86_64` VM, Steam, Docker
+Desktop and browsers were resident but idle, with `Win32_Processor.LoadPercentage` sampled at 1 to 7 % before
+each measurement.
+
+**`engine:pack-order` against its budget and its baseline.** `dotnet run -c Release --project
+src/Economicon.Cli -- bench engine --json`, three consecutive passes, each exit 0 with `20 scenarios: 20
+passed, 0 failed`:
+
+| Pass | Median | 99th percentile and maximum | Hitches | Bytes | Against the baseline (17.11 ms / 22.71 ms) |
+|------|--------|-----------------------------|---------|-------|--------------------------------------------|
+| a | 15.99 ms | 19.07 ms | 0 | 24,020,528 | median -6.5 %, 99th -16.0 % |
+| b | 15.49 ms | 18.53 ms | 0 | 24,020,528 | median -9.4 % |
+| c | 18.02 ms | 23.74 ms | 0 | 24,020,304 | median +5.3 % |
+
+The budget is a median of 50 ms and a 99th percentile and maximum of 150 ms: every pass is a third of the
+median budget and an eighth of the tail. The baseline's tolerance is 10 % on the median and 25 % on the 99th
+percentile; the worst of the three is +5.3 % on the median, so all three are inside it, and no pass reported
+a difference outside it. `produced` reads `5200 packs ordered` (26 ticks x 200 packs), so every tick of
+every pass really read and ordered all 200.
+
+**Which measurement counted, and why.** Six passes were run in all. One - the fourth, taken immediately
+after three back-to-back passes of the whole suite had just read the 200-pack fixture about a hundred times -
+came in at a median of 28.38 ms and a 99th percentile of 41.90 ms, inside the budget but +65.9 % and +84.5 %
+against the baseline, and that pass exited 1 on a scenario other than `engine:pack-order` (`pack-order`
+itself reported `passes: true` with no failure of its own). That is the re-measure rule of goal.md,
+*Performance*: it was measured on a PC this task had just loaded itself, so it does not count. The three
+passes above were run after it, consecutively, with the load sampled first, and they are the measurement.
+No budget was loosened and no baseline was re-recorded; `git diff d9b99b6 HEAD --
+benchmarks/baselines.jsonl src/Economicon.Cli/PackOrderLoad.cs src/Economicon.Cli/EngineSuite.PackOrder.cs`
+is empty, so the scenario's 200 manifests, its budget and its baseline are all untouched by this goal.
+
+**What a range on every dependency entry costs.** Measured once, in Release, through a scratch `[Explicit]`
+test in `tests/Economicon.Cli.Tests` (deleted afterwards) that:
+
+- built the scenario's own 200 packs in a folder of its own, named with the fixture's own prefix and a fresh
+  id after it, in the machine's temporary folder (`new PackOrderLoad(that folder)`), so the fixture a
+  measurement reads was never touched (A41);
+- wrote a second copy of those same 200 manifests beside it with every dependency entry rewritten from
+  `"packorder.p007"` to `{"id": "packorder.p007", "versions": "[1.0.0,2.0.0)"}` - the same IDs and the same
+  dependency graph, every pack of the set at `1.0.0` and so inside every range, so the only difference is the
+  form the entries are written in;
+- measured each through `ScenarioMeasurement.Of` on a `BenchmarkScenario` with the scenario's own counts
+  (5 warm-up, 21 measured ticks) whose tick is `PackSet.Open` over the 200 sources, bare then ranged and then
+  both again, so an order effect would show; and removed its folders at the end.
+
+Two runs of it, four pairs:
+
+| | Bare, median | Ranged, median | Bare, maximum | Ranged, maximum |
+|---|---|---|---|---|
+| run 1, pair 1 | 15.09 ms | 14.29 ms | 18.65 ms | 15.93 ms |
+| run 1, pair 2 | 14.40 ms | 15.35 ms | 17.52 ms | 18.13 ms |
+| run 2, pair 1 | 14.45 ms | 14.66 ms | 19.12 ms | 15.38 ms |
+| run 2, pair 2 | 16.94 ms | 14.24 ms | 22.95 ms | 15.70 ms |
+
+Bare medians 14.40 to 16.94 ms, ranged medians 14.24 to 15.35 ms; the ranged form is the faster of the pair
+in three of the four, which is run-to-run noise either way. Both sit beside the scenario's own 15.49 to
+18.02 ms and both are a third of the 50 ms budget, so nothing here is parked for the owner. **Is the added
+work the one comparison per entry the goal expects?** Yes, and it does not show above the noise of reading
+200 files: the manifests grew from 29,894 to 51,872 bytes in total (73 % more JSON to read, for 600 entries
+that each gained an object and a 13-character range), and even that did not move the median. The one thing
+that did move is allocation: 24.79 MB to 31.09 MB over 21 ticks, about 300 KB more per load of 200 packs,
+which is the ranges and the entry objects themselves. Loading runs as a background job and this is the one
+scenario the zero-byte rule says nothing about (goal.md, *Performance*; `EngineSuite.PackOrder.cs`), so it
+is a number to know rather than a budget missed - and `engine:pack-order`'s own bytes are unchanged at
+24.02 MB, because the scenario's manifests still name bare IDs.
+
+**The full gate's time here, before and after this goal.** Same PC, same conditions, nothing else building:
+
+| | Build | Tests (all) | Guard scan | Total |
+|---|---|---|---|---|
+| before, the merge base `d9b99b6` in a throwaway detached worktree | 31.2s | 339.4s | 1.4s | **GREEN in 372.0s** |
+| after, this worktree at `c8bdd61` | 19.0s | 386.9s | 1.6s | **GREEN in 407.5s** |
+
+35.5s more, 9.5 %, all of it in the tests: the fuzz target now generates and mutates entries of both forms
+over its 10,000 cases (T2), the 720-order determinism test runs a second time over the six packs with a
+range on every entry (T6), and the new range, reading-fault, ordering-fault, CLI and committed-pack tests run
+beside the old ones. Seconds, not minutes (workflow doc, *Keep the goal the size it was approved at*). The
+build is faster in the after row only because the base worktree had to restore and build from nothing. The
+worktree was removed afterwards.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: GREEN in 407.5s here (the row above).
+`pwsh -NoProfile -File scripts/check.ps1`: GREEN in 32.4s. `econ bench engine --json`: exit 0, 20 of 20
+scenarios passed, three times.
+
+**Looked at it.** The bench's own report for `engine:pack-order` (median, 99th percentile, maximum, hitches,
+bytes, `produced`, and each line of `againstTheBaseline`), as JSON and as text; and the scratch test's four
+pairs of numbers. Nothing was built to look at: this task measures what T1 to T6 built.
+
+**Notes for review.** No new line. The one `check.ps1` still lists
+(`src/Economicon.Content/PublicAPI.Unshipped.txt : changed`) is T1 to T3's, with its reason in their entries;
+this task wrote no code.
+
+**Follow-ups noticed.**
+
+- `tests/Economicon.Sim.Tests/WorldAllocationTests.cs:564`,
+  `Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating`, failed once at the start of this session
+  (`Expected: 0 But was: -240`, the tick with events to drop allocating 240 bytes *fewer* than the tick with
+  none) and passed on the next three runs alone and in every gate run since, including both full gates. It is
+  in `Economicon.Sim`, which this goal does not touch, and the sign says the difference the test takes is not
+  always stable under whatever else the fast tier is running. One line here for whoever owns that test; not
+  this goal's work.
+- The bench fixture race goal.md names (`PackOrderLoad.WritePacks` deletes and rewrites the fixture folder
+  non-atomically) was not hit: every pass this task ran reported `5200 packs ordered` and no pass had to
+  write the packs. Still there, still not fixed here.

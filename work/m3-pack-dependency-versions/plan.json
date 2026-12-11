@@ -123,7 +123,7 @@
       "depends": [
         "T6"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 6, and the `engine:pack-order` row of goal.md, *Performance*. The scenario's fixture folder is fixed and reused when its 200 manifests still match byte for byte (A41), so the measurement of the new form must build its own packs elsewhere and never touch that folder - changing the scenario's manifests would need a new baseline, which only the owner records. The risk 'The bench fixture race' belongs here: two processes can race on that folder (`PackOrderLoad.WritePacks` deletes and rewrites it non-atomically on `main`), so a flaky pass may be that rather than this goal; note it, re-run, and do not fix it here. `check.ps1 -Full` and CI are confirmed once by `finish-goal`, not here."
     }
