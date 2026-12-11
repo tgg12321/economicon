@@ -267,6 +267,10 @@ internal sealed class RunReport : IDisposable
         _writer.WriteString("folder", folder.Path);
         _writer.WriteString("log", RunFiles.Log);
         _writer.WriteString("report", RunFiles.Report);
+
+        // Always written: every world of a run is played inside a session, and a run nobody gave an order to
+        // leaves the log's header alone (work/m2-play-sessions/goal.md, The command log).
+        _writer.WriteString("commands", RunFiles.Commands);
         if (writesTrace)
         {
             _writer.WriteString("trace", RunFiles.Trace);

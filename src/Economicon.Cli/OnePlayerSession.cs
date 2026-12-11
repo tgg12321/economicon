@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+using Economicon.Core;
+using Economicon.Net;
+using Economicon.Persistence;
+using Economicon.Session;
+using Economicon.Sim;
+
+namespace Economicon.Cli;
+
+/// <summary>
+/// The session every world of the binary is played inside: one player slot over a loopback network of one
+/// peer, at a turn delay of one tick, which is what single-player is (principle 6, design section 8). A
+/// verb that plays a world builds it here, so <c>econ run</c>, <c>econ sweep</c>, <c>econ diag</c> and the
+/// trail all take the path peers take and nothing in it goes untested; <c>econ bench</c>'s scenarios step
+/// their worlds with <see cref="World.Advance"/>, which is what the session scenario is measured against.
+/// </summary>
+/// <remarks>
+/// The peer that gathers the turns is this one, so a turn is never late and a tick never waits. Every
+/// number a game or a mod would tune - the peer count, the slot count, the delay and the transport's limits
+/// - is passed in rather than read from a constant inside the session itself.
+/// </remarks>
+internal static class OnePlayerSession
+{
+    /// <summary>The peers of a single-player run: one, which gathers its own turns.</summary>
+    public const int PeerCount = 1;
+
+    /// <summary>The player slots of a single-player run.</summary>
+    public const int SlotCount = 1;
+
+    /// <summary>
+    /// How many ticks ahead a command of a single-player run targets - k of design section 8 - which over
+    /// loopback is the next tick (goal.md, <c>Decisions already made</c>).
+    /// </summary>
+    public const int TurnDelay = 1;
+
+    /// <summary>
+    /// A session over <paramref name="world"/>, carrying the command types the world's modules registered
+    /// and recording every command of every turn in <paramref name="commandLog"/>, or none where that is
+    /// null.
+    /// </summary>
+    public static PlaySession Over(World world, CommandLogWriter? commandLog)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+
+        var network = new LoopbackNetwork(
+            PeerCount, LoopbackNetwork.DefaultMessageByteLimit, LoopbackNetwork.DefaultInboxByteCapacity);
+        return new PlaySessionBuilder(world, network.PeerAt(0))
+        {
+            SlotCount = SlotCount,
+            TurnDelay = TurnDelay,
+            CommandTypes = CommandTypesOf(world),
+            CommandLog = commandLog,
+        }.Build();
+    }
+
+    /// <summary>
+    /// The command types a world's modules registered, as a session is handed them and as a command log's
+    /// header names them (<see cref="World.GetCommandType"/>).
+    /// </summary>
+    public static NamespacedId[] CommandTypesOf(World world)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+
+        var types = new NamespacedId[world.CommandTypeCount];
+        for (var order = 0; order < types.Length; order++)
+        {
+            types[order] = world.GetCommandType(order);
+        }
+
+        return types;
+    }
+
+    /// <summary>
+    /// Plays one tick: the session gathers that tick's turn, puts it on the transport, polls it back and
+    /// runs the tick with the commands it carried.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The turn had not arrived, which a peer that gathers its own turns cannot meet: the engine is wrong,
+    /// not a late peer.
+    /// </exception>
+    public static void PlayOneTick(PlaySession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+
+        if (!session.TryAdvance())
+        {
+            throw new InvalidOperationException(string.Create(
+                CultureInfo.InvariantCulture,
+                $"The session waited on the turn for tick {session.Tick}, which its own peer gathers."));
+        }
+    }
+}

@@ -81,14 +81,8 @@ internal sealed record DiagRun(string RunId, string Log, string Metrics, string 
                 MaximumLiveEntityIds = MaximumLiveEntityIds,
                 TimedTickCapacity = Ticks,
             }.Build();
-            for (var tick = 0; tick < Ticks; tick++)
-            {
-                world.Advance();
 
-                // Beside the world and after its tick, on the scheduler the world's systems are handed: the
-                // parallel load makes every thread meet for the trace's sake, which is no system's work.
-                parallelLoad.RunTick();
-            }
+            PlayEveryTick(world, parallelLoad);
         }
 
         using var metricsFile = folder.CreateFile("metrics.json");
@@ -96,5 +90,21 @@ internal sealed record DiagRun(string RunId, string Log, string Metrics, string 
         using var traceFile = folder.CreateFile("trace.json");
         ChromeTrace.Write(profiler, traceFile);
         return run;
+    }
+
+    // Played and not stepped, as every world of this binary but a benchmark scenario's is: one player slot
+    // over a loopback transport, so the diagnostics run takes the path a game takes (principle 6). It
+    // records no command log: the verb's folder holds its three files and nobody gives this world an order.
+    private static void PlayEveryTick(World world, ParallelDiagLoad parallelLoad)
+    {
+        var session = OnePlayerSession.Over(world, commandLog: null);
+        for (var tick = 0; tick < Ticks; tick++)
+        {
+            OnePlayerSession.PlayOneTick(session);
+
+            // Beside the world and after its tick, on the scheduler the world's systems are handed: the
+            // parallel load makes every thread meet for the trace's sake, which is no system's work.
+            parallelLoad.RunTick();
+        }
     }
 }

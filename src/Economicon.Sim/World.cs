@@ -23,6 +23,7 @@ public sealed partial class World
     private readonly WorldStores _stores;
     private readonly SystemStoreAccess _access;
     private readonly CommandQueue _commandQueue;
+    private readonly RegisteredCommands _registeredCommands;
     private readonly WorldEvents _events;
     private readonly WorldTunables _tunables;
     private readonly Counter<long> _eventsPublished;
@@ -47,6 +48,7 @@ public sealed partial class World
         WorldStores stores,
         SystemStoreAccess access,
         CommandQueue commandQueue,
+        RegisteredCommands registeredCommands,
         WorldEvents events,
         WorldTunables tunables,
         EntityTables entities,
@@ -57,6 +59,7 @@ public sealed partial class World
         _stores = stores;
         _access = access;
         _commandQueue = commandQueue;
+        _registeredCommands = registeredCommands;
         _payload = new ByteWriter(built.CommandPayloadByteLimit);
         _events = events;
         _tunables = tunables;

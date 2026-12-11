@@ -201,7 +201,8 @@ public sealed class WorldBuilder
         // Last, so a store is checked only once it is a world's: a module fills its stores while it
         // registers, before any system could have declared anything.
         var access = SystemStoreAccess.Of(schedule, worldStores, commands, ChecksStoreAccess);
-        return new World(schedule, worldStores, access, queue, events, tunables, entities, entityIds, this);
+        return new World(
+            schedule, worldStores, access, queue, commands, events, tunables, entities, entityIds, this);
     }
 
     // Each module in dependency order, each with a builder of its own that carries its ID into the world's

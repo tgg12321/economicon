@@ -73,7 +73,12 @@ public sealed partial class PlaySession
         _nextSequence = new long[setup.SlotCount];
         _lastSequenceInTurn = new long[setup.SlotCount];
         (_typeKeys, _types) = SortedByKey(setup.CommandTypes);
-        _command = new ByteWriter(transport.MessageByteLimit);
+        // Room from the start for the largest command this session can write, rather than growing into it:
+        // a buffer a writer grows is a tick that allocates, and the tick it would grow on is the first tick
+        // of every world of every run (.claude/rules/performance.md).
+        _command = new ByteWriter(
+            transport.MessageByteLimit,
+            PeerMessage.CommandHeaderBytes + setup.CommandPayloadByteLimit);
         _received = new byte[transport.MessageByteLimit];
         _turn = new byte[transport.MessageByteLimit];
         _ordering = transport.LocalPeer == setup.OrderingPeer

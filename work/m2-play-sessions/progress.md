@@ -1122,3 +1122,203 @@ gate's own (`scripts/`, the owner's).
 ## Merge hygiene (orchestrator note, 2026-12-11T03:01Z)
 
 Three lanes merge into main in parallel. Put any new benchmark scenario in its own `src/Economicon.Cli/EngineSuite.<Scenario>.cs` partial, and keep edits to shared lists (engine suite scenario list, PublicAPI files, baselines.jsonl, .github/macos-gate.slnf) to appended lines. Main merged in at this point (run reports, division change, flaky-test fixes); EngineSuite.Dispose split to stay under the complexity limit.
+
+## 2026-12-11 — T7: every world of a run and a sweep is played inside a session
+
+`econ run` and `econ sweep` no longer step a world. Every world of either is played inside a one-player
+session over a loopback transport at a turn delay of one tick, and every run leaves its record of orders -
+`commands.ecmd` - in its own folder, a sweep's worlds each in theirs. `econ diag` and `econ hash-trail` play
+their worlds the same way, so the only thing in the binary that still steps a world with `World.Advance` is
+`econ bench`, whose scenarios are what the session's own scenario is measured against.
+
+### Where `World.Advance` is called now (the goal's `git grep`)
+
+`git grep -n "\.Advance()" -- src/ testmods/ | grep -v "^src/Economicon.Sim/"`:
+
+```
+src/Economicon.Cli/CoreLoadWorlds.cs:154            bench: the eight-world core-load variants
+src/Economicon.Cli/EngineSuite.CommandLoad.cs:88    bench: command-load's fill ticks
+src/Economicon.Cli/EngineSuite.CommandLoad.cs:158   bench: command-load's measured tick
+src/Economicon.Cli/EngineSuite.CoreLoad.cs:84       bench: core-load's measured tick
+src/Economicon.Cli/EngineSuite.CoreLoad.cs:118      bench: core-load's fill ticks
+src/Economicon.Cli/EngineSuite.EntityLoad.cs:79     bench: entity-load's fill ticks
+src/Economicon.Cli/EngineSuite.EntityLoad.cs:90     bench: entity-load's measured tick
+src/Economicon.Cli/EngineSuite.ScheduleLoad.cs:78   bench: schedule-load's measured tick
+src/Economicon.Cli/EngineSuite.cs:290               bench: the suite's own world scenario
+src/Economicon.Session/PlaySession.cs:208           the session
+testmods/TestMod/NightShiftBenchmark.cs:147,158     the stand-in mod's own bench scenario
+```
+
+Outside tests, that is the session and `econ bench`'s own scenarios, which is what goal.md's *Every run
+inside a session* asks for. The two scenario files under `scenarios/` and the one under
+`testmods/TestMod/scenarios/` all run through `ScenarioRun`, so they are played.
+
+### Decision: `econ diag` and `econ hash-trail` are played too, not only `econ run` and `econ sweep`
+
+**Options:**
+- (a) **Play every world the binary runs but a benchmark scenario's** (chosen). goal.md's *Done when* asks
+  that outside tests `World.Advance` be called "only by the session and by `econ bench`'s own scenarios", and
+  `econ diag` (a diagnostics run folder) and `econ hash-trail` (the cross-machine determinism trail) are
+  neither. Both are a world ticked by a verb, which principle 6 says runs inside a session. It is ten lines
+  each through the one helper `econ run` uses.
+- (b) **Move `econ run` and `econ sweep` alone**, which is what *Scope* lists, and record the two verbs that
+  still step a world. The *Done when* clause would then be unmet by its own words, and the next agent to read
+  the grep would have to decide the same question again with less in front of it.
+
+**Sources:** the clause itself (goal.md, *Done when*, *Every run inside a session*); principle 6 and design
+section 8; the measurement below, which is what made (a) safe for the trail.
+
+**Chosen:** (a), after proving the trail does not move. `econ hash-trail` is the file CI compares between
+Windows, Linux, macOS ARM64 and the native build, so its bytes were checked rather than argued about: the
+engine trail written by this branch and the one written by a Release build of `6e5193a` in a throwaway
+worktree are **byte-identical**, 458,945 bytes, every section's fingerprint equal, `engine:core-load`
+`54dfc6b39af92ff1` both ways. `econ diag`'s `log.jsonl` and `metrics.json` are byte-identical across the same
+two builds as well. Playing a world rather than stepping it changes nothing the world does, which is also
+what T6 measured (the same final state hash) and what the hash-trail test below proves for a scenario.
+
+### A bug this found: a session's first tick allocated 280 bytes
+
+`PlaySession._command` and `OrderingPeer._turn` were built with `new ByteWriter(limit)`, whose buffer starts
+empty and grows on the first write (`ByteWriter.FirstCapacity`, 256 bytes, plus 24 for the array header). So
+the **first tick of every session allocated 280 bytes** and every tick after it none. T4's allocation tests
+did not see it: `Allocation.Measure` warms up on the session it then measures, so a session's first tick is
+never inside the measurement. The sweep's own check caught it - `SweepRun.BytesAllocatedInTicks` counts from
+the first tick of each world and is asserted to be exactly zero - and it failed at 280 the moment a run's
+world was played.
+
+Fixed by giving both writers their room up front, which is what `ByteWriter`'s second constructor is for
+("what a writer on a tick path is built with, where a buffer that grows is a tick that allocates"): the
+command writer gets `PeerMessage.CommandHeaderBytes + CommandPayloadByteLimit`, the largest command message
+a session can write, and the turn writer the transport's whole message limit, since only that limit bounds a
+turn's size. Pinned by a new test, `TryAdvance_OfTheFirstTickOfASession_AllocatesNothingOnTheThreadThatRunsIt`,
+measured by hand for the reason above. Nothing was weakened: the fix is in the engine, not in the check.
+
+This matters beyond the gate: the first tick of a world is a tick, and a game that builds a session during
+loading would pay a collection in its opening second (.claude/rules/performance.md).
+
+### What the build added
+
+- **`src/Economicon.Cli/OnePlayerSession.cs`**: the session every world of the binary is played inside - one
+  peer, one player slot, a turn delay of one tick, the transport's own default limits - with
+  `CommandTypesOf(world)` for the types a session carries and a log's header names, and `PlayOneTick`, which
+  refuses a turn that did not arrive from a peer that gathers its own. Four call sites use it: `ScenarioRun`,
+  `DiagRun`, `CoreLoadTrail` and the bench's session scenario, whose own copy of the tick helper is gone.
+- **`src/Economicon.Cli/PlayedWorld.cs`**: one run's world played inside a session with its command log on a
+  file of the run folder - the session, the writer and the file, which end together. `ScenarioRun` holds one
+  and plays a tick through it. In a type of its own because `ScenarioRun.cs` was at 398 of the 400 lines the
+  guard scan allows; the hash trail went into `ScenarioRun.Hashes.cs` for the same reason, a partial of the
+  same class, as `EngineSuite` is split.
+- **`World.CommandTypeCount` and `World.GetCommandType(int)`** (`Economicon.Sim`): the command types a
+  world's modules registered, the engine's own `engine:set-tunable` among them, in registration order, which
+  is the modules' dependency order and so the same list in every process. A session needs them to carry a
+  type at all, and the log's header needs them so a record naming its type by a key resolves to `pack:name`
+  without the run's module list (.claude/rules/moddability.md). T8 reads them again to refuse a scripted
+  command naming a type the run's modules do not register.
+- **`RunFiles.Commands`** (`commands.ecmd`, the name T5 chose) and the `"commands"` field of `report.json`'s
+  `run` object, always written: every world of a run is played, so every run records, and a run nobody gave
+  an order to leaves the header alone.
+- **`docs/formats/command-log-file.md`**: the log's layout, its header and why it carries what it does, how
+  to read one back and what it promises. `docs/formats/report-file.md` and `sweep-report-file.md` name the
+  new file and say every world of a run is played inside a session.
+- **`ScenarioRun.Session`**: the run's session, so a host can see its slots, its turn delay, the turn it last
+  gathered and the tick it waits on (.claude/rules/visibility.md).
+
+**Could `m2-run-reports`' flushing writer replace T5's?** (goal.md, *Risks*; questions.md, A3; T5's note.)
+**No**, and the question is settled now that the child is on `main`: what it brings is `RunReport` and
+`SweepReport`, `Utf8JsonWriter`s over a stream that flush when their pending bytes pass 4,096
+(`RunReport.BytesBeforeAFlush`), and `HitchCapture`'s `JsonLinesWriter`. All three write JSON, none writes
+records of bytes, and none takes a buffer size from its caller. `CommandLogWriter` stays as T5 built it. What
+the two do share is the shape T5 asked for - a stream they do not own, a flush the host calls when the run
+ends, and a reading of the bytes they hold - and `ScenarioRun` now closes all of them the same way.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 27.7s** (build 14.2s, fast tests 11.4s, guard scan 2.1s).
+
+- `Run_OfAScenarioThatScriptsNoCommand_GivesTheHashTrailOfTheSameWorldSteppedDirectly`: twenty ticks of
+  `diag:load` hashed on every tick, played inside the session, against the same world built with the same
+  seed and stepped with `World.Advance` - the same trail fold and the same final hash.
+- `Run_OfEveryTickOfAScenario_GathersATurnForEachOfThem`: the run's session gathered the turn of all twenty
+  ticks, holds one player slot at a turn delay of one, and is recording.
+- `Run_OfAnyScenario_LeavesTheCommandLogTheSessionGatheredInItsRunFolder`: the log read back out of the run
+  folder with `CommandLogReader` - no records, because nothing was scripted, and a header naming
+  `engine:set-tunable`.
+- `Run_OfAModsWorld_NamesTheModsCommandTypeInTheCommandLogsHeader`: a run of the stand-in mod's dispatch
+  desk names `testmod:dispatch` in its log's header.
+- `CommandTypes_OfAWorld_AreTheOnesItsModulesRegisteredAndTheEnginesOwn` and
+  `GetCommandType_OfAnOrderTheWorldHasNot_IsRefused` (`Economicon.Sim.Tests`).
+- `TryAdvance_OfTheFirstTickOfASession_AllocatesNothingOnTheThreadThatRunsIt` (`Economicon.Session.Tests`).
+- Unchanged and green: `SweptWorld_OfASeed_LeavesTheTrailFoldOfThatSeedRunAlone_AndItsTicksAllocateNothing`
+  (the swept world's ticks allocate exactly 0 again, and its trail fold still equals the same seed run
+  alone's), `AdvanceTick_AfterWarmUp_AllocatesNothingOnTheThreadThatRunsTheTick`, every `RunReportTests`,
+  `HitchCaptureTests`, `SweepCommandTests`, `DiagCommandTests` and `CoreLoadTrailTests`.
+
+**Proof the tests can fail** (each mutation made, run, and undone):
+
+| Mutation | What went red |
+|---|---|
+| step the run's tick with `World.Advance` instead of playing it | `Run_OfEveryTickOfAScenario_GathersATurnForEachOfThem`: the turn last gathered is -1 against 19 - no tick was gated by a turn. The hash-trail test stayed green, which is its job: a stepped world and a played one reach the same state, and that is what it is there to say |
+| the two `ByteWriter`s left as they were (`new ByteWriter(limit)`) | `TryAdvance_OfTheFirstTickOfASession_AllocatesNothingOnTheThreadThatRunsIt` at 280 bytes, and the sweep's own `SweptWorld_OfASeed_..._AndItsTicksAllocateNothing` at 280 - which is how the bug was found |
+| the command log left off the session (`CommandLog = null`) | `Run_OfEveryTickOfAScenario_GathersATurnForEachOfThem`: the run says it is not recording |
+
+**Looked at it, not only the tests.** Release build, the owner's PC:
+
+```
+$ econ run scenarios/diag-load.json --runs tmp/t7-look/runs --json      exit 0
+{"scenario":"engine:diag-load","pass":true,"runId":"20261211-033519-57433b", ... "ticksRun":10, ...}
+
+$ ls runs/20261211-033519-57433b/
+commands.ecmd  log.jsonl  report.json
+
+$ report.json, the run object
+{ "id": "20261211-033519-57433b", "folder": "...", "log": "log.jsonl",
+  "report": "report.json", "commands": "commands.ecmd", "trace": null }
+
+$ xxd commands.ecmd
+00000000: 4543 4d44 0100 0400 0001 0000 0012 0000  ECMD............
+00000010: 0065 6e67 696e 653a 7365 742d 7475 6e61  .engine:set-tuna
+00000020: 626c 65                                  ble
+```
+
+35 bytes: the four bytes `ECMD`, version 1, the 1,024 payload bytes a command of this run could carry, the
+one command type the run carried, and its `pack:name`. No record, because nothing gave this world an order -
+T8 scripts the first ones.
+
+```
+$ econ sweep scenarios/diag-load.json --seeds 1..3 --runs tmp/t7-look/sweeps --json    exit 0
+{... "totals":{"worlds":3,"passed":3,...}}
+$ find . -name commands.ecmd
+  .../seed-1/commands.ecmd  .../seed-2/commands.ecmd  .../seed-3/commands.ecmd
+
+$ econ diag --runs tmp/t7-look/diag --json          exit 0, log.jsonl and metrics.json byte-identical to 6e5193a's
+$ econ hash-trail engine --out tmp/t7-look/trail.txt --json   exit 0, byte-identical to 6e5193a's trail
+{"trail":"engine","sections":[ ... {"section":"engine:core-load","lines":768,"fingerprint":"54dfc6b39af92ff1"}]}
+```
+
+### Notes for review (the reason for each)
+
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: two lines, `World.CommandTypeCount` and
+  `World.GetCommandType(int)`. A session cannot carry a world's command types without them, and a log that
+  did not name them would write type keys no reader could resolve - the lie A9 refused to put in the one
+  file a replay reads. The other `PublicAPI.Unshipped.txt` entries the check lists are T2 to T6's and
+  `main`'s.
+- `tests : test removed or renamed: Run_OfAScenarioThatPasses_LeavesAFolderOfItsOwnHoldingTheReportAndTheLog`:
+  renamed to `..._HoldingTheReportTheLogAndTheCommands`, because that is now what a passing run leaves. Its
+  expectation changed in the one way goal.md allows ("Only expected outputs may change, and only to add the
+  fields this goal adds"): the list of the run folder's files gained `commands.ecmd`. The same one-line
+  change to the two other lists that name those files (`RunReportTests`' trace list and `HitchCaptureTests`'
+  list) and to `RunsFolder`, the test helper that refuses to delete a folder holding a file it does not know.
+  No test was deleted, skipped or loosened, and no `.verified.*` file changed: the report has none.
+
+### Follow-ups noticed
+
+- **`econ diag` records no command log.** Its folder holds the three files its format names, and the verb
+  gives its world no order. A later goal that wants a replay of a diagnostics run would add one; nothing in
+  this goal's *Done when* asks for it.
+- **The session is built with the transport's default limits** (64 KiB a message, 1 MiB an inbox, 1 KiB a
+  payload) wherever a verb plays a world. A scenario cannot yet say otherwise; T8 gives scenarios a slot
+  count and the limits could follow the same way if a game ever needs them.
+- **The turn writer now takes the whole message limit up front** (64 KiB a session). That is in line with
+  what a session already holds - the received buffer and the kept turn are each the message limit - but a
+  host that builds many sessions in one process pays it per session. A turn's largest size could be computed
+  from the gathered-command capacity instead; nothing in this goal needs it.

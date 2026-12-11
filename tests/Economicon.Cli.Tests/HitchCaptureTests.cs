@@ -46,9 +46,10 @@ public class HitchCaptureTests
     private static readonly string[] TheSlowTicksZones =
         [DiagWorld.CommandStep, SlowTickModule.ZoneName, SlowTickModule.SystemId];
 
-    // The two files a run that captured hitches leaves: the file the hitches were written to while it ran is
-    // spliced into the report and gone with it.
-    private static readonly string[] TheReportAndTheLog = ["log.jsonl", "report.json"];
+    // The files a run that captured hitches leaves: the file the hitches were written to while it ran is
+    // spliced into the report and gone with it, and the run's command log stays.
+    private static readonly string[] TheReportTheLogAndTheCommands =
+        ["commands.ecmd", "log.jsonl", "report.json"];
 
     private static readonly string[] CaptureNoHitches = ["--no-hitches"];
 
@@ -205,7 +206,7 @@ public class HitchCaptureTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(FilesOfTheRun(), Is.EqualTo(TheReportAndTheLog));
+            Assert.That(FilesOfTheRun(), Is.EqualTo(TheReportTheLogAndTheCommands));
             Assert.That(() => TheReport(), Throws.Nothing);
             Assert.That(TheHitches(), Has.Length.EqualTo(4));
         });

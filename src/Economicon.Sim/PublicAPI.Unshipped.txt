@@ -453,3 +453,5 @@ static Economicon.Sim.CommandLoadOrder.operator ==(Economicon.Sim.CommandLoadOrd
 Economicon.Sim.Component.FieldCount.get -> int
 Economicon.Sim.Component.FieldTypeAt(int field) -> System.Type!
 Economicon.Sim.Component.TryReadField(Economicon.Core.EntityId entity, int field, out long value) -> bool
+Economicon.Sim.World.CommandTypeCount.get -> int
+Economicon.Sim.World.GetCommandType(int order) -> Economicon.Core.NamespacedId

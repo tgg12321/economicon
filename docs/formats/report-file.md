@@ -10,7 +10,13 @@ The folder holds:
 |------|------|------------|
 | `report.json` | always, once the run's world was built | What ran, whether it passed, where the ticks went, what the metrics came to, the hash of the state at each checkpoint, and any engine error. |
 | `log.jsonl` | always | One JSON object per line, each carrying the `tick` and the `system` it was written in, and never a time. |
+| `commands.ecmd` | always | Every command of every turn the run's session gathered, in the order the ticks applied them (the command log's format). A run nobody gave an order to leaves its header alone. |
 | `trace.json` | with `--trace` | The zones the ticks opened, in the Chrome trace event format Perfetto opens. |
+
+Every world of a run is played inside a session, single-player included: a one-player session over a loopback
+transport at a turn delay of one tick, so a tick runs only once its turn has been gathered and every run
+takes the path peers take (principle 6, design section 8). A world played inside a session reaches exactly
+the state the same world stepped directly reaches.
 
 The run's ID is the second it started and six random hexadecimal digits, so folders sort by time and two runs
 started in the same second - by this process or another - still get folders of their own. No ID is reused and
@@ -31,6 +37,7 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
     "folder": "/tmp/runs/20261210-180405-9a1c7f",
     "log": "log.jsonl",
     "report": "report.json",
+    "commands": "commands.ecmd",
     "trace": null
   },
   "scenario": {
@@ -96,7 +103,7 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
 |-------|------------|
 | `formatVersion` | The format the file is written in, read before anything else, as the scenario file's is. This engine writes `1`. |
 | `engine` | The engine's name and the version of the data contract it exposes to games (bumped on breaking changes). |
-| `run` | The run's ID, the folder it wrote into, and the files it holds. `trace` is `null` when the run was not asked for one. |
+| `run` | The run's ID, the folder it wrote into, and the files it holds. `commands` is the run's command log, always written. `trace` is `null` when the run was not asked for one. |
 | `scenario` | The scenario as the run read it: its `pack:name`, the file it came from, the seed, the tick count, its modules with the exact versions the run used, and the settings that were in force (the file's, or the engine's default where the file was silent). `settings.workerThreads` is the count the run really ran on, which is the verb's `--threads` where it was given, so the times beside it say which threads they were measured on. |
 | `hashTrail` | The world's state as one number at every checkpoint tick and at the run's last tick, oldest first. A checkpoint tick is one whose number is a multiple of `checkpointInterval`, tick 0 first. `hash` is the sixteen lower-case hexadecimal digits of a 64-bit xxHash3 of every store's hash, which is what `econ hash-trail` writes too. |
 | `pass` | Whether the run held: no engine error stopped it, and every assertion it made was true. |

@@ -127,6 +127,30 @@ public class PlaySessionAllocationTests
         });
     }
 
+    // The first tick of a session is a tick too, and it is the first tick of every world of every run
+    // (ScenarioRun): a buffer a session grows into on that tick is a collection in the opening second of a
+    // game. Measured by hand, because Allocation.Measure warms up on the session it then measures and so
+    // never sees a session's first tick; a session of its own is played first, so what is counted here is
+    // the tick and not the compiling of this path.
+    [Test]
+    public void TryAdvance_OfTheFirstTickOfASession_AllocatesNothingOnTheThreadThatRunsIt()
+    {
+        using var host = new WorldHost();
+        var world = host.Build(new OrdersModule());
+        Plays.Run(Plays.Loopback(world, Slots), ticks: 1);
+        var measured = Plays.Loopback(world, Slots);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var ran = measured.TryAdvance();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(ran, Is.True);
+        });
+    }
+
     // One order for each slot, each to that slot's own row of the ledger, with an amount the action accepts.
     private static byte[][] PayloadForEverySlot()
     {

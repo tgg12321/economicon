@@ -12,6 +12,27 @@ namespace Economicon.Sim;
 /// </summary>
 public sealed partial class World
 {
+    /// <summary>
+    /// How many command types the world's modules registered, the engine's own
+    /// <see cref="Tunables.CommandType"/> among them: what a host hands a session, and what goes into a
+    /// command log's header, so a command naming its type by key alone reads back as <c>pack:name</c>.
+    /// </summary>
+    public int CommandTypeCount => _registeredCommands.Types.Count;
+
+    /// <summary>
+    /// The <paramref name="order"/>th command type the world's modules registered, in registration order,
+    /// which is the modules' dependency order and so the same list in every process.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="order"/> is negative or is not under <see cref="CommandTypeCount"/>.
+    /// </exception>
+    public NamespacedId GetCommandType(int order)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(order);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(order, _registeredCommands.Types.Count);
+        return _registeredCommands.Types[order].Id;
+    }
+
     /// <summary>How many commands are queued for ticks the world has not run yet.</summary>
     public int QueuedCommandCount => _commandQueue.Count;
 

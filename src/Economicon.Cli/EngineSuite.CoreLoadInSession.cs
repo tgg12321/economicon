@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Globalization;
 using Economicon.Core;
 using Economicon.Core.Jobs;
-using Economicon.Net;
 using Economicon.Persistence;
 using Economicon.Session;
 using Economicon.Sim;
@@ -34,12 +32,6 @@ public sealed partial class EngineSuite
     // turn, or a log that recorded something this world has no command type for, shows here.
     private const string TurnsGatheredCountName = "turnsGathered";
     private const string CommandsRecordedCountName = "commandsRecorded";
-
-    // The peers, the slots and the turn delay of a one-player run: one peer, which gathers its own turns,
-    // one player slot, and a command applying on the next tick (goal.md, *Decisions already made*).
-    private const int OnePlayerPeerCount = 1;
-    private const int OnePlayerSlotCount = 1;
-    private const int OnePlayerTurnDelay = 1;
 
     // What the session path may add to core-load's median, from goal.md's *Performance* table: 50 µs, in the
     // same run. A time and not a share of that median, because the number is a promise about the frame and
@@ -148,27 +140,18 @@ public sealed partial class EngineSuite
         var world = ACoreLoadWorldFilledToSize(time, module, metrics, log);
 
         // The log's records go to Stream.Null, as every world scenario's lines do: a tick pays for writing
-        // its records and for the writer's flushes, and not for a disk. The world carries no command type,
-        // so the header names none and every tick records nothing.
+        // its records and for the writer's flushes, and not for a disk. No module of this world registers a
+        // command type of its own, so its turns carry nothing but what the engine's own type could and
+        // every tick records nothing.
         var commandLog = new CommandLogWriter(
             Stream.Null,
-            [],
+            OnePlayerSession.CommandTypesOf(world),
             PlaySessionBuilder.DefaultCommandPayloadByteLimit,
             CommandLogWriter.DefaultBufferByteCapacity);
 
-        // The network, the slots, the delay and the limits a one-player run uses, every one of them a number
-        // the host passes in (goal.md, *Decisions already made*).
-        var network = new LoopbackNetwork(
-            OnePlayerPeerCount,
-            LoopbackNetwork.DefaultMessageByteLimit,
-            LoopbackNetwork.DefaultInboxByteCapacity);
-        var session = new PlaySessionBuilder(world, network.PeerAt(0))
-        {
-            SlotCount = OnePlayerSlotCount,
-            TurnDelay = OnePlayerTurnDelay,
-            CommandTypes = [],
-            CommandLog = commandLog,
-        }.Build();
+        // The session a run of this binary plays its worlds inside, which is what this scenario measures
+        // against plain core-load (OnePlayerSession).
+        var session = OnePlayerSession.Over(world, commandLog);
 
         // A pass of its own for every start, as core-load has: the sampler holds its meters and the log its
         // thread until they are disposed, so the pass before this one goes now and the last one on dispose.
@@ -187,20 +170,7 @@ public sealed partial class EngineSuite
         // threads that will run the measured ticks.
         _coreLoadInSessionWorkers = new WorkerBytes(_coreLoadJobs, CoreLoadThreads);
 
-        return _ => PlayOneTick(session);
-    }
-
-    // One tick of the scenario: the session gathers the tick's turn, puts it on the transport, polls it back
-    // and runs the tick with it. A peer that gathers its own turns never waits for one, so a tick that did
-    // not run is the engine and not a late peer.
-    private static void PlayOneTick(PlaySession session)
-    {
-        if (!session.TryAdvance())
-        {
-            throw new InvalidOperationException(string.Create(
-                CultureInfo.InvariantCulture,
-                $"The session waited on the turn for tick {session.Tick}, which its own peer gathers."));
-        }
+        return _ => OnePlayerSession.PlayOneTick(session);
     }
 
     // The last pass's session holds a log and a command log whose writers end with the suite.

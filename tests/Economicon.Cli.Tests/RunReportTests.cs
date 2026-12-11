@@ -52,11 +52,14 @@ public class RunReportTests
 
     private static readonly DateTimeOffset Now = new(2026, 12, 10, 18, 0, 0, TimeSpan.Zero);
 
-    // The files a passing run leaves, in ordinal order of their names.
-    private static readonly string[] TheReportAndTheLog = ["log.jsonl", "report.json"];
+    // The files a passing run leaves, in ordinal order of their names. Every world of a run is played
+    // inside a session, so every run records its commands, whether any were given or not.
+    private static readonly string[] TheReportTheLogAndTheCommands =
+        ["commands.ecmd", "log.jsonl", "report.json"];
 
     // The files a run that was asked for a trace leaves, in ordinal order of their names.
-    private static readonly string[] TheReportTheLogAndTheTrace = ["log.jsonl", "report.json", "trace.json"];
+    private static readonly string[] TheReportTheLogTheCommandsAndTheTrace =
+        ["commands.ecmd", "log.jsonl", "report.json", "trace.json"];
 
     // The engine's diagnostics load: ten systems, each a hundredth of the load (DiagModule).
     private static readonly string[] DiagLoadModule = ["diag:load 1.0.0"];
@@ -82,7 +85,7 @@ public class RunReportTests
     }
 
     [Test]
-    public void Run_OfAScenarioThatPasses_LeavesAFolderOfItsOwnHoldingTheReportAndTheLog()
+    public void Run_OfAScenarioThatPasses_LeavesAFolderOfItsOwnHoldingTheReportTheLogAndTheCommands()
     {
         var exitCode = RunScenario(DiagLoad, out var output, out var error);
 
@@ -90,7 +93,7 @@ public class RunReportTests
         {
             Assert.That((exitCode, error), Is.EqualTo((Ok, string.Empty)));
             Assert.That(_runs.Runs(), Has.Length.EqualTo(1));
-            Assert.That(FilesOfTheRun(), Is.EqualTo(TheReportAndTheLog));
+            Assert.That(FilesOfTheRun(), Is.EqualTo(TheReportTheLogAndTheCommands));
             Assert.That(output, Does.Contain(Path.GetFileName(_runs.Runs()[0])));
         });
     }
@@ -348,7 +351,7 @@ public class RunReportTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(FilesOfTheRun(), Is.EqualTo(TheReportTheLogAndTheTrace));
+            Assert.That(FilesOfTheRun(), Is.EqualTo(TheReportTheLogTheCommandsAndTheTrace));
             Assert.That(() => TheRunsFile("report.json"), Throws.Nothing);
             Assert.That(() => TheRunsFile("trace.json"), Throws.Nothing);
             Assert.That(() => TheLogLines(), Throws.Nothing);

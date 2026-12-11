@@ -2,19 +2,21 @@
 
 using Economicon.Core;
 using Economicon.Core.Jobs;
+using Economicon.Session;
 using Economicon.Sim;
 using Microsoft.Extensions.Logging;
 
 namespace Economicon.Cli;
 
 /// <summary>
-/// One run of one scenario into a run folder: it builds the world the scenario names, advances its ticks,
-/// and leaves <c>report.json</c>, <c>log.jsonl</c> and, when it was asked for it, <c>trace.json</c>
-/// (design section 9). What a tick costs it is fixed: the times go into buckets, the metrics into three
-/// numbers each, and the report's bytes onto the stream as they are written, so a run of a million ticks
-/// holds no more than a run of ten (progress.md, T2).
+/// One run of one scenario into a run folder: it builds the world the scenario names, plays its ticks
+/// inside a one-player session over loopback (<see cref="OnePlayerSession"/>, principle 6), and leaves
+/// <c>report.json</c>, <c>log.jsonl</c>, <c>commands.ecmd</c> and, when it was asked for it,
+/// <c>trace.json</c> (design section 9). What a tick costs it is fixed: the times go into buckets, the
+/// metrics into three numbers each, and the report's and the command log's bytes onto their streams as they
+/// are written, so a run of a million ticks holds no more than a run of ten (progress.md, T2 and T5).
 /// </summary>
-internal sealed class ScenarioRun : IDisposable
+internal sealed partial class ScenarioRun : IDisposable
 {
     // The world keeps the latest tick's times and metric samples alone: the run reads both as every tick
     // closes and puts what it keeps into its own buckets and ranges.
@@ -54,6 +56,8 @@ internal sealed class ScenarioRun : IDisposable
     private readonly HitchCapture? _hitches;
     private readonly ScenarioAssertions _claims;
 
+    private readonly PlayedWorld _played;
+
     private readonly TickTimes _tickTimes = new();
     private readonly TickTimes[] _systemTimes;
     private readonly RunMetrics _metricsOfTheRun;
@@ -62,7 +66,7 @@ internal sealed class ScenarioRun : IDisposable
     private ScenarioRun(
         ScenarioFile scenario, RunFolder folder, TimeProvider time, bool writesTrace, bool capturesHitches,
         int workerThreads, FileStream logFile, JsonLinesLog log, MetricSampler metrics, Profiler profiler,
-        World world, ScenarioAssertions claims)
+        World world, ScenarioAssertions claims, PlayedWorld played)
     {
         _scenario = scenario;
         _claims = claims;
@@ -75,6 +79,7 @@ internal sealed class ScenarioRun : IDisposable
         _metrics = metrics;
         _profiler = profiler;
         _world = world;
+        _played = played;
 
         _systemTimes = new TickTimes[_world.SystemCount];
         for (var order = 0; order < _systemTimes.Length; order++)
@@ -111,6 +116,12 @@ internal sealed class ScenarioRun : IDisposable
     public long MostBytesBuffered => long.Max(_report.MostBytesBuffered, _hitches?.MostBytesBuffered ?? 0);
 
     /// <summary>
+    /// The session the run's world is played inside (<see cref="PlayedWorld.Session"/>). Nothing but the
+    /// run's own ticks advances it.
+    /// </summary>
+    public PlaySession Session => _played.Session;
+
+    /// <summary>
     /// Whether the run held: no engine error stopped a tick, and every claim the scenario made was reached
     /// and true.
     /// </summary>
@@ -137,13 +148,6 @@ internal sealed class ScenarioRun : IDisposable
         }
     }
 
-    /// <summary>
-    /// The hash the world's state last had in the run's hash trail, which is the hash of its last tick, or
-    /// null where no tick closed. A sweep's report carries it per world, so two worlds can be told apart
-    /// without opening either one's report.
-    /// </summary>
-    public ulong? FinalHash { get; private set; }
-
     /// <summary>What a whole tick of the run took, tick after tick: the readings the report's three numbers come off.</summary>
     public TickTimes WholeTickTimes => _tickTimes;
 
@@ -153,14 +157,6 @@ internal sealed class ScenarioRun : IDisposable
     /// to it but the run's own ticks.
     /// </summary>
     public World World => _world;
-
-    /// <summary>
-    /// The run's whole hash trail as one number: the fold of every tick and hash the trail carries, in the
-    /// order they were written. Two runs of one seed fold alike exactly when their trails are the same, and
-    /// the fold costs one multiply a checkpoint rather than the memory of the trail (TrailFingerprint), so
-    /// a sweep can hold every world's trail to the trail of that seed run alone.
-    /// </summary>
-    public ulong TrailFold { get; private set; } = TrailFingerprint.OffsetBasis;
 
     /// <summary>
     /// Builds the world the scenario names and opens the run's files. Nothing has ticked when it returns.
@@ -187,13 +183,7 @@ internal sealed class ScenarioRun : IDisposable
         var log = new JsonLinesLog(logFile, world: 1, LogLevel.Information);
         var metrics = new MetricSampler(TheLatestTickAlone);
 
-        // Nothing is recorded unless a trace or the hitches were asked for: a zone opened while the capture
-        // is off costs one check and reads no clock (the diagnostics cost model). The rings are the
-        // scheduler's, because a zone opened inside a chunk is recorded under the thread that ran it.
-        var profiler = new Profiler(time, ZonesPerThread(writesTrace, capturesHitches), jobs.ThreadCount)
-        {
-            Capturing = writesTrace || capturesHitches,
-        };
+        var profiler = TheProfilerOf(time, jobs, writesTrace, capturesHitches);
         try
         {
             // The world before the report: a scenario whose modules cannot build a world never had a report
@@ -203,9 +193,21 @@ internal sealed class ScenarioRun : IDisposable
             // Before the report: a scenario claiming state the world has not is a scenario that cannot run,
             // and its folder holds its log alone, as one whose modules cannot build a world does.
             var claims = ScenarioAssertions.Over(scenario, world);
-            return new ScenarioRun(
-                scenario, folder, time, writesTrace, capturesHitches, jobs.ThreadCount, logFile, log, metrics,
-                profiler, world, claims);
+
+            // After the world, because the log's header names the command types the world's modules
+            // registered, and before the report, which says the run left this file.
+            var played = PlayedWorld.Of(world, folder);
+            try
+            {
+                return new ScenarioRun(
+                    scenario, folder, time, writesTrace, capturesHitches, jobs.ThreadCount, logFile, log,
+                    metrics, profiler, world, claims, played);
+            }
+            catch
+            {
+                played.Dispose();
+                throw;
+            }
         }
         catch
         {
@@ -219,8 +221,10 @@ internal sealed class ScenarioRun : IDisposable
     }
 
     /// <summary>
-    /// Advances one tick and records what it cost: the whole tick's time and each system's, every metric
-    /// series' sample, and the world's hash where the tick is a checkpoint or the run's last.
+    /// Plays one tick and records what it cost: the whole tick's time and each system's, every metric
+    /// series' sample, and the world's hash where the tick is a checkpoint or the run's last. The tick's
+    /// turn is gathered, sent over the loopback transport, polled back, applied and recorded inside the
+    /// time the tick is measured over, because that is what a tick of a played world costs.
     /// </summary>
     /// <returns>
     /// Whether the tick ran. A tick whose system threw is an engine error: it is in the report with its
@@ -232,7 +236,7 @@ internal sealed class ScenarioRun : IDisposable
         var started = _time.GetTimestamp();
         try
         {
-            _world.Advance();
+            _played.PlayOneTick();
         }
         catch (Exception failure)
         {
@@ -267,6 +271,9 @@ internal sealed class ScenarioRun : IDisposable
     /// </summary>
     public int Finish()
     {
+        // Before the report, so a reader that opens the report and then the log it names finds every command
+        // of every tick the report counts.
+        _played.FlushTheLog();
         _report.EndTheHashTrail();
         _report.Pass(Passed);
         _report.Assertions(_claims);
@@ -295,6 +302,7 @@ internal sealed class ScenarioRun : IDisposable
     // The log before the stream it writes: its own thread ends once every line is in the stream.
     public void Dispose()
     {
+        _played.Dispose();
         _report.Dispose();
         _reportFile.Dispose();
         TheHitchesGoWithTheReport();
@@ -302,6 +310,16 @@ internal sealed class ScenarioRun : IDisposable
         _log.Dispose();
         _logFile.Dispose();
     }
+
+    // Nothing is recorded unless a trace or the hitches were asked for: a zone opened while the capture is
+    // off costs one check and reads no clock (the diagnostics cost model). The rings are the scheduler's,
+    // because a zone opened inside a chunk is recorded under the thread that ran it.
+    private static Profiler TheProfilerOf(
+        TimeProvider time, JobScheduler jobs, bool writesTrace, bool capturesHitches) =>
+        new(time, ZonesPerThread(writesTrace, capturesHitches), jobs.ThreadCount)
+        {
+            Capturing = writesTrace || capturesHitches,
+        };
 
     // A ring for a trace and a ring for hitches are the same ring: a run asked for both keeps the larger,
     // and a run asked for neither records nothing at all.
@@ -347,31 +365,6 @@ internal sealed class ScenarioRun : IDisposable
 
         _hitches.Dispose();
         File.Delete(Folder.PathOf(RunFiles.Hitches));
-    }
-
-    // A checkpoint tick is the hash the world has just recorded; the run's last tick, when the interval does
-    // not reach it, is taken from the world as it stands, which records nothing and hashes only the stores
-    // that were written since their last hash.
-    private void RecordTheHash(long tick)
-    {
-        if (tick % _scenario.Settings.CheckpointInterval == 0)
-        {
-            FinalHash = _world.FinalStateHash();
-            TrailedTheHashOf(tick);
-        }
-        else if (tick == _scenario.Ticks - 1)
-        {
-            FinalHash = _world.StateHashNow();
-            TrailedTheHashOf(tick);
-        }
-    }
-
-    // Into the report and into the fold, which is the whole trail as one number.
-    private void TrailedTheHashOf(long tick)
-    {
-        var hash = FinalHash!.Value;
-        _report.HashTick(tick, hash);
-        TrailFold = TrailFingerprint.Folded(TrailFingerprint.Folded(TrailFold, (ulong)tick), hash);
     }
 
     // Which system was running: the one whose ID the world set on the log when it started it, which it

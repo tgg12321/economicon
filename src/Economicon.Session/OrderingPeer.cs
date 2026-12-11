@@ -43,7 +43,11 @@ internal sealed class OrderingPeer
         _slotCount = setup.SlotCount;
         _turnDelay = setup.TurnDelay;
         _payloadByteLimit = setup.CommandPayloadByteLimit;
-        _turn = new ByteWriter(transport.MessageByteLimit);
+        // Room from the start for the largest turn a message can carry, rather than growing into it: a
+        // buffer a writer grows is a tick that allocates, and every tick gathers a turn. The whole message
+        // limit, because a turn's size is the commands the peers sent and only the limit bounds it
+        // (.claude/rules/performance.md).
+        _turn = new ByteWriter(transport.MessageByteLimit, transport.MessageByteLimit);
         _commands = new Gathered[setup.GatheredCommandCapacity];
         _payloads = new byte[setup.GatheredPayloadByteCapacity];
     }
