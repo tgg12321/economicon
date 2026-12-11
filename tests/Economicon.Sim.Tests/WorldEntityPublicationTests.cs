@@ -55,6 +55,40 @@ public class WorldEntityPublicationTests
             Is.EqualTo(wagons.Select(wagon => (float)CaravansModule.CratesOn(tick: 0, wagon))));
     }
 
+    /// <summary>
+    /// The same for a publication of entities, whose copy builds up the entity of every row beside the
+    /// columns: a tick whose writer threw leaves none of it behind, so the next tick hands over every
+    /// entity once (work/m4-publication/progress.md, T9). The bug it catches: the entities of the failed
+    /// tick counted again, which fails the hand-over for naming twice the rows it copies.
+    /// </summary>
+    [Test]
+    public void Advance_AfterATickWhoseWriterThrew_StillPublishesEveryEntityTheNextTick()
+    {
+        using var host = new WorldHost();
+        var caravans = new CaravansModule();
+        var world = host.Build([caravans]);
+        var carts = Spawn(world, caravans.Carts, 3);
+        var handover = new PublicationHandover<PublishedPlace>(Buffers, Rows, previousValues: true);
+        world.Subscribe(
+            CaravansModule.Places,
+
+            // The entities of the carts' table are copied first and the first of its columns next, so the
+            // second call is the one that leaves a column part-copied behind it.
+            new Publication<PublishedPlace>(handover, new RefusingPlaceWriter(refusesCall: 2)));
+
+        Assert.Throws<NotSupportedException>(world.Advance);
+        world.Advance();
+
+        Assert.That(handover.TryTake(out var taken), Is.True);
+        Assert.That(taken.Tick, Is.EqualTo(0));
+        Assert.That(Entities(taken.Rows), Is.EqualTo(carts));
+        Assert.That(EastOf(taken.Rows), Is.EqualTo(EastExpected(tick: 0, carts)));
+
+        // The failed tick handed nothing over, so this is still the first publication of the subscription:
+        // every entity blends from its own value.
+        Assert.That(EastOf(taken.Previous), Is.EqualTo(EastExpected(tick: 0, carts)));
+    }
+
     [Test]
     public void Publish_OfASecondTick_HandsEveryEntityItsOwnValueFromTheTickBefore()
     {

@@ -337,7 +337,10 @@ of the budget; T5 measures the real thing over a table store.
   can try it then; at 20% of the budget there is nothing to buy yet.
 - `Publication<T>.Copy` sets the publication's row count before the writer runs, so a writer that throws
   leaves a part-written buffer that the next `Publish` would hand over. Nothing in the repo has a writer that
-  throws; a presentation-side guard is `m4-game-host`'s if it wants one.
+  throws; a presentation-side guard is `m4-game-host`'s if it wants one. **Corrected in T9:** two writers in
+  this repo do throw by design (`PublishLoadPlaceWriter`'s count overload and `FloorView`'s two refusals),
+  and the row count left behind poisoned every later tick of that publication. T9 fixes it; the part-written
+  buffer itself is never handed over, because the tick fails before `Publish`.
 - The fast gate's "no fast test over 1 s" rule goes red on this PC under the owner's own load, in a different
   set of unrelated tests each run: seen this session at about 60% of 32 logical processors busy (a virtual
   machine, Steam and Docker), where the build itself went from 10 s to 107 s and tests of the worker pool,
@@ -1216,3 +1219,69 @@ series are only reachable through `econ bench engine` (already a T8 follow-up); 
 3.9 ns a row at 100,000 but 7.2 ns a row at 800,000, so a world four times the size would need re-measuring.
 The full gate measured 729.6 s in this worktree (busy PC) against the 363.4 s recorded under T8; the gate's
 time is not a budget and both runs were green.
+
+## T9 (2026-12-11): every tick's copy starts from a clean slate
+
+The adversary's first finding, fixed: a tick whose copy threw left the publication's per-tick state behind,
+and every later tick of that publication then failed with a capacity error naming rows no tick ever had.
+
+**What changed.** `Publication<T>`'s per-tick state (how many rows each column covers, how many columns the
+tick used and how many entity ids it named) is now cleared where the world starts a tick's copy
+(`RegisteredPublication.Copy`, before the first column and before the access check is entered) instead of
+only at the end of a successful `Publish`. `Publication.StartTheTick` is the one internal call that does it;
+`Subscribed` no longer clears it, because the copy that takes a subscription up clears it anyway. `Publish`
+still clears at the end as well, and that is deliberate rather than left over: `Copy` and `Publish` are
+public, so a caller that drives one publication by hand has no other way to say a tick is over. The comment
+on each call says which case it is for.
+
+**Why it was wrong.** `World.Advance`'s own contract is that a failed tick leaves the world's per-tick state
+empty and the next `Advance` runs the tick over (`src/Economicon.Sim/World.cs:258-275`). The copy was the one
+part of the tick that did not honour it, and the goal ships two writers that throw by design
+(`PublishLoadPlaceWriter`'s count overload, `FloorView`'s two refusals), so a mod whose writer does not
+handle a column kind it declared landed here, as did any writer bug.
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 24.5s` (build 10.8 s, fast tests 11.5 s, guard scan
+  2.2 s). No note added by this change; the six notes listed are T2's, T6's and T8's, with their reasons in
+  those entries.
+- Three fast tests, each red before the fix and green after it (checked by commenting the one new call out
+  and running them):
+  - `WorldPublicationTests.Advance_AfterATickWhoseWriterThrew_StillPublishesTheNextTick` - the adversary's
+    probe: a writer that refuses its first column fails the first `Advance` with its own exception, and the
+    second `Advance` hands over all three rows of the tick with the tick's own east, north and people values.
+    Without the fix the second `Advance` threw "A publication of 6 rows does not fit buffers of 3 rows".
+  - `WorldEntityPublicationTests.Advance_AfterATickWhoseWriterThrew_StillPublishesEveryEntityTheNextTick` -
+    the same on the entity path, where the copy also builds up the entity of every row: the writer refuses
+    the second call (the entities of the carts' table are copied first), so a column is left part-copied.
+    Without the fix the next tick failed for naming 3 entities and copying 6 rows.
+  - `WorldPublicationTests.Advance_AfterATickWhosePublicationDidNotFitTheReader_FailsAgainWithTheRowsItReallyHas`
+    - a copy that genuinely does not fit says so with the real counts on every tick (5 rows into buffers of
+    3), and nothing is handed over. The bug it catches is a fix that counted a column's rows before checking
+    they fit, which would double the counts in the message tick after tick.
+- `tests/Economicon.Sim.Tests/RefusingPlaceWriter.cs` is new: a reader's writer that refuses one named call
+  of a tick's copy and converts every other, beside `StoreWritingPlaceWriter`, which is the same idea for a
+  writer that writes a store.
+- All 74 publication tests of `tests/Economicon.Sim.Tests` pass, `PublicationAllocationTests` included, so
+  the sim thread still allocates 0 bytes a tick with publications, previous values and a reader on another
+  thread.
+- Looked at, not only asserted: `dotnet run -c Release --project src/Economicon.Cli -- bench engine --json`
+  on the owner's PC, exit 0, every scenario passing. `engine:publish-load`: 100,000 rows and 3,200,000 bytes
+  a tick, 1 publication copied, sim waits 0, reader waits 0, 0 bytes allocated, 100,000 entities alive,
+  1,301 reader takes, copy median 367,000 ns (99th 539,800 ns, maximum 907,600 ns) and the pair's added cost
+  median 409,700 ns against the 500,000 ns the scenario allows. The copy's own median is +0.6 % against
+  T8's 364,200 ns; the scenario's whole-tick median is +5.7 % against its baseline on a PC that was busy
+  with the gate and a test run, which the verb reports and does not fail on. Both passes still end on the
+  same state hash.
+
+**Decisions.** No mechanism was chosen here: the fix moves one call, and the shape of the hand-over and the
+copy is T1's and T7's. The one judgement is keeping the clear at the end of `Publish` as well as at the start
+of the copy, for the public `Copy`/`Publish` pair a host may drive itself; the alternative was to drop it and
+leave an outside caller no way to end a tick, which would make the public API a trap.
+
+### Follow-ups
+
+- The entity publication's own per-tick lists (`_ids`, `_archetypes` and their counts in
+  `RegisteredEntityPublication`) are rebuilt by every copy and swapped only after a hand-over, so a failed
+  tick leaves them consistent; nothing to fix there, but a test naming that invariant does not exist.
+- T2's follow-up about a part-written buffer is corrected in place in that entry.

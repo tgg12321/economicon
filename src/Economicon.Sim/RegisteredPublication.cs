@@ -111,6 +111,11 @@ internal abstract class RegisteredPublication
             return;
         }
 
+        // Before the first column of the tick, not after the hand-over of the one before it: a tick whose
+        // copy threw leaves the world's per-tick state empty (World.Advance), and the rows this tick's
+        // columns cover are part of that state.
+        _subscriber.StartTheTick();
+
         _check?.EnterPublication(this);
         try
         {

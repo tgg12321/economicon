@@ -16,6 +16,12 @@ public class WorldPublicationTests
     private const int Buffers = PublicationHandover<PublishedPlace>.MinimumBufferCount;
     private const int Ticks = 100;
 
+    // More rows than the reader's buffers hold, which is what a copy that does not fit is arranged with.
+    private const int TooManyRows = 5;
+
+    // What the refusal of a copy of TooManyRows rows into buffers of PlacesModule.Rows says.
+    private const string RealCounts = "of 5 rows does not fit buffers of 3 rows";
+
     private static readonly NamespacedId Other = new("places:other-view");
 
     [Test]
@@ -37,6 +43,63 @@ public class WorldPublicationTests
             Assert.That(taken.Rows[row].North, Is.EqualTo((float)PlacesModule.NorthOn(tick: 0, row)));
             Assert.That(taken.Rows[row].People, Is.EqualTo((float)PlacesModule.PeopleOn(tick: 0, row)));
         }
+    }
+
+    /// <summary>
+    /// A tick whose copy threw leaves no publication state behind: the world's contract is that the next
+    /// Advance runs the tick over on a world whose per-tick state is empty (<see cref="World.Advance"/>),
+    /// and that holds for the rows a publication's columns had copied when the reader's writer threw
+    /// (work/m4-publication/progress.md, T9). The bug it catches: the copy counting those rows twice, so
+    /// every later tick fails with a capacity error naming rows no tick ever had.
+    /// </summary>
+    [Test]
+    public void Advance_AfterATickWhoseWriterThrew_StillPublishesTheNextTick()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new PlacesModule()]);
+        var handover = new PublicationHandover<PublishedPlace>(Buffers, PlacesModule.Rows);
+        world.Subscribe(
+            PlacesModule.View,
+            new Publication<PublishedPlace>(handover, new RefusingPlaceWriter(refusesCall: 1)));
+
+        Assert.Throws<NotSupportedException>(world.Advance);
+        world.Advance();
+
+        Assert.That(handover.TryTake(out var taken), Is.True);
+        Assert.That(taken.Rows.Length, Is.EqualTo(PlacesModule.Rows));
+
+        // The failed tick never closed, so the tick that went through is the same one over again.
+        Assert.That(taken.Tick, Is.EqualTo(0));
+        for (var row = 0; row < PlacesModule.Rows; row++)
+        {
+            Assert.That(taken.Rows[row].East, Is.EqualTo((float)PlacesModule.EastOn(tick: 0, row)));
+            Assert.That(taken.Rows[row].North, Is.EqualTo((float)PlacesModule.NorthOn(tick: 0, row)));
+            Assert.That(taken.Rows[row].People, Is.EqualTo((float)PlacesModule.PeopleOn(tick: 0, row)));
+        }
+    }
+
+    /// <summary>
+    /// The capacity refusal names the rows the publication really has, on the tick after a failed one as on
+    /// any other: the counts in it are of this tick's copy and never of what an earlier tick had copied
+    /// before it failed (work/m4-publication/progress.md, T9).
+    /// </summary>
+    [Test]
+    public void Advance_AfterATickWhosePublicationDidNotFitTheReader_FailsAgainWithTheRowsItReallyHas()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new PlacesModule(rowCount: TooManyRows)]);
+        var handover = new PublicationHandover<PublishedPlace>(Buffers, PlacesModule.Rows);
+        world.Subscribe(PlacesModule.View, new Publication<PublishedPlace>(handover, new PublishedPlaceWriter()));
+
+        var first = Assert.Throws<ArgumentOutOfRangeException>(world.Advance);
+        var second = Assert.Throws<ArgumentOutOfRangeException>(world.Advance);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.Message, Does.Contain(RealCounts));
+            Assert.That(second.Message, Does.Contain(RealCounts));
+            Assert.That(handover.TryTake(out _), Is.False);
+        });
     }
 
     [Test]

@@ -77,4 +77,12 @@ public abstract class Publication
     /// was published before belongs to ticks this subscription was not copied on.
     /// </summary>
     internal abstract void Subscribed();
+
+    /// <summary>
+    /// The copy of a tick is about to start, so nothing of the tick before it is left in what the copy
+    /// builds up. The world calls it before the first column of every tick rather than relying on the
+    /// hand-over of the tick before: a tick whose copy threw leaves the publication as empty as it leaves
+    /// the rest of the world's per-tick state (<see cref="World.Advance"/>).
+    /// </summary>
+    internal abstract void StartTheTick();
 }

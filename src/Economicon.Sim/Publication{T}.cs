@@ -91,16 +91,15 @@ public sealed class Publication<T> : Publication
         var rowCount = this.RowsEveryColumnCovers();
         _handover.Publish(tick, rowCount, fromRows);
         _rowsPublished = rowCount;
-        this.StartTheNextTick();
+
+        // Also here, and not only where the world starts a tick: Copy and Publish are public, and a caller
+        // that drives one publication by hand has no other way to say that a tick is over.
+        this.StartTheTick();
     }
 
-    internal override void Subscribed()
-    {
-        this.StartTheNextTick();
-        _handover.StartsAfresh();
-    }
+    internal override void Subscribed() => _handover.StartsAfresh();
 
-    private void StartTheNextTick()
+    internal override void StartTheTick()
     {
         Array.Fill(_copied, NotACopiedColumn);
         _columns = 0;
