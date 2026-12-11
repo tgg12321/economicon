@@ -9,7 +9,6 @@
 **Before you merge:**
 - Loading now refuses a span of versions nothing could ever fit; before it allowed it
 - The list of needed mods you can read out changed shape; nothing outside reads it yet
-- One Linux check went red on an unrelated wobble; read the fresh run on the request
 
 ## Details
 
@@ -184,12 +183,12 @@ above).
 built against this worktree: GREEN in 10.2s, with `git -C ../tradegame-game status --porcelain` printing
 nothing before and after.
 
-**CI needs one more look.** The run at the previous head was green on all five jobs. The run at this head
-(before the finish commit) was green on windows-latest, macos-latest and native-aot, and red on
-ubuntu-latest on one allocation test in the simulation code this goal does not touch
-(`Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating`, 240 bytes out either way); `compare-trails`
-went red only because that job then skipped writing its Linux hash trail, leaving nothing to compare. The
-same test failed once on this PC early in the goal with the opposite sign and has passed in every run since,
-including all three full gates here, which is why it is read as that test's own flakiness and not as this
-goal's doing - it is listed as a follow-up above. Re-running a job is not something an agent may do here, so
-the finish commit re-runs the whole workflow; the result on the pull request is the one that counts.
+**CI on the head of this request: green on all five jobs** - windows-latest, macos-latest, ubuntu-latest,
+native-aot and compare-trails (run 48707037965).
+
+The run before it, at the same tree but for the summary and status files, was red on ubuntu-latest on one
+allocation test in the simulation code this goal does not touch
+(`Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating`, 240 bytes out), and `compare-trails` went red
+only because that job then skipped writing its Linux hash trail, leaving nothing to compare. The same test
+failed once on this PC early in the goal with the opposite sign and has passed in every run since, including
+all three full gates here and the green run above; it is a follow-up for whoever owns it.

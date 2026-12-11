@@ -774,3 +774,7 @@ the whole workflow at the head; its result is the one the summary and the pull r
 **The previous head's CI.** Run 48700537206 at `5d016dc`, the same tree but for one test method and this
 file, was green on all five jobs - which is the other reason the ubuntu red is read as the flake and not as
 this goal's doing.
+
+**CI green at the head.** Run 48707037965 at `81b59ef`, the finish commit: windows-latest, macos-latest,
+ubuntu-latest, native-aot and compare-trails all success. The ubuntu red above was that test's own
+flakiness, as the two opposite signs said. Pull request #24.
