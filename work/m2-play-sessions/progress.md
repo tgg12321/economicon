@@ -1677,3 +1677,125 @@ $ xxd the run folder's commands.ecmd | head -2        the marks behind the heade
   scenario across the three operating systems anyway.
 - **`econ` has no verb that reads a store directly.** The trail is read through the scenario's claims in
   `report.json`; a state query verb is `m2-queries-watches`' work.
+
+## 2026-12-11 — T10: a mod gives its own orders, from a file of its own
+
+The stand-in mod now ships a scenario file that gives its dispatch desk orders from two player slots: one
+its own validation takes, one it refuses. The file names the mod's command type by the `pack:name` the mod
+registered and writes the mod's payload as the bytes of the mod's own input type. Nothing of the engine was
+touched: the whole task is the mod's data file and a test of it.
+
+### Decision: a second file of the mod's own, not orders added to the one it already ships (T10, 2026-12-11)
+
+**Options:**
+- (a) **A file of its own, `testmods/TestMod/scenarios/dispatch.json`** (chosen). The mod's two shipped
+  worlds are different worlds: `stockroom.json` is the mod's stores and its own system with no orders at
+  all, and the orders belong to the mod's dispatch desk (`DispatchModule`), a module the stockroom file
+  does not name. One file per world keeps each one's claims about that world alone, and the mod's csproj
+  already publishes `scenarios/*.json`, so the second file travels beside the mod with no build change.
+- (b) **Add the desk's module and its orders to `stockroom.json`.** One file, but it would then build a
+  world of two of the mod's modules and carry the claims of both, and the three tests that read the
+  stockroom run's systems and metrics would be reading a run of a world that is no longer the one they are
+  about. A file nobody could read as "the mod's stockroom" any more.
+
+**Sources:** the shapes in this repo - `testmods/TestMod/TestMod.csproj` (the `scenarios/*.json` glob that
+publishes a mod's files under `testmod/`), `DispatchModule` (the mod's command type, its validation and its
+own reason), `docs/formats/scenario-file.md` (the `commands` section and the hex payload stopgap, A5), and
+`scenarios/turn-order.json` (the engine's own multi-slot file, T9). No external source: a question about
+this repo's own layout.
+
+### The file as shipped
+
+`testmod/scenarios/dispatch.json`, format 2, `testmod:dispatch-desk-orders`, 4 ticks, 2 slots, 2 orders:
+
+- slot 0 after tick 0: 4 crates down lane 1, taken, so the claim at tick 1 is 4 crates on that lane;
+- slot 1 after tick 1: 7 more down the same lane, which is one over what the lane holds, so the mod refuses
+  it for its own reason and the claim at the last tick is still 4.
+
+The refused order's size is what the lane has left plus one, so the refusal is the mod's own check reading
+the state the accepted order left - not a payload the mod could have refused on sight. A fourth claim reads
+the lane the mod's own system fills (one crate a tick, 4 after four ticks), so the file shows the mod's
+system and the mod's orders in one run.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 22.5s** (build 6.4s, fast tests 12.2s, guard scan
+3.9s). No new "Notes for review" line: this task changed no setting, no declared public API and no expected
+output.
+
+`TestModScriptedCommandTests` (new, 5, `Economicon.Cli.Tests`):
+
+- `TheModsScenarioOfItsOwnOrders_NamesTheModsModuleAndTwoPlayerSlots` - the shipped file resolves against a
+  catalog holding the mod's module alone, with the two slots it scripts;
+- `Run_WithTheModsScenarioOfItsOwnOrders_ExitsZeroAndPasses` - the run through the entry point exits 0 and
+  reports `pass`;
+- `..._PassesTheClaimOnWhatTheAcceptedOrderChanged` - the claim on the mod's store at the tick the turn
+  delay pointed the order at holds, with 4 as both the expected and the actual value;
+- `..._ListsTheRefusedOrderWithTheModsOwnCommandType` - 2 submitted, 1 applied, 1 rejected, and the refused
+  one listed as tick 2, slot 1, sequence 0, `testmod:dispatch`, `testmod:lane-full`;
+- `..._RecordsBothOrdersInTheRunsCommandLog` - the run folder's `commands.ecmd` read back holds both
+  orders, the refused one included, with the ticks and the sequence numbers the session gave them and the
+  mod's payload bytes whole.
+
+**Proof the tests can fail** (each mutation made in the shipped file, run, and undone):
+
+| Mutation | What went red |
+|---|---|
+| the second order asks for 6 crates, which the lane still has, so the mod takes it | 3 of 5: the run's claim at the last tick, the refusal in the report, the log's payload |
+| both orders come from slot 0 | 2 of 5: the refusal's slot and the log's slots |
+| the accepted order goes down the lane the mod's own system fills | 4 of 5 |
+
+**No engine file names TestMod** (for the summary):
+
+```
+$ git grep -n -i -E "testmod" -- src/ scenarios/ quality/ docs/design/
+(no match)
+```
+
+The name appears only in `testmods/`, in `tests/` and in the two format documents' examples
+(`docs/formats/scenario-file.md`, `docs/formats/report-file.md`), where it illustrates the format a mod
+writes its orders and its refusals in.
+
+**Looked at it, not only the tests.** The owner's PC, the shipped file through a throwaway host under
+git-ignored `tmp/` that hands the mod's module in (A2), since the `econ` binary's own catalog holds no mod
+until the mod loader exists (M6):
+
+```
+$ look tmp/t10/runs --json                                                              exit 0
+{"scenario":"testmod:dispatch-desk-orders","pass":true,...,"ticksRun":4,"ticks":4,"systems":2,
+ "assertions":{"total":4,"failed":0,"listed":[]},"errors":{"total":0,"listed":[]},
+ "commands":{"submitted":2,"applied":1,"rejected":1}}
+
+$ report.json
+"commands": { "submitted": 2, "applied": 1, "rejected": 1, "rejectedLimit": 64, "rejectedListed": 1,
+  "slots": [ { "slot": 0, "submitted": 1, "applied": 1, "rejected": 0 },
+             { "slot": 1, "submitted": 1, "applied": 0, "rejected": 1 } ] },
+"rejectedCommands": [
+  { "tick": 2, "slot": 1, "sequence": 0, "type": "testmod:dispatch", "reason": "testmod:lane-full" } ]
+every claim passed: lane 1 holds 0 at tick 0, 4 at tick 1 and 4 at tick 3; the mod's own lane holds 4
+"hashTrail" ends { "tick": 3, "hash": "d5339dee56f31073" }
+
+$ log.jsonl
+{"world":1,"tick":2,"system":"engine:apply-commands",...,"category":"engine:commands",
+ "message":"Rejected command 'testmod:dispatch' from player slot 1 with sequence 0: testmod:lane-full"}
+
+$ xxd the run folder's commands.ecmd | head -2        the mod's command type in the log's own header
+00000000: 4543 4d44 0100 0400 0002 0000 0010 0000  ECMD............
+00000010: 0074 6573 746d 6f64 3a64 6973 7061 7463  .testmod:dispatc
+```
+
+### Notes for review (the reason for each)
+
+- Nothing. This task changed no setting, no analyzer, no declared public API, no expected-output
+  (`.verified.*`) file and no test of anyone else's: it added one data file under `testmods/` and one test
+  file.
+
+### Follow-ups noticed
+
+- **The format document names only one of the mod's two scenario files.**
+  `docs/formats/scenario-file.md` says the stand-in mod's `stockroom.json` is published under the mod's own
+  folder, as the example of a mod shipping a scenario. It is still true, and `dispatch.json` is published
+  the same way; one more clause would name both.
+- **A mod's scenario cannot be run from the shell.** Both of the mod's files run only in-process, through a
+  host that hands the module in; the `econ` binary's catalog holds the engine's modules alone until the mod
+  loader exists (M6). That is why this task's look used a throwaway host rather than `econ run`.
