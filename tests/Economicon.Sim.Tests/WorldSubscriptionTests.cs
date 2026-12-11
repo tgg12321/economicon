@@ -185,10 +185,11 @@ public class WorldSubscriptionTests
         return took;
     }
 
-    // How many publications the reader took while the world advanced the next so many ticks, the newest
-    // tick among them, and the ticks the stretch ran from and to. The first tick is read here rather than
-    // by the caller, so the reader is certainly taking over the whole stretch however the machine schedules
-    // it: between two statements of the caller it could be held off for longer than the stretch itself.
+    // How many publications the reader took while the world advanced the next so many ticks and once
+    // after them, the newest tick among them, and the ticks the stretch ran from and to. The first tick is
+    // read here rather than by the caller, so the reader is certainly taking over the whole stretch however
+    // the machine schedules it: between two statements of the caller it could be held off for longer than
+    // the stretch itself.
     private static (int Took, long Newest, long From, long To) TookWhileTheWorldAdvanced(
         World world, PublicationHandover<PublishedPlace> handover, long ticks)
     {
@@ -201,17 +202,27 @@ public class WorldSubscriptionTests
         var from = world.Tick;
         while (world.Tick <= from + ticks && DateTime.UtcNow < until)
         {
-            if (!handover.TryTake(out var taken))
-            {
-                continue;
-            }
-
-            newest = taken.Tick;
-            handover.Release();
-            took++;
+            TakeIfHandedOver(handover, ref took, ref newest);
         }
 
+        // Once more after the stretch, which is the drain a reader that was held off for all of it still
+        // makes: the hand-over keeps the newest publication until a reader takes it, so one copied before
+        // the ask landed would otherwise be the first thing taken after subscribing again.
+        TakeIfHandedOver(handover, ref took, ref newest);
         return (took, newest, from, world.Tick);
+    }
+
+    private static void TakeIfHandedOver(
+        PublicationHandover<PublishedPlace> handover, ref int took, ref long newest)
+    {
+        if (!handover.TryTake(out var taken))
+        {
+            return;
+        }
+
+        newest = taken.Tick;
+        handover.Release();
+        took++;
     }
 
     private static bool Advanced(World world, long past)
