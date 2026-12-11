@@ -135,6 +135,8 @@ static Economicon.Core.DMath.Sign(Economicon.Core.Fixed64 value) -> int
 static Economicon.Core.DMath.Sign(long value) -> int
 static Economicon.Core.DMath.Ceiling(Economicon.Core.Fixed64 value) -> long
 static Economicon.Core.DMath.Floor(Economicon.Core.Fixed64 value) -> long
+static Economicon.Core.DMath.FloorDivide(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
+static Economicon.Core.DMath.FloorDivide(long left, long right) -> long
 static Economicon.Core.DMath.Round(Economicon.Core.Fixed64 value) -> long
 static Economicon.Core.DMath.Truncate(Economicon.Core.Fixed64 value) -> long
 static Economicon.Core.DMath.Add(long left, long right) -> long
@@ -477,6 +479,8 @@ static Economicon.Core.DMath.TryAbs(long value, out long distance) -> bool
 static Economicon.Core.DMath.TryAdd(long left, long right, out long sum) -> bool
 static Economicon.Core.DMath.TryClamp(long value, long minimum, long maximum, out long clamped) -> bool
 static Economicon.Core.DMath.TryExp(Economicon.Core.Fixed64 value, out Economicon.Core.Fixed64 exponential) -> bool
+static Economicon.Core.DMath.TryFloorDivide(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right, out Economicon.Core.Fixed64 quotient) -> bool
+static Economicon.Core.DMath.TryFloorDivide(long left, long right, out long quotient) -> bool
 static Economicon.Core.DMath.TryLog(Economicon.Core.Fixed64 value, out Economicon.Core.Fixed64 logarithm) -> bool
 static Economicon.Core.DMath.TryMultiply(long left, long right, out long product) -> bool
 static Economicon.Core.DMath.TryPow(Economicon.Core.Fixed64 value, Economicon.Core.Fixed64 exponent, out Economicon.Core.Fixed64 power) -> bool

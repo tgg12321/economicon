@@ -142,7 +142,7 @@ jobs:
           "$RUNNER_TEMP/econ-aot/econ" rules samples --json > "$RUNNER_TEMP/rules-aot.json"
           cat "$RUNNER_TEMP/rules-aot.json"
       - name: The native binary reaches the recorded rules fingerprint
-        run: grep -F '"fingerprint":"0x6B7EAA2172098DAB"' "$RUNNER_TEMP/rules-aot.json"
+        run: grep -F '"fingerprint":"0x73AC6E0BC80181A4"' "$RUNNER_TEMP/rules-aot.json"
       - name: The two rules outputs are byte-identical
         run: cmp "$RUNNER_TEMP/rules-jit.json" "$RUNNER_TEMP/rules-aot.json"
       # log.jsonl and metrics.json carry ticks and never a measured time, so the native binary must write the

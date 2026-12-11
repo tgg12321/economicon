@@ -15,6 +15,19 @@ internal static class FixtureGame
     /// <summary>A fixture game build takes a few seconds; a minute means something is stuck.</summary>
     public static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(1);
 
+    /// <summary>
+    /// The determinism rules as the file the gate's own build already made, given to every project of a game
+    /// build - the game and the engine copy it references - as a global property, so neither builds
+    /// Economicon.Analyzers again (quality/Economicon.props, EconomiconAnalyzersAssembly). Compiling that
+    /// project, with every analyzer package run over it, was a fifth of a fixture game build (6.3 s against
+    /// 4.9 s, medians of four with the compiler server off, owner's PC, 2026-12-10), on hosted Windows runners
+    /// whose CPUs the rest of the suite shares while these builds run against a minute. What these tests
+    /// are about - the engine's configuration beside a game outside the solution - is not in it. A real game
+    /// still builds the rules through the project reference, as every project of the engine's own solution
+    /// does in every gate.
+    /// </summary>
+    public static string BuiltRules => $"-p:EconomiconAnalyzersAssembly={FixtureProject.RulesAssembly}";
+
     /// <summary>The game prints two lines and exits; half a minute means something is stuck.</summary>
     public static readonly TimeSpan RunTimeout = TimeSpan.FromSeconds(30);
 

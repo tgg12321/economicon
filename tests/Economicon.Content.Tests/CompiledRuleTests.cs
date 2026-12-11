@@ -57,9 +57,10 @@ public class CompiledRuleTests
     }
 
     // T1: 'and' and 'or' stop early, left to right, so a rule can guard an operation that would fail.
-    [TestCase("w == 0 or 10 / w > 3", new long[] { 1, 1, 0, 1 })]
-    [TestCase("w != 0 and 10 / w > 3", new long[] { 0, 1, 0, 0 })]
-    [TestCase("not (w != 0 and 10 / w > 3)", new long[] { 1, 0, 1, 1 })]
+    [TestCase("w == 0 or 10 // w > 3", new long[] { 1, 1, 0, 1 })]
+    [TestCase("w != 0 and 10 // w > 3", new long[] { 0, 1, 0, 0 })]
+    [TestCase("not (w != 0 and 10 // w > 3)", new long[] { 1, 0, 1, 1 })]
+    [TestCase("w == 0 or 10 / w > 3.0", new long[] { 1, 1, 0, 1 })]
     public void Evaluate_ASideThatStoppingEarlyNeverReaches_DoesNotFailTheRow(string text, long[] expected)
     {
         var rule = Compiled.Rule(text, Bool, Stock);
@@ -73,7 +74,7 @@ public class CompiledRuleTests
     public void Evaluate_AGuardInsideASideThatIsNotReached_DoesNotReachItsOwnSideEither()
     {
         // Row 0: 'p' is true, so nothing right of 'or' is reached, though the inner guard 'w >= 0' holds.
-        var rule = Compiled.Rule("p or (w >= 0 and 10 / w > 3)", Bool, StockBehindAGate);
+        var rule = Compiled.Rule("p or (w >= 0 and 10 // w > 3)", Bool, StockBehindAGate);
 
         var results = Compiled.Evaluate(rule, new SampleRows([1, 0, 0, 1], [0, 2, 5, 5]), 4);
 
@@ -98,7 +99,7 @@ public class CompiledRuleTests
     {
         const int Rows = 300;
         var stock = Enumerable.Range(0, Rows).Select(row => (long)(row % 7) - 3).ToArray();
-        var rule = Compiled.Rule("w == 0 or 100 / w + w > 30", Bool, Stock);
+        var rule = Compiled.Rule("w == 0 or 100 // w + w > 30", Bool, Stock);
         var rows = new SampleRows(stock);
         var scratch = new long[rule.ScratchLength];
         var oneAtATime = new long[Rows];
@@ -126,7 +127,7 @@ public class CompiledRuleTests
     [Test]
     public void Evaluate_WhateverTheScratchAndTheFailuresHeldBefore_GivesTheSameResultsAndNoFailure()
     {
-        var rule = Compiled.Rule("wb == 2 or 10 / (wb - 2) + wa * 3 > 0", Bool, SampleRows.Catalogue);
+        var rule = Compiled.Rule("wb == 2 or 10 // (wb - 2) + wa * 3 > 0", Bool, SampleRows.Catalogue);
         var rows = SampleRows.OfTheCatalogue;
         var scratch = new long[rule.ScratchLength];
         Array.Fill(scratch, 0x5555_5555_5555_5555);
@@ -194,7 +195,7 @@ public class CompiledRuleTests
         // 31 levels, each a division guarded by the 'and' before it and holding the next level in its own
         // right side: a guard inside a guard, 31 deep. The row where 'w' is zero reaches none of them.
         const int Levels = RuleParser.MaxDepth - 1;
-        var text = string.Concat(Enumerable.Repeat("w != 0 and 10 / w > 0 and (", Levels)) + "true" + new string(')', Levels);
+        var text = string.Concat(Enumerable.Repeat("w != 0 and 10 // w > 0 and (", Levels)) + "true" + new string(')', Levels);
         var rule = Compiled.Check(text, Bool, Stock);
         var results = Array.Empty<long>();
 
@@ -239,6 +240,7 @@ public class CompiledRuleTests
         yield return Case("fa - fb", Fixed, row => (SampleRows.Fa(row) - SampleRows.Fb(row)).Raw);
         yield return Case("fa * fb", Fixed, row => (SampleRows.Fa(row) * SampleRows.Fb(row)).Raw);
         yield return Case("fa / fb", Fixed, row => (SampleRows.Fa(row) / SampleRows.Fb(row)).Raw);
+        yield return Case("fa // fb", Fixed, row => DMath.FloorDivide(SampleRows.Fa(row), SampleRows.Fb(row)).Raw);
         yield return Case("-fa", Fixed, row => (-SampleRows.Fa(row)).Raw);
         yield return Case("fa < fc", Bool, row => Bit(SampleRows.Fa(row) < SampleRows.Fc(row)));
         yield return Case("fa <= fc", Bool, row => Bit(SampleRows.Fa(row) <= SampleRows.Fc(row)));
@@ -247,11 +249,13 @@ public class CompiledRuleTests
         yield return Case("fa == fc", Bool, row => Bit(SampleRows.Fa(row) == SampleRows.Fc(row)));
         yield return Case("fa != fc", Bool, row => Bit(SampleRows.Fa(row) != SampleRows.Fc(row)));
 
-        // long: DMath's checked forms, and C#'s own division (T1: it drops the remainder).
+        // long: DMath's checked forms. '/' gives the Fixed64 quotient, as the two converted to Fixed64 and
+        // divided give it, and '//' rounds down (questions.md A5, reversed 2026-12-10).
         yield return Case("wa + wb", Whole, row => DMath.Add(SampleRows.Wa(row), SampleRows.Wb(row)));
         yield return Case("wa - wb", Whole, row => DMath.Subtract(SampleRows.Wa(row), SampleRows.Wb(row)));
         yield return Case("wa * wb", Whole, row => DMath.Multiply(SampleRows.Wa(row), SampleRows.Wb(row)));
-        yield return Case("wa / wb", Whole, row => SampleRows.Wa(row) / SampleRows.Wb(row));
+        yield return Case("wa / wb", Fixed, row => ((Fixed64)SampleRows.Wa(row) / (Fixed64)SampleRows.Wb(row)).Raw);
+        yield return Case("wa // wb", Whole, row => DMath.FloorDivide(SampleRows.Wa(row), SampleRows.Wb(row)));
         yield return Case("-wa", Whole, row => DMath.Subtract(0, SampleRows.Wa(row)));
         yield return Case("wa < wb", Bool, row => Bit(SampleRows.Wa(row) < SampleRows.Wb(row)));
         yield return Case("wa <= wb", Bool, row => Bit(SampleRows.Wa(row) <= SampleRows.Wb(row)));

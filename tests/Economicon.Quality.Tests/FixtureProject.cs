@@ -23,7 +23,7 @@ internal static class FixtureProject
     /// src/, and dozens of them run at once, in a process each. quality/Economicon.props gives a project that
     /// names this file the rules without building them (EconomiconAnalyzersAssembly).
     /// </summary>
-    private static string RulesAssembly
+    public static string RulesAssembly
     {
         get
         {

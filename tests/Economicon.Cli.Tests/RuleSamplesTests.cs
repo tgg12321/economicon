@@ -21,9 +21,9 @@ public class RuleSamplesTests
     // The whole set's outcome, the same on every OS and CPU: Fixed64 and DMath are integer arithmetic. The
     // fingerprint was read off the compiled rules' own results, which is sound because the same test holds
     // every one of them equal to the plain reading's.
-    internal const ulong RecordedFingerprint = 0x6B7E_AA21_7209_8DAB;
-    private const int RecordedRowsCompared = 59_124;
-    private const int RecordedRowsThatFail = 23_676;
+    internal const ulong RecordedFingerprint = 0x73AC_6E0B_C801_81A4;
+    private const int RecordedRowsCompared = 59_779;
+    private const int RecordedRowsThatFail = 23_133;
 
     private static readonly RulePosition Start = new("samples", "rules", 1, 1);
 

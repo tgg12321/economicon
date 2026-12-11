@@ -139,11 +139,14 @@ internal ref struct RuleBatch<TValues>
             case RuleOperation.MultiplyFixed:
                 EachChecked<RuleBinaryOperations.MultiplyFixed>(left, right, target, failures);
                 return true;
-            case RuleOperation.DivideLong:
-                EachChecked<RuleBinaryOperations.DivideLong>(left, right, target, failures);
+            case RuleOperation.Divide:
+                EachChecked<RuleBinaryOperations.Divide>(left, right, target, failures);
                 return true;
-            case RuleOperation.DivideFixed:
-                EachChecked<RuleBinaryOperations.DivideFixed>(left, right, target, failures);
+            case RuleOperation.FloorDivideLong:
+                EachChecked<RuleBinaryOperations.FloorDivideLong>(left, right, target, failures);
+                return true;
+            case RuleOperation.FloorDivideFixed:
+                EachChecked<RuleBinaryOperations.FloorDivideFixed>(left, right, target, failures);
                 return true;
             case RuleOperation.Pow:
                 EachChecked<RuleBinaryOperations.Pow>(left, right, target, failures);
