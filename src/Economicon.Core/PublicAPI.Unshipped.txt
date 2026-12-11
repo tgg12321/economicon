@@ -487,3 +487,6 @@ static Economicon.Core.Fixed64.TryMultiply(Economicon.Core.Fixed64 left, Economi
 static Economicon.Core.NumberText.SaidPlainly(Economicon.Core.NumberTextFault fault) -> string!
 Economicon.Core.AddedCostLimit.AddedCostLimit(string! ofScenario, System.TimeSpan atMostOnItsMedian) -> void
 Economicon.Core.AddedCostLimit.AtMostOnItsMedian.get -> System.TimeSpan?
+Economicon.Core.EntityIdAllocator.MaximumLiveIds.get -> int
+Economicon.Core.EntityIdAllocator.ReasonItIsNotAState(System.ReadOnlySpan<uint> reuseCounters, System.ReadOnlySpan<int> freeSlots) -> string?
+Economicon.Core.EntityIdAllocator.Restore(System.ReadOnlySpan<uint> reuseCounters, System.ReadOnlySpan<int> freeSlots) -> void
