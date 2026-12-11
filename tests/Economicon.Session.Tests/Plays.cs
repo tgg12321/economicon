@@ -30,9 +30,15 @@ internal static class Plays
     /// <summary>The command type of <see cref="OrdersModule"/>, read once as a host reads it.</summary>
     internal static readonly NamespacedId PostType = new(OrdersModule.Post);
 
-    /// <summary>A loopback network of <paramref name="peerCount"/> peers with the transport's own defaults.</summary>
-    internal static LoopbackNetwork Network(int peerCount = 1) =>
-        new(peerCount, LoopbackNetwork.DefaultMessageByteLimit, LoopbackNetwork.DefaultInboxByteCapacity);
+    /// <summary>
+    /// A loopback network of <paramref name="peerCount"/> peers carrying the messages a session of the
+    /// engine's own capacities needs, unless a test names its own numbers.
+    /// </summary>
+    internal static LoopbackNetwork Network(
+        int peerCount = 1,
+        int messageByteLimit = PlaySessionBuilder.DefaultMessageByteLimit,
+        int inboxByteCapacity = LoopbackNetwork.DefaultInboxByteCapacity) =>
+        new(peerCount, messageByteLimit, inboxByteCapacity);
 
     /// <summary>
     /// A builder of a session over <paramref name="transport"/> carrying the orders module's command type,
@@ -46,7 +52,9 @@ internal static class Plays
         int orderingPeer = 0,
         IReadOnlyList<NamespacedId>? commandTypes = null,
         int payloadByteLimit = PlaySessionBuilder.DefaultCommandPayloadByteLimit,
-        CommandLogWriter? commandLog = null) =>
+        CommandLogWriter? commandLog = null,
+        int gatheredCommandCapacity = PlaySessionBuilder.DefaultGatheredCommandCapacity,
+        int gatheredPayloadByteCapacity = PlaySessionBuilder.DefaultGatheredPayloadByteCapacity) =>
         new(world, transport)
         {
             SlotCount = slotCount,
@@ -55,6 +63,8 @@ internal static class Plays
             CommandTypes = commandTypes ?? [PostType],
             CommandPayloadByteLimit = payloadByteLimit,
             CommandLog = commandLog,
+            GatheredCommandCapacity = gatheredCommandCapacity,
+            GatheredPayloadByteCapacity = gatheredPayloadByteCapacity,
         };
 
     /// <summary>A session whose own peer gathers the turns, over a loopback network of its own.</summary>

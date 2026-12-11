@@ -49,7 +49,9 @@ internal static class OnePlayerSession
         ArgumentNullException.ThrowIfNull(world);
 
         var network = new LoopbackNetwork(
-            PeerCount, LoopbackNetwork.DefaultMessageByteLimit, LoopbackNetwork.DefaultInboxByteCapacity);
+            PeerCount,
+            PlaySessionBuilder.DefaultMessageByteLimit,
+            LoopbackNetwork.DefaultInboxByteCapacity);
         return new PlaySessionBuilder(world, network.PeerAt(0))
         {
             SlotCount = slotCount,

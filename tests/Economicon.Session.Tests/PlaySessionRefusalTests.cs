@@ -70,11 +70,11 @@ public class PlaySessionRefusalTests
         var builder = Plays.Builder(
             host.Build(new OrdersModule()),
             Plays.Network().PeerAt(0),
-            payloadByteLimit: LoopbackNetwork.DefaultMessageByteLimit);
+            payloadByteLimit: PlaySessionBuilder.DefaultMessageByteLimit);
 
         Assert.That(
             builder.Build,
-            Throws.InstanceOf<ArgumentOutOfRangeException>().With.Message.Contains("over the 65536 bytes"));
+            Throws.InstanceOf<ArgumentOutOfRangeException>().With.Message.Contains("over the 163853 bytes"));
     }
 
     [Test]

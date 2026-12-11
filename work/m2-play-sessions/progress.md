@@ -3348,3 +3348,103 @@ green; it was re-run alone and its result is recorded with the gate line below. 
 Green at the branch head 66c4dcf (run 48716560642): `check (ubuntu-latest)`, `check (windows-latest)`,
 `check (macos-latest)`, `native-aot` and `compare-trails` all succeeded. The *Gates* item's CI clause is met;
 its `../tradegame-game` clause is still unrun and stays for the next finish session.
+
+## T11 (2026-12-11): A turn that cannot be sent is now a session that cannot be built
+
+### Decision: how a turn that does not fit one message stops being a wedge (T11, 2026-12-11)
+**Options:**
+- **(a) One number for the pile and the message, judged when the session is built.** The ordering peer may
+  hold `GatheredCommandCapacity` commands and `GatheredPayloadByteCapacity` payload bytes for ticks to come,
+  and every one of them may target one tick, so the largest turn it can gather is
+  `TurnHeaderBytes + capacity * SmallestRecordBytes + payloadByteCapacity` - 13 + 4,096 x 24 + 65,536 =
+  163,853 bytes at the engine's defaults. `PlaySession.RefuseWhatOneMessageCannotCarry` (called from
+  `RefuseCapacitiesNoSessionCanHave`) refuses a session whose transport carries less than that, and
+  `PlaySessionBuilder.DefaultMessageByteLimit` is that number, so the engine's own runs are consistent by
+  construction. Nothing can be refused in the middle of a tick, because a pile that fits is checked before a
+  command is ever kept. Prior art agrees that a turn carries whatever the players ordered and the transport
+  frames it: Pyrogenesis schedules commands for turn N + 2 and a client simply waits for every peer's
+  commands for a turn, and the Age of Empires design tags each message with its turn and sequence and
+  discards one that arrives for a past turn - neither truncates a turn or drops an order because the turn
+  grew (sources below).
+- **(b) `OrderingPeer.Keep` refuses the command that would make that tick's turn too big.** Keeps the 64 KiB
+  default and a datagram-sized message, and needs a per-tick byte tally (the ticks in flight are bounded by
+  k + 1, so a ring of k + 1 counters keeps it O(1) a command). But a player's legitimate order would be
+  dropped for a reason that has nothing to do with the order, mid-run, after `Submit` already gave it a
+  sequence number; the refusal would reach the host as an exception out of `TryAdvance` per command, which is
+  the shape that crashes a run today (finding 2, task T12); and the pile would stay deliberately bigger than
+  anything a turn can carry, which is the inconsistency that caused the bug.
+
+**Sources:** a web search of lockstep turn handling, read in this session: the Pyrogenesis `TurnManager`
+documentation (https://docs.wildfiregames.com/pyrogenesis/TurnManager_8h.html) - commands are scheduled for
+turn N + 2, a client does not simulate a turn until it has every other client's commands for it, and freezes
+if it reaches `CURRENT_TURN + COMMAND_DELAY - 1`; and "1500 Archers on a 28.8" on the Age of Empires
+communications turn and its per-message turn number and sequence
+(https://www.gamedeveloper.com/view/feature/3094/1500_archers_on_a_288_network_.php). Measurement of our own:
+the arithmetic above, and the two runs below.
+
+**Chosen:** (a). It makes the invariant the goal rests on - a gathered turn can always be sent - true by
+construction and checkable once, at build, with the numbers in the message. The cost is memory: the session's
+received and turn buffers and the ordering peer's writer go from 64 KiB to 163,853 bytes each, about 300 KiB
+more a session, which is setup memory and not a tick's. The ordering peer's writer is now sized by its own
+pile rather than by the transport's limit, so a host with a large transport and a small pile pays less than
+before. `ByteWriter.Clear` is `_length = 0`, so the bigger buffer costs a tick nothing.
+
+### What changed
+
+- `PlaySessionBuilder.DefaultMessageByteLimit` (163,853) is the engine's message limit, derived from the turn
+  layout and the pile defaults; `OnePlayerSession.Over` and the session tests' `Plays.Network` use it.
+- `LoopbackNetwork.DefaultMessageByteLimit` (65,536) is deleted. Its doc comment claimed one turn could carry
+  a command queue's worth of commands, which was the false claim behind the bug, and no value a transport
+  picks on its own can be right for a session: the session publishes the number it needs. Nothing in
+  `../tradegame-game` names it (`git grep` there: no hit).
+- `PeerMessage.LargestTurnBytesOfAPileOf` computes the largest turn of a pile in `long`, so capacities a host
+  passes in cannot overflow the comparison.
+- `PlaySession.TryAdvance` now documents the `InvalidOperationException` a peer's command past the pile's room
+  raises, which is the one refusal left on that path and leaves the session playable.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 32.6s** (build 15.9s, tests 14.0s, guard scan 2.8s),
+  with the same seven notes for review this branch has had all along.
+- Red first: with the old 64 KiB limit,
+  `TryAdvance_OfATickOfAsManyLargestPayloadCommandsAsThePileHolds_CarriesThemAllAndPlaysOn` and
+  `TryAdvance_OfATickOfTwoThousandCommands_AppliesThemAllInThatTick` both failed with
+  `ByteFormatException: At byte 65533, writing UInt64: needs 8 bytes, the limit is 65536`, and
+  `Build_WhereAFullPileWouldNotFitOneTurn_NamesThePileTheTurnAndTheLimit` failed because nothing refused it.
+  All four pass now (`Economicon.Session.Tests`: 64 passed).
+- New tests (`tests/Economicon.Session.Tests/PlaySessionTurnSizeTests.cs`): the build refusal naming the pile
+  (4,096 commands, 65,536 payload bytes), the turn (163,853) and the limit (163,852); 64 commands of the
+  default 1,024-byte payload in one tick, all 64 carried into the world inside tick 0's turn (the world
+  refused each as a payload that does not read as an order) with the session going on to tick 2; 2,000
+  commands of a 12-byte payload in one tick, all 2,000 applied, no rejection, the ledger row showing the
+  twelve digits they posted; and a session whose pile has no room for two of the six commands sent to it,
+  which refuses those two, runs the tick with the four it kept and goes on with `Tick` at 2 and
+  `WaitingOnTurnForTick` at -1.
+- Looked at it through the binary. A scratch scenario of 2,500 orders of `engine:turn-order-mark` in one
+  tick (a turn of 70,013 bytes, which is what used to fail): `econ run ... --json` gives
+  `"pass":true, "ticksRun":3, "commands":{"submitted":2500,"applied":2500,"rejected":0}`. The shipped
+  `scenarios/turn-order.json` is unchanged: `"pass":true`, 10 submitted, 9 applied, 1 rejected.
+
+### Notes for review (the reason for each)
+
+- `src/Economicon.Net/PublicAPI.Unshipped.txt`: the deleted `LoopbackNetwork.DefaultMessageByteLimit`, whose
+  claim was the bug (above).
+- `src/Economicon.Session/PublicAPI.Unshipped.txt`: the new `PlaySessionBuilder.DefaultMessageByteLimit`.
+- No test was removed, renamed or skipped by this task; the one note about a renamed test is T7's, already
+  explained.
+
+### Follow-ups noticed
+
+- **A turn lost to a full inbox is still a wait a session cannot leave.**
+  `OrderingPeer.GatherAndSendTheTurnFor` drops the tick's commands and moves `LastGatheredTurnTick` before it
+  sends, so if `Send` were refused (a receiving peer's inbox full) the turn would never be gathered again and
+  the session would wait on that tick for good - truthfully reported by `WaitingOnTurnForTick`, but with no
+  way out. The engine's own numbers keep it out of reach (one peer, drained before gathering, and a 1 MiB
+  inbox against a 163,853-byte turn), and sending before dropping would make a retry send some peers the same
+  turn twice. It belongs with the multi-peer work, which is where a peer's inbox can really fill.
+- **A per-tick order limit a scenario can be judged against.** With the pile consistent, what bounds the
+  orders of one tick is the pile (4,096 commands) and the peer's inbox (1 MiB, about 23,000 of the smallest
+  command messages). T12 needs one number to name in its refusal; these are the two it comes from. A 5,000
+  order tick today gives a run error naming the pile ("The ordering peer holds the 4096 commands for ticks to
+  come that it has room for, and peer 0 sent another") with `"pass":false` and one tick run, which is the
+  shape T12 turns into a read-time refusal.

@@ -33,4 +33,14 @@ internal static class PeerMessage
 
     /// <summary>The fewest bytes one record of a turn can take: its header with an empty payload.</summary>
     internal const int SmallestRecordBytes = sizeof(ulong) + sizeof(int) + sizeof(long) + sizeof(uint);
+
+    /// <summary>
+    /// The bytes the turn of a pile of <paramref name="commandCapacity"/> commands and
+    /// <paramref name="payloadByteCapacity"/> payload bytes takes when every command in that pile targets
+    /// one tick, which is the largest turn a session of those capacities can gather. In <see cref="long"/>,
+    /// because capacities a host passes in can be any <see cref="int"/> and the sum of them is what is
+    /// judged against a transport's limit.
+    /// </summary>
+    internal static long LargestTurnBytesOfAPileOf(int commandCapacity, int payloadByteCapacity) =>
+        TurnHeaderBytes + ((long)commandCapacity * SmallestRecordBytes) + payloadByteCapacity;
 }

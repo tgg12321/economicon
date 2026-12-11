@@ -181,6 +181,11 @@ public sealed partial class PlaySession
     /// caller may do something else and come back.
     /// </summary>
     /// <exception cref="ByteFormatException">A message a peer sent does not read as a command or a turn.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A peer sent more commands, or more payload bytes, for ticks to come than this session's ordering peer
+    /// holds room for. It is that command that is refused: the session is where it was, so the caller may
+    /// come back and the tick runs with the commands the peer did keep.
+    /// </exception>
     public bool TryAdvance()
     {
         var tick = _world.Tick;
@@ -312,6 +317,14 @@ public sealed partial class PlaySession
                 "A command carries at least one payload byte.");
         }
 
+        RefuseWhatOneMessageCannotCarry(setup, transport);
+    }
+
+    // A command is one message and a tick's turn is one message, so both of the sizes the capacities imply
+    // have to fit the transport's limit. Judged when the session is built, because neither can be made to
+    // fit once a tick has the commands in hand.
+    private static void RefuseWhatOneMessageCannotCarry(PlaySessionBuilder setup, ITransport transport)
+    {
         var leastMessageBytes = PeerMessage.CommandHeaderBytes + setup.CommandPayloadByteLimit;
         if (transport.MessageByteLimit < leastMessageBytes)
         {
@@ -323,6 +336,26 @@ public sealed partial class PlaySession
                     $"A command of {setup.CommandPayloadByteLimit} payload bytes is a message of "
                     + $"{leastMessageBytes} bytes, over the {transport.MessageByteLimit} bytes a message of "
                     + $"this transport may carry."));
+        }
+
+        // Every command of the pile may target one tick: capacities a turn cannot be written from are
+        // refused here rather than when a tick fills the pile, where the session would have gathered a turn
+        // it could not send (adversary round 1, finding 1).
+        var largestTurnBytes = PeerMessage.LargestTurnBytesOfAPileOf(
+            setup.GatheredCommandCapacity, setup.GatheredPayloadByteCapacity);
+        if (largestTurnBytes > transport.MessageByteLimit)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(setup),
+                largestTurnBytes,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The ordering peer of this session holds {setup.GatheredCommandCapacity} commands and "
+                    + $"{setup.GatheredPayloadByteCapacity} payload bytes for ticks to come, and every one "
+                    + $"of them may target one tick: that tick's turn would be {largestTurnBytes} bytes, "
+                    + $"over the {transport.MessageByteLimit} bytes a message of this transport may carry. "
+                    + $"A transport that carries {largestTurnBytes} bytes a message, or a smaller pile, is "
+                    + $"a session that can always send the turn it gathered."));
         }
     }
 

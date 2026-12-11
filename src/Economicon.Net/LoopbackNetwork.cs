@@ -17,16 +17,9 @@ namespace Economicon.Net;
 public sealed class LoopbackNetwork
 {
     /// <summary>
-    /// 65,536 bytes: as many payload bytes as a world's command queue holds at once by default
-    /// (Economicon.Sim's WorldBuilder), so one turn can carry a queue's worth of commands. A host whose
-    /// transport cannot carry that much - a datagram holds 65,507 bytes over IPv4 - passes in its own.
-    /// </summary>
-    public const int DefaultMessageByteLimit = 65_536;
-
-    /// <summary>
     /// 1 MiB a peer: room for a tick whose command queue is full (4,096 commands at about 41 bytes a command
-    /// message) with room over, so a peer that falls a tick behind still takes its messages and a peer that
-    /// has stopped polling is refused rather than growing without bound.
+    /// message) and for the turn that goes back, with room over, so a peer that falls a tick behind still
+    /// takes its messages and a peer that has stopped polling is refused rather than growing without bound.
     /// </summary>
     public const int DefaultInboxByteCapacity = 1024 * 1024;
 

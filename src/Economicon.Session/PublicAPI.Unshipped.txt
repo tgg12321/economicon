@@ -31,3 +31,4 @@ Economicon.Session.PlaySessionBuilder.TurnDelay.init -> void
 const Economicon.Session.PlaySessionBuilder.DefaultCommandPayloadByteLimit = 1024 -> int
 const Economicon.Session.PlaySessionBuilder.DefaultGatheredCommandCapacity = 4096 -> int
 const Economicon.Session.PlaySessionBuilder.DefaultGatheredPayloadByteCapacity = 65536 -> int
+const Economicon.Session.PlaySessionBuilder.DefaultMessageByteLimit = 163853 -> int

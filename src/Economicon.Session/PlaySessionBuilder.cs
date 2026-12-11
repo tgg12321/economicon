@@ -32,6 +32,18 @@ public sealed class PlaySessionBuilder
     /// </summary>
     public const int DefaultCommandPayloadByteLimit = 1024;
 
+    /// <summary>
+    /// The bytes one message of the transport must carry for a session of the capacities above: 163,853, the
+    /// turn a whole pile makes when every command in it targets one tick - the turn's own header, a record
+    /// header a command and <see cref="DefaultGatheredPayloadByteCapacity"/> payload bytes. A turn carries a
+    /// whole pile or the session could gather one it could not send, so a host that tunes the capacities
+    /// passes its transport the number its own pile makes; <see cref="Build"/> refuses a session whose
+    /// transport carries less than that.
+    /// </summary>
+    public const int DefaultMessageByteLimit = PeerMessage.TurnHeaderBytes
+        + (DefaultGatheredCommandCapacity * PeerMessage.SmallestRecordBytes)
+        + DefaultGatheredPayloadByteCapacity;
+
     private readonly World _world;
     private readonly ITransport _transport;
 
