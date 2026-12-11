@@ -84,7 +84,9 @@ Not offered, because goal.md fixes the four routes: the same `FontStashSharp.Bas
 `Rasterizers.FreeType` (a native dependency) and `Rasterizers.SharpAstro`, and a HarfBuzz text shaper for the
 complex-script work the design defers.
 
-**Answer:** _(owner)_
+**Answer:** Option 1, the recommended one (owner, 2026-12-11): `FontStashSharp.Base` 1.3.1 plus
+`FontStashSharp.Rasterizers.StbTrueTypeNext` 1.3.1 (bringing `StbTrueTypeNext` 1.0.3). Nothing else from
+the library.
 
 ## A1 (T3, 2026-12-11): Text can be laid out from 1 pixel tall up to 512, and no larger
 **Question:** What range of pixel sizes may text be laid out at, and what happens outside it?
