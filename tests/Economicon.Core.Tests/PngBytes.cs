@@ -35,6 +35,21 @@ internal sealed record PngBytes
     /// <summary>What the header says about interlacing: 0 none, 1 Adam7, anything else no method PNG has.</summary>
     internal byte Interlace { get; init; }
 
+    /// <summary>What the header says compressed the pixels. Only 0, deflate, is a method PNG defines.</summary>
+    internal byte Compression { get; init; }
+
+    /// <summary>What the header says filtered the rows. Only 0, the five row filters, is a method PNG defines.</summary>
+    internal byte FilterMethod { get; init; }
+
+    /// <summary>
+    /// What the header says the image's width is, when that is not the width the pixels were written at. How
+    /// a file whose inflated data is shorter or longer than its header implies is built.
+    /// </summary>
+    internal int? DeclaredWidth { get; init; }
+
+    /// <summary>What the header says the image's height is, when that is not the height written.</summary>
+    internal int? DeclaredHeight { get; init; }
+
     /// <summary>The unfiltered pixels, row by row from the top, three or four bytes each.</summary>
     internal byte[] Pixels { get; init; } = [];
 
@@ -56,6 +71,38 @@ internal sealed record PngBytes
     /// <summary>Chunks written after the last <c>IDAT</c> and before <c>IEND</c>.</summary>
     internal (string Type, byte[] Data)[] AfterIdat { get; init; } = [];
 
+    /// <summary>Chunks written before <c>IHDR</c>, which no legal PNG holds.</summary>
+    internal (string Type, byte[] Data)[] BeforeIhdr { get; init; } = [];
+
+    /// <summary>Whether the <c>IHDR</c> chunk is written at all.</summary>
+    internal bool WithIhdr { get; init; } = true;
+
+    /// <summary>Whether any <c>IDAT</c> chunk is written at all.</summary>
+    internal bool WithIdat { get; init; } = true;
+
+    /// <summary>Whether the file is closed with the <c>IEND</c> chunk every PNG ends with.</summary>
+    internal bool WithIend { get; init; } = true;
+
+    /// <summary>
+    /// The type of the chunk whose CRC is written wrong, which is what a file damaged in transit looks like.
+    /// </summary>
+    internal string? WrongCrcOn { get; init; }
+
+    /// <summary>
+    /// Whether the first byte of the deflate data is written as an invalid block type, which damages the
+    /// compressed stream structurally rather than only failing its check value.
+    /// </summary>
+    internal bool CorruptDeflate { get; init; }
+
+    /// <summary>Whether the four check-value bytes the zlib stream ends with are written wrong.</summary>
+    internal bool WrongCheckValue { get; init; }
+
+    /// <summary>
+    /// Whether the zlib stream's two header bytes are written with the preset-dictionary bit set, which is a
+    /// stream .NET's inflater will not read because the dictionary is not there to read it with.
+    /// </summary>
+    internal bool PresetDictionary { get; init; }
+
     /// <summary>How many bytes a pixel takes at this colour type.</summary>
     internal int Channels => ColourType == Truecolour ? 3 : 4;
 
@@ -66,19 +113,24 @@ internal sealed record PngBytes
     {
         using var file = new MemoryStream();
         file.Write(Signature);
-        WriteChunk(file, "IHDR", Ihdr());
-        foreach (var (type, data) in BeforeIdat)
+        WriteChunks(file, BeforeIhdr);
+        if (WithIhdr)
         {
-            WriteChunk(file, type, data);
+            WriteChunk(file, "IHDR", Ihdr());
         }
 
-        WriteIdats(file, Deflate(FilteredRows()));
-        foreach (var (type, data) in AfterIdat)
+        WriteChunks(file, BeforeIdat);
+        if (WithIdat)
         {
-            WriteChunk(file, type, data);
+            WriteIdats(file, Carried(Deflate(FilteredRows())));
         }
 
-        WriteChunk(file, "IEND", []);
+        WriteChunks(file, AfterIdat);
+        if (WithIend)
+        {
+            WriteChunk(file, "IEND", []);
+        }
+
         return file.ToArray();
     }
 
@@ -103,10 +155,12 @@ internal sealed record PngBytes
     private byte[] Ihdr()
     {
         var header = new byte[13];
-        BinaryPrimitives.WriteUInt32BigEndian(header, (uint)Width);
-        BinaryPrimitives.WriteUInt32BigEndian(header.AsSpan(4), (uint)Height);
+        BinaryPrimitives.WriteUInt32BigEndian(header, (uint)(DeclaredWidth ?? Width));
+        BinaryPrimitives.WriteUInt32BigEndian(header.AsSpan(4), (uint)(DeclaredHeight ?? Height));
         header[8] = BitDepth;
         header[9] = ColourType;
+        header[10] = Compression;
+        header[11] = FilterMethod;
         header[12] = Interlace;
         return header;
     }
@@ -152,7 +206,10 @@ internal sealed record PngBytes
                 2 => up,
                 3 => (left + up) / 2,
                 4 => Paeth(left, up, upLeft),
-                _ => throw new ArgumentOutOfRangeException(nameof(filter), filter, "PNG has five row filters."),
+
+                // A filter byte PNG does not define: the row goes in unfiltered, so what the decoder meets
+                // is a legal row behind an illegal filter byte and nothing else.
+                _ => 0,
             });
         }
     }
@@ -164,6 +221,45 @@ internal sealed record PngBytes
         var pb = Math.Abs(p - b);
         var pc = Math.Abs(p - c);
         return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+    }
+
+    /// <summary>
+    /// The zlib stream as the file carries it: whole, or damaged in one of the two ways .NET reports
+    /// identically (a corrupt deflate body and a wrong check value, questions.md A3 of work/m4-pack-art).
+    /// </summary>
+    private byte[] Carried(byte[] zlib)
+    {
+        if (CorruptDeflate)
+        {
+            // Past the two-byte zlib header, the first deflate byte's low three bits are the final-block flag
+            // and the block type; 0x07 names block type 3, which deflate does not define (RFC 1951, 3.2.3).
+            zlib[2] = 0x07;
+        }
+
+        if (WrongCheckValue)
+        {
+            zlib[^1] ^= 0xFF;
+        }
+
+        if (PresetDictionary)
+        {
+            // Bit 5 of the second header byte says a preset dictionary was used, and its low five bits are
+            // the check that makes the two header bytes a multiple of 31 (RFC 1950, 2.2). Both are written
+            // here, so the header stays legal and the stream stays unreadable: the dictionary is not in it.
+            const int presetDictionary = 0x20;
+            var check = 31 - (((zlib[0] * 256) + presetDictionary) % 31);
+            zlib[1] = (byte)(presetDictionary + (check == 31 ? 0 : check));
+        }
+
+        return zlib;
+    }
+
+    private void WriteChunks(Stream file, (string Type, byte[] Data)[] chunks)
+    {
+        foreach (var (type, data) in chunks)
+        {
+            WriteChunk(file, type, data);
+        }
     }
 
     private static byte[] Deflate(byte[] rows)
@@ -190,15 +286,12 @@ internal sealed record PngBytes
             chunks++;
             if (chunks == 1)
             {
-                foreach (var (type, data) in BetweenIdats)
-                {
-                    WriteChunk(file, type, data);
-                }
+                WriteChunks(file, BetweenIdats);
             }
         }
     }
 
-    private static void WriteChunk(Stream file, string type, byte[] data)
+    private void WriteChunk(Stream file, string type, byte[] data)
     {
         Span<byte> length = stackalloc byte[4];
         BinaryPrimitives.WriteUInt32BigEndian(length, (uint)data.Length);
@@ -210,8 +303,9 @@ internal sealed record PngBytes
 
         // The CRC covers the type and the data, not the length (W3C PNG 3, section 5.3).
         var running = Crc32.Fold(Crc32.Initial, header);
+        var over = Crc32.Finish(Crc32.Fold(running, data));
         Span<byte> crc = stackalloc byte[4];
-        BinaryPrimitives.WriteUInt32BigEndian(crc, Crc32.Finish(Crc32.Fold(running, data)));
+        BinaryPrimitives.WriteUInt32BigEndian(crc, string.Equals(type, WrongCrcOn, StringComparison.Ordinal) ? ~over : over);
         file.Write(crc);
     }
 }

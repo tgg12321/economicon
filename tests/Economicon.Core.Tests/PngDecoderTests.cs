@@ -166,12 +166,24 @@ internal sealed class PngDecoderTests
             Is.EqualTo(File.ReadAllBytes(Path.Combine(folder, "tiles-64.rgba"))));
     }
 
-    [TestCase((byte)16, (byte)6, (byte)0, TestName = "Read_SixteenBitsAChannel_IsRefused")]
-    [TestCase((byte)8, (byte)0, (byte)0, TestName = "Read_Greyscale_IsRefused")]
-    [TestCase((byte)8, (byte)3, (byte)0, TestName = "Read_APalette_IsRefused")]
-    [TestCase((byte)8, (byte)4, (byte)0, TestName = "Read_GreyscaleWithAnAlphaChannel_IsRefused")]
-    [TestCase((byte)8, (byte)6, (byte)1, TestName = "Read_Interlaced_IsRefused")]
-    public void Read_AFormOutsideTheSupportedSet_IsRefused(byte bitDepth, byte colourType, byte interlace)
+    /// <summary>
+    /// A refusal has to tell an art modder what to export instead, so it names the form the file is in and
+    /// the forms the engine reads (questions.md A2 of work/m4-pack-art).
+    /// </summary>
+    [TestCase((byte)1, (byte)3, (byte)0, "bit depth 1, colour type 3 (a palette)", TestName = "Read_OneBitAChannel_IsRefused")]
+    [TestCase((byte)2, (byte)3, (byte)0, "bit depth 2, colour type 3 (a palette)", TestName = "Read_TwoBitsAChannel_IsRefused")]
+    [TestCase((byte)4, (byte)3, (byte)0, "bit depth 4, colour type 3 (a palette)", TestName = "Read_FourBitsAChannel_IsRefused")]
+    [TestCase((byte)16, (byte)6, (byte)0, "bit depth 16, colour type 6 (red, green and blue with an alpha channel)", TestName = "Read_SixteenBitsAChannel_IsRefused")]
+    [TestCase((byte)8, (byte)0, (byte)0, "bit depth 8, colour type 0 (greyscale)", TestName = "Read_Greyscale_IsRefused")]
+    [TestCase((byte)8, (byte)3, (byte)0, "bit depth 8, colour type 3 (a palette)", TestName = "Read_APalette_IsRefused")]
+    [TestCase((byte)8, (byte)4, (byte)0, "bit depth 8, colour type 4 (greyscale with an alpha channel)", TestName = "Read_GreyscaleWithAnAlphaChannel_IsRefused")]
+    [TestCase((byte)8, (byte)5, (byte)0, "bit depth 8, colour type 5 (no colour type PNG defines)", TestName = "Read_AColourTypePngDoesNotDefine_IsRefused")]
+    [TestCase((byte)8, (byte)6, (byte)1, "its pixels are interlaced", TestName = "Read_Interlaced_IsRefused")]
+    public void Read_AFormOutsideTheSupportedSet_IsRefused(
+        byte bitDepth,
+        byte colourType,
+        byte interlace,
+        string says)
     {
         var png = Image(4, 4, PngBytes.TruecolourWithAlpha) with
         {
@@ -182,7 +194,17 @@ internal sealed class PngDecoderTests
         var decoder = new PngDecoder();
         var bytes = png.Build();
 
-        Assert.Throws<PngFormatException>(() => decoder.Read(bytes, "odd.png"));
+        var refusal = Assert.Throws<PngFormatException>(() => decoder.Read(bytes, "packs/mod/art/odd.png"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal!.Message, Does.StartWith("packs/mod/art/odd.png is not a PNG this engine reads:"));
+            Assert.That(refusal.Message, Does.Contain(says));
+            Assert.That(
+                refusal.Message,
+                Does.Contain("this engine reads eight-bit images that are not interlaced, whose pixels are red, "
+                    + "green and blue with or without an alpha channel (PNG bit depth 8, colour type 2 or 6)"));
+        });
     }
 
     [Test]

@@ -19,8 +19,7 @@ public sealed partial class PngDecoder
     /// </summary>
     private byte[] ReadPixels(PngChunks chunks, int width, int height, int channels)
     {
-        var rowBytes = width * channels;
-        var stride = 1 + rowBytes;
+        var stride = Stride(width, channels);
         _row = Kept(_row, stride);
         _rowAbove = Kept(_rowAbove, stride);
 
@@ -32,43 +31,67 @@ public sealed partial class PngDecoder
         using var inflating = new ZLibStream(idat, CompressionMode.Decompress);
         try
         {
-            for (var y = 0; y < height; y++)
-            {
-                var row = _row.AsSpan(0, stride);
-                if (inflating.ReadAtLeast(row, stride, throwOnEndOfStream: false) != stride)
-                {
-                    throw chunks.Fault(FormattableString.Invariant(
-                        $"its inflated pixel data is shorter than its header implies: {height} rows of ")
-                        + FormattableString.Invariant($"{stride} bytes, {(long)height * stride} in all"));
-                }
-
-                Unfilter(chunks, row, _rowAbove.AsSpan(1, rowBytes), channels);
-                ToRgba(row[1..], pixels.AsSpan(y * width * 4, width * 4), channels);
-                (_row, _rowAbove) = (_rowAbove, _row);
-            }
-
-            // One byte past the rows: it catches data longer than the header implies, and it is also what
-            // makes ZLibStream check the stream's own check value, which it only does at the end (T1 record).
-            if (inflating.ReadByte() >= 0)
-            {
-                throw chunks.Fault(FormattableString.Invariant(
-                    $"its inflated pixel data is longer than its header implies: {height} rows of {stride} ")
-                    + FormattableString.Invariant($"bytes, {(long)height * stride} in all"));
-            }
+            ReadRows(chunks, inflating, pixels, width, height, channels);
         }
         catch (InvalidDataException damaged)
         {
-            // .NET says the same thing for a corrupt deflate body, a bad zlib header and a wrong check value
-            // alike, so the message names the fault rather than guessing the cause (T1 record, A3).
-            throw new PngFormatException(
-                FormattableString.Invariant(
-                    $"{chunks.Name} is not a PNG this engine reads: its compressed pixel data is damaged, ")
-                    + "or carries a check value that does not match it.",
-                damaged);
+            throw Damaged(chunks, damaged);
+        }
+        catch (IOException damaged)
+        {
+            throw Damaged(chunks, damaged);
         }
 
         return pixels;
     }
+
+    /// <summary>A row as the file holds it: its filter byte, then one byte a channel for every pixel.</summary>
+    private static int Stride(int width, int channels) => 1 + (width * channels);
+
+    private void ReadRows(PngChunks chunks, Stream inflating, byte[] pixels, int width, int height, int channels)
+    {
+        var stride = Stride(width, channels);
+        for (var y = 0; y < height; y++)
+        {
+            var row = _row.AsSpan(0, stride);
+            if (inflating.ReadAtLeast(row, stride, throwOnEndOfStream: false) != stride)
+            {
+                throw chunks.Fault(FormattableString.Invariant(
+                    $"its inflated pixel data is shorter than its header implies: {height} rows of ")
+                    + FormattableString.Invariant($"{stride} bytes, {(long)height * stride} in all"));
+            }
+
+            Unfilter(chunks, row, _rowAbove.AsSpan(1, stride - 1), channels);
+            ToRgba(row[1..], pixels.AsSpan(y * width * 4, width * 4), channels);
+            (_row, _rowAbove) = (_rowAbove, _row);
+        }
+
+        // One byte past the rows: it catches data longer than the header implies, and it is also what makes
+        // ZLibStream check the stream's own check value, which it only does at the end (T1 record).
+        if (inflating.ReadByte() >= 0)
+        {
+            throw chunks.Fault(FormattableString.Invariant(
+                $"its inflated pixel data is longer than its header implies: {height} rows of {stride} ")
+                + FormattableString.Invariant($"bytes, {(long)height * stride} in all"));
+        }
+    }
+
+    /// <summary>
+    /// The one fault for compressed pixel data that cannot be inflated. .NET says the same thing for a
+    /// corrupt deflate body, a bad zlib header and a wrong check value alike, so the message names the fault
+    /// rather than guessing the cause, and carries what .NET said as the inner exception (T1 record, A3).
+    /// </summary>
+    /// <remarks>
+    /// An IOException is caught alongside it because .NET reports a legal zlib header that asks for a preset
+    /// dictionary as a ZLibException, which is an IOException and is internal to .NET, so it cannot be caught
+    /// by its own type (T3 decision record).
+    /// </remarks>
+    private static PngFormatException Damaged(PngChunks chunks, Exception said) =>
+        new(
+            FormattableString.Invariant(
+                $"{chunks.Name} is not a PNG this engine reads: its compressed pixel data is damaged, ")
+                + "or carries a check value that does not match it.",
+            said);
 
     private static byte[] Kept(byte[] buffer, int length) => buffer.Length >= length ? buffer : new byte[length];
 
