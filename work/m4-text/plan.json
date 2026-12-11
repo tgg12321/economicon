@@ -23,7 +23,7 @@
         "No line is added to `quality/Packages.props`, T7 stays `blocked_by` `Q1`, status.md is rewritten with Health `slowed`, and the question is committed and pushed before any other task is started. `pwsh scripts/check.ps1` is green here."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 1; goal.md *Approach* step 1 and *Owner decides*. The versions and dependency sets in goal.md are evidence seen while it was drafted and must be re-read from the packages for this session (workflow doc, *Decide with evidence*: never cite a link from memory). Nothing here touches `src/`: the whole task is research, the trial in `tmp/` and the parked question, which is why it is its own task (goal.md, *Risks*, 'Context size'). The owner's answer may exclude every route, in which case his answer says what replaces T7 (outcome 5, last bullet) - that is not an agent's decision. Verify a `tmp/` folder's absolute path before deleting it (global rule on recursive deletes)."
     },
