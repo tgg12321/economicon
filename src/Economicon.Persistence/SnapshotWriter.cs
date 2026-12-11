@@ -150,7 +150,9 @@ public sealed class SnapshotWriter : IDisposable
 
     /// <summary>
     /// Lets the host's thread leave its loop once the saves already handed over are written. Saves asked
-    /// for after it are refused. Calling it twice does nothing the first call did not.
+    /// for after it are refused, and calling it twice does nothing the first call did not. A save handed
+    /// over in the same moment as the stop may be taken and never written, so a host stops the writer once
+    /// the world it saves has stopped ticking.
     /// </summary>
     public void Stop()
     {

@@ -1270,3 +1270,149 @@ which the sweep had at 283 ms. At that moment the machine held **63 `dotnet` pro
 them, each of which runs a whole nested gate of its own. None of them was mine: `dotnet build-server
 shutdown` changed nothing, and the processes were starting, not lingering. So the gate's 1 s fast limit is
 broken by **this project's own parallel sessions**, not by anything in this goal, and that evidence is in Q1.
+
+## T7: the background worker, 2026-12-11
+
+The host's own thread writes the saves; `Economicon.Persistence` starts none. `SnapshotWriter` holds a pool
+of reused `WorldSnapshot` copies of one world: the world's thread calls `TrySave(stream)` at a tick boundary,
+which copies every store into a free pooled copy and hands it over, and the host's thread calls
+`WriteOneSave()` in a loop, which compresses and writes whatever waits. `econ`'s own thread for that is
+`SnapshotWriteThread` (src/Economicon.Cli), which a bench scenario or any host constructs and disposes.
+
+### Decision: what shape the background worker has, and which project holds it (T7, 2026-12-11)
+**Options:**
+- **A concrete writer the host's thread drives** (chosen). The engine exposes no thread and no callback: the
+  host makes a thread, runs `while (writer.WriteOneSave()) { }` on it, and owns its name, its priority and
+  its lifetime. Prior art for the shape is in this repo: `JobScheduler` takes the thread count from the host
+  and reads nothing about the machine (src/Economicon.Core/Jobs/JobScheduler.cs:43-63), and every world takes
+  its clock, log, metrics and pool from the host the same way. Microsoft's own guidance says a dedicated
+  thread rather than the thread pool is right here on two counts of its list: "You have tasks that cause the
+  thread to block for long periods of time. The thread pool has a maximum number of threads, so a large
+  number of blocked thread pool threads might prevent tasks from starting", and "You need to have a stable
+  identity associated with the thread, or to dedicate a thread to a task".
+- **An interface the host implements** (`ISnapshotBackground.Post(work)`), the engine handing work to
+  whatever the host's scheduler is. Rejected: one implementation and one caller, which .claude/rules/code-quality.md
+  bans outright ("No interface... unless there are already two real implementations"); and it hands the host
+  the chance to post the work to the M1 tick pool, which is the thing the epic forbids. A host that wants its
+  own scheduler can still call `WriteOneSave` from it.
+- **A thread of the engine's own**, started by `Economicon.Persistence`. Rejected by goal.md outright, and by
+  the determinism rule's "Core, Content, Sim and Persistence read no wall clock and start no thread".
+**Sources:** https://learn.microsoft.com/en-us/dotnet/standard/threading/the-managed-thread-pool ("When not to
+use thread pool threads", read 2026-12-11);
+https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.taskcreationoptions (`LongRunning` is
+only "a hint to the task scheduler", not a dedicated thread, read 2026-12-11); this repo's
+src/Economicon.Core/Jobs/JobScheduler.cs:43-63.
+**Chosen:** the first. `SnapshotWriter`, `SaveProgress` and their types live in `Economicon.Persistence`,
+beside the snapshot they write: the writer needs `WorldSnapshot` and `World` and nothing needs it, so putting
+it in `Economicon.Core` or `Economicon.Session` would add a dependency for nothing. The thread itself is the
+host's, so `econ`'s one line of `new Thread(...)` lives in `Economicon.Cli`, where the job pool's thread count
+and the clock already come from.
+
+### Decision: a save asked for while the last one is still being written (T7, 2026-12-11)
+Recorded as the owner-facing assumption **A4** in questions.md, with .NET's four documented behaviours for a
+full bounded queue as the evidence: the newest copy is dropped and the asker is told (`TrySave` answers
+false, `SavesRefused` counts it). Waiting is out because the sim thread would be waiting on a disk inside a
+tick; dropping the oldest is impossible because its bytes are already in the stream.
+
+### Progress
+`SaveProgress` is (done bytes, total bytes) of the snapshot's own uncompressed bytes, not of the compressed
+bytes that reach the disk: a host showing a bar of compressed bytes would not know where the bar ends until
+the save was over. The total is known before the first chunk goes out, from a pass over the snapshot's parts
+that counts them instead of writing them (`SnapshotChunkWriter.BytesOf`): one pass over the structure and
+none over the bytes, because a store's bytes are counted by their length. The one rough edge is a reading
+taken in the moment between a save being handed over and the host's thread picking it up: it still answers
+the previous save's "done in full". A host that must tell them apart reads `SavesWritten` beside it. The
+writer's progress is checked against the reader's own count of the save's uncompressed bytes
+(`Progress_ReadWhileASaveIsWritten_RisesToTheSavesOwnByteCount`), so the two cannot drift.
+
+### What it does on the owner's PC, Release, 2026-12-11
+Looked at with a throwaway run of the `command-load` world at the size `econ bench` runs it (100,000
+churning entities, 1,000 orders and 10,000 sim events a tick, 8 worker threads), 300 ticks with a save every
+100 and two pooled copies at a 256 KiB chunk. `autosave-load`'s own 36 MB store and its baseline are T8's.
+
+| What | Number |
+|------|--------|
+| The copy inside the tick | 0.18, 0.21, 0.30 ms |
+| Save ticks, the copy in them | 1.89, 1.97, 1.98 ms |
+| Ticks without a save | median 1.78 ms, max 2.10 ms (the budget is 13.9 ms) |
+| The snapshot | 4,533,059 uncompressed bytes, 18 chunks |
+| Written per save | 1,660,077 / 1,664,559 / 1,684,072 bytes (36.7% of the snapshot) |
+| Sim-thread bytes, 300 ticks with 3 saves | 9,248 B, against 17,112 B for the same 300 ticks with no save: the saves add none |
+| Garbage collections over those 300 ticks | 0 of generation 0, 0 of 1, 0 of 2 |
+| Saves refused | 0, with two pooled copies and a save every 100 ticks |
+| Progress read right after the copy | 0 of 4,533,059; 4,533,059 of 4,533,059 once written |
+
+Two things that run showed, both for T8 rather than for this task:
+- **The first save of a run is the expensive one.** The pooled copies take their buffers from the world as it
+  stood when the writer was built, so the first save taken after the world has grown (a thousand commands
+  queued where there were none) grows the command and payload arrays: 108 KB on the sim thread and a tick of
+  16 ms in the first run of this measurement, against 0 B and 2 ms once the copies had each taken one save at
+  the size the ticks hold. `econ bench`'s `autosave-load` must therefore take a save during its warm-up ticks,
+  or build its writer after the world is filled and its first commands queued, or its first measured save
+  tick will be over budget for a reason that has nothing to do with the copy.
+- **The host's thread competes for cores.** On a PC running this repo's other sessions, the saving thread got
+  no core at all while the measuring thread and eight spinning tick workers held them: a probe that never
+  blocked the sim thread saw 0 saves written until it did. Nothing waits and nothing is lost (the copies sit
+  in the pool and the saves are refused once it is full), but a test that asks for a save and then asserts it
+  was written has to wait on a real condition with a generous timeout, which `SavingThread` does.
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 28.0s` (build, 1,650+ fast tests, guard scan).
+- New tests, all green in Release: `BackgroundSaveTests` (6) -
+  `TrySave_WithAThreadTheHostHandedIn_WritesTheSaveOnThatThreadAndNotTheSimThread` (the writing thread is the
+  host's, and its name is not the tick pool's `Economicon job worker`),
+  `TrySave_WithNothingDrivingTheWriter_WritesNothingOfItsOwnAccord` (the engine starts no thread: with nothing
+  calling `WriteOneSave`, nothing is written),
+  `Progress_ReadWhileASaveIsWritten_RisesToTheSavesOwnByteCount`,
+  `Advance_WhileASaveIsStillBeingWritten_WritesTheWorldOfTheSavesOwnTick` (10 ticks while the save is held
+  mid-write; the bytes restore to the save's own tick and hash),
+  `TrySave_WhileEveryPooledCopyIsStillBeingWritten_IsRefusedAndCounted`,
+  `TrySave_WhileOneOfTwoPooledCopiesIsStillBeingWritten_IsTakenAndWrittenAfterIt`;
+  `BackgroundSaveAllocationTests` (2) - `TrySave_AfterWarmUp_AllocatesNothingOnTheSimThreadOrTheTickWorkers`
+  and `TrySave_WhileEveryPooledCopyIsStillBeingWritten_AllocatesNothingAndDoesNotWaitForTheSave`, both exactly
+  0 B on the calling thread and 0 B on the eight tick workers (`Allocation.MeasureEveryThread`);
+  `SnapshotWriteThreadTests` (1) - `econ`'s own thread writes a save off the world's thread and the bytes read
+  back at the save's tick.
+
+### Notes for review this task added
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt`: declares `SnapshotWriter` with its seven members and
+  `SaveProgress`, which goal.md's *Scope* and this task's own item name ("a public background-worker
+  interface... declared in PublicAPI.Unshipped.txt"). Nothing removed.
+- No golden, baseline, analyzer or package setting changed. No test was skipped, removed or renamed. The test
+  helper `SnapshotHost` gained `Workers` (the job pool's allocated bytes) for the allocation tests, and
+  `SaveStream` and `SavingThread` are new test helpers.
+
+### The public shape as built
+    // Economicon.Persistence
+    public sealed class SnapshotWriter : IDisposable
+    {
+        public SnapshotWriter(World world, int pooledCopyCount, int chunkSizeBytes);
+        public SaveProgress Progress { get; }   // readable by any thread while a save is written
+        public long SavesWritten { get; }
+        public long SavesRefused { get; }
+        public bool TrySave(Stream to);         // the world's thread, at a tick boundary: copies and hands over
+        public bool WriteOneSave();             // the host's thread: compresses and writes what waits
+        public void Stop();                     // the loop ends once what was handed over is written
+    }
+
+    public readonly record struct SaveProgress(long DoneBytes, long TotalBytes);
+
+    // Economicon.Cli
+    public sealed class SnapshotWriteThread : IDisposable   // econ's own thread for the above
+    {
+        public SnapshotWriteThread(World world, int pooledCopyCount, int chunkSizeBytes);
+        public SnapshotWriter Writer { get; }
+        public Exception? Failure { get; }      // what a save threw, which only this thread would see
+    }
+
+### Follow-ups noticed (not tasks)
+- A save's progress between the hand-over and the host's thread picking it up reads the previous save's, as
+  above. A host that shows a bar for every save would want a save number beside the two byte counts.
+- `SnapshotWriteThread` is `econ`'s host thread and T8's `autosave-load` scenario is its first caller in a
+  program path; this task's caller is its test. Nothing else in `econ` saves a world yet.
+- The pool's copies each hold a full set of store buffers, so a pool of n costs n times the world's state in
+  memory. `m2-saves` is where a host's choice of n meets a real save file; the epic's *Moddability* already
+  lists the pool size among the numbers a host passes, and it is passed.
+- A save that throws on the host's thread is kept in `SnapshotWriteThread.Failure` for the host to report.
+  Nothing in `econ` reads it yet; `econ bench` should (T8), or a run whose saves all failed would report that
+  they had not.

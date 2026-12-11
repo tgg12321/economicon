@@ -107,3 +107,22 @@ session can break is a limit every goal will keep tripping over.
   unattended session each time (this one), and an agent that cannot tell this flake from a real failure
   without re-running.
 **Answer:** _(owner)_
+
+## A4 (T7, 2026-12-11): A copy asked for while the last one is still being packed is turned down
+**Question:** What happens when a snapshot is asked for while the previous one is still being compressed and
+written: wait, skip or refuse?
+**Options:** .NET's own bounded producer-consumer queue offers exactly four behaviours for a full queue
+(`System.Threading.Channels.BoundedChannelFullMode`, read 2026-12-11): `Wait` ("Waits for space to be
+available in order to complete the write operation"), `DropNewest`, `DropOldest` and `DropWrite` ("Drops the
+item being written"). `Wait` is out: the sim thread would be waiting on a disk inside a tick, which is the
+one thing goal.md's *Non-goals* and the epic forbid. `DropOldest` is out too: the oldest copy is the one
+already half written to the stream, and its bytes cannot be taken back. That leaves dropping the new copy,
+and the only choice left is whether the asker is told. Telling it costs nothing and a host that is not told
+cannot report an autosave that did not happen.
+**Chosen:** the newest is dropped and the asker is told: `SnapshotWriter.TrySave` answers false, copies
+nothing, writes nothing and counts the refusal in `SavesRefused`. Nothing is allocated and nothing waits,
+which a test measures (`TrySave_WhileEveryPooledCopyIsStillBeingWritten_AllocatesNothingAndDoesNotWaitForTheSave`).
+How many copies may be in flight at once is the pool size the host passes, so a host that would rather queue
+a save than lose one passes two or more; with one copy, one save is written at a time.
+**To change it later:** `TrySave`'s answer and the counter would stay; a host that wanted to wait instead
+would be given a separate call that blocks, and nothing of the byte form, the copy or the pool would move.
