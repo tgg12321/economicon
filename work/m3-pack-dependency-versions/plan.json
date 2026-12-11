@@ -38,7 +38,7 @@
       "depends": [
         "T1"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 1 (the entry form, its faults and the fuzz target); goal.md, *Approach* step 2. `TakeDependencies` in `src/Economicon.Content/PackManifest.cs` accepts only text entries today and builds `PackDependency(Id, Where)`; the range is read through T1's reader, never through a second parser, so the two fields can never drift. Field names are camelCase (A15). The fuzz generator on `main` draws whole dependency lists from `DependencyLists`, so extending it means adding entries of the new form and its broken variants to that pool, not a second target. Nothing read here knows another pack's version: the range check itself is T3."
     },

@@ -83,3 +83,30 @@ refuse a manifest form `main` accepts.
 **Chosen:** (a).
 **To change it later:** The check is per entry, so combining would be a new rule in the ordering step and a
 new fault message; no manifest would change.
+
+## A7 (T2, 2026-12-11): An entry that names a pack and no versions means any version of it
+**Question:** What does an entry of the new object form mean when it names a pack but writes no `versions`?
+**Options:** (a) The same as the pack ID in quotes: any version of that pack. It is what an absent field
+means everywhere else in a manifest (A2's check against a later optional or incompatible-with field rests on
+exactly that: absent means the default, and the default is today's meaning), and it is the only answer under
+which the two forms of an entry cannot say different things. (b) Refuse it as a missing field, which would
+make `versions` required on the object form and so make the two forms mean different things - and would
+refuse an entry a modder writes while reaching for a later field, for no gain.
+**Chosen:** (a), with a test (`Read_ADependencyEntryNamingOnlyItsId_CarriesNoRange`). The range is read as
+absent rather than as a range that allows everything, so the ordering step in the next task can tell an entry
+that asks for versions from one that does not and check only the former.
+**To change it later:** One rule in the reader and one test; no pack in the repo writes the form.
+
+## A8 (T2, 2026-12-11): A dependency keeps two places, one for the pack ID and one for the range
+**Question:** Does a dependency keep one place in the manifest or one for each of its two parts?
+**Options:** (a) Two: the pack ID's place (which is the entry itself in the ID-only form, so every fault
+`main` reports is unchanged) and the range's. Design section 7 wants a fault at the line the modder edits,
+and the two parts are two different things to fix: a dependency the set has not is the ID's problem, a
+version outside its range is the range's. Both have a consumer - the first is `MissingDependency`'s place
+today, the second is where the version fault of the next task points - and the fuzz target checks both name
+a line. (b) One place for the whole entry: smaller, but a fault about the range would point at the entry's
+opening brace when the entry is written over several lines, which is not the line that has to change.
+**Chosen:** (a). The range's place names nothing when the entry carries no range, since there is then no
+range in the file to point at.
+**To change it later:** Dropping a field of `PackDependency` from the declared public API, and the faults
+that point through it would have to pick another place.

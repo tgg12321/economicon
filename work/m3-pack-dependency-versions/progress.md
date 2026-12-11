@@ -156,3 +156,69 @@ game's versions in the manifest's own field, the dependency's versions on the de
 **Rejected for (b) and (c) beyond the above:** (b) brings prefixes for declarations this goal puts out of
 scope, so adopting its string form would invite them in by the back door; (c) replaces the dependency array
 with a map, which would break every `pack.json` already written - the one thing this goal must not do.
+
+## T2 done: a dependency can say which versions of that pack it needs (2026-12-11)
+
+**What changed.** A dependency entry in `pack.json` may now be written either as today, a pack ID in quotes,
+or as an object with the pack's ID and the versions of it this pack works with:
+`{ "id": "testpack.base", "versions": "[1.2.0,2.0.0)" }` (A2's form, field names camelCase per A15). The
+range is read by `PackVersionRange.TryRead`, the same reader `gameVersions` goes through, so the two fields
+cannot drift. `PackDependency` grew `Versions` (null when the entry names the pack by ID alone, which means
+any version of it, exactly as before) and `VersionsWhere` (the range's own line and column, so a fault about
+the range points at the range and one about the ID at the ID). The new fault kind
+`MalformedDependencyVersions` (50, `malformed-dependency-versions`, A4) is appended after `main`'s last kind.
+
+**The reading faults**, each one fault at the line it is at, with the pack, the file, the line and the IDs:
+a range that is not a range or that no version could match (`malformed-dependency-versions`); an entry of the
+new form with no `id` (`missing-field`, naming `id`); with a field the entry does not have
+(`unknown-field`, naming it - so a pack cannot write `optional` today and be left believing it was
+understood); with `id` or `versions` of the wrong type (`wrong-field-type`, naming the field); a malformed
+pack ID in the new form (`malformed-pack-id`, at the ID's line). An entry that is neither form (a number,
+`null`, an array, a boolean) is one `wrong-field-type` naming `dependencies`, which is what `main` already
+did for `[1]` - that existing test case passes unedited.
+
+**Evidence.** `pwsh scripts/check.ps1`: GREEN in 44.8s (build, fast tests, guard scan). Red first: the seven
+new behaviours failed to compile or failed as written before the reader was changed. `PackManifestTests` 61
+passed, with the new tests `Read_ADependencyWithARange_GivesItsIdAndTheRangeItNeeds`,
+`Read_ADependencyNamedByIdAlone_CarriesNoRange`, `Read_ADependencyEntryNamingOnlyItsId_CarriesNoRange`,
+`Read_BothFormsOfEntryInOneManifest_KeepsEachAsItWasWritten`,
+`Read_ADependencyWrittenOverSeveralLines_GivesTheIdAndTheRangeTheirOwnLines`,
+`Read_ADependencyRangeThatIsNotARange_IsMalformedDependencyVersionsAtItsLineNamingIt` (5 cases),
+`Read_ADependencyEntryWithNoPackId_IsMissingFieldAtTheEntrysLineNamingTheIdField`,
+`Read_ADependencyEntryWithAFieldItDoesNotHave_IsUnknownFieldAtItsLineNamingIt`,
+`Read_ADependencyEntrysFieldOfTheWrongType_IsWrongFieldTypeNamingTheField` (4 cases),
+`Read_AMalformedPackIdInADependencyEntry_IsMalformedPackIdAtTheIdsLineNamingIt` and
+`Read_ADependencyEntryOfNeitherForm_IsWrongFieldTypeNamingDependencies` (4 cases). No existing
+`PackManifest`, `PackVersion` or range test was edited.
+
+**The fuzz target.** `PackManifestFuzzTests` draws dependency lists from `DependencyLists`, which now holds
+both forms and the broken variants of the new one (a range that is not one, a no-match range, a range of the
+wrong type, no `id`, an unknown field, a repeated key, `{}`, `null`, an array), and the valid manifest it
+mutates carries one entry of each form. 10,000 cases in `check.ps1 -Full`, every one a manifest or one
+content error and no other exception; 529 of 10,000 came back as manifests (350 on `main`, floor 100), and
+each one's dependency ranges are readable by the same reader with every entry and range at a line above zero.
+
+**Looked at it.** Three scratch packs (`t2base` 1.2.0, a mod depending on it as
+`{ "id": "t2base", "versions": "[1.2.0,2.0.0)" }`, and one writing `"versions": "1.2.0"`), loaded through
+`econ content validate`. The sound pair: exit 0, `"ok":true`, both packs in load order with reasons
+`id-tie-break` and `follows-dependency`. The broken one: exit 1 and one fault,
+`{"stage":"reading","kind":"malformed-dependency-versions","pack":"broken","path":"pack.json","line":6,`
+`"column":35,...,"ids":["1.2.0"]}`, the message naming how a range is written and that `gameVersions` is
+written the same way; the text output the same fault on one line. The range's own column (35) is the range's,
+not the entry's, which is the point of keeping its place. The CLI does not yet list a dependency's range
+beside its ID - that is T5. The scratch folder was removed.
+
+**Why `PackManifest.cs` was split.** The reader grew past the 400-line file limit the guard enforces, so the
+field-by-field reading moved to `PackManifest.Reading.cs`, a partial of the same class (the pattern
+`PackOrder.Circles.cs` and `PackOrder.PlayerOrder.cs` already use): `PackManifest.cs` is now what a manifest
+is and how one is obtained, the new file the one place an untrusted pack's declaration is interpreted. No
+behaviour moved with it.
+
+**Notes for review.** `src/Economicon.Content/PublicAPI.Unshipped.txt : changed (the declared public API)` -
+`PackDependency`'s `Versions` and `VersionsWhere` and the new `MalformedDependencyVersions` kind, which
+goal.md grants under *Owner files this goal may change*.
+
+**Follow-up noticed.** A reading fault names the pack by the folder it was found in (`"pack":"broken"`
+above), not by the ID the manifest declares, because `UnderTheIdItDeclares` runs after reading. That is
+`main`'s behaviour for every reading fault and no *Done when* item asks for it to change, so it stays as it
+is.
