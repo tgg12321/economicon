@@ -57,5 +57,7 @@ Economicon.Persistence.SnapshotWriter.SavesWritten.get -> long
 Economicon.Persistence.SnapshotWriter.SavesRefused.get -> long
 Economicon.Persistence.SnapshotWriter.TrySave(System.IO.Stream! to) -> bool
 Economicon.Persistence.SnapshotWriter.WriteOneSave() -> bool
+Economicon.Persistence.SnapshotWriter.WaitForASave() -> bool
+Economicon.Persistence.SnapshotWriter.WriteTheSaveWaiting() -> void
 Economicon.Persistence.SnapshotWriter.Stop() -> void
 Economicon.Persistence.SnapshotWriter.Dispose() -> void

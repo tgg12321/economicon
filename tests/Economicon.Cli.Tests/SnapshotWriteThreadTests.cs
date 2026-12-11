@@ -10,7 +10,7 @@ namespace Economicon.Cli.Tests;
 
 /// <summary>
 /// The thread <c>econ</c> hands the engine for its saves: it writes what the world's thread asks for, off
-/// that thread, and the bytes read back as the world they were taken from.
+/// that thread, the bytes read back as the world they were taken from, and what each save cost this thread.
 /// </summary>
 public class SnapshotWriteThreadTests
 {
@@ -30,7 +30,8 @@ public class SnapshotWriteThreadTests
         var world = DiagWorld.Of(TimeProvider.System, profiler, metrics, log);
         Advance(world, FewTicks);
         using var written = new SaveStreamOfTheirs();
-        var saves = new SnapshotWriteThread(world, pooledCopyCount: 1, ChunkBytes);
+        var saves = new SnapshotWriteThread(
+            world, pooledCopyCount: 1, ChunkBytes, TimeProvider.System, savesRecorded: 1);
 
         var asked = saves.Writer.TrySave(written);
 
@@ -54,6 +55,53 @@ public class SnapshotWriteThreadTests
                 saves.Writer.Progress.DoneBytes,
                 Is.EqualTo(saves.Writer.Progress.TotalBytes),
                 "every byte of the finished save done");
+        });
+    }
+
+    [Test]
+    public void GetSave_AfterOneSaveIsWritten_SaysWhatTheWritingAloneCostThisThread()
+    {
+        var profiler = new Profiler(TimeProvider.System, capacity: 4);
+        using var metrics = new MetricSampler(capacity: 4);
+        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        var world = DiagWorld.Of(TimeProvider.System, profiler, metrics, log);
+        Advance(world, FewTicks);
+        using var written = new SaveStreamOfTheirs();
+        var saves = new SnapshotWriteThread(
+            world, pooledCopyCount: 1, ChunkBytes, TimeProvider.System, savesRecorded: 1);
+
+        saves.Writer.TrySave(written);
+
+        saves.Dispose();
+        Assert.That(saves.SavesRecorded, Is.EqualTo(1), "saves whose cost was kept");
+        var cost = saves.GetSave(0);
+        Assert.Multiple(() =>
+        {
+            Assert.That(cost.Timestamps, Is.GreaterThan(0), "what the writing took");
+            Assert.That(cost.AllocatedBytes, Is.GreaterThanOrEqualTo(0), "what the writing allocated");
+        });
+    }
+
+    [Test]
+    public void GetSave_WithRoomForNoSave_SaysThereIsNoSuchSaveEvenAfterOneIsWritten()
+    {
+        var profiler = new Profiler(TimeProvider.System, capacity: 4);
+        using var metrics = new MetricSampler(capacity: 4);
+        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        var world = DiagWorld.Of(TimeProvider.System, profiler, metrics, log);
+        Advance(world, FewTicks);
+        using var written = new SaveStreamOfTheirs();
+        var saves = new SnapshotWriteThread(
+            world, pooledCopyCount: 1, ChunkBytes, TimeProvider.System, savesRecorded: 0);
+
+        saves.Writer.TrySave(written);
+
+        saves.Dispose();
+        Assert.Multiple(() =>
+        {
+            Assert.That(saves.Writer.SavesWritten, Is.EqualTo(1), "the save was still written");
+            Assert.That(saves.SavesRecorded, Is.Zero, "saves whose cost was kept");
+            Assert.Throws<ArgumentOutOfRangeException>(() => saves.GetSave(0));
         });
     }
 

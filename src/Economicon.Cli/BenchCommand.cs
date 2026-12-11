@@ -278,6 +278,7 @@ internal static class BenchCommand
             scenario.StateHashes?.Invoke()) with
         {
             ParallelWork = scenario.ParallelWork,
+            Saves = SavesOf(scenario, time),
         };
 
     // One scenario's pass, or none when it threw: a scenario is a mod's code or a game's and may throw
@@ -295,6 +296,13 @@ internal static class BenchCommand
             return null;
         }
     }
+
+    // Every save a scenario took while it ran, or none when it saved nothing. The times come in the units of
+    // the clock the scenario was handed, which is this one.
+    private static List<SaveReport>? SavesOf(BenchmarkScenario scenario, TimeProvider time) =>
+        scenario.Saves?.Invoke() is { Count: > 0 } saves
+            ? SaveReport.Of(saves, time.TimestampFrequency)
+            : null;
 
     // What each system of the world a scenario ran took, or none when it ran no world or its world has no
     // systems. The times come in the units of the clock the scenario was handed, which is this one.

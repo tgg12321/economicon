@@ -128,12 +128,38 @@ public sealed class SnapshotWriter : IDisposable
     /// <exception cref="ObjectDisposedException">The writer has been disposed.</exception>
     public bool WriteOneSave()
     {
-        _waiting.Wait();
-        if (Volatile.Read(ref _taken) == _written)
+        if (!WaitForASave())
         {
             return false;
         }
 
+        WriteTheSaveWaiting();
+        return true;
+    }
+
+    /// <summary>
+    /// Waits until a save is there to write or the writer is stopped, and answers whether there is one. The
+    /// host's thread then calls <see cref="WriteTheSaveWaiting"/>. Apart from the writing for a host that
+    /// times or counts what a save costs: this call is the waiting and nothing else, so what the next one
+    /// costs is the save's own work (<c>SnapshotWriteThread</c>).
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The writer has been disposed.</exception>
+    public bool WaitForASave()
+    {
+        _waiting.Wait();
+        return Volatile.Read(ref _taken) != _written;
+    }
+
+    /// <summary>
+    /// Compresses and writes the save <see cref="WaitForASave"/> found, on the host's thread. One thread at a
+    /// time, and only after that call answered true.
+    /// </summary>
+    /// <remarks>
+    /// What the stream throws is thrown here, and the pooled copy is freed either way, so a failed save does
+    /// not cost the pool a copy.
+    /// </remarks>
+    public void WriteTheSaveWaiting()
+    {
         var copy = (int)(_written % _pool.Length);
         try
         {
@@ -144,8 +170,6 @@ public sealed class SnapshotWriter : IDisposable
             _destinations[copy] = null;
             Volatile.Write(ref _written, _written + 1);
         }
-
-        return true;
     }
 
     /// <summary>
