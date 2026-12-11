@@ -22,6 +22,9 @@ namespace Economicon.Cli;
 /// </remarks>
 public sealed class AutosaveLoad : IDisposable
 {
+    // The count the no-collection budget is judged on, by this name in the report as well.
+    private const string CollectionsOfGeneration2 = "collectionsOfGeneration2";
+
     private readonly TimeProvider _time;
     private readonly AutosaveSaving _saving;
     private readonly AutosaveLoadRun _run;
@@ -177,20 +180,15 @@ public sealed class AutosaveLoad : IDisposable
     }
 
     /// <summary>
-    /// What the run found wrong with its own measured ticks: a garbage collection of the oldest generation,
-    /// which this scenario's budget allows none of, a save refused or missing, and a save that threw on the
-    /// thread it was written on, which no other thread would see. Nothing when the run did what it says.
+    /// What the run found wrong with its own saves: a save refused or missing, and a save that threw on the
+    /// thread it was written on, which no other thread would see. Nothing when the run did what it says. The
+    /// collections of its measured ticks are not judged here: their counters are the whole process's, so only
+    /// a host whose process runs nothing else can judge them (<see cref="CollectionBudgetFaults"/>).
     /// </summary>
     public IReadOnlyList<string> Faults()
     {
         WaitForTheSavesToBeWritten();
         var faults = new List<string>();
-        if (_collectionsOfGeneration2 > 0)
-        {
-            faults.Add(FormattableString.Invariant(
-                $"the measured ticks saw {_collectionsOfGeneration2} garbage collections of generation 2, where the budget allows none."));
-        }
-
         if (_saves.Writer.SavesRefused > 0)
         {
             faults.Add(FormattableString.Invariant(
@@ -231,9 +229,25 @@ public sealed class AutosaveLoad : IDisposable
             ["savesRefused"] = _saves.Writer.SavesRefused,
             ["collectionsOfGeneration0"] = _collectionsOfGeneration0,
             ["collectionsOfGeneration1"] = _collectionsOfGeneration1,
-            ["collectionsOfGeneration2"] = _collectionsOfGeneration2,
+            [CollectionsOfGeneration2] = _collectionsOfGeneration2,
             ["collectionPauseNanoseconds"] = _collectionPauseTicks * TimeSpan.NanosecondsPerTick,
         };
+    }
+
+    /// <summary>
+    /// The no-collection budget judged on a run's <paramref name="counts"/>: a fault for any garbage
+    /// collection of the oldest generation in the measured ticks, which the scenario's budget allows none of.
+    /// <c>econ bench</c> judges it, where the process runs nothing but the suite; a run inside another host
+    /// would be judged on every other thread's collections too (work/m2-snapshots/questions.md, Q2).
+    /// </summary>
+    public static IReadOnlyList<string> CollectionBudgetFaults(IReadOnlyDictionary<string, long> counts)
+    {
+        ArgumentNullException.ThrowIfNull(counts);
+        var collections = counts[CollectionsOfGeneration2];
+        return collections > 0
+            ? [FormattableString.Invariant(
+                $"the measured ticks saw {collections} garbage collections of generation 2, where the budget allows none.")]
+            : [];
     }
 
     /// <summary>The world's state hash at the tick the <paramref name="save"/>th measured save was taken.</summary>

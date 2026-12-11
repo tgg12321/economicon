@@ -20,6 +20,13 @@ public sealed partial class EngineSuite
 
     private AutosaveLoad? _autosaveLoad;
 
+    /// <summary>
+    /// Whether the suite runs alone in its process, as under <c>econ bench</c>, so a budget read off the
+    /// whole process's counters measures the suite alone and is judged. False for a suite run inside another
+    /// host, such as a test's, where those counters also count every other thread's work.
+    /// </summary>
+    internal bool AloneInItsProcess { get; init; }
+
     // autosave-load's definition: core-load's world plus the million-row grid, an autosave every hundred
     // ticks, a thousand measured ticks (goal.md, Performance). The warm-up is core-load's 300 ticks, for its
     // reason - three turnovers of the churn, where the free list and the tables reach the shape a long run
@@ -88,8 +95,20 @@ public sealed partial class EngineSuite
             StateHashes = () => StateHashesOf(_autosaveLoad?.World),
             Counts = () => TheRun().Counts(),
             Saves = () => TheRun().Saves(),
-            Faults = () => TheRun().Faults(),
+            Faults = AutosaveLoadFaults,
         };
+
+    // The no-collection budget is judged only by the suite econ bench builds, whose process runs nothing
+    // else: the collection counters are the whole process's, so a suite run inside a test host would be
+    // failed by any other test's collection (work/m2-snapshots/questions.md, Q2). Anywhere else the pass
+    // reports its collections and is judged on its saves.
+    private IReadOnlyList<string> AutosaveLoadFaults()
+    {
+        var run = TheRun();
+        return AloneInItsProcess
+            ? [.. AutosaveLoad.CollectionBudgetFaults(run.Counts()), .. run.Faults()]
+            : run.Faults();
+    }
 
     // A pass of its own for every start, as the suite's other world scenarios have. The pass before this one
     // goes first and not last: its world, its pooled copies and the large grid are a hundred megabytes, and

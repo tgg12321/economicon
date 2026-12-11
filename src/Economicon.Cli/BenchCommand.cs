@@ -21,10 +21,11 @@ internal static class BenchCommand
 
     // The host is read for bench alone and not where the program starts, so econ info and econ diag still run
     // on a machine whose CPU model cannot be read (questions.md, A12). The suite is disposed after the pass:
-    // it holds what the pass made.
+    // it holds what the pass made. It runs alone in this process, so it judges the budgets that are read off
+    // the whole process's counters (EngineSuite.AloneInItsProcess).
     internal static int OfTheEnginesSuite(string[] options, TextWriter output, TextWriter error, TimeProvider time)
     {
-        using var engine = new EngineSuite();
+        using var engine = new EngineSuite { AloneInItsProcess = true };
         return Run(options, output, error, time, BenchmarkHost.OfThisProcess, engine.Scenarios());
     }
 
