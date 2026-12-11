@@ -576,3 +576,26 @@ const Economicon.Sim.World.PublicationByteSeries = "engine:publications.bytes" -
 const Economicon.Sim.World.PublicationCopyNanosecondSeries = "engine:publications.copy_nanoseconds" -> string!
 const Economicon.Sim.World.PublicationRowSeries = "engine:publications.rows" -> string!
 const Economicon.Sim.World.PublicationSimWaitSeries = "engine:publications.sim_waits" -> string!
+Economicon.Sim.PublishLoadModule
+Economicon.Sim.PublishLoadModule.ChurnPerTick.get -> int
+Economicon.Sim.PublishLoadModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.PublishLoadModule.Entities.get -> int
+Economicon.Sim.PublishLoadModule.EntitiesPerArchetype.get -> int
+Economicon.Sim.PublishLoadModule.FillTicks.get -> int
+Economicon.Sim.PublishLoadModule.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.PublishLoadModule.PublishLoadModule() -> void
+Economicon.Sim.PublishLoadModule.PublishLoadModule(int entities, int churnPerTick) -> void
+Economicon.Sim.PublishLoadModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
+Economicon.Sim.PublishLoadModule.Version.get -> Economicon.Sim.ModuleVersion
+const Economicon.Sim.PublishLoadModule.Archetypes = 4 -> int
+const Economicon.Sim.PublishLoadModule.EastColumn = 0 -> int
+const Economicon.Sim.PublishLoadModule.NorthColumn = 1 -> int
+const Economicon.Sim.PublishLoadModule.ScenarioChurnPerTick = 1000 -> int
+const Economicon.Sim.PublishLoadModule.ScenarioEntities = 100000 -> int
+static Economicon.Sim.PublishLoadModule.AgeId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.PublishLoadModule.ChurnId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.PublishLoadModule.EastId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.PublishLoadModule.MoveId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.PublishLoadModule.NorthId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.PublishLoadModule.PlacesId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.PublishLoadModule.WeightId.get -> Economicon.Core.NamespacedId
