@@ -347,3 +347,101 @@ of the budget; T5 measures the real thing over a table store.
   and the thing to do is run it again rather than mark anything slow. The limit is a constant in
   `scripts/check.ps1:22`, a process file, so whether it should scale with the machine is the owner's: parked
   as Q1. It blocks no task.
+
+## T3 (2026-12-11): publications and subscriptions by ID
+
+A module registers a publication under a `NamespacedId` through `ModuleBuilder.AddPublication`, naming the
+table store columns it copies (`PublishedColumn`) and the stores it reads, the same call for engine and mod
+code. The built world owns them (`WorldPublications`, in ordinal ID order, found by binary search), a view
+subscribes to one by ID from its own thread (`World.Subscribe`), and the engine's own step `engine:publish`
+copies the subscribed ones in `SystemPhase.Publish` and nothing else. `World.CopyCountOf` says how often
+each was copied, and `World.PublicationCount`/`World.GetPublication` list them.
+
+### Decision: where the copy sits in Publish, and how a publication is reached (T3, 2026-12-11)
+
+**Options:**
+
+- **An engine step of the Publish phase, ordered after every other system of that phase** (chosen). The step
+  is a `SystemRegistration` like the command step's (`src/Economicon.Sim/CommandStep.cs:97`), so it is
+  timed, profiled and named in log lines as any system is, and the schedule orders it by its own `After`
+  constraints rather than by anything special to it. A world whose modules registered no publication does
+  not get the step at all, so its schedule is the one it had.
+- **A step of its own ordered before the module systems of Publish.** Rejected: design section 4.4 makes
+  Publish the phase where "what the frame, the log and the metrics read is published", so a module system
+  that prepares a presentation value in Publish has to run before the copy, not after it. Measured as a
+  behaviour, not an opinion: `PlacesModule` corrects a column in a Publish-phase system, and
+  `Advance_WithAViewSubscribed_HandsItTheColumnsTheTickLeft` reads the corrected value. With the step's
+  `After` list emptied the same test reports `Expected: 101.0f But was: 100.0f`.
+- **A call the host makes between two ticks, outside the schedule.** Rejected: the copy would not be in the
+  tick's own time, its zone or its sample, the host would have to make it (design section 4.2 puts it at the
+  tick boundary, not in the host), and a tick that failed would still publish.
+
+**Relative to hashing:** the copy runs before `HashTrail.Record` and before `Metrics.EndTick`, which both sit
+at the close of the tick (`src/Economicon.Sim/World.cs:300`). That order costs nothing and buys two things: a
+copy reads the stores exactly as the tick's last system left them, and whatever the copy records (T8's copy
+time, rows and bytes) lands in the tick's own metric sample. It cannot change a hash either way - a
+publication only reads, so no store is marked written and none is hashed again - which T5 proves over 100
+ticks.
+
+**How a publication is kept from writing (the answer item 4 asks for, recorded here because the shape was
+settled here):** its API makes it impossible. A publication is reached only as a `Publication` (the row type
+belongs to the reader), whose whole surface is `Copy` of a span of values and `Publish`; it is handed no
+store, no `SystemContext` and no world. The declared-read check is the second line: the step itself declares
+nothing, and each publication's own declared reads are granted around its copy
+(`SystemStoreAccess.EnterPublication`), so a column of any store it did not declare is refused exactly as a
+system's undeclared read is.
+
+**How subscription requests cross threads:** one reference field per publication. The reader writes it with
+`Volatile.Write` (release), and the copy reads it with a plain `Volatile.Read` and, only when it holds
+something, takes it with one `Interlocked.Exchange` (a full fence, so the `Publication` the reader built is
+observable before the sim uses it). Neither side blocks, spins or retries, so neither wait count can move.
+The change takes effect at the next copy, which is what goal item 3 asks for; T4 adds unsubscribing and the
+two-thread test that shows it while the world advances.
+
+**Sources** (opened this session): `src/Economicon.Sim/CommandStep.cs`, `SystemStoreAccess.cs`,
+`WorldStores.cs` and `World.cs` on this branch - the shapes this followed are the engine's own: an engine
+step with before/after constraints, an action's narrowed grants inside the system that runs it
+(`EnterAction`), and a world's stores held in ID order and found by binary search.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 32.1s` (build 18.2 s, fast tests 12.1 s, guard scan).
+- Fast tests, 10 in `WorldPublicationTests`:
+  `Advance_WithAViewSubscribed_HandsItTheColumnsTheTickLeft` (every column of every row, in the reader's own
+  numbers, as the tick's last system left them),
+  `Publications_OfAWorld_AreTheOnesItsModulesRegistered` (two modules, ordinal ID order),
+  `CopyCountOf_OverAHundredTicks_CountsTheSubscribedPublicationAndNotTheOther` (100 copied, 0 copied),
+  `Subscribe_ToAnIdNoModuleRegistered_FailsNamingTheId`,
+  `Build_WithTwoPublicationsUnderOneId_FailsNamingTheIdAndBothModules`,
+  `Advance_WhenAPublicationCopiesAStoreItDidNotDeclare_FailsNamingThePublicationAndTheStore`
+  (a `StoreAccessException`, the same kind a system's undeclared read raises),
+  `Advance_OfTwoWorldsOneModuleBuilt_CopiesOnlyThePublicationOfTheWorldSubscribedTo` (one module object,
+  two worlds, nothing shared),
+  `Build_WithAPublicationOfAStoreNoModuleRegistered_FailsNamingThePublicationAndTheStore`,
+  `Build_WithAPublicationOfAColumnTheStoreDoesNotHave_FailsNamingTheColumnAndTheCount`,
+  `Build_WithAPublicationThatCopiesNoColumn_FailsNamingThePublication`.
+- Looked at, not only asserted: `dotnet run --project src/Economicon.Cli -- run scenarios/turn-order.json
+  --json` gives exit 0, `"pass":true` and `"systems":1`, and the run's report names
+  `engine:apply-commands` and the scenario's own systems and no `engine:publish`. That is the other half of
+  the step's decision: a world whose modules registered no publication runs the schedule it ran before this
+  task. Nothing of a publication shows in `econ` yet because no engine module registers one; T8 adds
+  `publish-load`, the world metrics and the `econ bench engine --json` fields, and T6 the mod's.
+
+### Notes for review
+
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: the lines of `PublicationDeclaration`, `PublishedColumn`,
+  `Publication`, `ModuleBuilder.AddPublication` and the four `World` members this task adds, and three
+  `Publication<T>` lines restated as overrides now that it derives from `Publication`.
+
+### Follow-ups
+
+- `World.cs` and `WorldBuilder.cs` were each over the guard's 400-line limit once this task's members were
+  in, so each was split along a seam it already had: `World.Publications.cs` and `World.Hashes.cs` beside
+  `World.Commands.cs`, and `WorldBuilder.Refusals.cs` (every `Refuse...` member) beside `WorldBuilder.cs`.
+  No behaviour moved. `Build()` was over the 50-line method limit for the same reason and gave up two
+  methods, `Scheduled` and `RefuseWhatTheModulesGotWrong`.
+- A publication of a world's columns is not yet in any state query: no engine module registers one, so there
+  would be nothing to print. T8's metrics are where this lands; if a host wants the list before then,
+  `World.PublicationCount` and `World.GetPublication` are on the public API for it.
+- A second subscription to one publication replaces the first, because the hand-over is for one reader
+  (T1). Nothing in the repo subscribes twice; a view registry that refuses it is `m4-game-host`'s.
