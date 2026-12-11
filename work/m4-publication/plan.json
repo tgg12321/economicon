@@ -22,7 +22,7 @@
         "The 100,000 hand-over stress test is a fast test inside the gate's 1 s and runs in the Windows x64, Linux x64 and macOS ARM64 CI jobs; a larger run is a `[Category(\"Slow\")]` test."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

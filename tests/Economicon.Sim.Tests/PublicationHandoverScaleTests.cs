@@ -115,7 +115,8 @@ public class PublicationHandoverScaleTests
         Assert.That(writer.Join(Patience), Is.True);
         TestContext.Out.WriteLine(
             FormattableString.Invariant($"sequence lock: {Median(publishTicks)} us median write, ")
-            + FormattableString.Invariant($"{reads} reads finished, {sequenceLock.ReadsAgain} read again"));
+            + FormattableString.Invariant($"{reads} reads finished while the sim published, ")
+            + FormattableString.Invariant($"{sequenceLock.ReadsAgain} reads thrown away and taken again"));
         Assert.That(sequenceLock.ReadsAgain, Is.GreaterThan(0), "a sequence lock's reader retries, which is a wait");
     }
 
