@@ -936,3 +936,247 @@ run's without anything saying so.
 - `World.Restore` refuses a saved state whose commands are not in apply order, which is also the duplicate
   refusal. A snapshot read back from bytes (T6) could hold both; its own reader is where a clearer message
   about a duplicate would belong.
+
+## T6: chunks and compression, 2026-12-11
+
+**What changed.** A snapshot is now written to a stream as compressed chunks of a size passed in, and read
+back into a `SavedWorld` that restores a world exactly as the snapshot in memory does.
+
+- `src/Economicon.Persistence/SnapshotChunks.cs` - the form in one place: the version, a chunk's header, the
+  smallest and largest chunk a snapshot may be written at, Brotli's quality and window, and the most
+  compressed bytes a chunk of a given size can come to.
+- `src/Economicon.Persistence/SnapshotChunkWriter.cs` - the writing side, with buffers kept between saves.
+- `src/Economicon.Persistence/WorldSnapshot.Write.cs` - `WorldSnapshot.WriteTo(Stream, int chunkSizeBytes)`.
+- `src/Economicon.Persistence/SnapshotChunkReader.cs` - the bounded reading side.
+- `src/Economicon.Persistence/SavedWorld.cs`, `SavedStore.cs` - the saved world read out of those bytes,
+  which is an `ISavedWorldState` and so restores through `World.Restore` as T5's snapshot does.
+- `src/Economicon.Persistence/SnapshotSummary.cs` - what a host or an agent sees of a snapshot it has not
+  restored.
+
+**The byte form.** The version as an unsigned 32-bit number, then each chunk as its uncompressed byte count,
+its compressed byte count, the hash of its uncompressed bytes (M1's `StateHash`, little-endian) and that many
+compressed bytes. A chunk of no uncompressed bytes is the end marker: its compressed bytes close the
+compressor's stream and its hash is `StateHash` over every chunk hash in order, as `HashTrail` combines
+hashes, so a chunk dropped, repeated or out of order is refused. The chunks come to the snapshot's state:
+the tick, the world seed, the ID table, then every store as its written mark and its byte block in the
+world's own store order (the store's `pack:name` is in the ID table's `engine:stores` section under that
+place, so a store carries no ID of its own), then the queued commands in apply order.
+
+**The gate.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 32.6 s (build, fast tests, guard scan).
+The slow fuzz run was run on its own: `ReadFrom_ManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory`
+passed in 1 s, "100000 cases, 12543 read whole; the most allocated was 4784 B, on 495 bytes of input".
+
+**The tests.**
+- `ReadFrom_WhatWriteToWrote_RestoresAWorldToTheSavedWorldsState` at chunk sizes 64, 256 and 1,048,576 bytes
+  (one chunk, a few, many) - the world the bytes restore has the state hash of the world they were written
+  from.
+- `Summary_OfASnapshotReadBack_NamesItsTickItsStoresItsIdTableAndItsChunks` - the tick, every store by
+  `pack:name` with its byte count and the hash of its **uncompressed** bytes read straight off the world for
+  comparison, the ID table's sections with their entry counts, a chunk for every chunk size of the
+  snapshot's bytes, and the bytes written accounted for: the chunks, the form's framing and the one or two
+  that close the compressor.
+- `ReadFrom_AChunkStatingMoreUncompressedBytesThanTheLimit_IsRefusedBeforeThatMemoryIsTaken` and
+  `ReadFrom_ASnapshotComingToMoreUncompressedBytesThanTheLimit_IsRefusedBeforeThatMemoryIsTaken` - the two
+  limits, each with the bytes the refused read allocates bounded by `Allocation.Measure` (under 4 KB, and
+  under 4 KB plus the limit).
+- `ReadFrom_AChunkHoldingMoreUncompressedBytesThanItStates_IsRefusedWithoutGrowingToThem` - the actual
+  decompressed size, refused with the room taken being what the chunk states and no more.
+- `ReadFrom_ASnapshotCutShort_IsRefusedNamingWhatItRanOutOf`,
+  `ReadFrom_ASnapshotWithADamagedChunk_IsRefusedNamingThatChunk` (the refusal's offset is the byte that
+  chunk's header began at), `ReadFrom_ASnapshotWithBytesAfterItsEnd_IsRefusedNamingItsEnd`,
+  `ReadFrom_BytesOfAnotherVersion_IsRefusedNamingTheVersion`.
+- `SnapshotBytesFuzzTests` - random bytes and snapshots the writer gave with a 32-bit number set to an edge
+  and then a bit flipped, the end cut off, bytes added or bytes lost: 300 cases in the fast tier, 100,000 in
+  the slow one, each refused with `ByteFormatException` or read whole, within 10 s and 32 KB.
+
+**Nothing hashes or compares compressed bytes.** `git grep -n "StateHash.Of\|\.Hash()" -- src/Economicon.Persistence`
+gives five lines, every one over uncompressed bytes: `SavedWorld.cs:122` (a store's own bytes, for the
+summary), `SnapshotChunkReader.cs:133` and `SnapshotChunkWriter.cs:141` (a chunk's uncompressed bytes),
+and `SnapshotChunkReader.cs:201` with `SnapshotChunkWriter.cs:167` (the chunk hashes themselves).
+`git grep -n "_compressed" -- src/Economicon.Persistence` gives fifteen lines, every one a write to the
+stream, a read from it, or a compress or decompress call: the compressed bytes are never hashed and never
+compared, so a different compressor build on another machine changes nothing.
+
+**`ByteWriter` needed no change.** The acceptance allows for a reserve-a-length-and-fill-it-later addition to
+`Economicon.Core`; none was needed. A store's bytes are written as `WriteCount(length)` into the small part
+writer followed by the store's own span handed straight to the chunker, which is byte for byte what
+`WriteBlock` writes and what `ReadBlock` reads, so no length is ever written before it is known and no store
+is copied into a second buffer. `src/Economicon.Core` is untouched by this task.
+
+**At `autosave-load`'s size** (owner's PC, AMD Ryzen 9 9950X3D, Release, throwaway host in the gitignored
+`tmp/chunks-look/`, `core-load` on 8 worker threads plus the 1,000,000-row by 4-column grid store, 8 stores,
+36,524,528 bytes of store form, 36,524,845 bytes of snapshot state, chunks of 256 KiB):
+
+| | |
+|---|---|
+| written | **29,251,025 B (80.1%)**, 140 chunks |
+| write, median of 10 | **76.3 ms** |
+| write, max of 10 | 76.8 ms |
+| allocated a save, into one stream made once | **32 B** |
+| read back, median of 10 | 138.2 ms |
+| read back, max of 10 | 147.8 ms |
+
+The 32 B is one Brotli encoder handle, and it is 32 B whatever the world's size: the save makes one
+compressor and no buffer a save (the writer keeps its chunk buffer, its compressed buffer and its chunk
+hashes). Writing into a `FileStream` made per save measured 1,048,872 B a save, which is that stream's own
+1 MiB buffer and not the snapshot writer's; the worker of T7 holds its stream.
+
+**What I looked at, not only the tests.** The same throwaway wrote the file, read it back and printed the
+summary a host sees as JSON: tick 101, 36,524,845 uncompressed bytes against a 29,251,025-byte file, all 8
+stores by `pack:name` with their byte counts and hashes (the 32,000,024-byte `engine:autosave-grid` down to
+the 32-byte `engine:tunables`), one ID table section `engine:stores` with 8 entries, 140 chunks with the
+first four at 221,362, 221,761, 221,767 and 228,399 bytes and the last at 502. It then built a second world
+of the same modules, advanced it two ticks so its state hash differed, restored it from the **file** and the
+hashes were equal.
+
+### Decision: Brotli or Deflate, at which level and chunk size (T6, 2026-12-11)
+**Options**, all measured on the owner's PC in Release on the snapshot bytes of `autosave-load`'s shape
+(36,524,528 B), throwaway code in the gitignored `tmp/compress-bench/`, 2 warm-up and 5 measured saves a way
+with the median reported, and the managed bytes a save over 3 saves with `Allocation.Measure`. Two ways of
+chunking were measured, which is the "at least two ways" the item asks for: **a compressor a chunk**, each
+chunk compressed on its own, and **a compressor a save**, flushed at every chunk boundary so each chunk's
+compressed bytes still read back to exactly its own uncompressed bytes.
+
+A compressor a chunk, at 1 MiB chunks:
+
+| Compressor | Level | Compressed | Compress | Decompress | Allocated a save |
+|---|---|---|---|---|---|
+| Deflate | Fastest | 30,368,290 (83.1%) | 175 ms | 47 ms | 8,680 B |
+| Deflate | Optimal | 25,219,788 (69.0%) | 607 ms | 57 ms | 8,680 B |
+| Deflate | SmallestSize | 23,436,368 (64.2%) | 1,587 ms | 57 ms | 8,680 B |
+| Brotli | quality 1 (Fastest) | 29,253,732 (80.1%) | 79 ms | 143 ms | 1,120 B |
+| Brotli | quality 4 (Optimal) | 27,683,953 (75.8%) | 280 ms | 151 ms | 1,120 B |
+| Brotli | quality 5 | 21,900,900 (60.0%) | 1,236 ms | 83 ms | 1,120 B |
+| Brotli | quality 11 (SmallestSize) | 18,510,868 (50.7%) | 56,278 ms | 129 ms | 1,120 B |
+
+A compressor a save, flushed at every chunk boundary:
+
+| Compressor | Level | Chunk | Compressed | Compress | Decompress | Allocated a save |
+|---|---|---|---|---|---|---|
+| Brotli | quality 1 | 256 KiB | 29,249,063 (80.1%) | 67 ms | 131 ms | **32 B** |
+| Brotli | quality 4 | 256 KiB | 27,413,140 (75.1%) | 283 ms | 147 ms | 32 B |
+| Brotli | quality 5 | 256 KiB | 20,200,202 (55.3%) | 1,020 ms | 71 ms | 32 B |
+| Deflate | Fastest | 256 KiB | 30,367,196 (83.1%) | 227 ms | 55 ms | 240 B |
+| Deflate | Optimal | 256 KiB | 25,216,285 (69.0%) | 527 ms | 53 ms | 240 B |
+| Brotli | quality 1 | 1 MiB | 29,253,730 (80.1%) | 75 ms | 133 ms | 32 B |
+| Brotli | quality 1 | 4 MiB | 29,254,291 (80.1%) | 73 ms | 124 ms | 32 B |
+| Deflate | Fastest | 4 MiB | 30,366,332 (83.1%) | 222 ms | 55 ms | 240 B |
+
+**Sources:** the experiment above, and read in this session: "BrotliEncoder Struct"
+(https://learn.microsoft.com/en-us/dotnet/api/system.io.compression.brotliencoder) and "BrotliDecoder
+Struct" (https://learn.microsoft.com/en-us/dotnet/api/system.io.compression.brotlidecoder) for the
+span-based `Compress`, `Flush` and `Decompress` and their `OperationStatus`; "DeflateStream Class"
+(https://learn.microsoft.com/en-us/dotnet/api/system.io.compression.deflatestream) and "CompressionLevel
+Enum" (https://learn.microsoft.com/en-us/dotnet/api/system.io.compression.compressionlevel), which is where
+Fastest, Optimal and SmallestSize come from; and a probe of my own in `tmp/brotli-probe/` that showed a
+chunk flushed through one Brotli encoder reads back as exactly its own bytes with its own compressed bytes
+fed on their own (64 KiB of half-random bytes came back 65,536 of 65,536 with 65,539 compressed bytes
+consumed and `NeedMoreData`, chunk after chunk).
+
+**Chosen:** **Brotli, quality 1, window 22, one compressor a save flushed at every chunk boundary, with
+`autosave-load` writing chunks of 256 KiB.** Why:
+- **It is the only level fast enough.** `autosave-load` saves every 100 ticks, and 100 of its ticks are
+  about 400 ms of wall time, so a save that takes longer than that piles up on the background worker.
+  Brotli quality 1 takes 67 ms. Deflate's fastest level takes 227 ms for a *worse* file (83.1% against
+  80.1%), and every level below them is over 500 ms.
+- **A compressor a save is what keeps the allocation flat.** .NET has no way to reset a Brotli encoder or a
+  deflate stream, so a compressor a chunk costs one handle a chunk: 32 B a chunk, 1,120 B a save at
+  `autosave-load`'s size and four times that for four times the world. One compressor a save is 32 B a save
+  whatever the size, which is what `autosave-load`'s "allocation per save does not grow with the size"
+  needs. The chunks stay what the item asks for - each states its own uncompressed byte count, is read into
+  room for exactly that many bytes, and is refused on its own - and a shared window makes the file slightly
+  smaller rather than larger.
+- **No new package.** Both compressors are `System.IO.Compression`.
+- Brotli quality 5 would give 55.3% but takes 1,020 ms, which is two and a half saves' worth of wall time; a
+  game that wants small saves over fast ones is passing a different number, and the quality is one constant
+  in `SnapshotChunks` to move if a later goal makes it a parameter (follow-up below).
+- 256 KiB chunks over 1 MiB or 4 MiB: the same 80.1% and the fastest of the three, with a chunk buffer and a
+  compressed buffer of about 256 KiB each instead of megabytes. The size is the caller's either way.
+
+### Decision: how a chunk's damage is caught, and how a chunk's real size is judged (T6, 2026-12-11)
+**Options:**
+- **A hash of each chunk's uncompressed bytes in its header, with `StateHash` (xxHash3), and a probe for
+  output the decompressor still holds.** Damage is named where it is: the refusal carries the byte the
+  chunk's header began at. It is a hash of *uncompressed* bytes, which the item's "nothing hashes or
+  compares compressed bytes" requires, and it uses the engine's one hash rather than a second one. The
+  probe is needed because a decompressor may take a chunk's bytes into its own buffer and hand them out
+  later: in the measurement a chunk whose header understated its size by a factor of sixteen came back with
+  `written` equal to what it stated and `taken` equal to all of its compressed bytes, and only asking the
+  decompressor for one more byte with no more input showed it still had output. Both together make "a chunk
+  holds exactly what it says" a checked rule.
+- **Leaning on the decompressor alone.** Rejected by the measurement just described: a chunk that understates
+  its size can look right to the statuses, and a damaged chunk that still decompresses to the stated length
+  would go unnoticed - the bytes would then be refused, if at all, by a store's own read-back far from where
+  the damage was.
+- **A CRC32 of the compressed bytes**, as a gzip member or a PNG chunk carries. Rejected: `Crc32` in
+  `Economicon.Core` is internal, so it would have to become public for no other reason, and a checksum of
+  compressed bytes is the one thing the item forbids - it would make a file written by one runtime's Brotli
+  unequal to another's where the uncompressed bytes are the same.
+- **A whole-snapshot hash only, in the end marker.** Rejected on its own: it says a snapshot is damaged but
+  not where. It is kept *as well*, over the chunk hashes in order, which is what refuses a chunk dropped,
+  repeated or put out of order - something per-chunk hashes cannot see.
+**Sources:** the probe and the failing test described above; src/Economicon.Sim/StateHash.cs (the engine's
+one hash rule) and src/Economicon.Sim/HashTrail.cs:60-100 (hashes combined by hashing their bytes in order,
+which the end marker follows); src/Economicon.Core/Crc32.cs (internal, and written for PNG);
+src/Economicon.Content/ZipPack.cs:190-215 and ContentLimits.cs:30-56 (the repo's other bounded unpack, which
+holds a ratio and a total; a chunk that states its own uncompressed size needs neither, because the room
+taken is what it states and never what the ratio allows).
+**Chosen:** the first, with the end marker's hash kept beside it.
+
+### Notes for review this task added
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt`: declares `WorldSnapshot.WriteTo`, `SavedWorld` with
+  its ten members and `SnapshotSummary` with its nine, which goal.md's *Scope* names for this task ("chunked
+  compression, the Brotli or Deflate benchmark, and the bounded, fuzzed snapshot reader"). Nothing removed.
+- `tests/Economicon.Persistence.Tests/Economicon.Persistence.Tests.csproj`: adds the `CsCheck` package
+  reference (the fuzz run the item asks for; its version is already in `quality/Packages.props`, so no new
+  dependency), the `Economicon.Testing` project reference (`Allocation.Measure`, for the read's bounds) and
+  `ConcurrentGarbageCollection` off (`Allocation.Measure` refuses to measure in a host that collects in the
+  background, as the other two test projects with allocation tests already set).
+- No golden, baseline or analyzer setting changed. No test was skipped, removed or renamed. `WorldLook`
+  gained `LinesOfTheStores` and `Line`, which no existing test uses.
+
+### The public shape as built
+    // Economicon.Persistence
+    public sealed partial class WorldSnapshot
+    {
+        public void WriteTo(Stream to, int chunkSizeBytes);   // chunks of a size passed in
+    }
+
+    public sealed class SavedWorld : ISavedWorldState         // a snapshot read back from bytes
+    {
+        public static SavedWorld ReadFrom(Stream from, int maxChunkBytes, int maxUncompressedBytes);
+        public long Tick { get; }
+        public WorldSeed Seed { get; }
+        public IdTable Ids { get; }
+        public int StoreCount { get; }
+        public int QueuedCommandCount { get; }
+        public Command GetQueuedCommand(int index);
+        public void RestoreInto(World world);
+        public SnapshotSummary Summary();
+    }                                                         // the three store accessors are explicit
+
+    public sealed class SnapshotSummary
+    {
+        public long Tick { get; }
+        public IdTable Ids { get; }                           // its sections and their entry counts
+        public int UncompressedByteCount { get; }
+        public int StoreCount { get; }
+        public NamespacedId StoreIdAt(int index);
+        public int StoreByteCountAt(int index);
+        public ulong StoreHashAt(int index);                  // of the store's uncompressed bytes
+        public int ChunkCount { get; }
+        public int ChunkByteCountAt(int chunk);               // its compressed bytes
+    }
+
+### Follow-ups noticed (not tasks)
+- Brotli's quality and window are constants in `SnapshotChunks`, not numbers a host passes. The epic's
+  *Moddability* lists the chunk size among the numbers whoever builds the host passes, and that one is
+  passed; a game that wants smaller saves over faster ones would want the quality passed too. `m2-saves`,
+  which owns the save file, is where it belongs.
+- `SavedWorld.ReadFrom` refuses bytes after the snapshot's end marker, which is what this item asks for. A
+  save file that puts metadata after the snapshot (`m2-saves`) will hand it a stream bounded to the
+  snapshot's own bytes, or the reader will need a way to stop at the marker and leave the rest.
+- `SnapshotSummary.Summary()` hashes every store's bytes on every call. For `autosave-load`'s 36 MB that is
+  the work of hashing a world (a few milliseconds); a caller that asks repeatedly would want it kept.
+- A snapshot keeps one chunk writer, for the last chunk size it was written at. Writing one snapshot to two
+  streams at once is not something the type supports, and T7's worker is where that is settled.

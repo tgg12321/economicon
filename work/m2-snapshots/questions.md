@@ -34,3 +34,20 @@ which `World.GetStore(int)` and the hash trail both walk. `WorldSnapshot.Ids`' `
 `WorldSnapshot.GetStore(int)` are in that one order.
 **To change it later:** the snapshot's store numbering and T6's byte form would move, and a world would have
 to keep its registration order; nothing outside the snapshot reads these dense IDs yet.
+
+## A3 (T6, 2026-12-11): Copies are packed quickly rather than as small as they could be
+**Question:** Which compressor and which of its levels packs a snapshot, given that a copy is taken every
+hundred ticks and the packing has to finish before the next one starts?
+**Options:** Measured on the owner's PC in Release on a copy of `autosave-load`'s world (36,524,528 bytes),
+`tmp/compress-bench/`: Brotli quality 1 writes 80.1% of the bytes in 67 ms; Brotli quality 4 writes 75.1% in
+283 ms; Brotli quality 5 writes 55.3% in 1,020 ms; Brotli quality 11 writes 50.7% in 56 s; deflate's fastest
+level writes 83.1% in 227 ms and its best 64.2% in 1,587 ms. A hundred ticks of that world is about 400 ms of
+wall time, which is all the time a copy has before the next one is taken, so only Brotli quality 1 and
+deflate's fastest level finish in time, and of those Brotli is three times faster for a smaller file.
+**Chosen:** Brotli at quality 1, with a window of 4 MiB, one compressor a copy flushed at each chunk's end.
+A copy of that world writes 29,251,025 bytes in 76 ms and allocates 32 bytes whatever the world's size.
+**To change it later:** two constants in `SnapshotChunks` (the quality and the window). The byte form does
+not move: it carries no compressor or level, so a copy written at another quality reads back through the same
+reader. A file written before the change still reads, because Brotli reads any quality it wrote. What would
+have to be redone is the numbers in progress.md and `autosave-load`'s baseline, since both the save's time
+and its size would move.

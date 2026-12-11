@@ -19,15 +19,14 @@ internal sealed class SnapshotChunkWriter
     // this many is 16 MiB of snapshot, past which the array doubles once a save until it fits.
     private const int FirstChunkHashes = 64;
 
-    // The limit of the writer the structured parts go through: a world's ID table and one command's header
-    // are the longest of them, and 64 KiB is far above both. A longer ID table is refused by the writer,
-    // which is the right answer: nothing else in the snapshot's form would hold it either.
-    private const int StructuredPartBytes = 64 * 1024;
-
     private readonly byte[] _chunk;
     private readonly byte[] _compressed;
     private readonly byte[] _header = new byte[SnapshotChunks.ChunkHeaderBytes];
-    private readonly ByteWriter _part = new(StructuredPartBytes);
+    // The structured parts - the tick, the seed, the ID table, a store's mark and length, a command's
+    // header - go through one writer, reused and cleared between them. Its limit is the longest buffer
+    // there can be, because what it holds is the world's own and not input from anywhere: it grows to what
+    // this world's ID table takes on the first save and never again.
+    private readonly ByteWriter _part = new(Array.MaxLength);
 
     // Each chunk's hash as its eight little-endian bytes, in chunk order: what the end marker's hash is
     // taken over. Little-endian and not the machine's order, because these bytes are in the save.
@@ -50,9 +49,6 @@ internal sealed class SnapshotChunkWriter
     internal int ChunkBytes => _chunk.Length;
 
     /// <summary>Writes <paramref name="snapshot"/> to <paramref name="to"/>.</summary>
-    /// <exception cref="ByteFormatException">
-    /// A part of the snapshot is longer than the form holds: an ID table over the writer's own limit.
-    /// </exception>
     internal void Write(Stream to, WorldSnapshot snapshot)
     {
         _to = to;

@@ -54,18 +54,18 @@ public sealed class SnapshotSummary
     /// The <paramref name="index"/>th store's identity, in the saved world's own store order.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The snapshot has no such store.</exception>
-    public NamespacedId StoreIdAt(int index) => _stores[Store(index)].Id;
+    public NamespacedId StoreIdAt(int index) => _stores[StoreIndex(index)].Id;
 
     /// <summary>How many bytes the <paramref name="index"/>th store's byte form came to.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The snapshot has no such store.</exception>
-    public int StoreByteCountAt(int index) => _stores[Store(index)].Length;
+    public int StoreByteCountAt(int index) => _stores[StoreIndex(index)].Length;
 
     /// <summary>
     /// The hash of the <paramref name="index"/>th store's bytes as the snapshot holds them, which is M1's
     /// state hash of exactly the bytes that store wrote: nothing compressed is hashed or compared.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The snapshot has no such store.</exception>
-    public ulong StoreHashAt(int index) => _storeHashes[Store(index)];
+    public ulong StoreHashAt(int index) => _storeHashes[StoreIndex(index)];
 
     /// <summary>
     /// How many compressed bytes the <paramref name="chunk"/>th chunk held, in the order they were written.
@@ -78,7 +78,7 @@ public sealed class SnapshotSummary
         return _chunkByteCounts[chunk];
     }
 
-    private int Store(int index)
+    private int StoreIndex(int index)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _stores.Length);

@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
-
 namespace Economicon.Persistence;
 
 /// <summary>
@@ -19,16 +17,14 @@ public sealed partial class WorldSnapshot
     /// Writes the snapshot to <paramref name="to"/> as compressed chunks of
     /// <paramref name="chunkSizeBytes"/> uncompressed bytes each, which
     /// <see cref="SavedWorld.ReadFrom"/> reads back. The chunk size is the caller's: no buffer here holds
-    /// more than one chunk, compressed or not, however large a store is.
+    /// more than one chunk, compressed or not, however large a store is. One call at a time: the buffers
+    /// it keeps between saves are its own.
     /// </summary>
     /// <param name="to">Where the bytes go. Nothing seeks in it; it is written through once.</param>
     /// <param name="chunkSizeBytes">How many of the snapshot's bytes each chunk carries.</param>
     /// <exception cref="ArgumentNullException"><paramref name="to"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="chunkSizeBytes"/> is under 64 bytes or over 256 MiB.
-    /// </exception>
-    /// <exception cref="ByteFormatException">
-    /// A part of the snapshot is longer than the form holds: an ID table of more than 64 KiB.
     /// </exception>
     public void WriteTo(Stream to, int chunkSizeBytes)
     {
