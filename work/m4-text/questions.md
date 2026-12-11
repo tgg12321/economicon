@@ -209,3 +209,41 @@ engine runs that call, so text appears only for a caller that runs it.
 
 **To change it later:** the atlas would start and stop a thread of its own, which makes it something that
 has to be disposed, and every test would have to wait for that thread instead of driving it.
+
+## A7 (T6, 2026-12-11): A glyph is asked for by its font's number, and the engine holds the face
+
+**Question:** now that fonts are registered, does the per-frame call still take the face beside the font
+number (A5), or does it take the number alone and ask the library for the face?
+
+**Options:** keep the face parameter, which costs nothing per glyph because the caller already has the face
+for the layout; or take the number alone, which costs one array read a glyph and makes it impossible to pass
+one font's number with another font's face.
+
+**Chosen:** the number alone, as A5 said T6 would. The pairing of a number and a face now lives in exactly
+one place, so the bug A5 left open - caching one font's glyph under another font's number, which the refill
+run's second font would have reached - cannot be written. Measured cost: the whole frame of 20,000 glyphs
+takes 0.39 ms, 19.7 ns a glyph, so the extra read is inside the noise. It also means a glyph of a font that
+is still loading counts as pending in the same number as a glyph nothing has rasterized yet, which is what a
+frame report wants to show.
+
+**To change it later:** the face goes back on the call and the library keeps only the ID-to-number mapping;
+the cache, the packing and the pages are untouched either way.
+
+## A8 (T6, 2026-12-11): A font too large is refused at once, a font the rasterizer cannot read is logged
+
+**Question:** a pack can hand over bytes that are not a font. Where does that fail, and how loudly?
+
+**Options:** both failures throw, so nothing is ever ignored; both are logged and the font is left
+undrawable, so one bad font never stops a game starting; or one each.
+
+**Chosen:** one each, on where the caller still knows what to blame. A file that is empty or over the limit
+is refused by `Register`, which throws naming the font ID - the caller is the pack loader and still knows the
+pack and the file, which is what a bad mod has to be told. A file the rasterizer rejects is found by `Load`,
+on a thread of its own with no caller to tell and a frame running beside it; that throws nothing, logs at
+error level with the ID and the rasterizer's own reason, leaves the font unreadable, and goes on to the next
+font, so one damaged font cannot keep the others from being read. Either way the font's state is in the
+fonts JSON, so an agent can see it without reading the log.
+
+**To change it later:** making `Load` throw instead would mean deciding what a half-read library is and what
+the thread that called it should do with a font error; making `Register` log instead would lose the pack and
+file in the message.

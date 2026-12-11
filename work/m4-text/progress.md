@@ -1071,3 +1071,180 @@ projects were over the one-second limit in the same run - and the next run on a 
   than once per frame; if it cannot, this lookup is the first thing to make faster.
 - Emptying an atlas zeroes every page it has taken (4 MiB for four 1024-pixel pages). That runs on the
   rasterizing thread and is not charged to the budget; if it ever matters, it can be spread like the glyphs.
+
+## 2026-12-11, T6: fonts by ID, read off the frame thread, and the CPU cost of `text-load`
+
+### Decision: how large a font file the engine takes (T6, 2026-12-11)
+
+**The question:** `Register` is handed a pack's bytes before anything has looked at them. What is the most it
+should accept, and what else is worth refusing before the rasterizer sees it?
+
+**Options:**
+
+- *No limit, let the rasterizer decide.* The rasterizer is a port of C code that reads table offsets out of
+  the file with no bounds of its own (T1 above), so "let it decide" means handing arbitrary bytes to code
+  that can walk off the end of them. A limit does not make that safe, but it does keep a pack from making the
+  engine hold and parse something that is plainly not a font.
+- *A limit from the format.* A web search of the OpenType spec this session
+  (`learn.microsoft.com/en-us/typography/opentype/spec/otff`) reports table offsets are `Offset32`, so the
+  format itself bounds a file at about 4 GiB. That is no limit worth having.
+- *A limit from real fonts.* Measured on this PC this session: of the 159 font files in `C:\Windows\Fonts`,
+  the largest is `mingliub.ttc` at 36 MB, then `simsunb.ttf` at 21 MB, `msjh.ttc` at 21 MB and `msyh.ttc` at
+  19 MB - all CJK. `NotoSerifJP-VF.ttf`, a variable font, is 13 MB. The largest font file in circulation at
+  all is the Noto CJK Mega OTC, which a web search this session reports as 285,763,672 bytes in Adobe's
+  `source-han-super-otc` repository (`github.com/adobe-fonts/source-han-super-otc`); that is 64 fonts in one
+  file, not one font.
+
+**Chosen: 64 MiB, and the caller's number, not a constant in the engine.** It is 1.8 times the largest font
+on this machine, so it takes every single-family CJK file and every variable font measured above, and refuses
+the multi-family super collections, which a game would not ship behind one ID. It is a constructor parameter
+like the atlas's page size, so a game that really ships a larger font raises it without a rewrite
+(goal.md, *Moddability*: engine numbers a game would tune are passed in).
+
+A file with no bytes in it is refused too. Both refusals throw from `Register`, naming the ID, because
+`Register` is where the caller still knows which pack and file the bytes came from - which is what a bad mod
+has to be told (moddability rule: validate at load and report the pack and file).
+
+### Decision: what the `text-load` scene is made of (T6, 2026-12-11)
+
+**The question:** the epic fixes 20,000 glyphs on screen with 2,000 changing every frame and leaves the shape
+inside those numbers to us (goal.md, *Scene shape and run length*): glyph sizes, how many fonts and sizes,
+and how the 2,000 change.
+
+**Options and what decided each:**
+
+- *Glyph size.* Measured against the screen the budget is written for: at 16 pixels the box rasterizer's
+  glyphs advance about 9 pixels and lines sit 20 apart, so 2560 x 1440 holds roughly 280 columns by 72 rows,
+  about 20,000 glyphs. So 16 pixels is the size at which "20,000 glyphs" means "a screen nearly full of
+  text", and at 24 it would mean a screen half full. Body text is 16, headings 24.
+- *How many fonts and sizes.* One font and one size would never exercise the font number or the size in a
+  glyph's cache key, and the refill run has to load a second font while drawing anyway (goal.md). Two fonts
+  at two sizes: a body font at 16 and a heading font at 24. That is 52 letters in each font plus the ten
+  digits in the body font - 114 distinct glyphs, measured, which is what the atlas ends up holding.
+- *How the 2,000 change.* The honest reading of "2,000 glyphs changing" is 2,000 glyph *identities*
+  changing, not 500 numbers being redrawn: two four-digit counts can share three digits. So each of the 500
+  rows carries a four-digit count whose every digit advances by one each frame (the thousands walk 1 to 9 so
+  the count never narrows). 500 x 4 = 2,000 glyphs that are a different glyph every frame, and a test
+  compares two consecutive frames digit by digit and counts exactly 2,000.
+- *The rest of the 20,000.* 25 headings of 40 letters and 500 rows of 34 letters and 4 digits:
+  25 x 40 + 500 x 38 = 20,000 exactly. Letters are drawn from both cases so the atlas holds the whole
+  alphabet rather than one word's worth. Words are 8 letters, and the panel wraps at 420 pixels, so a row
+  fits one line and a heading takes two: a measured frame walks the wrapping path as well as the plain one.
+- *Where it lives.* `tests/Economicon.UI.Tests/TextLoadScene.cs`, because the only rasterizer that exists is
+  the generated one and it is test code (goal.md, *Agents decide*). T10 builds the `econ bench` scenario
+  beside the other loads in `src/Economicon.Cli`, where it uses the FontStashSharp rasterizer as goal.md
+  requires; the shape and the numbers above are what it carries over.
+
+### The CPU cost of `text-load` on this PC
+
+Evidence, not a budget: the goal's 2 ms median is the whole frame once the renderer draws the glyphs, and
+this is everything text does on the frame thread before it exists - writing 500 counts with
+`int.TryFormat` into a span, laying out 525 runs, and 20,000 atlas lookups.
+`TextLoadSceneTimingTests` (slow tier, Release, 100 warm-up frames then 1,000 measured):
+
+| run | machine's state | median | 99th percentile | maximum | minimum |
+|-----|-----------------|--------|-----------------|---------|---------|
+| 1 | nothing else of this session's | 0.388 ms | 0.398 ms | 0.681 ms | 0.382 ms |
+| 2 | a build of this session's beside it | 0.726 ms | 0.808 ms | 4.194 ms | 0.674 ms |
+| 3 | the same, settling | 0.413 ms | 0.806 ms | 0.884 ms | 0.403 ms |
+| 4 | nothing else of this session's, no build | 0.394 ms | 0.417 ms | 0.680 ms | 0.389 ms |
+
+**Machine:** AMD Ryzen 9 9950X3D, 16 cores / 32 threads, 31.1 GB, Windows 11 Pro 10.0.26300.
+**Also running throughout:** Chrome (two processes, the heavier at 1,831 s of CPU), MSI Afterburner, Discord,
+a Steam web helper, the Jagex launcher and a remoting service; the PC reported 3 % CPU use at rest.
+
+**What it says.** 0.39 ms for 20,000 glyphs is 19.7 ns a glyph, and about a fifth of the scene's 2 ms median
+budget, which leaves the renderer four fifths of it. The spread between the quiet runs is under 7 %, and the
+maximum on a quiet run is 1.7 times the median. The 4.194 ms maximum in run 2 is the one number worth
+keeping: the frame allocates nothing, so that hitch is the operating system taking the thread away while a
+build ran beside it, which is exactly what the workflow doc means by not assuming a quiet machine. Nothing
+here is a finding to act on - the CPU side has room - and T10 measures the real budget with the renderer and
+the FontStashSharp rasterizer.
+
+### What T6 built
+
+- `FontLibrary` (`src/Economicon.UI/FontLibrary.cs`): fonts registered by `NamespacedId`, each given the
+  dense number its glyphs are asked for by. `Register` is the setup thread's and costs a slot;
+  `Load` reads every file not read yet on a thread of its own and refuses the thread that draws the frames,
+  as `GlyphSupply.Rasterize` does. `TryFace`, `Count` and `Registered` are the frame thread's and allocate
+  nothing. Registering is amortized constant time: entries double rather than copying the whole array each
+  time, and the array and how much of it is filled are published together as one value, so no frame can read
+  a count its array is not that long.
+- `FontFileReader`, a delegate: the one seam between the engine and a rasterizer. T7's FontStashSharp
+  adapter is one of these, and the tests' generated reader is another.
+- `GlyphSupply` now takes the library and `TryGet` takes the font number alone. A glyph of a font still being
+  read, or of one the rasterizer could not read, is counted pending and nothing is asked for it; a font
+  number nobody registered is refused. This finishes A5: the pair of font number and face is held in one
+  place, so no caller can cache one font's glyph under another's number.
+- `FontLibraryJson`: every registered font as JSON with its ID, whether it is loading, ready or unreadable,
+  and how long it took to read.
+- The structured log records every font read (`Read font testpack:body in 159 us`) and every font refused
+  (`Font testpack:damaged cannot be read: ... (InvalidOperationException)`).
+- `TextLoadScene` and its tests: the scene above, its zero-allocation proof and its timing.
+- `GlyphSupply.cs` was split in two at 410 lines (the gate's limit is 400): the frame thread's half stayed,
+  and the rasterizing thread's half moved to `GlyphSupply.Rasterizing.cs`. The split is the thread boundary,
+  which is the class's real seam.
+
+### How this was proved
+
+`pwsh scripts/check.ps1`: **GREEN in 40.3 s** (build 26.9 s, fast tests 11.5 s, guard scan 1.9 s). The UI
+project's 165 tests pass in 114 ms.
+
+Against each acceptance item:
+
+- *Registered by ID, read off the frame thread, pending meanwhile, logged with the time.*
+  `FontLibraryTests.Register_AFontFile_GivesBackTheNumberItsGlyphsAreAskedForBy`,
+  `Load_OnAThreadOfItsOwn_ReadsEveryFontRegisteredAndNotReadYet`,
+  `Load_AFontFile_RecordsItsIdAndHowLongItTook`, and
+  `GlyphSupplyFontLoadTests.TryGet_AGlyphOfAFontStillBeingRead_AnswersAtOnceAndCountsItPending`, which holds
+  the reader inside the font file (the artificial load delay the acceptance asks for) and shows the frame
+  returning with the glyph counted pending while the reading thread sits in it.
+  `Load_OnTheThreadThatDrawsTheFrames_Refuses` is the guardrail.
+- *A file over the limit and a file the rasterizer rejects each give an error naming the ID and never crash.*
+  `Register_AFontFileOverTheSizeLimit_ThrowsNamingTheFontAndTheSizes` (and
+  `Register_AFontFileOfTheSizeLimitExactly_IsRegistered` for the boundary),
+  `Register_AFontFileWithNoBytesInIt_ThrowsNamingTheFont`,
+  `Load_AFileTheReaderRejects_LeavesTheFontUnreadableAndNeverThrows`,
+  `Load_AFileTheReaderRejects_ReadsTheFontsAfterItAllTheSame` and
+  `TryGet_AGlyphOfAFontTheReaderRejected_IsNeverThereAndStaysPending`.
+- *20,000 cached glyphs, 2,000 changing, 0 bytes a frame.*
+  `TextLoadSceneTests.RunFrame_TwentyThousandCachedGlyphsAFrameAfterWarmUp_AllocatesNothing` measures 0 bytes
+  over 16 frames after 2 warm-ups, with the last frame finding all 20,000 glyphs and nothing pending.
+  `RunFrame_TheSceneOnceItsFontsAreRead_LaysOutTwentyThousandGlyphsAndFindsThemAll` pins the 20,000 and the
+  114 distinct glyphs, and `CountFor_OneFrameAndTheNext_ChangesEveryDigitOfEveryRow` counts exactly 2,000
+  glyph identities changing between consecutive frames.
+- *The CPU timing recorded.* The table above.
+
+**Looked at, not only tested.** The scene's atlas page was written out as a PNG and opened: 114 box glyphs
+shelf-packed, the 24-pixel heading glyphs along the top shelf and the 16-pixel body glyphs on the shelves
+under it, each with its own interior shade, on 7.0 % of one 512-pixel page. The atlas statistics JSON read
+`{"pages":1,"fractionUsed":0.0697...,"glyphsCached":114,"rasterizedThisFrame":114,"pending":0,"evicted":0,"refills":0}`,
+and the font JSON read back a font `ready` with its microseconds, one `unreadable` and one still `loading`.
+The scratch files were deleted afterwards.
+
+### Notes for review added here, with their reasons
+
+- `src/Economicon.UI/PublicAPI.Unshipped.txt`: the declared public API gains `FontLibrary`,
+  `FontFileReader`, `FontState`, `RegisteredFont` and `FontLibraryJson`, and `GlyphSupply`'s constructor and
+  `TryGet` change shape because the font number now carries the face. No member was removed that anything
+  outside this goal uses: `Economicon.UI` has not shipped.
+- No test was removed, skipped or loosened. `GlyphSupplyTests`, `GlyphSupplyBudgetTests`,
+  `GlyphSupplyRefillTests`, `GlyphSupplyTooManyGlyphsTests` and `GlyphSupplyAllocationTests` were rewritten
+  only where `TryGet` lost its face parameter; every assertion they made, they still make.
+  `GlyphSupplyRefillTests` lost a private `Lines` helper to the shared `LoggedLines`, which both it and the
+  new tests use.
+- `FontLibrary.ReadOne` catches `Exception`. T1 measured what the two candidate rasterizers throw on damaged
+  fonts - a bare `Exception` from one port and `IndexOutOfRangeException` from the other - and a reader is a
+  seam a game or a mod fills, so the types cannot be listed. A font file is untrusted input (design §8) and a
+  font the engine cannot read must never close the game, so every refusal is logged at error level with the
+  font's ID and the exception's type and message, and the font is left unreadable. Nothing is swallowed.
+
+### Follow-ups noticed, not done here
+
+- The fast gate's 1 s limit went red once at the start of this session on two whole-`src/` scanning tests in
+  `Economicon.Quality.Tests` (`EngineSources_NameTheStandInModNowhere` and `NoFileTheEngineShips_NamesATestPack`,
+  1.0 s each); run on their own they take 70 ms and 159 ms, and the next gate run was green. This is the same
+  machine-load effect T2 recorded, with two more tests on the list. Still a goal of its own, not this one's.
+- `TextLoadScene` lives in test code and T10 will want the same shape in `src/Economicon.Cli` beside the
+  other loads. The shape, the sizes and the counts are recorded above so T10 carries them over rather than
+  inventing them again.

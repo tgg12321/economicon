@@ -1,3 +1,3 @@
-**Now:** Letters now load a few at a time while you play, never in one slow frame; 5 of 10 steps done
+**Now:** Fonts now load by name while you play, and a full screen of text leaves time to spare
 **Health:** slowed
-**Updated:** 2026-12-11T09:58:00Z
+**Updated:** 2026-12-11T17:49:50Z

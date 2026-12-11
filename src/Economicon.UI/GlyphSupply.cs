@@ -159,6 +159,9 @@ public sealed partial class GlyphSupply
     /// </exception>
     public bool TryGet(int font, int pixelSize, int glyph, out AtlasGlyph placed)
     {
+        // Asked for first, so a font number nobody registered is refused before anything is counted. A null
+        // face is a font still being read or one the rasterizer could not read: the glyph is counted
+        // pending, and nothing is asked for, because there is nothing that could rasterize it.
         _fonts.TryFace(font, out var face);
 
         var key = new GlyphKey(font, GlyphAtlas.PixelSizeFor(pixelSize), glyph);

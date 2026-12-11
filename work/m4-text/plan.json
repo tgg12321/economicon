@@ -109,7 +109,7 @@
         "T3",
         "T5"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 4 (fonts by ID) and the first two bullets of outcome 7; goal.md *Approach* steps 3 and 4 and *Performance* ('Before the renderer arrives'). It is the first task that has layout, the cache and the per-frame update together, which is what the CPU allocation test needs, so the measurement rides with it rather than taking a session of its own. `NamespacedId` in `Economicon.Core` is the `pack:name` type (`src/Economicon.Core/NamespacedId.cs`). Fonts come in as bytes here, not as pack files: T8 adds the pack lookup, and whether `Economicon.UI` references `Economicon.Content` at all or the pack glue stays with the caller is T8's decision. The timing is evidence, not a budget, so a slow number is a finding to record and act on, not a question; a budget miss only exists once T10 runs the scene."
     },
