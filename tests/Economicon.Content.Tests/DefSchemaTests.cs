@@ -34,7 +34,7 @@ public class DefSchemaTests
     {
         var schema = SchemaOfValueDef();
 
-        Assert.That((string?)FieldOf(schema, "type")["const"], Is.EqualTo("sample:value"));
+        Assert.That((string?)Schemas.FieldOf(schema, "type")["const"], Is.EqualTo("sample:value"));
     }
 
     [Test]
@@ -42,13 +42,13 @@ public class DefSchemaTests
     {
         var schema = SchemaOfValueDef();
 
-        Assert.That(FieldNamesOf(schema), Is.EqualTo(TheFieldNamesTheRegistryReads()));
+        Assert.That(Schemas.OwnFieldNamesOf(schema), Is.EqualTo(TheFieldNamesTheRegistryReads()));
     }
 
     [Test]
     public void Of_TheIdField_IsTextUnderThePackNameRuleAndItsLengthLimit()
     {
-        var id = FieldOf(SchemaOfValueDef(), "id");
+        var id = Schemas.FieldOf(SchemaOfValueDef(), "id");
 
         Assert.That((string?)id["type"], Is.EqualTo("string"));
         Assert.That((int)id["maxLength"]!, Is.EqualTo(NamespacedId.MaxLength));
@@ -61,7 +61,7 @@ public class DefSchemaTests
     [TestCase("sample:thing:more", false, TestName = "two colons")]
     public void Of_TheIdField_AdmitsTheTextsTheIdRuleAdmits(string text, bool admitted)
     {
-        var id = FieldOf(SchemaOfValueDef(), "id");
+        var id = Schemas.FieldOf(SchemaOfValueDef(), "id");
 
         Assert.That(AdmitsText(id, text), Is.EqualTo(admitted));
     }
@@ -69,7 +69,7 @@ public class DefSchemaTests
     [Test]
     public void Of_TheIdField_AdmitsAnIdOfTheFullLengthAndNothingPastIt()
     {
-        var id = FieldOf(SchemaOfValueDef(), "id");
+        var id = Schemas.FieldOf(SchemaOfValueDef(), "id");
 
         Assert.That(AdmitsText(id, AnIdOf(NamespacedId.MaxLength)), Is.True);
         Assert.That(AdmitsText(id, AnIdOf(NamespacedId.MaxLength + 1)), Is.False);
@@ -78,7 +78,7 @@ public class DefSchemaTests
     [Test]
     public void Of_TheIdField_AdmitsAnyTextExactlyWhenTheIdRuleDoes()
     {
-        var id = FieldOf(SchemaOfValueDef(), "id");
+        var id = Schemas.FieldOf(SchemaOfValueDef(), "id");
 
         var allowed = 0;
 
@@ -103,7 +103,7 @@ public class DefSchemaTests
     [Test]
     public void Of_AWholeNumberField_IsAnIntegerBetweenTheBoundsALongHolds()
     {
-        var count = FieldOf(SchemaOfValueDef(), "count");
+        var count = Schemas.FieldOf(SchemaOfValueDef(), "count");
 
         Assert.That((string?)count["type"], Is.EqualTo("integer"));
         Assert.That(AdmitsNumber(count, "-9223372036854775808"), Is.True);
@@ -115,7 +115,7 @@ public class DefSchemaTests
     [Test]
     public void Of_AFixed64Field_IsANumberBetweenTheBoundsAFixed64Holds()
     {
-        var rate = FieldOf(SchemaOfValueDef(), "rate");
+        var rate = Schemas.FieldOf(SchemaOfValueDef(), "rate");
 
         Assert.That((string?)rate["type"], Is.EqualTo("number"));
         Assert.That(ReadBack(rate, "minimum"), Is.EqualTo(Fixed64.MinValue));
@@ -127,7 +127,7 @@ public class DefSchemaTests
     [Test]
     public void Of_ATrueOrFalseField_IsABoolean()
     {
-        var enabled = FieldOf(SchemaOfValueDef(), "enabled");
+        var enabled = Schemas.FieldOf(SchemaOfValueDef(), "enabled");
 
         Assert.That((string?)enabled["type"], Is.EqualTo("boolean"));
     }
@@ -135,7 +135,7 @@ public class DefSchemaTests
     [Test]
     public void Of_ATextField_IsAStringUnderNoFurtherRule()
     {
-        var label = FieldOf(SchemaOfValueDef(), "label");
+        var label = Schemas.FieldOf(SchemaOfValueDef(), "label");
 
         Assert.That((string?)label["type"], Is.EqualTo("string"));
         Assert.That(label["pattern"], Is.Null);
@@ -144,7 +144,7 @@ public class DefSchemaTests
     [Test]
     public void Of_AReferenceField_IsTextUnderThePackNameRule()
     {
-        var needs = FieldOf(SchemaOfValueDef(), "needs");
+        var needs = Schemas.FieldOf(SchemaOfValueDef(), "needs");
 
         Assert.That((string?)needs["type"], Is.EqualTo("string"));
         Assert.That((int)needs["maxLength"]!, Is.EqualTo(NamespacedId.MaxLength));
@@ -155,7 +155,7 @@ public class DefSchemaTests
     [Test]
     public void Of_ARuleField_IsAStringWithNoRuleSyntaxStated()
     {
-        var output = FieldOf(SchemaOfValueDef(), "output");
+        var output = Schemas.FieldOf(SchemaOfValueDef(), "output");
 
         Assert.That((string?)output["type"], Is.EqualTo("string"));
         Assert.That(output["pattern"], Is.Null);
@@ -166,8 +166,8 @@ public class DefSchemaTests
     {
         var schema = SchemaOfValueDef();
 
-        Assert.That(RequiredOf(schema), Does.Contain("count"));
-        Assert.That(RequiredOf(schema), Does.Not.Contain("note"));
+        Assert.That(Schemas.RequiredOf(schema), Does.Contain("count"));
+        Assert.That(Schemas.RequiredOf(schema), Does.Not.Contain("note"));
     }
 
     [Test]
@@ -175,8 +175,8 @@ public class DefSchemaTests
     {
         var schema = SchemaOfValueDef();
 
-        Assert.That(RequiredOf(schema), Does.Contain("type"));
-        Assert.That(RequiredOf(schema), Does.Contain("id"));
+        Assert.That(Schemas.RequiredOf(schema), Does.Contain("type"));
+        Assert.That(Schemas.RequiredOf(schema), Does.Contain("id"));
     }
 
     [Test]
@@ -184,7 +184,7 @@ public class DefSchemaTests
     {
         var schema = SchemaOfValueDef();
 
-        Assert.That((string?)FieldOf(schema, "note")["type"], Is.EqualTo("string"));
+        Assert.That((string?)Schemas.FieldOf(schema, "note")["type"], Is.EqualTo("string"));
         Assert.That(schema.ToJsonString(), Does.Not.Contain("null"));
     }
 
@@ -193,9 +193,9 @@ public class DefSchemaTests
     {
         var schema = SchemaOfValueDef();
 
-        Assert.That(FieldNamesOf(schema), Does.Contain("madeIn"));
-        Assert.That(FieldNamesOf(schema), Does.Not.Contain("MadeIn"));
-        Assert.That(FieldNamesOf(schema), Does.Not.Contain("made_in"));
+        Assert.That(Schemas.OwnFieldNamesOf(schema), Does.Contain("madeIn"));
+        Assert.That(Schemas.OwnFieldNamesOf(schema), Does.Not.Contain("MadeIn"));
+        Assert.That(Schemas.OwnFieldNamesOf(schema), Does.Not.Contain("made_in"));
     }
 
     [Test]
@@ -207,15 +207,6 @@ public class DefSchemaTests
             Throws.ArgumentException.With.Message.Contains("sample:nothing"));
     }
 
-    [Test]
-    public void Of_ADefTypeHoldingAList_SaysWhichFieldItCannotStateYet()
-    {
-        var registry = Things.Registered();
-
-        Assert.That(() => DefSchema.Of(registry, Things.Type),
-            Throws.TypeOf<NotSupportedException>().With.Message.Contains("steps"));
-    }
-
     private static DefTypeRegistry Registered()
     {
         var registry = new DefTypeRegistry();
@@ -224,16 +215,6 @@ public class DefSchemaTests
     }
 
     private static JsonObject SchemaOfValueDef() => DefSchema.Of(Registered(), ValueType);
-
-    private static JsonObject FieldOf(JsonObject schema, string name) => schema["properties"]![name]!.AsObject();
-
-    private static string[] RequiredOf(JsonObject schema)
-        => [.. schema["required"]!.AsArray().Select(static name => ((string?)name)!)];
-
-    // Every field the schema states that the loader does not read off a def itself: the def type's own.
-    private static string[] FieldNamesOf(JsonObject schema)
-        => [.. schema["properties"]!.AsObject().Select(static field => field.Key)
-            .Where(static name => !ReservedFieldNames.Includes(name))];
 
     // The names the loader itself binds through, read off the same metadata and the same options the registry
     // hands the binder, so the schema is compared against its own source and not against a list written here.

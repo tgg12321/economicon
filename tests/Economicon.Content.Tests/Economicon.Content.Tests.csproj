@@ -21,6 +21,10 @@
     <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
     <!-- Allocation.Measure, for the allocation tests of a pack file read and of a compiled rule. -->
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <!-- The stand-in mod's def type, so the schema is held to the registry for a mod's kind of content as
+         well as the sample pack's, through the same public registration and no code of its own
+         (DefSchemaRegistryTests). -->
+    <ProjectReference Include="../../testmods/TestMod/TestMod.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!--

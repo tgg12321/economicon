@@ -11,4 +11,5 @@ namespace Economicon.Content.Tests;
 [JsonSerializable(typeof(ThingDef))]
 [JsonSerializable(typeof(ValueDef))]
 [JsonSerializable(typeof(RuleDef))]
+[JsonSerializable(typeof(CrateDef))]
 internal sealed partial class ThingDefs : JsonSerializerContext;
