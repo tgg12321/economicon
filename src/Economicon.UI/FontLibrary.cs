@@ -28,17 +28,21 @@ namespace Economicon.UI;
 /// </remarks>
 public sealed partial class FontLibrary
 {
+    /// <summary>How many fonts the first registration makes room for; a game has a handful.</summary>
+    private const int FirstEntries = 4;
+
     private readonly FontFileReader _read;
     private readonly int _largestFontBytes;
     private readonly JsonLinesLogger _logger;
     private readonly Dictionary<NamespacedId, int> _numbers = [];
     private readonly Lock _registering = new();
 
-    // One entry per font, in the order they were registered, so an entry's place in it is the font's number.
-    // Registering replaces the whole array, and no entry ever moves or is dropped, so a frame thread reading
-    // one is reading a font that is still there.
-    private Font[] _fonts = [];
+    // The fonts registered so far, as one value the frame thread reads in one go: an entry's place in it is
+    // the font's number, and no entry ever moves or is dropped, so a font a frame has a number for stays
+    // where that number says. Registering publishes a new value over it.
+    private Registry _registry = new([], 0);
     private int _loading;
+    private int _frameThread;
 
     /// <summary>Takes the reader every font's file goes through and the largest file one may be.</summary>
     /// <param name="read">What reads a font file's bytes into a face.</param>
@@ -62,7 +66,7 @@ public sealed partial class FontLibrary
     }
 
     /// <summary>How many fonts are registered. Their numbers are 0 to one less than this.</summary>
-    public int Count => Volatile.Read(ref _fonts).Length;
+    public int Count => Volatile.Read(ref _registry).Count;
 
     /// <summary>
     /// Registers a font file under its ID and answers the number its glyphs are asked for by. The file is
@@ -79,15 +83,22 @@ public sealed partial class FontLibrary
         lock (_registering)
         {
             RefuseAFileThatIsNotWorthReading(id, file);
-            var fonts = _fonts;
-            var number = fonts.Length;
+            var registry = _registry;
+            var number = registry.Count;
+            var entries = registry.Entries;
+            if (number == entries.Length)
+            {
+                // Doubling, so registering a font costs the same however many are registered already. The
+                // old array is left as it is, because a frame thread may be reading it this moment.
+                entries = new Font[Math.Max(FirstEntries, 2 * number)];
+                registry.Entries.CopyTo(entries, 0);
+            }
 
-            // A copy rather than a list, so the frame thread reads an array that never grows under it.
-            var grown = new Font[number + 1];
-            fonts.CopyTo(grown, 0);
-            grown[number] = new Font(id, file);
+            entries[number] = new Font(id, file);
             _numbers.Add(id, number);
-            Volatile.Write(ref _fonts, grown);
+
+            // The array and the count in one write, so no frame can read a count the array is not that long.
+            Volatile.Write(ref _registry, new Registry(entries, number + 1));
             return number;
         }
     }
@@ -125,6 +136,13 @@ public sealed partial class FontLibrary
     /// <exception cref="InvalidOperationException">Another thread is reading fonts for this library.</exception>
     public int Load()
     {
+        if (Volatile.Read(ref _frameThread) == Environment.CurrentManagedThreadId)
+        {
+            throw new InvalidOperationException(
+                "Reading a font file is heavy one-off work and never runs on the frame thread "
+                + "(design section 4.2). Call it from a thread of its own.");
+        }
+
         if (Interlocked.Exchange(ref _loading, 1) != 0)
         {
             throw new InvalidOperationException("One thread at a time reads a library's fonts.");
@@ -140,11 +158,19 @@ public sealed partial class FontLibrary
         }
     }
 
+    /// <summary>
+    /// Says which thread draws the frames, so <see cref="Load"/> refuses it. A <see cref="GlyphSupply"/>
+    /// over this library says so for the thread that opened its first frame.
+    /// </summary>
+    internal void FramesAreDrawnOn(int thread) => Volatile.Write(ref _frameThread, thread);
+
     private int ReadWhatIsNotReadYet()
     {
+        var registry = Volatile.Read(ref _registry);
         var read = 0;
-        foreach (var font in Volatile.Read(ref _fonts))
+        for (var number = 0; number < registry.Count; number++)
         {
+            var font = registry.Entries[number];
             if (font.Face is not null || font.Unreadable)
             {
                 continue;
@@ -194,8 +220,8 @@ public sealed partial class FontLibrary
 
     private Font FontNumbered(int font)
     {
-        var fonts = Volatile.Read(ref _fonts);
-        if ((uint)font >= (uint)fonts.Length)
+        var registry = Volatile.Read(ref _registry);
+        if ((uint)font >= (uint)registry.Count)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(font),
@@ -204,10 +230,10 @@ public sealed partial class FontLibrary
                     CultureInfo.InvariantCulture,
                     "No font is registered under number {0}: the library holds {1}.",
                     font,
-                    fonts.Length));
+                    registry.Count));
         }
 
-        return fonts[font];
+        return registry.Entries[font];
     }
 
     private void RefuseAFileThatIsNotWorthReading(NamespacedId id, ReadOnlyMemory<byte> file)
@@ -244,8 +270,12 @@ public sealed partial class FontLibrary
     private static partial void FontRefused(
         JsonLinesLogger logger, string font, string refusal, string reason);
 
-    // One font's file and what reading it came to. A class, so the array the frame thread reads never has to
-    // be copied again to record that a font is now there.
+    // The registered fonts as one value: the entries, of which the first Count are fonts. A record, so one
+    // write publishes an array and how much of it is filled together.
+    private sealed record Registry(Font[] Entries, int Count);
+
+    // One font's file and what reading it came to. A class, so recording that a font is now there never has
+    // to touch the array the frame thread reads.
     private sealed class Font(NamespacedId id, ReadOnlyMemory<byte> file)
     {
         public IFontFace? Face;

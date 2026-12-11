@@ -7,22 +7,21 @@ using NUnit.Framework;
 namespace Economicon.UI.Tests;
 
 /// <summary>
-/// Registering a font by its <c>pack:name</c> ID and reading its bytes into a face: registering is cheap and
+/// Registering a font by its <c>pack:name</c> ID and reading its file into a face: registering is cheap and
 /// happens wherever a game sets its text up, and the reading is heavy one-off work that runs on a thread of
 /// the caller's (design section 4.2), so a font the engine has been given is not a font it can draw with yet.
 /// </summary>
 public class FontLibraryTests
 {
-    private const int LargestFontBytes = 64 * 1024 * 1024;
-
     [Test]
     public void Register_AFontFile_GivesBackTheNumberItsGlyphsAreAskedForBy()
     {
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
-        var fonts = Library(new BoxFontReader(), log);
+        var files = new FontFiles();
+        var fonts = Library(files, log);
 
-        var body = fonts.Register(new NamespacedId("testpack:body"), BoxFontReader.AFileItReads);
-        var heading = fonts.Register(new NamespacedId("testpack:heading"), BoxFontReader.AFileItReads);
+        var body = fonts.Register(new NamespacedId("testpack:body"), files.OfABoxFont());
+        var heading = fonts.Register(new NamespacedId("testpack:heading"), files.OfABoxFont());
 
         Assert.That(body, Is.Zero);
         Assert.That(heading, Is.EqualTo(1));
@@ -35,8 +34,9 @@ public class FontLibraryTests
     public void TryFace_AFontRegisteredAndNotReadYet_IsFalseAndTheFontIsStillLoading()
     {
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
-        var fonts = Library(new BoxFontReader(), log);
-        var font = fonts.Register(new NamespacedId("testpack:body"), BoxFontReader.AFileItReads);
+        var files = new FontFiles();
+        var fonts = Library(files, log);
+        var font = fonts.Register(new NamespacedId("testpack:body"), files.OfABoxFont());
 
         Assert.That(fonts.TryFace(font, out var face), Is.False);
         Assert.That(face, Is.Null);
@@ -48,38 +48,38 @@ public class FontLibraryTests
     public void Load_OnAThreadOfItsOwn_ReadsEveryFontRegisteredAndNotReadYet()
     {
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
-        var reader = new BoxFontReader();
-        var fonts = Library(reader, log);
-        var body = fonts.Register(new NamespacedId("testpack:body"), BoxFontReader.AFileItReads);
-        var heading = fonts.Register(new NamespacedId("testpack:heading"), BoxFontReader.AFileItReads);
+        var files = new FontFiles();
+        var fonts = Library(files, log);
+        var body = fonts.Register(new NamespacedId("testpack:body"), files.OfABoxFont());
+        var heading = fonts.Register(new NamespacedId("testpack:heading"), files.OfABoxFont());
 
-        var loaded = 0;
-        var loading = new ThreadOfItsOwn(() => loaded = fonts.Load());
+        var read = 0;
+        var loading = new ThreadOfItsOwn(() => read = fonts.Load());
         loading.Join();
 
-        Assert.That(loaded, Is.EqualTo(2));
+        Assert.That(read, Is.EqualTo(2));
         Assert.That(fonts.TryFace(body, out var bodyFace), Is.True);
         Assert.That(bodyFace, Is.Not.Null);
         Assert.That(fonts.TryFace(heading, out _), Is.True);
         Assert.That(fonts.Registered(body).State, Is.EqualTo(FontState.Ready));
-        Assert.That(reader.Reads, Is.EqualTo(2));
+        Assert.That(files.Reads, Is.EqualTo(2));
     }
 
     [Test]
     public void Load_AFontItHasAlreadyRead_ReadsItNoSecondTime()
     {
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
-        var reader = new BoxFontReader();
-        var fonts = Library(reader, log);
-        fonts.Register(new NamespacedId("testpack:body"), BoxFontReader.AFileItReads);
+        var files = new FontFiles();
+        var fonts = Library(files, log);
+        fonts.Register(new NamespacedId("testpack:body"), files.OfABoxFont());
         LoadOffThisThread(fonts);
 
-        var loadedAgain = 0;
-        var loading = new ThreadOfItsOwn(() => loadedAgain = fonts.Load());
+        var readAgain = 0;
+        var loading = new ThreadOfItsOwn(() => readAgain = fonts.Load());
         loading.Join();
 
-        Assert.That(loadedAgain, Is.Zero);
-        Assert.That(reader.Reads, Is.EqualTo(1));
+        Assert.That(readAgain, Is.Zero);
+        Assert.That(files.Reads, Is.EqualTo(1));
     }
 
     [Test]
@@ -88,8 +88,9 @@ public class FontLibraryTests
         var lines = new MemoryStream();
         using (var log = new JsonLinesLog(lines, world: 1, LogLevel.Information))
         {
-            var fonts = Library(new BoxFontReader(), log);
-            fonts.Register(new NamespacedId("testpack:body"), BoxFontReader.AFileItReads);
+            var files = new FontFiles();
+            var fonts = Library(files, log);
+            fonts.Register(new NamespacedId("testpack:body"), files.OfABoxFont());
             LoadOffThisThread(fonts);
         }
 
@@ -106,8 +107,8 @@ public class FontLibraryTests
         int font;
         using (var log = new JsonLinesLog(lines, world: 1, LogLevel.Information))
         {
-            fonts = Library(new BoxFontReader(), log);
-            font = fonts.Register(new NamespacedId("testpack:damaged"), BoxFontReader.AFileItRejects);
+            fonts = Library(new FontFiles(), log);
+            font = fonts.Register(new NamespacedId("testpack:damaged"), FontFiles.Damaged);
             LoadOffThisThread(fonts);
         }
 
@@ -115,16 +116,17 @@ public class FontLibraryTests
         Assert.That(fonts.TryFace(font, out _), Is.False);
         Assert.That(
             LoggedLines.Of(lines),
-            Has.One.Contains("testpack:damaged").And.One.Contains(BoxFontReader.Refusal));
+            Has.One.Contains("testpack:damaged").And.One.Contains(FontFiles.Refusal));
     }
 
     [Test]
     public void Load_AFileTheReaderRejects_ReadsTheFontsAfterItAllTheSame()
     {
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
-        var fonts = Library(new BoxFontReader(), log);
-        fonts.Register(new NamespacedId("testpack:damaged"), BoxFontReader.AFileItRejects);
-        var body = fonts.Register(new NamespacedId("testpack:body"), BoxFontReader.AFileItReads);
+        var files = new FontFiles();
+        var fonts = Library(files, log);
+        fonts.Register(new NamespacedId("testpack:damaged"), FontFiles.Damaged);
+        var body = fonts.Register(new NamespacedId("testpack:body"), files.OfABoxFont());
 
         LoadOffThisThread(fonts);
 
@@ -135,14 +137,14 @@ public class FontLibraryTests
     public void Load_AFontItHasRejected_ReadsItNoSecondTime()
     {
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
-        var reader = new BoxFontReader();
-        var fonts = Library(reader, log);
-        fonts.Register(new NamespacedId("testpack:damaged"), BoxFontReader.AFileItRejects);
+        var files = new FontFiles();
+        var fonts = Library(files, log);
+        fonts.Register(new NamespacedId("testpack:damaged"), FontFiles.Damaged);
         LoadOffThisThread(fonts);
 
         LoadOffThisThread(fonts);
 
-        Assert.That(reader.Reads, Is.EqualTo(1));
+        Assert.That(files.Reads, Is.EqualTo(1));
     }
 
     [Test]
@@ -150,7 +152,7 @@ public class FontLibraryTests
     {
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         var fonts = new FontLibrary(
-            new BoxFontReader().Read, largestFontBytes: 16, log.CreateLogger("engine:text"));
+            new FontFiles().Read, largestFontBytes: 16, log.CreateLogger("engine:text"));
 
         var threw = Assert.Throws<ArgumentException>(
             () => fonts.Register(new NamespacedId("testpack:huge"), new byte[17]));
@@ -164,7 +166,7 @@ public class FontLibraryTests
     {
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         var fonts = new FontLibrary(
-            new BoxFontReader().Read, largestFontBytes: 16, log.CreateLogger("engine:text"));
+            new FontFiles().Read, largestFontBytes: 16, log.CreateLogger("engine:text"));
 
         Assert.That(fonts.Register(new NamespacedId("testpack:exact"), new byte[16]), Is.Zero);
     }
@@ -173,7 +175,7 @@ public class FontLibraryTests
     public void Register_AFontFileWithNoBytesInIt_ThrowsNamingTheFont()
     {
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
-        var fonts = Library(new BoxFontReader(), log);
+        var fonts = Library(new FontFiles(), log);
 
         var threw = Assert.Throws<ArgumentException>(
             () => fonts.Register(new NamespacedId("testpack:empty"), ReadOnlyMemory<byte>.Empty));
@@ -185,11 +187,12 @@ public class FontLibraryTests
     public void Register_AnIdAlreadyRegistered_ThrowsNamingTheFont()
     {
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
-        var fonts = Library(new BoxFontReader(), log);
-        fonts.Register(new NamespacedId("testpack:body"), BoxFontReader.AFileItReads);
+        var files = new FontFiles();
+        var fonts = Library(files, log);
+        fonts.Register(new NamespacedId("testpack:body"), files.OfABoxFont());
 
         var threw = Assert.Throws<ArgumentException>(
-            () => fonts.Register(new NamespacedId("testpack:body"), BoxFontReader.AFileItReads));
+            () => fonts.Register(new NamespacedId("testpack:body"), files.OfABoxFont()));
 
         Assert.That(threw.Message, Does.Contain("testpack:body"));
     }
@@ -198,8 +201,9 @@ public class FontLibraryTests
     public void TryFace_ANumberNoFontWasRegisteredUnder_Throws()
     {
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
-        var fonts = Library(new BoxFontReader(), log);
-        fonts.Register(new NamespacedId("testpack:body"), BoxFontReader.AFileItReads);
+        var files = new FontFiles();
+        var fonts = Library(files, log);
+        fonts.Register(new NamespacedId("testpack:body"), files.OfABoxFont());
 
         Assert.Throws<ArgumentOutOfRangeException>(() => fonts.TryFace(1, out _));
         Assert.Throws<ArgumentOutOfRangeException>(() => fonts.TryFace(-1, out _));
@@ -210,22 +214,22 @@ public class FontLibraryTests
     public void Load_WhileAnotherThreadIsReadingFonts_Refuses()
     {
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
-        var reader = new BoxFontReader();
-        var fonts = Library(reader, log);
-        fonts.Register(new NamespacedId("testpack:body"), BoxFontReader.AFileItReads);
-        reader.Hold();
+        var files = new FontFiles();
+        var fonts = Library(files, log);
+        fonts.Register(new NamespacedId("testpack:body"), files.OfABoxFont());
+        files.Hold();
         var loading = new ThreadOfItsOwn(() => fonts.Load());
-        reader.WaitUntilHolding();
+        files.WaitUntilHolding();
 
         var refused = Assert.Throws<InvalidOperationException>(() => fonts.Load());
 
-        reader.Release();
+        files.Release();
         loading.Join();
         Assert.That(refused.Message, Does.Contain("One thread at a time"));
     }
 
-    private static FontLibrary Library(BoxFontReader reader, JsonLinesLog log) =>
-        new(reader.Read, LargestFontBytes, log.CreateLogger("engine:text"));
+    private static FontLibrary Library(FontFiles files, JsonLinesLog log) =>
+        new(files.Read, BoxFonts.LargestFontBytes, log.CreateLogger("engine:text"));
 
     // Reading a font never happens on the thread that draws the frames, so no test reads one on its own.
     private static void LoadOffThisThread(FontLibrary fonts)

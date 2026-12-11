@@ -33,14 +33,15 @@ public class GlyphSupplyBudgetTests
     {
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         var atlas = new GlyphAtlas(PageSize, pageCount: 1, Padding);
-        var supply = new GlyphSupply(atlas, Budget, log.CreateLogger("engine:text"));
-        var face = new BoxFontFace();
+        var supply = new GlyphSupply(
+            atlas, BoxFonts.Ready(log.CreateLogger("engine:text"), Fonts), Budget,
+            log.CreateLogger("engine:text"));
         var frames = Fonts / GlyphsAFrame;
 
         for (var frame = 0; frame < frames; frame++)
         {
             supply.StartFrame();
-            AskForEveryGlyph(supply, face);
+            AskForEveryGlyph(supply);
             var rasterized = RasterizedOnAThreadOfItsOwn(supply);
 
             Assert.That(
@@ -50,7 +51,7 @@ public class GlyphSupplyBudgetTests
         }
 
         supply.StartFrame();
-        var missing = AskForEveryGlyph(supply, face);
+        var missing = AskForEveryGlyph(supply);
 
         Assert.That(missing, Is.Zero);
         Assert.That(supply.Statistics.GlyphsCached, Is.EqualTo(Fonts));
@@ -62,25 +63,26 @@ public class GlyphSupplyBudgetTests
     {
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         var atlas = new GlyphAtlas(PageSize, pageCount: 1, Padding);
-        var supply = new GlyphSupply(atlas, pixelBudgetPerFrame: PixelsAGlyph / 4, log.CreateLogger("engine:text"));
-        var face = new BoxFontFace();
+        var supply = new GlyphSupply(
+            atlas, BoxFonts.Ready(log.CreateLogger("engine:text")), pixelBudgetPerFrame: PixelsAGlyph / 4,
+            log.CreateLogger("engine:text"));
 
         supply.StartFrame();
-        supply.TryGet(font: 0, Size, Glyph, face, out _);
+        supply.TryGet(font: 0, Size, Glyph, out _);
         var rasterized = RasterizedOnAThreadOfItsOwn(supply);
         supply.StartFrame();
-        var found = supply.TryGet(font: 0, Size, Glyph, face, out _);
+        var found = supply.TryGet(font: 0, Size, Glyph, out _);
 
         Assert.That(rasterized, Is.EqualTo(1));
         Assert.That(found, Is.True);
     }
 
-    private static int AskForEveryGlyph(GlyphSupply supply, IFontFace face)
+    private static int AskForEveryGlyph(GlyphSupply supply)
     {
         var missing = 0;
         for (var font = 0; font < Fonts; font++)
         {
-            if (!supply.TryGet(font, Size, Glyph, face, out _))
+            if (!supply.TryGet(font, Size, Glyph, out _))
             {
                 missing++;
             }

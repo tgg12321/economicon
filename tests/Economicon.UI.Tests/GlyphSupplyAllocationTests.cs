@@ -34,9 +34,11 @@ public class GlyphSupplyAllocationTests
     {
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         var supply = new GlyphSupply(
-            new GlyphAtlas(PageSize, pageCount: 1, Padding), Budget, log.CreateLogger("engine:text"));
-        var face = new BoxFontFace();
-        AskUntilEveryGlyphIsThere(supply, face);
+            new GlyphAtlas(PageSize, pageCount: 1, Padding),
+            BoxFonts.Ready(log.CreateLogger("engine:text")),
+            Budget,
+            log.CreateLogger("engine:text"));
+        AskUntilEveryGlyphIsThere(supply);
 
         var found = 0;
         var bytes = Allocation.Measure(WarmUpRuns, MeasuredRuns, run =>
@@ -44,7 +46,7 @@ public class GlyphSupplyAllocationTests
             supply.StartFrame();
             for (var glyph = FirstGlyph; glyph < FirstGlyph + Glyphs; glyph++)
             {
-                if (supply.TryGet(Font, Size, glyph, face, out _))
+                if (supply.TryGet(Font, Size, glyph, out _))
                 {
                     found++;
                 }
@@ -60,15 +62,17 @@ public class GlyphSupplyAllocationTests
     {
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         var supply = new GlyphSupply(
-            new GlyphAtlas(PageSize, pageCount: 1, Padding), Budget, log.CreateLogger("engine:text"));
-        var face = new BoxFontFace();
+            new GlyphAtlas(PageSize, pageCount: 1, Padding),
+            BoxFonts.Ready(log.CreateLogger("engine:text")),
+            Budget,
+            log.CreateLogger("engine:text"));
 
         var bytes = Allocation.Measure(WarmUpRuns, MeasuredRuns, run =>
         {
             supply.StartFrame();
             for (var glyph = FirstGlyph; glyph < FirstGlyph + Glyphs; glyph++)
             {
-                supply.TryGet(Font, Size, glyph, face, out _);
+                supply.TryGet(Font, Size, glyph, out _);
             }
         });
 
@@ -76,7 +80,7 @@ public class GlyphSupplyAllocationTests
         Assert.That(bytes, Is.Zero);
     }
 
-    private static void AskUntilEveryGlyphIsThere(GlyphSupply supply, IFontFace face)
+    private static void AskUntilEveryGlyphIsThere(GlyphSupply supply)
     {
         for (var frame = 0; frame < Glyphs + 2; frame++)
         {
@@ -84,7 +88,7 @@ public class GlyphSupplyAllocationTests
             var missing = 0;
             for (var glyph = FirstGlyph; glyph < FirstGlyph + Glyphs; glyph++)
             {
-                if (!supply.TryGet(Font, Size, glyph, face, out _))
+                if (!supply.TryGet(Font, Size, glyph, out _))
                 {
                     missing++;
                 }

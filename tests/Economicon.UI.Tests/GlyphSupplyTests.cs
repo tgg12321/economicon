@@ -36,11 +36,11 @@ public class GlyphSupplyTests
     public void TryGet_AGlyphTheAtlasDoesNotHoldYet_AnswersFalseAndCountsItPending()
     {
         using var log = NoLog();
-        var supply = SupplyOf(new GlyphAtlas(PageSize, Pages, Padding), log);
         var face = new BoxFontFace();
+        var supply = SupplyOf(new GlyphAtlas(PageSize, Pages, Padding), log, face);
 
         supply.StartFrame();
-        var found = supply.TryGet(Font, Size, A, face, out var placed);
+        var found = supply.TryGet(Font, Size, A, out var placed);
 
         Assert.That(found, Is.False);
         Assert.That(placed, Is.EqualTo(default(AtlasGlyph)));
@@ -52,14 +52,14 @@ public class GlyphSupplyTests
     public void TryGet_AfterTheRasterizingHasRun_AnswersWhereTheGlyphSits()
     {
         using var log = NoLog();
-        var supply = SupplyOf(new GlyphAtlas(PageSize, Pages, Padding), log);
         var face = new BoxFontFace();
+        var supply = SupplyOf(new GlyphAtlas(PageSize, Pages, Padding), log, face);
 
         supply.StartFrame();
-        supply.TryGet(Font, Size, A, face, out _);
+        supply.TryGet(Font, Size, A, out _);
         RasterizeOnAThreadOfItsOwn(supply);
         supply.StartFrame();
-        var found = supply.TryGet(Font, Size, A, face, out var placed);
+        var found = supply.TryGet(Font, Size, A, out var placed);
 
         var box = face.MetricsOf(A, Size);
         Assert.That(found, Is.True);
@@ -73,11 +73,11 @@ public class GlyphSupplyTests
     public void Rasterize_AGlyphTheFrameAskedFor_RasterizesItOnTheRasterizingThreadAndNotTheFrameThread()
     {
         using var log = NoLog();
-        var supply = SupplyOf(new GlyphAtlas(PageSize, Pages, Padding), log);
         var face = new WatchedFontFace();
+        var supply = SupplyOf(new GlyphAtlas(PageSize, Pages, Padding), log, face);
 
         supply.StartFrame();
-        supply.TryGet(Font, Size, A, face, out _);
+        supply.TryGet(Font, Size, A, out _);
         var rasterizing = new ThreadOfItsOwn(() => supply.Rasterize());
         rasterizing.Join();
 
@@ -89,12 +89,12 @@ public class GlyphSupplyTests
     public void TryGet_TheSameGlyphTwiceInOneFrame_AsksForItOnce()
     {
         using var log = NoLog();
-        var supply = SupplyOf(new GlyphAtlas(PageSize, Pages, Padding), log);
         var face = new CountingFontFace();
+        var supply = SupplyOf(new GlyphAtlas(PageSize, Pages, Padding), log, face);
 
         supply.StartFrame();
-        supply.TryGet(Font, Size, A, face, out _);
-        supply.TryGet(Font, Size, A, face, out _);
+        supply.TryGet(Font, Size, A, out _);
+        supply.TryGet(Font, Size, A, out _);
         RasterizeOnAThreadOfItsOwn(supply);
 
         Assert.That(face.Rasterized, Is.EqualTo(new[] { (A, Size) }));
@@ -105,17 +105,17 @@ public class GlyphSupplyTests
     public void TryGet_WithTheRasterizingHeldOnAGlyph_AnswersAtOnceAndCountsThePendingGlyphs()
     {
         using var log = NoLog();
-        var supply = SupplyOf(new GlyphAtlas(PageSize, Pages, Padding), log);
         var face = new WatchedFontFace();
+        var supply = SupplyOf(new GlyphAtlas(PageSize, Pages, Padding), log, face);
         supply.StartFrame();
-        supply.TryGet(Font, Size, A, face, out _);
+        supply.TryGet(Font, Size, A, out _);
         face.Hold();
         var rasterizing = new ThreadOfItsOwn(() => supply.Rasterize());
         face.WaitUntilHolding();
 
         // The frame thread goes on while the rasterizing thread sits inside the face.
         supply.StartFrame();
-        var found = supply.TryGet(Font, Size, B, face, out _);
+        var found = supply.TryGet(Font, Size, B, out _);
 
         Assert.That(found, Is.False);
         Assert.That(supply.Statistics.Pending, Is.EqualTo(1));
@@ -137,8 +137,14 @@ public class GlyphSupplyTests
 
     private static JsonLinesLog NoLog() => new(Stream.Null, world: 1, LogLevel.Information);
 
-    private static GlyphSupply SupplyOf(GlyphAtlas atlas, JsonLinesLog log) =>
-        new(atlas, Budget, log.CreateLogger("engine:text"));
+    // The library holds one font, numbered Font, over the face given; a test that never asks for a glyph
+    // gets a box font, because a font number a frame may ask for has to be one the library gave out.
+    private static GlyphSupply SupplyOf(GlyphAtlas atlas, JsonLinesLog log, IFontFace? face = null) =>
+        new(
+            atlas,
+            BoxFonts.Ready(log.CreateLogger("engine:text"), new FontFiles(), face ?? new BoxFontFace()),
+            Budget,
+            log.CreateLogger("engine:text"));
 
     private static void RasterizeOnAThreadOfItsOwn(GlyphSupply supply)
     {

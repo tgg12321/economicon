@@ -31,11 +31,10 @@ public class GlyphSupplyTooManyGlyphsTests
         using var written = new MemoryStream();
         using var log = new JsonLinesLog(written, world: 1, LogLevel.Information);
         var atlas = new GlyphAtlas(PageSize, pageCount: 1, Padding);
-        var supply = new GlyphSupply(atlas, Budget, log.CreateLogger("engine:text"));
-        var face = new BoxFontFace();
+        var supply = SupplyOf(atlas, log, BoxFonts.Ready(log.CreateLogger("engine:text"), Asked));
 
         supply.StartFrame();
-        AskForEveryGlyph(supply, face);
+        AskForEveryGlyph(supply);
         RasterizeOnAThreadOfItsOwn(supply);
         log.Flush();
 
@@ -51,14 +50,13 @@ public class GlyphSupplyTooManyGlyphsTests
     {
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         var atlas = new GlyphAtlas(PageSize, pageCount: 1, Padding);
-        var supply = new GlyphSupply(atlas, Budget, log.CreateLogger("engine:text"));
-        var face = new BoxFontFace();
+        var supply = SupplyOf(atlas, log, BoxFonts.Ready(log.CreateLogger("engine:text"), Asked));
 
         supply.StartFrame();
-        AskForEveryGlyph(supply, face);
+        AskForEveryGlyph(supply);
         RasterizeOnAThreadOfItsOwn(supply);
         supply.StartFrame();
-        var missing = AskForEveryGlyph(supply, face);
+        var missing = AskForEveryGlyph(supply);
 
         // The page was filled, emptied once to make room, and filled again: what the frame can draw is a
         // page's worth, and the glyphs it cannot draw are the ones it asks for again.
@@ -73,11 +71,10 @@ public class GlyphSupplyTooManyGlyphsTests
         using var written = new MemoryStream();
         using var log = new JsonLinesLog(written, world: 1, LogLevel.Information);
         var atlas = new GlyphAtlas(pageSize: 16, pageCount: 1, Padding);
-        var supply = new GlyphSupply(atlas, Budget, log.CreateLogger("engine:text"));
-        var face = new BoxFontFace();
+        var supply = SupplyOf(atlas, log, BoxFonts.Ready(log.CreateLogger("engine:text")));
 
         supply.StartFrame();
-        supply.TryGet(font: 0, pixelSize: 48, Glyph, face, out _);
+        supply.TryGet(font: 0, pixelSize: 48, Glyph, out _);
         RasterizeOnAThreadOfItsOwn(supply);
         log.Flush();
 
@@ -90,10 +87,11 @@ public class GlyphSupplyTooManyGlyphsTests
     {
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         var atlas = new GlyphAtlas(pageSize: 64, pageCount: 1, Padding);
-        var supply = new GlyphSupply(atlas, Budget, log.CreateLogger("engine:text"));
-        var working = new BoxFontFace();
+        var fonts = BoxFonts.Ready(
+            log.CreateLogger("engine:text"), new FontFiles(), new ThrowingFontFace(), new BoxFontFace());
+        var supply = SupplyOf(atlas, log, fonts);
         supply.StartFrame();
-        supply.TryGet(font: 0, Size, Glyph, new ThrowingFontFace(), out _);
+        supply.TryGet(font: 0, Size, Glyph, out _);
         var rasterizing = new ThreadOfItsOwn(() => supply.Rasterize());
 
         var failure = Assert.Throws<InvalidOperationException>(rasterizing.Join);
@@ -103,18 +101,22 @@ public class GlyphSupplyTooManyGlyphsTests
         // The frame thread never saw it, and the glyph the broken face was asked for is out of the way, so
         // the frames after it go on drawing.
         supply.StartFrame();
-        supply.TryGet(font: 1, Size, Glyph, working, out _);
+        supply.TryGet(font: 1, Size, Glyph, out _);
         RasterizeOnAThreadOfItsOwn(supply);
         supply.StartFrame();
-        Assert.That(supply.TryGet(font: 1, Size, Glyph, working, out _), Is.True);
+        Assert.That(supply.TryGet(font: 1, Size, Glyph, out _), Is.True);
     }
 
-    private static int AskForEveryGlyph(GlyphSupply supply, IFontFace face)
+    private static GlyphSupply SupplyOf(GlyphAtlas atlas, JsonLinesLog log, FontLibrary fonts) =>
+        new(atlas, fonts, Budget, log.CreateLogger("engine:text"));
+
+    // One glyph of every font the library holds, which is more than the atlas can keep at once.
+    private static int AskForEveryGlyph(GlyphSupply supply)
     {
         var missing = 0;
         for (var font = 0; font < Asked; font++)
         {
-            if (!supply.TryGet(font, Size, Glyph, face, out _))
+            if (!supply.TryGet(font, Size, Glyph, out _))
             {
                 missing++;
             }

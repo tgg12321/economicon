@@ -30,15 +30,19 @@ public class GlyphSupplyRefillTests
     {
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         var atlas = new GlyphAtlas(PageSize, pageCount: 1, Padding);
-        var supply = new GlyphSupply(atlas, Budget, log.CreateLogger("engine:text"));
         var face = new BoxFontFace();
-        FillTheAtlas(supply, face);
+        var supply = new GlyphSupply(
+            atlas,
+            BoxFonts.Ready(log.CreateLogger("engine:text"), PageHolds + 1, face),
+            Budget,
+            log.CreateLogger("engine:text"));
+        FillTheAtlas(supply);
 
         Assert.That(supply.Statistics.GlyphsCached, Is.EqualTo(PageHolds));
         Assert.That(supply.Statistics.Refills, Is.Zero);
 
         // One glyph more than the page holds: the atlas has to be filled again to make room for it.
-        Frame(supply, face, fonts: PageHolds + 1);
+        Frame(supply, fonts: PageHolds + 1);
 
         Assert.That(supply.Statistics.Refills, Is.EqualTo(1));
         Assert.That(supply.Statistics.Evicted, Is.EqualTo(PageHolds));
@@ -49,13 +53,17 @@ public class GlyphSupplyRefillTests
     {
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         var atlas = new GlyphAtlas(PageSize, pageCount: 1, Padding);
-        var supply = new GlyphSupply(atlas, Budget, log.CreateLogger("engine:text"));
         var face = new BoxFontFace();
-        FillTheAtlas(supply, face);
-        Frame(supply, face, fonts: PageHolds + 1);
+        var supply = new GlyphSupply(
+            atlas,
+            BoxFonts.Ready(log.CreateLogger("engine:text"), PageHolds + 1, face),
+            Budget,
+            log.CreateLogger("engine:text"));
+        FillTheAtlas(supply);
+        Frame(supply, fonts: PageHolds + 1);
 
         supply.StartFrame();
-        var found = supply.TryGet(font: 0, Size, Glyph, face, out var placed);
+        var found = supply.TryGet(font: 0, Size, Glyph, out var placed);
 
         Assert.That(found, Is.False);
         Assert.That(placed, Is.EqualTo(default(AtlasGlyph)));
@@ -67,19 +75,23 @@ public class GlyphSupplyRefillTests
     {
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         var atlas = new GlyphAtlas(PageSize, pageCount: 1, Padding);
-        var supply = new GlyphSupply(atlas, Budget, log.CreateLogger("engine:text"));
         var face = new BoxFontFace();
-        FillTheAtlas(supply, face);
-        Frame(supply, face, fonts: PageHolds + 1);
+        var supply = new GlyphSupply(
+            atlas,
+            BoxFonts.Ready(log.CreateLogger("engine:text"), PageHolds + 1, face),
+            Budget,
+            log.CreateLogger("engine:text"));
+        FillTheAtlas(supply);
+        Frame(supply, fonts: PageHolds + 1);
 
         // The glyphs on screen from here on: the frames after the refill ask for these alone, so these are
         // the ones the atlas is filled with again.
-        AskUntilEveryGlyphIsThere(supply, face, WorkingSet);
+        AskUntilEveryGlyphIsThere(supply, WorkingSet);
 
         supply.StartFrame();
         for (var font = 0; font < WorkingSet; font++)
         {
-            Assert.That(supply.TryGet(font, Size, Glyph, face, out _), Is.True, $"font {font} came back");
+            Assert.That(supply.TryGet(font, Size, Glyph, out _), Is.True, $"font {font} came back");
         }
 
         // The working set and the one new glyph the refill was for: nothing the frames stopped asking for.
@@ -92,17 +104,21 @@ public class GlyphSupplyRefillTests
     {
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         var atlas = new GlyphAtlas(PageSize, pageCount: 1, Padding);
-        var supply = new GlyphSupply(atlas, Budget, log.CreateLogger("engine:text"));
         var face = new BoxFontFace();
-        FillTheAtlas(supply, face);
-        Frame(supply, face, fonts: PageHolds + 1);
-        AskUntilEveryGlyphIsThere(supply, face, WorkingSet);
+        var supply = new GlyphSupply(
+            atlas,
+            BoxFonts.Ready(log.CreateLogger("engine:text"), PageHolds + 1, face),
+            Budget,
+            log.CreateLogger("engine:text"));
+        FillTheAtlas(supply);
+        Frame(supply, fonts: PageHolds + 1);
+        AskUntilEveryGlyphIsThere(supply, WorkingSet);
 
         supply.StartFrame();
         var places = new List<AtlasGlyph>();
         for (var font = 0; font < WorkingSet; font++)
         {
-            supply.TryGet(font, Size, Glyph, face, out var placed);
+            supply.TryGet(font, Size, Glyph, out var placed);
             places.Add(placed);
         }
 
@@ -130,10 +146,14 @@ public class GlyphSupplyRefillTests
         using var written = new MemoryStream();
         using var log = new JsonLinesLog(written, world: 1, LogLevel.Information);
         var atlas = new GlyphAtlas(PageSize, pageCount: 1, Padding);
-        var supply = new GlyphSupply(atlas, Budget, log.CreateLogger("engine:text"));
         var face = new BoxFontFace();
-        FillTheAtlas(supply, face);
-        Frame(supply, face, fonts: PageHolds + 1);
+        var supply = new GlyphSupply(
+            atlas,
+            BoxFonts.Ready(log.CreateLogger("engine:text"), PageHolds + 1, face),
+            Budget,
+            log.CreateLogger("engine:text"));
+        FillTheAtlas(supply);
+        Frame(supply, fonts: PageHolds + 1);
         log.Flush();
 
         var line = LoggedLines.Of(written).Single(line => line.Contains("Refilled the glyph atlas", StringComparison.Ordinal));
@@ -144,17 +164,17 @@ public class GlyphSupplyRefillTests
         Assert.That(line, Does.Contain(FormattableString.Invariant($"{PageHolds} glyphs thrown out")));
     }
 
-    private static void FillTheAtlas(GlyphSupply supply, IFontFace face)
+    private static void FillTheAtlas(GlyphSupply supply)
     {
-        AskUntilEveryGlyphIsThere(supply, face, PageHolds);
+        AskUntilEveryGlyphIsThere(supply, PageHolds);
         Assert.That(supply.Statistics.Refills, Is.Zero, "the page holds this many without being refilled");
     }
 
-    private static void AskUntilEveryGlyphIsThere(GlyphSupply supply, IFontFace face, int fonts)
+    private static void AskUntilEveryGlyphIsThere(GlyphSupply supply, int fonts)
     {
         for (var frame = 0; frame < fonts + 2; frame++)
         {
-            if (Frame(supply, face, fonts) == 0)
+            if (Frame(supply, fonts) == 0)
             {
                 return;
             }
@@ -164,13 +184,13 @@ public class GlyphSupplyRefillTests
     }
 
     /// <summary>One frame: ask for every glyph, rasterize what the budget allows, and answer what is missing.</summary>
-    private static int Frame(GlyphSupply supply, IFontFace face, int fonts)
+    private static int Frame(GlyphSupply supply, int fonts)
     {
         supply.StartFrame();
         var missing = 0;
         for (var font = 0; font < fonts; font++)
         {
-            if (!supply.TryGet(font, Size, Glyph, face, out _))
+            if (!supply.TryGet(font, Size, Glyph, out _))
             {
                 missing++;
             }

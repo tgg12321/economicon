@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
-using Microsoft.Extensions.Logging;
 
 namespace Economicon.UI;
 
@@ -31,6 +30,7 @@ public sealed partial class GlyphSupply
     private const int AskedPerFrame = 1024;
 
     private readonly GlyphAtlas _atlas;
+    private readonly FontLibrary _fonts;
     private readonly JsonLinesLogger _logger;
     private readonly int _pixelBudgetPerFrame;
 
@@ -74,20 +74,30 @@ public sealed partial class GlyphSupply
 
     /// <summary>Takes over an atlas and the budget one frame's rasterizing may spend on it.</summary>
     /// <param name="atlas">The atlas to keep filled, which becomes the supply's.</param>
+    /// <param name="fonts">
+    /// The fonts a glyph can belong to. Every font number a frame asks for is one this library gave out, and
+    /// the face it rasterizes with is the one the library holds for that number, so no two fonts can ever
+    /// share a glyph's place in the atlas.
+    /// </param>
     /// <param name="pixelBudgetPerFrame">
     /// How many pixels of coverage, padding counted in, one frame may rasterize. A glyph larger than the
     /// whole budget is rasterized on its own in a frame, so no glyph is ever stuck.
     /// </param>
     /// <param name="logger">Where a refill and a frame whose glyphs cannot fit are recorded.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="atlas"/> or <paramref name="logger"/> is null.</exception>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="atlas"/>, <paramref name="fonts"/> or <paramref name="logger"/> is null.
+    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">The budget is not positive.</exception>
-    public GlyphSupply(GlyphAtlas atlas, int pixelBudgetPerFrame, JsonLinesLogger logger)
+    public GlyphSupply(
+        GlyphAtlas atlas, FontLibrary fonts, int pixelBudgetPerFrame, JsonLinesLogger logger)
     {
         ArgumentNullException.ThrowIfNull(atlas);
+        ArgumentNullException.ThrowIfNull(fonts);
         ArgumentNullException.ThrowIfNull(logger);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelBudgetPerFrame);
 
         _atlas = atlas;
+        _fonts = fonts;
         _logger = logger;
         _pixelBudgetPerFrame = pixelBudgetPerFrame;
         Publish();
@@ -135,21 +145,21 @@ public sealed partial class GlyphSupply
 
     /// <summary>
     /// Where a glyph sits, for the frame thread. A glyph the atlas does not hold yet is asked for and
-    /// answered false: it is counted in <see cref="AtlasStatistics.Pending"/> and a later frame draws it.
-    /// Allocates nothing.
+    /// answered false: it is counted in <see cref="AtlasStatistics.Pending"/> and a later frame draws it. A
+    /// glyph of a font that is still loading, or that the rasterizer could not read at all, is counted the
+    /// same way and nothing is asked for it. Allocates nothing.
     /// </summary>
-    /// <param name="font">Which font the glyph belongs to; the caller's own numbering.</param>
+    /// <param name="font">The number the glyph's font was registered under.</param>
     /// <param name="pixelSize">The size asked for, which <see cref="GlyphAtlas.PixelSizeFor"/> rounds.</param>
     /// <param name="glyph">The glyph, as <see cref="IFontFace.GlyphFor"/> gave it.</param>
-    /// <param name="face">The face of <paramref name="font"/>, which rasterizes the glyph.</param>
     /// <param name="placed">Where the glyph sits, or the default where the atlas does not hold it yet.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="face"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// The size is not one <see cref="GlyphAtlas.PixelSizeFor"/> accepts.
+    /// No font is registered under <paramref name="font"/>, or the size is not one
+    /// <see cref="GlyphAtlas.PixelSizeFor"/> accepts.
     /// </exception>
-    public bool TryGet(int font, int pixelSize, int glyph, IFontFace face, out AtlasGlyph placed)
+    public bool TryGet(int font, int pixelSize, int glyph, out AtlasGlyph placed)
     {
-        ArgumentNullException.ThrowIfNull(face);
+        _fonts.TryFace(font, out var face);
 
         var key = new GlyphKey(font, GlyphAtlas.PixelSizeFor(pixelSize), glyph);
         if (_placed.TryGetValue(key, out placed))
@@ -160,7 +170,10 @@ public sealed partial class GlyphSupply
         if (_askedThisFrame.Add(key))
         {
             Volatile.Write(ref _pending, _askedThisFrame.Count);
-            Ask(key, face);
+            if (face is not null)
+            {
+                Ask(key, face);
+            }
         }
 
         placed = default;
@@ -206,6 +219,9 @@ public sealed partial class GlyphSupply
         if (claimed == 0)
         {
             Volatile.Write(ref _frameThread, thread);
+
+            // Reading a font file is heavier than rasterizing a glyph, so the library refuses this thread too.
+            _fonts.FramesAreDrawnOn(thread);
         }
         else if (claimed != thread)
         {
@@ -249,145 +265,4 @@ public sealed partial class GlyphSupply
         _askedFaces[slot] = face;
         Volatile.Write(ref _asked, asked + 1);
     }
-
-    private int RasterizeWithinTheBudget()
-    {
-        var frame = Volatile.Read(ref _frame);
-        if (frame != _rasterizingFrame)
-        {
-            _rasterizingFrame = frame;
-            _spent = 0;
-            _refilledThisFrame = false;
-            _reportedThisFrame = false;
-            _atlas.StartFrame();
-        }
-
-        var placed = 0;
-        while (_taken != Volatile.Read(ref _asked))
-        {
-            var slot = (int)(_taken & (AskedPerFrame - 1));
-            var key = _askedKeys[slot];
-            var face = _askedFaces[slot]!;
-            if (_atlas.TryFind(key.Font, key.PixelSize, key.Glyph, out var found))
-            {
-                // The frame thread lost the place at a refill, or never took it in: it is told again.
-                Give(key, found);
-                Take(slot);
-                continue;
-            }
-
-            var box = face.MetricsOf(key.Glyph, key.PixelSize);
-            var cost = CostOf(box);
-            if (_spent > 0 && _spent + cost > _pixelBudgetPerFrame)
-            {
-                break;
-            }
-
-            Take(slot);
-            RasterizeOne(key, face, cost, frame);
-            placed++;
-            Publish();
-        }
-
-        Publish();
-        return placed;
-    }
-
-    private void RasterizeOne(in GlyphKey key, IFontFace face, int cost, int frame)
-    {
-        _spent += cost;
-        if (_atlas.TryRasterize(key.Font, key.PixelSize, key.Glyph, face, out var placed))
-        {
-            Give(key, placed);
-            return;
-        }
-
-        // An atlas with nothing in it has nothing to make room with, so there is nothing to report but that
-        // this glyph does not fit it at all.
-        if (!_refilledThisFrame && _atlas.Statistics.GlyphsCached > 0)
-        {
-            Refill(frame);
-            if (_atlas.TryRasterize(key.Font, key.PixelSize, key.Glyph, face, out placed))
-            {
-                Give(key, placed);
-                return;
-            }
-        }
-
-        // Nothing can be done for this glyph in this frame: an empty atlas had no room for it either, or it
-        // has already been emptied once this frame and emptying it again would lose the glyphs just placed.
-        // One line a frame, however many of the frame's glyphs are left over.
-        if (_reportedThisFrame)
-        {
-            return;
-        }
-
-        _reportedThisFrame = true;
-        GlyphsDoNotFit(
-            _logger,
-            frame,
-            Volatile.Read(ref _pending),
-            key.Glyph,
-            key.PixelSize,
-            _atlas.PageCount,
-            _atlas.PageSize);
-    }
-
-    private void Refill(int frame)
-    {
-        var lost = _atlas.Statistics.GlyphsCached;
-        _atlas.Clear();
-        _refilledThisFrame = true;
-        AtlasRefilled(_logger, frame, lost);
-
-        // The frame thread drops what it knew about the atlas as soon as it reads the new refill count, and
-        // every glyph placed from here on is stamped with it.
-        Publish();
-    }
-
-    private int CostOf(in GlyphMetrics box) =>
-        (box.Width + (2 * _atlas.Padding)) * (box.Height + (2 * _atlas.Padding));
-
-    private void Take(int slot)
-    {
-        _askedFaces[slot] = null;
-        Volatile.Write(ref _taken, _taken + 1);
-    }
-
-    private void Give(in GlyphKey key, in AtlasGlyph placed)
-    {
-        var given = _given;
-        if (given - Volatile.Read(ref _received) >= AskedPerFrame)
-        {
-            // The frame thread has not kept up: it asks again for what it is missing and is told then.
-            return;
-        }
-
-        var slot = (int)(given & (AskedPerFrame - 1));
-        _placedKeys[slot] = key;
-        _placedGlyphs[slot] = placed;
-        _placedAfterRefills[slot] = Volatile.Read(ref _publishedRefills);
-        Volatile.Write(ref _given, given + 1);
-    }
-
-    private void Publish()
-    {
-        var statistics = _atlas.Statistics;
-        Volatile.Write(ref _publishedPages, statistics.Pages);
-        Volatile.Write(ref _publishedFractionUsed, BitConverter.DoubleToInt64Bits(statistics.FractionUsed));
-        Volatile.Write(ref _publishedCached, statistics.GlyphsCached);
-        Volatile.Write(ref _publishedRasterized, statistics.RasterizedThisFrame);
-        Volatile.Write(ref _publishedEvicted, statistics.Evicted);
-        Volatile.Write(ref _publishedRefills, statistics.Refills);
-    }
-
-    [LogMessage(LogLevel.Information, "Refilled the glyph atlas at frame {Frame}, {Lost} glyphs thrown out")]
-    private static partial void AtlasRefilled(JsonLinesLogger logger, long frame, long lost);
-
-    [LogMessage(
-        LogLevel.Error,
-        "Frame {Frame} asks for {Asked} glyphs that do not all fit the atlas: glyph {Glyph} at {PixelSize} "
-        + "pixels has nowhere to go in {Pages} pages of {PageSize} pixels square")]
-    private static partial void GlyphsDoNotFit(
-        JsonLinesLogger logger, long frame, long asked, long glyph, long pixelSize, long pages, long pageSize);
 }
