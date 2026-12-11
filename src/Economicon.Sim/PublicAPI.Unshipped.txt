@@ -572,3 +572,7 @@ Economicon.Sim.PublicationDeclaration.PreviousValues.init -> void
 Economicon.Sim.PublishedRows<T>.Previous.get -> System.ReadOnlySpan<T>
 Economicon.Sim.PublishedRows<T>.PreviousTick.get -> long
 Economicon.Sim.World.Unsubscribe(Economicon.Core.NamespacedId publication) -> void
+const Economicon.Sim.World.PublicationByteSeries = "engine:publications.bytes" -> string!
+const Economicon.Sim.World.PublicationCopyNanosecondSeries = "engine:publications.copy_nanoseconds" -> string!
+const Economicon.Sim.World.PublicationRowSeries = "engine:publications.rows" -> string!
+const Economicon.Sim.World.PublicationSimWaitSeries = "engine:publications.sim_waits" -> string!

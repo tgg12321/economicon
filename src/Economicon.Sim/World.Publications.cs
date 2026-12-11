@@ -11,6 +11,30 @@ namespace Economicon.Sim;
 /// </summary>
 public sealed partial class World
 {
+    /// <summary>
+    /// The metric series carrying what the tick's copy of its publications took, in nanoseconds: the time
+    /// the frame's budget is stated on (design section 4.2), sampled on every tick of every world whose
+    /// modules registered a publication and on no other. A host or a mod finds it on
+    /// <see cref="Metrics"/> under this name.
+    /// </summary>
+    public const string PublicationCopyNanosecondSeries = "engine:publications.copy_nanoseconds";
+
+    /// <summary>The rows that copy handed over, over every publication a view had subscribed to.</summary>
+    public const string PublicationRowSeries = "engine:publications.rows";
+
+    /// <summary>
+    /// The bytes of the reader's own rows it filled, the values of the tick before included where a
+    /// publication hands them over.
+    /// </summary>
+    public const string PublicationByteSeries = "engine:publications.bytes";
+
+    /// <summary>
+    /// How many times the sim side blocked, spun or retried handing those publications over
+    /// (<see cref="PublicationHandover{T}.SimWaits"/>): 0, which is the half of the frame's promise the sim
+    /// keeps.
+    /// </summary>
+    public const string PublicationSimWaitSeries = "engine:publications.sim_waits";
+
     /// <summary>How many publications the world's modules registered.</summary>
     public int PublicationCount => _publications.All.Length;
 

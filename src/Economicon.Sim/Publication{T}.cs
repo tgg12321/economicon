@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Runtime.CompilerServices;
 using Economicon.Core;
 
 namespace Economicon.Sim;
@@ -32,6 +33,7 @@ public sealed class Publication<T> : Publication
     // publication is the rows every column it uses covers. Grown when a column number first appears, never
     // in a tick of its own.
     private int[] _copied = [];
+    private int _rowsPublished;
     private int _columns;
     private int _ids;
 
@@ -50,6 +52,12 @@ public sealed class Publication<T> : Publication
     internal override bool PreviousValues => _handover.PreviousValues;
 
     internal override int RowCapacity => _handover.RowCapacity;
+
+    internal override int RowByteSize => Unsafe.SizeOf<T>();
+
+    internal override int RowsPublished => _rowsPublished;
+
+    internal override long SimWaits => _handover.SimWaits;
 
     /// <summary>
     /// Copies values of one column of this tick into the rows the reader will take, converting them through
@@ -82,6 +90,7 @@ public sealed class Publication<T> : Publication
     {
         var rowCount = this.RowsEveryColumnCovers();
         _handover.Publish(tick, rowCount, fromRows);
+        _rowsPublished = rowCount;
         this.StartTheNextTick();
     }
 

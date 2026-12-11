@@ -53,6 +53,25 @@ internal abstract class RegisteredPublication
     /// <summary>How many times the world has copied it, which is 0 for one nobody subscribed to.</summary>
     internal long CopyCount { get; private set; }
 
+    /// <summary>
+    /// The rows the latest copy handed over, which is 0 for a tick on which nobody was subscribed: what the
+    /// world records as this tick's rows (<see cref="World.PublicationRowSeries"/>).
+    /// </summary>
+    internal int RowsLastCopied { get; private set; }
+
+    /// <summary>
+    /// The bytes of the reader's rows that copy filled, the values of the tick before included where this
+    /// publication hands them over (<see cref="World.PublicationByteSeries"/>).
+    /// </summary>
+    internal long BytesLastCopied { get; private set; }
+
+    /// <summary>
+    /// How many times the sim side waited to hand this publication over
+    /// (<see cref="World.PublicationSimWaitSeries"/>), and 0 for one nobody is subscribed to, which is not
+    /// handed over at all.
+    /// </summary>
+    internal long SimWaits => _subscriber?.SimWaits ?? 0;
+
     /// <summary>From here on, a read of a store this publication did not declare is refused.</summary>
     internal void CheckedBy(SystemStoreAccess check) => _check = check;
 
@@ -85,6 +104,10 @@ internal abstract class RegisteredPublication
 
         if (_subscriber is null)
         {
+            // Nothing was copied, so this tick's rows and bytes are none: a view that unsubscribed must not
+            // leave the last tick it was copied on standing as the world's latest numbers.
+            RowsLastCopied = 0;
+            BytesLastCopied = 0;
             return;
         }
 
@@ -101,6 +124,11 @@ internal abstract class RegisteredPublication
         }
 
         this.Hand(_subscriber, tick);
+
+        // After the hand-over, which is where the rows of the tick are settled: a publication of entities
+        // only knows how many rows it has once every archetype table has been copied.
+        RowsLastCopied = _subscriber.RowsPublished;
+        BytesLastCopied = (long)RowsLastCopied * _subscriber.RowByteSize * (PreviousValues ? 2 : 1);
         CopyCount++;
     }
 

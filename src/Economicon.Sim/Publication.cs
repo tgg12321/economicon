@@ -30,6 +30,18 @@ public abstract class Publication
     /// <summary>The most rows one publication may have, which is what the reader's buffers hold.</summary>
     internal abstract int RowCapacity { get; }
 
+    /// <summary>What one row of the reader's own row type costs, which is what the world counts bytes in.</summary>
+    internal abstract int RowByteSize { get; }
+
+    /// <summary>The rows the latest publish handed over, and 0 before the first one.</summary>
+    internal abstract int RowsPublished { get; }
+
+    /// <summary>
+    /// How many times the hand-over's sim side blocked, spun or retried
+    /// (<see cref="PublicationHandover{T}.SimWaits"/>).
+    /// </summary>
+    internal abstract long SimWaits { get; }
+
     /// <summary>
     /// Copies values of one column of this tick into the rows the reader will take, converting them as the
     /// reader's rows hold them. Each call appends to the column, so a publication of entities copies every

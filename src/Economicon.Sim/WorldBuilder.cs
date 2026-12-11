@@ -222,7 +222,7 @@ public sealed partial class WorldBuilder
         // schedule it had.
         if (publications.All.Length > 0)
         {
-            systems.Add(PublishStep.For(publications, systems));
+            systems.Add(PublishStep.For(publications, systems, Time, Metrics));
         }
 
         var schedule = Schedule.Of(systems);
