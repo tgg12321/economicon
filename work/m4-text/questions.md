@@ -149,3 +149,42 @@ result to use them with.
 **To change it later:** the entries a caller gets would gain the code-point index, which is a field on
 `LaidOutGlyph` and one line in `TextPen`. The empty glyphs would be a separate decision, and the drawing task
 would have to skip them.
+
+## A4 (T4, 2026-12-11): Text sizes over 64 pixels snap to one of 64 steps per doubling
+
+**Question:** What size does the atlas rasterize and keep a glyph at when someone asks for a pixel size?
+
+**Options:** the exact size asked for, which is what FontStashSharp does (it keys fonts by the float's own
+bits) and which rasterizes a fresh set of glyphs for every distinct size a run passes through; a tenth of a
+pixel, fontstash's key; a fixed step of 2 or 4 pixels, whose error is a larger fraction at the small sizes
+where legibility matters most; or a step that doubles as the size doubles, so the error stays a bounded
+fraction of the size. The sources are in progress.md's decision record for T4.
+
+**Chosen:** a step that doubles with the size, 64 steps between one size and twice it. Every whole size up to
+64 pixels is kept exactly, which is nearly all text on screen; above that the size kept is never more than a
+sixty-fourth away from the size asked for, so a label zooming from 64 to 512 pixels rasterizes about 60 sets
+of glyphs instead of 448. The rounding is public (`GlyphAtlas.PixelSizeFor`) and the caller lays text out at
+the size it returns, so the metrics a layout used and the glyph the atlas holds are always the same size and
+nothing is ever drawn at a size its layout did not measure.
+
+**To change it later:** one expression in `PixelSizeFor` and the sizes its test cases pin. Making the steps
+finer costs atlas room and rasterizing time; making them coarser is visible as text snapping between sizes
+while it is animated. Callers are unaffected either way, because they already ask `PixelSizeFor` what size to
+lay out at.
+
+## A5 (T4, 2026-12-11): Which font a cached glyph belongs to is a number the caller chooses
+
+**Question:** How does the atlas tell one font's glyphs from another's?
+
+**Options:** the atlas keeps a registry of fonts and the caller hands in an ID it registered; or the atlas
+takes a number that means whatever the caller means by it, and the caller hands in the matching face on the
+call that may rasterize.
+
+**Chosen:** the number is the caller's, and the face comes with it. Registering fonts by ID, loading them and
+keeping the ID-to-face pairing is the next task's job (plan.json T6), and building half of it here would mean
+writing it twice. The cost until then is that nothing stops a caller passing one font's number with another
+font's face, which would cache the second font's glyph under the first font's number.
+
+**To change it later:** the registry T6 builds becomes the only place the pair is held, and the atlas's two
+calls take the ID alone and ask the registry for the face. That is a change to the two signatures and their
+callers, no change to the cache, the packing or the pages.

@@ -74,7 +74,7 @@
       "depends": [
         "T2"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 4 (the atlas's static half) and the atlas picture of outcome 6; goal.md *Approach* step 4 and *Visibility*. The shared PNG writer is already on `main` as `Economicon.Core.PngEncoder` (`src/Economicon.Core/PublicAPI.Unshipped.txt:294`, `Write(Stream, int, int, ReadOnlySpan<byte>)`), so this outcome's wait is already clear and no `blocked_by` is needed; only the PNG paths in the frame report wait for the renderer (T9). The packer measurement is the spike the goal asks for and it belongs in this task rather than one of its own, because this is the first task that uses its answer (plan-goal step 3). CsCheck is pre-approved in `quality/Packages.props`; keep the property run inside the fast tier's 1 s or mark it slow. Page size, page count and padding are passed in (goal.md, *Decisions already made*: no statics of our own)."
     },

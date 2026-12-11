@@ -693,3 +693,214 @@ guard scan 1.7s). No slow test was added or changed, so the full check was left 
   preceding line, which is the behaviour to implement if a goal asks for hyphen breaks.
 - Subpixel positioning of a whole laid-out run, if smooth text scrolling is ever wanted (see the snapping
   record).
+
+## 2026-12-11, T4: the atlas - pages, our own packing, the glyph cache, its statistics and its pages as PNG
+
+`GlyphAtlas` in `Economicon.UI` caches rasterized glyphs on square pages of 8-bit coverage. The page size,
+the page count and the padding are the caller's, and the atlas holds no static of its own.
+
+- `TryFind(font, pixelSize, glyph, out AtlasGlyph)` is the frame thread's call: it finds a cached glyph and
+  never rasterizes, never allocates.
+- `TryRasterize(font, pixelSize, glyph, face, out AtlasGlyph)` is the background call: it rasterizes a glyph
+  the atlas does not hold yet, straight into the page's bytes through `IFontFace.Rasterize`, and answers
+  false when no page has room.
+- `Statistics` and `AtlasStatisticsJson.Write` give the seven numbers goal.md's *Visibility* names.
+- `WritePage(page, stream)` writes one page as a grey PNG through `Economicon.Core.PngEncoder`.
+- `AtlasPage` holds one page's coverage and its skyline. Its bytes are allocated when the first glyph lands
+  on it, so pages a run never opens cost nothing.
+
+### Decision: what a page holds, 8-bit coverage or RGBA (T4, 2026-12-11)
+
+**Options:** *8-bit coverage*, one byte a pixel, is exactly what the font interface produces
+(`IFontFace.Rasterize` writes 8-bit coverage, `src/Economicon.UI/IFontFace.cs`) and what both rasterizers the
+day-one question weighs produce: FontStashSharp's `FontGlyph` path and `stb_truetype`'s bitmaps are single
+channel. A 2048-pixel page costs 4 MiB. *RGBA* would cost four times that per page and four times the upload
+bandwidth every time a page changes, and the only thing it buys is colour in the glyph itself - colour emoji
+and multi-layer `COLR` faces - which no part of this goal or its epic asks for, and which the font interface
+could not carry anyway without changing its `Span<byte>` coverage contract.
+
+**Sources:** `src/Economicon.UI/IFontFace.cs` (the interface T2 settled, whose `Rasterize` writes 8-bit
+coverage at a stride); `tmp/t1-src-fss-pa-1.6.2/src/FontStashSharp/FontAtlas.cs` read in this session, whose
+`_byteBuffer` is the single-channel form it rasterizes into before expanding it for a coloured texture.
+
+**Chosen:** 8-bit coverage. Text colour belongs on the quad, not in the atlas, so a single channel loses
+nothing a game here needs and costs a quarter of the memory and the upload. If a later goal wants colour
+glyphs, they are a second page format beside this one, not a change to this one.
+
+### Decision: how glyphs are packed onto a page (T4, 2026-12-11)
+
+**Options:** three online packers, measured against each other. Online is the constraint that rules the
+choice: glyphs arrive one at a time as text asks for them, so the sorting that `stb_rect_pack`'s
+`stbrp_pack_rects` does (descending height, then width, restoring the caller's order afterwards) is not
+available to us at all.
+
+- *Shelf (row)*, the naive packer `stb_truetype` ships and `stb_rect_pack.h` says it exists to replace: fill
+  a row left to right, start a new row at the tallest glyph of the one below.
+- *Skyline bottom-left*, what both references actually use: keep the filled profile as spans, rest a
+  rectangle on the highest span it covers, take the placement whose top edge ends up lowest.
+- *Skyline best-fit by waste*, `stb_rect_pack`'s `STBRP_HEURISTIC_Skyline_BF_sortHeight`: among placements,
+  lowest resting y first, then least area wasted under the rectangle, trying the right-aligned position at
+  each span as well as the left-aligned one.
+
+**Sources:** `https://raw.githubusercontent.com/nothings/stb/master/stb_rect_pack.h`, read in this session -
+"This library currently uses the Skyline Bottom-Left algorithm", "Not necessarily the awesomest packing
+method, but better than the totally naive one in stb_truetype (which is primarily what this is meant to
+replace)", "Does not do rotation", and the code comment that best-fit's extra right-aligned scan "makes BF
+take about 2x the time". `https://github.com/memononen/fontstash/blob/master/src/fontstash.h`, read in this
+session: its atlas carries "Atlas based on Skyline Bin Packer by Jukka Jylanki", keeps `FONSatlasNode { short
+x, y, width; }` spans, and `fons__atlasAddRect` takes the candidate with the lowest `y + rh`, narrowest span
+on a tie - the bottom-left heuristic, with no padding anywhere in its atlas code.
+`https://github.com/juj/RectangleBinPack`, read in this session, the code behind "A Thousand Ways to Pack the
+Bin": Shelf, Skyline, Guillotine and MaxRects implementations, all approximations, with no ranking of
+skyline against shelf in its README.
+
+**The measurement** is a throwaway program in the git-ignored `tmp/t4-packer-spike/`, each packer written
+to the same interface and checked for overlaps and off-page placements before it is timed. It offers each
+glyph set in order and stops at the first glyph that will not fit, the way an atlas fills while a game runs.
+Glyph boxes are generated at a quarter to three quarters of the em wide and two fifths to a full em tall, the
+spread of a Latin text face between a comma and a capital. A 1024 by 1024 page, 1 pixel of padding on every
+side, Release, this PC (16 cores, other lanes running), best of 15 runs after 3 warm-ups:
+
+| glyph set | packer | placed | occupancy | wasted | ns/glyph | peak spans |
+|---|---|---|---|---|---|---|
+| one size, 16 px ASCII x 40 (3,800 offered) | shelf (row) | 3,800 | 43.4 % | 593,058 px | 7 | n/a |
+| | skyline bottom-left | 3,800 | 43.4 % | 593,058 px | 890 | 138 |
+| | skyline best-fit (waste) | 3,800 | 43.4 % | 593,058 px | 23,414 | 195 |
+| UI sizes 12/14/16/18/24 (3,800 offered) | shelf (row) | 3,800 | 50.0 % | 524,526 px | 7 | n/a |
+| | skyline bottom-left | 3,800 | 50.0 % | 524,526 px | 816 | 143 |
+| | skyline best-fit (waste) | 3,800 | 50.0 % | 524,526 px | 26,910 | 178 |
+| mixed 10..48 px (3,420 offered) | shelf (row) | 2,484 | 67.1 % | 345,487 px | 11 | n/a |
+| | skyline bottom-left | **3,321** | **90.2 %** | 102,331 px | 691 | 147 |
+| | skyline best-fit (waste) | 3,290 | 88.3 % | 122,970 px | 14,944 | 155 |
+| headline-heavy 32/48/64 px (1,710 offered) | shelf (row) | 769 | 65.8 % | 358,110 px | 1 | n/a |
+| | skyline bottom-left | **1,024** | **89.1 %** | 114,101 px | 262 | 74 |
+| | skyline best-fit (waste) | 994 | 87.0 % | 136,807 px | 3,293 | 94 |
+
+The first two sets fit entirely and only show that nothing is lost on uniform text. The mixed sets are the
+comparison: skyline bottom-left placed a third more glyphs than the shelf packer (3,321 against 2,484; 1,024
+against 769) and left a third of the wasted area. Best-fit cost 15 to 22 times bottom-left's time for
+packing that was slightly *worse* here - on a stream that cannot be sorted its right-aligned candidates
+fragment the profile - which matches the header's own "about 2x" warning being about the scan alone.
+
+**Chosen:** skyline bottom-left. It is the method both references settled on, it is the only one of the three
+that keeps a mixed-size atlas near 90 % full, and at 691 ns a glyph it costs nothing that matters: glyphs are
+packed off the frame thread, and the per-frame limit T5 sets is tens of glyphs, not thousands.
+
+The spans are kept in three parallel `int` arrays sized `page + 2`. Spans partition the page's width and
+each is at least a pixel wide, so there are never more than `page` of them, with one more held for the moment
+a new span is inserted before the spans it overlaps are shrunk away. So the arrays are never grown, reserving
+a glyph never allocates, and unlike both references the packer can never run out of spans: fontstash
+reallocates its node array, and `stb_rect_pack` quantizes rectangle widths to avoid the same problem
+("widths will be quantized to multiples of small integers to guarantee the algorithm doesn't run out of
+temporary storage"). The measurement's peak span counts, 74 to 195 on a 1024 page, say how much slack the
+bound leaves.
+
+### Decision: the padding around a glyph (T4, 2026-12-11)
+
+**Options:** *none*, what fontstash's atlas does - its atlas code adds nothing to a rectangle's width or
+height. *One pixel on every side*, the atlas reserving `width + 2` by `height + 2` and placing the glyph in
+the middle. *More than one*, which only matters where glyphs are sampled at a scale, which this goal does not
+do: text is drawn at 1:1 with point sampling (goal.md, *Risks*).
+
+**Sources:** `https://github.com/memononen/fontstash/blob/master/src/fontstash.h`, read in this session: no
+padding in the atlas path, and a 2 by 2 white rectangle reserved at the origin.
+`https://raw.githubusercontent.com/nothings/stb/master/stb_rect_pack.h`, read in this session: the packer has
+no notion of padding at all, so it is the caller's business in both references.
+
+**Chosen:** the padding is a constructor parameter, because goal.md's *Moddability* says the engine numbers a
+game would tune are passed in; the engine's own text system will pass 1. One pixel of coverage that nothing
+ever writes between two glyphs means a half-pixel offset, a bilinear tap at the edge of a quad or a rounding
+difference between two GPU backends cannot reach a neighbour's ink, which is the artefact fontstash's
+zero-padding atlas is known for. Symmetric padding costs 12 % more area for a 16-pixel glyph than putting one
+pixel on two sides only, which the 90 % occupancy above leaves room for, and it makes the rule a test can
+state in one line: inflate every glyph's rectangle by the padding and none of them overlap or leave the page.
+
+### Decision: how a pixel size becomes a cache key (T4, 2026-12-11)
+
+**Options:** *the exact size*, which is what FontStashSharp does - `FontSystem.GetStandardFont` keys its fonts
+by `fontSize.FloatAsInt()`, the float's own bits - and it rasterizes a whole fresh set of glyphs for every
+distinct size, offering `FontResolutionFactor` so a caller can opt out by rasterizing at one size and scaling.
+*A tenth of a pixel*, fontstash's key (`isize = size * 10`). *A fixed step*, every size rounded to a multiple
+of 2 or 4, whose error is worst at the small sizes where legibility matters most. *A step that grows with the
+size*, so the error is bounded as a fraction.
+
+**Sources:** `tmp/t1-src-fss-pa-1.6.2/src/FontStashSharp/FontSystem.cs:285-303`, read in this session.
+`https://github.com/memononen/fontstash/blob/master/src/fontstash.h`, read in this session.
+
+**Chosen:** a step that doubles with the size, 64 sizes kept between one size and twice it:
+`PixelSizeFor(wanted)` rounds up to the next multiple of
+`max(1, RoundUpToPowerOf2(wanted) / 64)`. Every whole size up to 64 pixels is kept exactly, where nearly all
+text on screen lives; above that the size drawn is never more than a sixty-fourth away from the size asked
+for (65 keeps 66, 129 keeps 132, 500 keeps 504). A label zooming from 64 to 512 pixels then rasterizes about
+60 sets of glyphs instead of 448. `PixelSizeFor` is public because the quantization must not be a secret: the
+caller asks for it first and lays the text out at that size, so the metrics the layout used and the glyph the
+atlas holds are always the same size, and nothing is ever drawn at a size its layout did not measure.
+
+### How this was proved
+
+`GlyphAtlasTests` pins where glyphs land against numbers worked out from `BoxFontFace`'s metrics, so a
+change in placement fails rather than following the code:
+`TryRasterize_AGlyphNotCachedYet_PutsItOnTheFirstPageInsideThePadding`,
+`TryRasterize_ASecondGlyph_PutsItBesideTheFirstWithThePaddingBetweenThem`,
+`TryRasterize_TheSameGlyphTwice_RasterizesItOnceAndPlacesItOnce`,
+`TryRasterize_TwoSizesThatQuantizeToOneSize_ShareTheGlyphRasterizedOnce` and
+`..._TwoSizesThatQuantizeApart_EachGetTheirOwnGlyph` (the counting test the acceptance asks for, over a
+`CountingFontFace` that records every glyph and size it was asked to rasterize),
+`TryRasterize_OneGlyphUnderTwoFonts_KeepsThemApart`,
+`TryRasterize_AGlyphWithNothingToDraw_CachesAnEmptyRectangleAndRasterizesNothing`,
+`TryRasterize_AGlyphThatNoPageHasRoomFor_AnswersFalseAndCachesNothing`,
+`TryRasterize_AGlyphTheFirstPageIsFullFor_OpensTheNextPage`, the three `TryFind_...` cases, and
+`PixelSizeFor_...` over eleven sizes, five idempotence cases and three refusals.
+
+`GlyphAtlasPackingTests` is the property test: 200 CsCheck samples of up to 120 random (glyph, size) pairs
+over a 256-pixel page.
+`TryRasterize_AnyGlyphsAtAnySizes_PlacesNoTwoOverTheSamePixel` and
+`..._LeavesThePaddingAroundEveryGlyph` compare every pair of distinct placements, the second after inflating
+both rectangles by the padding, and check each one is inside its page by the padding on every side. Both run
+inside the fast tier.
+
+`GlyphAtlasStatisticsTests` checks the counts, the fraction (two 8 by 8 glyphs reserving 10 by 10 over two
+16-pixel pages is exactly 200/512), the frame counter resetting at `StartFrame`, and parses the JSON back
+field by field, including that it names the seven fields once each and nothing else.
+`GlyphAtlasAllocationTests.TryFind_CachedGlyphsLookedUpAgainAfterWarmUp_AllocatesNothing` measures 90 cached
+glyphs looked up over 64 runs after warm-up at exactly 0 bytes, and `Statistics_ReadAgainAfterWarmUp_...`
+does the same for the statistics.
+
+`GlyphAtlasPageImageTests` writes a page from a thread that is not the test's, reads it back with the PNG
+reader `Economicon.Core.Tests` already has (linked into this test project rather than copied), and finds
+every cached glyph's own coverage bytes at its atlas rectangle, the padding around it clear, and a page
+nothing has landed on written as a page of no coverage.
+
+**Looked at, not only tested.** A throwaway case cached "The quick brown fox jumps over the lazy dog!
+0123456789" at sizes 11, 16, 24 and 48 into a 256-pixel atlas and wrote its pages and statistics to
+`tmp/t4-scratch/`. The statistics came out
+`{"pages":1,"fractionUsed":0.688201904296875,"glyphsCached":156,"rasterizedThisFrame":152,"pending":0,
+"evicted":0,"refills":0}` - 156 cached, 152 of them rasterized, because four of the sizes' spaces have
+nothing to draw. Opening `atlas-page-0.png` shows all 156 boxes on one page: the two small sizes packed
+tight across the top, the 24s through the middle and the 48s along the bottom, each box its own interior
+shade inside its white edge, a clear pixel between every pair of them, and the unused area a single band at
+the bottom right - the skyline profile filling from the bottom left, as the measurement said it would.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 23.6s` (build 8.2s, fast tests 13.5s,
+guard scan 1.8s). No slow test was added or changed, so the full check was left to CI.
+
+### The notes the gate lists for review, with their reasons
+
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` - the declared public API gains `GlyphAtlas`, `AtlasGlyph`,
+  `AtlasStatistics` and `AtlasStatisticsJson`, which the build requires before a public type compiles.
+- Not listed, but changed for reasons worth the same line: `src/Economicon.UI/Economicon.UI.csproj` now
+  references `Economicon.Core`, because the atlas writes its pages through the shared `PngEncoder` rather
+  than a second encoder of its own; and `tests/Economicon.UI.Tests/Economicon.UI.Tests.csproj` gains CsCheck
+  for the packing property test and links `Economicon.Core.Tests/PngFile.cs` rather than copying a PNG
+  reader, the way `Economicon.Cli.Tests` and `Economicon.Session.Tests` already link helpers from other test
+  projects.
+
+### Follow-ups noticed, not done here
+
+- The atlas has no way to be asked for a page from the `econ` CLI yet. goal.md puts the paths in the frame
+  report, which arrives with drawing (T9); until then `WritePage` is reached from code and from tests.
+- `TryRasterize` walks the pages from the first every time a glyph misses. With the handful of pages a text
+  atlas has that is nothing, but if a later goal gives an atlas dozens of pages, remembering the first page
+  with room would save the walk.
+- Nothing yet stops two threads rasterizing onto one page at the same time, or writing a page while one
+  rasterizes onto it. T5 owns how rasterizing is spread off the frame thread and is where that belongs.
