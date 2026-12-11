@@ -136,7 +136,7 @@ public class GlyphSupplyRefillTests
         Frame(supply, face, fonts: PageHolds + 1);
         log.Flush();
 
-        var line = Lines(written).Single(line => line.Contains("Refilled the glyph atlas", StringComparison.Ordinal));
+        var line = LoggedLines.Of(written).Single(line => line.Contains("Refilled the glyph atlas", StringComparison.Ordinal));
 
         // Two frames filled the page - one to rasterize its glyphs and one to find them all there - so the
         // frame that asks for one glyph more than it holds is the third.
@@ -214,8 +214,4 @@ public class GlyphSupplyRefillTests
         Assert.That(written, Is.EqualTo(coverage));
         Assert.That(coverage, Has.Some.GreaterThan(0), "the glyph has ink to find");
     }
-
-    private static string[] Lines(MemoryStream written) =>
-        new StreamReader(new MemoryStream(written.ToArray())).ReadToEnd()
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries);
 }

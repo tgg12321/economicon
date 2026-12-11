@@ -34,6 +34,14 @@ Economicon.UI.AtlasStatistics.RasterizedThisFrame.init -> void
 Economicon.UI.AtlasStatistics.Refills.get -> int
 Economicon.UI.AtlasStatistics.Refills.init -> void
 Economicon.UI.AtlasStatisticsJson
+Economicon.UI.FontFileReader
+Economicon.UI.FontLibrary
+Economicon.UI.FontLibrary.Count.get -> int
+Economicon.UI.FontLibrary.FontLibrary(Economicon.UI.FontFileReader! read, int largestFontBytes, Economicon.Core.JsonLinesLogger! logger) -> void
+Economicon.UI.FontLibrary.Load() -> int
+Economicon.UI.FontLibrary.Register(Economicon.Core.NamespacedId id, System.ReadOnlyMemory<byte> file) -> int
+Economicon.UI.FontLibrary.Registered(int font) -> Economicon.UI.RegisteredFont
+Economicon.UI.FontLibrary.TryFace(int font, out Economicon.UI.IFontFace? face) -> bool
 Economicon.UI.FontMetrics
 Economicon.UI.FontMetrics.Ascent.get -> int
 Economicon.UI.FontMetrics.Ascent.init -> void
@@ -45,6 +53,10 @@ Economicon.UI.FontMetrics.FontMetrics() -> void
 Economicon.UI.FontMetrics.FontMetrics(int Ascent, int Descent, int LineGap) -> void
 Economicon.UI.FontMetrics.LineGap.get -> int
 Economicon.UI.FontMetrics.LineGap.init -> void
+Economicon.UI.FontState
+Economicon.UI.FontState.Loading = 0 -> Economicon.UI.FontState
+Economicon.UI.FontState.Ready = 1 -> Economicon.UI.FontState
+Economicon.UI.FontState.Unreadable = 2 -> Economicon.UI.FontState
 Economicon.UI.GlyphAtlas
 Economicon.UI.GlyphAtlas.Clear() -> void
 Economicon.UI.GlyphAtlas.GlyphAtlas(int pageSize, int pageCount, int padding) -> void
@@ -114,6 +126,17 @@ Economicon.UI.LaidOutText.PixelSize.init -> void
 Economicon.UI.LaidOutText.Width.get -> int
 Economicon.UI.LaidOutText.Width.init -> void
 Economicon.UI.LaidOutTextJson
+Economicon.UI.RegisteredFont
+Economicon.UI.RegisteredFont.Deconstruct(out Economicon.Core.NamespacedId Id, out Economicon.UI.FontState State, out long MicrosecondsToLoad) -> void
+Economicon.UI.RegisteredFont.Equals(Economicon.UI.RegisteredFont other) -> bool
+Economicon.UI.RegisteredFont.Id.get -> Economicon.Core.NamespacedId
+Economicon.UI.RegisteredFont.Id.init -> void
+Economicon.UI.RegisteredFont.MicrosecondsToLoad.get -> long
+Economicon.UI.RegisteredFont.MicrosecondsToLoad.init -> void
+Economicon.UI.RegisteredFont.RegisteredFont() -> void
+Economicon.UI.RegisteredFont.RegisteredFont(Economicon.Core.NamespacedId Id, Economicon.UI.FontState State, long MicrosecondsToLoad) -> void
+Economicon.UI.RegisteredFont.State.get -> Economicon.UI.FontState
+Economicon.UI.RegisteredFont.State.init -> void
 Economicon.UI.TextLayout
 const Economicon.UI.TextLayout.LargestPixelSize = 512 -> int
 override Economicon.UI.AtlasGlyph.GetHashCode() -> int
@@ -122,6 +145,7 @@ override Economicon.UI.FontMetrics.GetHashCode() -> int
 override Economicon.UI.GlyphMetrics.GetHashCode() -> int
 override Economicon.UI.LaidOutGlyph.GetHashCode() -> int
 override Economicon.UI.LaidOutText.GetHashCode() -> int
+override Economicon.UI.RegisteredFont.GetHashCode() -> int
 static Economicon.UI.AtlasGlyph.operator !=(Economicon.UI.AtlasGlyph left, Economicon.UI.AtlasGlyph right) -> bool
 static Economicon.UI.AtlasGlyph.operator ==(Economicon.UI.AtlasGlyph left, Economicon.UI.AtlasGlyph right) -> bool
 static Economicon.UI.AtlasStatistics.operator !=(Economicon.UI.AtlasStatistics left, Economicon.UI.AtlasStatistics right) -> bool
@@ -137,7 +161,10 @@ static Economicon.UI.LaidOutGlyph.operator ==(Economicon.UI.LaidOutGlyph left, E
 static Economicon.UI.LaidOutText.operator !=(Economicon.UI.LaidOutText left, Economicon.UI.LaidOutText right) -> bool
 static Economicon.UI.LaidOutText.operator ==(Economicon.UI.LaidOutText left, Economicon.UI.LaidOutText right) -> bool
 static Economicon.UI.LaidOutTextJson.Write(Economicon.UI.LaidOutText laidOut, System.ReadOnlySpan<Economicon.UI.LaidOutGlyph> glyphs, System.IO.Stream! output) -> void
+static Economicon.UI.RegisteredFont.operator !=(Economicon.UI.RegisteredFont left, Economicon.UI.RegisteredFont right) -> bool
+static Economicon.UI.RegisteredFont.operator ==(Economicon.UI.RegisteredFont left, Economicon.UI.RegisteredFont right) -> bool
 static Economicon.UI.TextLayout.Of(System.ReadOnlySpan<char> text, Economicon.UI.IFontFace! face, int pixelSize, int wrapWidth, System.Span<Economicon.UI.LaidOutGlyph> glyphs, int? lineHeight = null) -> Economicon.UI.LaidOutText
+virtual Economicon.UI.FontFileReader.Invoke(System.ReadOnlyMemory<byte> file) -> Economicon.UI.IFontFace!
 ~override Economicon.UI.AtlasGlyph.Equals(object obj) -> bool
 ~override Economicon.UI.AtlasGlyph.ToString() -> string
 ~override Economicon.UI.AtlasStatistics.Equals(object obj) -> bool
@@ -150,3 +177,5 @@ static Economicon.UI.TextLayout.Of(System.ReadOnlySpan<char> text, Economicon.UI
 ~override Economicon.UI.LaidOutGlyph.ToString() -> string
 ~override Economicon.UI.LaidOutText.Equals(object obj) -> bool
 ~override Economicon.UI.LaidOutText.ToString() -> string
+~override Economicon.UI.RegisteredFont.Equals(object obj) -> bool
+~override Economicon.UI.RegisteredFont.ToString() -> string
