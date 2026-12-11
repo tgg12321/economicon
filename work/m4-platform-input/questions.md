@@ -211,3 +211,33 @@ holds two keys at once.
 **Chosen:** (a); both engines looked at allow several keys on one action, and this is what a game expects of
 them. Two tests hold it and were seen to fail without the rule.
 **To change it later:** two lines of the engine's own code; nothing a pack or a mod writes would change.
+
+## A14 (T9, 2026-12-11): A key gives a command through a line the game wires, not through the engine knowing the game
+**Question:** Where does the step from "the player pressed this" to "the game is told to do this" live, so
+that the part of the engine that reads the keyboard still knows nothing about the world?
+**Options:** (a) In the input half of the engine, with the one line out to the game wired by whoever builds
+the game. The engine holds the list - this action gives this order, carrying these numbers - and walks it
+once a picture; where the order goes is handed in. The input half then names no part of the world at all, and
+a mod reaches the same list the engine does, which is what makes a feature finished here. Unity does the same
+split: the part that reads the device writes orders into a buffer, and the part that runs the world "must
+rely only on the commands present in" it, never on the device. Factorio names the same funnel: all that
+travels is the player's actions, and they "are never ignored, they are only delayed". (b) Leave it to
+whoever builds the game. Nothing new to learn, but then every game and every mod writes the same few lines
+again, and a mod cannot reach what a game keeps to itself. (c) A new piece of the engine above both halves.
+Tidy, but that piece belongs to the goal that builds the loop a game runs in, and it would hold one thing.
+**Chosen:** (a). Three tests show that a press gives exactly one order, that holding gives no more, and that
+the order lands in the world at the picture after; one more shows the line out is shaped exactly like the
+only way into the world, so nothing else can be reached through it.
+**To change it later:** the list and its one walk are a single file of the engine; a game or a mod that had
+mapped its actions would keep its mapping and move the call.
+
+## A15 (T9, 2026-12-11): A press gives one order; holding the key gives no more
+**Question:** Does an action bound to a key keep giving its order while the key is down?
+**Options:** (a) No: an order is given once, when the key goes down. A key pressed and let go inside one
+picture still gives it. This is what a player means by pressing a button, and what the world's own records
+show: one order, at one moment, in one turn. (b) Give it again every picture the key is held. A key held for
+a second would then send a hundred and forty-four orders a second to be agreed with every other player,
+which is what the orders of a turn are for and not what they can carry.
+**Chosen:** (a). Both rules were seen to fail without it.
+**To change it later:** one value read in one line, and a game that wanted the other behaviour could ask for
+it beside the first rather than instead of it.

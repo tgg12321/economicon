@@ -1,3 +1,3 @@
-**Now:** Which key does what now comes from data; 7 of 9 steps done
-**Health:** on-track
-**Updated:** 2026-12-10T17:09:19Z
+**Now:** A pressed key now reaches the world; the last step waits on mods changing bindings
+**Health:** slowed
+**Updated:** 2026-12-11T18:38:00Z

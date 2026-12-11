@@ -31,10 +31,18 @@ public class EventPumpAllocationTests(LogLevel level)
     private static readonly NamespacedId Fire = new($"{BindingPack.Id}:fire");
     private static readonly NamespacedId Steer = new($"{BindingPack.Id}:steer");
 
+    // The action a command is given for, and the mod-like command type it gives: Space goes down and comes
+    // up in every frame of the burst, so a command is submitted in every measured frame.
+    private static readonly NamespacedId Give = new($"{BindingPack.Id}:give");
+    private static readonly NamespacedId GiveCommand = new($"{BindingPack.Id}:give-one");
+
     // Enough frames that a stray allocation of a few bytes a frame cannot hide in the count, and few enough
     // that the test stays far inside a fast test's 1 s: T1 measured a frame at 0.0013 ms.
     private const int WarmUpFrames = 64;
     private const int MeasuredFrames = 1024;
+
+    // Room for the payload the mapped command writes, as a host passes its session's own limit in.
+    private const int PayloadByteLimit = 64;
 
     private App _app;
     private JsonLinesLog _log;
@@ -43,6 +51,8 @@ public class EventPumpAllocationTests(LogLevel level)
     private InjectedInput _injected;
     private InjectedDevice _pad;
     private InputBindings _bindings;
+    private ActionCommands _commands;
+    private int _submitted;
 
     [OneTimeSetUp]
     public void CreateTheAppTheLogAHiddenWindowThePumpAndAGamepad()
@@ -59,6 +69,7 @@ public class EventPumpAllocationTests(LogLevel level)
         _injected = new InjectedInput(_window);
         _pad = new InjectedDevice(_app, PadName);
         _bindings = LoadedBindings();
+        _commands = MappedCommands();
 
         // The pad has to have arrived before the measured frames: the frame it arrives in reads its name,
         // which is one managed string, and a device arrives once rather than every frame.
@@ -184,6 +195,35 @@ public class EventPumpAllocationTests(LogLevel level)
         });
     }
 
+    // The command a bound action gives, submitted in every frame it was pressed in: the map is built when
+    // the host maps its actions and the payload is written into a buffer of the glue's own, so a frame that
+    // gives a command writes nothing new.
+    [Test]
+    public void NextFrame_WithABoundActionsCommandSubmittedEveryFrame_AllocatesNothing()
+    {
+        _submitted = 0;
+
+        var allocated = Allocation.Measure(
+            WarmUpFrames,
+            MeasuredFrames,
+            frame =>
+            {
+                InjectAFrameOfPlay(frame);
+                _bindings.Resolve(_pump.Input);
+                _commands.SubmitWhatWasPressed(_bindings);
+            });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+
+            // Proof the measured frames really submitted: Space goes down and comes up in every one of
+            // them, and the warm-up frames gave their commands too.
+            Assert.That(_submitted, Is.EqualTo(WarmUpFrames + MeasuredFrames));
+            Assert.That(_bindings.Action(Give).WasPressed, Is.True);
+        });
+    }
+
     // A device that only ever reports the same thing sends nothing, so the pad's button and stick move with
     // the frame number: every measured frame carries a real button and axis event.
     private void InjectAFrameOfPlay(int frame)
@@ -223,6 +263,17 @@ public class EventPumpAllocationTests(LogLevel level)
         _pump.NextFrame();
     }
 
+    // The one action a command is mapped to, as a host maps its own before it plays. The submission counts
+    // rather than reaching a session: what is measured is the frame, and a session of its own is measured
+    // where it belongs (work/m2-play-sessions).
+    private ActionCommands MappedCommands()
+    {
+        var commands = new ActionCommands(
+            (_, _) => _submitted++, PayloadByteLimit);
+        commands.Add(Give, GiveCommand, static payload => payload.WriteInt64(1));
+        return commands;
+    }
+
     // A pack of bindings of every kind, loaded before the measured frames as a game loads its content: two
     // keys on one action, a mouse button, a gamepad button and a stick, so every branch of resolving runs.
     private static InputBindings LoadedBindings()
@@ -238,7 +289,9 @@ public class EventPumpAllocationTests(LogLevel level)
               { "type": "{{InputBindings.DefType}}", "id": "{{BindingPack.Id}}:fire-on-south",
                 "action": "{{Fire}}", "device": "gamepad", "input": "South" },
               { "type": "{{InputBindings.DefType}}", "id": "{{BindingPack.Id}}:steer-on-left-x",
-                "action": "{{Steer}}", "device": "gamepad", "input": "LeftX" }
+                "action": "{{Steer}}", "device": "gamepad", "input": "LeftX" },
+              { "type": "{{InputBindings.DefType}}", "id": "{{BindingPack.Id}}:give-on-space",
+                "action": "{{Give}}", "device": "keyboard", "input": "Space" }
             ]
             """);
         var bindings = new InputBindings();

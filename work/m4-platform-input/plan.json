@@ -161,7 +161,7 @@
       "depends": [
         "T7"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 10. Merge `origin/main` first and clear `blocked_by` when the work is there, as T7's note says. The folder names are the M2 epic's (`work/m2-commands-persistence/goal.md`, *Breakdown*: `m2-commands-events` for command types, the queue by target tick and validation, `m2-play-sessions` for the loopback transport and the one-player session with next-tick application). Input reaches the sim only as commands and presentation never writes sim state (principle 5, design section 4.7); every world runs inside a session (principle 6). If what M2 shipped differs from what the epic expected, follow what shipped. The fifth item is this goal's own frame rule applied to the glue, not a new budget: a command submitted every frame may not allocate."
     }

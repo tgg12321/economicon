@@ -2,6 +2,8 @@
 
 using System.Reflection;
 using Economicon.Core;
+using Economicon.Platform;
+using Economicon.Session;
 using NUnit.Framework;
 
 namespace Economicon.Quality.Tests;
@@ -14,6 +16,12 @@ namespace Economicon.Quality.Tests;
 public class PresentationArchitectureTests
 {
     private static readonly string[] PresentationAssemblies = ["Economicon.Platform", "Economicon.Render"];
+
+    // The projects that hold a world's state, decide the order its commands apply in or carry them: input
+    // reaches the sim only as a command through a session (principle 5, design section 4.7), so presentation
+    // reaches none of them and nothing on its side of that seam can name the world or its stores.
+    private static readonly string[] AssembliesThatWriteOrOrderSimState =
+        ["Economicon.Sim", "Economicon.Session", "Economicon.Net", "Economicon.Persistence"];
 
     [TestCase("src/Economicon.Core/Economicon.Core.csproj")]
     [TestCase("src/Economicon.Sim/Economicon.Sim.csproj")]
@@ -84,6 +92,36 @@ public class PresentationArchitectureTests
         // input bindings through the other; the allocation helper directly.
         Assert.That(reached, Is.EquivalentTo(
             [.. PresentationAssemblies, "Economicon.Core", "Economicon.Content", "Economicon.Testing"]));
+    }
+
+    /// <summary>
+    /// A presentation project reaches no project that writes or orders sim state, so a type of it cannot
+    /// name the world or one of its stores however the code is written. What a bound action gives the sim is
+    /// a command, and it crosses a seam the host wires (<see cref="CommandSubmission"/>).
+    /// </summary>
+    [TestCaseSource(nameof(PresentationAssemblies))]
+    public void PresentationProject_ReachesNoProjectThatWritesOrOrdersSimState(string assembly)
+    {
+        var reached = ProjectReferences.ReachedFrom(
+            Path.Combine(Worktree.Root, $"src/{assembly}/{assembly}.csproj"));
+
+        Assert.That(reached.Intersect(AssembliesThatWriteOrOrderSimState, StringComparer.Ordinal), Is.Empty);
+    }
+
+    /// <summary>
+    /// What the submission presentation hands a command to takes is what the session's own submit takes
+    /// after the player slot the host owns: a command type and the payload bytes. The glue can give the
+    /// session a command and nothing else.
+    /// </summary>
+    [Test]
+    public void TheSubmissionABoundActionsCommandCrosses_TakesWhatTheSessionsOwnSubmitTakes()
+    {
+        var crossed = typeof(CommandSubmission).GetMethod(nameof(CommandSubmission.Invoke))!.GetParameters();
+        var submit = typeof(PlaySession).GetMethod(nameof(PlaySession.Submit))!.GetParameters();
+
+        Assert.That(
+            crossed.Select(parameter => parameter.ParameterType),
+            Is.EqualTo(submit.Skip(1).Select(parameter => parameter.ParameterType)).AsCollection);
     }
 
     [TestCaseSource(nameof(PresentationAssemblies))]

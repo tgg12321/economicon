@@ -1657,3 +1657,118 @@ carried it, (b) is the fallback and would move three files.
 - **`InputBindings` keeps its four name tables after the load.** A few hundred strings, built once and only
   read while content loads. A host that loaded content once and never again would be holding them for
   nothing.
+
+## 2026-12-11, T9: bound actions reach the sim as commands through the loopback session
+
+A key a pack binds now reaches the world. `ActionCommands` (new, in `Economicon.Platform`) holds a game's or
+a mod's map from an action ID to a command type and the payload one carries, and once a frame it submits one
+command for each mapped action that frame pressed. It reaches the sim through a delegate the host wires to
+its session's own `Submit`, so presentation still names no part of the sim: `Economicon.Platform` references
+`Economicon.Core` and `Economicon.Content` and nothing else.
+
+### Decision: where the glue from a bound action to a command lives, and how a game or a mod maps one (T9, 2026-12-11)
+**Options:**
+- (a) **In `Economicon.Platform`, behind a submission the host hands in.** The engine ships the map
+  (action ID to command type and payload writer) and the once-a-frame walk of it; where a command goes is a
+  delegate of two arguments - the command type and the payload bytes - which is exactly what
+  `PlaySession.Submit` takes after the player slot (`src/Economicon.Session/PlaySession.cs:142`). Presentation
+  then reaches no project that writes or orders sim state, and a game or a mod reaches the glue through the
+  public API, which is what the moddability rule asks of a feature. Prior art for the split: Unity NetCode for
+  Entities has the client gather input into a command buffer in its own system group - "The client is
+  responsible for polling the input source and adding `ICommand` to the buffer for the entities it controls",
+  and "The systems responsible for writing to the command buffers must all run inside the
+  GhostInputSystemGroup" - while the simulation side "must rely only on the commands present in the
+  `ICommandData` buffer", and "The server should only receive commands from the clients. It should never
+  overwrite or change the input received by the client." Factorio names the same funnel: clients "only receive
+  and send the player input (called _Input Actions_)" and the game state is simulated "based on the actions
+  received from the server", with "_Input Actions_ are never ignored, they are only delayed."
+- (b) **In the host that owns both sides** (`Economicon.Cli` today, `m4-game-host` later). Nothing new is
+  public and the dependency rule is kept by construction, but then the engine ships no path from a key to a
+  command: every game and every mod would write the walk itself, and a mod cannot reach a host's internals.
+  A feature a mod cannot reach is unfinished (`.claude/rules/moddability.md`).
+- (c) **In a new project above both**, referencing `Economicon.Platform` and `Economicon.Session`. Correct
+  layering and no delegate, but that project is `m4-game-host`'s to create (goal.md, *Out*), and it would hold
+  one type and force every game that wants input-to-command glue to take the session's assembly even when it
+  plays no session.
+**Sources:** Unity NetCode for Entities, "Command stream"
+(https://docs.unity3d.com/Packages/com.unity.netcode@1.3/manual/command-stream.html, read this session);
+Factorio Friday Facts #302 "The multiplayer megapacket" (https://www.factorio.com/blog/post/fff-302) and #76
+"MP inside out" (https://www.factorio.com/blog/post/fff-76), both read this session;
+`src/Economicon.Session/PlaySession.cs:128-176` (what `Submit` takes and what it refuses) and
+`src/Economicon.Cli/OnePlayerSession.cs` (how a one-player loopback session is built), read this session.
+**Chosen:** (a). The map is `ActionCommands.Add(action, commandType, payload)`; the payload is a
+`CommandPayloadWriter`, one delegate handed a `ByteWriter` that the glue clears before each call, so a mod
+writes its own command's bytes through the `Write` its `[ByteFormat]` payload type was generated with and
+reaches whatever else the payload needs through its own closure. The seam is `CommandSubmission`, and an
+architecture test holds that what it takes is what `PlaySession.Submit` takes after the player slot, so the
+glue can give the session a command and nothing else.
+
+### What else this task settled
+- **Pressed, never held.** A command is an order given once, so `SubmitWhatWasPressed` reads
+  `ActionState.WasPressed`. Holding the key gives no second command, and a key pressed and let go inside one
+  frame still gives one. Both were seen to fail: with `IsHeld` in place of `WasPressed`,
+  `SubmitWhatWasPressed_WithTheBoundKeyHeldForAnotherFrame_SubmitsNoSecondCommand`,
+  `SubmitWhatWasPressed_WithTheKeyPressedAndLetGoInsideOneFrame_SubmitsOneCommand` and
+  `HoldingTheBoundKey_SubmitsNoMoreCommands_AndTheLaneStaysWhereTheFirstTickLeftIt` all fail.
+- **One command for one action.** Mapping an action a second time is refused with both command types in the
+  message, rather than quietly submitting two commands for one key.
+- **An action no pack bound may still be mapped.** Which key gives a command is the pack's business; a pack
+  that binds nothing to the action simply never presses it, so nothing is submitted and nothing is wrong.
+- **The payload limit is passed in**, as the session's own is: `ActionCommands` takes the byte limit its
+  buffer has room for from the start, so a frame never grows it.
+
+### Evidence
+- **Fast check:** `GREEN in 38.6s` (build 19.3 s, fast tests 16.8 s, guard scan 2.4 s), and green at the
+  commit before the architecture and allocation tests too.
+- **Tests, 11 new:** `ActionCommandTests` (7: one command of the action's type for a press, no second while
+  held, one for a press and release inside a frame, nothing with nothing pressed, only the pressed action's
+  command of two mapped, nothing for an action no pack bound, and a second map of one action refused),
+  `ActionsReachTheSimTests` (3: the stand-in mod's command applied at the tick it targeted, holding the key
+  changing nothing after it, and the frame read back as JSON with the mod's action pressed),
+  `PresentationArchitectureTests.PresentationProject_ReachesNoProjectThatWritesOrOrdersSimState` (2 cases) and
+  `TheSubmissionABoundActionsCommandCrosses_TakesWhatTheSessionsOwnSubmitTakes`, and
+  `EventPumpAllocationTests.NextFrame_WithABoundActionsCommandSubmittedEveryFrame_AllocatesNothing`
+  (2 fixtures).
+- **Zero bytes:** `NextFrame_WithABoundActionsCommandSubmittedEveryFrame_AllocatesNothing` reads **0 bytes**
+  over 1,024 frames after 64 warm-up frames, in both fixtures (verbose input logging off and on), with the
+  36-event burst injected before each frame, five bindings resolved in it and **one command submitted in
+  every one of the 1,088 frames** (the count is asserted, so the measured frames really submitted).
+- **The run, read back** (`ActionsReachTheSimTests`, through the frame's own JSON and the session's command
+  log): the frame the key went down in reads
+  `{"frame":3,"window":{"focused":false,"closeRequested":false},"keys":{"held":["Space"],"pressed":["Space"],"released":[]},...,"actions":[{"id":"testmod:dispatch-crates","held":true,"pressed":true,"released":false,"value":1}]}`;
+  the session's command log reads `tick 0 slot 0 sequence 0 testmod:dispatch crates 3 down lane 2`; and the
+  mod's own store reads `lane 2 holds 3 crates`. So: the action pressed is `testmod:dispatch-crates`, the
+  command submitted is the mod's `testmod:dispatch` with a payload of 3 crates down lane 2, it applied at
+  tick 0 (the turn delay of one tick from a world that had run none), and the value it changed is lane 2 of
+  the mod's desk, from 0 to 3. Three more frames with the key still held and three more ticks leave it at 3
+  and the log at one command.
+- **The architecture test shown able to fail:** with
+  `<ProjectReference Include="../Economicon.Session/Economicon.Session.csproj" />` added to
+  `src/Economicon.Platform/Economicon.Platform.csproj`,
+  `PresentationProject_ReachesNoProjectThatWritesOrOrdersSimState` fails for both presentation assemblies:
+  `Expected: <empty>  But was: < "Economicon.Net", "Economicon.Persistence", "Economicon.Session", "Economicon.Sim" >`.
+  The reference was reverted with `git checkout --`.
+- **What this task looked at, not only the tests:** the frame JSON above, read out of the test run, is the
+  same line `econ bench presentation` prints for a frame; it names the mod's action as pressed in the frame
+  the key went down in, and the command log beside it names the command that frame gave.
+- **Release runs of what this task touches:** `Economicon.Platform.WindowAndInput.Tests` 166 fast tests
+  passed (12 of them the allocation fixtures), `Economicon.Quality.Tests` architecture tests 22 passed.
+
+### Reasons for the lines this task added under "Notes for review"
+- `src/Economicon.Platform/PublicAPI.Unshipped.txt`: declares `ActionCommands`, `CommandSubmission` and
+  `CommandPayloadWriter`, the glue from a bound action to a command and the seam it crosses.
+- (Every other line of the scan is T2's to T7's, with their reasons in those entries. The two project
+  references this task added to `tests/Economicon.Platform.WindowAndInput.Tests` - `Economicon.Session` and
+  the stand-in mod - draw no scan line: a test project may name both sides of the seam, which is what
+  `ActionsReachTheSimTests` is for, and no project under `src/` does.)
+
+### Follow-ups noticed
+- **The glue is not in the `input-frame` bench scenario.** The scenario has no world and no session, so the
+  per-frame cost of submitting is held by the allocation test rather than by a measured median. Whoever
+  builds `m4-game-host`'s frame loop has both sides and could measure the whole frame there.
+- **A command for an action going off.** Only a press gives a command. A game wanting "on release" (letting
+  go of a charge) would need a second map, which would be one more call beside `Add` rather than a change to
+  it.
+- **No log line per command submitted.** An agent sees the action in the frame's JSON and the command in the
+  session's log, which is both ends of the path; a line naming the key, the action and the command type in
+  one place would save joining them by eye.
