@@ -504,3 +504,112 @@ skip (three ancillary chunks) on a file nobody here wrote.
   `dotnet` processes and three agent sessions on the PC at about 38% CPU; the same check passed in 24 s with
   nothing changed. Worth the owner knowing, since it makes an unattended lane look red for a reason that is
   not its own. Not this goal's to fix.
+
+## T3: every refusal (2026-12-11)
+
+The reader now turns away every form outside T1's set and every malformed file goal.md lists, each with one
+`PngFormatException` whose message names the source it was given and what is wrong. The error paths were
+built in T2; this task is what proves each of them, and it found one fault that escaped.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 23.0s (build, fast tests, guard scan), with
+113 tests under `FullyQualifiedName~PngDecoder` passing in 26 ms. The tests that carry the acceptance:
+`Read_AFormOutsideTheSupportedSet_IsRefused` (nine cases: bit depths 1, 2, 4 and 16, greyscale, greyscale
+with an alpha channel, a palette, a colour type PNG does not define, and interlaced, each asserting the
+message names the form found *and* the forms the engine reads) and
+`PngDecoderRefusalTests.Read_AMalformedFile_IsRefusedSayingWhatIsWrong` (22 cases, one per malformation:
+a bad signature, a CRC mismatch, IHDR missing, IHDR not first, no chunks at all, zero width, zero height, an
+unknown compression method, an unknown filter method, an unknown interlace method, IDAT chunks that are not
+consecutive, no IDAT, no IEND, an unknown critical chunk, a chunk cut off inside its data, a chunk cut off
+inside its header, a corrupt deflate stream, a wrong check value, a zlib header that declares a preset
+dictionary, a filter byte PNG does not define, and inflated data shorter and then longer than the header
+implies). Every case asserts the exception type exactly, that the message begins with the source name the
+test passed in, and the sentence that names the fault.
+
+**What I looked at, not only the tests.** A throwaway test (written, run and deleted in this session) decoded
+each malformed file under the name `packs/sunrise-mod/art/roof-tile.png` and wrote the 28 messages out to
+`tmp/look/refusals.txt`, which I read. They read as one voice - "packs/sunrise-mod/art/roof-tile.png is not a
+PNG this engine reads: ..." then the fault - and each one says enough to act on without opening code:
+"its header says the image is 0 by 3 pixels, and an image is at least one by one"; "chunk IHDR carries CRC
+0x4B0B5139, but its type and data give 0xB4F4AEC6"; "chunk IDAT says it holds 12 bytes, and the file ends
+inside them"; "its pixels are bit depth 8, colour type 3 (a palette); this engine reads eight-bit images that
+are not interlaced, whose pixels are red, green and blue with or without an alpha channel (PNG bit depth 8,
+colour type 2 or 6)". The reader is still not reachable from the `econ` CLI; T5's bench option is the first
+place it will be.
+
+### Decision: how the reader catches damage .NET will not name (T3, 2026-12-11)
+
+**The fault.** A sweep written in this session flipped every byte of a valid 9 by 7 picture (three ancillary
+chunks, five row filters, 11-byte IDATs) to each of 0x00, 0x01, 0x20, 0x7F, 0x80 and 0xFF - 6,804 cases - and
+asserted each gave a `PngFormatException` or an image. One escaped: byte 838 set to 0x20 threw
+`ZLibException: The underlying compression routine returned an unexpected error code.` That byte is the zlib
+stream's second header byte, and 0x20 happens to be a *legal* value there: bit 5 says a preset dictionary was
+used (RFC 1950, 2.2) and 0x20 also satisfies the header's multiple-of-31 check against the 0x78 `ZLibStream`
+writes. The dictionary is not in the file, so .NET's inflater cannot start.
+
+**Options:**
+- Catch `ZLibException` by its own type. **Not possible**: `System.IO.Compression.ZLibException` is internal
+  to .NET - it is in no reference assembly (`grep` over
+  `C:/Program Files/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.16/.../System.IO.Compression.xml` finds
+  nothing) and the compiler says `CS0246: The type or namespace name 'ZLibException' could not be found`.
+- **Catch `IOException` beside `InvalidDataException`**, which `ZLibException` derives from. One extra catch
+  clause on the inflate path. The cost: a genuine read failure of the stream the caller handed us (a disk
+  error, a zip entry that will not decompress) is reported as damaged pixel data rather than let through,
+  with what .NET said kept as the inner exception.
+- Compare `GetType().FullName` against `"System.IO.Compression.ZLibException"`. Precise today, but it binds
+  the engine to a type name .NET does not promise and reads as a workaround rather than a rule.
+- Refuse the preset-dictionary bit in the header ourselves before inflating. It would need the zlib header
+  parsed here, which is .NET's job, and it would still leave whatever else zlib reports this way.
+
+**Chosen: catch `IOException` beside `InvalidDataException`** (`src/Economicon.Core/PngDecoder.Rows.cs`), both
+through one `Damaged` helper so the two paths cannot drift. goal.md's *Clear errors* item asks that a
+malformed file "is never another exception type", and that is what a loader and T4's fuzz target both rely
+on; a type .NET keeps internal cannot be the thing standing between them and that promise. The two faults
+mean the same to whoever has to fix it, which is A3's reasoning again.
+
+**What it cost, and what the sweep says about the rest.** After the fix the same byte-flip sweep was clean,
+and so were two more written in this session: every truncation of that picture (1,134 lengths), and 40,000
+random mutations (one to three substitutions, deletions or insertions over three valid pictures, seed
+20261211) plus 20,000 random byte strings behind a valid signature (seed 7). 60,000 cases, no escape and no
+read past a limit. They are thrown away here - T4 builds the CsCheck target that keeps this property - but
+they are why I believe the error surface is closed and not only covered.
+
+### Smaller choices
+
+- **"IHDR missing" and "IHDR not first" give the same sentence.** goal.md asks for a test each, and both
+  tests are there, but a reader walking forward cannot tell an absent header from a late one: all it knows at
+  the first chunk is that the chunk is not IHDR. So both say "its first chunk is <type>; the specification
+  says IHDR is first", naming the chunk that is there instead, which is what section 5.6 requires. A file
+  with no chunks at all gets its own sentence ("it holds no chunks at all, so it holds no header and no
+  pixels") and its own case.
+- **A chunk wedged into the middle of a run of IDATs** reports "its inflated pixel data is shorter than its
+  header implies", not "its IDAT chunks are not consecutive": the pixel stream ends at that chunk, so the
+  short data is what the reader meets first. The "not consecutive" sentence is what a file gets when the
+  pixel data is complete and an IDAT appears after a gap, which is the case the test uses. Both are refusals
+  naming the file (questions.md A5).
+- **The test-side writer gained one knob per malformation** rather than the tests mutating built bytes:
+  the two IHDR method bytes, a declared width and height that differ from the pixels written, chunks before
+  IHDR, IHDR, IDAT and IEND each left out, a wrong CRC on a named chunk, and three ways to damage the zlib
+  stream (an invalid deflate block type, a wrong check value, a legal preset-dictionary header). A knob
+  computes the CRCs over the damaged bytes, so each file is wrong in exactly one way; mutating a built file
+  would need every CRC refixed. The two faults that are truncations, and the bad signature, are still done by
+  cutting or changing a built file, which is what they are.
+- **A filter byte PNG does not define** is written by the test-side writer as that byte in front of an
+  unfiltered row, so what the decoder meets is one illegal byte and nothing else.
+
+### Notes for review this task added
+
+None. T3 added no public surface and changed no setting, golden or declared-API file; the note the check still
+lists is T2's `src/Economicon.Core/PublicAPI.Unshipped.txt`, reasoned in T2's entry above.
+
+### Follow-ups noticed (not this goal)
+
+- **A failure of the source stream is reported as damaged pixel data.** With `IOException` and
+  `InvalidDataException` both caught on the inflate path, a disk error or a zip entry that will not
+  decompress mid-read becomes "its compressed pixel data is damaged", with the real cause only in the inner
+  exception. Nothing in the repo reaches it (T4's fuzz target reads from memory), and T6 owns what a failed
+  load reports, so it is a follow-up: `PngChunks` could mark that the failure came from the caller's stream
+  and let it through unchanged, about eight lines.
+- **A host that raises `PngLimits.MaxDimension` far past its default could overflow the pixel array's
+  length.** `width * height * 4` is an `int` multiply; at the default 16,384 the largest image is
+  1,073,741,824 bytes, which fits, but a caller who raised both limits could pass that. T4 owns the limits
+  and is where a check on the limits themselves belongs.

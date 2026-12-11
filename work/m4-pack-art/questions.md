@@ -69,3 +69,19 @@ encoder writes the other shape: the test file Windows' own codec wrote has its a
 `IDAT`, as does everything `PngEncoder` writes.
 **To change it later:** The skip already exists; it would move from the chunk walk's ancillary case into the
 `IDAT` run, and the "not consecutive" test's file would have to use a critical chunk instead.
+
+## A5 (T3, 2026-12-11): A picture with a chunk wedged among its pixel blocks says its pixel data is cut short
+**Question:** goal.md asks for an error that names non-consecutive pixel blocks. A file where something is
+wedged into the middle of them has two true faults at once - the blocks are not consecutive, and the pixel
+data therefore stops early. Which does the refusal name?
+**Options:** (a) Whichever the reader meets first, which is the short pixel data: the reader reads the
+picture forward once and the pixel stream ends at the wedged chunk, so it says "its inflated pixel data is
+shorter than its header implies" and names the file. The "not consecutive" sentence is kept for the file
+whose pixel data is whole and that then holds another pixel block after a gap, which is the case the test
+uses. (b) Name the wedged chunk instead, by reading ahead past it to see whether more pixel blocks follow.
+That is accurate, but it means reading past a chunk the standard forbids in order to describe it, and the
+reader is handed a source it may not rewind.
+**Chosen:** (a). Either way the file is refused, the file is named and the fix is the same - the picture is
+damaged, export it again - which is the reasoning of A3 above. Both shapes have a test.
+**To change it later:** The look-ahead would sit in the pixel-data path and could only improve the message,
+not the verdict; the wedged-chunk test's expected sentence would change with it.
