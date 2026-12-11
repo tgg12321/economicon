@@ -164,4 +164,10 @@ public enum ContentErrorKind
     /// kind its target does not accept.
     /// </summary>
     RuleType = 49,
+
+    /// <summary>
+    /// The versions of a pack a dependency says it needs are not written as a range, or are a range no
+    /// version could match.
+    /// </summary>
+    MalformedDependencyVersions = 50,
 }

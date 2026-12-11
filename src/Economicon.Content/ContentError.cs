@@ -67,6 +67,7 @@ public sealed record ContentError
         "text-too-long",
         "rule-syntax",
         "rule-type",
+        "malformed-dependency-versions",
     ];
 
     // Indexed by ContentStage, for the same reason.
