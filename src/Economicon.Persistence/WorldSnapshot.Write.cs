@@ -34,6 +34,15 @@ public sealed partial class WorldSnapshot
         WriteTo(to, chunkSizeBytes, _progressNobodyReads ??= new SaveProgressCounter());
 
     /// <summary>
+    /// Takes the buffers a save at <paramref name="chunkSizeBytes"/> needs now, by writing this snapshot to
+    /// nowhere once, so the first save of it allocates no more on the thread it is written on than a later
+    /// one: what <see cref="SnapshotWriter"/> calls for every copy it pools, where otherwise each copy's
+    /// first save would report its own buffers instead of what a save costs. A write and not the buffers one
+    /// by one, because the sizes they settle at are this world's and only a write finds them all.
+    /// </summary>
+    internal void PrepareToWriteAt(int chunkSizeBytes) => WriteTo(Stream.Null, chunkSizeBytes);
+
+    /// <summary>
     /// The same write, counting into <paramref name="progress"/> as it goes: what
     /// <see cref="SnapshotWriter"/> calls on the host's thread so the host can read how far the save has got.
     /// </summary>

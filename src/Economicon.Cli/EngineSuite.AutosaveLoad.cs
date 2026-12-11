@@ -26,17 +26,31 @@ public sealed partial class EngineSuite
     // holds them in - and it takes three autosaves of its own on the way, so the first measured save costs
     // what the last one does (progress.md, T7). Exactly a thousand measured ticks, not core-load's odd
     // 1,001: the goal asks for a thousand and for the ten saves a thousand gives at one every hundred.
-    private const int AutosaveLoadWarmUpTicks = 300;
-    private const int AutosaveLoadMeasuredTicks = 1_000;
+    internal const int AutosaveLoadWarmUpTicks = 300;
+    internal const int AutosaveLoadMeasuredTicks = 1_000;
+
+    private const int AutosaveLoadSaveEveryTicks = 100;
+
+    // Every save the run asks for, the warm-up's among them.
+    private const int AutosaveLoadSaveCount =
+        (AutosaveLoadWarmUpTicks + AutosaveLoadMeasuredTicks) / AutosaveLoadSaveEveryTicks;
 
     // The numbers the run saves by, none of them the load's own (AutosaveSaving): an autosave every hundred
-    // ticks; two pooled copies, so a save asked for while the last one is still being written is still
-    // taken; chunks of 256 KiB, the size T6's benchmark chose; and read limits sized from the snapshot - a
+    // ticks; chunks of 256 KiB, the size T6's benchmark chose; and read limits sized from the snapshot - a
     // chunk may decompress to its own stated size and no more, and a whole save to four times this world's
     // 36.6 MB (progress.md, T1 and T6).
-    private static readonly AutosaveSaving AutosaveLoadSaving = new(
-        EveryTicks: 100,
-        PooledCopies: 2,
+    //
+    // A pooled copy for every save the run takes, and not the two a save of this world needs on the owner's
+    // PC: how far the writing thread falls behind is the machine's, not the scenario's. On a four-core runner
+    // the eight tick workers leave that thread under half a core, so a save there takes longer than the
+    // hundred ticks between two saves, the pool of two filled, and 3 of the 13 saves were refused - a run
+    // that saved less than it says and could not load back the ten snapshots the goal asks for
+    // (progress.md, T11). With a copy a save no pool can fill, so no save is refused on any machine; the
+    // copies the writer gets behind on are written after the measured ticks, where the wait costs them
+    // nothing. It costs the pass the copies' buffers, 13 x 36.5 MB, held for the pass and freed with it.
+    internal static readonly AutosaveSaving AutosaveLoadSaving = new(
+        EveryTicks: AutosaveLoadSaveEveryTicks,
+        PooledCopies: AutosaveLoadSaveCount,
         ChunkSizeBytes: 256 * 1024,
         MaxChunkBytes: 256 * 1024,
         MaxUncompressedBytes: 150_000_000);

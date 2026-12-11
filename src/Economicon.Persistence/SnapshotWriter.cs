@@ -66,6 +66,10 @@ public sealed class SnapshotWriter : IDisposable
         for (var copy = 0; copy < _pool.Length; copy++)
         {
             _pool[copy] = WorldSnapshot.Of(world);
+
+            // Here and not on the copy's first save: a pool of many copies would otherwise report every one
+            // of its first saves as the cost of that copy's chunk buffers rather than of a save.
+            _pool[copy].PrepareToWriteAt(chunkSizeBytes);
         }
     }
 
