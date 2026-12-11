@@ -40,7 +40,7 @@
       "depends": [
         "T1"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 1, the first half; goal.md, *Approach* step 2. `DefFieldKind` on `main` is wider than goal.md's list: beside Whole, Step, Truth, Text, Reference, List and Record it has Rule, Modifier and Effect (from the rules work). A rule field is text here (goal.md, *Out*); modifier and effect are records and belong to T3. `Fixed64`'s range is `Fixed64.MinValue`/`MaxValue`; `NamespacedId.MaxLength` is 128 with a tighter limit on the pack part. The registry's own reading is `DefFieldType.Of` and `DefTypeRegistry.ReadWith`, which is the only source the schema may read, so the two cannot disagree (design section 7). Tier L applies: culture-invariant formatting, no float or double."
     },

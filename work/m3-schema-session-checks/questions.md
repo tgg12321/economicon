@@ -95,3 +95,14 @@ command line, and a modder's build cannot.
 reason in progress.md. The member names are T2's (goal.md, *Agents decide*).
 **To change it later:** Removing a public member is a change the owner sees in the declared API file, and the
 command line would need `InternalsVisibleTo`. Cheap while nothing outside the repo uses it.
+
+## A9 (T2, 2026-12-10): The editor help is built as one description a tool can then name and save
+**Question:** Does the builder hand back a finished file, or a description the caller writes out itself?
+**Options:** (a) A description the caller writes out: the command line that saves the files decides their
+names and their exact bytes, and the same description can be handed to a game's or a mod's own tool that
+saves them somewhere else. The one thing a file carries that depends on where it is saved - its own name -
+is added where it is saved. (b) A finished file, bytes and name together: nothing else could ever write the
+help anywhere else, and the builder would have to know how files are named before that is settled.
+**Chosen:** (a). The version of the format is in the description, since it does not depend on where the file
+goes; the file's own name is added by the step that saves it.
+**To change it later:** One member of the builder and the step that saves the files. Nothing outside them.

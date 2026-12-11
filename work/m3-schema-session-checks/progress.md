@@ -378,3 +378,116 @@ Follow-up (not a task): the first run of the fast gate this session was red on t
 `Economicon.Sim.Tests` and all on `main`. An immediate re-run was green in 51.8s. They sit right on the
 gate's 1 s line while a build shares the machine, which the workflow doc's "never assume a quiet machine"
 rule says is a real problem, but they belong to `m1-jobs`/`m1-entities`, not to this goal.
+
+## 2026-12-10, T2: a def type's schema, for every field that holds one value
+
+`DefSchema.Of(registry, typeId)` builds the schema of one registered def type as a `JsonObject`, from the
+registry's record type and `DefFieldType.Of` under `DefTypeRegistry.ReadWith` - the one reading of a field the
+binder itself binds through - with no second list of fields anywhere. What it states, for `ValueDef` (a test
+def type with one field of every one-value kind), as it ran:
+
+```json
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "type": { "const": "sample:value" },
+    "id": { "type": "string", "maxLength": 128, "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$" },
+    "count": { "type": "integer", "minimum": -9223372036854775808, "maximum": 9223372036854775807 },
+    "rate": { "type": "number", "minimum": -2147483648.0000000000, "maximum": 2147483647.9999999998 },
+    "enabled": { "type": "boolean" },
+    "label": { "type": "string" },
+    "needs": { "type": "string", "maxLength": 128, "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$" },
+    "output": { "type": "string" },
+    "madeIn": { "type": "integer", "minimum": -9223372036854775808, "maximum": 9223372036854775807 },
+    "note": { "type": "string" }
+  },
+  "required": [ "type", "id", "count", "rate", "enabled", "label", "needs", "output", "madeIn" ]
+}
+```
+
+That is what I looked at, printed from the builder through `JsonObject.ToJsonString` indented (the `econ` verb
+that writes the files is T4, so there is no CLI to look through yet). `madeIn` is the C# property `MadeIn`,
+`note` is the one optional field - absent from `required` and stating `string`, not `["string","null"]` - and
+`output` is a `StepFormula`, a rule, which is text here.
+
+### What the spike's numbers needed fixing
+
+The spike wrote a `Fixed64`'s bounds as the raw `long` range, which is wrong by a factor of 2^32: a def file
+writes the decimal value, not the raw step. The bounds are now the text `Fixed64.MinValue.ToString()` and
+`MaxValue.ToString()` print, carried into the schema with `JsonNode.Parse` so the literal is kept exactly
+(`-2147483648.0000000000`, `2147483647.9999999998`). `NumberText` is the inverse of `Fixed64.ToString`, so
+each bound reads back as exactly that bound, which is what the test asserts rather than the digits.
+
+### Decision: how does the schema state `NamespacedId`'s `pack:name` rule? (T2, 2026-12-10)
+
+**Options:**
+
+- **`pattern` plus `maxLength`.** JSON Schema's statement of a character rule is a regular expression:
+  "The `pattern` keyword is used to restrict a string to a particular regular expression", and "The length of
+  a string can be constrained using the `minLength` and `maxLength` keywords".
+  `^[a-z0-9_.-]+:[a-z0-9_.-]+$` with `maxLength: 128` states every part of
+  `NamespacedId.ReasonItIsNotAnId`: the allowed characters, exactly one colon, both sides non-empty, and the
+  length limit.
+- **`maxLength` alone,** leaving the characters unstated. Half the rule, and the half a modder gets wrong
+  (a capital letter, a space) is the one left out.
+- **A one-item `enum` per known def ID,** for a reference whose def type the registry knows. Rejected: the
+  registry knows def *types*, not the IDs a pack will write, and the schema is written before any pack is
+  loaded.
+
+**Sources** (opened this session):
+
+- `https://json-schema.org/understanding-json-schema/reference/string`: the two quotes above, and the advice
+  that "it is usually less confusing, as a matter of course, to surround the regular expression in `^...$`".
+  The page says nothing about whether a length counts characters or bytes, and names no `format` value at
+  all, so no built-in format covers a `pack:name` ID.
+- `https://json-schema.org/understanding-json-schema/reference/regular_expressions`: "The regular expression
+  syntax used is from JavaScript (ECMA 262, specifically)", with the advice to "stick to the subset of that
+  syntax described below" - the subset this pattern is inside - and, for the anchors, "`$`: Matches only at
+  the end of the string", which is the point the test's whole-text match stands on.
+- The rule itself, `src/Economicon.Core/NamespacedId.cs:168-210`, and the two places the loader applies it:
+  `src/Economicon.Content/DefSet.cs:286` for a def's own ID and `DefBinding.Values.cs:201` for a reference.
+
+**Chosen: `pattern` plus `maxLength`,** the same pair for a def's `id` and for every reference, because the
+loader applies the same rule to both. The rule is now written in two languages, which can drift, so
+`Of_TheIdField_AdmitsAnyTextExactlyWhenTheIdRuleDoes` draws 1,000 texts from the characters that decide the
+rule and from either side of the length limit and asserts the pattern and `ReasonItIsNotAnId` agree about
+every one, in both directions, with a coverage floor (77 of 1,000 draws are IDs the rule allows) so the test
+cannot go vacuous. The test matches the pattern the way ECMA-262 does - a match that spans the whole text -
+because .NET's `$` also matches before a final newline and would call `a:b\n` an ID when no editor would.
+
+### T2 evidence
+
+`pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 30.4s` (build 8.9s, tests (fast) 19.7s, guard scan 1.9s).
+22 tests in `DefSchemaTests`, 159 ms: `Of_ADefType_StatesEveryFieldTheRegistryReadsAndNoOther` (the field
+names compared against `DefTypeRegistry.ReadWith(...).GetTypeInfo(typeof(ValueDef)).Properties`, so a second
+list of fields fails it), `Of_TheIdField_*` (five text cases, the length limit either side, the generated
+agreement), `Of_AWholeNumberField_IsAnIntegerBetweenTheBoundsALongHolds`,
+`Of_AFixed64Field_IsANumberBetweenTheBoundsAFixed64Holds`, `Of_ATrueOrFalseField_IsABoolean`,
+`Of_ATextField_IsAStringUnderNoFurtherRule`, `Of_AReferenceField_IsTextUnderThePackNameRule`,
+`Of_ARuleField_IsAStringWithNoRuleSyntaxStated`, `Of_ARequiredFieldAndAnOptionalOne_RequiresOnlyTheRequiredOne`,
+`Of_AnOptionalField_StatesItsKindAndAcceptsNullNowhere` (no `null` anywhere in the schema's text),
+`Of_AFieldOfTwoWords_IsNamedTheCamelCaseADefFileWrites`, `Of_ATypeIdNobodyRegistered_ThrowsNamingIt`.
+
+Notes for review this task added, with their reason:
+
+- `src/Economicon.Content/PublicAPI.Unshipped.txt`: declares `DefSchema` and `DefSchema.Of`, public because
+  `econ content schema` lives in another assembly and a mod's or a game's own tooling must be able to write
+  the schemas of the def types it registered (questions.md, A8).
+
+### Transient, for T3
+
+A field holding a list, a nested record, a modifier or an effect throws `NotSupportedException` naming the
+def type and the field. That is the line the plan splits T2 and T3 at, so for this one commit the builder
+states the one-value kinds and refuses the rest outright rather than quietly accepting anything (the defect
+the spike rejected option A for). T3 replaces the guard and its test
+(`Of_ADefTypeHoldingAList_SaysWhichFieldItCannotStateYet`) with the real walk; until then
+`DefSchema.Of` cannot be called on the sample pack's own def types.
+
+### Follow-ups (not tasks)
+
+- The default JSON encoder writes the pattern's `+` as `+`, which is the same string to a validator but
+  not to a person reading the file. T4 writes the bytes and chooses the encoder; a relaxed one keeps the
+  pattern readable in the golden copy.
+- T3's limits: `DefSet.MaxTextBytes` is a byte count and JSON Schema's `maxLength` counts characters, so a
+  text limit cannot be stated exactly. T3's record settles what to say.
