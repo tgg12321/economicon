@@ -186,3 +186,53 @@ has nothing but its ID - and the fix is one component. See the decision record i
 probe's measured numbers.
 **To change it later:** no snapshot bytes depend on it, so the refusal can be dropped and the rows recorded
 or derived later without a format change; what rests on it is one check and three tests.
+
+## Q2 (finish-goal, 2026-12-11): Should the no-pause rule for copies be judged only while measuring?
+**Decision:** The copy run fails if anything else in the same program pauses to tidy memory. Judge that only
+while measuring?
+**Why it matters:** The copy run is also used inside the checks, where another check's memory pause fails it.
+The build service went red that way on one machine, and your own PC can do the same while you play.
+**Choices:**
+- **Judge it only while measuring** (recommended): the rule stays exact where nothing but the copies is
+  running, and the check that shares a program with a thousand others only reports what it saw.
+- **Let a shared program switch the rule off**: the copy run is told it is sharing and stops judging pauses,
+  the way the limit on a single check already steps aside when checks run inside checks.
+- **Leave it as it is**: nothing to change, but any run of the checks can go red for a memory pause that has
+  nothing to do with copies, and nobody can tell that from a real one without reading the log.
+**Recommendation:** While measuring is where the number means anything: on a quiet pass the copies cause no
+pause at all. Judging it inside the checks only reports what every other check in the program did.
+**Question:** `AutosaveLoad` counts its collections as deltas of `GC.CollectionCount(0..2)` and
+`GC.GetTotalPauseDuration()` (`src/Economicon.Cli/AutosaveLoad.cs:315-329`), and `Faults()` fails the
+scenario on any generation-2 collection in that window (`AutosaveLoad.cs:188`). Those counters are
+process-wide. Should the zero-generation-2 budget be judged only where the process is the bench, should the
+host be able to say the process is shared (as `check.ps1`'s nested run already drops the 1 s fast-test
+limit), or should it stay as it is?
+**Context:** `tests/Economicon.Cli.Tests/BenchAutosaveLoadReportTests.cs:128` runs a small `autosave-load`
+pass inside the NUnit host and asserts `collectionsOfGeneration2` is zero, so a collection any other test in
+that host causes fails the pass and reddens the gate. CI run 48758789038 (`6397dec`) is that: on
+macos-latest the **outer** full run of the same test passed and only the **nested** `check.ps1` inside
+`PublicApiGateTests` - a second test host and a build on the same loaded runner - saw
+`collectionsOfGeneration2` = 1. The same test was green on macOS earlier the same day (48744756199), and
+windows-latest, ubuntu-latest and native-aot were green on `6397dec`.
+**Evidence (the adversary's probe, round 2).** The committed pass, unchanged, measured while one unrelated
+thread in the same process allocates: exit code 1, `gen0 41 gen1 41 gen2 41`, and in the JSON
+`"failures":["test:autosave-load: the measured ticks saw 41 garbage collections of generation 2, where the
+budget allows none."]`, while `"allocatedBytes":0` and `"savesRefused":0`. The allocation number is
+thread-scoped and stayed honest; the collection counts and `collectionPauseNanoseconds` are not. On a quiet
+Release pass of the real bench suite, `engine:autosave-load` reports **0 collections of any generation and
+0 ns paused**, so the budget is met where it is measured.
+**Options:**
+- **Judge the budget only where the process is the bench** (recommended): `Faults()` keeps failing on a
+  generation-2 collection under `econ bench`, where the baseline and the budgets live and the process runs
+  nothing else, and the fast-tier test asserts the counts are *reported* (present, non-negative) rather than
+  zero. The in-process test keeps catching a missing or malformed report; the budget keeps being judged where
+  the number means something.
+- **Let the host say the process is shared.** `AutosaveLoad` takes a flag, as `check.ps1` already passes its
+  nested run one to drop the 1 s fast-test limit, and does not fail on collections when it is set. Keeps one
+  assertion wording in the test, but adds a way for a real regression to go unjudged if a caller sets the
+  flag by mistake.
+- **Leave it.** Every run of the gate anywhere can go red for a collection outside the autosave path, and an
+  agent cannot tell that from a real regression without opening the step log. It has cost one CI job already.
+**Why this is the owner's:** either of the first two changes what a check fails on, and the workflow puts
+loosening a check or a budget with the owner whatever the reason.
+**Answer:** _(owner)_

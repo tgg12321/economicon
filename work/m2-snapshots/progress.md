@@ -2209,8 +2209,14 @@ disk depends on the refusal, so it can be dropped later and the rows kept instea
 **The invariant now holds by construction.** Every archetype has at least one component, every component's
 byte form carries its rows' entity IDs (`EntityTables.Restore`), and every ID the allocator hands out pairs
 with a staged spawn into a table (`EntityCommands.Apply`). So every live entity has a row some store's bytes
-hold, and `World.Entities.LiveCount` and the tables agree after a restore. There is no second route to a
-live ID without a row.
+hold, and `World.Entities.LiveCount` and the tables agree after a restore. Round 2 corrected the stronger
+wording this paragraph first carried ("no second route to a live ID without a row"): two routes outside this
+goal's code still reach a live ID no table holds, and both are recorded as follow-ups below - a tick that
+records more spawns than the world's entity bound allows (`EntityCommands.Apply` allocates an ID per staged
+spawn before the tables take the batch, and nothing rolls the allocator back when the allocation throws), and
+a restore into a world that registers the same stores but groups their components into different archetypes.
+Neither makes a snapshot or a restore unfaithful - both reproduce exactly through a save and a load - which is
+why neither is this goal's task.
 
 ### Evidence
 
@@ -2226,9 +2232,11 @@ live ID without a row.
   (`WorldSnapshotTests`, the adversary's probe world refused before a tick runs, so no snapshot and no
   restore happen), and
   `RestoreInto_AWorldBuiltFromTheSameModule_LeavesEveryLiveEntityWithARowTheWorldsQueryVisits`
-  (`WorldRestoreTests`, the invariant the probe broke, on a world that does restore). Each was red before the
-  change: the first two threw nothing, and the third is the measure that reads 3 against 0 in the table
-  above.
+  (`WorldRestoreTests`, the invariant the probe broke, on a world that does restore). The first two were red
+  before the change - both threw nothing, and round 2 re-checked that deleting the refusal turns exactly those
+  two red. The third was not: `TradeModule`'s archetypes all have components, so it passes with or without the
+  refusal. It is a guard against a future restore that drops rows, and the 3-against-0 measure it uses is the
+  one the probe table above fails on, but it is not a red-before test; the sentence here first claimed it was.
 - One fast-check run before the green one went red on `Section_WrittenTwiceInOneProcess_HoldsTheSameLines` at
   1.0 s, a run-report logging test this task does not touch, green on the next run with nothing changed. That
   is Q1's question again, from a sixth session.
@@ -2245,3 +2253,96 @@ live ID without a row.
   column backs. The read-back path still checks each store on its own, so a crafted snapshot whose component
   stores disagree about a table's row count restores into an inconsistent world; that is T3's and T4's
   existing follow-up, unchanged by this task, and `m2-saves` owns it.
+
+## 2026-12-11, finish-goal: Adversary round 2
+
+**Verdict: FIX FIRST**, on one finding that is not round 1's: round 1's blocking finding is **closed, not
+moved**. The reviewer re-ran the full gate in its own detached worktree of `a278db7`
+(`[ok] build 35.4s / [ok] tests (all) 448.1s / [ok] guard scan 5.1s` - **`GREEN in 488.6s`**, exit 0, the same
+six notes for review), the whole bench suite in Release on a quiet pass (**24 passed / 0 failed**;
+`engine:autosave-load` median 1.4977 ms, 99th 2.5099 ms, maximum 3.9782 ms, 0 bytes, 0 hitches, **0
+collections of any generation**, 0 ns paused, 13 saves written, 0 refused, 36,524,845 bytes a save; against
+its baseline median -13.4 %, 99th -0.5 %), and checked that `autosave-load`'s `finalStateHash`
+`0x048840F5B07C2948` is byte-for-byte what progress.md recorded before T12, so no hash moved. My own full
+gate this session on `a278db7`: `[ok] build 28.6s / [ok] tests (all) 426.2s / [ok] guard scan 12.8s` -
+**`GREEN in 467.7s`**, exit 0, the same six notes.
+
+Round 1's finding 1 held up under attack: the empty component set is refused at the only place an archetype
+can be made (`EntityTables.AddArchetype` is the only `new Archetype(` site), thrown out of `IModule.Register`
+and wrapped as a `WorldLoadException` naming the module; deleting the check turns exactly the two committed
+behaviour tests red and nothing else; worlds whose archetypes have components build, run and hash as before;
+and the advice the message gives a mod author works end to end (the reviewer's probe gave the archetype a
+`byte` marker component and the world built, ticked, saved and restored with an identical state hash and rows
+== `LiveCount` == 3).
+
+### Finding (blocking, round 2's own): the no-collection budget is judged on the whole process
+
+`AutosaveLoad` measures its collections as deltas of `GC.CollectionCount(2)`
+(`src/Economicon.Cli/AutosaveLoad.cs:315-329`) and `Faults()` fails the scenario on any gen-2 collection in
+that window (`AutosaveLoad.cs:188`). Those counters are **process-wide**, while the fast-tier test
+`Bench_AnAutosaveLoadPass_ReportsItsCollectionsByGenerationAndWhatTheyPausedFor`
+(`tests/Economicon.Cli.Tests/BenchAutosaveLoadReportTests.cs:128`) runs the pass **inside the NUnit host**, so
+a gen-2 collection anything else in that process causes fails the pass and reddens the gate. The reviewer's
+probe runs the committed pass unchanged while one unrelated thread allocates: exit code 1,
+`gen0 41 gen1 41 gen2 41`, and in the JSON
+`"failures":["test:autosave-load: the measured ticks saw 41 garbage collections of generation 2, where the
+budget allows none."]` - while `"allocatedBytes":0` and `"savesRefused":0`. So the allocation number is
+properly thread-scoped; the collection count and `collectionPauseNanoseconds` are not, and they are what fails
+the scenario.
+
+That is what reddened macOS on `6397dec` (CI run 48758789038), not a collection the autosave path causes: in
+that same job the **outer** full run of the same test **passed**, and only the **nested** `check.ps1` inside
+`PublicApiGateTests` - a second test host and a build on the same loaded runner, with the outer full suite
+still in flight - saw `collectionsOfGeneration2` = 1. Same code, same machine, same job, two verdicts. The
+nested gate already declines to judge the 1 s fast-test limit for exactly this reason ("The 1s fast-test time
+limit is not judged: this gate runs nested inside another gate"); the gen-2 budget is still judged. It also
+means the gate can go red on the owner's PC while he games, which the workflow calls wrong by construction.
+
+**Parked as questions.md Q2, not fixed here.** Every way out either changes what the scenario fails on or
+changes a test's expectation, and the workflow puts loosening a check or a budget with the owner whatever the
+reason. Q2 carries the two options (judge the zero-collection budget only where the process is the bench, or
+let the host say the process is shared and drop the budget there as the nested gate drops the 1 s limit) with
+this evidence and a recommendation. Round 2 is the second round, so by the finish-goal rule no task is added:
+the goal goes to the owner with the status **needs owner**.
+
+### Notes fixed in this session, no further review round
+
+- The T12 record's "**the invariant now holds by construction** ... there is no second route to a live ID
+  without a row" was overstated: two routes outside this goal's code still reach a live ID no table holds (the
+  two risks below). The paragraph now says so and names them.
+- The T12 evidence said "Each was red before the change" of three tests. True of two;
+  `RestoreInto_AWorldBuiltFromTheSameModule_LeavesEveryLiveEntityWithARowTheWorldsQueryVisits` passes with or
+  without the refusal, because `TradeModule`'s archetypes all have components. Corrected in place.
+
+### Follow-ups round 2 adds (not tasks)
+
+- A tick that records more spawns than the world's entity bound allows leaves live IDs with no row, in
+  `m1-entities`' code: `EntityCommands.Apply` allocates an ID per staged spawn and only afterwards hands the
+  batch to the tables, so an `EntityIdAllocator.Allocate` that throws partway leaves the allocator holding IDs
+  no table took, and nothing rolls it back. Probed at cap 32 (tick 0 spawns 4, tick 1 spawns 40): the throw,
+  then `live 32, rows 4`, and a snapshot and restore reproduce that **exactly**, so nothing diverges - the 28
+  orphan IDs are simply unreachable and the world sits at its cap. The rollback belongs with the entity
+  allocator, not with snapshots.
+- A restore into a world that registers the **same stores** but groups their components into **different
+  archetypes** is accepted silently: the store IDs and per-store byte shapes match, nothing in the snapshot
+  records the table layout, every per-store check passes, and `RestoreInto` returns without an exception
+  (probed: saved world 5 live / 5 rows over two archetypes, restored world 5 live / 2 rows over one). goal.md
+  hands module changes and migrations to `m2-saves`; this is the case `m2-saves` has to refuse.
+- Because the snapshot records no archetype or table layout anywhere, `m2-saves`' "refuse a save whose modules
+  changed" cannot refuse a module that regrouped the same components without adding to the frozen format.
+  Worth knowing before the format ships.
+
+### CI on the branch head
+
+Red, for reasons outside this goal's code, and `gh run rerun` is not in the agent's allowed `gh` set, so the
+re-run is the owner's:
+
+- `48758789038` (`6397dec`): macos-latest only, the nested-gate gen-2 failure above; `compare-trails` then
+  failed only because the macOS trail was missing. windows-latest, ubuntu-latest and native-aot green.
+- `48834425098` (`a278db7`): windows-latest failed with a `System.TimeoutException` after 5 minutes inside
+  `PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted`,
+  a test on `main` that this goal does not touch; macos-latest never acquired a hosted runner at all;
+  ubuntu-latest and native-aot green. The reviewer measured the fast tier at the merge base (`GREEN in 44.8s`)
+  against the head (`GREEN in 42.6s`), so this goal did not lengthen what that nested gate has to run.
+- `48744756199` (an earlier commit of this branch) was green on all five jobs, and the full gate is green on
+  `a278db7` on this PC twice over (mine and the reviewer's).
