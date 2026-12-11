@@ -60,6 +60,7 @@ public sealed partial class GlyphSupply
     private int _rasterizingFrame = -1;
     private int _spent;
     private bool _refilledThisFrame;
+    private bool _reportedThisFrame;
     private int _rasterizing;
 
     // What the rasterizing thread lets the frame thread read: a count is published as the glyph it counts is
@@ -257,6 +258,7 @@ public sealed partial class GlyphSupply
             _rasterizingFrame = frame;
             _spent = 0;
             _refilledThisFrame = false;
+            _reportedThisFrame = false;
             _atlas.StartFrame();
         }
 
@@ -300,7 +302,9 @@ public sealed partial class GlyphSupply
             return;
         }
 
-        if (!_refilledThisFrame)
+        // An atlas with nothing in it has nothing to make room with, so there is nothing to report but that
+        // this glyph does not fit it at all.
+        if (!_refilledThisFrame && _atlas.Statistics.GlyphsCached > 0)
         {
             Refill(frame);
             if (_atlas.TryRasterize(key.Font, key.PixelSize, key.Glyph, face, out placed))
@@ -312,6 +316,13 @@ public sealed partial class GlyphSupply
 
         // Nothing can be done for this glyph in this frame: an empty atlas had no room for it either, or it
         // has already been emptied once this frame and emptying it again would lose the glyphs just placed.
+        // One line a frame, however many of the frame's glyphs are left over.
+        if (_reportedThisFrame)
+        {
+            return;
+        }
+
+        _reportedThisFrame = true;
         GlyphsDoNotFit(
             _logger,
             frame,

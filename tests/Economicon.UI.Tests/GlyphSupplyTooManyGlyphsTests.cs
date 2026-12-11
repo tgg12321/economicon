@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+using Microsoft.Extensions.Logging;
+using NUnit.Framework;
+
+namespace Economicon.UI.Tests;
+
+/// <summary>
+/// What one frame asks for can be more than the whole atlas can hold, however it is packed. That is nobody's
+/// exception to catch in a frame: the frame draws the glyphs that are there, and the atlas leaves an error
+/// an agent can read, naming what was asked for and how big the atlas is (goal.md, *Visibility*).
+/// </summary>
+public class GlyphSupplyTooManyGlyphsTests
+{
+    private const int Padding = 1;
+    private const int Size = 16;
+    private const int Glyph = 34;
+    private const int Budget = 64 * 1024;
+
+    // A 32-pixel page holds nine of glyph 34's 10 by 10 reservations, and the frame asks for far more.
+    private const int PageSize = 32;
+    private const int PageHolds = 9;
+    private const int Asked = 30;
+
+    private const string AnErrorLine = "\"level\":\"error\"";
+
+    [Test]
+    public void Rasterize_MoreGlyphsInOneFrameThanTheAtlasCanHold_LeavesOneErrorNamingTheCountsAndTheAtlasSize()
+    {
+        using var written = new MemoryStream();
+        using var log = new JsonLinesLog(written, world: 1, LogLevel.Information);
+        var atlas = new GlyphAtlas(PageSize, pageCount: 1, Padding);
+        var supply = new GlyphSupply(atlas, Budget, log.CreateLogger("engine:text"));
+        var face = new BoxFontFace();
+
+        supply.StartFrame();
+        AskForEveryGlyph(supply, face);
+        RasterizeOnAThreadOfItsOwn(supply);
+        log.Flush();
+
+        var errors = ErrorsIn(written);
+        Assert.That(errors, Has.Length.EqualTo(1), "one line for the frame, not one for every glyph left over");
+        Assert.That(errors[0], Does.Contain(FormattableString.Invariant($"asks for {Asked} glyphs")));
+        Assert.That(errors[0], Does.Contain(FormattableString.Invariant($"1 pages of {PageSize} pixels square")));
+        Assert.That(errors[0], Does.Contain(FormattableString.Invariant($"glyph {Glyph} at {Size} pixels")));
+    }
+
+    [Test]
+    public void Rasterize_MoreGlyphsInOneFrameThanTheAtlasCanHold_PlacesWhatFitsAndLeavesTheRestPending()
+    {
+        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        var atlas = new GlyphAtlas(PageSize, pageCount: 1, Padding);
+        var supply = new GlyphSupply(atlas, Budget, log.CreateLogger("engine:text"));
+        var face = new BoxFontFace();
+
+        supply.StartFrame();
+        AskForEveryGlyph(supply, face);
+        RasterizeOnAThreadOfItsOwn(supply);
+        supply.StartFrame();
+        var missing = AskForEveryGlyph(supply, face);
+
+        // The page was filled, emptied once to make room, and filled again: what the frame can draw is a
+        // page's worth, and the glyphs it cannot draw are the ones it asks for again.
+        Assert.That(Asked - missing, Is.EqualTo(PageHolds));
+        Assert.That(supply.Statistics.Pending, Is.EqualTo(Asked - PageHolds));
+        Assert.That(supply.Statistics.Refills, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void Rasterize_AGlyphBiggerThanAWholePage_ReportsItWithoutEmptyingTheAtlas()
+    {
+        using var written = new MemoryStream();
+        using var log = new JsonLinesLog(written, world: 1, LogLevel.Information);
+        var atlas = new GlyphAtlas(pageSize: 16, pageCount: 1, Padding);
+        var supply = new GlyphSupply(atlas, Budget, log.CreateLogger("engine:text"));
+        var face = new BoxFontFace();
+
+        supply.StartFrame();
+        supply.TryGet(font: 0, pixelSize: 48, Glyph, face, out _);
+        RasterizeOnAThreadOfItsOwn(supply);
+        log.Flush();
+
+        Assert.That(ErrorsIn(written), Has.Length.EqualTo(1));
+        Assert.That(supply.Statistics.Refills, Is.Zero, "an atlas with nothing in it has no room to make");
+    }
+
+    [Test]
+    public void Rasterize_AFaceThatCannotRasterize_LeavesItsExceptionOnTheRasterizingThreadAndTheFrameGoesOn()
+    {
+        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        var atlas = new GlyphAtlas(pageSize: 64, pageCount: 1, Padding);
+        var supply = new GlyphSupply(atlas, Budget, log.CreateLogger("engine:text"));
+        var working = new BoxFontFace();
+        supply.StartFrame();
+        supply.TryGet(font: 0, Size, Glyph, new ThrowingFontFace(), out _);
+        var rasterizing = new ThreadOfItsOwn(() => supply.Rasterize());
+
+        var failure = Assert.Throws<InvalidOperationException>(rasterizing.Join);
+
+        Assert.That(failure!.Message, Is.EqualTo(ThrowingFontFace.Reason));
+
+        // The frame thread never saw it, and the glyph the broken face was asked for is out of the way, so
+        // the frames after it go on drawing.
+        supply.StartFrame();
+        supply.TryGet(font: 1, Size, Glyph, working, out _);
+        RasterizeOnAThreadOfItsOwn(supply);
+        supply.StartFrame();
+        Assert.That(supply.TryGet(font: 1, Size, Glyph, working, out _), Is.True);
+    }
+
+    private static int AskForEveryGlyph(GlyphSupply supply, IFontFace face)
+    {
+        var missing = 0;
+        for (var font = 0; font < Asked; font++)
+        {
+            if (!supply.TryGet(font, Size, Glyph, face, out _))
+            {
+                missing++;
+            }
+        }
+
+        return missing;
+    }
+
+    private static void RasterizeOnAThreadOfItsOwn(GlyphSupply supply)
+    {
+        var rasterizing = new ThreadOfItsOwn(() => supply.Rasterize());
+        rasterizing.Join();
+    }
+
+    private static string[] ErrorsIn(MemoryStream written) =>
+        [.. new StreamReader(new MemoryStream(written.ToArray())).ReadToEnd()
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Where(line => line.Contains(AnErrorLine, StringComparison.Ordinal))];
+}
