@@ -1,3 +1,3 @@
-**Now:** A mod now gives its own orders from a file of its own; all 10 steps done
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-11T04:46:00Z
+**Updated:** 2026-12-11T04:53:07Z
