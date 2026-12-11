@@ -338,3 +338,11 @@ of the budget; T5 measures the real thing over a table store.
 - `Publication<T>.Copy` sets the publication's row count before the writer runs, so a writer that throws
   leaves a part-written buffer that the next `Publish` would hand over. Nothing in the repo has a writer that
   throws; a presentation-side guard is `m4-game-host`'s if it wants one.
+- The fast gate's "no fast test over 1 s" rule goes red on this PC under the owner's own load, in a different
+  set of unrelated tests each run: seen this session at about 60% of 32 logical processors busy (a virtual
+  machine, Steam and Docker), where the build itself went from 10 s to 107 s and tests of the worker pool,
+  the logger, the sweep and the screenshot check came in at 1.0 to 1.5 s. Three runs in a quieter minute were
+  green at 28.5 s, 34.7 s and again green. Nothing here is a finding about those tests, and none was touched;
+  a red gate whose only failures are times just over 1 s in tests the session did not change is machine load,
+  and the thing to do is run it again rather than mark anything slow. Whether the limit should be measured
+  against the machine rather than a constant is the owner's call, in whichever goal owns the gate.
