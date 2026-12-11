@@ -273,3 +273,5 @@ which a flaky job can give without any fault being gone. (c) **Leave the Windows
 on the other two systems and the ahead-of-time job. The *Gates* item as written is then not met, and a real
 Windows-only fault in later drawing work would be invisible behind the noise.
 **Answer:** _(owner)_
+
+**Answer:** Fix them in their own piece of work (the recommended choice), orchestrator for the owner, 2026-12-11. Main now has the flaky-test fixes (`af59140`: the failed-tick allocation test and lighter fixture builds) and runs the quality tests on their own after the rest (`d9b99b6`). Merge `origin/main` and retry the gate; a Windows failure that is still `main`'s own code gets fixed on a side branch, not in this goal.
