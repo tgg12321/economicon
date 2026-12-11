@@ -29,6 +29,12 @@ internal sealed record PngBytes
     /// <summary>2 (three channels) or 6 (four channels); the pixel bytes follow it.</summary>
     internal byte ColourType { get; init; } = TruecolourWithAlpha;
 
+    /// <summary>What the header says each channel takes. Only 8 makes a file the decoder reads.</summary>
+    internal byte BitDepth { get; init; } = 8;
+
+    /// <summary>What the header says about interlacing: 0 none, 1 Adam7, anything else no method PNG has.</summary>
+    internal byte Interlace { get; init; }
+
     /// <summary>The unfiltered pixels, row by row from the top, three or four bytes each.</summary>
     internal byte[] Pixels { get; init; } = [];
 
@@ -44,11 +50,17 @@ internal sealed record PngBytes
     /// <summary>Chunks written after <c>IHDR</c> and before the first <c>IDAT</c>.</summary>
     internal (string Type, byte[] Data)[] BeforeIdat { get; init; } = [];
 
-    /// <summary>Chunks written between the first <c>IDAT</c> and the rest.</summary>
+    /// <summary>Chunks written between the first <c>IDAT</c> and the rest, which no legal PNG holds.</summary>
     internal (string Type, byte[] Data)[] BetweenIdats { get; init; } = [];
+
+    /// <summary>Chunks written after the last <c>IDAT</c> and before <c>IEND</c>.</summary>
+    internal (string Type, byte[] Data)[] AfterIdat { get; init; } = [];
 
     /// <summary>How many bytes a pixel takes at this colour type.</summary>
     internal int Channels => ColourType == Truecolour ? 3 : 4;
+
+    /// <summary>How many bytes the pixel data deflates to, which is where an IDAT may be cut.</summary>
+    internal int DeflatedBytes => Deflate(FilteredRows()).Length;
 
     internal byte[] Build()
     {
@@ -61,6 +73,11 @@ internal sealed record PngBytes
         }
 
         WriteIdats(file, Deflate(FilteredRows()));
+        foreach (var (type, data) in AfterIdat)
+        {
+            WriteChunk(file, type, data);
+        }
+
         WriteChunk(file, "IEND", []);
         return file.ToArray();
     }
@@ -88,8 +105,9 @@ internal sealed record PngBytes
         var header = new byte[13];
         BinaryPrimitives.WriteUInt32BigEndian(header, (uint)Width);
         BinaryPrimitives.WriteUInt32BigEndian(header.AsSpan(4), (uint)Height);
-        header[8] = 8;
+        header[8] = BitDepth;
         header[9] = ColourType;
+        header[12] = Interlace;
         return header;
     }
 

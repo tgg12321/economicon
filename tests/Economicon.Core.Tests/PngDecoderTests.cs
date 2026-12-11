@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Runtime.CompilerServices;
 using NUnit.Framework;
 
 namespace Economicon.Core.Tests;
@@ -52,6 +53,166 @@ internal sealed class PngDecoderTests
 
         Assert.That(image.Pixels.ToArray(), Is.EqualTo(png.ExpectedRgba()));
     }
+
+    [TestCaseSource(nameof(EveryChunkSize))]
+    public void Read_IdatDataCutAtEveryByteOffset_GivesTheSamePixels(int chunkBytes)
+    {
+        var png = Split() with { IdatChunkBytes = chunkBytes };
+
+        var image = new PngDecoder().Read(new MemoryStream(png.Build()), "memory.png");
+
+        Assert.That(image.Pixels.ToArray(), Is.EqualTo(png.ExpectedRgba()));
+    }
+
+    /// <summary>
+    /// The places an ancillary chunk may legally sit around a run of IDATs: before it and after it. One
+    /// between two IDATs is what makes them not consecutive, which the specification forbids and T3 refuses.
+    /// </summary>
+    [Test]
+    public void Read_AncillaryChunksAroundTheIdats_SkipsThem()
+    {
+        var png = Image(6, 4, PngBytes.TruecolourWithAlpha) with
+        {
+            IdatChunkBytes = 8,
+            BeforeIdat = [("gAMA", [0, 1, 134, 160]), ("tEXt", "Title\0a picture"u8.ToArray())],
+            AfterIdat = [("zzZz", [7, 7, 7]), ("pHYs", [0, 0, 11, 19, 0, 0, 11, 19, 1])],
+        };
+
+        var image = new PngDecoder().Read(new MemoryStream(png.Build()), "memory.png");
+
+        Assert.That(image.Pixels.ToArray(), Is.EqualTo(png.ExpectedRgba()));
+    }
+
+    [Test]
+    public void Read_PlteInATruecolourImage_IgnoresTheSuggestedPalette()
+    {
+        var png = Image(4, 4, PngBytes.Truecolour) with { BeforeIdat = [("PLTE", new byte[768])] };
+
+        var image = new PngDecoder().Read(new MemoryStream(png.Build()), "memory.png");
+
+        Assert.That(image.Pixels.ToArray(), Is.EqualTo(png.ExpectedRgba()));
+    }
+
+    [TestCase(1, 1, PngBytes.TruecolourWithAlpha, TestName = "Read_AnImageOfOnePixel_GivesThatPixel")]
+    [TestCase(7, 3, PngBytes.TruecolourWithAlpha, TestName = "Read_AnImageWiderThanItIsTall_GivesItsPixels")]
+    [TestCase(3, 7, PngBytes.TruecolourWithAlpha, TestName = "Read_AnImageTallerThanItIsWide_GivesItsPixels")]
+    [TestCase(5, 3, PngBytes.Truecolour, TestName = "Read_ARowOfNeitherFourNorEightByteMultiples_GivesItsPixels")]
+    public void Read_AtThisSize_GivesItsPixels(int width, int height, byte colourType)
+    {
+        var png = Image(width, height, colourType) with { RowFilters = [0, 1, 2, 3, 4] };
+
+        var image = new PngDecoder().Read(new MemoryStream(png.Build()), "memory.png");
+
+        Assert.That(image.Width, Is.EqualTo(width));
+        Assert.That(image.Height, Is.EqualTo(height));
+        Assert.That(image.Pixels.ToArray(), Is.EqualTo(png.ExpectedRgba()));
+    }
+
+    [Test]
+    public void Read_BytesRatherThanAStream_GivesTheSamePixels()
+    {
+        var png = Image(6, 5, PngBytes.TruecolourWithAlpha) with { RowFilters = [4] };
+
+        var image = new PngDecoder().Read(png.Build(), "memory.png");
+
+        Assert.That(image.Pixels.ToArray(), Is.EqualTo(png.ExpectedRgba()));
+    }
+
+    [Test]
+    public void Read_WhatPngEncoderWrote_GivesBackThePixelsItWasGiven()
+    {
+        var pixels = new byte[13 * 9 * 3];
+        Random.Shared.NextBytes(pixels);
+        using var file = new MemoryStream();
+        new PngEncoder().Write(file, 13, 9, pixels);
+        file.Position = 0;
+
+        var image = new PngDecoder().Read(file, "encoded.png");
+
+        Assert.That(image.Width, Is.EqualTo(13));
+        Assert.That(image.Height, Is.EqualTo(9));
+        Assert.That(image.Pixels.ToArray(), Is.EqualTo(Opaque(pixels)));
+    }
+
+    /// <summary>
+    /// The one file in this suite no code of this repo wrote: 64 by 64 tiles through Windows' own PNG codec,
+    /// its expected pixels read back out of it by that same codec (how it was made is in progress.md). It is
+    /// what catches a decoder that only agrees with <see cref="PngBytes"/>, which shares this repo's reading
+    /// of the specification.
+    /// </summary>
+    [Test]
+    public void Read_AFileAnEncoderOutsideThisRepoWrote_GivesThePixelsThatEncoderReadsBack()
+    {
+        var folder = Path.Combine(Path.GetDirectoryName(ThisFile())!, "outside");
+
+        var image = new PngDecoder().Read(File.ReadAllBytes(Path.Combine(folder, "tiles-64.png")), "tiles-64.png");
+
+        Assert.That(image.Width, Is.EqualTo(64));
+        Assert.That(image.Height, Is.EqualTo(64));
+        Assert.That(
+            image.Pixels.ToArray(),
+            Is.EqualTo(File.ReadAllBytes(Path.Combine(folder, "tiles-64.rgba"))));
+    }
+
+    [TestCase((byte)16, (byte)6, (byte)0, TestName = "Read_SixteenBitsAChannel_IsRefused")]
+    [TestCase((byte)8, (byte)0, (byte)0, TestName = "Read_Greyscale_IsRefused")]
+    [TestCase((byte)8, (byte)3, (byte)0, TestName = "Read_APalette_IsRefused")]
+    [TestCase((byte)8, (byte)4, (byte)0, TestName = "Read_GreyscaleWithAnAlphaChannel_IsRefused")]
+    [TestCase((byte)8, (byte)6, (byte)1, TestName = "Read_Interlaced_IsRefused")]
+    public void Read_AFormOutsideTheSupportedSet_IsRefused(byte bitDepth, byte colourType, byte interlace)
+    {
+        var png = Image(4, 4, PngBytes.TruecolourWithAlpha) with
+        {
+            BitDepth = bitDepth,
+            ColourType = colourType,
+            Interlace = interlace,
+        };
+        var decoder = new PngDecoder();
+        var bytes = png.Build();
+
+        Assert.Throws<PngFormatException>(() => decoder.Read(bytes, "odd.png"));
+    }
+
+    [Test]
+    public void Read_AnImageWiderThanTheLimitAllows_IsRefused()
+    {
+        var decoder = new PngDecoder(new PngLimits { MaxDimension = 4 });
+        var bytes = Image(5, 2, PngBytes.TruecolourWithAlpha).Build();
+
+        var refusal = Assert.Throws<PngFormatException>(() => decoder.Read(bytes, "wide.png"));
+
+        Assert.That(refusal!.Message, Does.Contain("4"));
+    }
+
+    [Test]
+    public void Read_MorePixelsThanTheLimitAllows_IsRefused()
+    {
+        var decoder = new PngDecoder(new PngLimits { MaxPixels = 8 });
+        var bytes = Image(3, 3, PngBytes.TruecolourWithAlpha).Build();
+
+        var refusal = Assert.Throws<PngFormatException>(() => decoder.Read(bytes, "big.png"));
+
+        Assert.That(refusal!.Message, Does.Contain("9 pixels"));
+    }
+
+    private static IEnumerable<int> EveryChunkSize() => Enumerable.Range(1, Split().DeflatedBytes);
+
+    /// <summary>A picture small enough that every cut of its deflated data is one test case.</summary>
+    private static PngBytes Split() => Image(4, 3, PngBytes.TruecolourWithAlpha) with { RowFilters = [0, 3, 4] };
+
+    private static byte[] Opaque(ReadOnlySpan<byte> rgb)
+    {
+        var rgba = new byte[rgb.Length / 3 * 4];
+        for (var pixel = 0; pixel * 3 < rgb.Length; pixel++)
+        {
+            rgb.Slice(pixel * 3, 3).CopyTo(rgba.AsSpan(pixel * 4));
+            rgba[(pixel * 4) + 3] = 255;
+        }
+
+        return rgba;
+    }
+
+    private static string ThisFile([CallerFilePath] string path = "") => path;
 
     /// <summary>
     /// A picture whose bytes vary in every direction, so a filter read against the wrong neighbour, the wrong
