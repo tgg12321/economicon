@@ -1799,3 +1799,12 @@ $ xxd the run folder's commands.ecmd | head -2        the mod's command type in 
 - **A mod's scenario cannot be run from the shell.** Both of the mod's files run only in-process, through a
   host that hands the module in; the `econ` binary's catalog holds the engine's modules alone until the mod
   loader exists (M6). That is why this task's look used a throwaway host rather than `econ run`.
+- **One fast test can reach the tier's 1 s under load.**
+  `WorldSharedPoolTests.Advance_OfTwoWorldsOnOneSharedPoolFromTwoThreads_GivesEachTheTrailItsSeedGivesAlone`
+  (from `m1-jobs`, already on `main`) took 1.0 s in a gate run that overlapped other work of this session
+  and failed the fast tier; on its own it takes 108 ms, measured three times, and the same gate was green
+  again at 23.7 s with nothing changed. It asks for 4 pool threads and 2 threads of its own while every
+  other test fixture runs beside it, so its wall time is what the machine has left - and the workflow doc
+  says a check that only holds on an idle PC is wrong. Halving its ticks or its rows would keep the proof
+  (32 chunks a call, so every pool thread still takes chunks of both worlds) with room to spare. Not this
+  goal's test and not a *Done when* item, so it is a follow-up, not a task.
