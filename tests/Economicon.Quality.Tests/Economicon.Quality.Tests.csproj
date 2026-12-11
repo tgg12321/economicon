@@ -9,7 +9,9 @@
     <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
     <!-- ComparedBuildsTests compares the stand-in mod's own scenario, declared through Core's public API. -->
     <ProjectReference Include="../../testmods/TestMod/TestMod.csproj" />
-    <!-- PresentationArchitectureTests reads the presentation assemblies this puts in the output folder. -->
+    <!-- PresentationArchitectureTests reads the presentation assemblies this puts in the output folder,
+         the stand-in mod's own among them. -->
     <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
+    <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
   </ItemGroup>
 </Project>
