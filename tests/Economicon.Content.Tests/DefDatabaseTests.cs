@@ -50,6 +50,10 @@ public class DefDatabaseTests
 
     private static readonly int[] TheFirstThreeSlots = [0, 1, 2];
 
+    private static readonly string[] TheTwoDefsOfTheBasePack = ["base:thing-b", "base:thing-c"];
+
+    private static readonly int[] TheFirstTwoSlots = [0, 1];
+
     /// <summary>
     /// Every public member the database has: all of them read it, none of them changes it. Get is there
     /// twice because a def is read either by its slot or by the reference a field of another def holds,
@@ -288,13 +292,64 @@ public class DefDatabaseTests
         });
     }
 
+    // A reference field holds the target's dense ID, which is that def's slot, so following a reference and
+    // reading a slot are the one lookup: game code that walks from def to def reaches the very record the
+    // database holds and never a copy of it. Each def these tests load needs itself, so the def a reference
+    // leads to is the def the reference came from (goal.md, T7).
+    [Test]
+    public void Get_TheReferenceADefsFieldHolds_FindsTheSameDefAsThatDefsSlot()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = TwoPacks(folder);
+        var database = ContentLoad.Of(packs, Things.Registered(), NoValues).Database!;
+        var bySlot = Enumerable.Range(0, database.Count).Select(database.Get<ThingDef>).ToArray();
+
+        var byReference = bySlot.Select(def => database.Get<ThingDef>(def.Needs)).ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(byReference.Select(def => def.Label), Is.EqualTo(TheBasePacksDefsThenTheMods),
+                "the reference leads to the def whose name was written in the field");
+            Assert.That(byReference.Select((def, slot) => ReferenceEquals(def, bySlot[slot])), Is.All.True,
+                "the same def the slot gives, not an equal one");
+        });
+    }
+
+    // A dense ID means nothing outside the run that assigned it (moddability rule): adding a def whose ID
+    // sorts first inside its pack pushes the pack's other defs up a slot, so a slot written down by one load
+    // names a different def in the next, while every pack:name still names the def it named. This is why
+    // anything written out carries the string ID or the table that maps the integers back (design 4.3).
+    [Test]
+    public void Database_ADefAddedWhoseIdSortsFirst_MovesTheOtherDefsDenseIdsAndStillNamesEveryDef()
+    {
+        using var before = TestFolder.Create();
+        using var after = TestFolder.Create();
+        using var two = PackSet.Open([PackAt(before, "base", null,
+            (OneFile, $"[{ADef("base:thing-b", "1")},{ADef("base:thing-c", "2")}]"))]);
+        using var three = PackSet.Open([PackAt(after, "base", null,
+            (OneFile, $"[{ADef("base:thing-b", "1")},{ADef("base:thing-c", "2")},{ADef("base:thing-a", "3")}]"))]);
+        var withoutIt = ContentLoad.Of(two, Things.Registered(), NoValues).Database!;
+
+        var withIt = ContentLoad.Of(three, Things.Registered(), NoValues).Database!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(SlotsOf(withoutIt, TheTwoDefsOfTheBasePack), Is.EqualTo(TheFirstTwoSlots));
+            Assert.That(SlotsOf(withIt, TheTwoDefsOfTheBasePack), Is.Not.EqualTo(TheFirstTwoSlots),
+                "the added def sorts before both, so their dense IDs moved");
+            Assert.That(TheTwoDefsOfTheBasePack.Select(id => LabelOf(withIt, id)),
+                Is.EqualTo(TheTwoDefsOfTheBasePack), "every pack:name still names the def it named");
+        });
+    }
+
     // A def is read by its slot inside a tick, where a collection is a hitch (design section 9), so reading
     // one allocates nothing - for every field kind a def type can hold: a whole number, a Fixed64, a truth,
     // text, a reference, an element of a list and a field of a nested record, all of them folded by
-    // FoldedFields below. Exact rather than timed, and at three defs rather than the bench's 20,000: what a
-    // read allocates does not change with the count (goal.md, *Lookup with no allocation*).
+    // FoldedFields below, which reads each def by its slot and again by the reference a field holds. Exact
+    // rather than timed, and at three defs rather than the bench's 20,000: what a read allocates does not
+    // change with the count (goal.md, *Lookup with no allocation*).
     [Test]
-    public void Get_EveryFieldKindOfEveryDefByItsSlotAfterWarmUp_AllocatesNothing()
+    public void Get_EveryFieldKindOfEveryDefBySlotAndByReferenceAfterWarmUp_AllocatesNothing()
     {
         using var folder = TestFolder.Create();
         using var packs = TwoPacks(folder);
@@ -456,13 +511,18 @@ public class DefDatabaseTests
         return folded;
     }
 
-    /// <summary>Every field of every def of the database folded into one number, slot by slot.</summary>
+    /// <summary>
+    /// Every field of every def of the database folded into one number, slot by slot, read both ways a def
+    /// is read: by its slot, and by the reference another def's field holds, which carries that same slot.
+    /// </summary>
     private static long FoldedFields(DefDatabase database)
     {
         var folded = (long)database.Count;
         for (var slot = 0; slot < database.Count; slot++)
         {
-            folded = Mixed(folded, Folded(database.Get<ThingDef>(slot)));
+            var def = database.Get<ThingDef>(slot);
+            folded = Mixed(folded, Folded(def));
+            folded = Mixed(folded, Folded(database.Get<ThingDef>(def.Needs)));
         }
 
         return folded;
