@@ -59,6 +59,14 @@ public sealed class FloorView : IPublicationWriter<FloorCell>
             $"The mod's floor publishes whole numbers of warmth, so column {column} of it is no column of ")
             + "fractional values.");
 
+    /// <summary>
+    /// Refused: the mod's floor is a store of cells and not of entities, so no row of it is of one.
+    /// </summary>
+    /// <exception cref="NotSupportedException">Always.</exception>
+    public void Write(ReadOnlySpan<EntityId> ids, Span<FloorCell> rows) =>
+        throw new NotSupportedException(
+            "The mod's floor publishes the cells of its own store, so no row of it is of an entity.");
+
     /// <summary>Converts a tick's warmth, cell by cell, into the floats a frame draws from.</summary>
     public void Write(int column, ReadOnlySpan<long> values, Span<FloorCell> rows)
     {

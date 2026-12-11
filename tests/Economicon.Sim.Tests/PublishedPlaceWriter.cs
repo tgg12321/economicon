@@ -51,6 +51,16 @@ internal sealed class PublishedPlaceWriter : IPublicationWriter<PublishedPlace>
         }
     }
 
+    /// <summary>Names the entity each row is of, which a publication of entities copies per table.</summary>
+    public void Write(ReadOnlySpan<EntityId> ids, Span<PublishedPlace> rows)
+    {
+        this.Wrote();
+        for (var row = 0; row < ids.Length; row++)
+        {
+            rows[row].Entity = ids[row];
+        }
+    }
+
     private void Wrote()
     {
         this.ColumnsWritten++;

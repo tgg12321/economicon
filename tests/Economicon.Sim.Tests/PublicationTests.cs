@@ -119,25 +119,30 @@ public class PublicationTests
     }
 
     [Test]
-    public void Publish_WithNoColumnCopiedSinceTheLastOne_IsRefused()
+    public void Publish_WithNoColumnCopiedSinceTheLastOne_HandsOverAPublicationOfNoRows()
     {
         var handover = new PublicationHandover<PublishedPlace>(Buffers, Rows);
         var publication = new Publication<PublishedPlace>(handover, new PublishedPlaceWriter());
 
-        var refusal = Assert.Throws<InvalidOperationException>(() => publication.Publish(tick: 1));
+        publication.Publish(tick: 1);
 
-        Assert.That(refusal!.Message, Does.Contain("no column"));
+        Assert.That(handover.TryTake(out var taken), Is.True);
+
+        // A publication of entities whose entities have all been removed has no rows either, so no rows is a
+        // publication and not a refusal: the reader is handed the tick and nothing in it, never the rows of
+        // an older tick.
+        Assert.That((taken.Tick, taken.Rows.Length), Is.EqualTo((1L, 0)));
     }
 
     [Test]
-    public void Copy_AColumnOfADifferentLengthFromTheFirst_IsRefusedNamingBothCounts()
+    public void Publish_WithAColumnOfADifferentLengthFromTheFirst_IsRefusedNamingBothCounts()
     {
         var handover = new PublicationHandover<PublishedPlace>(Buffers, Rows);
         var publication = new Publication<PublishedPlace>(handover, new PublishedPlaceWriter());
         publication.Copy(PublishedPlaceWriter.EastColumn, East);
+        publication.Copy(PublishedPlaceWriter.PeopleColumn, People.AsSpan(0, 2));
 
-        var refusal = Assert.Throws<ArgumentException>(
-            () => publication.Copy(PublishedPlaceWriter.PeopleColumn, People.AsSpan(0, 2)));
+        var refusal = Assert.Throws<InvalidOperationException>(() => publication.Publish(tick: 1));
 
         Assert.That(refusal!.Message, Does.Contain("2").And.Contain("3"));
     }

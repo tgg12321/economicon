@@ -19,14 +19,21 @@ namespace Economicon.Sim;
 public sealed class Publication<T> : Publication
     where T : struct
 {
-    // No column copied since the last publish, which is not a row count of 0: publishing then would hand
-    // over whatever the buffer the sim is now filling still held.
-    private const int NothingCopied = -1;
-
     private readonly PublicationHandover<T> _handover;
     private readonly IPublicationWriter<T> _writer;
 
-    private int _rowCount = NothingCopied;
+    // A column whose number the publication does not use, which is what the counts below start at: a
+    // publication of one column of a reader's row leaves every other column number untouched, and an
+    // untouched column is not one that covers no rows.
+    private const int NotACopiedColumn = -1;
+
+    // How many rows of each column have been copied for this tick, by column number. A publication of
+    // entities copies every column once per archetype table, so a column grows a table at a time, and the
+    // publication is the rows every column it uses covers. Grown when a column number first appears, never
+    // in a tick of its own.
+    private int[] _copied = [];
+    private int _columns;
+    private int _ids;
 
     /// <summary>
     /// Copies into <paramref name="handover"/>'s buffers through <paramref name="writer"/>, the reader's own
@@ -42,70 +49,121 @@ public sealed class Publication<T> : Publication
 
     internal override bool PreviousValues => _handover.PreviousValues;
 
+    internal override int RowCapacity => _handover.RowCapacity;
+
     /// <summary>
-    /// Copies one column of this tick's values into the rows the reader will take, converting them through
-    /// the reader's writer. Every column of a publication has the row count the first one copied.
+    /// Copies values of one column of this tick into the rows the reader will take, converting them through
+    /// the reader's writer. Each call appends to the column.
     /// </summary>
-    /// <exception cref="ArgumentException">
-    /// A different number of values from the columns already copied for this tick.
-    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// More values than a buffer of the hand-over holds.
+    /// The column would reach past the rows a buffer of the hand-over holds.
     /// </exception>
     public override void Copy(int column, ReadOnlySpan<Fixed64> values) =>
-        _writer.Write(column, values, this.RowsFor(values.Length));
+        _writer.Write(column, values, this.RowsFor(column, values.Length));
 
     /// <summary>The same for a column of counts.</summary>
-    /// <exception cref="ArgumentException">
-    /// A different number of values from the columns already copied for this tick.
-    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// More values than a buffer of the hand-over holds.
+    /// The column would reach past the rows a buffer of the hand-over holds.
     /// </exception>
     public override void Copy(int column, ReadOnlySpan<long> values) =>
-        _writer.Write(column, values, this.RowsFor(values.Length));
+        _writer.Write(column, values, this.RowsFor(column, values.Length));
 
-    /// <summary>
-    /// Hands the rows the copies filled over as the publication of <paramref name="tick"/>, and starts the
-    /// next one. Never waits (see <see cref="PublicationHandover{T}"/>).
-    /// </summary>
-    /// <exception cref="InvalidOperationException">No column was copied for this tick.</exception>
-    public override void Publish(long tick)
+    internal override void CopyIds(ReadOnlySpan<EntityId> ids)
     {
-        if (_rowCount == NothingCopied)
-        {
-            throw new InvalidOperationException(
-                "A publication copies no column of this tick, so there is nothing to hand over: the sim "
-                + "copies every column a publication names before it publishes them.");
-        }
+        _writer.Write(ids, this.Rows(_ids, ids.Length));
+        _ids += ids.Length;
+    }
 
-        _handover.Publish(tick, _rowCount);
-        _rowCount = NothingCopied;
+    /// <summary>Hands the rows over, and the previous values beside them where the reader keeps room.</summary>
+    /// <exception cref="InvalidOperationException">
+    /// The columns copied for this tick do not cover the same rows.
+    /// </exception>
+    internal override void Publish(long tick, ReadOnlySpan<int> fromRows)
+    {
+        var rowCount = this.RowsEveryColumnCovers();
+        _handover.Publish(tick, rowCount, fromRows);
+        this.StartTheNextTick();
     }
 
     internal override void Subscribed()
     {
-        _rowCount = NothingCopied;
+        this.StartTheNextTick();
         _handover.StartsAfresh();
     }
 
-    // The rows one column writes into: as many as it has values, in the buffer the sim is filling. A column
-    // of another length would leave part of a row from this tick and part from an older one, so it is
-    // refused rather than published.
-    private Span<T> RowsFor(int rowCount)
+    private void StartTheNextTick()
     {
-        if (_rowCount != NothingCopied && rowCount != _rowCount)
+        Array.Fill(_copied, NotACopiedColumn);
+        _columns = 0;
+        _ids = 0;
+    }
+
+    // The rows one copy of a column writes into: the ones after what that column already covers, in the
+    // buffer the sim is filling.
+    private Span<T> RowsFor(int column, int rowCount)
+    {
+        if (column >= _copied.Length)
         {
-            throw new ArgumentException(
-                FormattableString.Invariant(
-                    $"A column of {rowCount} values does not belong to a publication of {_rowCount} rows: ")
-                + "every column of one publication has the row count of the first one copied.",
-                nameof(rowCount));
+            // Once per column number the engine ever uses, which is in the first tick of a publication.
+            var was = _copied.Length;
+            Array.Resize(ref _copied, column + 1);
+            Array.Fill(_copied, NotACopiedColumn, was, _copied.Length - was);
         }
 
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(rowCount, _handover.RowCapacity);
-        _rowCount = rowCount;
+        var copied = int.Max(_copied[column], 0);
+        var rows = this.Rows(copied, rowCount);
+        _copied[column] = copied + rowCount;
+        _columns = int.Max(_columns, column + 1);
+        return rows;
+    }
 
-        return _handover.RowsToFill()[..rowCount];
+    private Span<T> Rows(int firstRow, int rowCount)
+    {
+        if (firstRow + rowCount > _handover.RowCapacity)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(rowCount),
+                rowCount,
+                FormattableString.Invariant(
+                    $"A publication of {firstRow + rowCount} rows does not fit buffers of ")
+                + FormattableString.Invariant($"{_handover.RowCapacity} rows."));
+        }
+
+        return _handover.RowsToFill().Slice(firstRow, rowCount);
+    }
+
+    // What the tick's publication is: the rows every column it copied covers. A column that covers fewer or
+    // more would leave part of a row from this tick and part from an older one.
+    private int RowsEveryColumnCovers()
+    {
+        var rowCount = 0;
+        var first = NotACopiedColumn;
+        for (var column = 0; column < _columns; column++)
+        {
+            if (_copied[column] == NotACopiedColumn)
+            {
+                continue;
+            }
+
+            if (first == NotACopiedColumn)
+            {
+                (first, rowCount) = (column, _copied[column]);
+            }
+            else if (_copied[column] != rowCount)
+            {
+                throw new InvalidOperationException(FormattableString.Invariant(
+                    $"Column {column} of this publication covers {_copied[column]} rows and column {first} covers {rowCount}: ")
+                    + "every column of one publication covers the same rows.");
+            }
+        }
+
+        if (_ids != 0 && _ids != rowCount)
+        {
+            throw new InvalidOperationException(FormattableString.Invariant(
+                $"This publication names the entities of {_ids} rows and copies {rowCount}: ")
+                + "every row of a publication of entities carries its own entity.");
+        }
+
+        return rowCount;
     }
 }

@@ -8,3 +8,4 @@ TestMod.Presentation.FloorView.Handover.get -> Economicon.Sim.PublicationHandove
 TestMod.Presentation.FloorView.Subscribe(Economicon.Sim.World! world) -> void
 TestMod.Presentation.FloorView.Write(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values, System.Span<TestMod.Presentation.FloorCell> rows) -> void
 TestMod.Presentation.FloorView.Write(int column, System.ReadOnlySpan<long> values, System.Span<TestMod.Presentation.FloorCell> rows) -> void
+TestMod.Presentation.FloorView.Write(System.ReadOnlySpan<Economicon.Core.EntityId> ids, System.Span<TestMod.Presentation.FloorCell> rows) -> void

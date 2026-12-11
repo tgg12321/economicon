@@ -29,4 +29,11 @@ public interface IPublicationWriter<T>
 
     /// <summary>The same for a column of counts, which a row may hold as a number of its own form.</summary>
     public void Write(int column, ReadOnlySpan<long> values, Span<T> rows);
+
+    /// <summary>
+    /// Writes the entity each of <paramref name="rows"/> is of, one per row, so a reader can tell which
+    /// thing a row carries the values of. Called once per archetype table of a publication of entities, and
+    /// never for a publication of table store columns, whose rows are the store's own and have no entity.
+    /// </summary>
+    public void Write(ReadOnlySpan<EntityId> ids, Span<T> rows);
 }

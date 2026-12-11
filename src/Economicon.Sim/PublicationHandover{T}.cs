@@ -17,7 +17,7 @@ namespace Economicon.Sim;
 /// publications pass before the sim fills a given buffer again.
 /// </para>
 /// <para>
-/// One sim thread and one reader thread: the sim side (<see cref="RowsToFill"/>, <see cref="Publish"/>) and
+/// One sim thread and one reader thread: the sim side (<see cref="RowsToFill"/>, <see cref="Publish(long, int)"/>) and
 /// the reader side (<see cref="TryTake"/>, <see cref="Release"/>) each keep state no lock protects, so two
 /// threads calling the same side race. A reader that falls behind loses the publications it did not take: the
 /// hand-over keeps the newest, never a queue of them.
@@ -65,10 +65,14 @@ public sealed class PublicationHandover<T>
     private int _filling;
     private long _published = NothingPublished;
 
-    // Whether the buffer the sim is filling already holds the last publication's rows as its previous ones,
-    // which the publish before it put there. False before the first publication of a subscription, whose
-    // previous values are its own current ones.
-    private bool _fillingHasPrevious;
+    // The publication before the one being filled: which buffer its rows are in, how many there are and
+    // which tick they are of. A publication that opted into interpolation hands those rows over beside its
+    // own, so a frame between the two ticks blends from them. False before the first publication of a
+    // subscription, whose previous values are its own current ones.
+    private bool _hasPublishedSinceSubscribing;
+    private int _lastBuffer;
+    private int _lastRowCount;
+    private long _lastTick;
 
     private int _held;
     private bool _holding;
@@ -159,7 +163,7 @@ public sealed class PublicationHandover<T>
     public long ReaderWaits => 0;
 
     /// <summary>
-    /// The rows the sim fills for its next publication, which are the reader's once <see cref="Publish"/>
+    /// The rows the sim fills for its next publication, which are the reader's once <see cref="Publish(long, int)"/>
     /// hands them over. The span belongs to a different buffer after each publish, so the sim asks again
     /// every tick.
     /// </summary>
@@ -173,7 +177,14 @@ public sealed class PublicationHandover<T>
     /// <exception cref="ArgumentOutOfRangeException">
     /// More rows than <see cref="RowCapacity"/>, or a tick this hand-over has already published.
     /// </exception>
-    public void Publish(long tick, int rowCount)
+    public void Publish(long tick, int rowCount) => this.Publish(tick, rowCount, []);
+
+    /// <summary>
+    /// The same, with <paramref name="fromRows"/> saying where in the publication before it each row's
+    /// previous value is: empty for rows that keep their place, and otherwise one entry a row, negative for
+    /// a row that was not in the publication before (<see cref="Publication.Publish(long, ReadOnlySpan{int})"/>).
+    /// </summary>
+    internal void Publish(long tick, int rowCount, ReadOnlySpan<int> fromRows)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(rowCount);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(rowCount, RowCapacity);
@@ -188,11 +199,11 @@ public sealed class PublicationHandover<T>
         }
 
         var filled = _filling;
-        if (PreviousValues && !_fillingHasPrevious)
+        if (PreviousValues)
         {
-            // The first publication of a subscription has no earlier tick to blend from, so its previous
-            // values are its own current ones and a frame blending over it does not move.
-            this.KeepAsPrevious(filled, from: filled, rowCount, tick);
+            // Before the exchange, so the rows of the publication before this one are still where they were
+            // put: nothing writes a handed-over buffer until the queue below gives it back to the sim.
+            this.KeepThePreviousValuesIn(filled, rowCount, tick, fromRows);
         }
 
         _ticks[filled] = tick;
@@ -212,15 +223,10 @@ public sealed class PublicationHandover<T>
         _filling = _free[_head];
         _head = Next(_head);
 
-        if (PreviousValues)
-        {
-            // The rows just handed over are the next publication's previous ones, copied now because the
-            // buffer the sim will fill next is only known once the exchange has given it back. Nothing
-            // writes the handed-over buffer until it returns through the queue above, so reading it out
-            // needs no ordering of its own.
-            this.KeepAsPrevious(_filling, from: filled, rowCount, tick);
-            _fillingHasPrevious = true;
-        }
+        _lastBuffer = filled;
+        _lastRowCount = rowCount;
+        _lastTick = tick;
+        _hasPublishedSinceSubscribing = true;
     }
 
     /// <summary>
@@ -271,14 +277,41 @@ public sealed class PublicationHandover<T>
     /// this hand-over published before is of ticks the new subscription was not copied on, and a blend over
     /// that gap would move a row across every tick it missed.
     /// </summary>
-    internal void StartsAfresh() => _fillingHasPrevious = false;
+    internal void StartsAfresh() => _hasPublishedSinceSubscribing = false;
 
-    // The rows of a publication, kept in another buffer's second half as the previous values a later
-    // publication hands over beside its own.
-    private void KeepAsPrevious(int buffer, int from, int rowCount, long tick)
+    // The second half of the buffer about to be handed over: every row's value from the publication before
+    // it, row for row with its own, and the tick that value is of.
+    private void KeepThePreviousValuesIn(int buffer, int rowCount, long tick, ReadOnlySpan<int> fromRows)
     {
-        _buffers[from].AsSpan(0, rowCount).CopyTo(_buffers[buffer].AsSpan(RowCapacity, rowCount));
-        _previousTicks[buffer] = tick;
+        var current = _buffers[buffer].AsSpan(0, rowCount);
+        var previous = _buffers[buffer].AsSpan(RowCapacity, rowCount);
+        if (!_hasPublishedSinceSubscribing)
+        {
+            // The first publication of a subscription has no earlier tick to blend from, so its previous
+            // values are its own current ones and a frame blending over it does not move.
+            current.CopyTo(previous);
+        }
+        else if (fromRows.IsEmpty)
+        {
+            // Row for row: the rows of a publication of table store columns are the store's own, so a row
+            // means the same thing from one tick to the next.
+            var kept = int.Min(rowCount, _lastRowCount);
+            _buffers[_lastBuffer].AsSpan(0, kept).CopyTo(previous);
+            current[kept..].CopyTo(previous[kept..]);
+        }
+        else
+        {
+            // Row by row: a publication of entities puts them where its own rows are this tick, because a
+            // spawn or a removal moves every row after it. A row whose entity is new to the publication
+            // blends from its own value and so does not move.
+            var last = _buffers[_lastBuffer];
+            for (var row = 0; row < rowCount; row++)
+            {
+                previous[row] = fromRows[row] < 0 ? current[row] : last[fromRows[row]];
+            }
+        }
+
+        _previousTicks[buffer] = _hasPublishedSinceSubscribing ? _lastTick : tick;
         _previousRowCounts[buffer] = rowCount;
     }
 

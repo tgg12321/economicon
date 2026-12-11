@@ -27,9 +27,13 @@ public abstract class Publication
     /// </summary>
     internal abstract bool PreviousValues { get; }
 
+    /// <summary>The most rows one publication may have, which is what the reader's buffers hold.</summary>
+    internal abstract int RowCapacity { get; }
+
     /// <summary>
-    /// Copies one column of this tick's values into the rows the reader will take, converting them as the
-    /// reader's rows hold them. Every column of a publication has the row count the first one copied.
+    /// Copies values of one column of this tick into the rows the reader will take, converting them as the
+    /// reader's rows hold them. Each call appends to the column, so a publication of entities copies every
+    /// column once per archetype table; every column of one publication ends up covering the same rows.
     /// </summary>
     public abstract void Copy(int column, ReadOnlySpan<Fixed64> values);
 
@@ -40,7 +44,21 @@ public abstract class Publication
     /// Hands the rows the copies filled over as the publication of <paramref name="tick"/>, and starts the
     /// next one. Never waits.
     /// </summary>
-    public abstract void Publish(long tick);
+    public void Publish(long tick) => this.Publish(tick, []);
+
+    /// <summary>
+    /// Copies the entity of each of the next rows, which is what a publication of entities appends once per
+    /// archetype table beside the table's component columns.
+    /// </summary>
+    internal abstract void CopyIds(ReadOnlySpan<EntityId> ids);
+
+    /// <summary>
+    /// Hands the rows over as the publication of <paramref name="tick"/>, with
+    /// <paramref name="fromRows"/> saying where in the publication before it each row's previous value is:
+    /// empty for rows that keep their place, which is a publication of table store columns, and otherwise
+    /// one entry a row, negative for a row whose entity was not in the publication before.
+    /// </summary>
+    internal abstract void Publish(long tick, ReadOnlySpan<int> fromRows);
 
     /// <summary>
     /// The world has taken this reader's subscription up, so the next publication is the first of it: what

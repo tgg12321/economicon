@@ -17,4 +17,7 @@ internal sealed class StoreWritingPlaceWriter(TableStore store) : IPublicationWr
 
     public void Write(int column, ReadOnlySpan<long> values, Span<PublishedPlace> rows) =>
         store.Write<long>(PlacesModule.PeopleColumn)[0] = 1;
+
+    public void Write(ReadOnlySpan<EntityId> ids, Span<PublishedPlace> rows) =>
+        store.Write<long>(PlacesModule.PeopleColumn)[0] = 1;
 }
