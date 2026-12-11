@@ -735,3 +735,42 @@ follow-up.
 
 **The gate after the one fix.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: see the final line in
 summary.md.
+
+## Finish: the gates (finish, 2026-12-11)
+
+**The full gate here, at the head `7d93735`.** `pwsh -NoProfile -File scripts/check.ps1 -Full`:
+
+```
+[ok  ] build            10.3s
+[ok  ] tests (all)     370.5s
+[ok  ] guard scan        1.8s
+GREEN in 382.7s
+```
+
+The one note for review is `src/Economicon.Content/PublicAPI.Unshipped.txt : changed`, T1 to T3's, with its
+reason in their entries.
+
+**A red fast gate while the full gate ran, twice, and what it was.** The Stop hook's fast gate ran at the
+same time as the background full gate and went red both times on the fast tier's one-second limit alone:
+once on `Run_WithAGpuDriverSdlDoesNotHave_ExitsThree_AndTheReportAndStandardErrorHoldSdlsError` (1.3s) and
+once on fourteen threading, logging and allocation tests at once (1.1s to 2.0s), every one of them in
+`Economicon.Sim`, `Economicon.Core` and `Economicon.RenderSmoke`, none of them touched by this goal and none
+of them a failed assertion. 101 `dotnet` processes were alive at that moment. The full gate was stopped and
+re-run alone in the foreground, which is the GREEN above: the fast tier's budget is the thing a busy PC
+breaks first (workflow doc, *The owner games on this PC while agents work*), and two gates must not run at
+once on it.
+
+**CI, run 48704804143 at the head `7d93735`.** windows-latest, macos-latest and native-aot green;
+ubuntu-latest red on `Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating`
+(`tests/Economicon.Sim.Tests/WorldAllocationTests.cs:564`), `Expected: 0 But was: 240`; `compare-trails` red
+only because the red ubuntu job skipped the three steps that write and upload its hash trail, so there was no
+Linux trail to compare. This is the flake T7 already recorded: the same test failed once locally at the start
+of T7 with `Expected: 0 But was: -240` - the opposite sign, the same 240 bytes - and has passed in every run
+since, including all three full gates of this goal. It is in `Economicon.Sim`, which this goal does not touch;
+the difference the test takes is not stable under whatever else the tier is running, and 240 bytes in either
+direction says so. `gh run rerun` is outside the set an agent may run, so the finish commit's push re-runs
+the whole workflow at the head; its result is the one the summary and the pull request carry.
+
+**The previous head's CI.** Run 48700537206 at `5d016dc`, the same tree but for one test method and this
+file, was green on all five jobs - which is the other reason the ubuntu red is read as the flake and not as
+this goal's doing.
