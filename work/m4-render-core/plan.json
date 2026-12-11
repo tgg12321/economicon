@@ -160,7 +160,7 @@
       "depends": [
         "T6"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 8 and 10; goal.md *Approach* 6, *Moddability* and *How the owner will check it* 1 and 4. The last task that does not wait on another goal, so the gates are proved here; `finish-goal` confirms them once more at the end. Where the mod's pixel test lives is the agent's choice, but it must not break `PresentationArchitectureTests.ProjectReferences_ReachedFromATestProject_IncludeWhatItsProjectReferencesInTurn`, which asserts `Economicon.Render.Tests` reaches exactly `Economicon.Platform`, `Economicon.Render` and `Economicon.Testing`."
     },

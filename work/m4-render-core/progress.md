@@ -1887,3 +1887,44 @@ it is thin. Nothing in this branch touches that test or its helper. The evidence
 now reads as a question about the Windows job rather than about two faults: four runs, four different
 failures, three of them `main`'s code. The three other jobs - Ubuntu, macOS and ahead-of-time - were green in
 every one of the four runs, so every pixel this goal draws is proved on Direct3D 12, Vulkan and Metal.
+
+### T9's gates, re-proved on the merge of `origin/main`, and CI green on all four jobs (2026-12-11)
+Q3's answer was "fix them in their own piece of work": `main` took the flaky-test fixes (`af59140`, the
+failed-tick allocation test and lighter fixture builds; `d9b99b6`, the quality tests run on their own after
+the rest) and this branch merged `origin/main` as `95b4d36`. That merge brought `Economicon.Persistence`,
+run reports and rules division - 180 files - so every gate T9 had already proved was re-run against it.
+
+- **CI on the goal branch is green.** Run
+  [48709713609](https://github.com/tgg12321/economicon/actions/runs/48709713609) on `95b4d36`, the merge
+  commit: `check (ubuntu-latest)` **success**, `check (macos-latest)` **success**,
+  `check (windows-latest)` **success**, `native-aot` **success**, `compare-trails` **success**. All five jobs,
+  the first all-green run of this branch's gate on Windows since T3. The run before it,
+  [48702758359](https://github.com/tgg12321/economicon/actions/runs/48702758359) on `41094b4` (before the
+  merge), was also green on all five, so Windows went green on the second fix to this goal's own frame-time
+  test and `main`'s three faults did not recur in either run. T9's last acceptance criterion is met.
+- **The full gate here, after the merge:** `pwsh -NoProfile -File scripts/check.ps1 -Full` gives
+  **GREEN in 556.4s** (build 29.5s, tests (all) 523.9s, guard scan 3.0s) on the owner's PC in use, with the
+  agent job holding this session to half its processors. Before the merge it was 460.9s on the same measure;
+  the growth is `main`'s own new tests (persistence, run reports, rules division), not this goal's. The fast
+  gate - the developer loop - is **GREEN in 22.7s** (build 7.4s, fast tests 12.8s, guard scan 2.5s) against
+  the 50.1s measured before the merge on a busier moment and `m4-gpu-spike`'s 9.7s before this goal.
+- **`../tradegame-game` (`89dfc51`, on `main`) built against this worktree:** with `EngineRoot` set to
+  `C:/Users/Trenton/source/repos/economicon--m4-render-core/`
+  (`dotnet msbuild src/Game/Game.csproj -getProperty:EngineRoot` prints that path),
+  `pwsh -NoProfile -File scripts/check.ps1 -Full` gives **GREEN in 23.2s** (build 16.1s, tests (all) 6.5s,
+  guard scan 0.5s), and `git -C ../tradegame-game status --porcelain` prints nothing. No file in that repo
+  was changed.
+- **The merge's one conflict worth naming:** `main` added `Economicon.Persistence`, and this goal had
+  rewritten `PresentationArchitectureTests.ProjectsHeldApartFromPresentation_...` to read its list from the
+  repo's project files. The merge added `Economicon.Persistence` to that test's expected list, which is the
+  list growing with `main` exactly as the rewritten test intends. Nothing else in the merge touched this
+  goal's files.
+
+No new "Notes for review" entries: the notes the fast and full checks print are the ones T9 already recorded
+above, unchanged by the merge.
+
+**What is left in the goal.** With T9 passing, no task is workable: T8 waits on questions.md **Q2** (the
+owner's call on the provisional median of the sprites-load scene - 3 ms guessed, 3.65 to 3.80 ms measured,
+with the two non-provisional limits met with room), and T10 waits on `m4-platform-input` reaching `main`
+(`src/Economicon.Platform` on `origin/main` holds `App.cs` and `PlatformException.cs` and no window type, so
+the swapchain has nothing to attach to yet). status.md is `stuck` on Q2.
