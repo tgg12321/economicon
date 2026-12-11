@@ -27,7 +27,7 @@ public class RulesCommandTests
         // compares this output byte for byte with the JIT build's, and looks in it for the fingerprint
         // RuleSamplesTests holds every row's bits to.
         var expected = FormattableString.Invariant(
-            $$"""{"samples":10000,"rows":82800,"rowsThatFail":23676,"fingerprint":"0x{{RuleSamplesTests.RecordedFingerprint:X16}}"}""")
+            $$"""{"samples":10000,"rows":82912,"rowsThatFail":23133,"fingerprint":"0x{{RuleSamplesTests.RecordedFingerprint:X16}}"}""")
             + "\n";
         Assert.Multiple(() =>
         {
@@ -47,7 +47,7 @@ public class RulesCommandTests
         var exitCode = Program.Run(["rules", "samples"], output, error);
 
         var expected = FormattableString.Invariant(
-            $"10000 sample rules over 82800 rows, 23676 of them abandoned: fingerprint 0x{RuleSamplesTests.RecordedFingerprint:X16}")
+            $"10000 sample rules over 82912 rows, 23133 of them abandoned: fingerprint 0x{RuleSamplesTests.RecordedFingerprint:X16}")
             + output.NewLine;
         Assert.Multiple(() =>
         {

@@ -78,7 +78,7 @@ public sealed class ModuleBuilder
 
     /// <summary>
     /// Makes a table store for the world being built and registers it under <paramref name="id"/>: the world
-    /// owns it and gives it by that ID (<see cref="World.GetStore"/>), and the module hands the store it gets
+    /// owns it and gives it by that ID (<see cref="World.GetStore(Economicon.Core.NamespacedId)"/>), and the module hands the store it gets
     /// back to the systems it registers. The builder makes the store, not the module, so every world gets a
     /// store of its own however often the same module object registers. Two stores under one ID fail the
     /// world's load once every module has registered, naming both modules.
@@ -135,13 +135,13 @@ public sealed class ModuleBuilder
     public Component<T> AddComponent<[DynamicallyAccessedMembers(ComponentLayout.Fields)] T>(NamespacedId id)
         where T : unmanaged
     {
-        var refused = ComponentLayout.WhyNotHeld(typeof(T), Unsafe.SizeOf<T>());
+        var refused = ComponentLayout.WhyNotHeld(typeof(T), Unsafe.SizeOf<T>(), out var fields);
         if (refused is not null)
         {
             throw new ArgumentException($"Component '{id}' cannot hold {typeof(T)}: {refused}.", nameof(id));
         }
 
-        var component = new Component<T>(id, Module, _entities);
+        var component = new Component<T>(id, Module, _entities, fields);
         _entities.Add(component);
         return component;
     }

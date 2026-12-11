@@ -149,6 +149,7 @@ Economicon.Sim.WorldSystemTimes
 override Economicon.Sim.ModuleVersion.GetHashCode() -> int
 override Economicon.Sim.ModuleVersion.ToString() -> string!
 static Economicon.Sim.InvariantFailure.Overflow.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.ModuleVersion.TryParse(string? text, out Economicon.Sim.ModuleVersion version) -> bool
 static Economicon.Sim.ModuleVersion.operator !=(Economicon.Sim.ModuleVersion left, Economicon.Sim.ModuleVersion right) -> bool
 static Economicon.Sim.ModuleVersion.operator ==(Economicon.Sim.ModuleVersion left, Economicon.Sim.ModuleVersion right) -> bool
 static Economicon.Sim.WorldSystemTimes.Of(Economicon.Sim.World! world) -> Economicon.Core.ScenarioSystemTimes![]!
@@ -426,6 +427,12 @@ static Economicon.Sim.CoreLoadModule.VisitId(int visit) -> Economicon.Core.Names
 static Economicon.Sim.CoreLoadModule.WeightId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.WorldStateHashes.Over(System.Collections.Generic.IReadOnlyList<Economicon.Sim.World!>! worlds) -> Economicon.Core.ScenarioStateHashes!
 static Economicon.Sim.WorldSystemTimes.Over(System.Collections.Generic.IReadOnlyList<Economicon.Sim.World!>! worlds) -> Economicon.Core.ScenarioSystemTimes![]!
+Economicon.Sim.World.GetModule(int order) -> Economicon.Core.NamespacedId
+Economicon.Sim.World.StateHashNow() -> ulong
+Economicon.Sim.TableStore.ColumnCount.get -> int
+Economicon.Sim.TableStore.ColumnTypeAt(int column) -> System.Type!
+Economicon.Sim.World.GetStore(int order) -> Economicon.Sim.IStateStore!
+Economicon.Sim.World.StoreCount.get -> int
 Economicon.Sim.CommandLoadEvent
 Economicon.Sim.CommandLoadEvent.CommandLoadEvent() -> void
 Economicon.Sim.CommandLoadEvent.CommandLoadEvent(long Value) -> void
@@ -487,3 +494,6 @@ Economicon.Sim.CoreLoadModule.FieldBoundInvariants.get -> int
 Economicon.Sim.CoreLoadModule.FieldBoundInvariants.init -> void
 const Economicon.Sim.CoreLoadModule.ScenarioFieldBoundInvariants = 10 -> int
 static Economicon.Sim.CoreLoadModule.FieldBoundId(int bound) -> Economicon.Core.NamespacedId
+Economicon.Sim.Component.FieldCount.get -> int
+Economicon.Sim.Component.FieldTypeAt(int field) -> System.Type!
+Economicon.Sim.Component.TryReadField(Economicon.Core.EntityId entity, int field, out long value) -> bool

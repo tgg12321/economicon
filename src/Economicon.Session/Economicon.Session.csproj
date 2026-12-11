@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.Session</RootNamespace>
+    <!-- Tier L because the session decides command order (work/m2-play-sessions/goal.md, Decisions). -->
+    <EconomiconSimTier>L</EconomiconSimTier>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt, which the package
+         finds beside the project: an undeclared, removed or changed public member fails the build. Private,
+         so projects that reference Economicon.Session are not checked. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- A simulation assembly needs Economicon.Core for its tier stamp. -->
+    <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
+    <!-- The session sits on the transport its peers talk through (design section 3: Net, Session). -->
+    <ProjectReference Include="../Economicon.Net/Economicon.Net.csproj" />
+  </ItemGroup>
+</Project>

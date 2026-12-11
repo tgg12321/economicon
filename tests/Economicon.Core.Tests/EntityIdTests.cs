@@ -69,6 +69,34 @@ public class EntityIdTests
         Assert.That(thrown.Message, Does.Contain(text).And.Contain("slot#reuse"));
     }
 
+    [Test]
+    public void TryParse_OfTheTextAnIdPrints_GivesTrueAndAnEqualId()
+    {
+        var allocator = new EntityIdAllocator(8);
+        var allocated = allocator.Allocate();
+
+        var read = EntityId.TryParse(allocated.ToString(), out var parsed);
+
+        Assert.That((read, parsed), Is.EqualTo((true, allocated)));
+    }
+
+    // Whatever Parse throws for, TryParse says no to: a caller that asks rather than catching gets the same
+    // answer about the same text.
+    [TestCase("", TestName = "TryParse_OfNothing_IsFalse")]
+    [TestCase("5", TestName = "TryParse_WithNoMark_IsFalse")]
+    [TestCase("1#2#3", TestName = "TryParse_WithMoreThanOneMark_IsFalse")]
+    [TestCase("#3", TestName = "TryParse_WithNoSlot_IsFalse")]
+    [TestCase("5#", TestName = "TryParse_WithNoReuseCounter_IsFalse")]
+    [TestCase("-1#2", TestName = "TryParse_OfANegativeSlot_IsFalse")]
+    [TestCase(" 1#2", TestName = "TryParse_OfASlotWithSpaceAroundIt_IsFalse")]
+    [TestCase("2147483648#1", TestName = "TryParse_OfASlotOverWhatASlotCanBe_IsFalse")]
+    public void TryParse_OfTextThatIsNotASlotAndAReuseCounter_IsFalseAndGivesNoId(string text)
+    {
+        var read = EntityId.TryParse(text, out var parsed);
+
+        Assert.That((read, parsed), Is.EqualTo((false, default(EntityId))));
+    }
+
     // One total order over IDs from different slots and from different reuses of one slot: later storage
     // iterates its rows in it, so it may not depend on how the IDs' texts compare.
     [Test]

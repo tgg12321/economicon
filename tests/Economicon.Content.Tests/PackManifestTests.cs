@@ -271,6 +271,7 @@ public class PackManifestTests
     [TestCase("1.0.0")]
     [TestCase(">=1.0.0")]
     [TestCase("[2.0.0,1.0.0]")]
+    [TestCase("(1.0.0,1.0.1)")]      // excluded bounds with no version between them, so no game could load it
     [TestCase("")]
     public void Read_AMalformedGameVersionRange_IsMalformedGameVersionsAtItsLineNamingIt(string range)
     {
@@ -331,6 +332,196 @@ public class PackManifestTests
     public void DuplicateIdFault_NoPacksAtAll_IsNull()
     {
         Assert.That(PackManifest.DuplicateIdFault([]), Is.Null);
+    }
+
+    // The object form of an entry is what carries a range: a pack ID and the versions of it this pack needs.
+    [Test]
+    public void Read_ADependencyWithARange_GivesItsIdAndTheRangeItNeeds()
+    {
+        var manifest = Readable("""
+            {
+              "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+              "dependencies": [{ "id": "base", "versions": "[1.2.0,2.0.0)" }]
+            }
+            """);
+
+        var dependency = manifest.Dependencies.Single();
+        Assert.That(dependency.Id, Is.EqualTo("base"));
+        Assert.That(dependency.Versions!.Value.ToString(), Is.EqualTo("[1.2.0,2.0.0)"));
+    }
+
+    // Every pack written before dependency ranges existed names its dependencies this way, and an entry that
+    // carries no range means what it has always meant: any version of that pack.
+    [Test]
+    public void Read_ADependencyNamedByIdAlone_CarriesNoRange()
+    {
+        var manifest = Readable("""
+            {
+              "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+              "dependencies": ["base"]
+            }
+            """);
+
+        Assert.That(manifest.Dependencies.Single().Id, Is.EqualTo("base"));
+        Assert.That(manifest.Dependencies.Single().Versions, Is.Null);
+    }
+
+    [Test]
+    public void Read_ADependencyEntryNamingOnlyItsId_CarriesNoRange()
+    {
+        var manifest = Readable("""
+            {
+              "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+              "dependencies": [{ "id": "base" }]
+            }
+            """);
+
+        Assert.That(manifest.Dependencies.Single().Id, Is.EqualTo("base"));
+        Assert.That(manifest.Dependencies.Single().Versions, Is.Null);
+    }
+
+    [Test]
+    public void Read_BothFormsOfEntryInOneManifest_KeepsEachAsItWasWritten()
+    {
+        var manifest = Readable("""
+            {
+              "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+              "dependencies": ["base", { "id": "other.pack", "versions": "[1.2.3]" }]
+            }
+            """);
+
+        Assert.That(manifest.Dependencies.Select(each => each.Id), Is.EqualTo(WholeDependencies));
+        Assert.That(manifest.Dependencies[0].Versions, Is.Null);
+        Assert.That(manifest.Dependencies[1].Versions!.Value.ToString(), Is.EqualTo("[1.2.3]"));
+    }
+
+    // The ID and the range are two different things for a modder to fix, so each keeps its own line.
+    [Test]
+    public void Read_ADependencyWrittenOverSeveralLines_GivesTheIdAndTheRangeTheirOwnLines()
+    {
+        var manifest = Readable("""
+            {
+              "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+              "dependencies": [
+                {
+                  "id": "base",
+                  "versions": "[1.2.0,)"
+                }
+              ]
+            }
+            """);
+
+        var dependency = manifest.Dependencies.Single();
+        Assert.That(dependency.Where.Line, Is.EqualTo(5));
+        Assert.That(dependency.VersionsWhere.Line, Is.EqualTo(6));
+    }
+
+    [TestCase("1.2.0")]
+    [TestCase(">=1.2.0")]
+    [TestCase("[2.0.0,1.0.0]")]
+    [TestCase("(1.0.0,1.0.1)")]      // excluded bounds with no version between them, so no pack could match it
+    [TestCase("")]
+    public void Read_ADependencyRangeThatIsNotARange_IsMalformedDependencyVersionsAtItsLineNamingIt(string range)
+    {
+        var fault = Fault($$"""
+            {
+              "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+              "dependencies": [
+                { "id": "base", "versions": "{{range}}" }
+              ]
+            }
+            """);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.MalformedDependencyVersions));
+        Assert.That(fault.Where.Line, Is.EqualTo(4));
+        Assert.That(fault.Ids.Single(), Is.EqualTo(range));
+    }
+
+    [Test]
+    public void Read_ADependencyEntryWithNoPackId_IsMissingFieldAtTheEntrysLineNamingTheIdField()
+    {
+        var fault = Fault("""
+            {
+              "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+              "dependencies": [
+                { "versions": "[1.2.0,)" }
+              ]
+            }
+            """);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.MissingField));
+        Assert.That(fault.Where.Line, Is.EqualTo(4));
+        Assert.That(fault.Ids.Single(), Is.EqualTo("id"));
+    }
+
+    // Optional dependencies, load-before rules and incompatibilities are not fields yet, so a pack cannot
+    // write one and be left believing it was understood.
+    [Test]
+    public void Read_ADependencyEntryWithAFieldItDoesNotHave_IsUnknownFieldAtItsLineNamingIt()
+    {
+        var fault = Fault("""
+            {
+              "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+              "dependencies": [
+                { "id": "base", "optional": true }
+              ]
+            }
+            """);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.UnknownField));
+        Assert.That(fault.Where.Line, Is.EqualTo(4));
+        Assert.That(fault.Ids.Single(), Is.EqualTo("optional"));
+    }
+
+    [TestCase("""{ "id": 7, "versions": "(,)" }""", "id")]
+    [TestCase("""{ "id": "base", "versions": 7 }""", "versions")]
+    [TestCase("""{ "id": "base", "versions": null }""", "versions")]
+    [TestCase("""{ "id": "base", "versions": ["(,)"] }""", "versions")]
+    public void Read_ADependencyEntrysFieldOfTheWrongType_IsWrongFieldTypeNamingTheField(string entry, string field)
+    {
+        var fault = Fault($$"""
+            {
+              "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+              "dependencies": [{{entry}}]
+            }
+            """);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.WrongFieldType));
+        Assert.That(fault.Ids.Single(), Is.EqualTo(field));
+    }
+
+    [Test]
+    public void Read_AMalformedPackIdInADependencyEntry_IsMalformedPackIdAtTheIdsLineNamingIt()
+    {
+        var fault = Fault("""
+            {
+              "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+              "dependencies": [
+                { "id": "Bad One", "versions": "(,)" }
+              ]
+            }
+            """);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.MalformedPackId));
+        Assert.That(fault.Where.Line, Is.EqualTo(4));
+        Assert.That(fault.Ids.Single(), Is.EqualTo("Bad One"));
+    }
+
+    [TestCase("7")]
+    [TestCase("null")]
+    [TestCase("[]")]
+    [TestCase("true")]
+    public void Read_ADependencyEntryOfNeitherForm_IsWrongFieldTypeNamingDependencies(string entry)
+    {
+        var fault = Fault($$"""
+            {
+              "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+              "dependencies": [{{entry}}]
+            }
+            """);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.WrongFieldType));
+        Assert.That(fault.Ids.Single(), Is.EqualTo("dependencies"));
     }
 
     private static PackManifest Readable(string text, string pack = Pack)

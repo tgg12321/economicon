@@ -357,11 +357,11 @@ public class DiagCommandTests
 
         Program.Run(["frobnicate"], output, error);
 
+        // The verbs it names are the table's own, which is what help lists: a verb added to one is in both
+        // (HelpCommandTests holds that the two are the same list).
         Assert.That(
             error.ToString(),
-            Is.EqualTo(
-                "Unknown command 'frobnicate'. Commands: bench, content, diag, hash-trail, info, rules"
-                + error.NewLine));
+            Is.EqualTo($"Unknown command 'frobnicate'. Commands: {Verbs.Names}{error.NewLine}"));
     }
 
     /// <summary>

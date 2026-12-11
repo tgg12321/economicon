@@ -23,6 +23,7 @@ internal enum RuleTokenKind
     Minus,
     Star,
     Slash,
+    SlashSlash,
     Less,
     LessOrEqual,
     Greater,
