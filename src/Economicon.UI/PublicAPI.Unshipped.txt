@@ -152,6 +152,7 @@ Economicon.UI.RegisteredFont.RegisteredFont(Economicon.Core.NamespacedId Id, Eco
 Economicon.UI.RegisteredFont.State.get -> Economicon.UI.FontState
 Economicon.UI.RegisteredFont.State.init -> void
 Economicon.UI.TextLayout
+Economicon.UI.TrueTypeFonts
 const Economicon.UI.FontLibrary.FontFileExtension = ".ttf" -> string!
 const Economicon.UI.FontLibrary.FontFolder = "fonts" -> string!
 const Economicon.UI.PackFontResult.NoFont = -1 -> int
@@ -186,6 +187,7 @@ static Economicon.UI.PackFontResult.operator ==(Economicon.UI.PackFontResult lef
 static Economicon.UI.RegisteredFont.operator !=(Economicon.UI.RegisteredFont left, Economicon.UI.RegisteredFont right) -> bool
 static Economicon.UI.RegisteredFont.operator ==(Economicon.UI.RegisteredFont left, Economicon.UI.RegisteredFont right) -> bool
 static Economicon.UI.TextLayout.Of(System.ReadOnlySpan<char> text, Economicon.UI.IFontFace! face, int pixelSize, int wrapWidth, System.Span<Economicon.UI.LaidOutGlyph> glyphs, int? lineHeight = null) -> Economicon.UI.LaidOutText
+static Economicon.UI.TrueTypeFonts.Read(System.ReadOnlyMemory<byte> file) -> Economicon.UI.IFontFace!
 virtual Economicon.UI.FontFileReader.Invoke(System.ReadOnlyMemory<byte> file) -> Economicon.UI.IFontFace!
 ~override Economicon.UI.AtlasGlyph.Equals(object obj) -> bool
 ~override Economicon.UI.AtlasGlyph.ToString() -> string

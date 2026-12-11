@@ -7,6 +7,10 @@
          finds beside the project: an undeclared, removed or changed public member fails the build. Private,
          so projects that reference Economicon.UI are not checked. -->
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <!-- The TrueType rasterizer behind the font interface. Only this project sees these types: the public
+         API files below name none of them, so a different rasterizer is a change to one file. -->
+    <PackageReference Include="FontStashSharp.Base" />
+    <PackageReference Include="FontStashSharp.Rasterizers.StbTrueTypeNext" />
   </ItemGroup>
   <ItemGroup>
     <!-- The atlas writes its pages as PNG through Economicon.Core's shared encoder, so an agent can open

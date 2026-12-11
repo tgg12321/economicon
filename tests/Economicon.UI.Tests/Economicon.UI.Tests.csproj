@@ -20,6 +20,8 @@
       every machine and from a path no checkout layout decides, as Economicon.Content.Tests copies them.
     -->
     <Content Include="../../testmods/packs/**/*" LinkBase="testpacks" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The committed real font (TrueTypeFaceTests), copied the same way. -->
+    <Content Include="../../testmods/fonts/**/*" LinkBase="testfonts" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />

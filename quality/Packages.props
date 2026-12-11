@@ -26,5 +26,11 @@
     <PackageVersion Include="System.IO.Hashing" Version="10.0.15" />
     <!-- SDL3 with its C# bindings: the platform layer and SDL_gpu (design sections 10 and 11). -->
     <PackageVersion Include="ppy.SDL3-CS" Version="2026.1002.1" />
+    <!-- The font rasterizer, granted by the owner on 2026-12-11 for Economicon.UI alone: the glyph
+         interface's shape (FontStashSharp.Base, Zlib) and the pure-managed TrueType reader behind it
+         (FontStashSharp.Rasterizers.StbTrueTypeNext, Zlib, bringing StbTrueTypeNext, Unlicense OR MIT).
+         Nothing else from the library: our own atlas and layout sit above this. -->
+    <PackageVersion Include="FontStashSharp.Base" Version="1.3.1" />
+    <PackageVersion Include="FontStashSharp.Rasterizers.StbTrueTypeNext" Version="1.3.1" />
   </ItemGroup>
 </Project>
