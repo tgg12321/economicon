@@ -2160,3 +2160,146 @@ the multi-slot scenario whose trail reads as the order a tick applied its orders
   time, so a wall-clock value written into the log would be the same in both. The run id differs between
   them, which is what the test does catch; a clock in the log would have to be caught by the hash-comparison
   job or by a test that runs the verb with two clocks.
+
+## progress.md was repaired before round 2 (2026-12-11)
+
+`cc59ad2` ("docs: record adversary round 1") had written this file's T4-to-T10 block twice (1,317 identical
+lines) and the round 1 record twice, in two versions, and had stranded the paragraph that reports the gate
+going green after the stray `Directory.Build.props` was removed in the middle of T3's entry. Repaired here
+with no content lost: one copy of each task entry, one round 1 record keeping the fuller text (the
+`ScratchFolder` root cause) and the final CI paragraph from the other, and that stranded paragraph moved back
+beside the gate run it describes. 3,583 lines to 2,162; every decision record (T1 to T13) and the round 1
+record are still here, which round 2 checked and confirmed.
+
+## Adversary round 2 (2026-12-11)
+
+**Verdict: FIX FIRST** - but on a new finding, not on round 1's. **All three of round 1's findings are
+genuinely fixed**, each with a probe the round 1 defect would have failed. Its own
+`pwsh -NoProfile -File scripts/check.ps1 -Full` at `066817d`, in its own detached worktree: **GREEN in 753.9s**
+(build 63.3s, tests 687.1s, guard scan 3.4s) with the same seven notes for review this branch has had all
+along and no new one.
+
+### Round 1's three findings, re-checked
+
+1. **A turn that does not fit one message (T11): fixed.** It re-derived the arithmetic
+   (`TurnHeaderBytes` 13 + 24 a record + the payloads against `PeerMessage.LargestTurnBytesOfAPileOf`) and
+   found both `ByteWriter` and the loopback's `Send` treat the limit as inclusive, so the exact boundary is
+   legal. It then drove the **exact largest turn the engine's defaults can gather, which no test had**: 4,096
+   commands of a 16-byte payload in one tick - exactly the pile's 4,096 commands and 65,536 payload bytes, a
+   turn of exactly 163,853 bytes, `PlaySessionBuilder.DefaultMessageByteLimit` to the byte. All 4,096 reach
+   the world, `Tick` is 1 and `WaitingOnTurnForTick` is -1. One past the pile (4,097) gives exactly one
+   `InvalidOperationException` out of `TryAdvance`, then the tick runs with the 4,096 it kept and the session
+   reaches tick 2: each refusal consumes one message, so the state is leavable, which is the contract T11
+   documented. Turn delay 3 with a full pile across ticks: 8 ticks, no refusal. The smallest inbox a loopback
+   allows for the engine's message limit: `Submit` refuses while the inbox is full, the turn still sends, play
+   continues. Through the binary: `econ run` of a scenario with 4,096 orders after tick 0 (a turn of 114,701
+   bytes, which the old 65,536-byte limit could not have written) exits 0, `"pass":true`, 4,096 applied. It
+   confirmed the build refusal is the only entry point (`PlaySessionBuilder.Build()`) and that it runs before
+   `OrderingPeer` is constructed, so the `int` cast there cannot be reached with an over-`int` value.
+2. **A scenario with many orders in one tick (T12): fixed.** Eight probes, every one ending in exit 2 with a
+   readable message and no run folder, or running cleanly: 4,096 after tick 0 runs; 4,097 is refused naming
+   `commands[4096]`; **4,097 of tick 0 split across the file** (2,000, then 4,096 of tick 2, then 2,097 more
+   of tick 0) is refused at the right entry, so the per-`afterTick` counting is not fooled by interleaving or
+   file order; 20,480 orders spread 4,096 over each of ticks 0 to 4 runs and applies them all; `afterTick`
+   2147483646 and 2147483648 are both refused without a crash. It could reach no unhandled exception, no
+   stack trace, no non-2 exit and no half-written run folder from any scenario file. Of round 1's three
+   sizes, 2,341 now simply runs (T11 fixed that one) and 5,000 and 30,000 take the read-time refusal.
+3. **File order deciding sequence (T13): fixed.** It re-ran T13's own mutation (the comparator cut to
+   `commands[left].AfterTick.CompareTo(commands[right].AfterTick)`) and got **RED in 55.8s with exactly one
+   failing test**, the new 20-order one, failing on all three of its assertions. Its own mutation - the log
+   writer iterating a tick's queue backwards, which both runs would do identically so the two-runs test is
+   blind to it - is killed by three tests including the new one. And a clock in the log header does not
+   compile: `error RS0030: The symbol 'DateTime.UtcNow' is banned in this project`.
+
+### Its new finding, outside round 1's three: an order submitted after tick 2147483647
+
+**A scenario order with `"afterTick": 2147483647` is accepted instead of refused, and then never submitted.**
+`ScenarioFile.Commands.cs:100` (`ASubmitTick`) computes `var target = after + OnePlayerSession.TurnDelay;` in
+`int`, so at `int.MaxValue` the sum wraps to `int.MinValue`, `target < ticks` is true and the order passes the
+read. Nothing in the run ever has `AfterTick == 2147483647`, so the order is silently dropped: the run exits 0
+and says `"pass":true` with one fewer order than the file lists, and `report.json` counts only the orders that
+were submitted. Its neighbour behaves as goal.md says - `afterTick` 2147483646 exits 2 with
+`'commands[0].afterTick' is 2147483646, so the order would be applied in tick 2147483647, and the run's ticks
+are 0 to 5.` Read in this session and confirmed: the line is `int` arithmetic, and the same reader already
+counts payload bytes in `long` "because what a file lists is bounded by nothing the engine chose", so this is
+the one place in it that still does not. It touches goal.md's *Refusals* clause ("its target tick (submit tick
++ k) is past the scenario's tick count") at that clause's own boundary, and a scenario file is this goal's own
+input. The fix is one line (`(long)after + OnePlayerSession.TurnDelay`; the message already prints `target`
+and `ticks` promotes) plus one test in `ScriptedCommandTests`.
+
+**It earns no task, by the finish rule**: this was the second round, and the skill says a second round that
+still finds a real problem adds no task - the finding goes to the owner in the summary, with the goal's status
+"needs owner". It is listed there with the one-line fix. The three findings the round was called for are
+fixed.
+
+### Its notes that become follow-ups, not tasks
+
+- **The "per tick" half of T12's limit is not pinned by a test.** Keying `RefuseMoreThanOneTickCarries`'
+  dictionary on a constant instead of `command.AfterTick` - counting the limit across the whole file rather
+  than per tick - leaves the suite green, because no test has more than 4,096 orders across several ticks. The
+  behaviour is right today (its 20,480-order, five-tick probe runs and applies them all); nothing holds it.
+- **The "no stack trace from a scenario file" promise is inductive, not structural.**
+  `ScriptedCommands.SubmitThoseAfter` is still called outside any `catch` (T12 chose prevention, which is the
+  better design), so the promise rests on the read-time refusals staying complete - and the new finding above
+  is exactly that kind of gap. A `catch` in `ScenarioRun.AdvanceTick` turning anything that escapes into a run
+  error would make it structural.
+- **The scenario reader does not bound one order's payload against the session's 1,024-byte limit.** Engine
+  command types save it today, because `CommandType<TInput>.TryRead` calls `ExpectEnd` so an over-long payload
+  fails `CommandPayloadReads` and is refused at exit 2. A mod whose command type reads a genuinely
+  variable-length payload over 1,024 bytes would reach `PlaySession.Submit`'s `ArgumentException` unhandled.
+- **The pile and the world's command queue are not checked against each other.** T11 made the pile and the
+  transport agree; a host that builds a `World` with a `CommandCapacity` below the session's
+  `GatheredCommandCapacity` would still half-submit a turn and wait on that tick for good. Unreachable from
+  the engine (both builders default to 4,096 and 65,536, and no scenario setting changes the queue), and
+  `World` exposes no capacities, so a check needs a new property. It belongs with the multi-peer work, beside
+  the already-logged full-inbox follow-up.
+- **`PeerMessage.LargestTurnBytesOfAPileOf` is internal**, so a host that tunes the capacities cannot ask the
+  engine what message limit it needs; it reads the number out of the refusal `Build()` gives it. A public
+  `PlaySessionBuilder.MessageByteLimitNeeded` would save the round trip.
+- **Every session now holds three buffers of about 160 KB instead of three of about 64 KB** (T11's cost,
+  recorded there). Sweeps build one session at a time, so it saw no cost; a host running many sessions at once
+  pays about 500 KB each.
+- It did not re-measure the bench budget or the allocation tests beyond what `check.ps1 -Full` runs; both are
+  in the suite and were green, and round 1's performance probes stand.
+
+### The local gate in this session, and a fast test that breached its tier under load again
+
+The goal worktree's `pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 736.0s** (build 44.9s, tests
+683.5s, guard scan 7.7s), the seven notes for review and no new one.
+
+The fast check that the stop hook runs at the end of a turn went **red once** while that full run and two
+other sessions' builds were all on the machine:
+`WorkerBytesTests.MeasureEveryThread_OfAJobWhoseWorkersAllocate_AnswersTheirBytesAndNoneOfItsOwn` took 2.0 s
+against the fast tier's 1 s. It is **not this goal's test**:
+`git diff origin/main...HEAD -- tests/Economicon.Core.Tests/Jobs/WorkerBytesTests.cs` is empty, so the file is
+byte for byte `main`'s, and the same test passed inside both full runs. This is the second test to do this on
+this branch under load, after `WorldSharedPoolTests.Advance_OfTwoWorldsOnOneSharedPoolFromTwoThreads_...` in
+T10, and the same follow-up covers both: a wall-clock test whose budget only holds on an idle PC is wrong
+(workflow doc), and these two measure threads they share with every other fixture. Not this goal's tests and
+not a *Done when* item, so a follow-up rather than a task.
+
+### CI
+
+**Green at the branch head `066817d`** (run 48728209340, 21m41s): `check (ubuntu-latest)`,
+`check (windows-latest)`, `check (macos-latest)`, `native-aot` and `compare-trails` all succeeded. With the
+sibling repo's gate below, the *Gates* item is fully met.
+
+### The sibling game repo's gate, the last clause of *Gates*
+
+`../tradegame-game` on `main` at `89dfc51`, `git status --porcelain` empty before the run, the environment
+variable `EngineRoot` set to this worktree's path with its trailing slash, working directory in that repo:
+`pwsh -NoProfile -File scripts/check.ps1 -Full` gave `[ok] build 22.6s`, `[ok] tests (all) 19.5s`,
+`[ok] guard scan 0.6s`, **GREEN in 42.7s**, exit 0, and `git status --porcelain` printed nothing afterwards -
+**no file in that repo changed and no commit was made there.** That it was *this* worktree's engine: the
+game's `src/Game/bin/Release/net10.0/Economicon.Core.dll` is byte for byte this worktree's
+`src/Economicon.Core/bin/Release/net10.0/Economicon.Core.dll` (both MD5 `7CD9B8F1ABFA73DDCA60C22057FFFA9B`,
+103,936 bytes), while the main checkout's copy is a different file (`583E840195F58A8C2F968D0A62D6CE9B`,
+101,376 bytes).
+
+### The goal's two `git grep`s, re-derived at this head
+
+`World.Advance` outside tests: `src/Economicon.Session/PlaySession.cs:213` (the session) and
+`src/Economicon.Cli/`'s own bench scenarios (`EngineSuite.cs`, `EngineSuite.CoreLoad.cs`,
+`EngineSuite.CommandLoad.cs`, `EngineSuite.EntityLoad.cs`, `EngineSuite.ScheduleLoad.cs`,
+`CoreLoadWorlds.cs`), plus `testmods/TestMod/NightShiftBenchmark.cs`, which is the stand-in mod's own
+benchmark. No engine file names TestMod: `git grep -ln TestMod -- src/` has no hit.
