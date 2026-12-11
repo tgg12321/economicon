@@ -20,14 +20,16 @@ public class PngDecoderFuzzTests
     private const string Name = "packs/fuzz/art/case.png";
 
     // Limits far under the defaults, so a case that would read or inflate without bound is stopped in
-    // microseconds and the target can say that no picture came back past one. The values themselves are
-    // what the unit tests cover; what is held here is that nothing gets past them.
+    // microseconds and the target can say that no picture came back past one. Every one of them is reachable
+    // by a drawn or mutated file: the largest picture drawn below is 8 by 8 four-byte pixels, 264 bytes of
+    // rows, and a mutated header asking for more than 512 of them is refused by the inflated-byte limit
+    // rather than by the pixel count. The values themselves are what the unit tests cover.
     private static readonly PngLimits Limits = new()
     {
         MaxDimension = 64,
         MaxPixels = 256,
         MaxChunkBytes = 1024,
-        MaxInflatedBytes = 4096,
+        MaxInflatedBytes = 512,
     };
 
     // The bytes a PNG is really made of: the signature, the chunk types the decoder knows and some it does

@@ -79,8 +79,10 @@ internal sealed class PngChunks(Stream file, string name, PngLimits limits)
         Type = BinaryPrimitives.ReadUInt32BigEndian(_header.AsSpan(4));
 
         // Judged against what the chunk declares before a byte of it is read, which is the only thing a
-        // chunk's length can be trusted for: nothing here is sized by it (design section 8).
-        if (length > (uint)limits.MaxChunkBytes)
+        // chunk's length can be trusted for: nothing here is sized by it (design section 8). A chunk may
+        // declare up to 2^32-1 and the limit is an int, so the comparison is made in long: every chunk PNG
+        // allows is either under the limit or refused, and never read as a negative length.
+        if (length > limits.MaxChunkBytes)
         {
             throw Fault(FormattableString.Invariant(
                 $"chunk {TypeName} says it holds {length} bytes, and this engine reads chunks of at most ")

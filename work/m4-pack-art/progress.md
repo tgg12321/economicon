@@ -613,3 +613,148 @@ lists is T2's `src/Economicon.Core/PublicAPI.Unshipped.txt`, reasoned in T2's en
   length.** `width * height * 4` is an `int` multiply; at the default 16,384 the largest image is
   1,073,741,824 bytes, which fits, but a caller who raised both limits could pass that. T4 owns the limits
   and is where a check on the limits themselves belongs.
+
+## T4: the limits, and the fuzz target that keeps them (2026-12-11)
+
+The reader now holds a file to all five of T1's limits and a CsCheck target drives it with 10,000 random and
+mutated files a run. `PngLimits` gained the two limits T2 left to this task, `MaxChunkBytes` (64 MiB) and
+`MaxInflatedBytes` (67,125,248), and the decoder refuses limits it could not honour at all. Every refusal
+names the limit it hit and the file it was given.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 39.4s and again in 41.8s. The fast tier
+took 11.0s before this task and 11.0s then 13.6s after it, the spread being what else runs on the PC rather
+than this task: the fuzz target is in the slow tier, and the five tests added to the fast tier take 0.2s
+between them. 121 tests under `FullyQualifiedName~PngDecoder` pass. The tests that carry the acceptance:
+
+- `Read_AnImageWiderThanTheLimitAllows_IsRefused` and `Read_MorePixelsThanTheLimitAllows_IsRefused` (T2's,
+  for the two limits judged in the header), `Read_AChunkLongerThanTheLimitAllows_IsRefused` and
+  `Read_MoreInflatedBytesThanTheLimitAllows_IsRefused` (new). Each passes a tightened `PngLimits` rather than
+  a huge file, so each also proves the limit is the caller's to set (goal.md's *Moddability*).
+- `PngDecoderAllocationTests.Read_AFileDeclaringFarMorePixelsThanTheLimit_IsRefusedWithoutAllocatingThem`: a
+  file of a few hundred bytes whose header claims 16,000 by 16,000 pixels, which is 1,024,000,000 bytes of
+  pixels. Refused having allocated **67,688 bytes a run** over four runs with `Allocation.Measure`, which is
+  15,000 times under the claim; nearly all of it is the chunk walk's 64 KiB buffer for the bytes of a chunk
+  it reads past. The test's allowance is 96 KiB.
+- `PngDecoderAllocationTests.Read_AFileWhoseDataInflatesFarPastItsHeader_IsStoppedWithoutAllocatingWhatItInflatesTo`:
+  a file whose header says 4 by 3 and whose deflate stream holds 16,781,312 bytes of rows, 329,045 times what
+  the header implies. Stopped at the byte after the rows the header asks for, having allocated **67,832 bytes
+  a run**, 247 times under what it inflates to.
+- `PngDecoderTests.PngDecoder_MorePixelsThanAnArrayOfThemHolds_IsRefused` and
+  `PngDecoder_AWiderImageThanARowOfItHolds_IsRefused`: the T3 follow-up, below.
+- `PngDecoderFuzzTests.Read_AnyBytesAtAll_GivesAPictureWithinTheLimitsOrOneRefusal` (`[Category("Slow")]`,
+  10,000 cases): **10,000 cases, 424 pictures decoded, 130 ms** for the whole sample, no escape. Every case
+  gives a picture inside the limits (its size, its pixel count and four bytes a pixel all checked) or one
+  `PngFormatException` whose message starts with the name the target passed in; anything else escapes the
+  target, and the run is held to a tenth of a second a case.
+
+**What I looked at, not only the tests.** The reader is still not reachable from the `econ` CLI (T5's bench
+option is the first place it will be), so as in T3 a throwaway test (written, run and deleted in this
+session) read seven files over the limits under the name `packs/sunrise-mod/art/roof-tile.png` and wrote the
+messages to `tmp/look/limits.txt`, which I read. Each one names the limit as a number a modder can act on:
+"chunk tEXt says it holds 40 bytes, and this engine reads chunks of at most 20 bytes"; "its header implies
+264 bytes of inflated pixel data, 8 rows of 33, and this engine reads at most 64"; "its header says the
+image is 16000 by 16000 pixels, which is 256000000 pixels, and this engine reads at most 16777216"; and for
+limits no reader could honour, "MaxPixels is at most 536870911, 4 bytes a pixel in one array."
+
+### Decision: where each limit is judged (T4, 2026-12-11)
+
+T1 fixed the five values; this task had to choose where each is enforced so that no declared size is ever
+believed. **Chosen: three places, each as early as the file lets it be judged.**
+
+| Limit | Judged | Why there |
+|-------|--------|-----------|
+| Widest and tallest, most pixels | In the `IHDR` read, before the pixel array exists (T2) | The only numbers a header gives that bound an allocation. Measured above: a 1 GB claim costs 67,688 bytes. |
+| One chunk's length | In `PngChunks.Next`, against the declared length, before a byte of the chunk is read | Nothing is sized by a chunk's length (the walk streams every chunk through one 64 KiB buffer), so the limit bounds the work, not an allocation. Comparing in long means a chunk declaring up to 2^32-1 is refused rather than read as a negative length. |
+| Total inflated bytes | In `ReadPixels`, against what the header implies, before the row buffers and the pixel array | Each file is held to the tighter of its own implied size and the caller's ceiling; the row loop then reads exactly that many bytes out of the inflater and one more, so what stops a bomb is the bytes it actually produced. |
+
+**Options weighed for the inflated-byte limit.** (a) A counting stream wrapped around `ZLibStream` that
+throws at the ceiling. It would be the only place the count lives, but with the row loop already reading
+exactly `height x stride` bytes and one probe byte, the wrapper could never fire on a file the loop did not
+already stop: dead code with a test that could only drive it through a hand-made loop. (b) The pre-check
+above plus the loop's own reads, which is what the loop was already doing for "longer than the header
+implies" (T2). Chosen (b): one mechanism, no path without a test, and the pre-check is what keeps the
+declared size from reaching an allocation at all - which is what the `Allocation.Measure` test needs.
+
+### Decision: how the fuzz target reports a failing case (T4, 2026-12-11)
+
+goal.md asks that a failing case print the seed that reproduces it. CsCheck shrinks a failing input and
+throws `CsCheckException` with that seed, but **NUnit drops that message when the failure is an NUnit
+assertion**: measured in this session with a target that asserted inside `Check.Sample`, the test's result
+read "Multiple failures or warnings in test: 1) SEED EXPERIMENT ..." four times over, with no seed anywhere.
+The same target throwing a plain exception instead reported:
+
+```
+System.AggregateException : One or more errors occurred. (Set seed: "aD1ErdYc7am1" or
+-e CsCheck_Seed=aD1ErdYc7am1 to reproduce (3 shrinks, 3,675 skipped, 10,000 total).
+L=206 [137, 80, 78, 71, 13, 10 ... 78, 68, 174, 66, 96, 130])
+```
+
+**Chosen: the fuzz target throws its own exception for every case it refuses**, with what the decoder gave
+and the bytes that gave it, and NUnit's `Assert` is used only in the test method around the sample (cases
+run, pictures decoded, the watchdog). Both messages reach the owner's log that way: CsCheck's seed and
+shrunk input, and the target's sentence about what was wrong.
+
+### Decision: the fuzz target's shape and its per-case timeout (T4, 2026-12-11)
+
+**Six generators**, in the shape `ZipPackFuzzTests` and `ContentReaderFuzzTests` established: random bytes;
+bytes drawn from a PNG alphabet (the signature, the chunk types the reader knows and some it does not, the
+zlib header bytes); every truncation of a valid file; substitutions in a valid file; one byte of a valid file
+taken out or put in (the damage that moves every chunk header after it, which a substitution never does);
+and a whole file assembled from one drawn number - size, colour type, bit depth, interlace method, which of
+seven filter runs, how its deflated data is cut into chunks, one of nine damages and an ancillary chunk or
+not. The sixth is what reaches files the reader decodes all the way through: 424 of 10,000 cases.
+
+**The limits the target uses are far under the defaults** (64 a side, 256 pixels, 1,024 bytes a chunk, 512
+inflated bytes), so a case that would read or inflate without bound is stopped in microseconds, and all five
+are reachable by a drawn or mutated file - the inflated-byte limit included, which is why it is 512 and not
+4,096: the largest picture drawn is 8 by 8 four-byte pixels, 264 bytes of rows, so a mutated header asking
+for more than 512 is refused by that limit rather than by the pixel count.
+
+**The per-case timeout is a tenth of a second**, measured: 10,000 cases take 130 ms in a Debug build on the
+owner's PC, which is 14.6 microseconds a case, so the timeout is some 6,800 times the work a case does. A
+case reads bytes already in memory, so unlike the zip fuzz target (whose cases write and reopen a file, and
+which had to read a slow case twice because the file system's stalls are not the reader's) there is nothing
+in a case's time but the reader: a busy PC cannot reach a tenth of a second here, only a reader that has
+stopped making progress. The whole-run watchdog is a minute, about 460 times the measured 130 ms.
+
+### The T3 follow-up this task closed
+
+**A host that raised the limits far past their defaults could overflow the pixel array's length.** The
+decoder now refuses such limits when it is built: `MaxPixels` at most 536,870,911 (four bytes a pixel in one
+array) and `MaxDimension` at most 536,870,911 (one row of that width in one array), each an
+`ArgumentOutOfRangeException` naming the limit and the ceiling. The check is in the decoder's constructor
+rather than in `PngLimits`' own `init` accessors: the constraint is the decoder's - what it could allocate -
+the record stays a plain value a caller can build with `with`, and one method covers both limits. The
+mistake is reported when the decoder is made, before any file is read.
+
+### Smaller choices
+
+- **The chunk-length refusal replaced the `int.MaxValue` check** `PngChunks` had, which no test drove: with
+  `MaxChunkBytes` at most an int, a chunk over 2^31-1 is over the limit too, so one comparison and one
+  message now cover both, and the message names the chunk type (the type is read before the check for that).
+- **The two allocation tests measure four runs each and allow 96 KiB a run.** The measured 67,688 and 67,832
+  bytes are nearly all the chunk walk's 64 KiB buffer, which is allocated per read; the allowance leaves
+  room for a Debug build and a .NET that sizes the inflater differently while staying thousands of times
+  under what either file declares.
+- **`BytesAPixel` is named** in the decoder now that the ceiling arithmetic uses it twice.
+
+### Notes for review this task added
+
+- `src/Economicon.Core/PublicAPI.Unshipped.txt` changed: it declares `PngLimits.MaxChunkBytes` and
+  `PngLimits.MaxInflatedBytes`, the two limits goal.md's *Untrusted input* item asks for and T2 left to this
+  task. Nothing already declared was changed or removed.
+
+### Follow-ups noticed (not this goal)
+
+- **The engine's other CsCheck targets hide the seed on a failing case.** `ZipPackFuzzTests`,
+  `ContentReaderFuzzTests`, `PackManifestFuzzTests`, `DefSetFuzzTests`, `ByteFormatFuzzTests`,
+  `CommandLogFuzzTests`, `PeerMessageFuzzTests` and `CommandPayloadFuzzTests` all assert inside
+  `Check.Sample`, which is the shape measured above: NUnit reports the assertion and drops CsCheck's seed, so
+  an unattended run that fails one of them cannot be reproduced from its log. The fix is the one this task
+  took - throw from the target, assert outside it - and it is a few lines in each. Worth a small goal of its
+  own; not this one's to fix.
+- **The chunk walk's 64 KiB buffer is allocated per read, not per decoder.** T1's record says one decoder
+  "holds two rows and a 64 KiB chunk buffer"; the rows are the decoder's and are reused across files, but
+  `PngChunks` is made per `Read` and takes its buffer with it, so every decode allocates 64 KiB whatever the
+  file's size. It is background work on a loader thread and nothing holds it, but T6 measures a loader's
+  cost and may want it: the decoder would own the buffer and hand it to the walk, about five lines.
