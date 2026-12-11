@@ -163,6 +163,51 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Make a turn that cannot be sent a refusal the session survives, not a wedge",
+      "acceptance": [
+        "The session can no longer reach a state where a gathered turn does not fit one transport message and every later poll throws the same exception forever, with `Tick` frozen and `WaitingOnTurnForTick` at -1 so a host cannot tell it is stuck. Today the engine defaults make it reachable at 64 commands in one tick: `PlaySessionBuilder.DefaultGatheredPayloadByteCapacity` (65,536) equals `LoopbackNetwork.DefaultMessageByteLimit` (65,536), while a turn is 13 header bytes plus a record header a command on top of the payloads, and `OrderingPeer.GatherAndSendTheTurnFor` writes into a `ByteWriter` fixed at the message limit (adversary round 1, finding 1).",
+        "Either the capacities are made consistent, so a full pile always fits one message, and a session built with capacities that cannot (gathered payload capacity + command capacity times the smallest record + the turn header greater than the message limit) is refused in `PlaySession.RefuseCapacitiesNoSessionCanHave` with a message naming those numbers; or `OrderingPeer.Keep` refuses the command that would make the turn too big, naming the tick, the turn size so far and the limit, and leaves the session playable. progress.md records which was chosen and why.",
+        "A test builds a session through the public API with the engine defaults (`Plays.Loopback`), submits 64 commands of `DefaultCommandPayloadByteLimit` bytes in one tick, and shows the chosen behaviour: either the build is refused with the message naming the numbers, or the run goes on with the over-large command refused and the session still playing later ticks, its `Tick` advancing.",
+        "A test shows the same for many small commands (the adversary reached it with 2,000 commands of a 16-byte payload), and a test shows that whatever is refused, `WaitingOnTurnForTick` and `Tick` still tell a host the truth: there is no state the session cannot leave.",
+        "`LoopbackNetwork.DefaultMessageByteLimit`'s doc comment no longer claims that one turn can carry a whole command queue's worth of commands if that is not what the numbers mean after the fix."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Refuse a scenario with more orders in one tick than the session can carry, instead of crashing the run",
+      "acceptance": [
+        "A scenario file with more commands in one tick than the session can carry no longer crashes `econ run` with an unhandled exception, a .NET stack trace and exit 127. Today `ScriptedCommands.SubmitThoseAfter` is called from `ScenarioRun.AdvanceTick` outside any `catch`, so `PlaySession.Submit`'s documented `InvalidOperationException` (the peer's inbox full) escapes the process and the run folder is left with a `report.json` that has no `pass`, no `commands` and no `tickTimes` (adversary round 1, finding 2; reached with 30,000 orders of `engine:turn-order-mark` after tick 0).",
+        "The scenario is refused before any tick runs, with exit code 2 and a message naming the entry and the per-tick limit, in the same shape as the four refusals T8 added. `ScenarioFile.Commands.cs` already counts the orders per `afterTick`. A test covers it.",
+        "The two smaller sizes that are handled today (the adversary saw exit 3 at 2,341 and at 5,000 orders, with messages naming an empty system and module) either go down the same read-time refusal or give a message that names the scenario entry and the limit. progress.md records which, with the reason.",
+        "A test shows that a refused run leaves no half-written report: either no run folder at all, or a `report.json` with every field it declares and a run that says it did not pass."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Test the two claims the suite does not protect: file order decides sequence, and two runs give identical logs",
+      "acceptance": [
+        "A test protects the behaviour the whole scripted-command feature rests on: the order a scenario file lists two orders of one tick in is the order the session gives them their sequence numbers in. `ScriptedCommands.SubmitThoseAfter` uses `Array.Sort`, which is stable only for 16 or fewer elements, so the comparator's `left.CompareTo(right)` tiebreak is what carries it; every shipped and test scenario has at most 5 orders in a tick, so deleting that tiebreak leaves the whole suite green (adversary round 1, finding 3).",
+        "The test runs a scenario with more than 16 orders of one slot in one tick (the adversary used 20) and asserts the trail the file order implies. Deleting the tiebreak must make it fail: progress.md records the mutation run and the trail each way.",
+        "A run-level test shows that running the same scenario twice gives byte-identical command logs, comparing the two `commands.ecmd` files' bytes. The existing `Record_OfTheSameCommandsTwice_GivesByteIdenticalLogs` feeds a writer fixed input and `Run_TwiceOfAScenarioWithOrders_...` compares `report.json`, so the *Done when* clause \"Running the same scenario twice gives byte-identical logs\" has no test at the run level (adversary round 1, note)."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
