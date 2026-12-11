@@ -131,4 +131,40 @@ internal sealed class TrueTypeFaceTests
         var unkerned = face.MetricsOf(glyphs[0].Glyph, PixelSize).Advance;
         Assert.That(glyphs[1].X, Is.LessThan(unkerned).And.GreaterThan(0));
     }
+
+    // The shape a damaged outline table takes that the fuzz run found (progress.md, T7): a box the wrong way
+    // round would otherwise reach the atlas as a negative width and a buffer length that cannot be made.
+    [Test]
+    public void MetricsOf_AGlyphWhoseOutlineBoxIsInsideOut_ReportsNothingToDraw()
+    {
+        var face = TrueTypeFonts.Read(CorruptedFonts.WithEveryGlyphBoxInsideOut(TestFonts.Syncopate()));
+        var glyph = face.GlyphFor('A');
+
+        var box = face.MetricsOf(glyph, PixelSize);
+
+        Assert.That(box.Width, Is.Zero);
+        Assert.That(box.Height, Is.Zero);
+        Assert.That(box.Advance, Is.GreaterThan(0), "the glyph still moves the pen");
+    }
+
+    [Test]
+    public void Rasterize_AGlyphWhoseOutlineBoxIsInsideOut_WritesNothing()
+    {
+        var face = TrueTypeFonts.Read(CorruptedFonts.WithEveryGlyphBoxInsideOut(TestFonts.Syncopate()));
+        var coverage = new byte[64];
+
+        face.Rasterize(face.GlyphFor('A'), PixelSize, coverage, stride: 8);
+
+        Assert.That(coverage, Is.All.Zero);
+    }
+    // A damaged glyph count leaves the font's own table of code points pointing at glyphs the count says are
+    // not there, which the fuzz run reached (progress.md, T7): the engine owes the caller a refusal of the
+    // file, not an argument error about an id the engine itself produced.
+    [Test]
+    public void GlyphFor_AFontWhoseCodePointsPointPastItsGlyphCount_SaysTheFontIsUnreadable()
+    {
+        var face = TrueTypeFonts.Read(CorruptedFonts.WithGlyphCountChanged(TestFonts.Syncopate(), 9));
+
+        Assert.That(() => face.GlyphFor('A'), Throws.InstanceOf<InvalidDataException>());
+    }
 }

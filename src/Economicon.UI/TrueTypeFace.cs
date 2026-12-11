@@ -55,14 +55,26 @@ internal sealed class TrueTypeFace : IFontFace
 
     public int GlyphFor(int codePoint)
     {
+        int glyph;
         try
         {
-            return _source.GetGlyphId(codePoint) ?? MissingGlyph;
+            glyph = _source.GetGlyphId(codePoint) ?? MissingGlyph;
         }
         catch (IndexOutOfRangeException reader)
         {
             throw Unreadable("the table of code points", reader);
         }
+
+        // A font's table of code points and its glyph count come from two different tables, and a damaged
+        // file can leave them disagreeing. Every id this face hands out has to be one it will measure, so a
+        // file whose own numbers do not agree is refused here rather than crashing a caller that trusted it.
+        if (glyph < 0 || glyph >= _glyphs)
+        {
+            throw new InvalidDataException(
+                $"this font maps a code point to glyph {glyph}, past the {_glyphs} glyphs it says it holds.");
+        }
+
+        return glyph;
     }
 
     public GlyphMetrics MetricsOf(int glyph, int pixelSize)
@@ -80,7 +92,15 @@ internal sealed class TrueTypeFace : IFontFace
             throw Unreadable($"glyph {glyph}", reader);
         }
 
-        return new GlyphMetrics(advance, left, top, right - left, bottom - top);
+        // A damaged outline reports a box with a side of no width at all, or one the wrong way round
+        // (right before left, which the fuzz run found: progress.md, T7). GlyphMetrics says a size of 0 is
+        // a glyph with nothing to draw, so both come back as that: nothing above here is handed half a box
+        // or a negative width to make a buffer from.
+        var width = right - left;
+        var height = bottom - top;
+        return width <= 0 || height <= 0
+            ? new GlyphMetrics(advance, left, top, 0, 0)
+            : new GlyphMetrics(advance, left, top, width, height);
     }
 
     public int Kerning(int previousGlyph, int glyph, int pixelSize)

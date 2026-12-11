@@ -12,6 +12,7 @@ internal static class CorruptedFonts
 {
     private const int TableDirectory = 12;
     private const int TableRecord = 16;
+    private const int IndexToLocFormatInHead = 51;
 
     /// <summary>The first <paramref name="bytes"/> bytes of the file, as a download cut short gives.</summary>
     public static byte[] Truncated(byte[] font, int bytes) => font[..bytes];
@@ -51,6 +52,77 @@ internal static class CorruptedFonts
         var offset = (int)BinaryPrimitives.ReadUInt32BigEndian(copy.AsSpan(record + 8));
         var length = (int)BinaryPrimitives.ReadUInt32BigEndian(copy.AsSpan(record + 12));
         copy.AsSpan(offset, length).Clear();
+        return copy;
+    }
+
+    /// <summary>
+    /// The file with the one byte in its header that says whether glyph locations are two bytes or four
+    /// flipped, so every glyph's outline is read at the wrong place in a table that is really there.
+    /// </summary>
+    public static byte[] WithGlyphLocationFormatSwapped(byte[] font)
+    {
+        var head = (int)BinaryPrimitives.ReadUInt32BigEndian(font.AsSpan(RecordOf(font, "head") + 8));
+        var at = head + IndexToLocFormatInHead;
+        return WithByteChanged(font, at, (byte)(font[at] == 0 ? 1 : 0));
+    }
+
+    /// <summary>
+    /// The file with every glyph's outline box written inside out (its right edge left of its left edge),
+    /// which is one of the shapes a damaged outline table takes: the numbers are there and in range, and
+    /// the box they describe is impossible. Only for a font whose glyph locations are two bytes each, which
+    /// the committed test font's are.
+    /// </summary>
+    public static byte[] WithEveryGlyphBoxInsideOut(byte[] font)
+    {
+        var copy = font[..];
+        var head = (int)BinaryPrimitives.ReadUInt32BigEndian(copy.AsSpan(RecordOf(copy, "head") + 8));
+        if (BinaryPrimitives.ReadInt16BigEndian(copy.AsSpan(head + IndexToLocFormatInHead - 1)) != 0)
+        {
+            throw new InvalidOperationException("the test font stores its glyph locations in four bytes.");
+        }
+
+        var locations = (int)BinaryPrimitives.ReadUInt32BigEndian(copy.AsSpan(RecordOf(copy, "loca") + 8));
+        var outlines = (int)BinaryPrimitives.ReadUInt32BigEndian(copy.AsSpan(RecordOf(copy, "glyf") + 8));
+        var counts = (int)BinaryPrimitives.ReadUInt32BigEndian(copy.AsSpan(RecordOf(copy, "maxp") + 8));
+        var glyphs = BinaryPrimitives.ReadUInt16BigEndian(copy.AsSpan(counts + 4));
+        for (var glyph = 0; glyph < glyphs; glyph++)
+        {
+            var from = BinaryPrimitives.ReadUInt16BigEndian(copy.AsSpan(locations + (glyph * 2))) * 2;
+            var to = BinaryPrimitives.ReadUInt16BigEndian(copy.AsSpan(locations + (glyph * 2) + 2)) * 2;
+            if (to <= from)
+            {
+                continue;
+            }
+
+            var box = outlines + from + 2;
+            var left = BinaryPrimitives.ReadInt16BigEndian(copy.AsSpan(box));
+            BinaryPrimitives.WriteInt16BigEndian(copy.AsSpan(box + 4), (short)(left - 100));
+        }
+
+        return copy;
+    }
+
+    /// <summary>
+    /// The file with one table renamed in its directory, so the table is still there and the reader cannot
+    /// find it. A reader that looks a table up as it opens a file has to be given one it can.
+    /// </summary>
+    public static byte[] WithTableRenamed(byte[] font, string table)
+    {
+        var copy = font[..];
+        copy[RecordOf(copy, table)] = (byte)'z';
+        return copy;
+    }
+
+    /// <summary>
+    /// The file with the number of glyphs it says it holds replaced, so its own table of code points points
+    /// at glyphs the count says are not there. A damaged count is the ordinary shape of this: the count is
+    /// one number in one table, and every glyph id in the file is measured against it.
+    /// </summary>
+    public static byte[] WithGlyphCountChanged(byte[] font, ushort glyphs)
+    {
+        var copy = font[..];
+        var counts = (int)BinaryPrimitives.ReadUInt32BigEndian(copy.AsSpan(RecordOf(copy, "maxp") + 8));
+        BinaryPrimitives.WriteUInt16BigEndian(copy.AsSpan(counts + 4), glyphs);
         return copy;
     }
 

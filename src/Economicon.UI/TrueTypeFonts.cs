@@ -35,6 +35,12 @@ public static class TrueTypeFonts
     private const int LargestUnitsPerEm = 16384;
 
     /// <summary>
+    /// The tables beside <c>maxp</c> and <c>head</c> the reader looks up the moment it opens a file, each of
+    /// which it fails its own way without. Outlines are checked apart: a font holds one of two kinds.
+    /// </summary>
+    private static readonly string[] AlsoRead = ["hhea", "hmtx", "cmap"];
+
+    /// <summary>
     /// Reads a font file. The face keeps its own copy of the bytes, which the reader reads lazily as glyphs
     /// are asked for.
     /// </summary>
@@ -62,10 +68,10 @@ public static class TrueTypeFonts
     }
 
     /// <summary>
-    /// How many glyphs the file says it holds, from its <c>maxp</c> table, after seeing that every table it
-    /// names lies inside it and that its header is a font header. The rasterizer takes a glyph by index and
-    /// reads the file lazily, so the face needs the font's own count to refuse a glyph it has none of, and
-    /// the file has to be whole before a glyph is read at all.
+    /// How many glyphs the file says it holds, from its <c>maxp</c> table, after seeing that the file holds
+    /// every table the reader goes looking for and that each lies inside it. The rasterizer takes a glyph by
+    /// index and reads the file lazily, so the face needs the font's own count to refuse a glyph it has none
+    /// of, and the file has to be whole before any glyph is read at all.
     /// </summary>
     private static int GlyphsTheFileHolds(ReadOnlySpan<byte> file)
     {
@@ -76,39 +82,15 @@ public static class TrueTypeFonts
                 $"{file.Length} bytes long.");
         }
 
-        var tables = BinaryPrimitives.ReadUInt16BigEndian(file[4..]);
-        var maxp = -1;
-        var head = -1;
-        for (var table = 0; table < tables; table++)
+        var tables = Directory(file);
+        var maxp = StartOf(tables, "maxp", file, MaxpBytesNeeded);
+        ThrowIfNotAFontHeader(file[StartOf(tables, "head", file, HeadBytesNeeded)..]);
+        foreach (var table in AlsoRead)
         {
-            var record = TableDirectory + (table * TableRecord);
-            if (record + TableRecord > file.Length)
-            {
-                throw new InvalidDataException(
-                    $"this font's table directory names {tables} tables, which do not fit in its " +
-                    $"{file.Length} bytes.");
-            }
-
-            var offset = Bounded(file, record);
-            if (file.Slice(record, TableTag).SequenceEqual("maxp"u8))
-            {
-                maxp = offset;
-            }
-            else if (file.Slice(record, TableTag).SequenceEqual("head"u8))
-            {
-                head = offset;
-            }
+            _ = StartOf(tables, table, file, bytesNeeded: 0);
         }
 
-        if (maxp < 0 || maxp + MaxpBytesNeeded > file.Length || head < 0
-            || head + HeadBytesNeeded > file.Length)
-        {
-            throw new InvalidDataException(
-                "these bytes are not a font this reader can read: they hold no glyph count and header " +
-                "table of their own.");
-        }
-
-        ThrowIfNotAFontHeader(file[head..]);
+        ThrowIfNoOutlines(tables);
         var glyphs = BinaryPrimitives.ReadUInt16BigEndian(file[(maxp + GlyphCountInMaxp)..]);
         if (glyphs == 0)
         {
@@ -119,21 +101,70 @@ public static class TrueTypeFonts
     }
 
     /// <summary>
-    /// Where one table in the directory starts, having seen that it ends inside the file. A table that lies
-    /// outside the file is what a file cut short and a file whose directory was rewritten both come to.
+    /// Where each table in the file's directory starts, having seen that each ends inside the file. A table
+    /// that lies outside it is what a file cut short and a file whose directory was rewritten both come to.
     /// </summary>
-    private static int Bounded(ReadOnlySpan<byte> file, int record)
+    private static Dictionary<string, int> Directory(ReadOnlySpan<byte> file)
     {
-        var offset = BinaryPrimitives.ReadUInt32BigEndian(file[(record + 8)..]);
-        var length = BinaryPrimitives.ReadUInt32BigEndian(file[(record + 12)..]);
-        if (offset + (long)length > file.Length)
+        var count = BinaryPrimitives.ReadUInt16BigEndian(file[4..]);
+        var tables = new Dictionary<string, int>(count, StringComparer.Ordinal);
+        for (var table = 0; table < count; table++)
         {
-            throw new InvalidDataException(
-                $"this font's {Encoding.ASCII.GetString(file.Slice(record, TableTag))} table runs from " +
-                $"byte {offset} for {length} bytes, past its {file.Length} bytes.");
+            var record = TableDirectory + (table * TableRecord);
+            if (record + TableRecord > file.Length)
+            {
+                throw new InvalidDataException(
+                    $"this font's table directory names {count} tables, which do not fit in its " +
+                    $"{file.Length} bytes.");
+            }
+
+            var tag = Encoding.ASCII.GetString(file.Slice(record, TableTag));
+            var offset = BinaryPrimitives.ReadUInt32BigEndian(file[(record + 8)..]);
+            var length = BinaryPrimitives.ReadUInt32BigEndian(file[(record + 12)..]);
+            if (offset + (long)length > file.Length)
+            {
+                throw new InvalidDataException(
+                    $"this font's {tag} table runs from byte {offset} for {length} bytes, past its " +
+                    $"{file.Length} bytes.");
+            }
+
+            tables[tag] = (int)offset;
         }
 
-        return (int)offset;
+        return tables;
+    }
+
+    /// <summary>
+    /// Where a table the reader needs starts. The reader looks each of these up as it opens the file and
+    /// throws its own way when one is missing, so a file without one is refused here, before a face exists.
+    /// </summary>
+    private static int StartOf(
+        Dictionary<string, int> tables,
+        string table,
+        ReadOnlySpan<byte> file,
+        int bytesNeeded)
+    {
+        if (!tables.TryGetValue(table, out var start) || start + bytesNeeded > file.Length)
+        {
+            throw new InvalidDataException(
+                $"these bytes are not a font this reader can read: they hold no {table} table of their own.");
+        }
+
+        return start;
+    }
+
+    /// <summary>
+    /// A font holds its outlines either as TrueType ones, in a pair of tables, or as compact ones in a
+    /// single table. The reader reads a file with neither nowhere.
+    /// </summary>
+    private static void ThrowIfNoOutlines(Dictionary<string, int> tables)
+    {
+        if (!tables.ContainsKey("CFF ") && (!tables.ContainsKey("glyf") || !tables.ContainsKey("loca")))
+        {
+            throw new InvalidDataException(
+                "these bytes are not a font this reader can read: they hold no glyph outlines, neither the " +
+                "pair of TrueType tables nor the compact one.");
+        }
     }
 
     /// <summary>

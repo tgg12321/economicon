@@ -36,6 +36,18 @@ internal sealed class TrueTypeFontRefusalTests
         Assert.That(refusal.Lines, Has.One.Contains(Broken.ToString()));
     }
 
+    // The reader looks each of these up the moment it opens a file and fails its own way without one, so
+    // the engine refuses the file first (progress.md, T7).
+    [Test]
+    public void Load_AFontMissingATableTheReaderNeeds_LeavesTheFontUnreadableAndNamesIt(
+        [Values("cmap", "hhea", "hmtx", "head", "maxp", "loca", "glyf")] string table)
+    {
+        var refusal = Refuse(CorruptedFonts.WithTableRenamed(TestFonts.Syncopate(), table));
+
+        Assert.That(refusal.State, Is.EqualTo(FontState.Unreadable));
+        Assert.That(refusal.Lines, Has.One.Contains(Broken.ToString()));
+    }
+
     [Test]
     public void Load_AFontWhoseTableStartsPastItsEnd_LeavesTheFontUnreadableAndNamesIt(
         [Values("glyf", "loca", "maxp", "head")] string table)
