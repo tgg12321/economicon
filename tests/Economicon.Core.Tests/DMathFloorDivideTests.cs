@@ -46,14 +46,15 @@ public class DMathFloorDivideTests
             Throws.TypeOf<OverflowException>().With.Message.EqualTo(
                 "DMath FloorDivide of long overflowed: the quotient is outside the range a long holds."));
 
-    // The floor of the exact quotient, never of the rounded one: 2.9999... over 1 is 2.0, though the
-    // nearest-step divide of the same two values would round it up to 3.0 first.
+    // The floor of the exact quotient, never of the rounded one: 768 less one step, over 256, is 3 less
+    // 2⁻⁴⁰, which the nearest-step divide rounds up to 3.0, and whose floor is 2.0.
     [TestCase(7 * RawOne, 2 * RawOne, 3 * RawOne)]
     [TestCase(-7 * RawOne, 2 * RawOne, -4 * RawOne)]
     [TestCase(7 * RawOne, -2 * RawOne, -4 * RawOne)]
     [TestCase(-7 * RawOne, -2 * RawOne, 3 * RawOne)]
     [TestCase((7 * RawOne) + (RawOne / 2), RawOne / 2, 15 * RawOne)]
     [TestCase((3 * RawOne) - 1, RawOne, 2 * RawOne)]
+    [TestCase((3L << 40) - 1, 1L << 40, 2 * RawOne)]
     [TestCase(-1L, RawOne, -RawOne)]
     [TestCase(1L, long.MaxValue, 0L)]
     public void FloorDivide_TwoFixed64Values_IsTheWholeNumberAtOrBelowTheirExactQuotient(
