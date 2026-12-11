@@ -26,7 +26,15 @@ internal sealed unsafe class SpriteQueue : IDisposable
 
     private readonly App _app;
     private readonly int _capacity;
-    private readonly Submission[] _submissions;
+
+    // The frame's sprites, one array per thing that reads them, all made once at the renderer's own capacity:
+    // the record the GPU reads, what each sprite is batched by, and the key it is ordered by. One array each
+    // rather than one array of records, because the sort walks the keys alone and the gather below copies the
+    // records alone (progress.md, T8).
+    private readonly SpriteInstance[] _records;
+    private readonly Batched[] _batchedBy;
+    private readonly ulong[] _keys;
+    private readonly int[] _spritesPerPass = new int[PassCount];
     private readonly SpriteOrder _order;
 
     private SDL_GPUGraphicsPipeline* _pipeline;
@@ -43,7 +51,9 @@ internal sealed unsafe class SpriteQueue : IDisposable
     {
         _app = app;
         _capacity = spritesPerFrame;
-        _submissions = new Submission[spritesPerFrame];
+        _records = new SpriteInstance[spritesPerFrame];
+        _batchedBy = new Batched[spritesPerFrame];
+        _keys = new ulong[spritesPerFrame];
         _order = new SpriteOrder(spritesPerFrame);
 
         try
@@ -70,8 +80,21 @@ internal sealed unsafe class SpriteQueue : IDisposable
                 $"A frame of this renderer draws at most {_capacity} sprites, which it already holds.");
         }
 
-        _submissions[_count++] = new Submission(pass, texture, material, sprite);
+        // The record the GPU reads is built here, where the sprites are walked in the order they were given:
+        // building it in the gather below instead meant touching a sprite twice, the second time out of
+        // order (progress.md, T8).
+        _records[_count] = SpriteInstance.Of(sprite, texture);
+        _batchedBy[_count] = new Batched(texture, material);
+        _keys[_count] = KeyOf(pass, sprite.SortKey);
+        _spritesPerPass[(int)pass]++;
+        _count++;
     }
+
+    // What a sprite is ordered by: its pass above its sort key, so one sort puts the frame's passes in the
+    // order RenderPass declares them and the sprites of each pass from the lowest key to the highest. The
+    // key's sign bit is flipped, so a negative key is drawn before a positive one rather than after it.
+    private static ulong KeyOf(RenderPass pass, int sortKey) =>
+        ((ulong)(uint)pass << 32) | ((uint)sortKey ^ 0x8000_0000u);
 
     /// <summary>
     /// Gathers the frame's sprites pass by pass and sends their records to the GPU in that order, in one copy
@@ -80,7 +103,7 @@ internal sealed unsafe class SpriteQueue : IDisposable
     /// <exception cref="PlatformException">SDL could not map or upload the frame's sprite records.</exception>
     internal void Upload(SDL_GPUCommandBuffer* commands)
     {
-        _order.Take(_submissions.AsSpan(0, _count));
+        _order.Take(_keys.AsSpan(0, _count), _spritesPerPass);
         if (_count == 0)
         {
             return;
@@ -98,8 +121,7 @@ internal sealed unsafe class SpriteQueue : IDisposable
         var drawn = _order.Drawn;
         for (var index = 0; index < _count; index++)
         {
-            ref var submitted = ref _submissions[drawn[index]];
-            records[index] = SpriteInstance.Of(submitted.Sprite, submitted.Texture);
+            records[index] = _records[drawn[index]];
         }
 
         SDL_UnmapGPUTransferBuffer(_app.Device, _staging);
@@ -141,9 +163,9 @@ internal sealed unsafe class SpriteQueue : IDisposable
         var batch = first;
         while (batch < end)
         {
-            var batched = _submissions[drawn[batch]];
+            var batched = _batchedBy[drawn[batch]];
             var after = batch + 1;
-            while (after < end && SharesABatchWith(_submissions[drawn[after]], batched))
+            while (after < end && SharesABatchWith(_batchedBy[drawn[after]], batched))
             {
                 after++;
             }
@@ -158,7 +180,11 @@ internal sealed unsafe class SpriteQueue : IDisposable
     }
 
     /// <summary>Forgets the frame's sprites, so the next frame starts empty.</summary>
-    internal void Reset() => _count = 0;
+    internal void Reset()
+    {
+        _count = 0;
+        _spritesPerPass.AsSpan().Clear();
+    }
 
     public void Dispose()
     {
@@ -193,10 +219,10 @@ internal sealed unsafe class SpriteQueue : IDisposable
         }
     }
 
-    private static bool SharesABatchWith(in Submission one, in Submission other) =>
+    private static bool SharesABatchWith(in Batched one, in Batched other) =>
         ReferenceEquals(one.Texture, other.Texture) && one.Material == other.Material;
 
-    private void DrawBatch(SDL_GPURenderPass* pass, in Submission batched, int firstSprite, int sprites)
+    private void DrawBatch(SDL_GPURenderPass* pass, in Batched batched, int firstSprite, int sprites)
     {
         // A batch is where in the instance buffer the pass starts reading: T1 measured this against pushing
         // the first sprite's index as uniform data and chose the binding offset.

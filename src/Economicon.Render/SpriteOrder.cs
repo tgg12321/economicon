@@ -10,13 +10,15 @@ namespace Economicon.Render;
 /// </summary>
 internal sealed class SpriteOrder
 {
-    // A sort key is sorted one byte at a time, so a counting pass has 256 digits and there are four of them.
+    // A sort key is sorted one byte at a time, so a counting pass has 256 digits.
     private const int BitsPerDigit = 8;
     private const int Digits = 1 << BitsPerDigit;
-    private const int KeyBytes = sizeof(int);
 
-    // The submissions' indices in the order they are drawn, and the buffer each counting pass moves them
-    // through.
+    // A key carries the pass above the sort key (SpriteQueue.KeyOf), so one sort puts the passes in order and
+    // the sprites in order within each pass: four bytes of sort key and one of pass.
+    private const int KeyBytes = sizeof(int) + 1;
+
+    // The sprites' indices in the order they are drawn, and the buffer each counting pass moves them through.
     private readonly int[] _order;
     private readonly int[] _ordering;
 
@@ -31,50 +33,54 @@ internal sealed class SpriteOrder
         _ordering = new int[spritesPerFrame];
     }
 
-    /// <summary>The frame's submissions, by their index, in the order the frame draws them.</summary>
+    /// <summary>The frame's sprites, by their index, in the order the frame draws them.</summary>
     internal ReadOnlySpan<int> Drawn => _order.AsSpan(0, _count);
 
     /// <summary>
-    /// Orders the frame's submissions. Every step is a stable counting pass, so the order a step was given
-    /// survives into the next one.
+    /// Orders the frame's sprites by their keys. Every step is a stable counting pass, so the order a step
+    /// was given survives into the next one and sprites of equal keys keep the order they were given.
     /// </summary>
-    internal void Take(ReadOnlySpan<Submission> submissions)
+    /// <param name="keys">One key per sprite, in the order the frame was given them.</param>
+    /// <param name="spritesPerPass">
+    /// How many of them each pass holds, counted as they were given. A key's pass is its highest byte, so the
+    /// sort leaves each pass's sprites in one run and these counts are where those runs begin.
+    /// </param>
+    internal void Take(ReadOnlySpan<ulong> keys, ReadOnlySpan<int> spritesPerPass)
     {
-        _count = submissions.Length;
+        _count = keys.Length;
         for (var index = 0; index < _count; index++)
         {
             _order[index] = index;
         }
 
-        BySortKey(submissions);
-        ByPass(submissions);
+        BySortKey(keys);
+
+        _passStarts[0] = 0;
+        for (var pass = 0; pass < SpriteQueue.PassCount; pass++)
+        {
+            _passStarts[pass + 1] = _passStarts[pass] + spritesPerPass[pass];
+        }
     }
 
     /// <summary>Where one pass's own run of <see cref="Drawn"/> begins and ends.</summary>
     internal (int First, int End) Of(RenderPass pass) => (_passStarts[(int)pass], _passStarts[(int)pass + 1]);
 
-    // One byte of a sort key, the highest one with its sign bit flipped so that negative keys are drawn
-    // before positive ones rather than after them.
-    private static int DigitOf(int sortKey, int shift, bool top)
-    {
-        var digit = (int)(((uint)sortKey >> shift) & (Digits - 1));
-        return top ? digit ^ (Digits / 2) : digit;
-    }
+    private static int DigitOf(ulong key, int shift) => (int)((key >> shift) & (Digits - 1));
 
-    // A least-significant-byte radix sort of the submissions by their sort key: four counting passes, no
-    // comparison, and nothing allocated. Measured against a comparison sort at 100,000 sprites: 0.76 ms
-    // against 8.2 ms (progress.md, T6).
-    private void BySortKey(ReadOnlySpan<Submission> submissions)
+    // A least-significant-byte radix sort of the sprites by their keys: five counting passes, no comparison,
+    // and nothing allocated. Measured against a comparison sort at 100,000 sprites: 0.76 ms against 8.2 ms
+    // (progress.md, T6). The keys are read from an array of their own rather than from the sprites, so a
+    // counting pass walks 8 bytes a sprite instead of chasing one field of a 56-byte record (progress.md, T8).
+    private void BySortKey(ReadOnlySpan<ulong> keys)
     {
         Span<int> starts = stackalloc int[Digits];
         for (var pass = 0; pass < KeyBytes; pass++)
         {
             var shift = pass * BitsPerDigit;
-            var top = pass == KeyBytes - 1;
             starts.Clear();
             for (var index = 0; index < _count; index++)
             {
-                starts[DigitOf(submissions[_order[index]].Sprite.SortKey, shift, top)]++;
+                starts[DigitOf(keys[_order[index]], shift)]++;
             }
 
             var running = 0;
@@ -97,40 +103,11 @@ internal sealed class SpriteOrder
 
             for (var index = 0; index < _count; index++)
             {
-                var submission = _order[index];
-                _ordering[starts[DigitOf(submissions[submission].Sprite.SortKey, shift, top)]++] = submission;
+                var sprite = _order[index];
+                _ordering[starts[DigitOf(keys[sprite], shift)]++] = sprite;
             }
 
             _ordering.AsSpan(0, _count).CopyTo(_order);
         }
-    }
-
-    // Each pass's own run of the frame's sprites, keeping the sort-key order within it.
-    private void ByPass(ReadOnlySpan<Submission> submissions)
-    {
-        _passStarts.AsSpan().Clear();
-        for (var index = 0; index < _count; index++)
-        {
-            _passStarts[(int)submissions[index].Pass + 1]++;
-        }
-
-        for (var pass = 1; pass <= SpriteQueue.PassCount; pass++)
-        {
-            _passStarts[pass] += _passStarts[pass - 1];
-        }
-
-        Span<int> next = stackalloc int[SpriteQueue.PassCount];
-        for (var pass = 0; pass < SpriteQueue.PassCount; pass++)
-        {
-            next[pass] = _passStarts[pass];
-        }
-
-        for (var index = 0; index < _count; index++)
-        {
-            var submission = _order[index];
-            _ordering[next[(int)submissions[submission].Pass]++] = submission;
-        }
-
-        _ordering.AsSpan(0, _count).CopyTo(_order);
     }
 }
