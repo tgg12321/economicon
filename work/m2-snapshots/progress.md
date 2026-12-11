@@ -2048,3 +2048,79 @@ makes its internals visible to `Economicon.Cli.Tests` alone, so no declared publ
   copy a save the warm-up's three saves may still be in flight when the measured ticks start; they are
   written in order, so the report still pairs the right cost with the right save. Nothing to change, but the
   invariant "the warm-up's saves are written first" is now only true of the *order* they are written in.
+
+## 2026-12-11, finish-goal: Adversary round 1
+
+**Verdict: FIX FIRST.** One blocking finding, ten non-blocking notes, three risks. The reviewer ran the
+full gate itself in a detached worktree of `a0aa439` (`GREEN in 753.6s`, 6 notes for review, each with its
+reason already in progress.md) and re-ran `autosave-load` on this PC in Release on a quiet pass: median
+1.981 ms, 99th 2.998 ms, maximum 4.936 ms, 0 hitches, 0 bytes on the sim thread, 13 saves written and 0
+refused, no collections. CI on `40e8861` is green on all five jobs; the head differs from it only by
+status.md. My own full gate this session: `[ok] build 29.7s / [ok] tests (all) 705.0s / [ok] guard scan 3.7s`
+- **`GREEN in 738.5s`**, exit 0, the same six notes.
+
+### Finding 1 (blocking): an archetype with no component at all is in no snapshot - **T12**
+
+`ModuleBuilder.AddArchetype()` with an empty component set is legal (`EntityTables.cs:67` refuses a duplicate
+component, not an empty set), and a mod reaches it in one line through the same public module API the engine
+uses. Entities of such an archetype live only in the entity ID allocator: no store holds a row for them, so
+`WorldSnapshot.Of` neither records them nor refuses the world, and `RestoreInto` leaves the world
+inconsistent - `World.Entities.LiveCount` says they are alive while no table has their rows, and the next
+tick's state hash diverges from the run the snapshot came from. The reviewer's probe (a one-store module
+whose archetype has no components, spawning three entities over four ticks) restores with
+`LiveCount` 3 in both worlds but the world's own query visiting 3 rows in the saved world and **0** in the
+restored one, and a different hash on the tick after the restore.
+
+This is the goal's own *Done when* for the whole-world snapshot - "A piece of state found later joins this
+list and this test" - and progress.md records the piece as found three times during T4 ("T4 either refuses it
+at build or records those rows itself") without either happening. It is also *Keep the goal the size it was
+approved at*'s second case exactly: what the goal built is wrong for an input the goal's own use (a mod's
+module) reaches, and the mechanism has no boundary on the one input it cannot handle. **T12 added**, with the
+reviewer's probe as its acceptance test.
+
+### Notes recorded, not tasks
+
+Fixed in this session, no review round: status.md's health, which said `on-track` while Q1 waits for the
+owner; the workflow doc's `slowed` covers a parked question, and it now says `slowed`.
+
+Follow-ups for `m2-saves` or later, each true but outside what this goal's own use reaches:
+
+- Crafted (not random) snapshot bytes can hold two components of one archetype claiming different row counts,
+  or an allocator free list that disagrees with the component rows; stores are checked one at a time, so such
+  a snapshot restores into an inconsistent world rather than being refused. T3's and T4's own follow-ups say
+  so; nothing in the repo loads untrusted snapshots yet, and `m2-saves` and join-in-progress will.
+- The snapshot fuzzer mutates the *compressed* stream, so nearly every mutation dies on the per-chunk hash:
+  `SavedWorld`'s state parser and the store read-backs are reached only by valid input and their refusals rest
+  on hand-written cases. A fuzzer over the plain chunk payload belongs with the above.
+- Brotli's quality and window are constants in `SnapshotChunks` (A3); chunk size, interval, pool size and read
+  limits are all passed in. Only the compression level needs a C# edit, which is `m2-saves`' work.
+- A world whose queued-command count grows past a pooled copy's high-water mark allocates on the sim thread
+  inside the tick (T7's own note: 108 KB, a 16 ms tick when first seen), and there is no public way to
+  pre-size a pooled copy's command buffers other than taking a save at peak queue depth.
+- `SavedWorld.Parsed` reads the ID table under `ByteLimits.DefaultCount` rather than the limits passed to
+  `ReadFrom`; harmless today because the bytes present bound it.
+- `World.FinalStateHash()` throws on a world restored but not yet ticked. Correct by design, but `m2-saves`
+  and the control API will want a hash immediately after a load.
+- Restoring into a world that has already run ticks - the ordinary "load a save while playing" case - holds
+  (the reviewer probed it, and probed restoring into a world that had run past the snapshot's own tick: both
+  give an identical hash trail), but no committed test covers it; every shipped continuation test restores
+  into a never-ticked world.
+- The full-size save (36 MB, 140 chunks) is round-tripped only by hand in T6's throwaway host; committed chunk
+  round trips use small worlds and the bench pass writes its bytes to nowhere, so no test would catch a
+  chunking defect that appears only at many chunks.
+- The boundary copy is memcpy-bound and linear (the reviewer re-measured in Release: 32 MB 1.854 ms median /
+  2.339 ms maximum, 128 MB 6.719 / 6.962, 288 MB 14.698 / 18.250), so the plain-copy design has about 4x
+  headroom over the approved world before a 13.9 ms tick breaks. The epic's "different state layout" question
+  returns at that size, not at this one - which is why *Owner decides*' question stayed unparked.
+- The suite's `autosave-load` pools one copy a save (13 x 36.5 MB, about 475 MB for the pass), so the bench's
+  memory grows with the save count rather than with the world. T11 justified and re-measured it.
+- `econ bench engine --json` exits 1 on this PC because `diag-load`, `fixed-math` and `dmath`, all already on
+  main, miss their budgets under load; `autosave-load` passed in that same pass.
+
+### Where I read the finding differently
+
+The reviewer notes that the shipped `scenarios/autosave-load.json` takes no autosaves, so plan.json's T10
+phrase "with the autosave numbers in it" is not met even though goal.md's *Done when* wording is. That is
+A6, decided and recorded in questions.md with its reason: the scenario file runs the world and claims its
+grid, and the saves stay in `econ bench`, where the baseline and the budgets live. goal.md governs, A6 is the
+owner's to reverse, and no task follows.

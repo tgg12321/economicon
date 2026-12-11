@@ -1,3 +1,3 @@
-**Now:** In final review before it comes to you
-**Health:** on-track
-**Updated:** 2026-12-11T09:05:00Z
+**Now:** Fixing one problem the final review found: a copy can lose some things a mod adds
+**Health:** slowed
+**Updated:** 2026-12-11T09:52:00Z

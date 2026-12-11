@@ -182,6 +182,23 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Entities of an archetype with no component at all: kept in a snapshot or the world refused, with the probe test",
+      "acceptance": [
+        "A world whose module declares an archetype with no components at all (`ModuleBuilder.AddArchetype()` with an empty component set, which `EntityTables` allows) and spawns entities into it is either refused where the case is found - at world build or in `WorldSnapshot.Of`/`Take`, with a message naming the archetype whose rows no store's bytes can hold - or has those entity rows recorded in the snapshot and restored.",
+        "The adversary's probe is a committed test: a module with one table store and a component-less archetype that spawns one entity on each of the first three ticks, snapshotted after four ticks and restored into a world built from the same module. If the choice is to record the rows, the test asserts the restored world's live entity count, the rows the world's own query visits, and the state hash of the tick after the restore all equal the saved world's (the probe saw 3 live in both but 3 rows against 0, and diverging hashes). If the choice is to refuse, the test asserts the refusal and its message, and no restore happens.",
+        "A restore can no longer leave the world internally inconsistent for this input: whichever way it is settled, `World.Entities.LiveCount` and the archetype tables agree after the restore, and the tick after a restore gives the saved run's hash.",
+        "The choice is a decision record in progress.md (refuse where it is found against recording the rows, what each costs a mod that wants such an archetype) and the piece of state joins the whole-world snapshot's list and its test, as goal.md's *Done when* requires.",
+        "No budget loosened and no baseline re-recorded: `autosave-load`'s numbers hold. `pwsh -NoProfile -File scripts/check.ps1 -Full` is green locally and the branch's CI is green on every job."
+      ],
+      "depends": [
+        "T4",
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
