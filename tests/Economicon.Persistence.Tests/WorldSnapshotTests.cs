@@ -159,6 +159,23 @@ public class WorldSnapshotTests
         Assert.That(failure.Message, Does.Contain("'b:acting'").And.Contain("tick 0"));
     }
 
+    // The adversary's probe (work/m2-snapshots/progress.md, T12): an entity of an archetype with no
+    // component has a row in no store, so a snapshot could neither hold it nor put it back, and a restore
+    // left the world saying it was alive while its own query visited no row of it and the next tick's hash
+    // diverged. Such a world is now refused where the archetype is registered, before a tick has run, so
+    // nothing of it is snapshotted or restored.
+    [Test]
+    public void Build_OfAWorldWhoseModuleSpawnsEntitiesOfAnArchetypeWithNoComponent_IsRefusedBeforeAnyTick()
+    {
+        using var host = new SnapshotHost();
+
+        var failure = Assert.Throws<WorldLoadException>(() => host.Build(new BareEntityModule()));
+
+        Assert.That(
+            failure.Message,
+            Does.Contain("'b:bare'").And.Contain("at least one component").And.Contain("snapshot"));
+    }
+
     // A sim event lives for the tick that published it, so a snapshot keeps none and checks instead that
     // none is waiting (design section 4.7).
     [Test]

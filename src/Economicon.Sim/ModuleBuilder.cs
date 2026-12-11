@@ -149,8 +149,10 @@ public sealed class ModuleBuilder
     /// and all of them live in one table. Registering a set another module registered gives that same table.
     /// </summary>
     /// <exception cref="ArgumentException">
-    /// A component is named twice, or was registered for another world than the one being built. Thrown out
-    /// of <see cref="IModule.Register"/>, it fails the load naming the module.
+    /// No component is named, a component is named twice, or one was registered for another world than the
+    /// one being built. An archetype needs a component because a component is where a row lives: an entity
+    /// of an archetype with none would have a row in no store, so no snapshot of the world could hold it.
+    /// Thrown out of <see cref="IModule.Register"/>, it fails the load naming the module.
     /// </exception>
     public Archetype AddArchetype(params ReadOnlySpan<Component> components) => _entities.AddArchetype(components);
 

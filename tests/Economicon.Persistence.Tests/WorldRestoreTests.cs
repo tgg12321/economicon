@@ -67,6 +67,41 @@ public class WorldRestoreTests
         });
     }
 
+    // The invariant the bare-entity probe broke (work/m2-snapshots/progress.md, T12): every live entity has
+    // a row in some table, because every archetype has a component and a component's bytes carry its rows'
+    // entity IDs. The bug it catches is a restore that puts an entity's ID back as alive without its row -
+    // the probe's world had three live entities and no row for any of them, and the tick after its restore
+    // hashed differently from the run the snapshot came from.
+    [Test]
+    public void RestoreInto_AWorldBuiltFromTheSameModule_LeavesEveryLiveEntityWithARowTheWorldsQueryVisits()
+    {
+        using var saving = new SnapshotHost();
+        var savedTrade = new TradeModule();
+        var saved = Advanced(saving, FewTicks, savedTrade);
+        var snapshot = WorldSnapshot.Of(saved);
+        using var loading = new SnapshotHost();
+        var loadedTrade = new TradeModule();
+        var loaded = loading.Build(loadedTrade);
+
+        snapshot.RestoreInto(loaded);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                WorldLook.RowsVisitedBy(savedTrade.Everything),
+                Is.EqualTo(saved.Entities.LiveCount),
+                "the saved world's rows against its live entities");
+            Assert.That(
+                WorldLook.RowsVisitedBy(loadedTrade.Everything),
+                Is.EqualTo(loaded.Entities.LiveCount),
+                "the restored world's rows against its live entities");
+            Assert.That(
+                WorldLook.RowsVisitedBy(loadedTrade.Everything),
+                Is.EqualTo(WorldLook.RowsVisitedBy(savedTrade.Everything)),
+                "the restored world's rows against the saved world's");
+        });
+    }
+
     // "b:stock" is a store of the world and of no snapshot the trade module's world gives: a restore that
     // read the stores by position rather than by ID would put the trade module's bytes into it.
     [Test]

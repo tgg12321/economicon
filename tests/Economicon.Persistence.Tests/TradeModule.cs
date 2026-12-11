@@ -63,6 +63,12 @@ internal sealed class TradeModule : IModule
     /// <summary>What a cart is made of, for the world built last.</summary>
     internal Archetype Cart { get; private set; } = null!;
 
+    /// <summary>
+    /// The world's own query of no components, which visits every entity of every table whatever it is made
+    /// of: how a test counts the rows the world holds against the entities its allocator says are alive.
+    /// </summary>
+    internal EntityQuery Everything { get; private set; } = null!;
+
     /// <summary>The module's tunable, for the world built last.</summary>
     internal Tunable<long> Rate { get; private set; } = null!;
 
@@ -72,6 +78,7 @@ internal sealed class TradeModule : IModule
         Heights = builder.AddTableStore(HeightsId, GridSide * GridSide, new GridShape(GridSide, GridSide), typeof(long));
         Tons = builder.AddComponent<long>(TonsId);
         Cart = builder.AddArchetype(Tons);
+        Everything = builder.AddQuery();
         Rate = builder.AddTunable<long>(RateId, minimum: 0, maximum: 100, @default: 5);
 
         var posting = builder.AddAction(

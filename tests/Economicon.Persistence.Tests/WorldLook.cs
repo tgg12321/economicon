@@ -16,6 +16,21 @@ namespace Economicon.Persistence.Tests;
 /// </summary>
 internal static class WorldLook
 {
+    /// <summary>
+    /// How many rows <paramref name="query"/> visits, over every table it matches: for a world whose query
+    /// is of no components, every row the world holds.
+    /// </summary>
+    internal static int RowsVisitedBy(EntityQuery query)
+    {
+        var rows = 0;
+        foreach (var table in query)
+        {
+            rows += table.Ids.Length;
+        }
+
+        return rows;
+    }
+
     /// <summary>Every store of the world by ID with its byte form, in the world's store order.</summary>
     internal static string[] HexOfTheStores(World world)
     {
