@@ -222,6 +222,31 @@ public class RunInvariantTests
     }
 
     /// <summary>
+    /// A bug inside an invariant is an engine error and not a broken rule: exit 3, so <c>econ run</c>'s
+    /// exit 1 goes on meaning only that a rule the world was given did not hold. The report names the
+    /// invariant and its module, because no system was running when it threw.
+    /// </summary>
+    [Test]
+    public void Run_OfAModuleWhoseInvariantThrows_ExitsThree_NamingTheInvariantAndItsModule()
+    {
+        var path = _scenarios.Write(TheThrowingScenario());
+        var catalog = new ModuleCatalog(() => new ThrowingModule(failsAt: 2, fromItsRule: true));
+
+        var exitCode = RunTheVerb(path, catalog, out _, out _);
+
+        var errors = TheReport().GetProperty("errors").EnumerateArray().ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(EngineError));
+            Assert.That(errors, Has.Length.EqualTo(1));
+            Assert.That(errors[0].GetProperty("system").GetString(), Is.EqualTo(ThrowingModule.RuleId));
+            Assert.That(errors[0].GetProperty("module").GetString(), Is.EqualTo(ThrowingModule.Named));
+            Assert.That(errors[0].GetProperty("tick").GetInt64(), Is.EqualTo(2));
+            Assert.That(TheBrokenRules(), Is.Empty);
+        });
+    }
+
+    /// <summary>
     /// The rules a world is held to are read off its report: every invariant with its ID and its module, in
     /// the world's check order, with how often the world checked and how many checks ran, so an agent sees
     /// what was checked and not only what broke.

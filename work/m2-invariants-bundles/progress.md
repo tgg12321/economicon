@@ -952,3 +952,110 @@ on its own, which is another fixture's allocation reaching it.
   test. The three OS jobs and the hash comparison are a *Done when* item of this goal (item 4), so it has to
   be green before the goal is finished.
 
+
+## T7 - Failed rules in `econ run` and `econ sweep` (2026-12-11)
+
+`origin/main` with the run folder, the report and the sweep was already merged in at the head of this
+branch (`6a1df96`, and `90c48f3` cleared the task's block), so nothing was merged here.
+
+**The scenario's two settings.** `settings.checkInterval` and `settings.bundleLogLines`
+(`src/Economicon.Cli/ScenarioSettings.cs`, `docs/formats/scenario-file.md`). The interval is read as
+`int?`: a file naming a number gets it, 0 included, and a file silent about it leaves
+`WorldBuilder.CheckInterval` null so the one debug-run switch decides (A3). The line count defaults to 100,
+the number goal.md names under *Agents decide*. Both refuse a negative value naming the field and the value.
+The reasoning and the names are A6.
+
+**What the run does with a broken rule.** `ScenarioRun.AdvanceTick` catches `InvariantFailedException` ahead
+of the catch-all, keeps the rules of that one check in a list of its own and flushes the log on that path as
+the engine-error path already did (`src/Economicon.Cli/ScenarioRun.cs:255`). A broken rule is not an engine
+error: `Errors` stays empty, `Passed` is false and `Finish` answers exit 1, which is also what a claim that
+did not hold answers (design section 9). An overflow arrives through the same exception while checks are on,
+so it needs no path of its own; with checks off it is still an `OverflowException` and still exit 3.
+
+**What the report says.** Two sections, both in `docs/formats/report-file.md`:
+
+- `invariants`: `interval` (what the world really checked at), `checks` (how many checks ran), `total`, and
+  `registered`, every rule with its ID and its module in check order. Written whether a check ran or not: what
+  a world is held to is a fact about the world.
+- `brokenRules`: each rule with `invariant`, `source`, `module`, `tick` and `message`. For an overflow
+  `invariant` is `engine:overflow` and `source` is the system it came out of, which is goal.md's "plus the
+  system for an overflow".
+
+`econ run --json` and the printed text carry a page of each with the total and the limit beside it, bounded by
+the scenario's `pageSize` as the claims and the errors already were (A7).
+
+**How many checks ran** is read off `World.ChecksRun`, a counter the world keeps, rather than worked out again
+in the CLI from the interval and the tick count. Counted before the check runs, so the check that found a
+broken rule is counted (`src/Economicon.Sim/World.cs:279`). Deriving it in the CLI would have restated the
+tick's own rule in a second place, where a later change to when a check runs would make the report lie.
+
+**A bug inside an invariant stays an engine error** (A2), and the report now names it: no system was running
+when the check threw, so `ScenarioRun.Failures.cs`' `TheErrorOf` reads the invariant and its module off
+`InvariantThrewException` instead of leaving the report's `system` field empty.
+
+**Sweeps.** A world that broke a rule is counted among the failed worlds and not among the errored ones, so a
+sweep whose only failures are broken rules exits 1 and one holding an engine error anywhere still exits 3
+(`SweepTotals` needed no change: it counts a world as failed when it did not pass and as errored only when it
+met an error). Each world's row gained `brokenRules` and `checks`, and the printed line names the first rule
+the world broke, so the seed that breaks is found without opening that world's report.
+
+`econ help --json`'s exit codes for `run` and `sweep` were reworded: 1 is now a claim that did not hold **or**
+a broken rule, and 3 is a system **or an invariant** that threw.
+
+**Evidence.** Fast check `GREEN in 32.9s` (build 13.5s, fast tests 15.3s, guard scan 4.0s). 19 new tests in
+`tests/Economicon.Cli.Tests/RunInvariantTests.cs`, 3 in `WorldInvariantCheckTests` and 3 in
+`SweepCommandTests`. The ones that carry the goal's items:
+`Run_OfAScenarioWhoseRuleBreaks_ExitsOne_AndSaysWhichRuleBrokeAndWhen`,
+`Report_OfARunWhoseRuleBroke_SaysFail_AndNamesTheRuleItsModuleTheTickAndTheMessage`,
+`Run_OfAScenarioWhoseRuleBreaks_HoldsEveryLineWrittenBeforeTheFailure`,
+`Run_OfASystemThatOverflowsWithChecksOn_ExitsOne_ReportingTheEnginesOverflowRuleAndTheSystem`,
+`Run_OfASystemThatOverflowsWithChecksOff_ExitsThree_AsAnEngineError`,
+`Run_OfAModuleWhoseInvariantThrows_ExitsThree_NamingTheInvariantAndItsModule`,
+`Report_OfARun_ListsTheWorldsRulesWithTheirIdsAndModules_AndHowManyChecksRan`,
+`Sweep_WhereOneWorldBreaksARule_ExitsOne_CountingItAmongTheFailedAndNotTheErrored` and
+`Sweep_WhereOneWorldBreaksARuleAndAnotherThrows_ExitsThree`.
+
+**Looked at, not only tested.** `econ run` of a four-tick `core-load` scenario with
+`"checkInterval": 2, "bundleLogLines": 25` through the built binary, in a run folder of its own: the summary
+read `"invariants":{"interval":2,"checks":2,...}` - the interval the file asked for and the two checks ticks 0
+and 2 earned - and `report.json` carried both settings. The mod's own failing rule was run through the CLI's
+entry point (`Program.Run`) with TestMod in the catalog, since the `econ` binary's catalog holds no mod: exit
+1, and the report said
+
+```json
+"invariants": { "interval": 1, "checks": 4, "total": 1,
+  "registered": [{ "invariant": "testmod:within-capacity", "module": "testmod:mod" }] },
+"brokenRules": [{ "invariant": "testmod:within-capacity", "source": "testmod:within-capacity",
+  "module": "testmod:mod", "tick": 3,
+  "message": "the workshop built 4 widgets on tick 3, more than the 3 it has room for" }],
+"errors": []
+```
+
+with the printed line `Rule 'testmod:within-capacity' of module 'testmod:mod' broke on tick 3: the workshop
+built 4 widgets on tick 3, more than the 3 it has room for`, and `log.jsonl` ending on tick 3's own lines -
+the failed tick's - which is the flush on this path. The throwaway harness that drove it lived in
+git-ignored `tmp/t7/` and is not committed.
+
+**Notes for review.**
+
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt` changed: `World.ChecksRun` is declared, which is how
+  `report.json` says how many checks a run made without the CLI redoing the tick's arithmetic.
+- `src/Economicon.Cli/ScenarioRun.cs` was split: what a run makes of a tick that did not finish moved to
+  `ScenarioRun.Failures.cs`, because the new list of broken rules took the file over the 400-line limit.
+
+**Follow-ups noticed** (none earns a task):
+
+- A scenario file cannot ask `engine:core-load` for its ten rules: `CoreLoadModule.FieldBoundInvariants` is an
+  init property `econ bench` sets, and the scenario format has no per-module settings. So the engine's own
+  shipped scenarios have no rules to list, and the mod's module is what proves the listing. A per-module
+  settings block in the scenario format would be the shape, and nothing in the repo needs it yet.
+- The fast gate went red three times in this session on the one-second limit, on 14, 6 and 6 eight-thread job,
+  store and logging tests, a different set each time and none of them this task's; the suite took 60 to 90 s
+  in those runs against 15.3 s in the green one. A QEMU VM, Steam and a game were on the PC at the time. The
+  limit is measured per test with the agent job held below normal priority and off the game's cores, so a
+  loaded machine fails tests that are nowhere near the limit when it is quiet. T6 recorded the same thing.
+
+**What is left.** T8 and T9 stay blocked: they need the replay file, snapshot writing and the bounds-checked
+binary reader, and none of that is on `main` yet (there is no `replay` verb in `Verbs.cs` and
+`Economicon.Persistence` holds no code). Every task that needs nothing new now passes, so the goal waits on
+those sibling lanes landing rather than on anything here.

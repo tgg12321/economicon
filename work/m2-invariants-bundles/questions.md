@@ -90,3 +90,39 @@ busy rather than that this scenario was slow.
 **To change it later:** one number, `InvariantsMayAddPercent` in `src/Economicon.Cli/EngineSuite.Budgets.cs`,
 and the test that reads it. The three baselines in `benchmarks/baselines.jsonl` would not need re-recording:
 they record times, not the allowance.
+
+## A6 (T7, 2026-12-11): A run that checks rules names the two settings, and the file may say nothing about either
+**Question:** goal.md asks the scenario file to set "the check interval and the number of log lines a bundle
+keeps, each with a default". The bundle's line count has a plain default (100, named under *Agents decide*),
+but the check interval's default is not a number: A3 made a world's interval optional so that the one debug-run
+switch decides what a world built without one gets. What does the file's default have to be, and what are the
+two settings called?
+**Options:** (a) give `checkInterval` a number of its own in the scenario format, say 1, which would make
+every scenario check its rules every tick even in a measured bench run and so take the decision away from the
+one switch A3 settled on; (b) make `checkInterval` optional in the file as it is on `WorldBuilder` - absent
+means "the engine's switch decides", which is every tick in a run that checks what its systems touch and never
+in one that does not - and let a scenario name a number only to turn the checks on in a measured run or off in
+a run that otherwise would check. `workerThreads` is already read this way (`ScenarioSettings`), so the format
+has the shape already.
+**Chosen:** (b), with the settings named `settings.checkInterval` (least 0, where 0 is a world that never
+checks) and `settings.bundleLogLines` (least 0, default 100). `report.json` says both: the settings block
+carries what the file asked for, null included, and the report's own `invariants` section carries the interval
+the world really checked at and how many checks ran, so the two are never confused.
+**To change it later:** one line of `ScenarioFile.SettingsOf`, `ScenarioSettings.DefaultCheckInterval`, and
+the format table in `docs/formats/scenario-file.md`. No report field would move.
+
+## A7 (T7, 2026-12-11): The run's lists of rules are a page with a total, and the file holds them all
+**Question:** goal.md asks that "every list this task adds has a default limit, a total and a way to page".
+`econ run` has no `--skip` of its own, unlike `econ sweep`. What is the way to page the two lists this task
+adds - the world's rules and the rules it broke?
+**Options:** (a) add a `--skip` option to `econ run` for these lists, which would be the only paging option
+the verb has and would have to say which of its four lists it pages; (b) follow what `econ run`'s own lists
+already do (`RunClaims`, `RunErrors`): the printed and `--json` summaries carry a page with the total and the
+limit beside it, the limit is the scenario's `pageSize`, which is what a reader turns up or down to see more
+or fewer, and `report.json` in the folder the summary names holds every entry in full.
+**Chosen:** (b). The claims and the engine errors have been bounded this way since `m2-run-reports`, so the
+two new lists read like the two that were already there, and nothing in the repo asks for a second page of a
+run's rules. The report file is the complete record either way, as its format already says of `systems` and
+`metrics`.
+**To change it later:** `RunInvariants` and `RunBrokenRules` would take a skip count, and `RunOptions` an
+option to carry it. No report field would move.
