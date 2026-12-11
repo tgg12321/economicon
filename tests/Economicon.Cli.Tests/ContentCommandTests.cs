@@ -28,6 +28,7 @@ public class ContentCommandTests
     private const string NotText = """  "version": 3 """;
     private const string TooShort = """  "version": "1.2" """;
     private const string NotARange = """  "gameVersions": "nope" """;
+    private const string NotADepRange = """  "dependencies": [{ "id": "base", "versions": "nope" }] """;
 
     // Every kind of fault reading a pack set can find in a pack whose own structure is sound. The faults of
     // a pack that holds a link, two paths differing only in case or an archive past a limit need a link, a
@@ -37,13 +38,13 @@ public class ContentCommandTests
     [
         "pack-not-found", "manifest-missing", "unclosed-object", "malformed-pack-id", "duplicate-pack-id",
         "unknown-field", "wrong-field-type", "missing-field", "malformed-version", "malformed-game-versions",
-        "reserved-pack-id", "archive-corrupt",
+        "reserved-pack-id", "archive-corrupt", "malformed-dependency-versions",
     ];
 
     private static readonly string[] EveryOrderingFault =
     [
         "missing-dependency", "dependency-cycle", "game-version-mismatch",
-        "player-order-breaks-dependency",
+        "player-order-breaks-dependency", "dependency-version-mismatch",
     ];
 
     [Test]
@@ -71,7 +72,7 @@ public class ContentCommandTests
             Assert.That(Shown(packs, 1).GetProperty("reason").GetString(), Is.EqualTo("follows-dependency"));
             Assert.That(Shown(packs, 1).GetProperty("follows").GetString(), Is.EqualTo("base"));
             Assert.That(Shown(packs, 1).GetProperty("carriesCode").GetBoolean(), Is.True);
-            Assert.That(Shown(packs, 1).GetProperty("dependencies")[0].GetString(), Is.EqualTo("base"));
+            Assert.That(Dependency(Shown(packs, 1), 0).GetProperty("id").GetString(), Is.EqualTo("base"));
             Assert.That(report.RootElement.GetProperty("errors").GetProperty("total").GetInt32(), Is.Zero);
         });
     }
@@ -91,6 +92,89 @@ public class ContentCommandTests
             Assert.That(run.Output, Does.Contain("2 packs").And.Not.Contain("{"));
             Assert.That(run.Output, Does.Contain("base 1.0.0").And.Contain("mod 1.0.0"));
             Assert.That(run.Output, Does.Contain("no faults"));
+        });
+    }
+
+    [Test]
+    public void ContentValidate_ADependencyThatNamesVersions_ListsThePackIdAndTheRangeItNeeds()
+    {
+        using var folder = PackFolder.Create();
+        var basePack = folder.Pack("base-folder", PackFolder.Manifest("base"));
+        var mod = folder.Pack("mod", PackFolder.Manifest("mod", dependencies: "base [1.0.0,2.0.0)"));
+
+        var run = Run(["content", "validate", basePack, mod, "--json"]);
+
+        using var report = JsonDocument.Parse(run.Output);
+        var listed = Dependency(Shown(report.RootElement.GetProperty("packs"), 1), 0);
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.Zero, run.Error);
+            Assert.That(listed.GetProperty("id").GetString(), Is.EqualTo("base"));
+            Assert.That(listed.GetProperty("versions").GetString(), Is.EqualTo("[1.0.0,2.0.0)"));
+        });
+    }
+
+    // An entry that names a pack by ID alone means any version of it (questions.md, A7), so it carries no
+    // range: the listing says so with null rather than with a range that allows everything.
+    [Test]
+    public void ContentValidate_ADependencyNamedByIdAlone_ListsItWithNoRangeAtAll()
+    {
+        using var folder = PackFolder.Create();
+        var basePack = folder.Pack("base-folder", PackFolder.Manifest("base"));
+        var mod = folder.Pack("mod", PackFolder.Manifest("mod", dependencies: "base"));
+
+        var run = Run(["content", "validate", basePack, mod, "--json"]);
+
+        using var report = JsonDocument.Parse(run.Output);
+        var listed = Dependency(Shown(report.RootElement.GetProperty("packs"), 1), 0);
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.Zero, run.Error);
+            Assert.That(listed.GetProperty("id").GetString(), Is.EqualTo("base"));
+            Assert.That(listed.GetProperty("versions").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        });
+    }
+
+    [Test]
+    public void ContentValidate_WithoutJson_ShowsADependencysRangeBesideItsPackId()
+    {
+        using var folder = PackFolder.Create();
+        var basePack = folder.Pack("base-folder", PackFolder.Manifest("base"));
+        var asksForVersions = folder.Pack("mod", PackFolder.Manifest("mod", dependencies: "base [1.0.0,2.0.0)"));
+        var asksForAny = folder.Pack("any", PackFolder.Manifest("any", dependencies: "base"));
+
+        var run = Run(["content", "validate", basePack, asksForVersions, asksForAny]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.Zero, run.Error);
+            Assert.That(run.Output, Does.Contain("needs:base@[1.0.0,2.0.0)"));
+            Assert.That(run.Output, Does.Contain("needs:base").And.Not.Contain("needs:base@(,)"));
+        });
+    }
+
+    [Test]
+    public void ContentValidate_ADependencyAtAVersionOutsideItsRange_NamesBothPacksTheVersionAndTheRange()
+    {
+        using var folder = PackFolder.Create();
+        var basePack = folder.Pack("base-folder", PackFolder.Manifest("base"));
+        var mod = folder.Pack("mod", PackFolder.Manifest("mod", dependencies: "base [2.0.0,)"));
+
+        var run = Run(["content", "validate", basePack, mod, "--json"]);
+
+        using var report = JsonDocument.Parse(run.Output);
+        var only = Shown(report.RootElement.GetProperty("errors"), 0);
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(ContentFaults));
+            Assert.That(only.GetProperty("kind").GetString(), Is.EqualTo("dependency-version-mismatch"));
+            Assert.That(only.GetProperty("stage").GetString(), Is.EqualTo("ordering"));
+            Assert.That(only.GetProperty("pack").GetString(), Is.EqualTo("mod"));
+            Assert.That(only.GetProperty("ids").GetArrayLength(), Is.EqualTo(2));
+            Assert.That(only.GetProperty("ids")[0].GetString(), Is.EqualTo("mod"));
+            Assert.That(only.GetProperty("ids")[1].GetString(), Is.EqualTo("base"));
+            Assert.That(only.GetProperty("line").GetInt32(), Is.GreaterThan(0));
+            Assert.That(only.GetProperty("message").GetString(), Does.Contain("[2.0.0,)").And.Contain("1.0.0"));
         });
     }
 
@@ -128,6 +212,8 @@ public class ContentCommandTests
     [TestCase("dependency-cycle")]
     [TestCase("game-version-mismatch")]
     [TestCase("player-order-breaks-dependency")]
+    [TestCase("malformed-dependency-versions")]
+    [TestCase("dependency-version-mismatch")]
     public void ContentValidate_APackSetSeededWithOneFault_ExitsOne_AndReportsItExactlyOnce(string kind)
     {
         using var folder = PackFolder.Create();
@@ -188,6 +274,7 @@ public class ContentCommandTests
             folder.Pack("short", ManifestOf(Id)),
             folder.Pack("odd-version", ManifestOf(Id, TooShort)),
             folder.Pack("odd-range", ManifestOf(Id, Version, NotARange)),
+            folder.Pack("odd-dep-range", ManifestOf(Id, Version, Range, NotADepRange)),
             folder.Pack("theEngine", PackFolder.Manifest("engine")),
             folder.NotAnArchive("pretend"),
         ];
@@ -215,8 +302,9 @@ public class ContentCommandTests
             folder.Pack("old", PackFolder.Manifest("old", gameVersions: "[2.0.0,3.0.0)")),
             folder.Pack("after", PackFolder.Manifest("after", dependencies: "before")),
             folder.Pack("before", PackFolder.Manifest("before")),
+            folder.Pack("wants-later", PackFolder.Manifest("wants-later", dependencies: "before [2.0.0,)")),
         ];
-        const string ThePlayersOrder = "after,before,circle-one,circle-two,needs-nobody,old";
+        const string ThePlayersOrder = "after,before,circle-one,circle-two,needs-nobody,old,wants-later";
 
         var run = Run(["content", "validate", .. sources, "--json", "--game", "1.0.0", "--player-order", ThePlayersOrder]);
 
@@ -236,7 +324,7 @@ public class ContentCommandTests
         string[] sources =
         [
             folder.Pack("one", PackFolder.Manifest("one")),
-            folder.Pack("two", PackFolder.Manifest("two", dependencies: "one")),
+            folder.Pack("two", PackFolder.Manifest("two", dependencies: "one [1.0.0,2.0.0)")),
             folder.Pack("three", PackFolder.Manifest("three", gameVersions: "[1.0.0,2.0.0)")),
         ];
 
@@ -482,6 +570,13 @@ public class ContentCommandTests
             "content", "validate", folder.Pack("old", PackFolder.Manifest("old", gameVersions: "[2.0.0,3.0.0)")),
             "--json", "--game", "1.0.0",
         ],
+        "malformed-dependency-versions" =>
+            ["content", "validate", folder.Pack("odd", ManifestOf(Id, Version, Range, NotADepRange)), "--json"],
+        "dependency-version-mismatch" =>
+        [
+            "content", "validate", folder.Pack("base", PackFolder.Manifest("base")),
+            folder.Pack("mod", PackFolder.Manifest("mod", dependencies: "base [2.0.0,)")), "--json",
+        ],
         "player-order-breaks-dependency" =>
         [
             "content", "validate", folder.Pack("base", PackFolder.Manifest("base")),
@@ -497,6 +592,9 @@ public class ContentCommandTests
 
     private static JsonElement Shown(JsonElement listing, int index) =>
         listing.GetProperty("shown")[index];
+
+    private static JsonElement Dependency(JsonElement pack, int index) =>
+        pack.GetProperty("dependencies")[index];
 
     private static string[] KindsReported(string output)
     {
