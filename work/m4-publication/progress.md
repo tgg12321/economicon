@@ -311,6 +311,10 @@ of the budget; T5 measures the real thing over a table store.
 - Looked at, not only asserted: the Release run's reported lines for both shapes, quoted in the table above.
   There is still nothing of this in `econ` by design - a world publishes nothing until T3, and the copy time,
   rows, bytes and wait counts become world metrics and `econ bench engine --json` fields in T8.
+- CI at the head of the branch (`3326ee0`): all five jobs green - Windows x64, Linux x64 and macOS ARM64,
+  the NativeAOT job and the hash comparison. macOS ARM64 is the one that matters for this task: it folds the
+  new `to float` fingerprint row over the same million inputs on a different architecture and reaches the
+  same constant, so the conversion and its ties to even are the same bits there as here.
 
 ### Notes for review
 
