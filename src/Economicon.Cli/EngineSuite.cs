@@ -132,7 +132,7 @@ public sealed partial class EngineSuite : IDisposable
     public BenchmarkScenario[] Scenarios() =>
     [
         .. ScenariosOnTheTickThread(), .. JobsLoadOnOneThreadAndOnEight(), CoreLoadScenario(),
-        CommandLoadScenarioOf(), .. CoreLoadWorldsVariants(),
+        CommandLoadScenarioOf(), CoreLoadInSessionScenario(), .. CoreLoadWorldsVariants(),
     ];
 
     // The scenarios whose tick runs on the thread that calls it and no other. Apart from the two that hand
@@ -192,6 +192,9 @@ public sealed partial class EngineSuite : IDisposable
         _coreLoadLog?.Dispose();
         _commandLoadMetrics?.Dispose();
         _commandLoadLog?.Dispose();
+        _coreLoadInSessionMetrics?.Dispose();
+        _coreLoadInSessionLog?.Dispose();
+        _coreLoadInSessionCommandLog?.Dispose();
         _fieldImage?.Dispose();
         DisposeJobsLoad();
         DisposeCoreLoadWorlds();

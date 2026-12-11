@@ -57,6 +57,14 @@ public class EngineSuiteTests
 
     private const string CoreLoad = "engine:core-load";
     private const string CommandLoad = EngineSuite.CommandLoadName;
+    private const string CoreLoadInSession = EngineSuite.CoreLoadInSessionName;
+
+    // The report's names for what the pass of core-load-in-session really did (progress.md, T6).
+    private const string TurnsGathered = "turnsGathered";
+    private const string CommandsRecorded = "commandsRecorded";
+
+    // What the session may add to core-load's median, from goal.md's *Performance*: 50 us in the same run.
+    private static readonly TimeSpan TheSessionMayAdd = TimeSpan.FromMicroseconds(50);
 
     // The report's names for what the measured ticks of command-load really did (progress.md, T10).
     private const string CommandsApplied = "commandsApplied";
@@ -72,8 +80,8 @@ public class EngineSuiteTests
     // them reports the order its systems ran in, their times and its state, and no other scenario does.
     private static readonly string[] WorldScenarios =
     [
-        DiagLoad, ScheduleLoad, EntityLoad, CoreLoad, CommandLoad, WithNoDiagnostics, WithCaptureOff,
-        WithCaptureOn,
+        DiagLoad, ScheduleLoad, EntityLoad, CoreLoad, CommandLoad, CoreLoadInSession, WithNoDiagnostics,
+        WithCaptureOff, WithCaptureOn,
     ];
 
     // Design section 9: 2 a usage error.
@@ -210,8 +218,8 @@ public class EngineSuiteTests
             {
                 DiagLoad, FixedMath, DMath, RngDraws, EntityIds, ScheduleLoad, HashLoadScenario, FieldImage,
                 SerializeLoad, PackOrder, EntityLoad, ContentRead, RulesLoadName, JobsLoadOnOneThread,
-                JobsLoadOnEightThreads, CoreLoad, CommandLoad, WithNoDiagnostics, WithCaptureOff,
-                WithCaptureOn,
+                JobsLoadOnEightThreads, CoreLoad, CommandLoad, CoreLoadInSession, WithNoDiagnostics,
+                WithCaptureOff, WithCaptureOn,
             }));
         Assert.That(Named(scenarios, DiagLoad).WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(Named(scenarios, DiagLoad).MeasuredTicks, Is.EqualTo(MeasuredTicks));
@@ -419,6 +427,7 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, EntityLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, CommandLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, CoreLoadInSession, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, WithNoDiagnostics, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, WithCaptureOff, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, WithCaptureOn, new ScenarioBaseline(0, 0, 0));
@@ -820,8 +829,8 @@ public class EngineSuiteTests
 
         var scenarios = engine.Scenarios();
         string[] thatCount =
-            [HashLoadScenario, EntityLoad, CoreLoad, CommandLoad, WithNoDiagnostics, WithCaptureOff,
-                WithCaptureOn];
+            [HashLoadScenario, EntityLoad, CoreLoad, CommandLoad, CoreLoadInSession, WithNoDiagnostics,
+                WithCaptureOff, WithCaptureOn];
 
         var thatCountNothing = scenarios.Where(
             scenario => !thatCount.Contains(scenario.Name, StringComparer.Ordinal));
@@ -1764,6 +1773,120 @@ public class EngineSuiteTests
             // The bytes of every thread that ran the tick: the tick thread's, read by the verb, and the
             // eight pool threads', read by the scenario.
             Assert.That(scenario.GetProperty("allocatedBytes").GetInt64(), Is.Zero);
+            Assert.That(exitCode, Is.Zero);
+        });
+    }
+
+    // core-load's own world and ticks, played inside a one-player loopback session with the command log
+    // recording, and the 50 us the session may add to that world's median in the same run (goal.md,
+    // *Performance*).
+    [Test]
+    public void Scenarios_TheEnginesSuite_HoldCoreLoadInASessionAtItsSizeWithTheGoalsAllowanceOverIt()
+    {
+        using var engine = new EngineSuite();
+
+        var scenario = Named(engine.Scenarios(), CoreLoadInSession);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                (scenario.WarmUpTicks, scenario.MeasuredTicks),
+                Is.EqualTo((CoreLoadWarmUpTicks, CoreLoadMeasuredTicks)));
+
+            // The one number goal.md's table gives this scenario: what the session path may add to
+            // core-load's median, in the same run, as a time and not as a share of that median.
+            Assert.That(
+                scenario.AddedCostLimit, Is.EqualTo(new AddedCostLimit(CoreLoad, TheSessionMayAdd)));
+
+            // Its own three times are core-load's budget plus that 50 us: the goal gives it no budget of its
+            // own beyond what it may add.
+            Assert.That(scenario.Budget, Is.EqualTo(new TickBudget(
+                Median: TimeSpan.FromMilliseconds(4) + TheSessionMayAdd,
+                Percentile99: TimeSpan.FromMilliseconds(6.9) + TheSessionMayAdd,
+                Maximum: TimeSpan.FromMilliseconds(13.9) + TheSessionMayAdd)));
+
+            // The same world as core-load's underneath, so the same chunks go to the same eight threads; the
+            // session's own work runs on the tick's own thread.
+            Assert.That(
+                scenario.ParallelWork,
+                Is.EqualTo(new ParallelWork(CoreLoadThreads, CoreLoadChunkSize, CoreLoadChunkCount)));
+            Assert.That(scenario.AllocatedOnOtherThreads?.Invoke(), Is.Zero);
+
+            // Before a pass nothing has been played: no turn gathered and no command recorded.
+            Assert.That(
+                scenario.Counts?.Invoke(),
+                Is.EqualTo(new Dictionary<string, long>(StringComparer.Ordinal)
+                {
+                    [TurnsGathered] = 0,
+                    [CommandsRecorded] = 0,
+                }));
+            Assert.That(
+                (engine.CoreLoadInSessionSlotCount, engine.CoreLoadInSessionTurnDelay), Is.EqualTo((0, 0)));
+        });
+    }
+
+    // core-load and core-load-in-session handed to the verb as a pair, which is how the 50 us is read: the
+    // second one's report carries a turn for every tick of the pass, a log of no commands - core-load's
+    // world has no command type, so there is nothing to record - the difference from core-load's median, and
+    // not one byte allocated on the tick thread or the eight workers. Its world ends at core-load's own
+    // final state hash: playing a world inside a session changes nothing about what that world does
+    // (goal.md, *Done when*, "Every run inside a session"). Slow: two full-size worlds of 1,301 ticks each.
+    [Test]
+    [Category("Slow")]
+    public void BenchJson_TheEnginesSuite_RunsCoreLoadInASessionAfterCoreLoad_AndLeavesTheSameStateHash()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+        var baselines = BaselineFile.ReadFrom(path);
+        baselines.Record(TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, CoreLoadInSession, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var scenarios = engine.Scenarios();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--json", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [Named(scenarios, CoreLoad), Named(scenarios, CoreLoadInSession)]);
+
+        Assert.That(error.ToString(), Is.Empty);
+        using var report = JsonDocument.Parse(output.ToString());
+        var directly = report.RootElement.GetProperty("scenarios")[0];
+        var played = report.RootElement.GetProperty("scenarios")[1];
+        var counts = played.GetProperty("counts");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(played.GetProperty("scenario").GetString(), Is.EqualTo(CoreLoadInSession));
+
+            // A turn for every tick of the pass, warm-up ticks included: no tick ran without one.
+            Assert.That(
+                counts.GetProperty(TurnsGathered).GetInt64(),
+                Is.EqualTo((long)CoreLoadWarmUpTicks + CoreLoadMeasuredTicks));
+            Assert.That(counts.GetProperty(CommandsRecorded).GetInt64(), Is.Zero);
+
+            // The same world, played rather than stepped, comes to the same state.
+            Assert.That(
+                played.GetProperty("finalStateHash").GetString(),
+                Is.EqualTo(directly.GetProperty("finalStateHash").GetString()));
+            Assert.That(
+                (engine.CoreLoadInSessionSlotCount, engine.CoreLoadInSessionTurnDelay), Is.EqualTo((1, 1)));
+
+            // The difference from core-load's median, read against the 50 us it may add. On a standing clock
+            // both medians are 0 ns, so the difference is 0 and the allowance holds.
+            Assert.That(
+                played.GetProperty("addedCost").GetProperty("overScenario").GetString(), Is.EqualTo(CoreLoad));
+            Assert.That(
+                played.GetProperty("addedCost").GetProperty("allowedMedianNanoseconds").GetInt64(),
+                Is.EqualTo(50_000));
+
+            // The bytes of every thread that ran the tick: the tick thread's, read by the verb, and the
+            // eight pool threads', read by the scenario.
+            Assert.That(played.GetProperty("allocatedBytes").GetInt64(), Is.Zero);
             Assert.That(exitCode, Is.Zero);
         });
     }
