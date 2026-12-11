@@ -165,12 +165,27 @@ public class TestModDefsTests
 
         var load = ContentLoad.Of(packs, Registered(), new RuleValueCatalogue([]));
 
+        Assert.That(load.Errors, Is.Empty, string.Join("; ", load.Errors.Select(fault => fault.ToString())));
+        var database = load.Database!;
+        var thing = database.Get<ThingDef>(SlotOf(database, Sample.DefId));
+        var widget = database.Get<WidgetDef>(SlotOf(database, Mod.DefId));
         Assert.Multiple(() =>
         {
-            Assert.That(load.Errors, Is.Empty, string.Join("; ", load.Errors.Select(fault => fault.ToString())));
-            Assert.That(load.Database!.Count, Is.EqualTo(2));
+            Assert.That(database.Count, Is.EqualTo(2));
+            Assert.That(thing.Needs.DenseId, Is.EqualTo(SlotOf(database, Mod.DefId)),
+                "the base pack's reference holds the dense ID of the mod's def");
+            Assert.That(widget.MadeIn.DenseId, Is.EqualTo(SlotOf(database, Sample.DefId)),
+                "and the mod's holds the base pack's, which is the same resolution either way round");
+            Assert.That(database.Get<WidgetDef>(thing.Needs), Is.SameAs(widget));
+            Assert.That(database.Get<ThingDef>(widget.MadeIn), Is.SameAs(thing));
             Assert.That(Run(samplePack, modPack).ExitCode, Is.Zero, "and the verb says so too");
         });
+    }
+
+    private static int SlotOf(DefDatabase database, NamespacedId id)
+    {
+        Assert.That(database.TryGetSlot(id, out var slot), Is.True, id.ToString());
+        return slot;
     }
 
     [Test]
