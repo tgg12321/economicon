@@ -19,6 +19,12 @@ public class PackOrderTests
     /// <summary>The line a test manifest declares the game versions it works with on.</summary>
     private const int GameVersionsLine = 4;
 
+    /// <summary>
+    /// The line the range of <see cref="ADependencyWrittenOverSeveralLines"/> is written on, which is three
+    /// lines below the one its entry opens on.
+    /// </summary>
+    private const int RangeLineOfTheEntryOverSeveralLines = 8;
+
     /// <summary>The versions every pack of the six-pack set is at, as a range a dependency may ask for.</summary>
     private const string ARangeEverySixPackIsInside = "[1.0.0,2.0.0)";
 
@@ -319,6 +325,16 @@ public class PackOrderTests
     }
 
     [Test]
+    public void Of_ADependencyWrittenOverSeveralLines_PointsAtTheRangeAndNotAtTheEntryItOpensWith()
+    {
+        var order = PackOrder.Of([At("base", "1.0.0"), ADependencyWrittenOverSeveralLines()]);
+
+        var fault = order.Errors.Single();
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.DependencyVersionMismatch));
+        Assert.That(fault.Where.Line, Is.EqualTo(RangeLineOfTheEntryOverSeveralLines));
+    }
+
+    [Test]
     public void Of_APackSetWithAVersionFault_GivesNoLoadOrderAtAll()
     {
         var order = PackOrder.Of([At("base", "1.0.0"), Manifest("mod", "base [2.0.0,)")]);
@@ -516,6 +532,30 @@ public class PackOrderTests
         return space < 0
             ? $"\n    \"{dependsOn}\","
             : $"\n    {{ \"id\": \"{dependsOn[..space]}\", \"versions\": \"{dependsOn[(space + 1)..]}\" }},";
+    }
+
+    /// <summary>
+    /// A pack whose one dependency entry is written over several lines, its range three lines below the brace
+    /// the entry opens with: the range is the line a modder edits, so it is the line a fault about it names.
+    /// </summary>
+    private static PackManifest ADependencyWrittenOverSeveralLines()
+    {
+        var text = """
+            {
+              "id": "mod",
+              "version": "1.0.0",
+              "gameVersions": "(,)",
+              "dependencies": [
+                {
+                  "id": "base",
+                  "versions": "[2.0.0,)"
+                }
+              ]
+            }
+            """;
+        var read = PackManifest.Read("mod", Encoding.UTF8.GetBytes(text));
+        Assert.That(read.Error, Is.Null, "the test's own manifest did not read");
+        return read.Manifest!;
     }
 
     private static PackManifest Written(string id, string version, string gameVersions, string[] dependsOn)

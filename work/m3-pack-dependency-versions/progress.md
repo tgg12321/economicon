@@ -662,3 +662,76 @@ this task wrote no code.
 - The bench fixture race goal.md names (`PackOrderLoad.WritePacks` deletes and rewrites the fixture folder
   non-atomically) was not hit: every pass this task ran reported `5200 packs ordered` and no pass had to
   write the packs. Still there, still not fixed here.
+
+## Adversary round 1 (finish, 2026-12-11)
+
+**Verdict: SHIP.** No blocking finding. The adversary ran `scripts/check.ps1 -Full` in its own detached
+worktree at `5d016dc` (GREEN in 501.7s, the one `PublicAPI.Unshipped.txt` note) and confirmed CI at that head
+green on macos, windows, ubuntu, native-aot and compare-trails. It could not break a *Done when* item, make
+two runs diverge, break a budget, find something a mod cannot reach or an agent cannot see, or find a crossed
+guardrail. Its own probes that held, for the record:
+
+- `econ bench engine --against d9b99b6 --json` (Release, the merge base built fresh): `engine:pack-order`
+  median ratio 1.0011 (base 13.91 ms, head 13.93 ms), interval 0.982 to 1.066, inside the 5 % tolerance,
+  `withinItsOwnBudget: true`, `allocatedNothing: true`, 24,020,304 bytes - the goal adds no measurable cost
+  and no allocation to the scenario. A plain `econ bench engine --json` on a quiet PC: exit 0, 20 of 20,
+  `engine:pack-order` median 19.31 ms, 99th percentile and maximum 21.17 ms, 0 hitches.
+- Scaling past the 200 packs this goal measured: 1000 and 2000 packs with 3 entries each, bare against
+  ranged, through `econ content validate` (Release, 5 runs each) - ranged was never the slower side
+  (2000 ranged 489 ms against 2000 bare 888 ms). 2000 packs each with an out-of-range dependency: 5,994
+  faults, exit 1, output bounded (`total 5994, shown 50, limit 50`), 14.5 KB of JSON, 581 ms.
+- Determinism: the same 2000-pack faulting set in sorted, shuffled and reversed source order gives a
+  byte-identical fault list (one sha256 three times), and the ranged set one load order.
+- Eight mutations of the new code, seven caught by the suite as it stood (dropping `|| smallest > largest`,
+  `>=` to `>` in `Allows`, `TryAfter` off by one, replacing the missing-dependency `continue`, the CLI never
+  showing a range, ignoring an unknown field in an entry, the object form dropping its range).
+- Range edges and reading faults by hand through the CLI, a pack depending on itself getting both the cycle
+  fault and the version fault, a mod zipped and its fault still naming `pack.json:6:39`, and a diff that
+  touches only `src/`, `tests/`, `testmods/` and this goal folder. `ContentErrorKind` 50 and 51 are still
+  free on `origin/main`, so the new kinds do not collide when this merges.
+
+**The one note fixed in this session.** The eighth mutation survived: replacing `dependency.VersionsWhere`
+with `dependency.Where` at `src/Economicon.Content/PackOrder.cs:172` left every test green, because the test
+manifests write an entry on one line, so A8's "a fault about the range points at the range" was pinned only
+where the manifest is read (`PackManifestTests`), never where the fault lands.
+`PackOrderTests.Of_ADependencyWrittenOverSeveralLines_PointsAtTheRangeAndNotAtTheEntryItOpensWith` now writes
+one entry over several lines, its range three lines below the brace, and holds the fault to the range's line;
+re-applying the mutation fails it, and `scripts/check.ps1 -Full` is green with it (below).
+
+**Notes kept as follow-ups, not tasks** (workflow doc, *Keep the goal the size it was approved at*: the
+goal's own use reaches none of them):
+
+- The text line joins dependencies with a comma and a range contains one, so
+  `needs:probe.base@[1.0.0,2.0.0),probe.b2@[1.0.0,)` is ambiguous where the JSON is not
+  (`src/Economicon.Cli/ContentCommand.cs:267`). An agent reads `--json`, which is unambiguous and is what the
+  visibility rule asks for; a different separator would cost a changed expectation for no gain here.
+- `tests/Economicon.Quality.Tests/CommittedPackTests.cs` scans the live worktree for `pack.json` rather than
+  the committed files its name says, so scratch packs written in the worktree outside `obj/` can fail it (two
+  of its four tests failed for the adversary until it moved its probe packs). It was written this goal (T6)
+  and passes in every gate; scoping it to `git ls-files` is a follow-up.
+- `PackManifestFuzzTests` does reach the new form but thinly: instrumented, three runs gave 10,000 cases,
+  520 to 540 manifests read, 37 to 42 of them with a dependency range. Only a floor on accepted manifests
+  guards it, so a later generator edit could drop the range cases to zero and stay green. A floor on ranged
+  manifests would close it.
+- `PackDependency` is a four-member positional record struct, so A2's own next step (an `optional` field and
+  its place) rewrites its constructor, `Deconstruct` and the declared API even though the manifest field
+  itself is additive, exactly as A2 claims. The record shape, not the entry form, is what a later field
+  costs.
+- `samples/SampleBasePack/pack/pack.json` still writes bare IDs, so a modder copying the sample never sees a
+  range. Outcome 3 required the committed packs to be unchanged, so the sample could not gain one here.
+- A JSON escape inside a range (`"versions": "[1.0.0,2.0.0)"`) is reported as malformed with the escape
+  printed literally. Pre-existing in the shared value reader, identical for `gameVersions` on `main`.
+- A manifest's `dependencies` array is unbounded (`ListTooLong` covers defs only) and each entry's JSON is
+  now about three times the bytes, so one pack with an enormous dependency list prints in full inside the
+  packs listing. Pre-existing; the goal asked for "the same bounded output as today", which it has.
+
+**Its one risk worth repeating:** it did not re-run the `../tradegame-game` gate itself, because that would
+write build output into a repo outside its worktree. T6's evidence stands (GREEN in 10.2s,
+`git -C ../tradegame-game status --porcelain` empty, the shipped `Economicon.Core.dll` matching this
+worktree's Release build by md5), but it is this goal's measurement, not an independent one.
+
+**Nothing disagreed with.** Every note above is accepted as true; the difference is only task against
+follow-up.
+
+**The gate after the one fix.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: see the final line in
+summary.md.
