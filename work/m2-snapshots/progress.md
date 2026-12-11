@@ -1180,3 +1180,30 @@ taken is what it states and never what the ratio allows).
   the work of hashing a world (a few milliseconds); a caller that asks repeatedly would want it kept.
 - A snapshot keeps one chunk writer, for the last chunk size it was written at. Writing one snapshot to two
   streams at once is not something the type supports, and T7's worker is where that is settled.
+
+### The gate's one red run during T6, and the flaky fast test behind it, 2026-12-11
+
+One run of `scripts/check.ps1` in this session came back RED while nothing of the source had changed since a
+green one, and the commit of this task's notes went out before I had read the failure. Four runs after it were
+green, so I reproduced it instead of guessing: eight more runs, one of which failed with
+
+    Advance_AfterARestoreMidRun_GivesTheSameHashTrailAsTheRunItWasTakenFrom(8,8): took 1.2s;
+    fast tests must take <= 1s. Speed it up or mark it [Category("Slow")].
+
+That is **T5's** fast-tier continuation case, not T6's work: whichever of its four thread-count cases runs
+first pays the test assembly's warm-up on top of two runs of a world of 10,000 sim events a tick on eight
+worker threads each, and at thirty ticks before the snapshot and thirty after that came to 1.2 s against the
+one second `check.ps1` allows a fast test (`$FastTestLimitSeconds`, scripts/check.ps1:22). Warm it measured
+35 ms, which is why T5 did not see it.
+
+**Fixed** by taking the fast tier's span from 30 and 60 ticks to 10 and 20
+(tests/Economicon.Persistence.Tests/RestoredWorldContinuationTests.cs): ten ticks before the snapshot and ten
+after catch a restore that does not carry on as its run did exactly as thirty and thirty do. Nothing else
+changed: goal.md's own span of tick 300 to 600, with all four thread counts, is the slow-tier case beside it,
+which `check.ps1 -Full` and CI run at every push, and `Advance_AfterARestoreMidRunOfTheFullSizedWorld_...`
+still runs the bench's own world. The worst of the four cases is now 117 ms and the rest under 90 ms, and
+`check.ps1` came back green six times running after the change. The reason in one line, as a test change
+needs: the fast tier's span was over the gate's time limit when the case ran first, and a third of the ticks
+proves the same thing.
+
+The lesson for the rest of this goal: read the gate's own output before committing, not its last four lines.

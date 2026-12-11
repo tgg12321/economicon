@@ -19,13 +19,16 @@ public class RestoredWorldContinuationTests
     private const int RunTo = 600;
 
     /// <summary>
-    /// The same check over a tenth of those ticks, for the fast tier. One run of the world below is 10,000
-    /// sim events and its tick's orders a tick, so the three hundred ticks of the span above take over the
-    /// second a fast test may take when the owner's PC is busy, which is the PC agents measure on
-    /// (docs/agents/workflow.md). The span above is kept, with every thread count, in the slow tier.
+    /// The same check over a thirtieth of those ticks, for the fast tier. One run of the world below is
+    /// 10,000 sim events and its tick's orders a tick, and two runs of it on eight worker threads each, so
+    /// the ticks have to be few: at thirty and sixty this case took 1.2 s when it ran first and paid the
+    /// assembly's own warm-up, over the second a fast test may take, and the owner's PC is busy while
+    /// agents work (docs/agents/workflow.md). Ten ticks before the snapshot and ten after catch a restore
+    /// that does not carry on as its run did just as thirty and thirty do; the span above is kept, with
+    /// every thread count, in the slow tier, which CI runs at every push.
     /// </summary>
-    private const int FastSavedAt = 30;
-    private const int FastRunTo = 60;
+    private const int FastSavedAt = 10;
+    private const int FastRunTo = 20;
 
     /// <summary>
     /// The orders one tick of the fast-sized world is given, from two player slots, every tenth of them an
