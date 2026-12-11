@@ -47,6 +47,7 @@ public class NightShiftTests
     // constraint puts it, and the load's churn in PostUpdate.
     private static readonly string[] SystemsInRunOrder =
     [
+        DiagWorld.CommandStep,
         CoreLoadModule.FoldSystemId.ToString(),
         CoreLoadModule.VisitId(0).ToString(), CoreLoadModule.VisitId(1).ToString(),
         CoreLoadModule.VisitId(2).ToString(), CoreLoadModule.VisitId(3).ToString(),

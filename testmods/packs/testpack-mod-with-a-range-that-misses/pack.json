@@ -1,0 +1,11 @@
+// The same mod asking for versions of the base pack the base pack is not at: it needs 2.0.0 or later and
+// the base pack is at 1.0.0, which is the version fault a modder has to be told about by name.
+{
+  "id": "testpack.asks-for-a-later-base",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": [
+    { "id": "testpack.base", "versions": "[2.0.0,)" }
+  ],
+  "carriesCode": false
+}

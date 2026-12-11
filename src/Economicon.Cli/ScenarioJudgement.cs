@@ -133,25 +133,64 @@ public sealed record ScenarioJudgement(
         if (over is null)
         {
             failures.Add(
-                $"{scenario.Name}: its median may add {limit.PercentOfItsMedian} % of {limit.OfScenario}'s, "
-                + "which did not run before it in this pass, so nothing says whether it is within the "
-                + "allowance.");
+                $"{scenario.Name}: its median may add {WhatItMayAdd(limit)}, which did not run before it in "
+                + "this pass, so nothing says whether it is within the allowance.");
             return null;
         }
 
         var added = AddedCost.Of(limit, measurement, over);
-        // Whole nanoseconds times a whole percent, so a cost exactly at the allowance is exactly at it and
-        // not a rounded double. Through 128 bits because a time times a percent can pass 64.
-        if ((Int128)added.MedianNanoseconds * 100 > (Int128)over.MedianNanoseconds * limit.PercentOfItsMedian)
+        // Against whole nanoseconds, so a cost exactly at the allowance is exactly at it and not a rounded
+        // double: a share rounded down fails at the same nanosecond as the share taken in 128 bits would.
+        if (added.MedianNanoseconds > added.AllowedMedianNanoseconds)
         {
             failures.Add(
                 $"{scenario.Name}: its median adds {added.MedianNanoseconds} ns over {limit.OfScenario}'s "
-                + $"median of {over.MedianNanoseconds} ns, more than the {limit.PercentOfItsMedian} % of it "
-                + $"that it may add, which is {added.AllowedMedianNanoseconds} ns.");
+                + $"median of {over.MedianNanoseconds} ns, more than "
+                + $"{TheAllowanceItIsOver(limit, added.AllowedMedianNanoseconds)}.");
         }
 
+        AddWhatItsPercentile99Allowance(limit, added, over, scenario.Name, failures);
         return added;
     }
+
+    // The 99th percentile is judged only where the scenario allowed it a share of the other's, which is
+    // where the two passes are the same work over the same ticks; otherwise it is reported and nothing else
+    // (AddedCostLimit).
+    private static void AddWhatItsPercentile99Allowance(
+        AddedCostLimit limit, AddedCost added, ScenarioMeasurement over, string name, List<string> failures)
+    {
+        if (limit.PercentOfItsPercentile99 == 0)
+        {
+            return;
+        }
+
+        // Whole nanoseconds times a whole percent, as the median's allowance and the median limit are taken,
+        // so a cost exactly at the allowance is exactly at it. Through 128 bits because a time times a
+        // percent can pass 64.
+        var allowed = (Int128)over.Percentile99Nanoseconds * limit.PercentOfItsPercentile99 / 100;
+        if (added.Percentile99Nanoseconds > allowed)
+        {
+            failures.Add(
+                $"{name}: its 99th percentile adds {added.Percentile99Nanoseconds} ns over "
+                + $"{limit.OfScenario}'s 99th percentile of {over.Percentile99Nanoseconds} ns, more than the "
+                + $"{limit.PercentOfItsPercentile99} % of it that it may add, which is {allowed} ns.");
+        }
+    }
+
+    // The allowance as a failure that could not read it names it: a share of the other scenario's median, or
+    // a time of its own, in the nanoseconds every other number of the report is in.
+    private static string WhatItMayAdd(AddedCostLimit limit) =>
+        limit.AtMostOnItsMedian is { } time
+            ? FormattableString.Invariant($"{AddedCost.NanosecondsOf(time)} ns over {limit.OfScenario}'s")
+            : $"{limit.PercentOfItsMedian} % of {limit.OfScenario}'s";
+
+    // And as a failure that measured a cost over it names it. A share says both the share and what it came
+    // to on this machine; a time is the same number on every machine and says itself alone.
+    private static string TheAllowanceItIsOver(AddedCostLimit limit, long allowedNanoseconds) =>
+        limit.AtMostOnItsMedian is null
+            ? FormattableString.Invariant(
+                $"the {limit.PercentOfItsMedian} % of it that it may add, which is {allowedNanoseconds} ns")
+            : FormattableString.Invariant($"the {allowedNanoseconds} ns that it may add");
 
     // A limit on the median as a share of another scenario's is a budget like the scenario's own three, so
     // going over it fails the scenario. A limit with nothing to be read against fails it too: a limit that

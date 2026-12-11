@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Economicon.Cli;
+
+/// <summary>
+/// Every verb <c>econ</c> has, in one table. <see cref="Program"/> looks a verb up here to run it and
+/// <see cref="HelpCommand"/> prints the same entries, so a verb the binary runs and a verb help names are
+/// the same list by construction - the mistake a help text kept beside the dispatch makes is not available
+/// (progress.md, T4; git's own <c>commands[]</c> is read the same two ways).
+/// </summary>
+internal static class Verbs
+{
+    // Said by every verb that writes a report a tool reads, so the four codes mean one thing across them.
+    private const string NothingWasWrong = "the verb did what it was asked";
+
+    private const string TheCommandLineWasWrong =
+        "a usage error: an unknown option, or a file, module or selector the verb cannot take";
+
+    /// <summary>
+    /// Every verb, in ordinal order of its name. The order is what help prints and what an unknown verb is
+    /// answered with, so it is the same on every machine and in every culture.
+    /// </summary>
+    public static IReadOnlyList<CommandVerb> All { get; } =
+    [
+        new(
+            "bench",
+            "Measures one suite of benchmark scenarios, judges each against the baseline stored for this "
+                + "machine, and reports the numbers.",
+            "<suite>",
+            [
+                VerbOption.Alone("--json", "Print the report as JSON instead of as text."),
+                VerbOption.Alone("--record", "Write this pass's numbers as the stored baseline for this machine."),
+                new("--baselines", "file", "Read and write the baselines in this file instead of the default one."),
+                new("--against", "commit", "Build that commit and judge this build against it over pairs of runs."),
+            ],
+            [
+                VerbExit.Ok("every scenario stayed within its budget and allocated nothing per tick"),
+                new(ExitCode.ScenarioFailed, "a scenario was over its budget or allocated while it ran"),
+                VerbExit.UsageError(TheCommandLineWasWrong),
+                VerbExit.EngineError("a scenario or the build it was judged against could not be run"),
+            ],
+            (options, host) => host.Machine is { } machine
+                ? BenchCommand.Run(options, host.Output, host.Error, host.Time, machine, host.BenchScenarios)
+                : BenchSuites.Bench(options, host.Output, host.Error, host.Time, BenchmarkHost.OfThisProcess)),
+        new(
+            "content",
+            "Loads a set of content packs through the API a game uses and shows what it found: the load "
+                + "order, where one path comes from, the rules the defs carry, and every fault with its place.",
+            "validate|file|rules <pack>...",
+            [
+                VerbOption.Alone("--json", "Print the report as JSON instead of as text."),
+                new("--path", "path", "The path 'file' answers for, over the set's load order."),
+                new("--game", "version", "The version of the game that is running, as major.minor.patch."),
+                new("--player-order", "id,id,...", "Every pack exactly once, replacing the pack ID tie-break."),
+                new("--limit", "n", "How many entries of a list to print before the total."),
+                new("--skip", "n", "How many entries of that list to pass over first."),
+            ],
+            [
+                VerbExit.Ok("the packs loaded with no fault"),
+                new(ExitCode.ContentFaults, "a pack has a fault, reported with its pack, file and line"),
+                VerbExit.UsageError(TheCommandLineWasWrong),
+                VerbExit.EngineError("a pack could not be read at all"),
+            ],
+            (options, host) => ContentCommand.Run(options, host.Output, host.Error, host.DefTypes)),
+        new(
+            "diag",
+            "Runs the engine's fixed diagnostics workload and leaves a run folder holding its log, its "
+                + "metrics and its trace.",
+            Takes: null,
+            [
+                VerbOption.Alone("--json", "Print the run's ID and files as JSON instead of as text."),
+                new("--runs", "folder", "Where the run folder is made, 'runs' by default."),
+                new("--threads", "count", "How many threads the systems may split their work across."),
+            ],
+            [
+                VerbExit.Ok("the workload ran and its files were written"),
+                VerbExit.UsageError(TheCommandLineWasWrong),
+            ],
+            (options, host) => DiagCommand.Run(options, host.Output, host.Error, host.Time, host.Mods)),
+        new(
+            "hash-trail",
+            "Writes the hash trail of one named trail: every value it hashes, each beside its hash, as the "
+                + "file two builds or two machines are compared by.",
+            "<trail>",
+            [
+                new("--out", "file", "Where the trail is written."),
+                VerbOption.Alone("--json", "Print a summary of what was written as JSON instead of as text."),
+            ],
+            [
+                VerbExit.Ok("the trail was written"),
+                VerbExit.UsageError(TheCommandLineWasWrong),
+                VerbExit.EngineError("the trail could not be written"),
+            ],
+            (options, host) => HashTrailCommand.Run(options, host.Output, host.Error, host.TrailSections)),
+        new(
+            "help",
+            "Lists every verb this binary has with its options and exit codes, and the file formats it reads "
+                + "and writes with their format versions.",
+            Takes: null,
+            [VerbOption.Alone("--json", "Print the list as JSON instead of as text.")],
+            [
+                VerbExit.Ok(NothingWasWrong),
+                VerbExit.UsageError(TheCommandLineWasWrong),
+            ],
+            (options, host) => HelpCommand.Run(options, host.Output, host.Error)),
+        new(
+            "info",
+            "Says which engine this binary is, which contract version it speaks and what it would run on.",
+            Takes: null,
+            [VerbOption.Alone("--json", "Print the description as JSON instead of as text.")],
+            [
+                VerbExit.Ok(NothingWasWrong),
+                VerbExit.UsageError(TheCommandLineWasWrong),
+            ],
+            (options, host) => InfoCommand.Run(options, host.Output, host.Error)),
+        new(
+            "rules",
+            "Prints what this build makes of the engine's generated sample rules, compiled and evaluated by "
+                + "the binary that prints them.",
+            "samples",
+            [VerbOption.Alone("--json", "Print the samples as JSON instead of as text.")],
+            [
+                VerbExit.Ok(NothingWasWrong),
+                VerbExit.UsageError(TheCommandLineWasWrong),
+            ],
+            (options, host) => RulesCommand.Run(options, host.Output, host.Error)),
+        new(
+            "run",
+            "Runs one scenario file and leaves a run folder holding its report, its log and the trace it was "
+                + "asked for.",
+            "<scenario>",
+            [
+                VerbOption.Alone(
+                    "--hitches",
+                    "Record every tick over the scenario's hitch budget with its zones, as a run does by default."),
+                VerbOption.Alone("--json", "Print a bounded summary of the run as JSON instead of as text."),
+                VerbOption.Alone("--no-hitches", "Record no tick that goes over the scenario's hitch budget."),
+                new("--runs", "folder", "Where the run folder is made, 'runs' by default."),
+                new("--threads", "count", "How many threads the systems may split their work across."),
+                VerbOption.Alone("--trace", "Write trace.json as well, holding every zone of every tick."),
+            ],
+            [
+                VerbExit.Ok("every claim the scenario made held"),
+                new(ExitCode.ScenarioFailed, "a claim the scenario made did not hold"),
+                VerbExit.UsageError(TheCommandLineWasWrong),
+                VerbExit.EngineError("a system threw while the world ticked; the report says where"),
+            ],
+            (options, host) => RunCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
+        new(
+            "sweep",
+            "Runs one scenario file once per seed of a range, every world in this process on one worker "
+                + "pool, and leaves a run folder holding each world's report and one over all of them.",
+            "<scenario> --seeds a..b",
+            [
+                VerbOption.Alone(
+                    "--hitches",
+                    "Record every tick over the scenario's hitch budget with its zones, as a sweep does by default."),
+                VerbOption.Alone("--json", "Print a bounded summary of the sweep as JSON instead of as text."),
+                VerbOption.Alone("--no-hitches", "Record no tick that goes over the scenario's hitch budget."),
+                new("--runs", "folder", "Where the run folder is made, 'runs' by default."),
+                new("--seeds", "a..b", "The seeds to run a world for, both of them run. Required."),
+                new("--skip", "n", "How many worlds to pass over before the page that is printed."),
+                new("--threads", "count", "How many threads the systems may split their work across."),
+                VerbOption.Alone("--trace", "Write each world's trace.json as well, holding every zone of every tick."),
+            ],
+            [
+                VerbExit.Ok("every world held: every claim of every seed was true"),
+                new(ExitCode.ScenarioFailed, "a claim did not hold in at least one world; the report says which seeds"),
+                VerbExit.UsageError(TheCommandLineWasWrong),
+                VerbExit.EngineError("a system threw while one of the worlds ticked; that world's report says where"),
+            ],
+            (options, host) => SweepCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
+    ];
+
+    /// <summary>The file formats this binary reads and writes, in ordinal order of their names.</summary>
+    public static IReadOnlyList<FileFormat> Formats { get; } =
+    [
+        new("report.json", RunReport.Format, "docs/formats/report-file.md"),
+        new("scenario file", ScenarioFile.Format, "docs/formats/scenario-file.md"),
+        new("sweep report.json", SweepReport.Format, "docs/formats/sweep-report-file.md"),
+    ];
+
+    /// <summary>Every verb's name, as the unknown-verb message and the human help list say them.</summary>
+    public static string Names { get; } = string.Join(", ", All.Select(verb => verb.Name));
+
+    /// <summary>The verb of that name, or null where the binary has none.</summary>
+    public static CommandVerb? Named(string name)
+    {
+        foreach (var verb in All)
+        {
+            if (string.Equals(verb.Name, name, StringComparison.Ordinal))
+            {
+                return verb;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The verb <c>econ run</c>, whose own usage line is the table's entry for it.</summary>
+    public static CommandVerb Run => Named("run")!;
+
+    /// <summary>The verb <c>econ help</c>, whose own usage line is the table's entry for it.</summary>
+    public static CommandVerb Help => Named("help")!;
+
+    /// <summary>The verb <c>econ info</c>, which is what the binary runs when it is given no verb at all.</summary>
+    public static CommandVerb Info => Named("info")!;
+
+    /// <summary>The verb <c>econ diag</c>, whose own usage line is the table's entry for it.</summary>
+    public static CommandVerb Diag => Named("diag")!;
+
+    /// <summary>The verb <c>econ sweep</c>, whose own usage line is the table's entry for it.</summary>
+    public static CommandVerb Sweep => Named("sweep")!;
+}

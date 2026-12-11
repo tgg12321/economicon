@@ -162,6 +162,19 @@ internal sealed class EntityTables
         }
     }
 
+    /// <summary>
+    /// Drops every row staged since the last batch, which a tick that threw before its batch leaves staged:
+    /// nothing holds a staged row once the commands that named it are dropped, and a world whose ticks keep
+    /// failing would otherwise grow the staging of every table it stages into.
+    /// </summary>
+    internal void DropStaged()
+    {
+        foreach (var table in _tables)
+        {
+            table.DropStaged();
+        }
+    }
+
     /// <summary>The components <paramref name="entity"/> has: those of its archetype.</summary>
     /// <exception cref="ArgumentException"><paramref name="entity"/> has no row in this world.</exception>
     internal ReadOnlySpan<Component> ComponentsOf(EntityId entity) => _tables[Locate(entity).Table].Components;
@@ -170,18 +183,33 @@ internal sealed class EntityTables
     /// <exception cref="ArgumentException"><paramref name="entity"/> has no row in this world.</exception>
     internal EntityLocation Locate(EntityId entity)
     {
-        var slot = entity.Slot;
-        if ((uint)slot < (uint)_locations.Length)
+        if (TryLocate(entity, out var at))
         {
-            var at = _locations[slot];
-            if (_tables[at.Table].Holds(at.Row, entity))
-            {
-                return at;
-            }
+            return at;
         }
 
         ThrowHasNoRow(entity);
         return default;
+    }
+
+    /// <summary>
+    /// Where the row of <paramref name="entity"/> is, or false when it has none here: for a caller that asks
+    /// whether an entity is alive in this world rather than being thrown at.
+    /// </summary>
+    internal bool TryLocate(EntityId entity, out EntityLocation at)
+    {
+        var slot = entity.Slot;
+        if ((uint)slot < (uint)_locations.Length)
+        {
+            at = _locations[slot];
+            if (_tables[at.Table].Holds(at.Row, entity))
+            {
+                return true;
+            }
+        }
+
+        at = default;
+        return false;
     }
 
     [DoesNotReturn]

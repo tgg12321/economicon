@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
-using System.Runtime.InteropServices;
-using System.Text.Json;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
 
 namespace Economicon.Cli;
 
-/// <summary>Headless entry point: runs, sweeps and inspects simulations without any renderer.</summary>
+/// <summary>
+/// Headless entry point: runs, sweeps and inspects simulations without any renderer. Every verb is an entry
+/// of <see cref="Verbs.All"/> and is reached by looking its name up there, which is the same table
+/// <c>econ help</c> prints.
+/// </summary>
 public static class Program
 {
-    private const string DefaultRunsFolder = "runs";
-
-    // What every line of output a machine compares ends with, whatever the platform's own newline is.
-    private const char LineFeed = '\n';
+    /// <summary>Where a verb writes its run folders unless it was given another one (<c>--runs</c>).</summary>
+    internal const string DefaultRunsFolder = "runs";
 
     public static int Main(string[] args) => Run(args, Console.Out, Console.Error);
 
@@ -27,14 +27,10 @@ public static class Program
     /// Runs one command line with the def types <c>content</c> is to check the packs' defs against. Until the
     /// mod loader exists (M6), this is where a sample pack's or a mod's def types are handed in, as a mod's
     /// module is handed to <c>diag</c> and its scenario to <c>bench</c>; without them nothing says what fields
-    /// a def has, so the defs are reported as not checked rather than as a pack full of unknown types. Any
-    /// other command runs as above.
+    /// a def has, so the defs are reported as not checked rather than as a pack full of unknown types.
     /// </summary>
-    public static int Run(
-        string[] args, TextWriter output, TextWriter error, DefTypeRegistry? defTypes) =>
-        args is ["content", .. var options]
-            ? ContentCommand.Run(options, output, error, defTypes)
-            : Run(args, output, error, TimeProvider.System);
+    public static int Run(string[] args, TextWriter output, TextWriter error, DefTypeRegistry? defTypes) =>
+        Dispatch(args, TheHost(output, error, TimeProvider.System) with { DefTypes = defTypes });
 
     /// <summary>
     /// Runs one command line with the given clock. The engine reads no clock itself; this program is where
@@ -42,131 +38,78 @@ public static class Program
     /// <paramref name="mods"/> are modules of the world <c>diag</c> runs, in any order.
     /// </summary>
     public static int Run(
-        string[] args, TextWriter output, TextWriter error, TimeProvider time, params ReadOnlySpan<IModule> mods)
-    {
-        switch (args)
-        {
-            case ["bench", .. var options]:
-                return BenchSuites.Bench(options, output, error, time, BenchmarkHost.OfThisProcess);
-            case [] or ["info"]:
-                output.WriteLine($"{EngineInfo.Name} (contract v{EngineInfo.ContractVersion})");
-                output.WriteLine($"Runtime: {RuntimeInformation.FrameworkDescription}, {Environment.ProcessorCount} logical cores");
-                output.WriteLine($"Job threads by default: {JobThreads.Default} (the logical cores less one, at least one)");
-                return ExitCode.Ok;
-            case ["info", "--json"]:
-                // The line ends with the one byte this program writes and not with the newline the writer or
-                // the platform would choose: CI compares this output between Windows, Linux, macOS and the
-                // native build byte for byte (work/m0-build-guarantees/summary.md).
-                output.Write(JsonSerializer.Serialize(EngineDescription.OfThisBuild(), EconJsonContext.Default.EngineDescription));
-                output.Write(LineFeed);
-                return ExitCode.Ok;
-            case ["info", ..]:
-                error.WriteLine($"Usage: econ info [--json]. Got: econ {string.Join(' ', args)}");
-                return ExitCode.UsageError;
-            case ["content", .. var options]:
-                return ContentCommand.Run(options, output, error);
-            case ["diag", .. var options]:
-                return Diag(options, output, error, time, mods);
-            case ["hash-trail", .. var options]:
-                return HashTrailCommand.Run(options, output, error, default);
-            case ["rules", .. var options]:
-                return Rules(options, output, error);
-            default:
-                error.WriteLine(
-                    $"Unknown command '{args[0]}'. Commands: bench, content, diag, hash-trail, info, rules");
-                return ExitCode.UsageError;
-        }
-    }
+        string[] args, TextWriter output, TextWriter error, TimeProvider time, params ReadOnlySpan<IModule> mods) =>
+        Dispatch(args, TheHost(output, error, time) with { Mods = mods.ToArray() });
 
-    // What this build makes of the engine's generated sample rules. The NativeAOT check runs it on both
-    // builds: the rules are compiled and evaluated by the binary that prints them.
-    private static int Rules(string[] options, TextWriter output, TextWriter error)
+    /// <summary>
+    /// Runs one command line with the given clock and the modules a scenario may name
+    /// (<see cref="ModuleCatalog"/>). This is the one entry point every verb that runs a scenario goes
+    /// through: the <c>econ</c> binary hands in the engine's own catalog, and a test hands in one that adds a
+    /// mod's module or a module of its own, which is how a mod takes part until the mod loader exists (M6).
+    /// </summary>
+    public static int Run(
+        string[] args, TextWriter output, TextWriter error, TimeProvider time, ModuleCatalog catalog)
     {
-        switch (options)
-        {
-            case ["samples"]:
-                output.WriteLine(RuleSamplesReport.OfEverySample().AsText());
-                return ExitCode.Ok;
-            case ["samples", "--json"]:
-                // Ended with the one byte, as info --json is: a machine compares this line between builds.
-                output.Write(JsonSerializer.Serialize(
-                    RuleSamplesReport.OfEverySample(), EconJsonContext.Default.RuleSamplesReport));
-                output.Write(LineFeed);
-                return ExitCode.Ok;
-            default:
-                error.WriteLine(
-                    $"Usage: econ rules samples [--json]. Got: econ rules{string.Concat(options.Select(option => $" {option}"))}");
-                return ExitCode.UsageError;
-        }
+        ArgumentNullException.ThrowIfNull(catalog);
+
+        return Dispatch(args, TheHost(output, error, time) with { Catalog = catalog });
     }
 
     /// <summary>
     /// Runs one command line with the given clock, a way to read the host a baseline is looked up under, and
     /// benchmark scenarios <c>bench</c> may run. Until the mod loader exists (M6), this is where a mod's
-    /// scenario is handed in, as a mod's module is handed to <c>diag</c>. Any other command runs as above.
+    /// scenario is handed in, as a mod's module is handed to <c>diag</c>.
     /// </summary>
     public static int Run(
         string[] args, TextWriter output, TextWriter error, TimeProvider time, Func<BenchmarkHost> host,
         params ReadOnlySpan<BenchmarkScenario> scenarios) =>
-        args is ["bench", .. var options]
-            ? BenchCommand.Run(options, output, error, time, host, scenarios)
-            : Run(args, output, error, time);
+        Dispatch(
+            args,
+            TheHost(output, error, time) with { Machine = host, BenchScenarios = scenarios.ToArray() });
 
     /// <summary>
     /// Runs one command line with hash trail sections a mod declared, which <c>hash-trail</c> writes after
     /// the engine's own. Until the mod loader exists (M6), this is where a mod's section is handed in, as a
-    /// mod's scenario is handed to <c>bench</c>. Any other command runs as above.
+    /// mod's scenario is handed to <c>bench</c>.
     /// </summary>
     public static int Run(
         string[] args, TextWriter output, TextWriter error, params ReadOnlySpan<HashTrailSection> sections) =>
-        args is ["hash-trail", .. var options]
-            ? HashTrailCommand.Run(options, output, error, sections)
-            : Run(args, output, error, TimeProvider.System);
+        Dispatch(
+            args,
+            TheHost(output, error, TimeProvider.System) with { TrailSections = sections.ToArray() });
 
-    private static int Diag(
-        string[] options, TextWriter output, TextWriter error, TimeProvider time, ReadOnlySpan<IModule> mods)
+    // A job scheduler has at least the thread that calls it. Shared by econ run and econ diag, which take the
+    // same option: a verb that builds a world says how many threads its systems may split their work across.
+    internal static bool IsAThreadCount(string text, out int count) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out count) && count >= 1;
+
+    private static VerbHost TheHost(TextWriter output, TextWriter error, TimeProvider time)
     {
-        var json = false;
-        var runsFolder = DefaultRunsFolder;
-        var jobThreads = JobThreads.Default;
-        var rest = options.AsSpan();
-        while (rest.Length > 0)
-        {
-            switch (rest)
-            {
-                case ["--json", ..]:
-                    json = true;
-                    rest = rest[1..];
-                    break;
-                case ["--runs", var folder, ..]:
-                    runsFolder = folder;
-                    rest = rest[2..];
-                    break;
-                case ["--threads", var count, ..] when IsAThreadCount(count, out jobThreads):
-                    rest = rest[2..];
-                    break;
-                default:
-                    error.WriteLine(
-                        $"Usage: econ diag [--json] [--runs <folder>] [--threads <count>]. Got: econ diag {string.Join(' ', options)}");
-                    return ExitCode.UsageError;
-            }
-        }
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(error);
+        ArgumentNullException.ThrowIfNull(time);
 
-        var run = DiagRun.Write(runsFolder, time, jobThreads, mods);
-        if (json)
-        {
-            output.WriteLine(JsonSerializer.Serialize(run, EconJsonContext.Default.DiagRun));
-        }
-        else
-        {
-            output.WriteLine($"Run {run.RunId} written to {Path.GetDirectoryName(run.Log)}");
-            output.WriteLine($"Files: {Path.GetFileName(run.Log)}, {Path.GetFileName(run.Metrics)}, {Path.GetFileName(run.Trace)}");
-        }
-
-        return ExitCode.Ok;
+        return new VerbHost(output, error, time);
     }
 
-    // A job scheduler has at least the thread that calls it.
-    private static bool IsAThreadCount(string text, out int count) =>
-        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out count) && count >= 1;
+    // The one place a verb is chosen: its name is looked up in the table, and a word the table has not is no
+    // verb of this binary, answered with the names the table does have.
+    private static int Dispatch(string[] args, VerbHost host)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+
+        if (args is not [var named, .. var options])
+        {
+            // No verb at all: what the binary is, as econ info says it.
+            return Verbs.Info.Run([], host);
+        }
+
+        if (Verbs.Named(named) is not { } verb)
+        {
+            host.Error.WriteLine($"Unknown command '{named}'. Commands: {Verbs.Names}");
+            return ExitCode.UsageError;
+        }
+
+        return verb.Run(options, host);
+    }
 }

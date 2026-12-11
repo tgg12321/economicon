@@ -1,0 +1,9 @@
+// The same mod naming the base pack by ID alone, as every pack written before a dependency could carry a
+// range does: it asks for no versions, which means any version of it, and it loads exactly as it always has.
+{
+  "id": "testpack.asks-for-any-version",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["testpack.base"],
+  "carriesCode": false
+}

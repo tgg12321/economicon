@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Testing;
 using NUnit.Framework;
 
 namespace Economicon.Sim.Tests;
@@ -10,6 +11,8 @@ namespace Economicon.Sim.Tests;
 /// what two runs compare to see whether they hold the same world and, when they do not, the tick and the
 /// store they first differ in.
 /// </summary>
+// Apart from the fixtures that run in parallel: this one measures allocation (Allocation.Measure).
+[NonParallelizable]
 public class WorldHashTrailTests
 {
     private const string Coins = "a:coins";
@@ -196,6 +199,64 @@ public class WorldHashTrailTests
         world.Advance();
 
         Assert.That(Trail.EntriesOf(world), Is.EqualTo(new[] { new HashTrailEntry(0, NoEntities.StoreId, NoEntities.Hash()) }));
+    }
+
+    /// <summary>
+    /// What a run's report needs for the tick its checkpoint interval does not hash - its last tick, and a
+    /// tick an assertion names: the number that tick would have recorded. Two worlds from the same inputs,
+    /// one hashing every tick and one every fourth, agree at tick 2, which only the first records.
+    /// </summary>
+    [Test]
+    public void StateHashNow_AtATickTheIntervalDoesNotHash_GivesWhatThatTickWouldHaveRecorded()
+    {
+        using var everyTickHost = new WorldHost();
+        using var everyFourthHost = new WorldHost(hashInterval: 4);
+        var everyTick = everyTickHost.Build([Bank([Ledger, Vault])]);
+        var everyFourth = everyFourthHost.Build([Bank([Ledger, Vault])]);
+
+        Trail.AdvanceTicks(everyTick, 3);
+        Trail.AdvanceTicks(everyFourth, 3);
+
+        Assert.That(everyFourth.StateHashNow(), Is.EqualTo(everyTick.FinalStateHash()));
+    }
+
+    [Test]
+    public void StateHashNow_OfAWorldThatHasNotAdvanced_GivesTheHashOfTheStateItWasBuiltWith()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([Bank([Ledger, Vault])]);
+
+        var before = world.StateHashNow();
+
+        Assert.That(before, Is.Not.Zero);
+        Assert.That(world.HashTrail.Count, Is.Zero, "asking for the hash records nothing");
+    }
+
+    [Test]
+    public void StateHashNow_Called_LeavesTheTrailAsItWas()
+    {
+        using var host = new WorldHost(hashInterval: 4);
+        var world = host.Build([Bank([Ledger, Vault])]);
+        Trail.AdvanceTicks(world, 3);
+        var recorded = Trail.EntriesOf(world);
+
+        world.StateHashNow();
+
+        Assert.That(Trail.EntriesOf(world), Is.EqualTo(recorded));
+    }
+
+    // A report takes it every tick when the checkpoint interval is 1, so it belongs on the tick path: the
+    // run of store hashes it gathers and combines is taken once with the trail's own ring.
+    [Test]
+    public void StateHashNow_AfterWarmUp_AllocatesNothing()
+    {
+        using var host = new WorldHost(hashInterval: 4);
+        var world = host.Build([Bank([Ledger, Vault])]);
+        world.Advance();
+
+        var bytes = Allocation.Measure(warmUpRuns: 8, measuredRuns: 64, _ => world.StateHashNow());
+
+        Assert.That(bytes, Is.Zero);
     }
 
     [TestCase(-1)]

@@ -35,6 +35,12 @@ public class BenchAddedCostTests
     private const int FiveTimesItsMedian = 500;
     private const long AllowedToAddToTheMedian = 50_000;
 
+    // The same allowance said as a time of its own rather than as a share of the other scenario's median,
+    // and one the 40 us this scenario adds is over, so each form is read both ways.
+    private static readonly TimeSpan FiftyMicroseconds = TimeSpan.FromMicroseconds(50);
+    private static readonly TimeSpan ThirtyMicroseconds = TimeSpan.FromMicroseconds(30);
+    private const long ThirtyMicrosecondsInNanoseconds = 30_000;
+
     [Test]
     public void BenchJson_AScenarioThatSaysItsCostOverAnother_CarriesTheThreeDifferences()
     {
@@ -111,6 +117,99 @@ public class BenchAddedCostTests
         });
     }
 
+    // The other form the allowance takes: a time of its own rather than a share of the other scenario's
+    // median, which is how a budget that is a promise about the frame is said ("a thousand commands a tick
+    // add at most a millisecond"). The scenario adds 40 us and may add 50, so it passes, and the allowance
+    // the report carries is the time itself and no share of anything.
+    [Test]
+    public void BenchJson_AScenarioWhoseCostIsAllowedATime_CarriesThatTimeAsItsAllowanceAndPasses()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = BaselinesOfBoth(folder);
+
+        var run = TestBench.Run(
+            ["bench", "test", "--json", "--baselines", path],
+            clock =>
+            [
+                TestBench.TenMicrosecondTicksAndOneLongOne(clock, Without),
+                Costing(clock, new AddedCostLimit(Without, FiftyMicroseconds)),
+            ]);
+
+        using var report = JsonDocument.Parse(run.Output);
+        var addedCost = report.RootElement.GetProperty("scenarios")[1].GetProperty("addedCost");
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.Zero);
+            Assert.That(addedCost.GetProperty("medianNanoseconds").GetInt64(), Is.EqualTo(AddedToTheMedian));
+            Assert.That(
+                addedCost.GetProperty("allowedMedianNanoseconds").GetInt64(),
+                Is.EqualTo(AllowedToAddToTheMedian));
+        });
+    }
+
+    // And the allowance is a budget in that form too: 40 us added where 30 are allowed fails the scenario,
+    // and the reason names the time and not a percentage.
+    [Test]
+    public void BenchJson_AScenarioWhoseCostIsOverTheTimeItMayAdd_FailsSayingSo_AndExitsOne()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = BaselinesOfBoth(folder);
+
+        var run = TestBench.Run(
+            ["bench", "test", "--json", "--baselines", path],
+            clock =>
+            [
+                TestBench.TenMicrosecondTicksAndOneLongOne(clock, Without),
+                Costing(clock, new AddedCostLimit(Without, ThirtyMicroseconds)),
+            ]);
+
+        using var report = JsonDocument.Parse(run.Output);
+        var scenario = report.RootElement.GetProperty("scenarios")[1];
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(1));
+            Assert.That(scenario.GetProperty("passes").GetBoolean(), Is.False);
+            Assert.That(
+                scenario.GetProperty("failures")[0].GetString(),
+                Is.EqualTo(
+                    $"{WithIt}: its median adds {AddedToTheMedian} ns over {Without}'s median of 10000 ns, "
+                    + $"more than the {ThirtyMicrosecondsInNanoseconds} ns that it may add."));
+            Assert.That(
+                scenario.GetProperty("addedCost").GetProperty("allowedMedianNanoseconds").GetInt64(),
+                Is.EqualTo(ThirtyMicrosecondsInNanoseconds));
+        });
+    }
+
+    // A time allowance with nothing to be read against fails the scenario as a share does, and says the time
+    // it was given: an allowance quietly not checked would read as one that held.
+    [Test]
+    public void BenchJson_AScenarioAllowedATimeOverAScenarioThatDidNotRunBeforeIt_FailsSayingSo_AndExitsOne()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = BaselinesOfBoth(folder);
+
+        var run = TestBench.Run(
+            ["bench", "test", "--json", "--baselines", path],
+            clock =>
+            [
+                Costing(clock, new AddedCostLimit(Without, FiftyMicroseconds)),
+                TestBench.TenMicrosecondTicksAndOneLongOne(clock, Without),
+            ]);
+
+        using var report = JsonDocument.Parse(run.Output);
+        var scenario = report.RootElement.GetProperty("scenarios")[0];
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(1));
+            Assert.That(
+                scenario.GetProperty("failures")[0].GetString(),
+                Is.EqualTo(
+                    $"{WithIt}: its median may add {AllowedToAddToTheMedian} ns over {Without}'s, which did "
+                    + "not run before it in this pass, so nothing says whether it is within the allowance."));
+            Assert.That(scenario.GetProperty("addedCost").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        });
+    }
+
     private static string BaselinesOfBoth(BaselinesFolder folder)
     {
         var path = folder.FilePath(FileName);
@@ -128,8 +227,13 @@ public class BenchAddedCostTests
     // scenario: the clock is a microsecond later at each reading, so a tick moves it on by one less than its
     // length (TestBench).
     private static BenchmarkScenario Costing(FakeClock clock) =>
+        Costing(clock, new AddedCostLimit(Without, FiveTimesItsMedian));
+
+    // The same scenario under the allowance a test hands it, since an allowance comes in two forms: a share
+    // of the other scenario's median, or a time of its own.
+    private static BenchmarkScenario Costing(FakeClock clock, AddedCostLimit limit) =>
         new(WithIt, TestBench.WarmUpTicks, TestBench.MeasuredTicks, TestBench.Budget, _ => _ => clock.Advance(49))
         {
-            AddedCostLimit = new AddedCostLimit(Without, FiveTimesItsMedian),
+            AddedCostLimit = limit,
         };
 }

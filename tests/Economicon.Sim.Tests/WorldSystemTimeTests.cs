@@ -11,6 +11,11 @@ public class WorldSystemTimeTests
     private const long FastUnits = 7;
     private const long SlowUnits = 11;
 
+    // Where the two systems come in the run order: the engine's command step is the first system of every
+    // world.
+    private const int FastOrder = 1;
+    private const int SlowOrder = 2;
+
     [Test]
     public void Advance_WithSystemsThatTakeKnownTime_RecordsWhatEachOfThemTook()
     {
@@ -20,8 +25,8 @@ public class WorldSystemTimeTests
         world.Advance();
 
         Assert.That(world.TimedTickCount, Is.EqualTo(1));
-        Assert.That(world.GetSystemTime(order: 0, timedTick: 0), Is.EqualTo(FastUnits));
-        Assert.That(world.GetSystemTime(order: 1, timedTick: 0), Is.EqualTo(SlowUnits));
+        Assert.That(world.GetSystemTime(order: FastOrder, timedTick: 0), Is.EqualTo(FastUnits));
+        Assert.That(world.GetSystemTime(order: SlowOrder, timedTick: 0), Is.EqualTo(SlowUnits));
     }
 
     [Test]
@@ -34,9 +39,9 @@ public class WorldSystemTimeTests
         world.Advance();
 
         Assert.That(world.TimedTickCount, Is.EqualTo(2));
-        Assert.That(world.GetSystemTime(order: 0, timedTick: 0), Is.EqualTo(FastUnits));
-        Assert.That(world.GetSystemTime(order: 0, timedTick: 1), Is.EqualTo(FastUnits * 2));
-        Assert.That(world.GetSystemTime(order: 1, timedTick: 1), Is.EqualTo(SlowUnits * 2));
+        Assert.That(world.GetSystemTime(order: FastOrder, timedTick: 0), Is.EqualTo(FastUnits));
+        Assert.That(world.GetSystemTime(order: FastOrder, timedTick: 1), Is.EqualTo(FastUnits * 2));
+        Assert.That(world.GetSystemTime(order: SlowOrder, timedTick: 1), Is.EqualTo(SlowUnits * 2));
     }
 
     [Test]
@@ -51,8 +56,8 @@ public class WorldSystemTimeTests
 
         // The oldest tick held is now tick 1, so the first times read back are the second tick's.
         Assert.That(world.TimedTickCount, Is.EqualTo(2));
-        Assert.That(world.GetSystemTime(order: 0, timedTick: 0), Is.EqualTo(FastUnits * 2));
-        Assert.That(world.GetSystemTime(order: 0, timedTick: 1), Is.EqualTo(FastUnits * 3));
+        Assert.That(world.GetSystemTime(order: FastOrder, timedTick: 0), Is.EqualTo(FastUnits * 2));
+        Assert.That(world.GetSystemTime(order: FastOrder, timedTick: 1), Is.EqualTo(FastUnits * 3));
     }
 
     [Test]
@@ -63,10 +68,11 @@ public class WorldSystemTimeTests
 
         world.Advance();
 
-        Assert.That(host.Profiler.RecordCount, Is.EqualTo(2));
-        Assert.That(host.Profiler.GetRecord(0).Name, Is.EqualTo(Fast));
-        Assert.That(host.Profiler.GetRecord(1).Name, Is.EqualTo(Slow));
-        Assert.That(host.Profiler.GetRecord(1).Duration, Is.EqualTo(SlowUnits));
+        // One zone a system, the engine's command step among them.
+        Assert.That(host.Profiler.RecordCount, Is.EqualTo(SlowOrder + 1));
+        Assert.That(host.Profiler.GetRecord(FastOrder).Name, Is.EqualTo(Fast));
+        Assert.That(host.Profiler.GetRecord(SlowOrder).Name, Is.EqualTo(Slow));
+        Assert.That(host.Profiler.GetRecord(SlowOrder).Duration, Is.EqualTo(SlowUnits));
     }
 
     [Test]
@@ -77,7 +83,7 @@ public class WorldSystemTimeTests
 
         world.Advance();
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => world.GetSystemTime(order: 0, timedTick: 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => world.GetSystemTime(order: FastOrder, timedTick: 1));
     }
 
     [Test]
@@ -88,20 +94,21 @@ public class WorldSystemTimeTests
 
         world.Advance();
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => world.GetSystemTime(order: 2, timedTick: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => world.GetSystemTime(order: SlowOrder + 1, timedTick: 0));
     }
 
     [Test]
     public void Build_WhenTheTimesOfEverySystemWouldNotFitAnInt_IsALoadErrorNamingBothNumbers()
     {
-        // Two systems over this many ticks is one value more than an array holds.
+        // Even two systems over this many ticks is one value more than an array holds, and the world has a
+        // third: the engine's command step.
         const int tooManyTicks = (int.MaxValue / 2) + 1;
         using var host = new WorldHost(timedTicks: tooManyTicks);
 
         var thrown = Assert.Throws<WorldLoadException>(() => host.Build([Work(host)]));
 
         Assert.That(thrown!.Message, Does.Contain("1073741824"));
-        Assert.That(thrown.Message, Does.Contain("2 systems"));
+        Assert.That(thrown.Message, Does.Contain("3 systems"));
     }
 
     [Test]

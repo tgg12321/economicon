@@ -127,15 +127,25 @@ function Get-TestProblems([string]$ResultsDir) {
 function Test-Suite {
     $timer = [System.Diagnostics.Stopwatch]::StartNew()
     $resultsDir = Join-Path ([System.IO.Path]::GetTempPath()) "econ-check-$([guid]::NewGuid().ToString('N'))"
-    $testArgs = @('test', $Solution, '-c', $configuration, '--no-build', '--nologo', '-v', 'q',
-        '--logger', 'trx', '--results-directory', $resultsDir)
-    if (-not $Full) { $testArgs += @('--filter', 'TestCategory!=Slow', '--blame-hang-timeout', $FastHangTimeout) }
+    # The quality tests build and run whole copies of the repo against fixed time limits. Run beside every other
+    # test project they starve for cores (a 4-core CI runner timed them out at 60 s on a 7 s build), so they run
+    # second, on their own. Owner decision, 2026-12-10.
+    $qualityTests = 'FullyQualifiedName~Economicon.Quality.Tests.'
+    $passes = @("FullyQualifiedName!~Economicon.Quality.Tests.", $qualityTests)
     # Put back afterwards: a caller who dot-sources the gate keeps its own environment.
     $nestedBefore = [Environment]::GetEnvironmentVariable($NestedGateVariable)
     try {
         [Environment]::SetEnvironmentVariable($NestedGateVariable, '1')
-        $output = & dotnet @testArgs 2>&1
-        $runOk = $LASTEXITCODE -eq 0
+        $output = @()
+        $runOk = $true
+        foreach ($pass in $passes) {
+            $filter = if ($Full) { $pass } else { "TestCategory!=Slow&$pass" }
+            $testArgs = @('test', $Solution, '-c', $configuration, '--no-build', '--nologo', '-v', 'q',
+                '--logger', 'trx', '--results-directory', $resultsDir, '--filter', $filter)
+            if (-not $Full) { $testArgs += @('--blame-hang-timeout', $FastHangTimeout) }
+            $output += & dotnet @testArgs 2>&1
+            $runOk = $runOk -and $LASTEXITCODE -eq 0
+        }
         $report = Get-TestProblems $resultsDir
     }
     finally {

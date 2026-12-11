@@ -18,3 +18,5 @@ static Economicon.Testing.Allocation.Measure(int warmUpRuns, int measuredRuns, S
 static Economicon.Testing.Allocation.MeasureEveryThread(int warmUpRuns, int measuredRuns, System.Action<int>! run, System.Func<long>! onOtherThreads) -> Economicon.Testing.AllocatedBytes
 Economicon.Testing.Golden
 static Economicon.Testing.Golden.Verify(string! actual, string! name, string! testFile = "") -> void
+Economicon.Testing.StaticState
+static Economicon.Testing.StaticState.FieldsThatCouldChange(string! assemblyFileName) -> System.Collections.Generic.IReadOnlyList<string!>!
