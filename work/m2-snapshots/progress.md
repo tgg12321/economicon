@@ -1207,3 +1207,46 @@ needs: the fast tier's span was over the gate's time limit when the case ran fir
 proves the same thing.
 
 The lesson for the rest of this goal: read the gate's own output before committing, not its last four lines.
+
+### CI after T6: macOS red on a flake `main` has already fixed, 2026-12-11
+
+The branch's CI run for this task (48708171619) came back with two red jobs and three green
+(`native-aot` among them, which is what shows Brotli builds and runs in the build games ship as):
+
+- **`check (macos-latest)`** failed inside `PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted`,
+  whose nested gate run reported
+  `Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating: Expected 0 But was: -240`
+  (tests/Economicon.Sim.Tests/WorldAllocationTests.cs:564). That is **not this task's code** - nothing of T6
+  touches `Economicon.Sim` - and it is a flake `main` already fixed, in `ebbc04f` ("fix: count a failed
+  tick's reset alone, not two subtracted windows"): its message names the same -240 B, from a gen0 collection
+  landing inside one of two subtracted 500-tick windows, and reports 13 failures in 855 runs before the fix
+  and 0 in 855 after. This branch is 68 commits behind `main` and still carries the version with the
+  subtraction. It does not reproduce here: `dotnet test tests/Economicon.Sim.Tests --filter
+  "FullyQualifiedName~Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating"` passes (72 ms).
+- **`compare-trails`** failed only because the macOS job died before writing its trail: "Expected 4 trail
+  files, 3 arrived". The three that arrived - linux-x64, linux-x64 NativeAOT and windows-x64 - are
+  **byte-identical**, sha256 D7589B6F...3E6EF4, 458,945 bytes each. So the same-result-on-every-machine check
+  did not find a difference; it found a missing file.
+
+`gh run rerun` is outside the set of `gh` commands an agent may run, so the re-run is the owner's or the next
+push's.
+
+**Not merged.** `git merge origin/main` conflicts in seven files, all of them `Economicon.Sim`'s own and all
+of them files T3, T4 and T5 changed: `World.cs`, `Component.cs`, `Component{T}.cs`, `ComponentLayout.cs`,
+`ModuleBuilder.cs` and the declared public API of `Economicon.Sim` and `Economicon.Core`. `main` has moved
+1,002 lines of them under this branch (content references in component layouts, floor division, the quality
+tests' own job). Resolving that is a piece of work of its own and doing it at the end of this task would put
+T3 to T5's restore at risk for a macOS test flake that is not this goal's. It is the first thing the next
+session should do, before T7: nothing in T6 needed `main`, but T7's worker and T10's scenario file do (the
+scenario file waits on `m2-run-reports`, which **is** on `main` now, so T10 is no longer blocked once the
+merge lands).
+
+**One more fast test at the gate's time limit, not this goal's.** Running `check.ps1` eight times in a row
+after the fix above, one run came back RED with
+`Section_WrittenTwiceInOneProcess_HoldsTheSameLines: took 1.0s; fast tests must take <= 1s`
+(tests/Economicon.Cli.Tests/CoreLoadTrailTests.cs:62). That test writes `core-load`'s trail twice in one
+process, which is about a second of real work, and `git diff HEAD origin/main` on that file is empty, so it
+is the same test on `main` and the same marginal case there. It is left alone: changing another goal's test
+tier to buy headroom for load is not T6's to do, and the file is one `main` would have to take the change in
+anyway. Seven of the eight runs were green, and the eighth names its own cause. Logged here so the adversary
+and the owner see it; whoever takes the `main` merge can raise it there.
