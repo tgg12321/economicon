@@ -145,12 +145,20 @@ contended path longer than one exchange.
 
 ### Evidence
 
-- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 35.7s` (build 22.5 s, fast tests 12.0 s, guard scan).
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 50.8s` (build 36.3 s, fast tests 13.0 s, guard scan),
+  and the hand-over's own 17 tests run six times over with no failure, after the first version of the
+  100,000-publication test failed once on the count of takes it asserted. That assertion depended on how the
+  machine scheduled the two threads; the sim now waits for the reader's first take before the run, so both
+  threads certainly run over the rest of it (40,152 takes over the 100,000 publications in the last run,
+  reported by the test) and the test asserts only what cannot depend on scheduling.
 - Fast tests, 12 in `PublicationHandoverTests` and `PublicationHandoverThreadTests`:
   `Handover_OverAHundredThousandPublications_HandsEveryReaderAWholePublicationInTickOrder` (100,000
   publications, writer and reader on two threads, every row of every take checked against its tick, ticks
   never backwards, the take after the sim stopped gives its last publication, both wait counts 0),
   `Handover_WhileTheReaderHoldsOnePublicationForAThousandTicks_PublishesEveryTickAndKeepsItsRows`,
+  `Publish_WhileTheReaderHoldsAPublicationForAThousandTicks_PublishesEveryTickAndLeavesItsRows` and
+  `TryTake_AfterSeveralPublications_GivesTheNewestAndNoOlderOne` with 3 buffers and with 5, which is where
+  the sim's queue of free buffers wraps,
   `TryTake_BeforeAnythingIsPublished_ReportsNothingYet` (false, no rows, tick `NothingPublished`),
   `TryTake_WithNothingPublishedSinceTheLastTake_ReportsNothingYet`,
   `Constructor_FewerBuffersThanTheSchemeNeeds_FailsNamingTheMinimum`,

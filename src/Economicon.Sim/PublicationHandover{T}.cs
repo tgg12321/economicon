@@ -46,11 +46,12 @@ public sealed class PublicationHandover<T>
     private readonly long[] _ticks;
     private readonly int[] _rowCounts;
 
-    // The buffers the sim may fill next, oldest first. It takes one and gives one back on every publish, so
-    // it is never empty when a publish needs it, and the sim never has to wait for a buffer.
+    // The sim's own queue of the buffers it may fill, oldest first. Every publish puts the buffer the
+    // exchange gave back at the tail before it takes the one at the head, so the queue is never empty when a
+    // publish needs it and the sim never has to wait for a buffer to fill.
     private readonly int[] _free;
-    private int _nextFree;
-    private int _freeCount;
+    private int _head;
+    private int _tail;
 
     // Both threads exchange this one field: the newest finished publication's buffer, with UntakenBit set
     // while no reader has taken it.
@@ -92,14 +93,15 @@ public sealed class PublicationHandover<T>
         _ticks = new long[bufferCount];
         _rowCounts = new int[bufferCount];
 
-        // The three the scheme needs, and the rest in the sim's queue of free buffers.
+        // The three buffers the scheme itself needs, and every buffer past them in the sim's queue, which
+        // holds all but the one it is filling and the two the hand-over and the reader have.
         _filling = 0;
         _held = 1;
         _handedOver = 2;
-        _free = new int[bufferCount];
+        _free = new int[bufferCount - 2];
         for (var buffer = MinimumBufferCount; buffer < bufferCount; buffer++)
         {
-            _free[_freeCount++] = buffer;
+            _free[_tail++] = buffer;
         }
     }
 
@@ -159,13 +161,14 @@ public sealed class PublicationHandover<T>
         // are observable to the reader no later than the index that points at them, on ARM64 as on x64.
         var previous = Interlocked.Exchange(ref _handedOver, _filling | UntakenBit);
 
-        // Whatever the slot held is the sim's again: the publication no reader took, or the buffer a reader
-        // gave back when it took one.
-        _free[(_nextFree + _freeCount) % _free.Length] = previous & IndexMask;
-        _freeCount++;
-        _filling = _free[_nextFree];
-        _nextFree = (_nextFree + 1) % _free.Length;
-        _freeCount--;
+        // Whatever the field held is the sim's again: the publication no reader took, or the buffer a reader
+        // gave back when it took one. It goes to the back of the queue, so a buffer is filled again only
+        // after every other free one has been, which is how far back a hand-over of more than the minimum
+        // number of buffers keeps a publication.
+        _free[_tail] = previous & IndexMask;
+        _tail = Next(_tail);
+        _filling = _free[_head];
+        _head = Next(_head);
     }
 
     /// <summary>
@@ -206,4 +209,6 @@ public sealed class PublicationHandover<T>
     /// Whatever the reader still needs of them it copied; the rows are not to be read after this.
     /// </summary>
     public void Release() => _holding = false;
+
+    private int Next(int inTheQueue) => (inTheQueue + 1) % _free.Length;
 }

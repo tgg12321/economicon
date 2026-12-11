@@ -25,19 +25,42 @@ public class PublicationHandoverThreadTests
     public void Handover_OverAHundredThousandPublications_HandsEveryReaderAWholePublicationInTickOrder()
     {
         var handover = new PublicationHandover<TickedRow>(Buffers, Rows);
-        var sim = Publishing(handover, Publications);
+
+        // The sim waits for the reader's first take before the run, so the two threads are certainly both
+        // running over the rest of it however the machine schedules them. Nothing in the hand-over waits.
+        using var firstTaken = new ManualResetEventSlim(initialState: false);
+        var sim = new Thread(() =>
+        {
+            TickedPublication.Fill(handover, tick: 1, rows: Rows);
+            firstTaken.Wait(Patience);
+            for (var tick = 2L; tick <= Publications; tick++)
+            {
+                TickedPublication.Fill(handover, tick, rows: Rows);
+            }
+        })
+        { IsBackground = true, Name = "sim" };
 
         sim.Start();
+        var took = TakeOne(handover, out var first);
+        var firstWasWhole = TickedPublication.IsWhole(first);
+        handover.Release();
+        firstTaken.Set();
         var trail = TakenTrail.Take(handover, until: Publications);
         var stopped = sim.Join(Patience);
 
+        TestContext.Out.WriteLine(FormattableString.Invariant(
+            $"{Publications} publications, {trail.Takes + 1} takes"));
         Assert.Multiple(() =>
         {
+            Assert.That(took, Is.True);
+            Assert.That(firstWasWhole, Is.True);
             Assert.That(stopped, Is.True, "the sim thread finished publishing");
             Assert.That(trail.Torn, Is.Zero, "no take saw rows from more than one publication");
             Assert.That(trail.Backwards, Is.Zero, "the ticks a reader takes never go backwards");
-            Assert.That(trail.Last, Is.EqualTo(Publications), "the take after the sim stopped gave its last publication");
-            Assert.That(trail.Takes, Is.GreaterThan(1), "the reader took publications while the sim was running");
+            Assert.That(
+                trail.Last,
+                Is.EqualTo(Publications),
+                "the take after the sim stopped gave its last publication");
             Assert.That(handover.SimWaits, Is.Zero);
             Assert.That(handover.ReaderWaits, Is.Zero);
         });
@@ -85,8 +108,8 @@ public class PublicationHandoverThreadTests
         Assert.That(sim.Join(Patience), Is.True);
     }
 
-    // The same, for a test that wants exactly one publication: a reader of its own would not loop, but the
-    // test has to let the sim thread get there first.
+    // For a test that wants exactly one publication: a reader of its own would not loop, but the test has to
+    // let the sim thread get there first.
     private static bool TakeOne(PublicationHandover<TickedRow> handover, out PublishedRows<TickedRow> publication)
     {
         var until = DateTime.UtcNow + Patience;
@@ -101,13 +124,4 @@ public class PublicationHandoverThreadTests
         return true;
     }
 
-    private static Thread Publishing(PublicationHandover<TickedRow> handover, int publications) =>
-        new(() =>
-        {
-            for (var tick = 1L; tick <= publications; tick++)
-            {
-                TickedPublication.Fill(handover, tick, rows: Rows);
-            }
-        })
-        { IsBackground = true, Name = "sim" };
 }

@@ -49,10 +49,13 @@ public class PublicationHandoverTests
         Assert.That(publication.Rows.ToArray(), Is.EqualTo(TickedPublication.Rows(7, Rows)));
     }
 
-    [Test]
-    public void TryTake_AfterSeveralPublications_GivesTheNewestAndNoOlderOne()
+    // With more buffers than the scheme needs, the sim fills them in turn, so the queue it takes them from
+    // wraps here where three buffers never make it.
+    [TestCase(Buffers)]
+    [TestCase(Buffers + 2)]
+    public void TryTake_AfterSeveralPublications_GivesTheNewestAndNoOlderOne(int buffers)
     {
-        var handover = new PublicationHandover<TickedRow>(Buffers, Rows);
+        var handover = new PublicationHandover<TickedRow>(buffers, Rows);
         TickedPublication.Fill(handover, tick: 1, rows: Rows);
         TickedPublication.Fill(handover, tick: 2, rows: Rows);
         TickedPublication.Fill(handover, tick: 3, rows: Rows);
@@ -87,10 +90,12 @@ public class PublicationHandoverTests
         Assert.That(failure!.Message, Does.Contain("release"));
     }
 
-    [Test]
-    public void Publish_WhileTheReaderHoldsAPublicationForAThousandTicks_PublishesEveryTickAndLeavesItsRows()
+    [TestCase(Buffers)]
+    [TestCase(Buffers + 2)]
+    public void Publish_WhileTheReaderHoldsAPublicationForAThousandTicks_PublishesEveryTickAndLeavesItsRows(
+        int buffers)
     {
-        var handover = new PublicationHandover<TickedRow>(Buffers, Rows);
+        var handover = new PublicationHandover<TickedRow>(buffers, Rows);
         TickedPublication.Fill(handover, tick: 1, rows: Rows);
         handover.TryTake(out var held);
 
