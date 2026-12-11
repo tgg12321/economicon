@@ -167,11 +167,11 @@ public class TestModSnapshotTests
     /// restored mid-run and advanced to the same tick, the loaded world gives the same hash trail for every
     /// tick after the snapshot as the run the snapshot came from, whatever the worker threads on either
     /// side. The mod's orders spawn and remove entities every tick, reusing the IDs the world hands back,
-    /// so this also shows a mod's entities and the ID allocator's own state carry across the save. Taken at tick 300 and run to 600, which is goal.md's
-    /// own span: the mod's world is a few hundred rows and nine entities, so six hundred ticks of it twice
-    /// over is tens of milliseconds and the span belongs in the fast tier
-    /// (tests/Economicon.Persistence.Tests/RestoredWorldContinuationTests keeps the same span of the
-    /// engine's hundred-thousand entity world in the slow tier, where it costs seconds).
+    /// so this also shows a mod's entities and the ID allocator's own state carry across the save. Taken at
+    /// tick 300 and run to 600, which is goal.md's own span: the mod's world is a few hundred rows and six
+    /// entities, so six hundred ticks of it twice over is tens of milliseconds and the span belongs in the
+    /// fast tier (tests/Economicon.Persistence.Tests/RestoredWorldContinuationTests keeps the same span of
+    /// the engine's hundred-thousand entity world in the slow tier, where it costs seconds).
     /// </summary>
     [TestCase(1, 1)]
     [TestCase(8, 8)]
@@ -207,13 +207,13 @@ public class TestModSnapshotTests
     {
         using var saving = new ModWorld(hashTickCapacity: RunTo + 1);
         saving.AdvanceTo(SavedAt);
-        var written = new MemoryStream();
+        using var written = new MemoryStream();
         WorldSnapshot.Of(saving.World).WriteTo(written, ChunkSizeBytes);
         saving.AdvanceTo(RunTo);
         using var loading = new ModWorld(hashTickCapacity: RunTo + 1);
+        using var readingBack = new MemoryStream(written.ToArray(), writable: false);
 
-        var saved = SavedWorld.ReadFrom(
-            new MemoryStream(written.ToArray(), writable: false), ChunkSizeBytes, MostUncompressedBytes);
+        var saved = SavedWorld.ReadFrom(readingBack, ChunkSizeBytes, MostUncompressedBytes);
         saved.RestoreInto(loading.World);
         loading.AdvanceTo(RunTo);
 
@@ -229,9 +229,9 @@ public class TestModSnapshotTests
     /// <summary>
     /// The item goal.md calls "restoring into a world without TestMod is refused naming TestMod's missing
     /// store": a world of the game's own pack with no mod loaded beside it cannot take a snapshot of the
-    /// mod's world, and is told which store it has not rather than being left half restored. The bug this catches is a
-    /// restore that writes the stores both worlds share and leaves the rest, so a world without the mod
-    /// would carry on from a state that is partly another world's.
+    /// mod's world, and is told which store it has not rather than being left half restored. The bug this
+    /// catches is a restore that writes the stores both worlds share and leaves the rest, so a world without
+    /// the mod would carry on from a state that is partly another world's.
     /// </summary>
     [Test]
     public void RestoreInto_AWorldBuiltWithoutTheMod_IsRefusedNamingTheModsMissingStore()

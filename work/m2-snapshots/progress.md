@@ -1651,3 +1651,135 @@ are. The text report's own line for the saves is one line whatever the count:
   reading of it is enough.
 - `econ bench` reads `SnapshotWriteThread.Failure` now, through the scenario's faults. Nothing else in `econ`
   writes a save yet (T7's follow-up still stands for `m2-saves`).
+
+## T9: a mod's own stores, command and tunable in a snapshot, and the two gates, 2026-12-11
+
+Nothing in `src/` changed: the whole task is three test files, because this is the task that *shows* a mod
+needs nothing of the engine's to be saved. The stand-in mod (`testmods/TestMod`) registers its stores through
+the public module API alone, and a snapshot keeps them with no registration beyond those stores themselves.
+
+**The world the tests use.** Five of TestMod's modules and no engine module: its dispatch desk (a table store,
+a tunable and a command type over an action), its workbench (a component and spawns and removals every tick),
+its floor (a table store with a grid shape), its stockroom and its inspection (two more table stores). That
+world has seven stores - `engine:entity-ids`, `engine:tunables` and the mod's five - which is every store kind
+the item names: table stores, a grid store, a component and a tunable.
+
+**New tests, all green and all in the fast tier** (`tests/Economicon.Cli.Tests/TestModSnapshotTests.cs`, with
+`ModWorld.cs` and `GamePackModule.cs` beside it):
+
+| Test | What it shows |
+|------|---------------|
+| `GetStore_OfASnapshotOfTheModsWorld_HoldsTheModsOwnStoresBytesThatHashToTheirTrailHashes` | all seven stores are in the snapshot in the world's own store order, and each one's snapshot bytes hash to that store's hash in the trail at the snapshot's tick |
+| `RestoreInto_OfTheModsWorld_GivesBackEveryCellOfTheModsGridStore` | a restored world's grid store of the mod's holds, cell for cell, the warmth the mod computes for that many ticks with no world in sight |
+| `RestoreInto_OfASnapshotHoldingTheModsQueuedCommand_AppliesItAtItsOwnTick` | the mod's dispatch, queued for a tick the saved world had not reached, is in the snapshot and lands on the restored world's desk in that tick, and not before it |
+| `RestoreInto_OfASnapshotOfTheModsWorld_GivesBackTheModsTunableAsItWasSet` | the mod's tunable, set away from its default, comes back with the mod's range and the set value |
+| `Advance_AfterARestoreOfTheModsWorldAtTick300_GivesTheSameHashTrailAsTheUninterruptedRunTo600` (4 cases) | T5's continuation check for the mod's world: saved at tick 300, run to 600, same trail for ticks 301 to 600 and the same final state hash, with 1 and 8 worker threads in both directions |
+| `ReadFrom_OfTheModsWorldWrittenAsChunks_RestoresAWorldThatCarriesOnAsTheSavedRunDid` | the same through the compressed chunked form a save is written as, not only the copy in memory |
+| `RestoreInto_AWorldBuiltWithoutTheMod_IsRefusedNamingTheModsMissingStore` | a world of the game's own pack with no mod beside it is refused, naming `'testmod:desk'` as a store "this world has not" |
+
+Ten cases, **84 ms at worst** and 415 ms together, so all of them are fast tier: the mod's world is a few
+hundred rows and six live entities, where `RestoredWorldContinuationTests` keeps the same 300-to-600 span of
+the engine's hundred-thousand-entity world in the slow tier because there it costs seconds.
+
+**Each test was seen failing first.** Nothing in `src/` needed changing, so the red step was to break the
+mechanism each test guards, one break at a time, and confirm the right test went red:
+
+| Break (reverted after each) | Red |
+|------|-----|
+| `WorldSnapshot.Take` writes bytes only for stores whose pack is `engine` | 8 of 9 - every test but the refusal |
+| `TakeTheQueuedCommands` sets `QueuedCommandCount = 0` | the queued-command test alone |
+| `World.Restore` skips the store named `tunables` | the tunable test alone |
+| `World.Restore` skips the store named `floor` | the grid-cell test and the four continuation cases |
+| the store walk in `RefuseStoresThatAreNotTheSavedWorlds` uses `int.Min` instead of `int.Max` | the refusal test alone (`Expected: <ByteFormatException> But was: null`) |
+| `SnapshotChunkWriter` writes no bytes for a store whose pack is `testmod` | the chunked-form test alone |
+
+### Decision: which world a snapshot of the mod's world is refused by (T9, 2026-12-11)
+**Options:** The item asks for the refusal to name TestMod's missing store. A world of **no modules at all** has
+only `engine:entity-ids`: it has no `engine:tunables` either, because that store exists only once a module
+declares a tunable, and the restore walks both store lists in ordinal ID order and stops at the first
+difference (`src/Economicon.Sim/World.Restore.cs:86-109`), so it is refused for `'engine:tunables'` and never
+reaches the mod's stores - measured, that is the message it gave. A world of an **engine module that has a
+tunable** (`AutosaveLoadModule`) brings `engine:autosave-grid`, which sorts before `engine:entity-ids`, so that
+world is refused in the other direction, for a store *the saved world* has not. A world of the **game's own
+pack** - one tunable of its own and no store - holds exactly the two stores the engine brings, so the first
+difference is the mod's first store and the message names it.
+**Sources:** the three worlds, run: the first gave "store `'engine:tunables'` is one this world has not", the
+third gives "store `'testmod:desk'` is one this world has not"; the walk itself at
+`src/Economicon.Sim/World.Restore.cs:86-109`.
+**Chosen:** the game's own pack (`tests/Economicon.Cli.Tests/GamePackModule.cs`, one tunable, no store). It is
+also the case a player meets - a save made with a mod on, loaded into the unmodded game - and it is the only
+one of the three whose refusal says what the item asks it to say.
+**To change it later:** one test's `ModWorld(withTheMod: false)` world and that one small module.
+
+### What I looked at, not only the tests
+A throwaway program in the gitignored `tmp/testmod-look/` (two files, in no project of `Economicon.slnx`)
+built TestMod's world, ran it 300 ticks, wrote the snapshot as chunks, read it back from the bytes alone and
+printed what it found as JSON:
+
+    "savedAtTick": 300, "storeCount": 7, "uncompressedBytes": 956, "writtenBytes": 364, "chunks": 1
+    engine:entity-ids   40 bytes  0x9B5A588B82E1BEB8   (same hash in the written file)
+    engine:tunables     32 bytes  0x7157E77F6E0015E8   (same)
+    testmod:desk        48 bytes  0xF117DF4537627F61   (same)
+    testmod:floor      344 bytes  0x84D61287C771F6CC   (same)
+    testmod:order      168 bytes  0xA2F683D0AA4E7B28   (same)
+    testmod:stock       56 bytes  0x185E36ED9A63150D   (same)
+    testmod:tally       32 bytes  0x5460A69E9B17584C   (same)
+    tunable after the restore: testmod:crates-a-tick, Whole, 0..3, value 1
+    the mod's floor after the restore == FloorModule.WarmthAfter(300), all 40 cells
+    final state hash at tick 600: saved 0xA98393EC9A6D5B76, loaded 0xA98393EC9A6D5B76
+    live entities after the restore: 6
+    restore into a world without the mod: "store 'testmod:desk' is one this world has not"
+
+Every store is named in the snapshot's own ID table under its dense ID (`fromTheIdTable` matched `id` for all
+seven), which is what makes a mod's dense store numbers readable outside the run.
+
+### The gate, both repos
+- **`git grep -il testmod -- src/`**: no match, exit 1. Case-sensitive `git grep -n 'TestMod' -- src/`: no
+  match either. **No file under `src/` names TestMod.**
+- **`pwsh -NoProfile -File scripts/check.ps1`** (fast): `GREEN in 42.9s`, and `GREEN in 24.3s` on the last
+  run of the task. Q1's condition recurred twice while this task ran, both times on tests this task does not
+  touch and both times green on the next run: eight `JobScheduler` cases of `Economicon.Core.Tests` read
+  1.4 to 1.6 s inside the whole fast run and then **362 ms for all 75 of them** run alone, and
+  `Advance_AfterARestoreMidRun_...(8,8)` read 1.1 s once. Both are the limit measuring the machine, not the
+  test, which is what Q1 asks the owner about; nothing was changed for them.
+- **`pwsh -NoProfile -File scripts/check.ps1 -Full`** here, this task's state:
+  `[ok] build 36.5s / [ok] tests (all) 395.3s / [ok] guard scan 15.9s` - **`GREEN in 447.7s`**, exit 0.
+- **The full gate before this goal:** the goal's merge base (`f7ad2dc`, "chore: add the empty
+  Economicon.Persistence project") in a worktree under the gitignored `tmp/`, same machine, same command:
+  `[ok] build 53.9s / [ok] tests (all) 490.3s / [ok] guard scan 1.6s` - **`GREEN in 545.9s`**, exit 0. The
+  worktree has been removed again.
+- **The two numbers do not measure this goal; the machine's load swamps them.** A second run of the *same*
+  merge-base worktree, warm, came back `RED in 502.2s` on three tests of its own - two `BaseBuildCache` setups
+  over their 2-minute limit and `ReleaseBuild_WithTheEngineRootGivenFromOutside_...` over its 1-minute limit,
+  all nested `dotnet build` timeouts, none of them this branch's code (the branch's own full gate above is
+  green and so is CI). So: before 545.9 s, after 447.7 s, with a run-to-run spread on this PC of at least
+  ±50 s and nested builds that time out under load. The honest reading is that this goal's addition to the
+  full gate is inside the noise of a machine the owner games on, and the one measured piece of it is T8's
+  `Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_...` at 2 m 56 s, already recorded there.
+- **`../tradegame-game`'s gate against this worktree.** That repo on `main` at `89dfc51`,
+  `git status --porcelain` empty before the run. With the environment variable `EngineRoot` set to this
+  worktree's path **with its trailing slash** and the working directory in that repo,
+  `pwsh -NoProfile -File scripts/check.ps1 -Full`:
+  `[ok] build 4.8s / [ok] tests (all) 3.5s / [ok] guard scan 0.2s` - **`GREEN in 8.5s`**, exit 0. Afterwards
+  `git -C ../tradegame-game status --porcelain` printed nothing: **no file in that repo changed and no commit
+  was made there.** That it was *this* worktree's engine: the game's
+  `src/Game/bin/Release/net10.0/Economicon.Core.dll` is byte for byte this worktree's
+  `src/Economicon.Core/bin/Release/net10.0/Economicon.Core.dll` (both MD5
+  `AD35EFF756956A99043653D5A29246C3`), while the main checkout's copy is a different file
+  (`583E840195F58A8C2F968D0A62D6CE9B`).
+
+### Notes for review this task added
+None. No file under `src/`, no setting, no golden, no declared public API, no baseline and no package changed;
+the six notes the check still lists are T2's, T3's, T4's, T6's and T7's, each with its reason above. No test
+was skipped, removed or renamed. The three new files are test files of `Economicon.Cli.Tests`, which already
+referenced both `TestMod` and (through `Economicon.Cli`) `Economicon.Persistence`, so no project file changed
+either.
+
+### Follow-ups noticed (not tasks)
+- `ModWorld` and `GamePackModule` are the first world builders in `Economicon.Cli.Tests` written for snapshot
+  tests; `Economicon.Persistence.Tests` has `SnapshotHost` for the same job. If a third place needs one, the
+  two should become one helper in `Economicon.Testing` rather than a third copy.
+- A world of no modules at all has no `engine:tunables` store, so a save of a world that has tunables can
+  never be loaded into one that has none - it is refused for the engine's store before it reaches any mod's.
+  That is correct and tested as it stands; `m2-saves`' refusal listing the *modules* a save needs is the
+  message that will say it in the player's terms.
