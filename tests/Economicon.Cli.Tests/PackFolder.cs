@@ -26,12 +26,16 @@ internal sealed class PackFolder : IDisposable
         return new PackFolder(path);
     }
 
-    /// <summary>A manifest declaring a pack, as a modder would write one.</summary>
+    /// <summary>
+    /// A manifest declaring a pack, as a modder would write one. <paramref name="dependencies"/> holds the
+    /// packs it needs separated by <c>;</c> (not <c>,</c>, which a version range itself writes), each either
+    /// a pack ID alone or a pack ID and a range with a space between them.
+    /// </summary>
     public static string Manifest(
         string id, string dependencies = "", string gameVersions = "(,)", bool carriesCode = false)
     {
-        var needs = string.Join(", ", dependencies.Split(',', StringSplitOptions.RemoveEmptyEntries)
-            .Select(each => $"\"{each.Trim()}\""));
+        var needs = string.Join(", ", dependencies.Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Select(each => Entry(each.Trim())));
         return $$"""
             {
               "id": "{{id}}",
@@ -96,6 +100,18 @@ internal sealed class PackFolder : IDisposable
         }
 
         Directory.Delete(Path, recursive: true);
+    }
+
+    /// <summary>
+    /// One dependency entry: a pack ID alone as the bare string a manifest has always written, and a pack ID
+    /// with a range after it as the entry form that carries one.
+    /// </summary>
+    private static string Entry(string dependsOn)
+    {
+        var space = dependsOn.IndexOf(' ', StringComparison.Ordinal);
+        return space < 0
+            ? $"\"{dependsOn}\""
+            : $"{{ \"id\": \"{dependsOn[..space]}\", \"versions\": \"{dependsOn[(space + 1)..]}\" }}";
     }
 
     private void Write(string relativePath, string text)
