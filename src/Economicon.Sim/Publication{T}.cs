@@ -16,7 +16,7 @@ namespace Economicon.Sim;
 /// values and writes only the reader's buffers: there is no way through it to write a store.
 /// </remarks>
 /// <typeparam name="T">The reader's own row, in whatever numbers it draws from.</typeparam>
-public sealed class Publication<T>
+public sealed class Publication<T> : Publication
     where T : struct
 {
     // No column copied since the last publish, which is not a row count of 0: publishing then would hand
@@ -50,7 +50,7 @@ public sealed class Publication<T>
     /// <exception cref="ArgumentOutOfRangeException">
     /// More values than a buffer of the hand-over holds.
     /// </exception>
-    public void Copy(int column, ReadOnlySpan<Fixed64> values) =>
+    public override void Copy(int column, ReadOnlySpan<Fixed64> values) =>
         _writer.Write(column, values, this.RowsFor(values.Length));
 
     /// <summary>The same for a column of counts.</summary>
@@ -60,7 +60,7 @@ public sealed class Publication<T>
     /// <exception cref="ArgumentOutOfRangeException">
     /// More values than a buffer of the hand-over holds.
     /// </exception>
-    public void Copy(int column, ReadOnlySpan<long> values) =>
+    public override void Copy(int column, ReadOnlySpan<long> values) =>
         _writer.Write(column, values, this.RowsFor(values.Length));
 
     /// <summary>
@@ -68,7 +68,7 @@ public sealed class Publication<T>
     /// next one. Never waits (see <see cref="PublicationHandover{T}"/>).
     /// </summary>
     /// <exception cref="InvalidOperationException">No column was copied for this tick.</exception>
-    public void Publish(long tick)
+    public override void Publish(long tick)
     {
         if (_rowCount == NothingCopied)
         {

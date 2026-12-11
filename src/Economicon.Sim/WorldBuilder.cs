@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Globalization;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 
@@ -14,7 +13,7 @@ namespace Economicon.Sim;
 /// modules always register in the same order. Anything wrong with them is a <see cref="WorldLoadException"/>
 /// and no world is returned.
 /// </summary>
-public sealed class WorldBuilder
+public sealed partial class WorldBuilder
 {
     // Enough to look back over any comparison this engine makes of two short runs, at 2 KB a store
     // (work/m1-table-stores-hashing/progress.md, T7).
@@ -167,6 +166,7 @@ public sealed class WorldBuilder
         var systems = new List<SystemRegistration>();
         var parts = new List<PartRegistration>();
         var stores = new List<StoreRegistration>();
+        var publications = new List<PublicationRegistration>();
         var entityIds = new EntityIdStore(new EntityIdAllocator(MaximumLiveEntityIds));
 
         // Before the modules register: a command type that names an entity asks the allocator whether the
@@ -182,31 +182,52 @@ public sealed class WorldBuilder
         // Room for one refusal a command, as the event above has, and for the same reason.
         var refused = new RejectedCommands(CommandCapacity);
         var entities = new EntityTables(StartingEntityRows, MaximumLiveEntityIds);
-        RegisterEveryModule(ordered, systems, parts, stores, commands, events, tunables, entities);
+        RegisterEveryModule(
+            ordered, systems, parts, stores, publications, commands, events, tunables, entities);
         tunables.AddToTheWorldBeingBuilt(stores, systems, commands);
         var worldStores = WorldStores.Of(stores, entities.Components, entityIds);
+        var worldPublications = WorldPublications.Of(publications, worldStores);
+        RefuseWhatTheModulesGotWrong(worldStores, entities, commands, events);
 
-        // After the ID check: the tables are ordered by their components' IDs, which only then are known to
-        // be one component each.
-        entities.Build();
-        RefuseAHashTrailTheWorldCannotHold(worldStores.All.Length);
-
-        commands.RefuseAnIdTwoRegistrationsHave();
-        events.RefuseATypeNoModuleRegistered();
-
-        // Before the parts, so a part sees the command step among the systems and can order its own against it.
         var queue = new CommandQueue(CommandCapacity, CommandPayloadByteCapacity, CommandPayloadByteLimit);
-        systems.Add(CommandStep.For(queue, rejections, refused, commands, systems, Log, Metrics));
-        BuildEveryPart(parts, systems);
-        var schedule = Schedule.Of(systems);
-        RefuseATimeRingTheWorldCannotHold(schedule.Count);
+        var schedule = Scheduled(
+            systems, parts, worldPublications, queue, rejections, refused, commands);
 
         // Last, so a store is checked only once it is a world's: a module fills its stores while it
         // registers, before any system could have declared anything.
-        var access = SystemStoreAccess.Of(schedule, worldStores, commands, ChecksStoreAccess);
+        var access = SystemStoreAccess.Of(
+            schedule, worldStores, worldPublications, commands, ChecksStoreAccess);
         return new World(
-            schedule, worldStores, access, queue, commands, refused, events, tunables, entities, entityIds,
-            this);
+            schedule, worldStores, worldPublications, access, queue, commands, refused, events, tunables,
+            entities, entityIds, this);
+    }
+
+    // The schedule a world runs: every module's systems and the engine's own steps, ordered once they are
+    // all in. The command step goes in before the parts, so a part sees it among the systems and can order
+    // its own steps against it.
+    private Schedule Scheduled(
+        List<SystemRegistration> systems,
+        List<PartRegistration> parts,
+        WorldPublications publications,
+        CommandQueue queue,
+        WorldEvent<CommandRejected> rejections,
+        RejectedCommands refused,
+        RegisteredCommands commands)
+    {
+        systems.Add(CommandStep.For(queue, rejections, refused, commands, systems, Log, Metrics));
+        BuildEveryPart(parts, systems);
+
+        // After the parts, so the copy runs after every system and step of the Publish phase whoever added
+        // it; and only for a world that has something to publish, so a world without publications keeps the
+        // schedule it had.
+        if (publications.All.Length > 0)
+        {
+            systems.Add(PublishStep.For(publications, systems));
+        }
+
+        var schedule = Schedule.Of(systems);
+        RefuseATimeRingTheWorldCannotHold(schedule.Count);
+        return schedule;
     }
 
     // Each module in dependency order, each with a builder of its own that carries its ID into the world's
@@ -216,6 +237,7 @@ public sealed class WorldBuilder
         List<SystemRegistration> systems,
         List<PartRegistration> parts,
         List<StoreRegistration> stores,
+        List<PublicationRegistration> publications,
         RegisteredCommands commands,
         WorldEvents events,
         WorldTunables tunables,
@@ -224,19 +246,9 @@ public sealed class WorldBuilder
         foreach (var module in ordered)
         {
             var builder = new ModuleBuilder(
-                module.Id, systems, parts, stores, commands, events, tunables, entities, Log, Metrics, Profiler);
+                module.Id, systems, parts, stores, publications, commands, events, tunables, entities, Log,
+                Metrics, Profiler);
             Register(module, builder);
-        }
-    }
-
-    // A store's byte form is its values as they are in memory, and that form is little-endian: a world that
-    // cannot give those bytes is never built, and the tick pays nothing for the check.
-    private static void RefuseABigEndianMachine()
-    {
-        if (!BitConverter.IsLittleEndian)
-        {
-            throw new PlatformNotSupportedException(
-                "A world cannot be built on a big-endian machine: its stores' byte forms are little-endian.");
         }
     }
 
@@ -251,75 +263,6 @@ public sealed class WorldBuilder
         catch (Exception cause)
         {
             throw new WorldLoadException($"Module '{module.Id}' failed while it registered: {cause.Message}", cause);
-        }
-    }
-
-    private void RefuseSettingsNoWorldCanHave()
-    {
-        if (TimedTickCapacity < 1)
-        {
-            throw new WorldLoadException(FormattableString.Invariant(
-                $"A world must keep at least one tick of its systems' times, not {TimedTickCapacity}."));
-        }
-
-        if (ChunkSize < 1)
-        {
-            throw new WorldLoadException(FormattableString.Invariant(
-                $"A world's chunk size must be 1 element or more, not {ChunkSize}."));
-        }
-
-        if (HashInterval < 1)
-        {
-            throw new WorldLoadException(FormattableString.Invariant(
-                $"A world must take its stores' hashes every 1 or more ticks, not {HashInterval}."));
-        }
-
-        if (StartingEntityRows < 0)
-        {
-            throw new WorldLoadException(FormattableString.Invariant(
-                $"A world's archetype tables cannot start with {StartingEntityRows} rows."));
-        }
-
-        if (StartingEntityCommands < 0)
-        {
-            throw new WorldLoadException(FormattableString.Invariant(
-                $"A world's entity command buffer cannot start with room for {StartingEntityCommands} spawns."));
-        }
-
-        if (HashTickCapacity < 1)
-        {
-            throw new WorldLoadException(FormattableString.Invariant(
-                $"A world's hash trail must keep at least one hash tick, not {HashTickCapacity}."));
-        }
-
-        if (EventCapacity < 0)
-        {
-            throw new WorldLoadException(FormattableString.Invariant(
-                $"A world's tick cannot publish {EventCapacity} events of one type."));
-        }
-
-        RefuseACommandQueueNoWorldCanHave();
-    }
-
-    // None is a queue too: a world built to take no commands refuses every one as it would a full queue's.
-    private void RefuseACommandQueueNoWorldCanHave()
-    {
-        if (CommandCapacity < 0)
-        {
-            throw new WorldLoadException(FormattableString.Invariant(
-                $"A world's command queue cannot hold {CommandCapacity} commands."));
-        }
-
-        if (CommandPayloadByteCapacity < 0)
-        {
-            throw new WorldLoadException(FormattableString.Invariant(
-                $"A world's command queue cannot hold {CommandPayloadByteCapacity} payload bytes."));
-        }
-
-        if (CommandPayloadByteLimit < 0)
-        {
-            throw new WorldLoadException(FormattableString.Invariant(
-                $"A command's payload cannot be limited to {CommandPayloadByteLimit} bytes."));
         }
     }
 
@@ -361,31 +304,4 @@ public sealed class WorldBuilder
         return seen;
     }
 
-    // As with the systems' times below: how many stores registered is the modules' doing, so a capacity too
-    // large for them is a load error.
-    private void RefuseAHashTrailTheWorldCannotHold(int storeCount)
-    {
-        var hashes = (long)storeCount * HashTickCapacity;
-        if (hashes > Array.MaxLength || HashTickCapacity > Array.MaxLength)
-        {
-            throw new WorldLoadException(string.Create(
-                CultureInfo.InvariantCulture,
-                $"A world of {storeCount} stores cannot keep {HashTickCapacity} hash ticks of their hashes: "
-                + $"one array holds {Array.MaxLength} numbers."));
-        }
-    }
-
-    // How many systems registered is not something a host can know before the modules have run, so a capacity
-    // it chose being too large for them is a load error like the rest, not a bad argument.
-    private void RefuseATimeRingTheWorldCannotHold(int systemCount)
-    {
-        var times = (long)systemCount * TimedTickCapacity;
-        if (times > Array.MaxLength)
-        {
-            throw new WorldLoadException(string.Create(
-                CultureInfo.InvariantCulture,
-                $"A world of {systemCount} systems cannot keep {TimedTickCapacity} ticks of their times: "
-                + $"that is {times} times, over the {Array.MaxLength} one array holds."));
-        }
-    }
 }
