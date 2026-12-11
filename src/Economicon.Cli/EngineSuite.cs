@@ -128,11 +128,15 @@ public sealed partial class EngineSuite : IDisposable
     /// </summary>
     public long SerializeLoadRecordsReadBack => _serializeLoad?.RecordsReadBack ?? 0;
 
-    /// <summary>The suite's scenarios, in the order one pass of the suite runs them (questions.md, A8).</summary>
+    /// <summary>
+    /// The scenarios of both suites the engine brings, in the order one pass runs them (questions.md, A8).
+    /// <c>econ bench</c> runs the ones whose pack is the suite it was asked for, so the rendering suite's
+    /// scene (<see cref="SpritesLoadName"/>) takes no part in a pass of <see cref="Name"/>.
+    /// </summary>
     public BenchmarkScenario[] Scenarios() =>
     [
         .. ScenariosOnTheTickThread(), .. JobsLoadOnOneThreadAndOnEight(), CoreLoadScenario(),
-        CommandLoadScenarioOf(), .. CoreLoadWorldsVariants(),
+        CommandLoadScenarioOf(), .. CoreLoadWorldsVariants(), SpritesLoadScenario(),
     ];
 
     // The scenarios whose tick runs on the thread that calls it and no other. Apart from the two that hand
@@ -193,6 +197,7 @@ public sealed partial class EngineSuite : IDisposable
         _commandLoadMetrics?.Dispose();
         _commandLoadLog?.Dispose();
         _fieldImage?.Dispose();
+        DisposeSpritesLoad();
         DisposeJobsLoad();
         DisposeCoreLoadWorlds();
         _worldJobs.Dispose();

@@ -55,6 +55,10 @@ public class EngineSuiteTests
     private const double ContentReadPercentile99BudgetMilliseconds = 900;
     private const double ContentReadMaximumBudgetMilliseconds = 900;
 
+    // The one scenario of the engine's rendering suite, which is a suite of its own: it draws, where every
+    // scenario above is a tick of the simulation on the processor alone (questions.md, A5).
+    private const string SpritesLoad = EngineSuite.SpritesLoadName;
+
     private const string CoreLoad = "engine:core-load";
     private const string CommandLoad = EngineSuite.CommandLoadName;
 
@@ -211,7 +215,7 @@ public class EngineSuiteTests
                 DiagLoad, FixedMath, DMath, RngDraws, EntityIds, ScheduleLoad, HashLoadScenario, FieldImage,
                 SerializeLoad, PackOrder, EntityLoad, ContentRead, RulesLoadName, JobsLoadOnOneThread,
                 JobsLoadOnEightThreads, CoreLoad, CommandLoad, WithNoDiagnostics, WithCaptureOff,
-                WithCaptureOn,
+                WithCaptureOn, SpritesLoad,
             }));
         Assert.That(Named(scenarios, DiagLoad).WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(Named(scenarios, DiagLoad).MeasuredTicks, Is.EqualTo(MeasuredTicks));
@@ -1774,6 +1778,53 @@ public class EngineSuiteTests
 
     // A scenario by its name and not its place in the suite, which grows as goals add scenarios: the suite's
     // order is held by the list of names in the first test above alone.
+    // The rendering suite's scene, at the shape and the budget goal.md states for it. Its pass is not run
+    // here: a thousand frames of 100,000 sprites at 2,560 by 1,440 needs a GPU and takes seconds, so the run
+    // that proves the budget is the owner's own (work/m4-render-core/progress.md, T8), and the scene's own
+    // frame is tested in Economicon.Cli.Rendering.Tests.
+    [Test]
+    public void Scenarios_TheEnginesRenderSuite_HoldSpritesLoadAtItsSceneAndBudget()
+    {
+        using var engine = new EngineSuite();
+
+        var spritesLoad = Named(engine.Scenarios(), SpritesLoad);
+
+        Assert.That(spritesLoad.Name, Is.EqualTo("engine-render:sprites-load"));
+        Assert.That(spritesLoad.WarmUpTicks, Is.EqualTo(60));
+
+        // At least the thousand frames goal.md asks for, and an odd count, so the median is a frame that
+        // really ran rather than the lower of two.
+        Assert.That(spritesLoad.MeasuredTicks, Is.EqualTo(1_001));
+        Assert.That(spritesLoad.Budget, Is.EqualTo(new TickBudget(
+            Median: TimeSpan.FromMilliseconds(3),
+            Percentile99: TimeSpan.FromMilliseconds(6.9),
+            Maximum: TimeSpan.FromMilliseconds(13.9))));
+
+        // The bench's own rule, with no allowance: a frame of the scene allocates nothing on the frame thread
+        // and nothing on the renderer's upload thread either (goal.md, *Zero allocation and benchmark*).
+        Assert.That(spritesLoad.BytesAllowedPerTick, Is.Zero);
+        Assert.That(spritesLoad.MayAllocate, Is.False);
+        Assert.That(spritesLoad.AllocatedOnOtherThreads is not null, Is.True);
+        Assert.That(spritesLoad.AllocatedOnOtherThreads?.Invoke(), Is.Zero);
+    }
+
+    // The engine brings two suites, and econ bench runs the scenarios of the one it was asked for: so a pass
+    // of the engine suite draws nothing and still runs on a machine with no GPU driver, while the scene that
+    // needs one is reached only by asking for the rendering suite (questions.md, A5).
+    [Test]
+    public void Scenarios_TheEngineBrings_AreTwoSuites_AndOnlyTheRenderingOneDraws()
+    {
+        using var engine = new EngineSuite();
+
+        var bySuite = engine.Scenarios()
+            .GroupBy(scenario => scenario.Name[..scenario.Name.IndexOf(':', StringComparison.Ordinal)], StringComparer.Ordinal)
+            .ToDictionary(suite => suite.Key, suite => suite.Select(scenario => scenario.Name).ToArray(), StringComparer.Ordinal);
+
+        Assert.That(bySuite.Keys, Is.EquivalentTo(new[] { EngineSuite.Name, EngineSuite.RenderSuiteName }));
+        Assert.That(bySuite[EngineSuite.RenderSuiteName], Is.EqualTo(new[] { SpritesLoad }));
+        Assert.That(bySuite[EngineSuite.Name], Has.Length.EqualTo(engine.Scenarios().Length - 1));
+    }
+
     private static BenchmarkScenario Named(BenchmarkScenario[] scenarios, string name) =>
         scenarios.Single(scenario => string.Equals(scenario.Name, name, StringComparison.Ordinal));
 }

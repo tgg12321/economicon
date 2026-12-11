@@ -173,6 +173,13 @@ public sealed class SpritesLoad : IDisposable
     /// <summary>Where each sprite is now, in the target's own pixels from its left top corner.</summary>
     public ReadOnlySpan<Vector2> Positions => _positions;
 
+    /// <summary>
+    /// The bytes the renderer's upload thread has allocated, so a measurement of a frame counts that thread's
+    /// bytes beside the frame thread's: the scene's textures are on the GPU before the first frame, so a
+    /// measured frame leaves this where it was.
+    /// </summary>
+    public long BytesTheUploadThreadAllocated => _renderer.BytesTheUploadThreadAllocated;
+
     /// <summary>Moves every sprite and draws one frame of them, waiting for the GPU to finish it.</summary>
     /// <exception cref="PlatformException">SDL would not draw the frame.</exception>
     public void RunTick()

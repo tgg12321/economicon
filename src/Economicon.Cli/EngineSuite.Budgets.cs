@@ -370,4 +370,24 @@ public sealed partial class EngineSuite
         Median: TimeSpan.FromMicroseconds(50),
         Percentile99: TimeSpan.FromMicroseconds(100),
         Maximum: TimeSpan.FromMicroseconds(300));
+
+    // sprites-load's definition: 100,000 sprites of 32 pixels over 8 textures of 256 by 256, every one moving
+    // every frame, into a 2,560 by 1,440 offscreen target (work/m4-render-core/goal.md, *Performance*; the
+    // scene's shape and the pixels it covers in progress.md, T1). An odd count of measured frames puts the
+    // median on the middle frame, and 1,001 is the fewest odd count at or above the thousand frames the goal
+    // asks for. Sixty warm-up frames: the GPU may have two frames in flight and the renderer's buffers,
+    // pipeline and samplers are made in the scenario's own setup, so what the warm-up buys is the GPU's own
+    // clocks climbing to their working speed, which took tens of frames in every measurement of T1 and T7.
+    private const int SpritesLoadWarmUpFrames = 60;
+    private const int SpritesLoadMeasuredFrames = 1_001;
+
+    // goal.md's provisional budget for the scene, unchanged: a median of 3 ms, a 99th percentile of 6.9 ms -
+    // design section 9's frame at 144 fps - and a maximum of 13.9 ms, twice that frame. A frame is measured
+    // where the GPU reports it finished (progress.md, T5), so these are the epic's frame time and not CPU
+    // time. A provisional budget may be tightened from a measurement and never loosened (goal.md,
+    // *Performance*); T8 measured the real loop against it and tightened nothing.
+    private static readonly TickBudget SpritesLoadBudget = new(
+        Median: TimeSpan.FromMilliseconds(3),
+        Percentile99: TimeSpan.FromMilliseconds(6.9),
+        Maximum: TimeSpan.FromMilliseconds(13.9));
 }
