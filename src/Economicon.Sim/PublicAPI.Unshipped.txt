@@ -527,3 +527,11 @@ static Economicon.Sim.TurnOrderModule.MarkId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.TurnOrderModule.TrailId.get -> Economicon.Core.NamespacedId
 ~override Economicon.Sim.TurnOrderMark.Equals(object obj) -> bool
 ~override Economicon.Sim.TurnOrderMark.ToString() -> string
+Economicon.Sim.IPublicationWriter<T>
+Economicon.Sim.IPublicationWriter<T>.Write(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values, System.Span<T> rows) -> void
+Economicon.Sim.IPublicationWriter<T>.Write(int column, System.ReadOnlySpan<long> values, System.Span<T> rows) -> void
+Economicon.Sim.Publication<T>
+Economicon.Sim.Publication<T>.Copy(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values) -> void
+Economicon.Sim.Publication<T>.Copy(int column, System.ReadOnlySpan<long> values) -> void
+Economicon.Sim.Publication<T>.Publication(Economicon.Sim.PublicationHandover<T>! handover, Economicon.Sim.IPublicationWriter<T>! writer) -> void
+Economicon.Sim.Publication<T>.Publish(long tick) -> void
