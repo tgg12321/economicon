@@ -135,3 +135,17 @@ How many copies may be in flight at once is the pool size the host passes, so a 
 a save than lose one passes two or more; with one copy, one save is written at a time.
 **To change it later:** `TrySave`'s answer and the counter would stay; a host that wanted to wait instead
 would be given a separate call that blocks, and nothing of the byte form, the copy or the pool would move.
+
+## A5 (T8, 2026-12-11): A copy writes no line to the world's log; the run's report carries it
+**Question:** Should every snapshot also write a line to the world's log, which goal.md leaves to the agents?
+**Options:** A line a save would cost the writing thread a string and the log's own buffer, which is the one
+place this goal promises a flat number of bytes a save (32 bytes, whatever the world's size), and the
+benchmark's own world writes its log to nowhere so the line would be measured and never read. Against that,
+the report already carries every save: its tick, what the tick cost with the copy in it, what the background
+took, the bytes it was and became, and the bytes it allocated, which is more than a log line would say and in
+a form a program can read. A real game host that wants a line writes one where it asks for the save.
+**Chosen:** no line. `SnapshotWriter` logs nothing and the scenario logs nothing; `econ bench --json` reports
+every save, and `SnapshotWriter`'s counters (`SavesWritten`, `SavesRefused`, `Progress`) are what a host
+reads while a save is being written.
+**To change it later:** one line where a save is handed over or written, and the benchmark's own byte-per-save
+number would move; nothing of the byte form, the pool or the report would.

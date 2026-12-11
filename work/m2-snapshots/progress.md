@@ -1425,3 +1425,229 @@ touched by it (the build took 64 s against 8 s, the guard scan 12.8 s against 2.
 `dotnet` processes with 6.5 GB, the newest 58 seconds old, none of them this session's: the other goals'
 worktrees building and testing. The same check, unchanged, then came back `GREEN in 44.6s`. The numbers are in
 Q1, which is exactly about this limit; nothing was changed to get green.
+
+## T8: `autosave-load` in `econ bench`, 2026-12-11
+
+`econ bench engine` holds the scenario `engine:autosave-load`: `core-load`'s world on 8 worker threads plus
+one table store of 1,000,000 rows by four 8-byte columns registered as a 1,000 by 1,000 grid, filled at setup
+and written by no tick, with an autosave every 100 ticks over 1,000 measured ticks and the copy counted in the
+tick it is taken in. The compressing and writing run on `econ`'s own `SnapshotWriteThread` and are in no tick.
+
+**The parts.** `AutosaveLoadModule` (src/Economicon.Sim) registers and fills the grid and one tunable;
+`AutosaveLoad` (src/Economicon.Cli) builds and ticks the world, asks for the saves, times the save ticks and
+counts the collections; `EngineSuite.AutosaveLoad.cs` declares the scenario, its size, its save numbers and
+its budget. The autosave interval, the pooled copies, the chunk size and the two read limits are one
+`AutosaveSaving` the scenario hands in, never constants of the load; the world's size and its ticks are one
+`AutosaveLoadRun`, which is how the tests run the same shape small.
+
+### Decision: how the large grid is filled, and why no system writes it (T8, 2026-12-11)
+**Options:**
+- **A system of the module that writes the grid on the world's first tick and nothing after it.** Tried
+  first, and it is wrong: `SystemStoreAccess.Revoke` marks every store a system *declared* a write to as
+  written when the system's run ends, whatever it really wrote
+  (src/Economicon.Sim/SystemStoreAccess.cs:99-109), so a declared grid is rehashed every tick. The test
+  `Advance_OfAWorldOfTheModule_RehashesTheFilledGridNoMoreThanOnce` read a hash count of 3 after three ticks
+  where the whole point is 1. At the scenario's size that is 32 MB hashed every tick, which is most of the
+  13.9 ms budget.
+- **The host filling the store between two ticks**, as T1's throwaway spike did. Refused by the world
+  itself: `TableStore.Write` asks `SystemStoreAccess.Writing`, which throws "Something writes store
+  'engine:autosave-grid' while no system is running" in any world that checks store access. It would work
+  only in a world built with the check off, which is a module that depends on a world setting.
+- **The module filling the store where it registers it** (chosen). A store's `WrittenSinceItsLastHash`
+  starts true (src/Economicon.Sim/TableStore.cs:53), so the first hash of the world hashes the filled grid
+  once and every tick after it answers with the hash it has, which is M1's rule
+  (src/Economicon.Sim/TableStore.cs:199-206). The check is attached after the modules have registered
+  (`SystemStoreAccess` wires every store at the world's build, src/Economicon.Sim/SystemStoreAccess.cs:76),
+  so the fill is allowed in a world that checks access and in one that does not.
+**Sources:** the three readings above, all in this session, and the measurement under *What it does* below:
+`largeGridHashCount` is 0 over the 1,000 measured ticks, and the scenario's median tick is 1.75 ms where
+rehashing 32 MB would add milliseconds.
+**Chosen:** the third. `AutosaveLoadModule.Register` fills the grid; the module adds no system at all, so
+nothing declares a write to the grid and nothing marks it written again.
+
+### Decision: how a scenario reports its saves and fails on its own promise (T8, 2026-12-11)
+**Options:**
+- **Every number in the `Counts` dictionary a scenario already has.** The six numbers a save has (its tick,
+  its tick's time, the background time, the uncompressed and compressed bytes, the bytes the background
+  allocated) over ten saves are sixty keys of one flat dictionary, named `autosaveAtTick0100Nanoseconds` and
+  the like. Nothing new in `Economicon.Core`, and a report nobody can read: the numbers of one save are not
+  together, and a reader has to parse the key to pair them.
+- **A `Saves` list beside the `Systems` list the report already carries** (chosen). `BenchmarkScenario.Saves`
+  answers `ScenarioSave`s - raw clock units, as `ScenarioSystemTimes` does - and the Cli turns them into
+  `SaveReport`s, in nanoseconds by the one rule every time in a report is turned by
+  (`ScenarioMeasurement.Nanoseconds`). The JSON then holds one object a save and the text report one bounded
+  line, which is the shape `Systems` and `StoreHashes` already have for a world of any size. A mod's
+  scenario reports its own saves the same way.
+- For the one promise no number could keep - "none is a full (generation 2) collection" - either the scenario
+  reports the count and nothing judges it, or the scenario says what it found wrong and the verb fails it.
+  A budget nothing checks is not a budget, so `BenchmarkScenario.Faults` is read by `ScenarioJudgement.Of`
+  after the pass and each line fails the scenario as a broken time budget does. It is also where the save
+  that threw on the writing thread is reported: `SnapshotWriteThread.Failure` is the only place a failed save
+  exists, and without this a run whose saves all failed would report that they had (T7's follow-up).
+**Sources:** src/Economicon.Core/BenchmarkScenario.cs (the `Systems`, `Counts` and `StateHashes` seams it
+already has and their contract that they are read after the pass), src/Economicon.Cli/SystemReport.cs (the
+raw-times-to-nanoseconds rule and the one-line summary of a long list), src/Economicon.Cli/ScenarioJudgement.cs
+(what fails a scenario today), all read in this session. `GC.Collect` is banned repo-wide
+(quality/BannedSymbols.txt:5, "Never force garbage collection"), so the collections are counted over the
+measured ticks and the heap is not cleared first; over those ticks the sim thread and the workers allocate
+0 bytes and the writing thread 32 bytes a save, so a collection in that window is the scenario's own.
+**Chosen:** the `Saves` list, and `Faults` for the promises a number cannot keep.
+
+### Decision: the scenario's budget stays core-load's three numbers (T8, 2026-12-11)
+**Options:** The epic's provisional budget is core-load's own - median 4 ms, 99th percentile 6.9 ms, maximum
+13.9 ms - with the autosave's copy inside the tick it is taken in. Five Release runs on the owner's PC
+measured medians of 1.70 to 1.75 ms, 99th percentiles of 2.20 to 2.32 ms and worst ticks of 4.09 to 4.38 ms,
+with 0 hitches and 0 bytes on the sim thread and the eight workers in every run. The suite's rule for
+tightening (1.9x the slowest median, 2.5x the worst 99th percentile) would give a median of 3.3 ms and a
+99th percentile of 5.8 ms, both inside the owner's.
+**Sources:** the five runs under *What it does*, and src/Economicon.Cli/EngineSuite.Budgets.cs:289-306, where core-load's own
+budget was left at the owner's numbers in M1 for the reasons that apply here too.
+**Chosen:** all three stay. The goal words this scenario's budget as core-load's ("ticks without a save keep
+`core-load`'s median and 99th-percentile budgets"), and core-load's own budget could not be tightened by that
+rule at all - 1.9x its slowest median is 4.2 ms, above the owner's 4 ms. A tighter budget here than on
+core-load would make the same world fail with a copy where it passes without one: core-load's own 99th
+percentile read 15.5 ms in the first run of this session, on a busy machine. The maximum is the design's
+ceiling for a frame and the line that counts a hitch (docs/design, section 9), which is exactly the number
+the goal puts the save ticks under. Nothing is loosened; the measurements are here for the owner to tighten
+if he wants a promise closer to what the PC really does.
+
+**How the three numbers cover both halves of the promise.** The goal asks for two things of one sample: no
+tick at all over 13.9 ms, and the ticks *without* a save within 4 ms and 6.9 ms. One sample of 1,000 ticks
+gives both, because of where the nearest rank puts a percentile
+(`ScenarioMeasurement.AtPercent`): the median is the 500th of the sorted 1,000 and the 99th percentile the
+990th, so even if the ten save ticks were the ten slowest they would both sit above those two readings, and
+only the maximum can be one of them. The maximum is the number the save ticks are judged by.
+
+### Decision: the two store sizes of the allocation test (T8, 2026-12-11)
+**Options:** The item asks for two sizes of the large store, one at least four times the other. A grid of 50
+by 50 against 200 by 200 is sixteen times the cells but the smaller snapshot is then 1.0 MB, barely more than
+`core-load`'s own stores, so the two snapshots differ by less than the item means. A grid of 200 by 200
+against 800 by 800 is sixteen times the cells and snapshots of 1,297,069 against 20,497,069 bytes, which is
+fifteen times and in the order the scenario itself saves.
+**Sources:** the measurement itself, in Debug on the owner's PC:
+`Saves_OfAWorldSixteenTimesTheSize_AllocateNoMoreOnTheWritingThreadPerSave` reads **32 bytes a save at both
+sizes**, which is the number T6's benchmark measured for one compressor a save (questions.md, A3).
+**Chosen:** 200 by 200 and 800 by 800. The test drives the saves one at a time, waiting for each to be
+written: a world this small ticks far quicker than a save of twenty megabytes takes, so without the wait the
+saves would be refused rather than measured, and the first save of each pooled copy pays for that copy's
+chunk buffers (134 KB at 64 KiB chunks) and is not what a save costs.
+
+### What it does on the owner's PC, Release, 2026-12-11
+`dotnet econ.dll bench engine --json`, whole suite: **21 scenarios, 21 passed, 0 failed, exit 0.**
+
+| What | Number |
+|------|--------|
+| Median tick | 1.721 ms (budget 4 ms) |
+| 99th percentile | 2.543 ms (budget 6.9 ms) |
+| Slowest tick | 4.013 ms (budget 13.9 ms) |
+| Ticks over 13.9 ms | 0 of 1,000 |
+| Bytes on the sim thread and the eight tick workers, 1,000 ticks | **0** |
+| Save ticks, the copy in them | 3.430, 3.517, 3.537, 3.549, 3.593, 3.609, 3.626, 3.643, 3.683, 3.749 ms |
+| Background a save | 85.6 to 104.9 ms |
+| The snapshot | 36,524,845 uncompressed bytes |
+| Written a save | 7,729,786 to 7,857,100 bytes (21.2% of the snapshot) |
+| Allocated a save on the writing thread | **32 bytes**, every save |
+| Saves written / refused | 13 (the warm-up's three among them) / 0 |
+| Collections over the 1,000 measured ticks | 0 of generation 0, 0 of 1, **0 of 2**, 0 ns paused |
+| Times the 32 MB grid was rehashed over those ticks | **0** |
+| Entities at the end | 100,000 |
+
+Five `--record` runs on the same PC measured medians of 1.694 to 1.749 ms, 99th percentiles of 2.201 to
+2.678 ms and worst ticks of 4.009 to 4.568 ms, with 0 hitches and 0 bytes in every one. The committed
+baseline for `AMD Ryzen 9 9950X3D 16-Core Processor` is median 1,728,800 ns, 99th percentile 2,522,200 ns,
+maximum 4,155,500 ns, and the judged run above reads -0.4 % and +0.8 % against it.
+
+A save packs to 21.2 % here where T6's benchmark of the same 36 MB read 80.1 %: T6 measured a grid of random
+values and the scenario's grid is filled by an arithmetic rule (row times the fill step, plus the column), so
+the scenario's own saves compress far better than T6's worst case. The compressor and the chunk size are
+unchanged; only the data is.
+
+A save takes about 103 ms where a hundred of these ticks are about 172 ms, so a save finishes inside its own
+interval with room, which is why two pooled copies refuse nothing.
+
+### The scenario, as `econ bench --json` reports it
+    "scenario": "engine:autosave-load", "passes": true,
+    "medianNanoseconds": 1721200, "percentile99Nanoseconds": 2542900, "maximumNanoseconds": 4012900,
+    "hitches": 0, "allocatedBytes": 0, "bytesAllowed": 0,
+    "baseline": { "medianNanoseconds": 1728800, "percentile99Nanoseconds": 2522200,
+                  "maximumNanoseconds": 4155500 },
+    "counts": { "collectionPauseNanoseconds": 0, "collectionsOfGeneration0": 0,
+                "collectionsOfGeneration1": 0, "collectionsOfGeneration2": 0, "largeGridHashCount": 0,
+                "liveEntityCount": 100000, "saveProgressDoneBytes": 36524845,
+                "saveProgressTotalBytes": 36524845, "savesRefused": 0, "savesWritten": 13 },
+    "finalStateHash": "0x048840F5B07C2948",
+    "storeHashes": [ "engine:autosave-grid 0xC5CF9D5A09E60894",
+                     "engine:core-load-extent 0xEB2CDB59412DA68D",
+                     "engine:core-load-field 0x413938B7921EF0FA",
+                     "engine:core-load-level 0x34DB141DE43A1FC1",
+                     "engine:core-load-total 0xE127F4F58A283331",
+                     "engine:core-load-weight 0x763759678D2A1569",
+                     "engine:entity-ids 0x41139FB33691B9E9",
+                     "engine:tunables 0x7E14DCE4D5BD0DDF" ],
+    "parallelWork": { "threadCount": 8, "chunkSize": 1024, "chunkCount": 1108 },
+    "saves": [
+      { "tick": 500, "tickNanoseconds": 3517200, "backgroundNanoseconds": 104876800,
+        "uncompressedBytes": 36524845, "compressedBytes": 7837569, "backgroundAllocatedBytes": 32 },
+      { "tick": 600, "tickNanoseconds": 3683100, "backgroundNanoseconds": 102732200,
+        "uncompressedBytes": 36524845, "compressedBytes": 7857100, "backgroundAllocatedBytes": 32 },
+      ... ticks 700 to 1300, each 3.43 to 3.75 ms with 99.5 to 104.7 ms of background and 32 bytes ...
+      { "tick": 1400, "tickNanoseconds": 3549000, "backgroundNanoseconds": 85577300,
+        "uncompressedBytes": 36524845, "compressedBytes": 7745036, "backgroundAllocatedBytes": 32 } ]
+
+The thirteen systems, their medians and every store's hash are in the same object, as every world scenario's
+are. The text report's own line for the saves is one line whatever the count:
+`saves 10, slowest save tick 3749300 ns, slowest background 104876800 ns, largest 36524845 bytes into
+7857100, at most 32 bytes allocated a save`.
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 31.2s` (build, 1,660+ fast tests, guard scan).
+- `dotnet econ.dll bench engine --json` in Release on the owner's PC: exit 0, 21 of 21 scenarios passed.
+- New tests, all green: `AutosaveLoadModuleTests` (6) - the grid's shape and size at the scenario's own
+  numbers, the store and the tunable the module gives a world, the values the fill leaves, two worlds of one
+  size filling to one hash, the refusal of a read before a world is built, and
+  `Advance_OfAWorldOfTheModule_RehashesTheFilledGridNoMoreThanOnce` (the one that caught the fill system);
+  `BenchSaveReportTests` (6) - a scenario's saves in the JSON in order, their times in nanoseconds and bytes
+  as they are, the one text line, nothing said about saves by a scenario that takes none, a fault failing the
+  scenario and naming what it found, and no fault passing it;
+  `BenchAutosaveLoadReportTests` (6) - one save reported for every autosave of the measured ticks at the
+  right ticks, what every save cost, the collections by generation with their pause, every save written and
+  none refused, the large grid hashed no more over the measured ticks, and
+  `Bench_EverySaveOfAnAutosaveLoadPass_RestoresToTheWorldOfItsOwnTick` (the "loads back" item: all ten saves,
+  each restored into a world of the same registration, hash to the run's hash at the tick each was taken);
+  `AutosaveLoadAllocationTests` (1, slow tier) - 32 bytes a save at 1.3 MB and at 20.5 MB;
+  `SaveToNowhereStreamTests` (3); `SnapshotWriteThreadTests` gained 2 - what the writing alone cost this
+  thread, and a thread given room for no save still writing it.
+- `Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated`, the slow-tier pass over
+  the whole suite, is green with the scenario in it: **2 m 56 s** in Debug, which is where most of this
+  goal's addition to the full gate sits (1,300 ticks of the 100,000-entity world twice over, since a
+  scenario that may not allocate is measured in two passes).
+
+### Notes for review this task added
+- `benchmarks/baselines.jsonl`: the first baseline of `engine:autosave-load` for the owner's PC, which this
+  task's own item asks for and goal.md's *Owner files* allows ("the first baseline of `autosave-load` for the
+  owner's PC only"). Recorded over five `--record` runs; no existing baseline was touched.
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares `ScenarioSave` and the `Saves` and `Faults` seams
+  of `BenchmarkScenario`, which are how a scenario - the engine's or a mod's - reports the snapshots it took
+  and what it found wrong with its own pass.
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: declares `AutosaveLoadModule`, the module that gives the
+  scenario's world its large slow-changing grid, beside `CoreLoadModule` and `CommandLoadModule`.
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt`: declares `SnapshotWriter.WaitForASave` and
+  `WriteTheSaveWaiting`, the two halves of `WriteOneSave`. `Economicon.Persistence` may read no clock (the
+  determinism rule), so what a save costs can only be timed by the host, and a host that times
+  `WriteOneSave` would be timing its wait for a save as well as the save. `WriteOneSave` is unchanged for
+  every host that does not care.
+- No golden, analyzer or package setting changed. No test was skipped, removed or renamed. Four tests of
+  `EngineSuiteTests` gained the new scenario's name in the lists they check (the suite's scenarios in order,
+  the ones that run a world, the ones that count something) and the slow full-suite pass gained its baseline
+  line, because the suite now holds one scenario more.
+
+### Follow-ups noticed (not tasks)
+- A pooled copy takes its chunk buffers on its first save (134 KB at 64 KiB chunks), so a writer's first
+  saves cost more on the writing thread than its later ones. The scenario's warm-up covers it; a game host
+  that wants a flat first save would have the writer take those buffers when it is built.
+- The whole suite's pass is now about three minutes in Debug and about two in Release, most of it
+  `core-load`, `command-load` and `autosave-load` running 1,000 ticks twice each. If that becomes a cost
+  worth a task, the second pass exists only to confirm the byte count, and a scenario could state that one
+  reading of it is enough.
+- `econ bench` reads `SnapshotWriteThread.Failure` now, through the scenario's faults. Nothing else in `econ`
+  writes a save yet (T7's follow-up still stands for `m2-saves`).
