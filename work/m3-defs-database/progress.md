@@ -1058,3 +1058,12 @@ is proven, and why).
 - A printed def says nothing yet about the def type's fields the file left out: they are absent from the
   list rather than listed as absent. Nothing in the goal asks for it, and `m3-inheritance-patching` will
   have to say where an inherited value came from anyway, which is the same place to decide it.
+
+## Merge of main (2026-12-11)
+
+Merged `origin/main` (m2-play-sessions, m4-publication, m2-snapshots). Main had taken kind values 50 and 51
+(`malformed-dependency-versions`, `dependency-version-mismatch`), so this goal's `missing-reference` moved from
+50 to 52 (enum, its name list and `PublicAPI.Unshipped.txt`); no value already on main moved. Engine-suite
+scenario order and the may-allocate list are the union of both sides in the order `EngineSuite.Scenarios()`
+now runs them; `benchmarks/baselines.jsonl` is the union of both sides' lines, nothing re-recorded. The
+`PublicAPI.Unshipped.txt` note from the gate is this merge: main's `ContentRef`/`IdTable` lines plus this goal's.
