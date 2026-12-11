@@ -40,6 +40,8 @@ public sealed class Publication<T> : Publication
         _writer = writer;
     }
 
+    internal override bool PreviousValues => _handover.PreviousValues;
+
     /// <summary>
     /// Copies one column of this tick's values into the rows the reader will take, converting them through
     /// the reader's writer. Every column of a publication has the row count the first one copied.
@@ -79,6 +81,12 @@ public sealed class Publication<T> : Publication
 
         _handover.Publish(tick, _rowCount);
         _rowCount = NothingCopied;
+    }
+
+    internal override void Subscribed()
+    {
+        _rowCount = NothingCopied;
+        _handover.StartsAfresh();
     }
 
     // The rows one column writes into: as many as it has values, in the buffer the sim is filling. A column

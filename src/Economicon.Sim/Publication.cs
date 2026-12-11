@@ -21,6 +21,13 @@ public abstract class Publication
     }
 
     /// <summary>
+    /// Whether the reader kept room for each row's value from the tick before, which is what a publication
+    /// its module opted into interpolation for is copied into
+    /// (<see cref="PublicationDeclaration.PreviousValues"/>).
+    /// </summary>
+    internal abstract bool PreviousValues { get; }
+
+    /// <summary>
     /// Copies one column of this tick's values into the rows the reader will take, converting them as the
     /// reader's rows hold them. Every column of a publication has the row count the first one copied.
     /// </summary>
@@ -34,4 +41,10 @@ public abstract class Publication
     /// next one. Never waits.
     /// </summary>
     public abstract void Publish(long tick);
+
+    /// <summary>
+    /// The world has taken this reader's subscription up, so the next publication is the first of it: what
+    /// was published before belongs to ticks this subscription was not copied on.
+    /// </summary>
+    internal abstract void Subscribed();
 }

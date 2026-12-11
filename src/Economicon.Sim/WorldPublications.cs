@@ -89,7 +89,8 @@ internal sealed class WorldPublications
             tables,
             numbers,
             holdsCounts,
-            stores.Declared("Publication", declaration.Id, registration.Module, declaration.Reads, "reads"));
+            stores.Declared("Publication", declaration.Id, registration.Module, declaration.Reads, "reads"),
+            declaration.PreviousValues);
     }
 
     private static TableStore TableOf(

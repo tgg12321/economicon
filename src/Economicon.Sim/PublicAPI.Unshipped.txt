@@ -455,7 +455,7 @@ Economicon.Sim.Component.FieldTypeAt(int field) -> System.Type!
 Economicon.Sim.Component.TryReadField(Economicon.Core.EntityId entity, int field, out long value) -> bool
 Economicon.Sim.PublicationHandover<T>
 Economicon.Sim.PublicationHandover<T>.BufferCount.get -> int
-Economicon.Sim.PublicationHandover<T>.PublicationHandover(int bufferCount, int rowCapacity) -> void
+Economicon.Sim.PublicationHandover<T>.PublicationHandover(int bufferCount, int rowCapacity, bool previousValues = false) -> void
 Economicon.Sim.PublicationHandover<T>.Publish(long tick, int rowCount) -> void
 Economicon.Sim.PublicationHandover<T>.ReaderWaits.get -> long
 Economicon.Sim.PublicationHandover<T>.Release() -> void
@@ -465,7 +465,7 @@ Economicon.Sim.PublicationHandover<T>.SimWaits.get -> long
 Economicon.Sim.PublicationHandover<T>.TryTake(out Economicon.Sim.PublishedRows<T> publication) -> bool
 Economicon.Sim.PublishedRows<T>
 Economicon.Sim.PublishedRows<T>.PublishedRows() -> void
-Economicon.Sim.PublishedRows<T>.PublishedRows(long tick, System.ReadOnlySpan<T> rows) -> void
+Economicon.Sim.PublishedRows<T>.PublishedRows(long tick, System.ReadOnlySpan<T> rows, long previousTick, System.ReadOnlySpan<T> previous) -> void
 Economicon.Sim.PublishedRows<T>.Rows.get -> System.ReadOnlySpan<T>
 Economicon.Sim.PublishedRows<T>.Tick.get -> long
 const Economicon.Sim.PublicationHandover<T>.MinimumBufferCount = 3 -> int
@@ -564,3 +564,9 @@ static Economicon.Sim.PublishedColumn.operator !=(Economicon.Sim.PublishedColumn
 static Economicon.Sim.PublishedColumn.operator ==(Economicon.Sim.PublishedColumn left, Economicon.Sim.PublishedColumn right) -> bool
 ~override Economicon.Sim.PublishedColumn.Equals(object obj) -> bool
 ~override Economicon.Sim.PublishedColumn.ToString() -> string
+Economicon.Sim.PublicationHandover<T>.PreviousValues.get -> bool
+Economicon.Sim.PublicationDeclaration.PreviousValues.get -> bool
+Economicon.Sim.PublicationDeclaration.PreviousValues.init -> void
+Economicon.Sim.PublishedRows<T>.Previous.get -> System.ReadOnlySpan<T>
+Economicon.Sim.PublishedRows<T>.PreviousTick.get -> long
+Economicon.Sim.World.Unsubscribe(Economicon.Core.NamespacedId publication) -> void

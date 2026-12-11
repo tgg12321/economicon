@@ -34,6 +34,15 @@ public sealed class PublicationDeclaration
     public ReadOnlySpan<PublishedColumn> Columns => _columns;
 
     /// <summary>
+    /// Whether the publication also hands over each row's value from the tick before, beside its current
+    /// one, so a frame between two ticks can blend between them: how a module opts a publication of things
+    /// that move into interpolation (design section 4.2). A reader of a publication that opts in keeps room
+    /// for both (<see cref="PublicationHandover{T}"/>); one that does not copies and hands over nothing of
+    /// the tick before.
+    /// </summary>
+    public bool PreviousValues { get; init; }
+
+    /// <summary>
     /// The IDs of the stores this publication reads, under the rule a system's
     /// <see cref="SystemDeclaration.Reads"/> follows: every one of them has to be a store some module
     /// registered, or the world fails to load, and a world that checks fails a publication that copies a

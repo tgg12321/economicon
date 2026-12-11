@@ -10,7 +10,11 @@ namespace Economicon.Sim.Tests;
 /// not.
 /// </summary>
 internal sealed class ViewingModule(
-    string id, NamespacedId publication, PublishedColumn[] columns, NamespacedId[] reads) : IModule
+    string id,
+    NamespacedId publication,
+    PublishedColumn[] columns,
+    NamespacedId[] reads,
+    bool previousValues = false) : IModule
 {
     public NamespacedId Id { get; } = new(id);
 
@@ -19,7 +23,7 @@ internal sealed class ViewingModule(
     public IReadOnlyList<NamespacedId> DependsOn => [];
 
     /// <summary>A module whose publication copies every column of the places store and declares that read.</summary>
-    internal static ViewingModule Of(string id, NamespacedId publication) =>
+    internal static ViewingModule Of(string id, NamespacedId publication, bool previousValues = false) =>
         new(
             id,
             publication,
@@ -28,8 +32,14 @@ internal sealed class ViewingModule(
                 new PublishedColumn(PlacesModule.Towns, PlacesModule.NorthColumn),
                 new PublishedColumn(PlacesModule.Towns, PlacesModule.PeopleColumn),
             ],
-            [PlacesModule.Towns]);
+            [PlacesModule.Towns],
+            previousValues);
 
     public void Register(ModuleBuilder builder) =>
-        builder.AddPublication(new PublicationDeclaration(publication, columns) { Reads = reads });
+        builder.AddPublication(
+            new PublicationDeclaration(publication, columns)
+            {
+                Reads = reads,
+                PreviousValues = previousValues,
+            });
 }

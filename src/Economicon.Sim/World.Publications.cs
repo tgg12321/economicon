@@ -36,12 +36,38 @@ public sealed partial class World
     /// thread while the world advances, and it never waits: the sim takes the subscription up at the next
     /// copy. One view at a time, so a second subscription to one ID replaces the first.
     /// </summary>
-    /// <exception cref="ArgumentException">No module registered a publication under <paramref name="publication"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// No module registered a publication under <paramref name="publication"/>, or
+    /// <paramref name="reader"/> keeps room for the values of the tick before where the publication
+    /// publishes none, or the other way about.
+    /// </exception>
     public void Subscribe(NamespacedId publication, Publication reader)
     {
         ArgumentNullException.ThrowIfNull(reader);
-        Registered(publication).Requested(reader);
+        var registered = Registered(publication);
+        if (reader.PreviousValues != registered.PreviousValues)
+        {
+            throw new ArgumentException(
+                $"Publication '{publication}' "
+                + (registered.PreviousValues
+                    ? "publishes the values of the tick before as well, which this reader keeps no room for"
+                    : "publishes the values of this tick only, and this reader keeps room for the tick "
+                        + "before's as well")
+                + ": a reader keeps room for exactly what the publication it subscribes to copies.",
+                nameof(reader));
+        }
+
+        registered.Requested(reader);
     }
+
+    /// <summary>
+    /// Stops the publication registered under <paramref name="publication"/> being copied, from the next
+    /// <see cref="SystemPhase.Publish"/> on. Called from the reader's own thread while the world advances,
+    /// and it never waits: the sim takes the ask up at the next copy, and a publication no view is
+    /// subscribed to costs the world nothing.
+    /// </summary>
+    /// <exception cref="ArgumentException">No module registered a publication under <paramref name="publication"/>.</exception>
+    public void Unsubscribe(NamespacedId publication) => Registered(publication).Dropped();
 
     /// <summary>
     /// How many times the world has copied the publication registered under <paramref name="publication"/>,
