@@ -1107,8 +1107,14 @@ there is nothing of this task to fix in them. Left for `finish-goal`, whose *Gat
 are time-and-allocation assertions on hosted runners, and whether they need the owner (a watchdog that only
 holds on a quiet runner) is that session's call with the whole branch in front of it.
 
-One local gate run in this session went red at 70.0 s while the Release run of those content fuzz tests was
-still finishing on this PC, and the two runs after it were green at 30.9 s and 37.3 s. Which fast test it was
-is not known - the line scrolled past before it was read - and the gate fails any fast test over 1 s, which
-is the check that a busy machine trips. Worth knowing, not worth a task: nothing of this task is timed in the
-fast tier.
+The local gate also went red three times in this session, at 70.0 s, 137.0 s and 56.3 s, between runs that
+were green at 22.9, 30.9, 37.3 and 24.0 s. Every failure was the same: fast tests over the gate's 1 s limit -
+27 of them in the longest run - and no assertion anywhere. They are the multi-threaded tests of
+`Economicon.Core.Tests` (the job scheduler, the profiler's zones, the log's writer), `Economicon.Sim.Tests`
+and `Economicon.Content.Tests`, all on `main`, and in that run the build itself took 102.6 s against its usual
+13 s. Two other lanes were running whole-solution test runs on this PC at the time
+(`economicon--m3-rules-division` in Release and `economicon--m2-snapshots` in Debug: 193 `dotnet` processes,
+16 test hosts), and the gate was green again at 24.0 s on the next try with no change made. Worth knowing -
+the gate's per-test limit is what a busy PC trips first, and the tests it trips are the ones that start eight
+threads - and not worth a task here: nothing this task added is timed in the fast tier, and the limit is the
+gate's own (`scripts/`, the owner's).
