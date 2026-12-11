@@ -763,3 +763,177 @@ A2). The engine still names no mod - `EngineSourcesNameNoModTests` searches ever
 - Nothing in `econ` loads `FloorModule`, so the mod's floor and its publication can only be seen from a test.
   A scenario of the mod's own that loads it would let `econ inspect` show the store; `m2-field-images` left
   the same gap for the floor's picture.
+
+## T7 (2026-12-11): the entities a query matches, with each one's own previous values
+
+`PublicationDeclaration.Components` names the entity components a publication copies: the set an entity has
+to have to be copied at all, and the value each of its rows carries from each of them. `RegisteredPublication`
+split along that seam into `RegisteredTablePublication` (what T3 to T6 built) and
+`RegisteredEntityPublication`, and `IPublicationWriter<T>` gained the one member the row's own identity needs,
+`Write(ReadOnlySpan<EntityId>, Span<T>)`. The rows are in ascending entity order within each archetype table
+and the tables in the one order the world visits them in, which is `m1-entities`' own order
+(`EntityQuery`), and each row carries its `EntityId` in the reader's own row type.
+
+**The values of the tick before follow the entity, not the row.** A spawn or a removal moves every row after
+it, so copying the last publication's rows by position would hand a frame another entity's place to blend
+from. The copy instead works out, for each of this tick's rows, where that entity was in the publication
+before it (`RegisteredEntityPublication.WhereEachRowWasBefore`), and the hand-over gathers the previous
+values through that. Both lists are in ascending entity order within a table and the tables come in one
+order, so it is one walk over each - no lookup, no search and nothing allocated. An entity that was not there
+before blends from its own value, so a frame does not slide a new thing in from somewhere it never was; a
+reused slot counts as new, because an `EntityId` carries its reuse counter and sorts after the dead one.
+
+This moved where the previous values are written: the hand-over now fills the second half of the buffer it is
+about to hand over, from the publication before it, instead of filling the next buffer's second half after
+the exchange. One copy a tick either way, and it is what lets the gather happen at all - the rows it gathers
+from are only known once this tick's rows are.
+
+### Decision: what happens when the entities outgrow the reader's buffers (T7, 2026-12-11)
+
+**Options:**
+
+- **The copy fails, naming the publication and both counts** (chosen). The reader's side passes in how many
+  rows its buffers hold (`PublicationHandover<T>`), and a copy that would need more is refused before a row
+  is written, so nothing half-copied is handed over and the tick fails with a message a host can act on.
+  Measured here, this is the only option that keeps the two rules the goal is built on: making and touching
+  the buffers at `publish-load`'s size costs **2,777.2 us median, 6,219.6 us max** (table below) against a
+  whole tick's budget of 500 us, so a grow cannot happen inside a tick at all; and doing it on the sim thread
+  would allocate there, which `PublicationAllocationTests` holds at exactly 0 bytes.
+- **They grow off the sim thread.** The sim would record the capacity it wanted, the reader would notice,
+  build bigger buffers on its own thread and resubscribe, and the publication would be copied again from
+  whichever tick that landed on. It fits the rules - the allocation is the reader's - but the frame draws
+  nothing new for however long the reader takes (2.8 ms measured above, which is 18 frames at 144 fps), the
+  reader has to poll for a number it did not ask for, and the publication's first copy after the grow has no
+  previous values to blend from (`StartsAfresh`), so everything it draws jumps. All of that for a case the
+  reader can avoid by passing in the capacity it means to keep.
+- **Clamp to the capacity and copy the first rows that fit.** Rejected outright: the frame would draw part
+  of the world and nothing would say so.
+
+**Sources** (opened this session):
+
+- https://docs.godotengine.org/en/stable/classes/class_multimesh.html - the same shape in an engine that
+  does this: `instance_count` is "Number of instances that will get drawn. This clears and (re)sizes the
+  buffers", and the way to vary how many are drawn without resizing is `visible_instance_count`, where
+  "Changing this does not change the sizes of the buffers". So the presentation side sizes its buffers, a
+  resize throws the data away, and what varies per frame is how much of them is used - which is what a row
+  count under a fixed capacity is here.
+- https://docs.unity.com/en-us/engine/6000.0/script-reference/unityengine/graphicsbuffer/ctor and
+  .../computebuffer/ctor - the count and the stride are constructor arguments ("Number of elements in the
+  buffer", "Size of one element in the buffer"), and the only lifetime call either page gives is
+  "Use GraphicsBuffer.Release to release the buffer when no longer needed": neither page states whether a
+  count can change, and neither offers a resize. Cited for what they do say, not for immutability.
+- The repo's own rules, which is what settles it: the performance rule's "Nothing allocates per tick or per
+  frame in steady state", and goal item 6's 0 bytes a tick on the sim thread.
+
+**Chosen:** the copy fails, naming the publication, the entities it has and the rows the reader keeps.
+`Advance_WithMoreEntitiesThanTheReadersBuffersHold_FailsNamingThePublicationAndTheCounts` pins the message
+and that nothing was handed over. A host that does not know its entity count in advance passes in the bound
+it does know, which is what `MaximumLiveEntityIds` already is for a world.
+
+**What a publication may copy, and what it refuses.** One span of values a component, so a published
+component holds one `Fixed64` or one count and nothing else: a component of several fields (`core-load`'s
+extent, the herd's place) would be several strided columns and the declaration does not say which of them a
+row holds, so it is refused at world build naming the component and its fields. That is the boundary the
+workflow doc asks for rather than completeness, and it is the same pair of value kinds a publication of table
+store columns copies.
+
+**One list, not two.** The components a publication names are both the set an entity has to have and the
+values its rows carry. A publication that wanted to filter on a component it does not copy would need a
+second list; nothing in the repo does, and the one list has no cross-list refusal to get wrong (follow-up
+below).
+
+### Measurements (owner's PC, Ryzen 9 9950X3D, Windows 11, Release, `PublicationScaleTests`)
+
+The reader's row now carries its entity, so it is 24 bytes where T2, T4 and T5 measured 12: those entries'
+numbers stand as recorded, at the row they say. The table-store copy is re-measured here at the wider row for
+comparison with the entity one beside it.
+
+| Copy of 100,000 rows of 24 bytes, after warm-up | Median | 99th | Max |
+|------|------|------|------|
+| A world's table store, three columns, previous values (1,900 ticks) | 176.0 us | 187.7 us | 213.5 us |
+| `core-load`'s 100,000 entities in four archetypes, one `Fixed64` component, previous values, 1,000 spawns and 1,000 removals a tick (250 ticks) | 347.8 us | 508.9 us | 615.8 us |
+| The first tick of that entity run, reported apart (warm-up) | 7,586.5 us | | |
+| Making 3 buffers of 100,000 rows with room for the tick before's, and touching every row (5 runs) | 2,777.2 us | | 6,219.6 us |
+
+347.8 us is 70% of the 0.5 ms the budget is stated at, with the churn, the gather of each entity's previous
+value and the entity of every row included. Two things are worth knowing before T8 sets the baseline: the row
+measured here carries a count no entity publication of places needs, so `publish-load`'s own row is 16 bytes
+rather than 24, and the number above is one component where the scenario publishes two. T8 measures the real
+shape.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 20.6s` (build 7.1 s, fast tests 11.5 s, guard scan),
+  after one red run whose only failures were five unrelated tests at 1.0 to 1.5 s each (the worker pool, the
+  logger, the pack sections, the CLI's own run) on a machine busy with the owner's load: the limit Q1 is
+  parked about, not a finding about this task.
+- Fast tests, 11 in `WorldEntityPublicationTests`:
+  `Advance_WithAViewSubscribedToTheCaravans_HandsItEachEntityInArchetypeThenEntityOrder` (the carts are
+  spawned first and so have the lower entity IDs, and the wagons still come first, because their table is
+  the one the world visits first; every row carries its own entity and its own value),
+  `Advance_WithAPublicationOfEveryComponent_CopiesOnlyTheArchetypeThatHasThemAll`,
+  `Publish_OfASecondTick_HandsEveryEntityItsOwnValueFromTheTickBefore`,
+  `Publish_OfATickThatSpawned_HandsTheNewEntityItsOwnValuesAsThePreviousOnes` (spawned onto a row before the
+  two already there, so every row moves: the two blend from where they were and the new one from where it
+  is),
+  `Publish_OfATickThatRemoved_LeavesTheRemovedEntityOut` (and the row it had is the last cart's now, which
+  blends from where that cart was),
+  `TryTake_OfATickAfterSkippedTicks_GivesEveryEntityTheLastTicksValuesAsThePreviousOnes` (tick 9's values
+  after taking tick 7 and then tick 10),
+  `Advance_WithMoreEntitiesThanTheReadersBuffersHold_FailsNamingThePublicationAndTheCounts`,
+  `Advance_WhenAPublicationCopiesAComponentItDidNotDeclare_FailsNamingThePublicationAndTheComponent`,
+  `Build_WithAPublicationOfAComponentNoModuleRegistered_FailsNamingThePublicationAndTheComponent`,
+  `Build_WithAPublicationOfAComponentOfSeveralValues_FailsNamingTheComponentAndItsFields`,
+  `Build_WithAPublicationOfBothStoreColumnsAndComponents_FailsNamingThePublication`.
+  The two previous-value tests were checked against a mutation: with the gather replaced by row-for-row
+  alignment, the spawn and removal tests both go red, so they are the ones carrying that behaviour.
+- Fast test, 1 added to `PublicationAllocationTests`:
+  `Advance_OfCoreLoadsEntitiesWithAPublicationOfThem_AllocatesNothingOnTheSimThread` - 0 bytes under
+  `Allocation.Measure` over 500 measured ticks after 100 of warm-up, on a world of `core-load`'s own entity
+  shape (four archetypes, 16 removed and 16 spawned a tick) with a publication of its level subscribed with
+  previous values and a reader thread taking throughout, all 600 ticks copied and both wait counts 0. This
+  is goal item 6's "the sim thread never allocates per tick after warm-up" at the fast tier's size;
+  `publish-load` holds the full size to the same zero in T8.
+- Slow tests, 2 added to `PublicationScaleTests` (the measurements above), now 6 in the fixture.
+- Looked at, not only asserted: the two measurements' own reported lines, quoted in the table. And
+  `dotnet run -c Release --project src/Economicon.Cli -- run scenarios/turn-order.json --json` gives exit 0
+  and `"pass":true` with the same 6 ticks, 1 system, 10 commands submitted and 1 rejected as before, so a
+  world whose modules registered no publication is untouched by any of this. Nothing of a publication is in
+  `econ` yet by design: no engine module registers one, and T8 is what puts the copy's time, its rows and
+  bytes and the wait counts in front of the CLI as world metrics and `econ bench engine --json` fields.
+
+### Notes for review
+
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: three lines added -
+  `IPublicationWriter<T>.Write(ReadOnlySpan<EntityId>, Span<T>)`, which is how a row carries the entity it is
+  of, and `PublicationDeclaration.Components`, which is how a module names the components it publishes - and
+  two removed: `Publication.Publish(long)` is no longer abstract and `Publication<T>` no longer overrides it,
+  because the publish that carries the previous rows' places is internal to the assembly that calls it.
+- `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt`: one line, `FloorView`'s implementation of that new
+  interface member. The mod's floor is a store of cells and no row of it is of an entity, so it refuses the
+  call, as it already refuses the fractional one.
+- `tests` - two tests rewritten, both because this task changes the behaviour they pinned:
+  `Publish_WithNoColumnCopiedSinceTheLastOne_IsRefused` is now
+  `..._HandsOverAPublicationOfNoRows`, because a publication of entities whose entities have all been removed
+  has no rows either, so no rows is a publication and not a mistake - the reader is handed the tick with
+  nothing in it, never an older tick's rows; and
+  `Copy_AColumnOfADifferentLengthFromTheFirst_IsRefusedNamingBothCounts` is now
+  `Publish_WithAColumnOfADifferentLengthFromTheFirst_...`, because a column now grows an archetype table at a
+  time, so "every column covers the same rows" can only be checked once they all have been copied. Both still
+  name both counts.
+- The three others the check lists are T2's and T6's, with their reasons in those entries.
+
+### Follow-ups
+
+- A publication cannot filter on a component it does not copy (the one list above). A second declared list
+  would give that, and `EntityQuery` already takes any set of components; nothing in the repo wants it yet.
+- A published component holds one `Fixed64` or one count. A component of several fields would need either a
+  field number in the declaration or a strided copy; `core-load`'s extent and the herd's place are both of
+  that shape, so a game that wants to publish one will ask for it.
+- `PublishedPlace`, the test project's reader row, is now 24 bytes: an entity, two places and a count, with
+  padding. A row of an entity and two places is 16. Nothing is wrong, but a reader's row is worth laying out
+  for the copy, and `publish-load` (T8) should declare its own rather than reuse this one.
+- `RegisteredEntityPublication` keeps this tick's entities and the publication before's and swaps the two,
+  which is two arrays of the reader's capacity per subscription. A hand-over of more than three buffers keeps
+  publications further back than one tick, and a reader blending from one of those would want its own
+  previous values; nothing does, and design section 4.2 asks only for the newest.

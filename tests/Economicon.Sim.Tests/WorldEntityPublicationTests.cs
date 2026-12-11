@@ -169,6 +169,32 @@ public class WorldEntityPublicationTests
     }
 
     [Test]
+    public void Advance_WhenAPublicationCopiesAComponentItDidNotDeclare_FailsNamingThePublicationAndTheComponent()
+    {
+        using var host = new WorldHost();
+        var caravans = new CaravansModule();
+
+        // Declares the north but copies the east: a publication's declared reads are checked the way a
+        // system's are, component or store.
+        var watcher = new ViewingModule("caravans:watcher", Watched, [], [CaravansModule.NorthId])
+        {
+            Components = [CaravansModule.EastId],
+        };
+        var world = host.Build([caravans, watcher]);
+        _ = Spawn(world, caravans.Carts, 2);
+        world.Subscribe(
+            Watched,
+            new Publication<PublishedPlace>(
+                new PublicationHandover<PublishedPlace>(Buffers, Rows), new PublishedPlaceWriter()));
+
+        var refusal = Assert.Throws<StoreAccessException>(() => world.Advance());
+
+        Assert.That(
+            refusal!.Message,
+            Does.Contain(Watched.ToString()).And.Contain(CaravansModule.EastId.ToString()));
+    }
+
+    [Test]
     public void Build_WithAPublicationOfAComponentNoModuleRegistered_FailsNamingThePublicationAndTheComponent()
     {
         using var host = new WorldHost();

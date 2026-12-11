@@ -25,9 +25,18 @@ public class PublicationScaleTests
     // Ticks whose copy touches a buffer, or a page of a store, for the first time: the frame's budget is
     // measured after warm-up (goal.md, Performance), so they are reported apart from the rest.
     private const int WarmUpTicks = 100;
+    // Enough runs of making the buffers for a median to mean something, few enough to stay a moment.
+    private const int Makes = 5;
+
     private static readonly TimeSpan Patience = TimeSpan.FromMinutes(2);
 
+    // Fewer ticks than the table-store runs above: a tick of core-load at its own size is ten passes over
+    // 100,000 entities beside the copy, so this many is a minute or so and the median is already steady.
+    private const int EntityPublications = 300;
+    private const int EntityWarmUpTicks = 50;
+
     private static readonly NamespacedId Moving = new("places:moving-view");
+    private static readonly NamespacedId Watched = new("core-load:watched");
 
     [Test]
     public void Copy_AtPublishLoadsSize_ConvertsEveryColumnWhileAReaderTakesAndNeitherSideWaits()
@@ -44,7 +53,7 @@ public class PublicationScaleTests
             publication.Publish(tick);
         });
 
-        Report("one call per column", copyTicks);
+        Report("one call per column, two Fixed64 columns and one count", copyTicks);
         Assert.Multiple(() =>
         {
             Assert.That(handover.SimWaits, Is.Zero);
@@ -67,7 +76,7 @@ public class PublicationScaleTests
             publication.Publish(tick);
         });
 
-        Report("one call per column, with previous values", copyTicks);
+        Report("one call per column, two Fixed64 columns and one count, with previous values", copyTicks);
         Assert.Multiple(() =>
         {
             Assert.That(handover.SimWaits, Is.Zero);
@@ -97,7 +106,7 @@ public class PublicationScaleTests
         }
 
         var copyTicks = CopyTimesOf(world);
-        Report("a world's table store, one call per column, with previous values", copyTicks);
+        Report("a world's table store, three columns, with previous values", copyTicks);
         Report("the same after warm-up", copyTicks[WarmUpTicks..]);
         TestContext.Out.WriteLine(
             FormattableString.Invariant(
@@ -107,6 +116,55 @@ public class PublicationScaleTests
         {
             Assert.That(world.CopyCountOf(Moving), Is.EqualTo(LoadPublications));
             Assert.That(world.CopyCountOf(PlacesModule.View), Is.Zero);
+            Assert.That(reader.Takes, Is.GreaterThan(0));
+            Assert.That(handover.SimWaits, Is.Zero);
+            Assert.That(handover.ReaderWaits, Is.Zero);
+        });
+    }
+
+    /// <summary>
+    /// The copy of <c>publish-load</c>'s entities rather than a table store: the places of 100,000 entities
+    /// in four archetypes, with the tick before's beside them, while the world spawns and removes a
+    /// thousand of them a tick, so every tick's copy also works out where each entity was in the
+    /// publication before it. Evidence for the record on outgrowing the buffers and for <c>publish-load</c>
+    /// after it (T7, T8), not a budget: it asserts counts and order only.
+    /// </summary>
+    [Test]
+    public void Advance_OfCoreLoadsEntitiesWithPreviousValues_CostsWhatTheDecisionRecordSaysItDoes()
+    {
+        var module = new CoreLoadModule();
+        var watcher = new ViewingModule(
+            "core-load:watcher", Watched, [], [CoreLoadModule.LevelId], previousValues: true)
+        {
+            Components = [CoreLoadModule.LevelId],
+        };
+        using var host = new CoreLoadWorld(
+            module, threads: 1, chunkSize: CoreLoadModule.ScenarioChunkSize, hashTicks: 8, beside: [watcher],
+            timedTicks: EntityPublications);
+        var world = host.Filled();
+        var handover = new PublicationHandover<PublishedPlace>(
+            Buffers, CoreLoadModule.ScenarioEntities, previousValues: true);
+        world.Subscribe(Watched, new Publication<PublishedPlace>(handover, new PublishedPlaceWriter()));
+        using var reader = PublicationReader.Taking(handover);
+
+        for (var tick = 0; tick < EntityPublications; tick++)
+        {
+            world.Advance();
+        }
+
+        var copyTicks = CopyTimesOf(world);
+        ReportRows(
+            "core-load's entities, one Fixed64 component, with previous values and its churn",
+            CoreLoadModule.ScenarioEntities,
+            copyTicks[EntityWarmUpTicks..]);
+        TestContext.Out.WriteLine(
+            FormattableString.Invariant(
+                $"the first tick's copy took {Microseconds(copyTicks[0])} us, and {reader.Takes} takes ")
+            + "finished while the sim copied");
+        Assert.Multiple(() =>
+        {
+            Assert.That(world.CopyCountOf(Watched), Is.EqualTo(EntityPublications));
+            Assert.That(world.Entities.LiveCount, Is.EqualTo(CoreLoadModule.ScenarioEntities));
             Assert.That(reader.Takes, Is.GreaterThan(0));
             Assert.That(handover.SimWaits, Is.Zero);
             Assert.That(handover.ReaderWaits, Is.Zero);
@@ -129,7 +187,7 @@ public class PublicationScaleTests
             handover.Publish(tick, LoadRows);
         });
 
-        Report("one call per row", copyTicks);
+        Report("one call per row, two Fixed64 columns and one count", copyTicks);
         Assert.Multiple(() =>
         {
             Assert.That(handover.SimWaits, Is.Zero);
@@ -139,6 +197,42 @@ public class PublicationScaleTests
 
     // Publishes LoadPublications times on a thread of its own while a reader takes on another, and gives
     // back how long each publication's copy took.
+    /// <summary>
+    /// What making a reader's buffers at <c>publish-load</c>'s size costs, which is the number the decision
+    /// record on what happens when the entities outgrow them stands on (progress.md, T7): a grow is this,
+    /// and it cannot happen inside a tick whose whole budget is half a millisecond. Reports and asserts no
+    /// time, as every measurement here does (goal.md, Risks).
+    /// </summary>
+    [Test]
+    public void Buffers_AtPublishLoadsSize_CostWhatTheRecordOnOutgrowingThemSaysToMakeAndTouch()
+    {
+        var made = new long[Makes];
+        for (var make = 0; make < Makes; make++)
+        {
+            var started = Stopwatch.GetTimestamp();
+            var handover = new PublicationHandover<PublishedPlace>(Buffers, LoadRows, previousValues: true);
+
+            // Every buffer's every row, so the first touch of each page is in the number: a buffer the sim
+            // has never written is pages the operating system has not given it yet.
+            for (var tick = 1L; tick <= Buffers; tick++)
+            {
+                handover.RowsToFill().Clear();
+                handover.Publish(tick, LoadRows);
+            }
+
+            made[make] = Stopwatch.GetTimestamp() - started;
+            Assert.That(handover.RowCapacity, Is.EqualTo(LoadRows));
+        }
+
+        var sorted = made.Order().ToArray();
+        TestContext.Out.WriteLine(
+            FormattableString.Invariant($"making {Buffers} buffers of {LoadRows} rows of ")
+            + FormattableString.Invariant($"{Unsafe.SizeOf<PublishedPlace>()} bytes with room for the tick ")
+            + FormattableString.Invariant($"before's as well, and touching every row: {Makes} runs, ")
+            + FormattableString.Invariant($"{Microseconds(sorted[Makes / 2])} us median, ")
+            + FormattableString.Invariant($"{Microseconds(sorted[^1])} us max"));
+    }
+
     private static long[] Timed(
         PublicationHandover<PublishedPlace> handover, Action<long, Span<PublishedPlace>> copy)
     {
@@ -193,13 +287,15 @@ public class PublicationScaleTests
         return takes;
     }
 
-    private static void Report(string shape, long[] copyTicks)
+    private static void Report(string shape, long[] copyTicks) => ReportRows(shape, LoadRows, copyTicks);
+
+    private static void ReportRows(string shape, int rows, long[] copyTicks)
     {
         var sorted = copyTicks.Order().ToArray();
         TestContext.Out.WriteLine(
-            FormattableString.Invariant($"{shape}: {LoadRows} rows of ")
-            + FormattableString.Invariant($"{Unsafe.SizeOf<PublishedPlace>()} bytes from two Fixed64 columns ")
-            + FormattableString.Invariant($"and one count, {copyTicks.Length} publications, copy ")
+            FormattableString.Invariant($"{shape}: {rows} rows of ")
+            + FormattableString.Invariant($"{Unsafe.SizeOf<PublishedPlace>()} bytes, ")
+            + FormattableString.Invariant($"{copyTicks.Length} publications, copy ")
             + FormattableString.Invariant($"{Microseconds(sorted[sorted.Length / 2])} us median, ")
             + FormattableString.Invariant($"{Microseconds(sorted[(int)(sorted.Length * 0.99)])} us 99th, ")
             + FormattableString.Invariant($"{Microseconds(sorted[^1])} us max"));
