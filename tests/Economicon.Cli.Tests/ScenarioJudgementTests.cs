@@ -361,6 +361,76 @@ public class ScenarioJudgementTests
                     AllowedMedianNanoseconds: 3_600_000)));
     }
 
+    // A scenario that allows its 99th percentile a share of the other's too, as the engine's
+    // core-load-run-report does: the same world over the same ticks with the report recording on, held to
+    // econ bench's own regression tolerances of the pass without it (goal.md, *Performance*).
+    private static readonly BenchmarkScenario WithTheRecording = new(
+        "economicon:core-load-run-report",
+        warmUpTicks: 5,
+        measuredTicks: 21,
+        new TickBudget(TimeSpan.MaxValue, TimeSpan.MaxValue, TimeSpan.MaxValue),
+        static _ => static _ => { })
+    {
+        AddedCostLimit = new AddedCostLimit(WithoutTheDiagnostics, PercentOfItsMedian: 10)
+        {
+            PercentOfItsPercentile99 = 25,
+        },
+    };
+
+    [TestCase(24, TestName = "{m}(a point under the allowance)")]
+    [TestCase(25, TestName = "{m}(exactly the allowance)")]
+    public void Of_A99thPercentileThatAddsWithinTheScenariosAllowance_Passes(int percentAdded)
+    {
+        var measurement = WhosePercentile99Adds(percentAdded);
+
+        var judgement = ScenarioJudgement.Of(
+            WithTheRecording, measurement, BaselineOf(measurement), addedCostOver: Unwatched);
+
+        Assert.That(judgement.Failures, Is.Empty);
+        Assert.That(judgement.Passes, Is.True);
+    }
+
+    [Test]
+    public void Of_A99thPercentileThatAddsPastTheScenariosAllowance_FailsNamingTheCostAndTheAllowance()
+    {
+        var measurement = WhosePercentile99Adds(percentAdded: 26);
+
+        var judgement = ScenarioJudgement.Of(
+            WithTheRecording, measurement, BaselineOf(measurement), addedCostOver: Unwatched);
+
+        Assert.That(judgement.Failures, Has.Exactly(1).Items);
+        Assert.That(
+            judgement.Failures[0],
+            Is.EqualTo(
+                $"{WithTheRecording.Name}: its 99th percentile adds 5200000 ns over {WithoutTheDiagnostics}'s "
+                + "99th percentile of 20000000 ns, more than the 25 % of it that it may add, which is "
+                + "5000000 ns."));
+    }
+
+    // An allowance that names no share of the other's 99th percentile leaves that difference reported and
+    // judged by nothing, which is what the diagnostics pair needs: the 99th percentile of their difference
+    // swung from -1.2 to +7.4 ms over quiet passes (work/m1-jobs/questions.md, Q1).
+    [Test]
+    public void Of_A99thPercentileFarOverTheOthersWithNoAllowanceOnIt_Passes()
+    {
+        var measurement = WhosePercentile99Adds(percentAdded: 40);
+
+        var judgement = ScenarioJudgement.Of(
+            WithTheDiagnostics, measurement, BaselineOf(measurement), addedCostOver: Unwatched);
+
+        Assert.That(judgement.Failures, Is.Empty);
+        Assert.That(judgement.AddedCost!.Percentile99Nanoseconds, Is.EqualTo(8_000_000));
+    }
+
+    // The same times but for a 99th percentile that adds the stated percent of the unwatched one, so the
+    // allowance on that number is what decides the pass.
+    private static ScenarioMeasurement WhosePercentile99Adds(int percentAdded) =>
+        Unwatched with
+        {
+            Percentile99Nanoseconds =
+                Unwatched.Percentile99Nanoseconds + (Unwatched.Percentile99Nanoseconds * percentAdded / 100),
+        };
+
     // The worlds with the diagnostics on: the same times but for a median that adds the stated percent of
     // the unwatched median, so the allowance is what decides the pass.
     private static ScenarioMeasurement Watched(int percentAdded) =>

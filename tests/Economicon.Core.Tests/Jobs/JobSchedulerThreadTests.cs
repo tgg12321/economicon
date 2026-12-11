@@ -10,6 +10,19 @@ public class JobSchedulerThreadTests
     private const int ChunkSize = 4;
     private const int LaterCalls = 1_000;
 
+    // What the scheduler says about itself, which is what a profiler of its chunks' zones is made for: a
+    // zone opened in a chunk is recorded under that chunk's thread number, so the profiler needs a ring for
+    // each of them (work/m2-run-reports/progress.md, T6).
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(8)]
+    public void ThreadCount_OfASchedulerOfThatManyThreads_IsThatMany(int threadCount)
+    {
+        using var scheduler = new JobScheduler(threadCount);
+
+        Assert.That(scheduler.ThreadCount, Is.EqualTo(threadCount));
+    }
+
     // The thread count counts the threads that run chunks, the calling thread among them: every one of them
     // takes a chunk when there is work for all, each under a number of its own, and the caller's is 0.
     [TestCase(1)]

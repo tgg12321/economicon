@@ -102,6 +102,74 @@ public class ChunkZoneTests
         });
     }
 
+    /// <summary>
+    /// Each thread's ring read on its own, which is what a hitch is written from: the zones one tick closed
+    /// are the ones each thread closed while it ran, and the sum across the rings cannot say which thread
+    /// closed which (work/m2-run-reports/progress.md, T5).
+    /// </summary>
+    [Test]
+    public void RecordsOn_EachThreadOfTheScheduler_AreThatThreadsZonesAloneAndCountedByZonesClosedOn()
+    {
+        using var scheduler = new JobScheduler(ThreadCount);
+        var profiler = new Profiler(new FakeTime(), capacity: ChunkCount, ThreadCount) { Capturing = true };
+        var job = new ZonedJob(profiler, ThreadCount, ChunkCount);
+
+        scheduler.Run(job, ChunkCount, chunkSize: 1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(profiler.ThreadCount, Is.EqualTo(ThreadCount));
+            for (var thread = 0; thread < ThreadCount; thread++)
+            {
+                var chunks = job.ChunksOfThread[thread];
+                Assert.That(profiler.ZonesClosedOn(thread), Is.EqualTo(chunks.Count));
+                Assert.That(
+                    RecordsOn(profiler, thread),
+                    Is.EqualTo(chunks.Select(chunk => new ZoneRecord(job.ZoneNames[chunk], Start: 0, Duration: 0)
+                    {
+                        ThreadNumber = thread,
+                    })));
+            }
+        });
+    }
+
+    // What a hitch loses: a thread that closed more zones in one tick than its ring holds keeps the latest,
+    // and the count it closed says how many went.
+    [Test]
+    public void RecordsOn_AThreadThatClosedMoreThanItsRingHolds_AreTheLatestWithZonesClosedOnCountingThemAll()
+    {
+        const int Capacity = 2;
+        using var scheduler = new JobScheduler(ThreadCount);
+        var profiler = new Profiler(new FakeTime(), Capacity, ThreadCount) { Capturing = true };
+        var job = new ZonedJob(profiler, ThreadCount, ChunkCount);
+
+        scheduler.Run(job, ChunkCount, chunkSize: 1);
+
+        Assert.Multiple(() =>
+        {
+            for (var thread = 0; thread < ThreadCount; thread++)
+            {
+                var chunks = job.ChunksOfThread[thread];
+                Assert.That(profiler.RecordCountOn(thread), Is.EqualTo(int.Min(chunks.Count, Capacity)));
+                Assert.That(profiler.ZonesClosedOn(thread), Is.EqualTo(chunks.Count));
+                Assert.That(
+                    RecordsOn(profiler, thread).Select(record => record.Name),
+                    Is.EqualTo(chunks.TakeLast(Capacity).Select(chunk => job.ZoneNames[chunk])));
+            }
+        });
+    }
+
+    [TestCase(-1)]
+    [TestCase(ThreadCount)]
+    public void ZonesClosedOn_AThreadTheProfilerWasNotMadeFor_ThrowsNamingTheThread(int thread)
+    {
+        var profiler = new Profiler(new FakeTime(), capacity: 4, ThreadCount);
+
+        Assert.That(
+            () => profiler.ZonesClosedOn(thread),
+            Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("thread"));
+    }
+
     [Test]
     public void OpenZone_InsideAChunkWhileNotCapturing_RecordsNothingOnAnyThreadAndReadsNoTime()
     {
@@ -157,6 +225,17 @@ public class ChunkZoneTests
         Assert.That(
             () => scheduler.Run(job, count: 1, chunkSize: 1),
             Throws.ArgumentNullException.With.Property("ParamName").EqualTo("name"));
+    }
+
+    private static ZoneRecord[] RecordsOn(Profiler profiler, int thread)
+    {
+        var records = new ZoneRecord[profiler.RecordCountOn(thread)];
+        for (var i = 0; i < records.Length; i++)
+        {
+            records[i] = profiler.GetRecordOn(thread, i);
+        }
+
+        return records;
     }
 
     private static ZoneRecord[] RecordsOf(Profiler profiler) =>

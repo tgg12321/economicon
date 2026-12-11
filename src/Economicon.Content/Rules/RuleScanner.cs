@@ -110,6 +110,13 @@ internal static class RuleScanner
     private static RuleToken Symbol(string text, int start)
     {
         var first = text[start];
+
+        // Read before the one-character symbols, so '//' is one token and never two '/' in a row.
+        if (first == '/' && At(text, start + 1) == '/')
+        {
+            return new RuleToken(RuleTokenKind.SlashSlash, start, 2);
+        }
+
         if (OneCharacterSymbol(first) is { } kind)
         {
             return new RuleToken(kind, start, 1);

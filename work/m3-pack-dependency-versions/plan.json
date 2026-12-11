@@ -1,0 +1,131 @@
+{
+  "goal": "m3-pack-dependency-versions",
+  "outcomes": [
+    "**Manifests.** A dependency entry in `pack.json` may carry a version range written in exactly the notation `gameVersions` uses (A18: square bracket includes, round excludes, an open side is empty, `[1.2.3]` pins one version, a bare version is refused), read by the same reader, so the two can never drift. An entry written as today (a pack ID string) is still valid and means what it means today: any version of that pack. Each of these is a stage (a) reading fault at its line, with pack, file, line, the IDs involved and one test each: a range that is not written as a range; a range no version could match (for both a dependency range and `gameVersions`, closing the `m3-content-packs` follow-up that `GameVersionRange.TryRead(\"(1.0.0,1.0.1)\")` is accepted against its own doc comment); a dependency entry of the new form with a missing pack ID, an unknown field, or a field of the wrong type; a malformed pack ID in the new form. The manifest fuzz target (`PackManifestFuzzTests`) generates and mutates entries of both forms and still runs at least 10,000 cases in `check.ps1 -Full`, each giving a manifest or one content error and never another exception.",
+    "**Version faults.** When packs are ordered (`PackOrder.Of`, stage (a)'s ordering step), a dependency that is present at a version outside its range is a new ordering fault kind, added to `ContentErrorKind`. It names the pack, the manifest file and the line of the dependency entry concerned, the dependency's ID, the version found and the range wanted; its IDs are the pack and the dependency, as `MissingDependency`'s are. No fault is a follow-on of another: a missing dependency gets only the missing-dependency fault; a pack that depends on a pack with a version fault gets no fault of its own for that; a version fault and a cycle fault on the same entry are each reported, because each is a separate line a modder must fix. A pack set with a version fault has no load order, as with the other ordering faults. Precise-errors tests as `m3-content-packs` wrote them: a test pack set seeded with exactly one version fault makes `econ content validate --json` exit 1 and report it exactly once with pack, file, line, stage, kind and IDs, and nothing else; `ContentValidate_EveryKindOfOrderingFaultOnePerManifest_ReportsThemAllInOneRun` gains the version fault and still reports every kind in one run, and the reading-fault counterpart gains the malformed-range fault; the same packs without the faults exit 0 with no errors. Tests at the edges of a range: included and excluded bounds on both sides, an open side, a pinned version, and `(,)`.",
+    "**Packs written today are unchanged.** Every `pack.json` committed in the repo (`samples/`, `testmods/packs/` and the test packs of `tests/Economicon.Content.Tests`) loads with the same load order, the same reason per pack and the same faults as on `main` before this goal; every existing `PackManifest`, `PackOrder`, `PackSet` and `econ content` test passes unedited, apart from tests whose expected JSON gains the new dependency field in `econ content` output (each named, with its reason, in progress.md). The six-pack set in all 720 orders still gives one load order, and the same set with a range every dependency satisfies added to each entry gives that same order in all 720.",
+    "**A mod pack names the versions of the pack it needs.** Through the public loading API alone (`PackSet.Open`), with test packs that have no game meaning: a mod pack whose dependency on a base pack carries a range that includes the base pack's version loads after it; the same mod with a range that excludes it gets the version fault naming both packs and both versions, and no load order; the same mod naming the base pack by ID alone loads as it does today. The base pack goes through the same call as the mod, and no file under `src/` names any test pack.",
+    "**Visibility.** `econ content validate <packs> --json` lists each pack's dependencies with their ID and the range each carries (none when the entry names an ID alone), and reports the version fault in the fault list in the content error's existing JSON form, with the same bounded output (total, limit, paging per A32) and exit codes (0 none, 1 content faults, 2 usage, 3 engine) as today. The text output shows a dependency's range beside its ID. progress.md shows both run on the test pack sets with and without the fault.",
+    "**Benchmark.** `econ bench engine` in Release on the owner's PC exits 0 with `engine:pack-order` within its existing budget (median ≤ 50 ms; 99th percentile and maximum ≤ 150 ms, A39) and within its committed baseline's tolerance. The scenario's manifests are not changed (see *Performance*). The numbers are in progress.md.",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs and the NativeAOT job."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Share one range reader between both fields and refuse a range no version could match",
+      "acceptance": [
+        "progress.md holds the decision record for the dependency entry form, written before any of it is built: at least two real options (goal.md's default object form beside Factorio's prefix-operator-and-version string and NuGet's range on a package reference), the sources opened in this session with links, the choice and why, and the check that a later optional or incompatible-with field can be added to the chosen form without changing what any entry written under this goal means.",
+        "The record also settles, with the evidence behind each: whether the range type keeps its name now that it serves dependencies too, whether a malformed dependency range shares `MalformedGameVersions` or gets a kind of its own, whether the version found and the range wanted are carried as structured fields of the content error or in its message alone (and if structured, that `GameVersionMismatch` gains the same ones), and what one pack ID named twice with ranges does. Each is an `A` entry in questions.md.",
+        "The range reader refuses a range no version at all could match, exclusive bounds with no version between them included, with a test each: `(1.0.0,1.0.1)`, `(1.0.0,1.0.0)`, `[1.0.0,1.0.0)`, `(2.0.0,1.0.0)` and a bound whose last part is at `PackVersion.MaxPart` with nothing above it inside the range are refused; `[1.0.0,1.0.0]`, `(1.0.0,1.0.2)`, `(1.0.0,1.1.0)`, `[1.2.3]`, `[1.2.0,)`, `(,2.0.0]` and `(,)` are read.",
+        "A manifest whose `gameVersions` is such a range is one reading fault at that line, kind `malformed-game-versions`, with its pack, file and line, with a test; the existing malformed-range tests pass unedited. A test reads every `pack.json` committed in the repo and shows none of them writes a range this now refuses.",
+        "The range type carries the name the record chose, every caller is moved to it, its declared public API in `src/Economicon.Content/PublicAPI.Unshipped.txt` is updated (an owner file this goal may change), and its doc comment says it is the one notation a game-version field and a dependency both write. `pwsh scripts/check.ps1` is green here."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcome 1 (the notation and the no-match half) and the risk 'The no-match fix tightens `gameVersions`'; goal.md, *Approach* step 1. `GameVersionRange.AnyVersionFitsBetween` on `main` compares the two bounds and so accepts `(1.0.0,1.0.1)`, which its own doc comment says is refused (the `m3-content-packs` follow-up): versions are three whole numbers, so 'some version lies strictly between' is not the same as 'the bounds differ'. The entry form is decided here but built in T2, so the tightening and the rename land on their own and every later task reads one reader. Tier L rules apply (`Economicon.Content`): integer comparison, no culture-dependent parsing. A18's notation itself is the owner's and is not reopened."
+    },
+    {
+      "id": "T2",
+      "title": "Read a dependency entry that carries a range, with its reading faults and the fuzz target over both forms",
+      "acceptance": [
+        "A dependency entry of the form T1 chose is read: the entry keeps its pack ID and its range, each with the line and column it was written at, and `PackManifest.Dependencies` gives both alongside entries written as today. An entry written as a pack-ID string is still valid and carries no range, which means any version of that pack. The public surface is declared in `src/Economicon.Content/PublicAPI.Unshipped.txt`.",
+        "Each of these is one stage (a) reading fault at the line it is at, naming pack, file, line and the IDs involved, with a test each: a dependency range that is not written as a range; a dependency range no version could match; the new form with no pack ID; the new form with an unknown field; the new form with a field of the wrong type; a malformed pack ID in the new form.",
+        "The kind a malformed dependency range reports is the one T1's record chose, has its name in `ContentError`'s names and is declared in the public API; an entry that is neither form (a number, `null`, an array) is one `wrong-field-type` fault naming `dependencies`, with a test.",
+        "`PackManifestFuzzTests` generates and mutates dependency entries of both forms, still runs at least 10,000 cases in `pwsh scripts/check.ps1 -Full`, and every case gives a manifest or one content error and never another exception; a manifest it keeps has every dependency's range readable by T1's reader and every entry and range at a line above zero; it still reaches at least its existing floor of accepted manifests.",
+        "Every existing `PackManifest`, `PackVersion` and range test passes unedited, and `pwsh scripts/check.ps1` is green here."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcome 1 (the entry form, its faults and the fuzz target); goal.md, *Approach* step 2. `TakeDependencies` in `src/Economicon.Content/PackManifest.cs` accepts only text entries today and builds `PackDependency(Id, Where)`; the range is read through T1's reader, never through a second parser, so the two fields can never drift. Field names are camelCase (A15). The fuzz generator on `main` draws whole dependency lists from `DependencyLists`, so extending it means adding entries of the new form and its broken variants to that pool, not a second target. Nothing read here knows another pack's version: the range check itself is T3."
+    },
+    {
+      "id": "T3",
+      "title": "Report a dependency present at a version outside its range as an ordering fault",
+      "acceptance": [
+        "A new kind is appended to `ContentErrorKind` after the last value on `main`, with its name in `ContentError`'s names and declared in `src/Economicon.Content/PublicAPI.Unshipped.txt`, and `PackOrder.Of` reports one fault per dependency entry whose pack is present at a version outside the entry's range: at the entry's line, naming the pack, the manifest file, the dependency's ID, the version found and the range wanted, with its IDs the pack and the dependency as `MissingDependency`'s are.",
+        "A pack set with a version fault has no load order: `Packs` is empty and `Ok` is false, as with the other ordering faults, with a test.",
+        "No fault is a follow-on of another, with a test each: a dependency that is not in the set gets only the missing-dependency fault and no version fault; a pack that depends on a pack carrying a version fault gets no fault of its own for that; a version fault and a cycle fault on the same entry are each reported.",
+        "Range edges through `PackOrder.Of`, with a test each: the included and the excluded bound on the low side and on the high side, an open low side, an open high side, a pinned version that matches and one that does not, `(,)`, and one manifest holding an entry with a range beside an entry with none.",
+        "One pack ID named twice in one manifest with ranges gives one fault per out-of-range entry at its own line, and no fault when both ranges are satisfied, with a test. `pwsh scripts/check.ps1` is green here."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcome 2 (the fault, the no-follow-on rule and the range edges); goal.md, *Approach* step 3. The check goes where the version of the other pack is known: `PackFaults` in `src/Economicon.Content/PackOrder.cs`, which already walks the packs in ID order and reads each dependency, so one comparison of three integers per entry is added there and the order the faults come out in stays a function of the pack set alone. Ordering runs only when reading found no fault, so a manifest that could not be read never reaches here. The range check must not change load order (goal.md, *Decisions already made*): `Ordered` and the player order are untouched. A pack with no range on an entry is not checked at all."
+    },
+    {
+      "id": "T4",
+      "title": "Prove it with a mod pack: a committed test pack that names the versions of the pack it needs",
+      "acceptance": [
+        "A test pack committed under `testmods/packs`, with no game meaning and in a folder named nothing like the ID it declares, depends on the base test pack with a range that includes the base pack's version: loaded through `PackSet.Open` alone it loads after the base pack, and the base pack goes through that same call as one source like any other. The three packs committed on `main` are not edited.",
+        "The same mod with a range that excludes the base pack's version gets the version fault naming both packs, the version found and the range wanted, and the pack set has no load order.",
+        "The same mod naming the base pack by ID alone loads exactly as it does on `main`, with a test.",
+        "No file under `src/` names any test pack (the existing guard test passes unedited), and the mod's manifest is read through the same reader and the same loading call as any pack's.",
+        "progress.md records how the excluding-range case is seeded (a second committed pack or a variant written by the test) and why, and `pwsh scripts/check.ps1` is green here."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcome 4, and the moddability rule's 'prove it'; goal.md, *Moddability*. `tests/Economicon.Content.Tests/ModPackTests.cs` is the pattern: the packs live in `testmods/packs`, are copied to the test output as `testpacks`, and the test reaches them only through `PackSet.Open` - no `InternalsVisibleTo`, no internal helper. Outcome 3 says the `pack.json` files committed on `main` load exactly as they did, so the range goes on a new pack rather than onto one of those three. T9 of `m3-content-packs` decided committed test packs over generated ones; follow it unless the record says otherwise."
+    },
+    {
+      "id": "T5",
+      "title": "Show a dependency's range and the version fault in `econ content validate`",
+      "acceptance": [
+        "`econ content validate <packs> --json` lists each pack's dependencies with its ID and the range it carries, and with no range for an entry that names an ID alone; the text output shows a dependency's range beside its ID. The JSON shape is recorded in progress.md, with every test whose expected JSON changed named and its reason given.",
+        "The bounded output stays what it is today: total, limit and skip for packs and for faults (A32), and exit codes 0 for no faults, 1 for content faults, 2 for a usage error and 3 for an engine error, with the existing paging and exit-code tests unedited.",
+        "A test pack set seeded with exactly one version fault makes `econ content validate --json` exit 1 and report it exactly once, with pack, file, line, stage, kind and the IDs involved, and nothing else; the same packs without the fault exit 0 with no faults.",
+        "`ContentValidate_EveryKindOfOrderingFaultOnePerManifest_ReportsThemAllInOneRun` gains the version fault and still reports every kind in one run, and the reading-fault counterpart gains the malformed dependency-range fault.",
+        "progress.md says what was seen when the JSON and the text output were run by hand on the test pack sets with and without the fault, and `pwsh scripts/check.ps1` is green here."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcomes 2 (the precise-errors tests) and 5; goal.md, *Approach* step 4 and *Visibility*. The listing is `Listed` in `src/Economicon.Cli/ContentCommand.cs` with `src/Economicon.Cli/PackListed.cs`, whose `Dependencies` is a list of ID strings today, and the one text line is `OneLineOf(PackListed)` ('needs:a,b'). The risk 'The `econ content` JSON shape changes' is this task: a dependency that was a string becomes something with an ID and a range, which breaks any test or agent reading the old shape, so the new shape and every edited expectation are recorded. The fault itself needs no new reporting path - `ContentError`'s existing JSON form carries it (A31)."
+    },
+    {
+      "id": "T6",
+      "title": "Hold today's behaviour: the committed packs, the 720 orders and the tests that must not change",
+      "acceptance": [
+        "A test loads every `pack.json` committed in the repo (`samples/`, `testmods/packs/` and the test packs of `tests/Economicon.Content.Tests`) through the public loading API and gets the same load order, the same reason per pack and the same faults as `main` gives; progress.md records the comparison and how the `main` side of it was obtained.",
+        "The six-pack set in all 720 orders still gives one load order, and the same set with a range every dependency satisfies added to each entry gives that same order in all 720.",
+        "A dependency entry written as today still means any version of that pack: a test gives the depended-on pack a version far from anything the entry could have expected and the entry by ID alone still loads it with no fault.",
+        "Every existing `PackManifest`, `PackOrder`, `PackSet` and `econ content` test passes unedited, apart from the tests whose expected JSON gained the new dependency field in T5; progress.md names each of those with its reason, and every line `check.ps1` lists under 'Notes for review' for this goal has a reason beside it.",
+        "`pwsh scripts/check.ps1` is green here and the gate in `../tradegame-game` built against this worktree is green with `git -C ../tradegame-game status --porcelain` printing nothing."
+      ],
+      "depends": [
+        "T4",
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcome 3, and part of outcome 7 (the game repo's gate). It runs after T5 because T5 is the one change to an existing expectation this goal makes, so 'unedited apart from those' is checkable only once they are edited. The 720-order test is `PackOrderTests`' permutation test on `main`; the second half of criterion 2 is the same six manifests with a satisfied range on each entry, which proves a range adds a fault and never moves a pack (goal.md, *Decisions already made*). Nothing in `tradegame-game` may change (goal.md, *Scope*)."
+    },
+    {
+      "id": "T7",
+      "title": "Measure it: the pack-order scenario against its budget, and what the new form costs",
+      "acceptance": [
+        "`econ bench engine` in Release on this PC exits 0 with `engine:pack-order` inside its budget (median at most 50 ms; 99th percentile and maximum at most 150 ms) and inside its committed baseline's tolerance. The scenario's manifests, budget and baseline are unchanged. The numbers, the machine and what else was running are in progress.md.",
+        "The cost of the new form is measured once and recorded in progress.md: the same 200 packs with a range on every dependency entry, read and ordered through `PackSet.Open`, with its median and maximum beside the scenario's, and a sentence on whether the added work is the one comparison per entry the goal expects. If that measurement is over the scenario's budget it is parked in questions.md as a question for the owner with the numbers, and this criterion is met by the parked question.",
+        "A miss measured while other lanes or a game are running is re-measured once the PC is quieter before it counts; progress.md says which measurement counted and why.",
+        "progress.md records the full gate's time here before and after this goal's changes, for the summary (goal.md, *Performance*)."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcome 6, and the `engine:pack-order` row of goal.md, *Performance*. The scenario's fixture folder is fixed and reused when its 200 manifests still match byte for byte (A41), so the measurement of the new form must build its own packs elsewhere and never touch that folder - changing the scenario's manifests would need a new baseline, which only the owner records. The risk 'The bench fixture race' belongs here: two processes can race on that folder (`PackOrderLoad.WritePacks` deletes and rewrites it non-atomically on `main`), so a flaky pass may be that rather than this goal; note it, re-run, and do not fix it here. `check.ps1 -Full` and CI are confirmed once by `finish-goal`, not here."
+    }
+  ]
+}

@@ -138,6 +138,11 @@ public sealed partial class TableStore : IStateStore, IWorldStore
     public int RowCount { get; }
 
     /// <summary>
+    /// How many columns the table has, numbered from 0 in the order they were registered. It never changes.
+    /// </summary>
+    public int ColumnCount => _columns.Length;
+
+    /// <summary>
     /// The grid the table's rows make, or none when it was registered without one. Registration data, not
     /// state: it is in no byte of the table's form and changes no hash.
     /// </summary>
@@ -304,10 +309,10 @@ public sealed partial class TableStore : IStateStore, IWorldStore
 
     /// <summary>
     /// The type the values of a column are, for whatever has to pick which kind of read to make before it
-    /// makes one (a picture of the column, say).
+    /// makes one (a picture of the column, say, or a scenario's claim about one of its values).
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The table has no such column.</exception>
-    internal Type ColumnTypeAt(int column)
+    public Type ColumnTypeAt(int column)
     {
         if (column < 0 || column >= _columnTypes.Length)
         {

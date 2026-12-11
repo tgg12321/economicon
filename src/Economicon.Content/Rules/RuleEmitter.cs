@@ -87,15 +87,17 @@ internal sealed class RuleEmitter
     private static bool CanFail(RuleOperation operation) =>
         operation is RuleOperation.Negate or RuleOperation.Abs or RuleOperation.Sqrt or RuleOperation.Exp
             or RuleOperation.Log or RuleOperation.Add or RuleOperation.Subtract or RuleOperation.MultiplyLong
-            or RuleOperation.MultiplyFixed or RuleOperation.DivideLong or RuleOperation.DivideFixed
-            or RuleOperation.Pow or RuleOperation.Clamp;
+            or RuleOperation.MultiplyFixed or RuleOperation.Divide or RuleOperation.FloorDivideLong
+            or RuleOperation.FloorDivideFixed or RuleOperation.Pow or RuleOperation.Clamp;
 
     private static RuleOperation OperationOf(RuleBinaryOperator @operator, bool onFixed) => @operator switch
     {
         RuleBinaryOperator.Add => RuleOperation.Add,
         RuleBinaryOperator.Subtract => RuleOperation.Subtract,
         RuleBinaryOperator.Multiply => onFixed ? RuleOperation.MultiplyFixed : RuleOperation.MultiplyLong,
-        RuleBinaryOperator.Divide => onFixed ? RuleOperation.DivideFixed : RuleOperation.DivideLong,
+        // Two longs divide as two Fixed64 values do: see RuleBinaryOperations.Divide.
+        RuleBinaryOperator.Divide => RuleOperation.Divide,
+        RuleBinaryOperator.FloorDivide => onFixed ? RuleOperation.FloorDivideFixed : RuleOperation.FloorDivideLong,
         RuleBinaryOperator.Less => RuleOperation.Less,
         RuleBinaryOperator.LessOrEqual => RuleOperation.LessOrEqual,
         RuleBinaryOperator.Greater => RuleOperation.Greater,

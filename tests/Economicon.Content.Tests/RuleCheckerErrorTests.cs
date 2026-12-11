@@ -167,6 +167,39 @@ public class RuleCheckerErrorTests
         Assert.That(errors[0].Message, Does.Contain(given).And.Contain(wanted));
     }
 
+    // '/' gives a Fixed64 even between two longs (questions.md A5, reversed 2026-12-10), so a modder who meant
+    // whole-number division meets the fraction where a long is wanted: the error there names the '/' and says
+    // how to get a long instead, wherever the '/' sits inside what is wrong.
+    [TestCase("sample.stock / 2", RuleValueType.Whole, RuleTypeErrorKind.WrongResultType, 13, 13)]
+    [TestCase("abs(-(sample.stock / 2))", RuleValueType.Whole, RuleTypeErrorKind.WrongResultType, 0, 19)]
+    [TestCase("sample.stock / 2 + 1", RuleValueType.Whole, RuleTypeErrorKind.MixedOperands, 17, 13)]
+    [TestCase("3 < sample.stock / 2", RuleValueType.Bool, RuleTypeErrorKind.MixedOperands, 2, 17)]
+    [TestCase("min(sample.stock / 2, 3)", RuleValueType.Whole, RuleTypeErrorKind.WrongArgumentType, 22, 17)]
+    public void TryCheckFormula_AFractionFromDividingWholeNumbersWhereALongIsWanted_NamesTheSlashAndSuggestsFloorDivide(
+        string text, RuleValueType expected, RuleTypeErrorKind kind, int offset, int slash)
+    {
+        var errors = ErrorsOf(text, expected);
+
+        Assert.That(errors, Has.Length.EqualTo(1));
+        AssertIs(errors[0], kind, offset);
+        Assert.That(
+            errors[0].Message,
+            Does.Contain($"the '/' at column {StartColumn + slash} gives a Fixed64 even between two longs")
+                .And.Contain("write '//'")
+                .And.Contain("round()"));
+    }
+
+    // A Fixed64 that no '/' of two longs made has nothing to say about division.
+    [TestCase("sample.base", RuleValueType.Whole)]
+    [TestCase("sample.base / 2.0", RuleValueType.Whole)]
+    [TestCase("sample.base * 2", RuleValueType.Whole)]
+    public void TryCheckFormula_AFixed64ThatNoWholeDivisionMade_SaysNothingAboutDivision(string text, RuleValueType expected)
+    {
+        var errors = ErrorsOf(text, expected);
+
+        Assert.That(errors[0].Message, Does.Not.Contain("'//'"));
+    }
+
     [Test]
     public void TryCheckFormula_TwoFaultsThatDoNotDependOnEachOther_ReportsBothInTheRulesOrder()
     {

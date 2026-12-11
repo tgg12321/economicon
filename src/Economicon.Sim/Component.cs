@@ -20,7 +20,7 @@ namespace Economicon.Sim;
 /// slot, then the reuse counter), each row's value in row order as it is in memory, and zero bytes up to a
 /// multiple of 8. The component's ID is not in it (work/m1-entities/progress.md, T6).
 /// </remarks>
-public abstract class Component : IStateStore, IWorldStore
+public abstract partial class Component : IStateStore, IWorldStore
 {
     private const uint FormVersion = 1;
     private const int ValueBytesOffset = 4;
@@ -32,16 +32,15 @@ public abstract class Component : IStateStore, IWorldStore
 
     private readonly int _valueBytes;
 
+    // Where each field of a value is and what it holds, worked out when the component was registered.
+    private readonly ComponentField[] _fields;
+
     // The tables whose archetype has the component, in the order tables are visited in.
     private readonly List<ArchetypeTable> _tables = [];
 
     // Takes the form piece by piece, so no copy of the columns is made to hash them. One per component,
     // never shared: the world owns its state.
     private readonly XxHash3 _hasher = new();
-
-    // Where each table's rows and values are in the bytes being read back, one entry per table of the
-    // component. Kept from read to read, so a restore sizes nothing of its own.
-    private RestoredRows[] _restored = [];
 
     // From the start: a component nobody has hashed has no hash to give.
     private bool _writtenSinceItsLastHash = true;
@@ -53,12 +52,14 @@ public abstract class Component : IStateStore, IWorldStore
     // What the system now running declared it does with the component; none between two runs.
     private DeclaredAccess _declared;
 
-    private protected Component(NamespacedId id, NamespacedId module, EntityTables tables, int valueBytes)
+    private protected Component(
+        NamespacedId id, NamespacedId module, EntityTables tables, int valueBytes, ComponentField[] fields)
     {
         Id = id;
         Module = module;
         Tables = tables;
         _valueBytes = valueBytes;
+        _fields = fields;
     }
 
     /// <summary>The component's identity, <c>pack:name</c>, the same in every run.</summary>
@@ -67,11 +68,56 @@ public abstract class Component : IStateStore, IWorldStore
     /// <summary>How many times the component was really hashed: a request it answered with the hash it had does not count.</summary>
     public long HashCount { get; private set; }
 
+    /// <summary>
+    /// How many fields one of the component's values has, numbered from 0 in the order the value's type
+    /// declares them, which is the order their bytes are in. A component of one whole number, one
+    /// <see cref="Fixed64"/> or one <see cref="EntityId"/> has one field: the value itself.
+    /// </summary>
+    public int FieldCount => _fields.Length;
+
     /// <summary>The module that registered the component: the one a load error about it names.</summary>
     internal NamespacedId Module { get; }
 
     /// <summary>The tables of the one world the component was registered for.</summary>
     internal EntityTables Tables { get; }
+
+    /// <summary>
+    /// The type a field holds, for whatever has to pick how to read a value before it reads one (a
+    /// scenario's claim about an entity's component, say).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The component's values have no such field.</exception>
+    public Type FieldTypeAt(int field) => Field(field).Type;
+
+    /// <summary>
+    /// The value <paramref name="entity"/> has in <paramref name="field"/>, widened to 64 bits as the
+    /// field's own type says: a signed whole number keeps its sign, an unsigned one widens by zero, a
+    /// <see cref="Fixed64"/> gives the whole number of steps it is, and an <see cref="EntityId"/> gives its
+    /// bits. False, with no value, when the entity is not alive in this world or its archetype has not the
+    /// component: whatever names state as text asks whether a value is there rather than catching a throw.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The component's values have no such field.</exception>
+    /// <exception cref="StoreAccessException">
+    /// The world checks store access, and the system now running did not declare the component.
+    /// </exception>
+    public bool TryReadField(EntityId entity, int field, out long value)
+    {
+        var at = Field(field);
+        CheckRead();
+        value = 0;
+        if (!Tables.TryLocate(entity, out var where))
+        {
+            return false;
+        }
+
+        var bytes = ValueBytes(where.Table, where.Row);
+        if (bytes.IsEmpty)
+        {
+            return false;
+        }
+
+        value = Widened(bytes.Slice(at.Offset, at.Bytes), at.Signed);
+        return true;
+    }
 
     public void WriteBytes(IBufferWriter<byte> writer)
     {
@@ -89,31 +135,6 @@ public abstract class Component : IStateStore, IWorldStore
             writer.Write(values);
             writer.Write(ByteForm.ZerosAfter(values.Length));
         }
-    }
-
-    /// <summary>
-    /// Reads <paramref name="bytes"/>, exactly what <see cref="WriteBytes"/> wrote, back into the
-    /// component, replacing the rows and values it held. The entity IDs are in the form, so the read brings
-    /// the rows of every archetype table the component is in with it: a world loaded from a snapshot holds
-    /// the entities the saved world held, each in the archetype and the row it was in.
-    /// </summary>
-    /// <exception cref="ByteFormatException">
-    /// <paramref name="bytes"/> are not this component's byte form, naming the component and what differs.
-    /// </exception>
-    /// <exception cref="StoreAccessException">
-    /// The world checks store access and a system is running: a store is restored between two ticks.
-    /// </exception>
-    public void ReadBytes(ReadOnlySpan<byte> bytes)
-    {
-        CheckItCanBeRestoredFrom(bytes);
-        for (var table = 0; table < _tables.Count; table++)
-        {
-            var rows = _restored[table];
-            Tables.Restore(_tables[table], MemoryMarshal.Cast<byte, EntityId>(bytes.Slice(rows.IdsAt, rows.Count * EntityIdBytes)));
-            RestoreColumn(_tables[table].Number, bytes.Slice(rows.ValuesAt, rows.Count * _valueBytes));
-        }
-
-        MarkWritten();
     }
 
     /// <summary>
@@ -143,34 +164,6 @@ public abstract class Component : IStateStore, IWorldStore
     void IWorldStore.MarkWritten() => MarkWritten();
 
     void IWorldStore.CheckItCanBeRestoredFrom(ReadOnlySpan<byte> bytes) => CheckItCanBeRestoredFrom(bytes);
-
-    // Everything a read refuses, before a row or a value of the component has moved: the header the
-    // registration fixes, then every table's rows, so bytes that go wrong at the last table leave the
-    // component as it was. It leaves where each table's rows and values are in _restored, which the read
-    // that follows it takes them from.
-    private void CheckItCanBeRestoredFrom(ReadOnlySpan<byte> bytes)
-    {
-        _check?.Restoring(Id);
-
-        var reader = new ByteReader(bytes);
-        var length = bytes.Length;
-        ReadTheHeader(ref reader, length);
-        if (_restored.Length < _tables.Count)
-        {
-            _restored = new RestoredRows[_tables.Count];
-        }
-
-        for (var table = 0; table < _tables.Count; table++)
-        {
-            _restored[table] = ReadTheRowsOf(ref reader, length, table);
-        }
-
-        if (reader.Remaining != 0)
-        {
-            throw Refused(length, reader.Remaining, "Component", FormattableString.Invariant(
-                $"store '{Id}' writes the rows of its {_tables.Count} archetype tables and nothing after them, and these bytes have {reader.Remaining} left over"));
-        }
-    }
 
     /// <summary>
     /// Marks the component written, so its next hash hashes it again: when a value is handed out to write,
@@ -217,6 +210,12 @@ public abstract class Component : IStateStore, IWorldStore
     private protected abstract ReadOnlySpan<byte> Bytes(int table, int rows);
 
     /// <summary>
+    /// The bytes of the value in one row of the table's column, as they are in memory; empty when the
+    /// table's archetype has not the component.
+    /// </summary>
+    private protected abstract ReadOnlySpan<byte> ValueBytes(int table, int row);
+
+    /// <summary>
     /// Reads the table's column back from <paramref name="values"/>, the bytes of its rows as the byte form
     /// holds them. The table has the rows they belong to by the time this is called.
     /// </summary>
@@ -231,98 +230,6 @@ public abstract class Component : IStateStore, IWorldStore
     /// The world checks, and no system is running or the one that is did not declare the component to write.
     /// </exception>
     private protected void CheckWrite() => _check?.Writing(Id, _declared);
-
-    private void ReadTheHeader(ref ByteReader reader, int length)
-    {
-        var version = reader.ReadUInt32("Component.Version");
-        if (version != FormVersion)
-        {
-            throw Refused(length, reader.Remaining, "Component.Version", FormattableString.Invariant(
-                $"an entity component's byte form is version {FormVersion}, and these bytes are version {version}"));
-        }
-
-        var valueBytes = reader.ReadUInt32("Component.ValueBytes");
-        if (valueBytes != (uint)_valueBytes)
-        {
-            throw Refused(length, reader.Remaining, "Component.ValueBytes", FormattableString.Invariant(
-                $"one value of store '{Id}' takes {_valueBytes} bytes, and these bytes are of values of {valueBytes}"));
-        }
-
-        var tables = reader.ReadUInt64("Component.TableCount");
-        if (tables != (ulong)_tables.Count)
-        {
-            throw Refused(length, reader.Remaining, "Component.TableCount", FormattableString.Invariant(
-                $"store '{Id}' is in {_tables.Count} archetype tables of this world, and these bytes are of {tables}"));
-        }
-    }
-
-    // Where one table's rows and values are in the bytes, with every number and every entity ID of it
-    // checked: the row count against what the world may hold, the blocks against the bytes really left, and
-    // each ID against the IDs this world can hand out and the order a table's rows are in.
-    private RestoredRows ReadTheRowsOf(ref ByteReader reader, int length, int table)
-    {
-        var claimed = reader.ReadUInt64("Component.RowCount");
-        if (claimed > (ulong)Tables.MaximumRows)
-        {
-            throw Refused(length, reader.Remaining, "Component.RowCount", FormattableString.Invariant(
-                $"store '{Id}' is in a world that holds at most {Tables.MaximumRows} entities at once, and these bytes are of {claimed} rows in archetype table {table}"));
-        }
-
-        var rows = (int)claimed;
-        var idsAt = length - reader.Remaining;
-        var ids = MemoryMarshal.Cast<byte, EntityId>(
-            ReadBlock(ref reader, length, (long)rows * EntityIdBytes, "Component.EntityIds", table));
-        RefuseRowsNotUnderLiveAscendingIds(length, reader.Remaining, ids, table);
-
-        var valuesAt = length - reader.Remaining;
-        var valueBytes = ReadBlock(ref reader, length, (long)rows * _valueBytes, "Component.Values", table).Length;
-        ByteForm.ReadTheZerosAfter(Id, ref reader, length, valueBytes, "Component.ValuePadding");
-        return new RestoredRows(rows, idsAt, valuesAt);
-    }
-
-    // Checked against the bytes really left before the block is taken, so the message names the store and
-    // the table rather than the reader's own count.
-    private ReadOnlySpan<byte> ReadBlock(ref ByteReader reader, int length, long needed, string what, int table)
-    {
-        if (needed > reader.Remaining)
-        {
-            throw Refused(length, reader.Remaining, what, FormattableString.Invariant(
-                $"store '{Id}' needs {needed} bytes here for archetype table {table}, and {reader.Remaining} are left"));
-        }
-
-        return reader.ReadRawBytes(what, (int)needed);
-    }
-
-    private void RefuseRowsNotUnderLiveAscendingIds(int length, int left, ReadOnlySpan<EntityId> ids, int table)
-    {
-        for (var row = 0; row < ids.Length; row++)
-        {
-            var id = ids[row];
-            if ((uint)id.Slot >= (uint)Tables.MaximumRows)
-            {
-                throw Refused(length, left, "Component.EntityIds", FormattableString.Invariant(
-                    $"row {row} of archetype table {table} of store '{Id}' is under entity ID {id}, whose slot is not one of the {Tables.MaximumRows} this world hands out"));
-            }
-
-            // A live ID's reuse counter is odd: an even one belongs to an entity that was removed, and no
-            // row of a table is an entity that is gone.
-            if ((id.Reuse & 1) == 0)
-            {
-                throw Refused(length, left, "Component.EntityIds", FormattableString.Invariant(
-                    $"row {row} of archetype table {table} of store '{Id}' is under entity ID {id}, whose reuse counter is even and says it is not alive"));
-            }
-
-            if (row > 0 && id.Slot <= ids[row - 1].Slot)
-            {
-                throw Refused(length, left, "Component.EntityIds", FormattableString.Invariant(
-                    $"the rows of archetype table {table} of store '{Id}' are in ascending entity ID order, and {id} in row {row} does not come after {ids[row - 1]}"));
-            }
-        }
-    }
-
-    // The byte the refused value ends at, counted from the store's own start.
-    private ByteFormatException Refused(int length, int left, string what, string reason) =>
-        ByteForm.Refused(Id, length - left, what, reason);
 
     private ulong HashOfTheForm()
     {
@@ -340,6 +247,29 @@ public abstract class Component : IStateStore, IWorldStore
         }
 
         return _hasher.GetCurrentHashAsUInt64();
+    }
+
+    // Read where the value is, in the machine's own byte order: these are live bytes of the column and not
+    // the component's byte form, which is little-endian whatever the machine.
+    private static long Widened(ReadOnlySpan<byte> bytes, bool signed) => bytes.Length switch
+    {
+        sizeof(byte) => signed ? (sbyte)bytes[0] : bytes[0],
+        sizeof(short) => signed ? MemoryMarshal.Read<short>(bytes) : MemoryMarshal.Read<ushort>(bytes),
+        sizeof(int) => signed ? MemoryMarshal.Read<int>(bytes) : MemoryMarshal.Read<uint>(bytes),
+        _ => MemoryMarshal.Read<long>(bytes),
+    };
+
+    private ComponentField Field(int field)
+    {
+        if ((uint)field >= (uint)_fields.Length)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(field),
+                FormattableString.Invariant(
+                    $"Component '{Id}' has no field {field}: one of its values has {_fields.Length}."));
+        }
+
+        return _fields[field];
     }
 
     private ReadOnlySpan<byte> Header(Span<byte> header)
