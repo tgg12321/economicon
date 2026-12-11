@@ -178,6 +178,9 @@ public sealed class WorldBuilder
         // Before any module registers, so a pack reads the engine's rejections by their type ID alone and a
         // module that registers that ID fails the load as any second registration does.
         var rejections = events.AddTheRejectionType(new NamespacedId(CommandStep.EngineModule), CommandCapacity);
+
+        // Room for one refusal a command, as the event above has, and for the same reason.
+        var refused = new RejectedCommands(CommandCapacity);
         var entities = new EntityTables(StartingEntityRows, MaximumLiveEntityIds);
         RegisterEveryModule(ordered, systems, parts, stores, commands, events, tunables, entities);
         tunables.AddToTheWorldBeingBuilt(stores, systems, commands);
@@ -193,7 +196,7 @@ public sealed class WorldBuilder
 
         // Before the parts, so a part sees the command step among the systems and can order its own against it.
         var queue = new CommandQueue(CommandCapacity, CommandPayloadByteCapacity, CommandPayloadByteLimit);
-        systems.Add(CommandStep.For(queue, rejections, commands, systems, Log, Metrics));
+        systems.Add(CommandStep.For(queue, rejections, refused, commands, systems, Log, Metrics));
         BuildEveryPart(parts, systems);
         var schedule = Schedule.Of(systems);
         RefuseATimeRingTheWorldCannotHold(schedule.Count);
@@ -201,7 +204,9 @@ public sealed class WorldBuilder
         // Last, so a store is checked only once it is a world's: a module fills its stores while it
         // registers, before any system could have declared anything.
         var access = SystemStoreAccess.Of(schedule, worldStores, commands, ChecksStoreAccess);
-        return new World(schedule, worldStores, access, queue, events, tunables, entities, entityIds, this);
+        return new World(
+            schedule, worldStores, access, queue, commands, refused, events, tunables, entities, entityIds,
+            this);
     }
 
     // Each module in dependency order, each with a builder of its own that carries its ID into the world's

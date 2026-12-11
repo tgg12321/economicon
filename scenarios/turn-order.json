@@ -1,0 +1,32 @@
+{
+  "formatVersion": 2,
+  "name": "engine:turn-order",
+  "modules": [{ "id": "engine:turn-order", "version": "1.0.0" }],
+  "seed": 1,
+  "ticks": 6,
+  "slots": 4,
+  "settings": {
+    "checkpointInterval": 1,
+    "pageSize": 20
+  },
+  "commands": [
+    { "slot": 0, "afterTick": 0, "type": "engine:turn-order-mark", "payload": "01000000" },
+    { "slot": 0, "afterTick": 0, "type": "engine:turn-order-mark", "payload": "02000000" },
+    { "slot": 2, "afterTick": 0, "type": "engine:turn-order-mark", "payload": "04000000" },
+    { "slot": 1, "afterTick": 0, "type": "engine:turn-order-mark", "payload": "03000000" },
+    { "slot": 3, "afterTick": 0, "type": "engine:turn-order-mark", "payload": "05000000" },
+    { "slot": 3, "afterTick": 2, "type": "engine:turn-order-mark", "payload": "06000000" },
+    { "slot": 1, "afterTick": 2, "type": "engine:turn-order-mark", "payload": "07000000" },
+    { "slot": 2, "afterTick": 3, "type": "engine:turn-order-mark", "payload": "00000000" },
+    { "slot": 0, "afterTick": 4, "type": "engine:turn-order-mark", "payload": "08000000" },
+    { "slot": 2, "afterTick": 4, "type": "engine:turn-order-mark", "payload": "09000000" }
+  ],
+  "assertions": [
+    { "select": "engine:turn-order-trail/0/0", "expected": 0, "tick": 0 },
+    { "select": "engine:turn-order-trail/0/0", "expected": 12345, "tick": 1 },
+    { "select": "engine:turn-order-trail/0/0", "expected": 1234576, "tick": 3 },
+    { "select": "engine:turn-order-trail/0/0", "expected": 1234576, "tick": 4 },
+    { "select": "engine:turn-order-trail/0/0", "expected": 123457689, "tick": 5 },
+    { "select": "engine:turn-order-trail/0/1", "expected": 9, "tick": 5 }
+  ]
+}

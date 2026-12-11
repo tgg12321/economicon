@@ -1,5 +1,5 @@
 {
-  "formatVersion": 1,
+  "formatVersion": 2,
   "name": "engine:core-load",
   "modules": [{ "id": "engine:core-load", "version": "1.0.0" }],
   "seed": 1,
