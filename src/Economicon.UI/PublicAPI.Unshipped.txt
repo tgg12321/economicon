@@ -32,13 +32,54 @@ Economicon.UI.IFontFace.Metrics(int pixelSize) -> Economicon.UI.FontMetrics
 Economicon.UI.IFontFace.MetricsOf(int glyph, int pixelSize) -> Economicon.UI.GlyphMetrics
 Economicon.UI.IFontFace.MissingGlyph.get -> int
 Economicon.UI.IFontFace.Rasterize(int glyph, int pixelSize, System.Span<byte> coverage, int stride) -> void
+Economicon.UI.LaidOutGlyph
+Economicon.UI.LaidOutGlyph.Deconstruct(out int Glyph, out int X, out int Y) -> void
+Economicon.UI.LaidOutGlyph.Equals(Economicon.UI.LaidOutGlyph other) -> bool
+Economicon.UI.LaidOutGlyph.Glyph.get -> int
+Economicon.UI.LaidOutGlyph.Glyph.init -> void
+Economicon.UI.LaidOutGlyph.LaidOutGlyph() -> void
+Economicon.UI.LaidOutGlyph.LaidOutGlyph(int Glyph, int X, int Y) -> void
+Economicon.UI.LaidOutGlyph.X.get -> int
+Economicon.UI.LaidOutGlyph.X.init -> void
+Economicon.UI.LaidOutGlyph.Y.get -> int
+Economicon.UI.LaidOutGlyph.Y.init -> void
+Economicon.UI.LaidOutText
+Economicon.UI.LaidOutText.Deconstruct(out int PixelSize, out int Width, out int Height, out int Lines, out int GlyphCount, out int MissingGlyphCount) -> void
+Economicon.UI.LaidOutText.Equals(Economicon.UI.LaidOutText other) -> bool
+Economicon.UI.LaidOutText.GlyphCount.get -> int
+Economicon.UI.LaidOutText.GlyphCount.init -> void
+Economicon.UI.LaidOutText.Height.get -> int
+Economicon.UI.LaidOutText.Height.init -> void
+Economicon.UI.LaidOutText.LaidOutText() -> void
+Economicon.UI.LaidOutText.LaidOutText(int PixelSize, int Width, int Height, int Lines, int GlyphCount, int MissingGlyphCount) -> void
+Economicon.UI.LaidOutText.Lines.get -> int
+Economicon.UI.LaidOutText.Lines.init -> void
+Economicon.UI.LaidOutText.MissingGlyphCount.get -> int
+Economicon.UI.LaidOutText.MissingGlyphCount.init -> void
+Economicon.UI.LaidOutText.PixelSize.get -> int
+Economicon.UI.LaidOutText.PixelSize.init -> void
+Economicon.UI.LaidOutText.Width.get -> int
+Economicon.UI.LaidOutText.Width.init -> void
+Economicon.UI.TextLayout
+const Economicon.UI.TextLayout.LargestPixelSize = 512 -> int
 override Economicon.UI.FontMetrics.GetHashCode() -> int
 override Economicon.UI.GlyphMetrics.GetHashCode() -> int
+override Economicon.UI.LaidOutGlyph.GetHashCode() -> int
+override Economicon.UI.LaidOutText.GetHashCode() -> int
 static Economicon.UI.FontMetrics.operator !=(Economicon.UI.FontMetrics left, Economicon.UI.FontMetrics right) -> bool
 static Economicon.UI.FontMetrics.operator ==(Economicon.UI.FontMetrics left, Economicon.UI.FontMetrics right) -> bool
 static Economicon.UI.GlyphMetrics.operator !=(Economicon.UI.GlyphMetrics left, Economicon.UI.GlyphMetrics right) -> bool
 static Economicon.UI.GlyphMetrics.operator ==(Economicon.UI.GlyphMetrics left, Economicon.UI.GlyphMetrics right) -> bool
+static Economicon.UI.LaidOutGlyph.operator !=(Economicon.UI.LaidOutGlyph left, Economicon.UI.LaidOutGlyph right) -> bool
+static Economicon.UI.LaidOutGlyph.operator ==(Economicon.UI.LaidOutGlyph left, Economicon.UI.LaidOutGlyph right) -> bool
+static Economicon.UI.LaidOutText.operator !=(Economicon.UI.LaidOutText left, Economicon.UI.LaidOutText right) -> bool
+static Economicon.UI.LaidOutText.operator ==(Economicon.UI.LaidOutText left, Economicon.UI.LaidOutText right) -> bool
+static Economicon.UI.TextLayout.Of(System.ReadOnlySpan<char> text, Economicon.UI.IFontFace! face, int pixelSize, int wrapWidth, System.Span<Economicon.UI.LaidOutGlyph> glyphs, int? lineHeight = null) -> Economicon.UI.LaidOutText
 ~override Economicon.UI.FontMetrics.Equals(object obj) -> bool
 ~override Economicon.UI.FontMetrics.ToString() -> string
 ~override Economicon.UI.GlyphMetrics.Equals(object obj) -> bool
 ~override Economicon.UI.GlyphMetrics.ToString() -> string
+~override Economicon.UI.LaidOutGlyph.Equals(object obj) -> bool
+~override Economicon.UI.LaidOutGlyph.ToString() -> string
+~override Economicon.UI.LaidOutText.Equals(object obj) -> bool
+~override Economicon.UI.LaidOutText.ToString() -> string

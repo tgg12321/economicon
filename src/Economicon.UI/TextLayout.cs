@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Buffers;
+using System.Globalization;
+using System.Text;
+
+namespace Economicon.UI;
+
+/// <summary>
+/// Lays text out in one font at one pixel size, left to right, in left-aligned lines, into a glyph buffer the
+/// caller owns. Every position it gives is a whole pixel, because every advance, bearing and kerning an
+/// <see cref="IFontFace"/> reports is one.
+/// </summary>
+/// <remarks>
+/// <para>
+/// It wraps after a run of <c>U+0020 SPACE</c>, the one break opportunity it knows, and breaks a word wider
+/// than the width between its glyphs. A space at a wrap point stays on the line it ended and adds nothing to
+/// that line's width; the next line starts with the first glyph after the spaces.
+/// </para>
+/// <para>
+/// It breaks lines at <c>\n</c>, <c>\r\n</c> and <c>\r</c>. Every other control character, every other kind
+/// of space, and a tab are laid out as whatever glyph the face gives them, which for a face without one is
+/// its missing glyph: this reads no line-breaking property and does no shaping, so it suits scripts written
+/// one direction with no combining marks. Text that needs more belongs to a shaping engine, which the design
+/// leaves to a later goal.
+/// </para>
+/// </remarks>
+public static class TextLayout
+{
+    /// <summary>
+    /// The largest pixel size text can be laid out at. A glyph at this size still fits one atlas page beside
+    /// others, and text drawn larger is a job for distance fields rather than for coverage bitmaps.
+    /// </summary>
+    public const int LargestPixelSize = 512;
+
+    /// <summary>
+    /// Lays <paramref name="text"/> out and returns what it came to. The glyphs with coverage to draw are
+    /// written to the front of <paramref name="glyphs"/>, in reading order; a buffer as long as
+    /// <paramref name="text"/> is always long enough.
+    /// </summary>
+    /// <param name="text">The text, in UTF-16. A lone surrogate is the face's missing glyph.</param>
+    /// <param name="face">The font face, read for metrics, glyphs, advances and kerning.</param>
+    /// <param name="pixelSize">The pixel size, from 1 to <see cref="LargestPixelSize"/>.</param>
+    /// <param name="wrapWidth">The width in pixels to wrap at, 1 or more.</param>
+    /// <param name="glyphs">The caller's buffer, whose first entries this fills.</param>
+    /// <param name="lineHeight">
+    /// How far apart to put the baselines, or null for the face's own
+    /// <see cref="FontMetrics.Ascent"/> + <see cref="FontMetrics.Descent"/> + <see cref="FontMetrics.LineGap"/>.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="face"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="pixelSize"/> is outside 1 to <see cref="LargestPixelSize"/>,
+    /// <paramref name="wrapWidth"/> is below 1, or <paramref name="lineHeight"/> is negative.
+    /// </exception>
+    /// <exception cref="ArgumentException"><paramref name="glyphs"/> is too small for the text.</exception>
+    public static LaidOutText Of(
+        ReadOnlySpan<char> text,
+        IFontFace face,
+        int pixelSize,
+        int wrapWidth,
+        Span<LaidOutGlyph> glyphs,
+        int? lineHeight = null)
+    {
+        Check(face, pixelSize, wrapWidth, lineHeight);
+
+        var metrics = face.Metrics(pixelSize);
+        var pen = new TextPen(
+            face,
+            pixelSize,
+            lineHeight ?? (metrics.Ascent + metrics.Descent + metrics.LineGap),
+            wrapWidth,
+            glyphs);
+
+        var index = 0;
+        while (index < text.Length)
+        {
+            var breakLength = LineBreakAt(text, index);
+            if (breakLength > 0)
+            {
+                pen.Break();
+                index += breakLength;
+                continue;
+            }
+
+            // A lone surrogate, which decodes as invalid data, is the face's missing glyph rather than
+            // U+FFFD's: a face may well have a replacement character of its own, and text that holds half a
+            // surrogate pair is broken text, not a request to draw that character.
+            var decoded = Rune.DecodeFromUtf16(text[index..], out var rune, out var characters);
+            var glyph = decoded == OperationStatus.Done ? face.GlyphFor(rune.Value) : face.MissingGlyph;
+            if (!pen.Place(glyph, isSpace: decoded == OperationStatus.Done && rune.Value == ' '))
+            {
+                throw new ArgumentException(
+                    string.Format(
+                        CultureInfo.InvariantCulture,
+                        "The glyph buffer holds {0} glyphs and the text needs more: its first {1} characters "
+                        + "of {2} already fill it. A buffer as long as the text is always enough, because "
+                        + "every glyph takes at least one character.",
+                        glyphs.Length,
+                        index,
+                        text.Length),
+                    nameof(glyphs));
+            }
+
+            index += characters;
+        }
+
+        return pen.Finish();
+    }
+
+    private static void Check(IFontFace face, int pixelSize, int wrapWidth, int? lineHeight)
+    {
+        ArgumentNullException.ThrowIfNull(face);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pixelSize, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(pixelSize, LargestPixelSize);
+        ArgumentOutOfRangeException.ThrowIfLessThan(wrapWidth, 1);
+        if (lineHeight is { } given)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(given, nameof(lineHeight));
+        }
+    }
+
+    // UAX #14 rule LB5 makes all three of these hard line breaks - "CR x LF", "CR !", "LF !" - and keeps
+    // CR LF together as one. Everything else, a tab included, is left to the face.
+    private static int LineBreakAt(ReadOnlySpan<char> text, int index) => text[index] switch
+    {
+        '\n' => 1,
+        '\r' => index + 1 < text.Length && text[index + 1] == '\n' ? 2 : 1,
+        _ => 0,
+    };
+}
