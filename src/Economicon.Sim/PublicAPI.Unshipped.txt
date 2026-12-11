@@ -462,3 +462,19 @@ Economicon.Sim.ISavedWorldState.StoreIdAt(int index) -> Economicon.Core.Namespac
 Economicon.Sim.ISavedWorldState.StoreWrittenMarkAt(int index) -> bool
 Economicon.Sim.ISavedWorldState.Tick.get -> long
 Economicon.Sim.World.Restore(Economicon.Sim.ISavedWorldState! saved) -> void
+Economicon.Sim.AutosaveLoadModule
+Economicon.Sim.AutosaveLoadModule.AutosaveLoadModule() -> void
+Economicon.Sim.AutosaveLoadModule.AutosaveLoadModule(int gridWidth, int gridHeight) -> void
+Economicon.Sim.AutosaveLoadModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.AutosaveLoadModule.FillStep.get -> Economicon.Sim.Tunable<long>!
+Economicon.Sim.AutosaveLoadModule.Grid.get -> Economicon.Sim.TableStore!
+Economicon.Sim.AutosaveLoadModule.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.AutosaveLoadModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
+Economicon.Sim.AutosaveLoadModule.Rows.get -> int
+Economicon.Sim.AutosaveLoadModule.Shape.get -> Economicon.Sim.GridShape
+Economicon.Sim.AutosaveLoadModule.Version.get -> Economicon.Sim.ModuleVersion
+const Economicon.Sim.AutosaveLoadModule.Columns = 4 -> int
+const Economicon.Sim.AutosaveLoadModule.ScenarioGridHeight = 1000 -> int
+const Economicon.Sim.AutosaveLoadModule.ScenarioGridWidth = 1000 -> int
+static Economicon.Sim.AutosaveLoadModule.FillStepId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.AutosaveLoadModule.GridId.get -> Economicon.Core.NamespacedId
