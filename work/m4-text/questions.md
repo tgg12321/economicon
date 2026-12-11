@@ -85,3 +85,67 @@ Not offered, because goal.md fixes the four routes: the same `FontStashSharp.Bas
 complex-script work the design defers.
 
 **Answer:** _(owner)_
+
+## A1 (T3, 2026-12-11): Text can be laid out from 1 pixel tall up to 512, and no larger
+**Question:** What range of pixel sizes may text be laid out at, and what happens outside it?
+**Options:** No limit, and trust the caller; or a stated range, checked on every call.
+
+An unbounded size is not harmless here. A glyph's coverage bitmap grows with the square of the size, and the
+atlas (T4) has to fit a glyph in one page: at 512 pixels the face's own arithmetic gives a box of at most
+512x512, which is 256 KB of coverage and still fits a 1024-pixel page beside other glyphs, while 2,048 would
+need a page of its own. No font library offers a limit to copy: `stbtt_ScaleForPixelHeight` takes any
+`float`, and `FontStashSharp.Base`'s `IFontSource.GetMetricsForSize(float fontSize, ...)` the same
+(`tmp/t1-src-fss-base-1.3.1/src/FontStashSharp.Base/IFontLoader.cs`), so both would happily be asked for a
+size that cannot be stored.
+
+**Chosen:** 1 to 512 inclusive, as the public constant `TextLayout.LargestPixelSize`, with an
+`ArgumentOutOfRangeException` naming the size and the bound outside it. 512 is about five times the largest
+size any game UI draws text at, and it is the largest glyph a 1024-pixel atlas page can hold with room for
+company. It is a constant and not a number passed in because it is the documented range of an argument to an
+engine call, not a tunable of the text system: the atlas page size, the page count, the per-frame rasterizing
+limit and the font data limit are the numbers goal.md says whoever builds the text system passes in, and they
+stay that way (T4 to T6).
+
+**To change it later:** one constant and the two test cases that pin it. Raising it needs the atlas to say a
+page is at least as large as the biggest glyph, which is a check T4 adds anyway.
+
+## A2 (T3, 2026-12-11): A tab or any other control character draws the font's missing-glyph box
+**Question:** What does a control character that is not a line break lay out as?
+**Options:** goal.md's own default - the missing glyph, counted; or silently dropped; or given a behaviour of
+its own (a tab advancing to the next tab stop, for instance).
+
+**Chosen:** the default. A control character is not special-cased anywhere: layout hands its code point to
+`IFontFace.GlyphFor`, which returns the face's missing glyph for any code point it has no glyph for, and the
+missing glyph is counted in `LaidOutText.MissingGlyphCount` like any other. So a tab, a `NUL`, a `BEL` and a
+`DEL` all draw the face's `.notdef` box and all show up in the count. Dropping them silently would hide a bug
+in whatever produced the text; a tab stop is a layout feature nothing in M4 asks for, and the wrapping
+decision record in progress.md says what it would take.
+
+**To change it later:** a tab stop would be a parameter of the layout call and a branch in `TextPen.Place`
+beside the one for a space. Nothing else would move, because no code anywhere reads a character and decides
+it is a control character.
+
+## A3 (T3, 2026-12-11): The caller's glyph buffer holds only glyphs there is something to draw
+**Question:** What does the caller's glyph buffer hold, how is it sized, and what happens when it is too
+small?
+**Options:** One entry per code point, so the buffer is sized by the text's length and the entries line up
+with the characters; or only the glyphs that have coverage to draw, so the buffer is what a renderer walks.
+
+**Chosen:** only the glyphs with coverage. A space has an empty box and nothing to draw, so it takes no entry,
+and neither does any other glyph a face reports as empty. The scene the goal is held to is 20,000 glyphs on
+screen (goal.md, *Performance*), and text has a space between every two words, so the
+one-entry-per-code-point shape would make the buffer the drawing task walks longer than the work in it and
+make every reader of it skip entries; `LaidOutText.GlyphCount` is instead exactly the number of quads T9 has
+to build. The cost is that an entry no
+longer tells you which character it came from, which nothing in this goal needs (text selection and the caret
+are M5's text entry, out of scope).
+
+A buffer too small throws an `ArgumentException` naming the buffer's length, the characters laid out so far
+and the text's length, and the documentation states the rule that makes it impossible to hit: a buffer as long
+as the text in characters is always enough, because every glyph takes at least one character. The buffer's
+contents after that exception are not defined, which is said in no documentation because the call gives no
+result to use them with.
+
+**To change it later:** the entries a caller gets would gain the code-point index, which is a field on
+`LaidOutGlyph` and one line in `TextPen`. The empty glyphs would be a separate decision, and the drawing task
+would have to skip them.

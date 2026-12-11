@@ -66,8 +66,8 @@ internal ref struct TextPen
         var kerning = _previousGlyph == NoGlyph ? 0 : _face.Kerning(_previousGlyph, glyph, _pixelSize);
 
         // A space never wraps and never adds to a line's width: "spaces at the end of a line are ordinarily
-        // not measured for fit" (UAX #14, the SP class). It ends the word before it and moves the pen, and it
-        // is not written to the buffer because it has no coverage to draw.
+        // not measured for fit" (UAX #14, the SP class). It ends the word before it and moves the pen, and
+        // nothing is drawn for it even where the face has no glyph of its own for a space.
         if (isSpace)
         {
             _penX += kerning + metrics.Advance;

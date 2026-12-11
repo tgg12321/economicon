@@ -60,6 +60,7 @@ Economicon.UI.LaidOutText.PixelSize.get -> int
 Economicon.UI.LaidOutText.PixelSize.init -> void
 Economicon.UI.LaidOutText.Width.get -> int
 Economicon.UI.LaidOutText.Width.init -> void
+Economicon.UI.LaidOutTextJson
 Economicon.UI.TextLayout
 const Economicon.UI.TextLayout.LargestPixelSize = 512 -> int
 override Economicon.UI.FontMetrics.GetHashCode() -> int
@@ -74,6 +75,7 @@ static Economicon.UI.LaidOutGlyph.operator !=(Economicon.UI.LaidOutGlyph left, E
 static Economicon.UI.LaidOutGlyph.operator ==(Economicon.UI.LaidOutGlyph left, Economicon.UI.LaidOutGlyph right) -> bool
 static Economicon.UI.LaidOutText.operator !=(Economicon.UI.LaidOutText left, Economicon.UI.LaidOutText right) -> bool
 static Economicon.UI.LaidOutText.operator ==(Economicon.UI.LaidOutText left, Economicon.UI.LaidOutText right) -> bool
+static Economicon.UI.LaidOutTextJson.Write(Economicon.UI.LaidOutText laidOut, System.ReadOnlySpan<Economicon.UI.LaidOutGlyph> glyphs, System.IO.Stream! output) -> void
 static Economicon.UI.TextLayout.Of(System.ReadOnlySpan<char> text, Economicon.UI.IFontFace! face, int pixelSize, int wrapWidth, System.Span<Economicon.UI.LaidOutGlyph> glyphs, int? lineHeight = null) -> Economicon.UI.LaidOutText
 ~override Economicon.UI.FontMetrics.Equals(object obj) -> bool
 ~override Economicon.UI.FontMetrics.ToString() -> string

@@ -474,3 +474,222 @@ Two things come out of that, both follow-ups rather than tasks (nothing in `m4-t
 - There are now at least ten fast tests whose pass depends on how loaded the machine is. A test that measures
   wall-clock time inside a 1 s gate limit is measuring the machine as much as the code. Worth a goal of its
   own to decide whether those belong in the fast tier at all; not this goal's to make.
+
+## 2026-12-11 — T3: text layout, with wrapping, line breaks, kerning and missing glyphs
+
+### Decision: whole-pixel glyph positions, or a fractional pen snapped at the quad (T3, 2026-12-11)
+
+**Options**
+
+1. **A fractional pen, snapped per glyph when it is turned into a quad.** This is `stb_truetype`'s model. The
+   pen is a `float`, every advance adds `b->xadvance` to it unrounded, and the destination rectangle is
+   rounded only when the quad is produced, and only on request:
+   `stbtt_GetPackedQuad(..., int align_to_integer)` does
+   `float x = (int)CRuntime.floor(*xpos + b->xoff + 0.5f);` and `q->x1 = x + b->xoff2 - b->xoff;` when
+   `align_to_integer` is set, and otherwise `q->x0 = *xpos + b->xoff;` with no rounding at all; either way
+   `*xpos += b->xadvance;` keeps the fractional pen
+   (`tmp/t1-src-stbtt-1.26.13/src/StbTrueType.Generated.Common.cs:901-928`, read in this session). Line
+   spacing is fractional too: the header tells the caller to "advance the vertical position by
+   `*ascent - *descent + *lineGap`" from `stbtt_GetFontVMetrics`, whose values "are expressed in unscaled
+   coordinates, so you must multiply by the scale factor for a given size".
+2. **A fractional pen, snapped once at the run's origin.** Dear ImGui's model. `ImFont::RenderText` starts
+   with `float x = pos.x; float y = pos.y;` and, unless `ImDrawFlags_TextNoPixelSnap` is set, does
+   `x = IM_TRUNC(x); y = IM_TRUNC(y);` under the comment `// Align to be pixel perfect`. Inside the loop the
+   pen takes `glyph->AdvanceX * scale` as a float and is never rounded again, and the quad corners are
+   fractional: `float x1 = x + glyph->X0 * scale;`. The snapping that does happen per glyph happens at bake
+   time instead: `ImGui_ImplStbTrueType_FontBakedLoadGlyph` does
+   `float font_off_x = ImFloor(src->GlyphOffset.x * offsets_scale + 0.5f); // Snap scaled offset.`, and with
+   `src->PixelSnapH` set `ImFontAtlasBakedAddFontGlyph` does `advance_x = IM_ROUND(advance_x);`
+   (imgui_draw.cpp, v1.93.2 WIP, read in this session).
+3. **Whole pixels throughout, because every number the font interface reports is one.** `IFontFace`
+   (T2's decision record) reports `FontMetrics` and `GlyphMetrics` in whole pixels at the requested size and
+   `Kerning` as a whole-pixel `int`, so a pen that starts at 0 and adds only advances and kernings is an
+   integer at every glyph. FontStashSharp's own layout is the same shape: `FontGlyph.XAdvance`,
+   `RenderRectangle` and `GetKerning` are all `int`, and `SpriteFontBase.GetGlyphs` accumulates them into a
+   `Vector2 pos` only to cast it straight back with `rect.Offset((int)pos.X, (int)pos.Y)`
+   (`tmp/t1-src-fss-1.3.10/src/FontStashSharp/SpriteFontBase.cs:148-212`, read in this session).
+
+**Sources** (all opened in this session)
+
+- `tmp/t1-src-stbtt-1.26.13/src/StbTrueType.Generated.Common.cs:842-928` — `stbtt_GetBakedQuad` and
+  `stbtt_GetPackedQuad`, the `floor(x + 0.5f)` snap and the fractional pen.
+- https://raw.githubusercontent.com/nothings/stb/master/stb_truetype.h — the vertical-metrics and scaling
+  doc comments quoted above (also cited in T2's record).
+- https://raw.githubusercontent.com/ocornut/imgui/master/imgui_draw.cpp — `ImFont::RenderText`'s
+  `IM_TRUNC`/`ImDrawFlags_TextNoPixelSnap`, `ImFont::RenderChar`, and the bake-time `ImFloor(... + 0.5f)`
+  and `IM_ROUND(advance_x)` snaps.
+- `tmp/t1-src-fss-1.3.10/src/FontStashSharp/SpriteFontBase.cs:148-212` — the integer pen and integer
+  advances FontStashSharp's own layout uses.
+
+**Chosen.** Option 3: positions are whole pixels, and there is no rounding step at all. The interface already
+gives whole pixels, so snapping is not a thing layout *does* — it is a thing layout cannot avoid. That matters
+for three reasons this project cares about more than the other two do.
+
+- **It is what the goal asks for and it is free.** *Done when* says "Glyph positions are snapped to whole
+  pixels unless the decision record chooses otherwise". A coverage-bitmap glyph drawn at a fractional offset is
+  resampled, and text at UI sizes blurs; options 1 and 2 both pay for subpixel positioning with filtering we
+  have no use for, since the design puts distance-field text out of scope.
+- **Nothing to get wrong twice.** A word that does not fit moves to the next line by subtracting where the
+  word began from each of its glyph positions (`TextPen.MoveWordToTheNextLine`). With integers that is exact:
+  the moved word's positions are bit-for-bit what laying it out at the left edge would have given. With a
+  fractional pen the shifted positions would differ from a fresh layout by a rounding step, so a word's
+  pixels would depend on where on the previous line it had started out — the kind of difference that shows up
+  as a one-pixel jitter when a label's wrap point changes.
+- **It costs no `float` at all.** Presentation is tier P and floats are allowed, but a layout with no float in
+  it gives the same bytes on every machine for free, which is what the `--json` layout output and the pixel
+  tests of T9 rest on. Options 1 and 2 would both need a statement about rounding mode somewhere.
+
+What this gives up is real and small: text cannot be positioned or animated at subpixel precision, and
+`Kerning` loses the fraction of a pixel a real font's kern pair carries (FontStashSharp's own
+`GetGlyphKernAdvance` already rounds it, so nothing is lost against the rasterizer we are adopting). If a
+later goal wants smooth sub-pixel scrolling of text, the fix is a fractional *offset applied to the whole
+laid-out run* at draw time, which needs no change here.
+
+### Decision: how wrapping behaves where *Done when* does not say (T3, 2026-12-11)
+
+*Done when* fixes wrapping at a width at spaces, a too-long word broken between glyphs, `\n` and `\r\n`, the
+line height, and kerning. Four things it leaves open: which characters are break opportunities, what happens
+to the spaces at a break, exactly where a too-long word breaks, and whether a lone `\r` is a line break.
+
+**Options**
+
+1. **The Unicode Line Breaking Algorithm (UAX #14).** The standard answer. It is "a tailorable set of rules
+   that uses these line breaking properties in context to determine line break opportunities" (section 1),
+   with a line-break property per code point and a rule table; its own conformance section says "There is no
+   single method for determining line breaks; the rules may differ based on user preference and document
+   layout" (section 4), and tailoring "must be disclosed" (section 4.1, UAX14-C1). Implementing it means
+   carrying the `LineBreak.txt` property table for every assigned code point and a rule engine over it.
+2. **A space-only break opportunity, with the standard's rules for the parts we do implement.** What game UI
+   layers do. Dear ImGui's own comment is "Simple word-wrapping for English, not full-featured. Please submit
+   failing cases!", and its classifier is a hardcoded ASCII set: blanks `" \t"`, punctuation `".,;!?\""`, plus
+   one CJK range (`imgui_draw.cpp`, `ImFontCalcWordWrapPositionEx` and `ImTextInitClassifiers`).
+   FontStashSharp's rich-text layout breaks on `char.IsWhiteSpace(c) || c == '.'`
+   (`tmp/t1-src-fss-1.3.10/src/FontStashSharp/RichText/LayoutBuilder.cs:449`).
+
+**Sources** (all opened in this session)
+
+- https://www.unicode.org/reports/tr14/ — UAX #14, Unicode 18.0.0, revision 57. Quoted verbatim below:
+  section 1 ("a tailorable set of rules…"), section 2 rule LD8, section 3 (emergency mode), section 4
+  (conformance), section 5.1 (the SP, BK, CR, LF, NL and BA/Tabs entries), section 6 (the notation and rules
+  LB4, LB5, LB6, LB7, LB18). Rule LB31 was not read verbatim and is not relied on here.
+- https://raw.githubusercontent.com/ocornut/imgui/master/imgui_draw.cpp —
+  `ImFontCalcWordWrapPositionEx`, `ImTextCalcWordWrapNextLineStart`, `ImTextInitClassifiers`.
+- `tmp/t1-src-fss-1.3.10/src/FontStashSharp/RichText/LayoutBuilder.cs:352-456` — `GetNextChunk`'s
+  `lastBreakMeasure`/`lastBreakIndex` wrapping.
+
+**Chosen.** Option 2, with each of the four open points settled from the standard's own wording, and the
+boundary stated in the interface's own documentation (the workflow doc's rule: a mechanism whose inputs cannot
+all be listed gets a boundary, not completeness).
+
+- **The break opportunity is `U+0020 SPACE` and nothing else.** The standard's own note for SP is "By
+  default, SPACE, but none of the other breaking spaces, is used in determining an indirect break", and
+  rule LB18 is "Break after spaces" (`SP ÷`). Everything else — a tab, a no-break space, the fixed-width
+  spaces, a hyphen, a CJK ideograph — is laid out as whatever glyph the face gives it and is never a break
+  point. A tab is the one the standard would put nearest a space ("Except for the effect of the location of
+  the tab stops, the tab character acts similarly to a space for the purpose of line breaking", section 5.1
+  under BA), but tab stops are a layout feature nothing in M4 asks for, and goal.md's own default for
+  control characters settles it the other way (see A2). UAX #14 proper is what a shaping engine brings with
+  it, and the design leaves complex scripts to a later goal; carrying a property table for every code point
+  now would be a mechanism whose inputs cannot be listed.
+- **The spaces at a break stay on the line they ended, and add nothing to its width.** Verbatim from section
+  5.1: "However, spaces at the end of a line are ordinarily not measured for fit", and "any number of space
+  characters are kept together invisibly on the previous line" with the first non-space starting the next
+  line. Section 2's LD8 says the same for the break's position: "If they are separated by one or more space
+  characters, a break opportunity exists instead after the last space." So `LaidOutText.Width` is the pen
+  after a line's last non-space glyph — which is also what makes the acceptance test
+  `Of_SpacesAtAWrapPoint_DoNotCountTowardTheLinesWidth` exact — and a space is never a reason to wrap: only a
+  non-space glyph that would pass the width is.
+- **A word wider than the width breaks before the first glyph that would pass it, and every line gets at
+  least one glyph.** The standard puts this outside itself twice: "text layout systems may support an
+  emergency mode that handles the case of an unusual line that contains no otherwise permitted line break
+  opportunities… The details of such an emergency mode are outside the scope of this annex" (section 3), and
+  "Emergency line breaking behavior usually also allows line breaks anywhere on the line if a legal line
+  break cannot be found" (section 6.1). Dear ImGui does exactly this and says why — "Force displaying 1
+  character to minimize the height discontinuity" — and without that floor a glyph wider than the whole width
+  would loop forever. So a single glyph wider than the width is placed anyway, which is the one case where
+  `LaidOutText.Width` can pass the wrapping width; it is said so in the public documentation.
+- **A lone `\r` is a line break.** Rule LB5 is "Treat CR followed by LF, as well as CR, LF, and NL as hard
+  line breaks": `CR × LF`, `CR !`, `LF !`. Section 5.1 adds "A CR indicates a mandatory break after, unless
+  followed by a LF". `\n` and `\r\n` are what goal.md names; a lone `\r` is the same character in the same
+  rule, and laying it out as a visible missing-glyph box would put a stray box in the middle of text read
+  from a file with old Mac line endings. `NEL` (U+0085), `VT`, `FF`, `LS` and `PS` are **not** breaks here:
+  the standard itself says "implementations are not required to support the VT character" and the same for
+  NEL, and they do not appear in text this engine reads.
+
+Also settled, as the shape the tests pin: the first line's baseline is the face's ascent and each later one is
+a line height further down (FontStashSharp starts at `new Vector2(0, ascent)` and adds the line height,
+`SpriteFontBase.cs:160-180`); kerning is dropped wherever a glyph starts a line, because there is no glyph
+before it; the empty string is 0 lines, 0 wide and 0 tall, so an empty label takes no room, while `"a\n"` is
+two lines because the break is *after* the character (LB4, `BK !`).
+
+### What T3 built
+
+`src/Economicon.UI` gains `TextLayout.Of`, `LaidOutText`, `LaidOutGlyph`, `LaidOutTextJson` and the internal
+`TextPen` the layout walks. Layout reads `IFontFace` alone and knows nothing of an atlas, so the generated
+face's computed numbers make every expected position in the tests a literal.
+
+One call lays out a `ReadOnlySpan<char>` in a face at a pixel size into a `Span<LaidOutGlyph>` the caller
+owns, with an optional line-height override, and returns the pixel size, the width, the height, the lines, the
+glyphs written and the missing-glyph count. Only a glyph with coverage takes a buffer entry (A3), so the
+buffer is what a renderer walks; a buffer as long as the text in characters is always enough. Positions are
+whole pixels throughout, with no rounding step, for the reasons in the snapping record above.
+
+`TextPen` writes a word's glyphs straight into the caller's buffer and slides them left and down if the word
+turns out not to fit, so no glyph is measured twice: one pass, one `MetricsOf` and one `Kerning` call per code
+point. That shift is exact only because every number is an integer, which is the second reason the snapping
+record gives.
+
+**Tests** (`tests/Economicon.UI.Tests`, 75 tests in the project now, all fast): `TextLayoutTests` holds the
+exact-position cases outcome 3 lists - `Of_TextThatFitsOneLine_...`,
+`Of_AWordThatPassesTheWidth_MovesTheWholeWordToTheNextLineAtTheLeftEdge`,
+`Of_AWordWiderThanTheWidth_BreaksItBetweenGlyphs`,
+`Of_ALineBreakAndACarriageReturnLineBreak_BothStartTheNextLineAtTheLeftEdge`,
+`Of_ALoneCarriageReturn_IsALineBreakOfItsOwn`, `Of_ConsecutiveSpacesInsideALine_EachAdvanceThePen`,
+`Of_SpacesAtAWrapPoint_DoNotCountTowardTheLinesWidth`, `Of_TheEmptyString_IsNoLinesAndNoSize`,
+`Of_TwoLines_SpacesTheirBaselinesByTheFacesOwnLineHeight`,
+`Of_ALineHeightTheCallerPasses_SpacesTheBaselinesByItInsteadOfTheFaces`,
+`Of_APairTheFaceKernsCloser_...` and `Of_APairTheFaceKernsApart_...` (one negative pair and one positive),
+`Of_AKerningPairSplitByAWrap_LosesTheKerningBecauseTheSecondGlyphStartsALine`,
+`Of_ASurrogatePair_IsOneCodePointAndOneGlyph`, and
+`Of_ACodePointTheFaceCannotDraw_LaysOutTheMissingGlyphAndCountsIt` over a lone high surrogate, a code point
+the face lacks and a tab. The three refusals have a test each
+(`Of_AWidthOfZeroOrBelow_...`, `Of_APixelSizeOutsideTheLimit_...`, `Of_AGlyphBufferTooSmallForTheText_...`),
+each checking the parameter name and that the message carries the value and the bound.
+`TextLayoutAllocationTests.Of_RunAgainAfterWarmUp_AllocatesNothing` measures a wrapping paragraph over 64
+runs after warm-up at exactly 0 bytes. `LaidOutTextJsonTests` parses the JSON back and compares every
+position with the numbers layout gave.
+
+A lone surrogate cannot be carried in an `[TestCase]` string: a custom attribute blob is UTF-8, which has no
+encoding for half a surrogate pair, and the value that comes back out is replacement characters. The case
+passes the code unit as a number and builds the string in the test.
+
+**Looked at, not only tested.** A throwaway program under `tmp/t3-scratch/look` compiles `Economicon.UI`'s
+sources beside the generated face, lays out a two-sentence paragraph at size 24 with a wrap width of 200, and
+prints both the layout JSON and a picture: every glyph rasterized through `IFontFace.Rasterize` into a
+character grid at the position layout gave it, with a `|` drawn at x = 200. The picture shows ten
+left-aligned lines of boxes, none of them crossing the margin, the gap between lines, the wider gap where the
+text has two spaces, the explicit line break honoured, and the thirty-character unbroken word split between
+glyphs at the margin and continued on the next line. Its JSON header was
+`{"pixelSize":24,"width":198,"height":270,"lines":10,"glyphs":100,"missingGlyphs":0,...}` - 198 inside the
+200 it was given, and no missing glyph in a paragraph of plain ASCII.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 41.6s` (build 27.3s, fast tests 12.6s,
+guard scan 1.7s). No slow test was added or changed, so the full check was left to CI.
+
+### The notes the gate lists for review, with their reasons
+
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` - the declared public API gains `TextLayout`, `LaidOutText`,
+  `LaidOutGlyph` and `LaidOutTextJson`, which the build requires before a public type compiles. No note is
+  listed for `tests/Economicon.UI.Tests/Economicon.UI.Tests.csproj`, but it changed for a reason worth the
+  same line: it sets `ConcurrentGarbageCollection` to false and references `Economicon.Testing`, because an
+  allocation test cannot get an exact byte count in a host that collects in the background
+  (work/m1-measurement/progress.md, T2), exactly as `Economicon.Render.Tests` does.
+
+### Follow-ups noticed, not done here
+
+- Tab stops. A tab is the missing glyph (A2). If a later goal wants columns of text, tab stops are the
+  feature, and UAX #14's own tab wording is the note to start from.
+- A hyphen is not a break opportunity. UAX #14 section 5.1 (HH) describes hyphens as measured on the
+  preceding line, which is the behaviour to implement if a goal asks for hyphen breaks.
+- Subpixel positioning of a whole laid-out run, if smooth text scrolling is ever wanted (see the snapping
+  record).

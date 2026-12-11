@@ -57,7 +57,7 @@
       "depends": [
         "T2"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 3; goal.md *Approach* step 3 and *Visibility*. Layout is ours (design section 10) and knows nothing of the atlas: it reads metrics, advances and kerning through T2's interface alone, so the test rasterizer's computed numbers make every expected position exact. One direction, left to right; no shaping, no bidirectional text, no alignment beyond left-aligned lines (goal.md, *Out*). Tier P, so floats are allowed, but positions are snapped as the record decides. `Allocation.Measure` is in `Economicon.Testing`, and the test project sets `ConcurrentGarbageCollection=false` as `Economicon.Render.Tests` does (work/m1-measurement/progress.md, T2). The glyph-buffer and size limits are the agents' (goal.md, *Agents decide*), so they are `A` entries, not questions."
     },

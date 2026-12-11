@@ -18,11 +18,11 @@ namespace Economicon.UI;
 /// that line's width; the next line starts with the first glyph after the spaces.
 /// </para>
 /// <para>
-/// It breaks lines at <c>\n</c>, <c>\r\n</c> and <c>\r</c>. Every other control character, every other kind
-/// of space, and a tab are laid out as whatever glyph the face gives them, which for a face without one is
-/// its missing glyph: this reads no line-breaking property and does no shaping, so it suits scripts written
-/// one direction with no combining marks. Text that needs more belongs to a shaping engine, which the design
-/// leaves to a later goal.
+/// It breaks lines at <c>\n</c>, <c>\r\n</c> and <c>\r</c>. Every other control character, a tab among them,
+/// and every other kind of space are laid out as whatever glyph the face gives them, which for a face
+/// without one is its missing glyph: this reads no line-breaking property and does no shaping, so it suits
+/// scripts written one direction with no combining marks. Text that needs more belongs to a shaping engine,
+/// which the design leaves to a later goal.
 /// </para>
 /// </remarks>
 public static class TextLayout
