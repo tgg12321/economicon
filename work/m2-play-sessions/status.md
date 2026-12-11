@@ -1,3 +1,3 @@
-**Now:** Fixed the stuck-game problem the review found; 2 of its 3 problems left
-**Health:** slowed
-**Updated:** 2026-12-11T05:55:00Z
+**Now:** Refused a step with more orders than it can carry, instead of crashing; 12 of 13 done
+**Health:** on-track
+**Updated:** 2026-12-11T06:08:00Z

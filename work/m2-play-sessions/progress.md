@@ -3448,3 +3448,80 @@ before. `ByteWriter.Clear` is `_length = 0`, so the bigger buffer costs a tick n
   order tick today gives a run error naming the pile ("The ordering peer holds the 4096 commands for ticks to
   come that it has room for, and peer 0 sent another") with `"pass":false` and one tick run, which is the
   shape T12 turns into a read-time refusal.
+
+## T12 (2026-12-11): A tick with more orders than it can carry is refused when the file is read
+
+### Decision: where a scenario tick with too many orders is refused (T12, 2026-12-11)
+**Options:**
+- **(a) When the file is read, against the number one tick really carries.** `ScenarioFile.CommandsOf`
+  counts each `afterTick`'s orders and their payload bytes as it reads them and refuses the order that goes
+  over, with the rest of the file's refusals: exit 2, no world built, no run folder. The number is the
+  session's own: `OnePlayerSession.OrdersOfOneTick` (4,096) and `PayloadBytesOfOneTick` (65,536), which are
+  the ordering peer's pile and - the same two numbers - the world's command queue, because a turn delay of
+  one tick puts every order of a tick in the pile and then in the queue together.
+- **(b) Catch the refusal where it happens and turn it into a run error.** `ScenarioRun.AdvanceTick` would
+  wrap `ScriptedCommands.SubmitThoseAfter` in a `catch`, giving exit 3 and a report that says the run did not
+  pass. It leaves the run folder half written by design (a tick already under way, its orders half
+  submitted), reports a file's own mistake as an engine error, and says nothing about how many orders a tick
+  can take - and the message that reaches the shell is the pile's, naming an empty system and module, which
+  is the shape the adversary found unreadable.
+
+**Sources:** the engine's own numbers and three runs of its binary, taken in this session (below):
+`PlaySessionBuilder.DefaultGatheredCommandCapacity` 4,096 and `DefaultGatheredPayloadByteCapacity` 65,536
+against `WorldBuilder`'s own 4,096 and 65,536; `LoopbackNetwork.DefaultInboxByteCapacity` 1 MiB against the
+4,096 command messages of 37 bytes a full tick puts in it (151,552 bytes, and 233,472 at the largest payloads
+a full pile allows), so the inbox the adversary filled at 30,000 orders is never the bound once the count is.
+**Chosen:** (a). A file is external data and everything else wrong with it is refused the same way (its
+documented list, `docs/formats/scenario-file.md`), the limit is a number a scenario writer can be told, and
+nothing of the run has happened when it is refused. The format version stays 2: no field changed, and a file
+this refuses could never run.
+
+### What changed
+
+- `OnePlayerSession.OrdersOfOneTick` and `PayloadBytesOfOneTick` name what one tick of a run carries, taken
+  from the session's pile capacities rather than written again.
+- `ScenarioFile.CommandsOf` counts the orders and payload bytes of each `afterTick` as it reads them, and
+  `RefuseMoreThanOneTickCarries` refuses the entry that goes over either, naming the entry and the limit.
+  The payload bytes are counted in a `long`: what a file lists is bounded by nothing the engine chose.
+- `docs/formats/scenario-file.md` states the two limits under `commands` and adds them to the list of what a
+  file is refused for (reason 6, the read-time group).
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 30.5s** (build 14.8s, tests 12.3s, guard scan 3.4s),
+  with the same seven notes for review this branch has had all along and no new one.
+- Red first: `Run_WithMoreOrdersAfterOneTickThanATickCarries_ExitsTwo_NamingTheEntryAndTheLimit`,
+  `Run_WithMoreOrderPayloadBytesAfterOneTickThanATickCarries_ExitsTwo_NamingTheEntryAndTheLimit` and
+  `Run_WithMoreOrdersAfterOneTickThanATickCarries_LeavesNoRunFolder` all failed before the refusal existed
+  (the third found a run folder with a report in it);
+  `Run_WithAsManyOrdersAfterOneTickAsATickCarries_ExitsZero_AndSubmitsThemAll` passed before and after.
+  `Economicon.Cli.Tests` `ScriptedCommandTests`: 19 passed, 267 ms, the boundary run 169 ms of it (fast tier).
+- Mutation: refusing one order early (`>` to `>=`) is killed by two of them - the boundary run and the
+  refusal's own count in the message.
+- Looked at it through the binary (Release, this PC, `econ run ... --json`, scratch scenarios of one tick of
+  `engine:turn-order-mark` under git-ignored `tmp/`):
+  - 4,096 orders: `"pass":true, "ticksRun":3, "commands":{"submitted":4096,"applied":4096,"rejected":0}`.
+  - 4,097, 5,000 and 30,000 orders: exit 2 and
+    `Cannot read '...' as a scenario: 'commands[4096]' is order 4097 submitted after tick 0, and one tick of
+    a run carries 4096 orders.` - one message for all three sizes, and `tmp/t12/runs` held no folder for any
+    of them.
+  - 65 orders of the largest payload a command may carry: exit 2 and `'commands[64]' takes the orders
+    submitted after tick 0 to 66560 payload bytes, and one tick of a run carries 65536.`
+  - 2,341 orders, the smallest size the adversary saw fail: `"pass":true`, 2,341 applied. T11's consistent
+    message limit is what fixed that one; T12's refusal never reaches it. So of the adversary's three sizes,
+    two now take the read-time refusal and the third simply runs.
+
+### Notes for review (the reason for each)
+
+- No new note. Nothing public changed (`OnePlayerSession` is internal), no test was removed, renamed or
+  skipped, and no setting moved.
+
+### Follow-ups noticed
+
+- **A host other than a scenario can still be refused mid-tick.** `PlaySession.Submit` documents its
+  refusals and a game that submits past the pile has to answer them; the engine's own run no longer can
+  reach one, but nothing in the engine proves that for a host that tunes the capacities. It belongs with the
+  multi-peer work, where the pile is shared.
+- **The limits are the engine's defaults, not a scenario's setting.** A scenario cannot ask for a bigger
+  pile, so a scenario that wants 10,000 orders in a tick cannot be written. Nothing in the goal needs one;
+  if a later goal does, the capacities go into `settings` and the refusal reads them from there.
