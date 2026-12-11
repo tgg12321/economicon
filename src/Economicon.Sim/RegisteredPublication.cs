@@ -5,19 +5,14 @@ using Economicon.Core;
 namespace Economicon.Sim;
 
 /// <summary>
-/// One publication of a built world: what it copies, resolved to the world's own stores, the view
-/// subscribed to it, and how many times the world has copied it. The copy runs in
-/// <see cref="SystemPhase.Publish"/> on the sim thread; a subscription is asked for from the reader's
-/// thread and taken up at the next copy.
+/// One publication of a built world: the view subscribed to it, how many times the world has copied it, and
+/// what it copies, which is either the columns of table stores
+/// (<see cref="RegisteredTablePublication"/>) or the components of entities
+/// (<see cref="RegisteredEntityPublication"/>). The copy runs in <see cref="SystemPhase.Publish"/> on the
+/// sim thread; a subscription is asked for from the reader's thread and taken up at the next copy.
 /// </summary>
-internal sealed class RegisteredPublication
+internal abstract class RegisteredPublication
 {
-    // Column by column, side by side: the store to read, which of its columns, and whether that column
-    // holds counts rather than Fixed64 values. Resolved at world build so the copy asks nothing per tick.
-    private readonly TableStore[] _stores;
-    private readonly int[] _columns;
-    private readonly bool[] _holdsCounts;
-
     // What a reader asked for and the sim has not taken up yet: a publication to copy into, or this
     // publication's own NoView marker to stop copying. One field, so the last ask a reader made is the one
     // the next copy takes up however fast it subscribed and unsubscribed; the reader writes it and the sim
@@ -31,20 +26,11 @@ internal sealed class RegisteredPublication
     // The check of the world that owns the publication, when that world checks store access.
     private SystemStoreAccess? _check;
 
-    internal RegisteredPublication(
-        NamespacedId id,
-        NamespacedId module,
-        TableStore[] stores,
-        int[] columns,
-        bool[] holdsCounts,
-        IWorldStore[] reads,
-        bool previousValues)
+    private protected RegisteredPublication(
+        NamespacedId id, NamespacedId module, IWorldStore[] reads, bool previousValues)
     {
         Id = id;
         Module = module;
-        _stores = stores;
-        _columns = columns;
-        _holdsCounts = holdsCounts;
         Reads = reads;
         PreviousValues = previousValues;
     }
@@ -94,6 +80,7 @@ internal sealed class RegisteredPublication
             var asked = Interlocked.Exchange(ref _asked, null);
             _subscriber = ReferenceEquals(asked, _noView) ? null : (Publication?)asked;
             _subscriber?.Subscribed();
+            this.SubscriberChanged();
         }
 
         if (_subscriber is null)
@@ -104,17 +91,7 @@ internal sealed class RegisteredPublication
         _check?.EnterPublication(this);
         try
         {
-            for (var column = 0; column < _stores.Length; column++)
-            {
-                if (_holdsCounts[column])
-                {
-                    _subscriber.Copy(column, _stores[column].Read<long>(_columns[column]));
-                }
-                else
-                {
-                    _subscriber.Copy(column, _stores[column].Read<Fixed64>(_columns[column]));
-                }
-            }
+            this.CopyValues(_subscriber);
         }
         finally
         {
@@ -123,7 +100,21 @@ internal sealed class RegisteredPublication
             _check?.LeavePublication(this);
         }
 
-        _subscriber.Publish(tick);
+        this.Hand(_subscriber, tick);
         CopyCount++;
+    }
+
+    /// <summary>Copies every value of this tick into the rows the subscriber will take.</summary>
+    private protected abstract void CopyValues(Publication subscriber);
+
+    /// <summary>Hands the copied rows over as the publication of <paramref name="tick"/>.</summary>
+    private protected abstract void Hand(Publication subscriber, long tick);
+
+    /// <summary>
+    /// A subscription or an unsubscription has been taken up, so whatever the copy kept of the publications
+    /// before it is of ticks this subscription was not copied on.
+    /// </summary>
+    private protected virtual void SubscriberChanged()
+    {
     }
 }

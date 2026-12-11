@@ -537,6 +537,8 @@ Economicon.Sim.ModuleBuilder.AddPublication(Economicon.Sim.PublicationDeclaratio
 Economicon.Sim.Publication
 Economicon.Sim.PublicationDeclaration
 Economicon.Sim.PublicationDeclaration.Columns.get -> System.ReadOnlySpan<Economicon.Sim.PublishedColumn>
+Economicon.Sim.PublicationDeclaration.Components.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.PublicationDeclaration.Components.init -> void
 Economicon.Sim.PublicationDeclaration.Id.get -> Economicon.Core.NamespacedId
 Economicon.Sim.PublicationDeclaration.PublicationDeclaration(Economicon.Core.NamespacedId id, params System.ReadOnlySpan<Economicon.Sim.PublishedColumn> columns) -> void
 Economicon.Sim.PublicationDeclaration.Reads.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!

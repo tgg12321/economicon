@@ -186,7 +186,7 @@ public sealed partial class WorldBuilder
             ordered, systems, parts, stores, publications, commands, events, tunables, entities);
         tunables.AddToTheWorldBeingBuilt(stores, systems, commands);
         var worldStores = WorldStores.Of(stores, entities.Components, entityIds);
-        var worldPublications = WorldPublications.Of(publications, worldStores);
+        var worldPublications = WorldPublications.Of(publications, worldStores, entities);
         RefuseWhatTheModulesGotWrong(worldStores, entities, commands, events);
 
         var queue = new CommandQueue(CommandCapacity, CommandPayloadByteCapacity, CommandPayloadByteLimit);

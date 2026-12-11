@@ -18,6 +18,12 @@ internal sealed class ViewingModule(
 {
     public NamespacedId Id { get; } = new(id);
 
+    /// <summary>
+    /// The entity components the publication copies instead of store columns, for a test of publishing
+    /// entities; none unless a test names them.
+    /// </summary>
+    internal IReadOnlyList<NamespacedId> Components { get; init; } = [];
+
     public ModuleVersion Version => new(1, 0, 0);
 
     public IReadOnlyList<NamespacedId> DependsOn => [];
@@ -39,6 +45,7 @@ internal sealed class ViewingModule(
         builder.AddPublication(
             new PublicationDeclaration(publication, columns)
             {
+                Components = this.Components,
                 Reads = reads,
                 PreviousValues = previousValues,
             });

@@ -34,6 +34,17 @@ public sealed class PublicationDeclaration
     public ReadOnlySpan<PublishedColumn> Columns => _columns;
 
     /// <summary>
+    /// The entity components it copies instead of table store columns: the set an entity has to have to be
+    /// copied at all, and the value each of its rows carries from each of them, numbered from 0 in this
+    /// order (design section 4.3's archetypes). Each row also carries its own entity
+    /// (<see cref="IPublicationWriter{T}.Write(ReadOnlySpan{Economicon.Core.EntityId}, Span{T})"/>), the
+    /// rows are in ascending entity order within each archetype, and the archetypes are in the one order
+    /// the world visits its tables in. A publication copies store columns or components, never both, and a
+    /// component of several values is refused: a column of one is no single span of values.
+    /// </summary>
+    public IReadOnlyList<NamespacedId> Components { get; init; } = [];
+
+    /// <summary>
     /// Whether the publication also hands over each row's value from the tick before, beside its current
     /// one, so a frame between two ticks can blend between them: how a module opts a publication of things
     /// that move into interpolation (design section 4.2). A reader of a publication that opts in keeps room
