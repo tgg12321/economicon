@@ -502,3 +502,13 @@ const Economicon.Core.EntityId.Form = "slot#reuse" -> string!
 static Economicon.Core.EntityId.TryParse(string! text, out Economicon.Core.EntityId entity) -> bool
 Economicon.Core.AddedCostLimit.PercentOfItsPercentile99.get -> int
 Economicon.Core.AddedCostLimit.PercentOfItsPercentile99.init -> void
+Economicon.Core.BenchmarkScenario.Publications.get -> System.Func<Economicon.Core.ScenarioPublications!>?
+Economicon.Core.BenchmarkScenario.Publications.init -> void
+Economicon.Core.ScenarioPublications
+Economicon.Core.ScenarioPublications.Bytes.get -> System.ReadOnlySpan<long>
+Economicon.Core.ScenarioPublications.Copied.get -> int
+Economicon.Core.ScenarioPublications.CopyNanoseconds.get -> System.ReadOnlySpan<long>
+Economicon.Core.ScenarioPublications.ReaderWaits.get -> long
+Economicon.Core.ScenarioPublications.Rows.get -> System.ReadOnlySpan<long>
+Economicon.Core.ScenarioPublications.ScenarioPublications(long[]! copyNanoseconds, long[]! rows, long[]! bytes, int copied, long simWaits, long readerWaits) -> void
+Economicon.Core.ScenarioPublications.SimWaits.get -> long

@@ -54,6 +54,13 @@ internal sealed record ScenarioReport(
     public AddedCost? AddedCost { get; init; }
 
     /// <summary>
+    /// What the publications of the world the scenario ran cost it: what the copy took, what it handed over
+    /// and how many times each side of the hand-over waited. None when the scenario's world has no
+    /// publication, which is every scenario but <c>publish-load</c>.
+    /// </summary>
+    public PublicationReport? Publications { get; init; }
+
+    /// <summary>
     /// As wide as the verdict a scenario's line starts with, so the reasons it failed sit under its name.
     /// <see cref="ScenarioComparison"/>'s lines start with the same verdict and are indented the same.
     /// </summary>
@@ -163,6 +170,13 @@ internal sealed record ScenarioReport(
         if (Systems is { Count: > 0 } systems)
         {
             output.WriteLine(ReasonIndent + SystemReport.TheLineOf(systems));
+        }
+
+        // Beside the systems, because the copy is one of them and its own numbers are what the frame's
+        // budget is stated in (design section 4.2).
+        if (Publications is { } publications)
+        {
+            output.WriteLine(ReasonIndent + publications.TheLine());
         }
 
         if (FinalStateHash is { } final)

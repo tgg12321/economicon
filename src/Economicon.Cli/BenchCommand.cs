@@ -278,7 +278,13 @@ internal static class BenchCommand
             scenario.StateHashes?.Invoke()) with
         {
             ParallelWork = scenario.ParallelWork,
+            Publications = PublicationsOf(scenario),
         };
+
+    // What the publications of the world a scenario ran cost it, or none when its world has none. The times
+    // come in nanoseconds already, as the world's own metric records them.
+    private static PublicationReport? PublicationsOf(BenchmarkScenario scenario) =>
+        scenario.Publications?.Invoke() is { } publications ? PublicationReport.Of(publications) : null;
 
     // One scenario's pass, or none when it threw: a scenario is a mod's code or a game's and may throw
     // anything, so anything is caught here and nowhere deeper - this pass is the verb's own boundary
