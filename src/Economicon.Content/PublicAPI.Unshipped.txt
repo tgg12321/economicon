@@ -720,3 +720,22 @@ static Economicon.Content.ContentRef.Read(ref Economicon.Core.ByteReader reader)
 static Economicon.Content.ContentRef.Write(Economicon.Core.ByteWriter! writer, in Economicon.Content.ContentRef value) -> void
 static Economicon.Content.ContentRef.operator !=(Economicon.Content.ContentRef left, Economicon.Content.ContentRef right) -> bool
 static Economicon.Content.ContentRef.operator ==(Economicon.Content.ContentRef left, Economicon.Content.ContentRef right) -> bool
+Economicon.Content.IdTable
+Economicon.Content.IdTable.SectionAt(int index) -> Economicon.Content.IdTableSection!
+Economicon.Content.IdTable.SectionCount.get -> int
+Economicon.Content.IdTable.TryGetSection(Economicon.Core.NamespacedId id, out Economicon.Content.IdTableSection? section) -> bool
+Economicon.Content.IdTable.WriteBytes(Economicon.Core.ByteWriter! writer) -> void
+Economicon.Content.IdTableBuilder
+Economicon.Content.IdTableBuilder.Add(Economicon.Core.NamespacedId section, int denseId, Economicon.Core.NamespacedId name) -> Economicon.Content.IdTableBuilder!
+Economicon.Content.IdTableBuilder.Build() -> Economicon.Content.IdTable!
+Economicon.Content.IdTableBuilder.IdTableBuilder() -> void
+Economicon.Content.IdTableSection
+Economicon.Content.IdTableSection.Count.get -> int
+Economicon.Content.IdTableSection.DenseIdAt(int entry) -> int
+Economicon.Content.IdTableSection.Id.get -> Economicon.Core.NamespacedId
+Economicon.Content.IdTableSection.NameAt(int entry) -> Economicon.Core.NamespacedId
+Economicon.Content.IdTableSection.TryGetDenseId(Economicon.Core.NamespacedId name, out int denseId) -> bool
+Economicon.Content.IdTableSection.TryGetName(int denseId, out Economicon.Core.NamespacedId name) -> bool
+static Economicon.Content.IdTable.ContentSection.get -> Economicon.Core.NamespacedId
+static Economicon.Content.IdTable.Read(ref Economicon.Core.ByteReader reader, int maxSections, int maxEntriesPerSection) -> Economicon.Content.IdTable!
+static Economicon.Content.IdTable.StoreSection.get -> Economicon.Core.NamespacedId
