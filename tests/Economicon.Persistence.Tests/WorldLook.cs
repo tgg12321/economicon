@@ -4,6 +4,7 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.Globalization;
 using System.IO.Hashing;
+using Economicon.Core;
 using Economicon.Sim;
 
 namespace Economicon.Persistence.Tests;
@@ -112,6 +113,26 @@ internal static class WorldLook
 
         return XxHash3.HashToUInt64(hashes);
     }
+
+    /// <summary>
+    /// Every store of the world by ID with how many bytes its form takes and the hash of those bytes: what
+    /// a snapshot's summary reports, read straight off the world instead.
+    /// </summary>
+    internal static string[] LinesOfTheStores(World world)
+    {
+        var lines = new string[world.StoreCount];
+        for (var at = 0; at < lines.Length; at++)
+        {
+            var bytes = BytesOf(world.GetStore(at));
+            lines[at] = Line(world.GetStore(at).Id, bytes.Length, XxHash3.HashToUInt64(bytes));
+        }
+
+        return lines;
+    }
+
+    /// <summary>One store as those lines read it.</summary>
+    internal static string Line(NamespacedId id, int byteCount, ulong hash) => string.Create(
+        CultureInfo.InvariantCulture, $"{id} {byteCount} bytes {hash:X16}");
 
     /// <summary>A store's byte form, as a snapshot holds it.</summary>
     internal static byte[] BytesOf(IStateStore store)
