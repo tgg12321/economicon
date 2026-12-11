@@ -20,6 +20,7 @@ namespace Economicon.Core;
 public sealed partial class PngDecoder
 {
     private const int IhdrLength = 13;
+    private const int BytesAPixel = 4;
     private const byte EightBits = 8;
     private const byte Truecolour = 2;
     private const byte TruecolourWithAlpha = 6;
@@ -34,7 +35,15 @@ public sealed partial class PngDecoder
     private byte[] _rowAbove = [];
 
     /// <summary>A decoder bound by <paramref name="limits"/>, or by a default set when none is given.</summary>
-    public PngDecoder(PngLimits? limits = null) => _limits = limits ?? new PngLimits();
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The limits allow an image whose pixels or whose rows would not fit an array, which the decoder could
+    /// not honour: it would overflow a length rather than refuse the file.
+    /// </exception>
+    public PngDecoder(PngLimits? limits = null)
+    {
+        _limits = limits ?? new PngLimits();
+        CheckTheLimits(_limits);
+    }
 
     // What every PNG starts with (W3C PNG 3, section 5.2). A ReadOnlySpan of constant bytes is read straight
     // from the assembly's data, so it allocates nothing.
@@ -130,6 +139,32 @@ public sealed partial class PngDecoder
             default:
                 SkipUnknown(chunks);
                 return;
+        }
+    }
+
+    /// <summary>
+    /// Refuses limits the decoder could not hold a file to. Four bytes a pixel have to fit in one array, and
+    /// so does a row of a filter byte and four bytes a pixel, so a caller who raised either limit past that
+    /// would overflow a length rather than be told the file is too large.
+    /// </summary>
+    private static void CheckTheLimits(PngLimits limits)
+    {
+        const int mostPixels = int.MaxValue / BytesAPixel;
+        if (limits.MaxPixels > mostPixels)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(limits),
+                limits.MaxPixels,
+                FormattableString.Invariant($"MaxPixels is at most {mostPixels}, {BytesAPixel} bytes a pixel in one array."));
+        }
+
+        const int widestRow = (int.MaxValue - 1) / BytesAPixel;
+        if (limits.MaxDimension > widestRow)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(limits),
+                limits.MaxDimension,
+                FormattableString.Invariant($"MaxDimension is at most {widestRow}, one row of that width in one array."));
         }
     }
 

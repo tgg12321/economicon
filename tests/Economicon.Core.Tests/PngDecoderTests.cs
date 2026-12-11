@@ -255,6 +255,26 @@ internal sealed class PngDecoderTests
         Assert.That(refusal.Message, Does.Contain("32"));
     }
 
+    [Test]
+    public void PngDecoder_MorePixelsThanAnArrayOfThemHolds_IsRefused()
+    {
+        var refusal = Assert.Throws<ArgumentOutOfRangeException>(
+            () => new PngDecoder(new PngLimits { MaxPixels = 600_000_000 }));
+
+        Assert.That(refusal!.Message, Does.Contain("MaxPixels"));
+        Assert.That(refusal.Message, Does.Contain("536870911"));
+    }
+
+    [Test]
+    public void PngDecoder_AWiderImageThanARowOfItHolds_IsRefused()
+    {
+        var refusal = Assert.Throws<ArgumentOutOfRangeException>(
+            () => new PngDecoder(new PngLimits { MaxDimension = 600_000_000 }));
+
+        Assert.That(refusal!.Message, Does.Contain("MaxDimension"));
+        Assert.That(refusal.Message, Does.Contain("536870911"));
+    }
+
     private static IEnumerable<int> EveryChunkSize() => Enumerable.Range(1, Split().DeflatedBytes);
 
     /// <summary>A picture small enough that every cut of its deflated data is one test case.</summary>
