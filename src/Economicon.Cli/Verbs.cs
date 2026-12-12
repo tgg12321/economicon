@@ -81,7 +81,9 @@ internal static class Verbs
         new(
             "hash-trail",
             "Writes the hash trail of one named trail: every value it hashes, each beside its hash, as the "
-                + "file two builds or two machines are compared by.",
+                + "file two builds or two machines are compared by. The trail 'engine' writes the engine's "
+                + "own numbers, IDs and one world's every tick; the trail 'content' writes the content "
+                + "fingerprint of the engine's generated pack, with and without a mod pack over it.",
             "<trail>",
             [
                 new("--out", "file", "Where the trail is written."),

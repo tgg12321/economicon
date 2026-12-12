@@ -75,6 +75,7 @@ public class HashTrailCommandTests
     [TestCase("hash-trail", "engine", "--out", "trail.txt", "extra")]
     [TestCase("hash-trail", "--out", "trail.txt")]
     [TestCase("hash-trail", "core-load", "--out", "trail.txt")]
+    [TestCase("hash-trail", "content")]
     [TestCase("hash-trail", "engine", "--json")]
     public void HashTrail_WithArgumentsItDoesNotKnow_ExitsTwo_AndSaysWhatItTakes(params string[] args)
     {
