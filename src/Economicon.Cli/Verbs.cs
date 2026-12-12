@@ -125,12 +125,15 @@ internal static class Verbs
                 new("--from", "index", "Which entry a list starts at, which an answer's next says."),
                 new("--max-bytes", "count", "The most bytes of state to read out of the snapshot."),
                 new("--entities", "count", "The most entity IDs the world a query is answered on may hold."),
+                new("--image", "file", "Write a picture of the grid store the query names to this file."),
+                new("--column", "index", "Which column of that store the picture is of, 0 where not given."),
             ],
             [
                 VerbExit.Ok(NothingWasWrong),
                 new(
                     ExitCode.NothingInTheSnapshot,
-                    "the snapshot holds no store, row, field, entity or series of the name the query gives"),
+                    "the snapshot holds no store, row, field, entity or series of the name the query gives, "
+                        + "or the store a picture was asked of is no grid of numbers in that column"),
                 VerbExit.UsageError(TheCommandLineWasWrong),
                 VerbExit.EngineError("the snapshot could not be read; the message says where reading stopped"),
             ],

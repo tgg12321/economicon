@@ -103,6 +103,30 @@ public class HelpCommandTests
     }
 
     /// <summary>
+    /// The options a picture of a store's column is asked for with, each with the argument it takes and the
+    /// exit code a store or a column no picture can be drawn from leaves: what an agent reads before it
+    /// draws one (.claude/rules/visibility.md).
+    /// </summary>
+    [Test]
+    public void Help_WithJson_GivesTheInspectVerbThePictureOptionsAndWhatARefusalExitsWith()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        var inspect = TheVerbNamed(output, "inspect");
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                inspect.GetProperty("options").EnumerateArray()
+                    .Where(option => option.GetProperty("name").GetString() is "--image" or "--column")
+                    .Select(option => (
+                        option.GetProperty("name").GetString(), option.GetProperty("argument").GetString())),
+                Is.EqualTo(new[] { ("--image", "file"), ("--column", "index") }));
+            Assert.That(ExitCodesOf(inspect), Does.Contain(ExitCode.NothingInTheSnapshot));
+            Assert.That(MeaningOf(inspect, ExitCode.NothingInTheSnapshot), Does.Contain("picture"));
+        });
+    }
+
+    /// <summary>
     /// The file formats this goal defines, each with the version its files carry, so a tool that reads a run
     /// knows which format it is about to read before it opens one.
     /// </summary>
@@ -217,6 +241,12 @@ public class HelpCommandTests
         .. TheVerbNamed(json, verb)
             .GetProperty("options").EnumerateArray().Select(option => option.GetProperty("name").GetString()!),
     ];
+
+    // What the verb says it leaves this code behind for.
+    private static string MeaningOf(JsonElement verb, int code) =>
+        verb.GetProperty("exitCodes").EnumerateArray()
+            .Single(listed => listed.GetProperty("code").GetInt32() == code)
+            .GetProperty("means").GetString()!;
 
     private static int[] ExitCodesOf(JsonElement verb) =>
         [.. verb.GetProperty("exitCodes").EnumerateArray().Select(code => code.GetProperty("code").GetInt32())];

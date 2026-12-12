@@ -44,6 +44,16 @@ internal static class InspectCommand
     /// </summary>
     public const int LargestLimit = 1_000;
 
+    /// <summary>Which column a picture is of where the command line picked none.</summary>
+    private const int FirstColumn = 0;
+
+    /// <summary>
+    /// How much of a picture is buffered on its way to the file: the size the PNG encoder cuts its pixel
+    /// data into, so a buffer holds one chunk of it (<see cref="FieldImageLoad"/> writes pictures the same
+    /// way).
+    /// </summary>
+    private const int PixelBufferBytes = 64 * 1024;
+
     /// <summary>
     /// How an answer on a snapshot is bounded: the same default page as a run's listings, and no page over
     /// what one command prints.
@@ -82,9 +92,66 @@ internal static class InspectCommand
             return ExitCode.EngineError;
         }
 
-        return asked.Query is { } query
-            ? Answer(saved, query, asked, host)
-            : Summarize(saved, asked, host.Output);
+        return (asked.Query, asked.Image) switch
+        {
+            ({ } query, { } file) => Draw(saved, query, file, asked, host),
+            ({ } query, _) => Answer(saved, query, asked, host),
+            _ => Summarize(saved, asked, host.Output),
+        };
+    }
+
+    /// <summary>
+    /// Writes a picture of one column of one of the snapshot's grid stores, and prints what the picture is:
+    /// the same description the engine gives whoever draws a column of a running world's store.
+    /// </summary>
+    private static int Draw(
+        SavedWorld saved, StateQuery query, string file, InspectOptions asked, VerbHost host)
+    {
+        using var reading = new SnapshotWorld(host.Catalog, host.Time);
+        using var described = new MemoryStream();
+        try
+        {
+            var into = reading.Restoring(saved, asked.Entities, out var whyNot);
+            if (into is null)
+            {
+                host.Error.WriteLine(whyNot);
+                return ExitCode.EngineError;
+            }
+
+            WriteThePicture(into, query.Id, asked.Column ?? FirstColumn, file, described);
+        }
+        catch (ByteFormatException refusal)
+        {
+            // The state is not this world's: the message says which store, and at which byte, said so.
+            host.Error.WriteLine(refusal.Message);
+            return ExitCode.EngineError;
+        }
+        catch (ArgumentException nothingToDraw)
+        {
+            // Every refusal of the picture is one of these, the one for a column the store has not among
+            // them: no store of that name, a store that is no grid, or a column of a kind nothing can draw.
+            host.Error.WriteLine(nothingToDraw.Message);
+            return ExitCode.NothingInTheSnapshot;
+        }
+        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+        {
+            host.Error.WriteLine($"Cannot write the picture '{file}': {problem.Message}");
+            return ExitCode.EngineError;
+        }
+
+        var json = Encoding.UTF8.GetString(described.GetBuffer(), 0, (int)described.Length);
+        if (asked.Json)
+        {
+            JsonAnswer.Write(host.Output, json);
+        }
+        else
+        {
+            // Where the file went first: the rest of the lines describe the picture that is now in it.
+            host.Output.WriteLine($"image {file}");
+            AnswerText.Write(json, host.Output);
+        }
+
+        return ExitCode.Ok;
     }
 
     private static int Summarize(SavedWorld saved, InspectOptions asked, TextWriter output)
@@ -144,6 +211,21 @@ internal static class InspectCommand
         }
 
         return ExitCode.Ok;
+    }
+
+    /// <summary>
+    /// Draws the column and writes it to <paramref name="file"/>, describing it into
+    /// <paramref name="described"/>. Drawn before the file is opened, so a store or a column no picture can
+    /// be drawn from leaves nothing behind where the command line asked for one.
+    /// </summary>
+    private static void WriteThePicture(
+        World into, NamespacedId store, int column, string file, Stream described)
+    {
+        var image = GridStoreImage.Of(new FieldRasterizer(), into, store, column);
+        FieldImageJson.Write(image.Description, described);
+        using var png = new FileStream(
+            file, FileMode.Create, FileAccess.Write, FileShare.Read, PixelBufferBytes);
+        new PngEncoder().Write(png, image.Description.Width, image.Description.Height, image.Pixels);
     }
 
     private static void WriteText(SnapshotReport report, TextWriter output)

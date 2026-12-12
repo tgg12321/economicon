@@ -50,6 +50,17 @@ internal sealed class SnapshotFolder : IDisposable
     /// <summary>The path a file of this name would have, whether it was written or not.</summary>
     public string PathOf(string name) => System.IO.Path.Combine(Path, name);
 
+    /// <summary>
+    /// The path of a file something else is about to write here, a picture a command writes among them, so
+    /// that dispose counts it as one of this folder's own and removes it with the rest.
+    /// </summary>
+    public string PathOfOneToBeWritten(string name)
+    {
+        var path = PathOf(name);
+        _written.Add(path);
+        return path;
+    }
+
     public void Dispose()
     {
         var strangers = Directory.GetFileSystemEntries(Path, "*", SearchOption.AllDirectories)
