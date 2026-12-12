@@ -27,13 +27,22 @@ public class ContentValidateResolvingTests
 
     private const string Other = "sample:thing-002";
 
+    /// <summary>A def whose one reference names <see cref="Spare"/> rather than another loaded def.</summary>
+    private const string Referrer = "sample:thing-003";
+
+    /// <summary>The def <see cref="Referrer"/> refers to, which the last pack of the set can cut away.</summary>
+    private const string Spare = "sample:thing-004";
+
     /// <summary>A def chain longer than any def may inherit through, so one def of it is past the limit.</summary>
     private const int ChainTooLong = 20;
 
-    /// <summary>The fields of a whole sample thing, which a def and a replacing body both write in full.</summary>
-    private const string TheFields =
-        "\"count\": 1, \"rate\": 0.5, \"enabled\": true, \"label\": \"one\", \"needs\": \"sample:thing-001\", "
+    /// <summary>The fields of a whole sample thing other than the one reference it holds.</summary>
+    private const string TheFieldsBesideTheReference =
+        "\"count\": 1, \"rate\": 0.5, \"enabled\": true, \"label\": \"one\", "
         + "\"steps\": [1, 2], \"measure\": { \"weight\": 0.25, \"limit\": 4 }";
+
+    /// <summary>The fields of a whole sample thing, which a def and a replacing body both write in full.</summary>
+    private const string TheFields = "\"needs\": \"" + Thing + "\", " + TheFieldsBesideTheReference;
 
     /// <summary>The fields of a whole def of the second sample def type, whose fields are all lists.</summary>
     private const string TheGroupsFields =
@@ -45,6 +54,17 @@ public class ContentValidateResolvingTests
         "parent-cycle", "parent-chain-too-long", "missing-parent", "def-id-already-declared",
         "operation-on-missing-def",
     ];
+
+    /// <summary>
+    /// The one kind the references stage reports (<c>m3-defs-database</c>), which the same pack set holds:
+    /// it is told once the stage before it is clean, never beside a resolving fault (design section 7).
+    /// </summary>
+    private static readonly string[] JustTheBrokenReference = ["missing-reference"];
+
+    private static readonly string[] JustTheBasePack = ["base"];
+
+    private static readonly string[] TheReferringDefAndTheDefThatIsGone =
+        ["sample:thing", Referrer, "needs", Spare];
 
     private static readonly string[] TheBasePacksParentThenTheModsOperation = ["base", "mod"];
 
@@ -224,6 +244,44 @@ public class ContentValidateResolvingTests
         });
     }
 
+    // The one pack set holds every kind of both stage-(c) lanes: this goal's resolving faults and the broken
+    // reference m3-defs-database reports. What one run says is what the stage order promises - every
+    // resolving fault at once, and nothing of the stage after it (design section 7, no follow-on faults).
+    [Test]
+    public void ContentValidate_EveryResolvingFaultBesideAReferenceToARemovedDef_ReportsTheResolvingFaults()
+    {
+        using var folder = PackFolder.Create();
+        var packs = EveryFaultSeeded(folder, sound: false, breakAReference: true);
+
+        var run = Validate(packs);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(ContentFaults), run.Error);
+            Assert.That(KindsReported(run.Output), Is.EquivalentTo(EveryResolvingFault));
+        });
+    }
+
+    // The same pack set with its resolving faults fixed: now the stage after them runs, and the reference the
+    // last pack's remove left broken is the one thing the run reports.
+    [Test]
+    public void ContentValidate_TheSameFilesWithOnlyTheReferenceBroken_ReportsThatReferenceAlone()
+    {
+        using var folder = PackFolder.Create();
+        var packs = EveryFaultSeeded(folder, sound: true, breakAReference: true);
+
+        var run = Validate(packs);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(ContentFaults), run.Error);
+            Assert.That(KindsReported(run.Output), Is.EquivalentTo(JustTheBrokenReference));
+            Assert.That(PacksReported(run.Output), Is.EqualTo(JustTheBasePack));
+            Assert.That(Ids(Shown(Errors(run.Output), 0)), Is.EqualTo(TheReferringDefAndTheDefThatIsGone));
+            Assert.That(Also(Shown(Errors(run.Output), 0)).GetProperty("pack").GetString(), Is.EqualTo("zcut"));
+        });
+    }
+
     [Test]
     public void ContentValidate_TheSameFilesWithoutTheFaults_ExitsZeroWithNoError()
     {
@@ -340,9 +398,11 @@ public class ContentValidateResolvingTests
 
     /// <summary>
     /// A pack set with one file per fault kind this stage adds, or the same files with nothing wrong with
-    /// them, which the same run must accept.
+    /// them, which the same run must accept. It holds the references stage's kind as well: a third pack cuts
+    /// away either the def the referring def names (and the reference is left broken) or the referring def
+    /// itself (and the remove is what a mod does to cut content out, so it is no fault at all).
     /// </summary>
-    private static string[] EveryFaultSeeded(PackFolder folder, bool sound)
+    private static string[] EveryFaultSeeded(PackFolder folder, bool sound, bool breakAReference = false)
     {
         var basePack = folder.Pack(
             "base",
@@ -352,13 +412,18 @@ public class ContentValidateResolvingTests
                 Whole("sample:ring-b", Parent("sample:ring-a")))),
             ("defs/deep.json", FileOf(Chain(sound ? 4 : ChainTooLong, "sample:deep"))),
             ("defs/orphan.json", FileOf(Whole("sample:orphan", Parent(sound ? Thing : "sample:nobody")))),
+            ("defs/refers.json", FileOf(Referring(Referrer, Spare), Whole(Spare))),
             ("defs/keep.json", FileOf(Whole(Thing))));
         var mod = folder.Pack(
             "mod",
             PackFolder.Manifest("mod", dependencies: "base"),
             ("defs/add.json", FileOf(Operation("add", sound ? "sample:brought-in" : Thing, TheFields))),
             ("defs/missing.json", FileOf(Operation("patch", sound ? Thing : "sample:nowhere"))));
-        return [basePack, mod];
+        var cut = folder.Pack(
+            "zcut",
+            PackFolder.Manifest("zcut", dependencies: "base"),
+            ("defs/cut.json", FileOf(Operation("remove", breakAReference ? Spare : Referrer))));
+        return [basePack, mod, cut];
     }
 
     /// <summary>The pack set one boundary case is seeded on, with nothing else wrong with it.</summary>
@@ -441,6 +506,10 @@ public class ContentValidateResolvingTests
     private static string FileOf(params string[] entries) =>
         "[\n" + string.Join(",\n", entries.Select(entry => "  " + entry)) + "\n]";
 
+    /// <summary>A whole def of the sample thing type whose one reference names the def given.</summary>
+    private static string Referring(string id, string to) =>
+        $"{{ \"type\": \"sample:thing\", \"id\": \"{id}\", \"needs\": \"{to}\", {TheFieldsBesideTheReference} }}";
+
     /// <summary>A whole def of the sample thing type, on one line.</summary>
     private static string Whole(string id, string extra = "") =>
         $"{{ \"type\": \"sample:thing\", \"id\": \"{id}\", {TheFields}{extra} }}";
@@ -506,6 +575,9 @@ public class ContentValidateResolvingTests
 
     private static string[] Ids(JsonElement fault) =>
         [.. fault.GetProperty("ids").EnumerateArray().Select(id => id.GetString()!)];
+
+    private static JsonElement Errors(string output) =>
+        JsonDocument.Parse(output).RootElement.GetProperty("errors");
 
     private static string[] KindsReported(string output) => Reported(output, "kind");
 
