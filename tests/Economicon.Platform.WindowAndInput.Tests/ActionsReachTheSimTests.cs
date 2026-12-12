@@ -174,7 +174,7 @@ public class ActionsReachTheSimTests
                 ChunkSize = 16,
                 MaximumLiveEntityIds = 16,
                 TimedTickCapacity = 1,
-                HashInterval = 1,
+                CheckpointInterval = 1,
                 HashTickCapacity = 64,
             }.Build();
 
