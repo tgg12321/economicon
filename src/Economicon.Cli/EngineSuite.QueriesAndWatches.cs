@@ -22,7 +22,7 @@ public sealed partial class EngineSuite
         Maximum: TimeSpan.FromMilliseconds(100));
 
     // The queries and the watches, in the order one pass of the suite runs them.
-    private BenchmarkScenario[] QueryAndWatchScenarios() => [LiveQueryScenario()];
+    private BenchmarkScenario[] QueryAndWatchScenarios() => [LiveQueryScenario(), SnapshotQueryScenario()];
 
     // The whole of a store as a query: that shape has no constructor of its own, so it is written as a host
     // writes it on the command line and read back (StateQuery.Forms). The reason is thrown rather than

@@ -46,6 +46,7 @@ public class EngineSuiteTests
     private const string ContentLoadName = "engine:content-load";
     private const string PatchedContentLoadName = "engine:patched-content-load";
     private const string LiveQuery = "engine:live-query";
+    private const string SnapshotQuery = "engine:snapshot-query";
 
     // content-load's definition: content-read's own pack read, bound, its references resolved and its
     // database built a tick - the whole load a game runs. content-read's tick counts, for content-read's
@@ -286,6 +287,7 @@ public class EngineSuiteTests
                 CoreLoadRunReport, WithNoDiagnostics, WithCaptureOff, WithCaptureOn, SweepLoadSolo, SweepLoad,
                 EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad,
                 LiveQuery,
+                SnapshotQuery,
             }));
         Assert.That(Named(scenarios, DiagLoad).WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(Named(scenarios, DiagLoad).MeasuredTicks, Is.EqualTo(MeasuredTicks));
@@ -510,6 +512,7 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, EngineSuite.PublishLoadNoViewName, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, EngineSuite.PublishLoadName, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, LiveQuery, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, SnapshotQuery, new ScenarioBaseline(0, 0, 0));
 
         // One picture of the scenario's own grid, so the pass's whole output can be checked below without a
         // size written down here: a picture's compressed length is not promised between .NET versions or
@@ -912,7 +915,8 @@ public class EngineSuiteTests
         string[] thatCount =
             [HashLoadScenario, EntityLoad, CoreLoad, CommandLoad, CoreLoadInSession, CoreLoadRunReport,
                 WithNoDiagnostics, WithCaptureOff, WithCaptureOn, SweepLoadSolo, SweepLoad,
-                EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad];
+                EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad,
+                SnapshotQuery];
 
         var thatCountNothing = scenarios.Where(
             scenario => !thatCount.Contains(scenario.Name, StringComparer.Ordinal));
@@ -964,7 +968,8 @@ public class EngineSuiteTests
         var scenarios = engine.Scenarios();
         BenchmarkScenario[] thatRunNoWorld =
         [
-            .. new[] { FixedMath, DMath, RngDraws, EntityIds, HashLoadScenario, FieldImage, LiveQuery }.Select(name => Named(scenarios, name)),
+            .. new[] { FixedMath, DMath, RngDraws, EntityIds, HashLoadScenario, FieldImage, LiveQuery,
+                SnapshotQuery }.Select(name => Named(scenarios, name)),
             Named(scenarios, JobsLoadOnOneThread),
             Named(scenarios, JobsLoadOnEightThreads),
         ];
@@ -1165,6 +1170,71 @@ public class EngineSuiteTests
         Assert.That(exitCode, Is.Zero, output.ToString());
     }
 
+    // snapshot-query's definition: the default page of autosave-load's large grid, read out of that world's
+    // snapshot on a file of its own, timed from opening the file to the finished JSON (goal.md, *How it is
+    // measured*). A tick of tens of milliseconds gets one of the short counts the suite uses for them: 21
+    // measured ticks put the median on the eleventh, and the slowest tick is its 99th percentile, which is
+    // the stricter reading and costs nothing here, because all three of the budget's numbers are the same.
+    private const int SnapshotQueryWarmUpTicks = 5;
+    private const int SnapshotQueryMeasuredTicks = 21;
+
+    [Test]
+    public void Scenarios_TheEnginesSuite_HoldSnapshotQueryAtAutosaveLoadsWorldAndTheQueryBudget()
+    {
+        using var engine = new EngineSuite();
+
+        var scenario = Named(engine.Scenarios(), SnapshotQuery);
+
+        Assert.That(scenario.WarmUpTicks, Is.EqualTo(SnapshotQueryWarmUpTicks));
+        Assert.That(scenario.MeasuredTicks, Is.EqualTo(SnapshotQueryMeasuredTicks));
+
+        // Reading a save back is loading and not a tick: the state it decompresses is tens of megabytes a
+        // query, which the report says and nothing judges (EngineSuite.SnapshotQuery.cs).
+        Assert.That(scenario.MayAllocate, Is.True);
+        Assert.That(scenario.Budget, Is.EqualTo(new TickBudget(
+            Median: TimeSpan.FromMilliseconds(QueryBudgetMilliseconds),
+            Percentile99: TimeSpan.FromMilliseconds(QueryBudgetMilliseconds),
+            Maximum: TimeSpan.FromMilliseconds(QueryBudgetMilliseconds))));
+    }
+
+    // The verb handed this scenario alone, so the page and the bytes checked below are its own queries'.
+    [Test]
+    [Category("Slow")]
+    public void Bench_TheEnginesSuite_RunsEveryTickOfSnapshotQuery_AndReadsTheWholeFileForItsPage()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, SnapshotQuery, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [Named(engine.Scenarios(), SnapshotQuery)]);
+
+        Assert.That(error.ToString(), Is.Empty);
+
+        // The page of the large grid, out of the JSON the pass's last query wrote: a pass whose snapshot
+        // held an empty grid, or that answered a page of another size, reaches another line.
+        Assert.That(
+            output.ToString(),
+            Does.Contain($"produced {ScenarioSettings.DefaultPageSize} rows of {HashLoad.RowsPerTick},"));
+
+        // Every byte of the file for a page of twenty rows: the reader decompresses chunk after chunk to the
+        // end of the stream, which is what this scenario prices (progress.md, T5).
+        Assert.That(engine.SnapshotQueryFileBytes, Is.GreaterThan(0));
+        Assert.That(engine.SnapshotQueryBytesRead, Is.EqualTo(engine.SnapshotQueryFileBytes));
+
+        // The whole report as the message, as the pass of the whole suite gives it.
+        Assert.That(exitCode, Is.Zero, output.ToString());
+    }
+
     [Test]
     public void Scenarios_SerializeLoadBeforeAPass_HasEntityIdsTickCountsAndNoRecordReadBack()
     {
@@ -1289,7 +1359,7 @@ public class EngineSuiteTests
             Is.EqualTo(new[]
             {
                 PackOrder, ContentRead, ContentLoadName, PatchedContentLoadName, SweepLoadSolo,
-                SweepLoad,
+                SweepLoad, SnapshotQuery,
             }));
     }
 
