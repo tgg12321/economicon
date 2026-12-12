@@ -11,11 +11,16 @@ namespace Economicon.Cli;
 /// machine: the JIT and NativeAOT builds print the same bytes there.
 /// </summary>
 internal sealed record EngineDescription(
-    string Engine, int ContractVersion, IReadOnlyList<EngineAssembly> Assemblies, int JobThreads)
+    string Engine,
+    int ContractVersion,
+    int SimulationVersion,
+    IReadOnlyList<EngineAssembly> Assemblies,
+    int JobThreads)
 {
     public static EngineDescription OfThisBuild() => new(
         EngineInfo.Name,
         EngineInfo.ContractVersion,
+        EngineInfo.SimulationVersion,
         [
             EngineAssembly.Holding(typeof(EngineInfo)),
             EngineAssembly.Holding(typeof(World)),

@@ -23,7 +23,7 @@ public class InfoCommandTests
         // builds read alike on it: the job threads econ hands a scheduler by default (work/m1-jobs/goal.md,
         // *Done when*, "Visible").
         var engine = $$"""
-            {"engine":"{{EngineInfo.Name}}","contractVersion":{{EngineInfo.ContractVersion}},
+            {"engine":"{{EngineInfo.Name}}","contractVersion":{{EngineInfo.ContractVersion}},"simulationVersion":{{EngineInfo.SimulationVersion}},
             """;
         var assemblies = $$"""
             "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"econ","tier":null}],"jobThreads":{{JobThreads.Default}}}
@@ -65,6 +65,9 @@ public class InfoCommandTests
             Assert.That(exitCode, Is.Zero);
             Assert.That(output.ToString(), Does.StartWith(EngineInfo.Name).And.Not.Contain("{"));
             Assert.That(output.ToString(), Does.Contain($"Job threads by default: {JobThreads.Default}"));
+            Assert.That(
+                output.ToString(),
+                Does.Contain($"Simulation version: {EngineInfo.SimulationVersion}"));
             Assert.That(error.ToString(), Is.Empty);
         });
     }

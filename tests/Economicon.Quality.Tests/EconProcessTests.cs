@@ -27,7 +27,7 @@ public class EconProcessTests
         var econ = await RunEconAsync("info", "--json");
 
         var engine = $$"""
-            {"engine":"{{EngineInfo.Name}}","contractVersion":{{EngineInfo.ContractVersion}},
+            {"engine":"{{EngineInfo.Name}}","contractVersion":{{EngineInfo.ContractVersion}},"simulationVersion":{{EngineInfo.SimulationVersion}},
             """;
         // The job threads are the one fact about the machine in the line: the process started here may use
         // the processors this one may, so it reads the count this test reads (work/m1-jobs/goal.md, *Done
