@@ -1,3 +1,3 @@
-**Now:** A player's add-on can change which key does what; every step of this goal is done
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-12T07:28:00Z
+**Updated:** 2026-12-12T08:05:00Z
