@@ -779,3 +779,142 @@ playback of the same scenario reads `13`.
   comes near one.
 - A playback's own hash trail is not printed, only its last hash and the first difference. `econ hash-trail`
   reads a run folder's report; a trail straight off a playback is what `m2-diff-bisect` will want.
+
+## 2026-12-12 — T7: a replay recorded on another engine version or module list is refused
+
+**What changed.** A playback now checks what recorded the replay before it builds a world, so no tick of a
+replay that can mean nothing on this build ever runs.
+
+*The refusal* (`src/Economicon.Persistence/ReplayRecordedElsewhereException.cs`). One exception type for
+"recorded on something this playback is not", an `InvalidOperationException` so a caller that already
+catches a replay it cannot play keeps working. Its message names what differs with both values — *"The
+replay was recorded on a different engine version: it records 2, and the playback has 1."* — and the same
+three parts hang off it apart (`What`, `Recorded`, `Here`) so a tool branches on them without reading
+English.
+
+*The check* (`src/Economicon.Persistence/ReplayedRun.cs`). `Of` gained a fourth, optional parameter,
+`IReadOnlyList<ReplayModule>? playing = null`, and refuses before `TheWorldOf` is called:
+
+- the replay's simulation version against `EngineInfo.SimulationVersion` (a compile-time constant nothing in
+  the build stamps, so the regular and native builds of one commit are the same engine version);
+- where `playing` is given, every module the replay names has to be in it at the same version, and every
+  module in `playing` has to be one the replay names. Ids and versions are compared, not order: the world is
+  built from the list the replay records;
+- `TheModulesOf` refuses the same way, with the same type, for a module the delegate cannot answer for or
+  answers at another version. T6's progress entry already claimed this; the code only does it now.
+
+*The verb* (`src/Economicon.Cli/ReplayCommand.cs`, `ReplayRefusal.cs`, `EconJsonContext.cs`, `Verbs.cs`).
+`econ replay` catches the refusal, writes `Cannot play '<the file>' back: <message>` to the error output in
+both modes, and with `--json` puts the refusal on the output as one line opening with `"pass":false`. Exit 2,
+the code T2 recorded. The verb's exit-2 text in the table now says so, which is what `econ help --json`
+prints. `PlayItBack` was split (`TheRefusalOf`, `PlayToTheEnd`) to stay inside the method-length rule.
+
+*The document* (`docs/formats/replay-file.md`): a new *Playing one back* section listing the four cases, the
+exception, exit code 2 and what `--json` carries.
+
+**Evidence.**
+
+- `GREEN in 44.6s` — build 16.4s, tests (fast) 23.8s, guard scan 4.4s. (The run before it was red on
+  `NoTestFileButTheSampleDataPacksOwn_NamesOne` taking 3.3s against a 3s fast-test budget — an unrelated
+  content test, timing out on a busy machine; green on the next run and every run since.)
+- `tests/Economicon.Persistence.Tests/ReplayRecordedElsewhereTests.cs` (8, `Passed! Failed: 0, Passed: 112`
+  for the project): a replay of another engine version is refused naming both versions;
+  `Of_AReplayRecordedByAnotherEngineVersion_ComparesTheVersionTheEngineDeclares` (acceptance 4); it is
+  refused **before it asks for a module** (the module delegate is counted and never called); a module the
+  caller has not, a module at another version, a module missing from a declared `playing` list and a module
+  in `playing` the replay does not name are each refused naming the module and both values; and a playback
+  on exactly the modules the replay names still plays every checkpoint.
+- `tests/Economicon.Cli.Tests` (`Passed! Failed: 0, Passed: 47` for the replay and help tests):
+  `Replay_OfAReplayRecordedByAnotherEngineVersion_SaysBothVersionsAndExitsTwo` (exit 2, the file, both
+  versions, nothing on the output), `Replay_WithJsonOfAReplayRecordedByAnotherEngineVersion_SaysWhatDiffersFieldForField`
+  (against the new golden), `Replay_OfAReplayRecordedByAModuleThisBinaryHasNot_SaysWhichModuleAndThatItHasNone`,
+  `Help_WithJson_SaysReplayExitsTwoOnAReplayRecordedElsewhere` (acceptance 3).
+- **Looked at by hand** (visibility rule): the turn-order scenario recorded with `econ run`
+  (*Ran 'engine:turn-order': 6 of 6 ticks of 1 systems, seed 1. Pass.*), its replay copied into a scratch
+  folder with 9 written over the simulation version, then played back three ways:
+
+```
+$ econ replay tmp/t7/elsewhere.erpl
+Cannot play 'tmp/t7/elsewhere.erpl' back: The replay was recorded on a different engine version: it records 9, and the playback has 1.
+exit=2
+
+$ econ replay tmp/t7/elsewhere.erpl --json
+{"pass":false,"what":"engine version","recorded":"9","here":"1","message":"The replay was recorded on a different engine version: it records 9, and the playback has 1."}
+exit=2
+```
+
+  The untouched replay in the run folder still played: *Played the replay back: 6 of 6 checkpoints over 6
+  ticks. Pass.*, final hash `db328d2d95c105c5`, exit 0. `econ help --json` prints exit 2 of `replay` as *"a
+  usage error: an unknown option, a replay this build cannot read, or one recorded on another engine version
+  or another module list, which means nothing here"*.
+
+### Decision: what an "extra module" is compared against (T7, 2026-12-12)
+
+**Question:** acceptance 1 wants a replay refused for *an extra module*, but `ReplayedRun` builds the world
+from the replay's **own** module list and takes its modules as `Func<NamespacedId, IModule?>`
+(`src/Economicon.Persistence/ReplayedRun.cs`, T6's decision). A delegate cannot be enumerated, so a module
+the playback has and the replay does not name can never reach the world, and nothing in the engine could
+notice one.
+
+**Options:** *compare against the host's whole catalog* — `econ replay` would hand over the engine
+catalog's five modules (`src/Economicon.Cli/ModuleCatalog.cs`: `diag:load`, `engine:schedule-load`,
+`engine:core-load`, `engine:autosave-load`, `engine:turn-order`) while a turn-order replay names one, so
+**every** replay the CLI can play would be refused; the check would be wrong for the one caller the goal
+has. *drop the case* — leaves an acceptance item unmet and gives a lockstep host no way to say "this is the
+module set I am playing on", which is the check a replay wants before it accepts one (the design doc's
+section 6 pairs a replay with the module list that recorded it). *an optional declared list* — a fourth
+parameter, `IReadOnlyList<ReplayModule>? playing = null`: null leaves the replay's own list standing (what
+`econ replay` passes, so the CLI is unchanged), and a caller that knows the set it is playing on gets the
+exact comparison, both ways.
+
+**Sources:** `src/Economicon.Persistence/ReplayedRun.cs`, `src/Economicon.Cli/ModuleCatalog.cs` and
+`src/Economicon.Cli/ReplayCommand.cs`, read this session; `work/m2-replays/goal.md` acceptance 1; T6's
+decision record above on how a caller supplies the modules a replay names.
+
+**Chosen:** the optional declared list. It is the only option where the refusal is right for both callers,
+it costs the CLI nothing, and the three cases the CLI *can* reach (engine version, a module it has not, a
+module at another version) are refused on both paths. To change it later: the parameter is optional, so
+requiring the list would be a breaking change to one public method and its callers.
+
+### Decision: what `econ replay --json` says of a replay it refuses (T7, 2026-12-12)
+
+**Question:** every other error of the verb goes to the error output as a line of English and leaves the
+output empty, with `--json` or without. A refusal is the one error an agent is meant to act on, and
+`.claude/rules/visibility.md` wants whatever a feature adds readable as JSON.
+
+**Options:** *the message alone, output empty* — consistent with the verb's other errors
+(`src/Economicon.Cli/RunCommand.cs`), but a tool running `--json` gets nothing to parse and has to read
+English to tell a refusal from a crash. *a JSON refusal on the output* — one line,
+`{"pass":false,"what":...,"recorded":...,"here":...,"message":...}`, pinned by
+`tests/Economicon.Cli.Tests/ReplayRefusedJson.verified.txt`; it opens with `pass`, the field
+`ReplaySummary` opens with, so a tool reads whether the playback held from the same field whichever answer
+it got, and the message still goes to the error output for a person.
+
+**Sources:** `src/Economicon.Cli/RunCommand.cs`, `src/Economicon.Cli/ReplaySummary.cs` and
+`src/Economicon.Cli/ReplayCommand.cs`, read this session.
+
+**Chosen:** the JSON refusal on the output, and the message on the error output in both modes. To change it
+later: one golden file and one `catch`.
+
+**Notes for review added by this change.**
+
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt : changed (the declared public API)`: the refusal is
+  public API — `ReplayRecordedElsewhereException` with `What`, `Recorded` and `Here`, and `ReplayedRun.Of`'s
+  fourth optional parameter.
+- `tests/Economicon.Cli.Tests/ReplayRefusedJson.verified.txt : changed (golden files)`: a new golden pinning
+  what `econ replay --json` says of a refused replay, field for field (acceptance 2).
+- Two tests of this branch's own earlier tasks changed, neither of which the guard scan lists (both were
+  added on this branch, not on `main`): `ReplayedRunTests.Of_AReplayNamingAModuleTheCallerHasNot_RefusesNamingTheModule`
+  was deleted because NUnit's `Assert.Throws<InvalidOperationException>` demands an exact type and the type
+  thrown is now the derived one — the new test file covers the same case and also asserts the module's
+  recorded version; and the CLI's `Replay_OfAReplayRecordedByAModuleThisBinaryHasNot_SaysWhichModuleAndWhatItHas`
+  was renamed to `...AndThatItHasNone`, because the message now names what the playback has instead of that
+  module rather than listing the whole catalog.
+
+**Follow-ups** (not tasks):
+
+- A refusal for a module at another version, and for a module the replay does not name, is tested on the
+  public call only. The CLI could reach the version case with a catalog holding a module at another version;
+  the engine's own catalog cannot, so it would need a test module written for it.
+- `econ replay` passes no `playing` list, so the CLI never reaches the extra-module case. A lockstep host is
+  the first caller that will want it.
