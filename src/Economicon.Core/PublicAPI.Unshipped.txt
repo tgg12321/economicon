@@ -543,3 +543,28 @@ Economicon.Core.ScenarioPublications.ReaderWaits.get -> long
 Economicon.Core.ScenarioPublications.Rows.get -> System.ReadOnlySpan<long>
 Economicon.Core.ScenarioPublications.ScenarioPublications(long[]! copyNanoseconds, long[]! rows, long[]! bytes, int copied, long simWaits, long readerWaits) -> void
 Economicon.Core.ScenarioPublications.SimWaits.get -> long
+Economicon.Core.StateQuery
+Economicon.Core.StateQuery.Entity.get -> Economicon.Core.EntityId?
+Economicon.Core.StateQuery.Equals(Economicon.Core.StateQuery other) -> bool
+Economicon.Core.StateQuery.Field.get -> int
+Economicon.Core.StateQuery.Id.get -> Economicon.Core.NamespacedId
+Economicon.Core.StateQuery.NamesAnEntity.get -> bool
+Economicon.Core.StateQuery.Row.get -> int
+Economicon.Core.StateQuery.Shape.get -> Economicon.Core.StateQueryShape
+Economicon.Core.StateQuery.StateQuery() -> void
+Economicon.Core.StateQueryShape
+Economicon.Core.StateQueryShape.Entity = 3 -> Economicon.Core.StateQueryShape
+Economicon.Core.StateQueryShape.Field = 2 -> Economicon.Core.StateQueryShape
+Economicon.Core.StateQueryShape.Row = 1 -> Economicon.Core.StateQueryShape
+Economicon.Core.StateQueryShape.Series = 4 -> Economicon.Core.StateQueryShape
+Economicon.Core.StateQueryShape.Store = 0 -> Economicon.Core.StateQueryShape
+const Economicon.Core.StateQuery.EntityForm = "pack:name/slot#reuse/field" -> string!
+const Economicon.Core.StateQuery.Form = "pack:name/row/field" -> string!
+const Economicon.Core.StateQuery.SeriesForm = "metric/pack:name" -> string!
+override Economicon.Core.StateQuery.GetHashCode() -> int
+override Economicon.Core.StateQuery.ToString() -> string!
+static Economicon.Core.StateQuery.Forms.get -> System.Collections.Immutable.ImmutableArray<string!>
+static Economicon.Core.StateQuery.ReasonItIsNotAQuery(string? text, out Economicon.Core.StateQuery query) -> string?
+static Economicon.Core.StateQuery.operator !=(Economicon.Core.StateQuery left, Economicon.Core.StateQuery right) -> bool
+static Economicon.Core.StateQuery.operator ==(Economicon.Core.StateQuery left, Economicon.Core.StateQuery right) -> bool
+~override Economicon.Core.StateQuery.Equals(object obj) -> bool
