@@ -177,6 +177,24 @@ jobs:
           grep -o '"hashTrail":\[[^]]*\]' "$RUNNER_TEMP"/core-load-aot/*/report.json > "$RUNNER_TEMP/core-load-trail-aot.txt"
           wc -c "$RUNNER_TEMP/core-load-trail-aot.txt"
           cmp "$RUNNER_TEMP/core-load-trail-jit.txt" "$RUNNER_TEMP/core-load-trail-aot.txt"
+      # Every scenario the engine ships, recorded by the regular build and played back by the build games
+      # ship as (work/m2-replays/goal.md, Done when, "A recording plays back under the shipping build"). A
+      # replay is only worth writing if another binary reads it, so the recording and the playback are two
+      # different builds of the engine here. The loop walks the shipped folder itself, so a scenario file
+      # added later joins this step with nothing to change. Each run gets a runs folder of its own, so the
+      # folder holds exactly one run and the path needs no run id; test -f fails the step when a run wrote no
+      # replay at all. Two worker threads and not the eight some of the files ask for, as above: a hosted
+      # runner has four logical CPUs, and a thread count never reaches a result. No pipe after either
+      # command: the step must fail on the program's own exit code.
+      - name: Replay every shipped scenario with the native binary
+        run: |
+          for scenario in scenarios/*.json; do
+            name=$(basename "$scenario" .json)
+            dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll run "$scenario" --runs "$RUNNER_TEMP/replays/$name" --threads 2 --json
+            replay=$(echo "$RUNNER_TEMP/replays/$name"/*/replay.erpl)
+            test -f "$replay"
+            "$RUNNER_TEMP/econ-aot/econ" replay "$replay" --threads 2 --json
+          done
       # The shipping path is NativeAOT (design section 9), so the diag-load benchmark is published and run the
       # same way. A shared runner's ticks are too noisy to judge a time, so the binary is run with
       # --allocation-only: its exit code then covers a crash and a byte allocated on the tick's thread, and

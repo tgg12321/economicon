@@ -1206,3 +1206,125 @@ with the defaults.
   instead, which this goal's reader deliberately does not do.
 - The fast check flaked once in T8 on a loaded machine (a 4.2s start-up against the 3s limit in
   `Economicon.Session.Tests`). It did not recur in this task.
+
+## T10 - The replay budget in `econ bench`, its baseline, and a native replay of every shipped run (2026-12-12)
+
+`econ bench engine` gained `engine:core-load-replay`
+(`src/Economicon.Cli/EngineSuite.ReplayLoad.cs`). It plays back the very recording the existing
+`engine:core-load-run-report` scenario writes: that scenario runs the shipped `core-load.json` for
+100 fill + 300 warm-up + 1,001 measured = 1,401 ticks on 8 worker threads with a replay recorded, and the new
+scenario reads that file, rebuilds the world through `ReplayedRun.Of` and replays the same 1,301 warm-up and
+measured ticks on the same 8 threads in the same process. Its `MedianLimit` is the run-report scenario at
+110 %, so the ratio is judged against the recorded run measured in the same pass, and `BytesAllowedPerTick`
+is 0 with `MayAllocate` false, so a byte on the sim thread or on a tick worker fails it. `--json` reports both
+medians, the ratio and the limit under `medianLimit`, `allocatedBytes` for each, and the replay's own
+`replayBytes`, `replayReadNanoseconds`, `worldBuiltNanoseconds`, `ticksPlayed` and `checkpointsCompared`
+counts. `ScenarioRun.FlushTheReplay()` is new: a caller that plays a run back before the run ends asks for the
+flush, because finishing the run closes its report.
+
+**The numbers.** Owner's PC: AMD Ryzen 9 9950X3D 16-Core, x64, Windows, 16 logical processors, Release build,
+the agent job pinned to processors 16-31 (mask 0xFFFF0000) while the owner played a game on the other half.
+
+| pass | recorded run median | replay median | ratio (limit 1.10) | replay p99 | replay max | hitches | bytes/tick | final hash |
+|------|--------------------|---------------|--------------------|------------|------------|---------|------------|------------|
+| 2 | 1,973,400 ns | 1,995,500 ns | 1.011 | 2,320,000 ns | 2,959,200 ns | 0 | 0 | 0x6CF0D71E08FB928E |
+| 3 | 1,974,900 ns | 1,971,000 ns | 0.998 | 2,136,000 ns | 2,353,400 ns | 0 | 0 | 0x6CF0D71E08FB928E |
+| 4 | 1,940,800 ns | 1,936,700 ns | 0.998 | 2,073,800 ns | 2,354,900 ns | 0 | 0 | 0x6CF0D71E08FB928E |
+| 6 | 2,009,400 ns | 1,997,700 ns | 0.994 | 2,183,000 ns | 2,517,500 ns | 0 | 0 | 0x6CF0D71E08FB928E |
+| 7 | 1,963,600 ns | 1,960,800 ns | 0.999 | 2,116,500 ns | 2,217,800 ns | 0 | 0 | 0x6CF0D71E08FB928E |
+
+The replay's final state hash equals the recorded run's in every pass, and so does every store hash, which is
+what makes the time comparison meaningful: the same 1,301 ticks of the same world. Beside the ticks, the
+replay file is 29,550 bytes for 1,401 ticks of checkpoints and commands, reading it took 12.2-13.1 ms and
+building the world from it 7.8-8.0 ms.
+
+Two further passes were thrown away rather than used: pass 1 and pass 5 both showed 8-9 hitches and a p99
+of 12-13 ms across the whole second half of the suite, with three or four unrelated scenarios failing the
+same way. `Get-Counter '\Processor(_Total)\% Processor Time'` read 35-50 % busy with a game and a launcher at
+the top of the process list, so those two passes measured the machine, not the code. The recorder agrees: it
+stores a run as part of a baseline only when the run is within its own budget and allocated nothing
+(`BaselineJudgement.OnlyTheBaselineIsMissing`), so neither pass contributed a run.
+
+**Reading the file and building the world are outside the measured time, for both scenarios.** Both happen in
+the scenario's `Start`, which `econ bench` calls before it ticks, so neither the read nor the world build is
+inside any tick sample. The recorded run's world build is in its own `Start` the same way, so the ratio
+compares ticking against ticking. The three counts above report the read and the build beside the ticks, so
+nothing is hidden: were they counted in, the replay would need 1,301 ticks to absorb ~21 ms, which is a
+further 16 ns a tick.
+
+**Evidence.**
+
+- Fast check: `GREEN in 28.5s` (build 7.6 s, fast tests 18.2 s, guard scan 2.7 s), notes for review only.
+- `Scenarios_TheReplayScenario_PlaysBackTheRecordedRunsTicksAtATenthOverIt`: the scenario's ticks, budget,
+  thread count, zero byte allowance and its `MedianLimit` of the run-report scenario at 110 %.
+- `BenchJson_TheReplayScenario_PlaysEveryRecordedTickAtNoAllocationAndReadsAgainstTheRun` (slow): a real
+  `econ bench engine --json` pass over the three scenarios; 1,301 ticks played, 1,401 checkpoints compared, a
+  non-empty final hash, a replay file with bytes in it, both nanosecond counts present, 0 bytes allocated, the
+  median limit naming the run-report scenario, exit 0. Passed in 1 m 57 s.
+- `econ` CLI, looked at by hand: the five Release `econ bench engine --json --record` passes above, and the new
+  CI step's own shell loop run locally against all four shipped scenario files - `autosave-load` (4,365 byte
+  replay, 200 of 200 checkpoints compared), `core-load` (4,329 bytes, 200 of 200), `diag-load` (164 bytes, 2 of
+  2, its checkpoint interval being 100) and `turn-order` (647 bytes, 6 of 6), each `econ replay --threads 2
+  --json` exiting 0 with no first difference.
+
+### Decision: which run the replay scenario is measured against (T10, 2026-12-12)
+
+**Question:** the budget is a ratio against "the recorded run", so the scenario needs a recorded run whose
+time means the same thing as the replay's. Where does it come from?
+
+**Options:** *record inside the replay scenario* - one scenario runs the world, then replays it, and reports
+two times. It is self-contained, but `econ bench` measures one tick loop per scenario: the recording's ticks
+would have to be timed by hand inside `Start`, outside the sampler that produces the median, p99, maximum,
+hitch count and allocation figures, so the two numbers would be measured by different machinery and the
+comparison would not be like with like. *reuse `engine:core-load-run-report`* - that scenario already runs
+the shipped `core-load.json` with a replay being recorded, timed by the sampler; `MedianLimit` already exists
+for exactly this ("a percent of another scenario's median measured earlier in the same pass") and is how
+`engine:publish-load` is judged against `engine:publish-load-no-view`.
+
+**Sources:** `src/Economicon.Cli/BenchmarkScenario.cs` and `src/Economicon.Cli/MedianLimit.cs` (the limit is
+resolved against a scenario measured earlier in the same pass), `src/Economicon.Cli/EngineSuite.RunReport.cs`
+(the run-report scenario already records a replay over the shipped file), read this session; and the five
+passes above, where the two medians land within 1.1 % of each other both ways.
+
+**Chosen:** reuse `engine:core-load-run-report`, declared through `MedianLimit`. Both numbers then come from
+the same sampler in the same pass on the same machine under the same load, which is what "at most 1.1 times
+the recorded run" has to mean to be a budget rather than a reading of the weather. It also means the replay
+plays back the exact bytes that pass wrote, so the hashes can be compared as well as the times - hence
+`ScenarioRun.FlushTheReplay()`.
+
+### Decision: whether the nightly benchmark job needs a change (T10, 2026-12-12)
+
+**Question:** the scenario has to join the nightly benchmark job; `nightly.yml` may be changed narrowly, but
+no step may be removed.
+
+**Options:** *add a step or an argument* - name the scenario in the workflow; but `econ bench` has no
+per-scenario filter, so there is nothing to name, and a second invocation would run the whole suite twice.
+*change nothing* - the nightly job runs `econ bench engine --against "$AGAINST" --json`, and the suite is the
+unit: a scenario returned by `EngineSuite.Scenarios()` is in that pass.
+
+**Sources:** `.github/workflows/nightly.yml` (the `bench` job's command) and `src/Economicon.Cli/BenchOptions.cs`
+(the options are `--json`, `--record`, `--baselines` and `--against`; no filter), read this session.
+
+**Chosen:** change nothing in `nightly.yml`. The scenario is in `Scenarios()`, so it is in the nightly pass
+already, and the workflow keeps every step it had.
+
+**Notes for review added by this change.**
+
+- `benchmarks/baselines.jsonl` (the guard scan does not list it; the reason is here because the goal asks for
+  one): the replay scenario's first baseline for the
+  owner's PC - the median of five clean runs, 1,971,000 ns median, 2,136,000 ns p99, 2,354,900 ns maximum. No
+  existing baseline's numbers changed; the writer re-sorted the file by scenario name, which moved the
+  `presentation:input-frame` line into place (it had been appended out of order).
+- `.github/workflows/ci.yml : changed (CI)`: one step added to the `native-aot` job, which
+  records every shipped scenario with the regular build and replays each recording with the native binary. No
+  step removed and none allowed to fail.
+- `tests/Economicon.Cli.Tests/EngineSuiteTests.cs`: `Scenarios_TheOthers_CountNothing` lists the scenarios that
+  report no counts; the new scenario reports five, so it moved to that test's list of scenarios that count.
+
+**Follow-ups** (not tasks):
+
+- The replay scenario's budget is the run-report scenario's (4 ms median, 6.9 ms p99, 13.9 ms maximum), so a
+  pass on a busy machine fails it on the p99 and maximum like any other core-load scenario. That is the suite's
+  existing behaviour on a loaded PC, not something this scenario adds.
+- `econ bench` has no way to run one scenario, so proving a single scenario costs a full suite pass of about
+  90 seconds. A filter would make a tight loop on one budget cheaper.

@@ -1,3 +1,3 @@
-**Now:** A recording can start from a saved world; 9 of 10 steps done
+**Now:** Playback is measured against the run it came from and is as fast; all 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-12T13:33:23Z
+**Updated:** 2026-12-12T14:26:06Z
