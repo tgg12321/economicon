@@ -1,3 +1,3 @@
-**Now:** The picture tests now hold up while the machine is busy with a game; every task is done
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-12T16:04:19Z
+**Updated:** 2026-12-12T16:12:00Z
