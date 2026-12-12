@@ -1858,3 +1858,65 @@ replacement: after the mod, the bound actions are exactly `testpack.bindings:fir
   later test in the fixture sees the earlier test's pad as well as its own. Harmless (the buttons are
   released and the actions read from whichever pad has the button down), but a fixture that unplugs its pad
   would read more plainly.
+
+## Adversary round 1 (2026-12-12, branch head 91e5ab3)
+
+**Verdict: FIX FIRST.** Two findings, one of them a real bug this goal introduced. The review's own probes
+held everywhere else: five mutations of the pump, the binding resolver and the command glue each failed tests;
+`presentation:input-frame` measured 2,500 ns median / 4,100 ns p99 / 0 bytes (43 % under the committed
+baseline), and still 0 bytes at 8x the events, 20x the bindings and four pads (15,800 ns median); injection
+goes through `SDL_PushEvent` and SDL's own queue, so the next-frame and cross-thread tests prove the real path;
+a second pack patched, added and removed bindings with no source change, and a bad patch failed naming pack,
+file and line; `econ info --json` lists `Economicon.Platform` with no tier; all seven guard-scan notes have a
+reason here, with no suppression, skipped test, loosened budget or re-recorded baseline.
+
+### Gates, measured here at 91e5ab3
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` in this worktree: **`GREEN in 821.6s`** (build 35.4s, tests
+  783.3s, guard scan 2.9s), with the seven notes above. The adversary's own `RED in 796.9s` was its worktree
+  running a third simultaneous gate; both failures were `PassBaselinesTests` hitting finding 1, and four
+  re-runs of them on a quieter machine passed. The full gate before this goal was `GREEN in 368.4s` (T6):
+  the goal roughly doubled it, nearly all of it the window and input tests' own run.
+- `../tradegame-game` built against this worktree (`EngineRoot` pointed here, the engine's own `check.ps1
+  -Full`): **`GREEN in 10.4s`**, and `git status` in that repo is clean - no file there changed.
+
+### Finding 1 (bug, becomes T10): econ's build carries 80 MB of phone SDL and trips Windows' path limit
+T6 gave `Economicon.Cli` a `ProjectReference` to `Economicon.Platform` so the CLI can run the presentation
+suite. That copies every SDL3 runtime the package ships into every econ build: output grew from 4 MB to 84 MB,
+80 MB of it `runtimes/` (android-arm 10 MB, android-arm64 13 MB, android-x64 12 MB, android-x86 10 MB, ios
+6 MB, then the three desktop systems), for an engine goal.md calls PC-only. Measured here: 84 MB, and the
+longest relative path is 128 characters
+(`src/Economicon.Cli/bin/Release/net10.0/runtimes/ios/native/SDL3.xcframework/ios-arm64_x86_64-simulator/SDL3.framework/Info.plist`),
+up from 111 before this goal. `git config --get core.longpaths` is unset on this PC, so a prefix over
+132 characters now breaks: `BaseBuildCache`'s throwaway worktrees sit at a 141-character prefix in the test
+(141+128 = 269 > 260) and ~229 characters in production, so a longer user name or a redirected `TEMP` reaches
+the same cliff in `econ bench --against`. Two consequences, both reproduced by the adversary A/B against the
+merge-base `fa419d4`: `git worktree remove --force` fails with "Filename too long", and because
+`BaseBuildCache.Remove` runs in a `finally` and throws, that message **replaces** the real reason (the cache's
+own 2-minute build timeout, or the "has no econ.dll" race it documents) and the throwaway worktree is left
+behind in the shared git dir. The goal's own use reaches this: the `input-frame` baseline comparison is a
+*Done when* item, and this is what turned the adversary's gate red.
+
+### Finding 2 (recorded, re-checked at T10's head): the windows CI job times out, on this branch and on main
+`Done when` *Gates* asks for green CI on the branch; run 48947328182 at 91e5ab3 is `failure`: `native-aot`,
+`check (ubuntu-latest)` and `check (macos-latest)` all succeeded, `check (windows-latest)` failed and
+`compare-trails` then failed for the missing fourth trail. Both windows failures are timeouts in quality
+tests that shell out to `dotnet build`
+(`Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted` at the 5-minute
+`check.ps1` limit, `Build_OfATypedLogCallWithAValueThatIsNeitherIntegerNorString_...` at the 1-minute build
+limit), not window or input tests, and none were skipped. The same timeouts fail on `main`: run 48945247634 at
+the merge-base `fa419d4` and run 48920359056 both die in that fixture, so this is the hosted windows runner
+being slower than those fixture timeouts, not something this goal broke. `gh run rerun` is outside what an
+agent may run, so T10's commit triggers the next run; if windows times out there too, that is parked as a
+question for the owner (a CI system where a check cannot run is his call, goal.md *Owner decides*) rather than
+quietly closed on a four-commit-old CI record.
+
+### Follow-ups from round 1 (not tasks)
+- **`InputBindings.Resolve` is not idempotent within a frame.** A second call in the same frame advances
+  `_heldLastFrame` and loses the press. The goal builds one call per frame (`m4-game-host` owns the loop), so
+  nothing reaches it; a guard or a test is worth having when a renderer also wants to resolve.
+- **A press and release inside one frame cannot be injected on a gamepad** (virtual joysticks report state at
+  each system update), recorded under T4; keyboard and mouse cover that shape.
+- **Each host must declare its own `[JsonSerializable(typeof(InputBindingDef))]` context** for the AOT build; a
+  game repo meets this as soon as it copies a binding pack.
+- **`econ content ids|def` still reports `defsChecked: false`** (T8's follow-up): loaded binding defs are
+  visible through `econ bench presentation --json`, not yet through `econ content`.

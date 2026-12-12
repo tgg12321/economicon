@@ -1,4 +1,4 @@
-﻿{
+{
   "goal": "m4-platform-input",
   "outcomes": [
     "**Window.** Through the `App` instance, a public API in `Economicon.Platform` creates a window (title, size, hidden or shown), resizes it, reports its size in pixels and its display scale, reports a close request, and closes it. Tests on Windows x64, Linux x64 and macOS ARM64 in CI (hidden window, run the way the agents choose in *Agents decide*) show: create, resize to a new size and read it back, the pixel size equals the logical size times the display scale within one pixel, an injected close request is reported, close frees the window and a new window can be made afterwards. On the owner's PC a test opens a visible window that does not take focus from another application (he may be playing), resizes it and closes it within a few seconds; progress.md records the run and the display scale it read.",
@@ -164,6 +164,23 @@
       "passes": true,
       "blocked_by": null,
       "notes": "Outcome 10. Merge `origin/main` first and clear `blocked_by` when the work is there, as T7's note says. The folder names are the M2 epic's (`work/m2-commands-persistence/goal.md`, *Breakdown*: `m2-commands-events` for command types, the queue by target tick and validation, `m2-play-sessions` for the loopback transport and the one-player session with next-tick application). Input reaches the sim only as commands and presentation never writes sim state (principle 5, design section 4.7); every world runs inside a session (principle 6). If what M2 shipped differs from what the epic expected, follow what shipped. The fifth item is this goal's own frame rule applied to the glue, not a new budget: a command submitted every frame may not allocate."
+    },
+    {
+      "id": "T10",
+      "title": "Keep the phone SDL runtimes out of econ's build, and stop a cleanup failure hiding the real one",
+      "acceptance": [
+        "progress.md holds the decision record (at least two options, sources opened in that session): how the non-desktop SDL3 runtime assets (android-arm, android-arm64, android-x64, android-x86, ios, and any tvos) are kept out of every build that references `Economicon.Platform` - a `RuntimeIdentifiers`/`ExcludeAssets` choice, a targets file in `quality/`, or removing the items after the package's own targets run - and why the chosen one also holds for a game repo's own build and for `dotnet publish`, not only for `econ`.",
+        "A test shows the rule: a build of `src/Economicon.Cli` in Release has no `runtimes/android-*`, `runtimes/ios` or `runtimes/tvos` folder, and its longest path relative to the repo root is under 120 characters, while `runtimes/win-x64` (and the other two desktop systems) are still there. The test is shown able to fail with the exclusion removed, with the output in progress.md.",
+        "The window, input and bench tests still pass and `econ bench presentation --json` still runs: SDL's native library loads from the desktop runtime that is left, measured and recorded in progress.md with the output size before and after (84 MB before).",
+        "`BaseBuildCache.Remove`'s failure no longer replaces the failure that was already in flight: a test takes a kept build's `econ.dll` away (the race the cache documents) and asserts the thrown message names that reason, and that the throwaway worktree is gone. Removal runs git with `-c core.longpaths=true` so a long path is not what stops it.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green with the change, and `work/bench-ab`'s base-build path is reported in progress.md with how much of the 260-character Windows limit it now uses."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 1 (progress.md). T6's `ProjectReference` from `Economicon.Cli` to `Economicon.Platform` drops every SDL3 runtime the package ships into econ's output: 84 MB, 80 MB of it `runtimes/`, and a 128-character relative path through the iOS xcframework. With `core.longpaths` unset (it is unset on the owner's PC) that pushes `BaseBuildCache`'s throwaway worktrees over 260 characters, and `Remove` running in a `finally` then replaces the real failure with \"Filename too long\" and leaves the worktree behind - which is how the adversary's gate went red. The engine is PC-only (goal.md *Decisions already made*), so the phone runtimes are waste either way. `quality/` and project files are open files: one-line reason in progress.md. While this task runs, also confirm CI at its head for round 1's finding 2: the windows job's `dotnet build` timeouts fail on `main` too, so if they persist, park them as a question for the owner instead of closing the goal on them."
     }
   ]
 }
