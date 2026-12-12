@@ -72,6 +72,12 @@ public sealed partial class WorldBuilder
                 $"A world's hash trail must keep at least one hash tick, not {HashTickCapacity}."));
         }
 
+        if (WatchedChangeCapacity < 1)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world's watches must keep at least one change, not {WatchedChangeCapacity}."));
+        }
+
         if (EventCapacity < 0)
         {
             throw new WorldLoadException(FormattableString.Invariant(

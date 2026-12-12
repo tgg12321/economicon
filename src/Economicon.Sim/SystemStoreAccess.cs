@@ -50,6 +50,9 @@ internal sealed class SystemStoreAccess
     /// <summary>Whether a store of this world refuses a touch the system now running did not declare.</summary>
     internal bool Checks { get; }
 
+    /// <summary>Whether the system at <paramref name="order"/> declared <paramref name="store"/> to write.</summary>
+    internal bool Writes(int order, IWorldStore store) => Array.IndexOf(_writes[order], store) >= 0;
+
     /// <summary>
     /// What every system of <paramref name="schedule"/> and every action in <paramref name="commands"/>
     /// declared, resolved to the world's stores. With <paramref name="checks"/>, every store is handed this

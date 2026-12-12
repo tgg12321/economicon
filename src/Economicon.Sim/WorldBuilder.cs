@@ -19,6 +19,8 @@ public sealed partial class WorldBuilder
     // (work/m1-table-stores-hashing/progress.md, T7).
     private const int DefaultHashTickCapacity = 256;
 
+    private const int DefaultWatchedChangeCapacity = 256;
+
     // Four ticks of the 1,000 commands a tick the engine is budgeted for, at 16 bytes of payload a command
     // and no command over 1 KB: about 0.4 MB a world (work/m2-commands-events/progress.md, T2).
     private const int DefaultCommandCapacity = 4096;
@@ -112,6 +114,13 @@ public sealed partial class WorldBuilder
     /// How many ticks apart the world takes its stores' hashes: a tick whose number is a multiple of this is
     /// a hash tick, tick 0 first. Every tick unless the host says otherwise.
     /// </summary>
+    /// <summary>
+    /// How many of the latest changes the world's watches keep (<see cref="World.Watch"/>), after which each
+    /// change overwrites the oldest one held. A watch is set in a development run, where the host reads the
+    /// changes as they come, so the world keeps a few hundred of them and never grows the ring.
+    /// </summary>
+    public int WatchedChangeCapacity { get; init; } = DefaultWatchedChangeCapacity;
+
     public int HashInterval { get; init; } = 1;
 
     /// <summary>

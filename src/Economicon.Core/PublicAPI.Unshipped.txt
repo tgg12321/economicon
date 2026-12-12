@@ -1,303 +1,121 @@
 #nullable enable
-const Economicon.Core.EngineInfo.ContractVersion = 0 -> int
-const Economicon.Core.EngineInfo.Name = "Economicon" -> string!
-Economicon.Core.EngineInfo
-Economicon.Core.SimAssemblyAttribute
-Economicon.Core.SimAssemblyAttribute.SimAssemblyAttribute(Economicon.Core.SimTier tier) -> void
-Economicon.Core.SimAssemblyAttribute.Tier.get -> Economicon.Core.SimTier
-Economicon.Core.SimTier
-Economicon.Core.SimTier.A = 1 -> Economicon.Core.SimTier
-Economicon.Core.SimTier.L = 0 -> Economicon.Core.SimTier
-Economicon.Core.Profiler
-Economicon.Core.Profiler.GetRecord(int index) -> Economicon.Core.ZoneRecord
-Economicon.Core.Profiler.OpenZone(string! name) -> Economicon.Core.Zone
-Economicon.Core.Profiler.Profiler(System.TimeProvider! time, int capacity) -> void
-Economicon.Core.Profiler.RecordCount.get -> int
-Economicon.Core.Profiler.ZonesClosed.get -> long
-Economicon.Core.Zone
-Economicon.Core.Zone.Dispose() -> void
-Economicon.Core.Zone.Zone() -> void
-Economicon.Core.ZoneRecord
-Economicon.Core.ZoneRecord.Deconstruct(out string! Name, out long Start, out long Duration) -> void
-Economicon.Core.ZoneRecord.Duration.get -> long
-Economicon.Core.ZoneRecord.Duration.init -> void
-Economicon.Core.ZoneRecord.Equals(Economicon.Core.ZoneRecord other) -> bool
-Economicon.Core.ZoneRecord.Name.get -> string!
-Economicon.Core.ZoneRecord.Name.init -> void
-Economicon.Core.ZoneRecord.Start.get -> long
-Economicon.Core.ZoneRecord.Start.init -> void
-Economicon.Core.ZoneRecord.ZoneRecord() -> void
-Economicon.Core.ZoneRecord.ZoneRecord(string! Name, long Start, long Duration) -> void
-override Economicon.Core.ZoneRecord.GetHashCode() -> int
-static Economicon.Core.ZoneRecord.operator !=(Economicon.Core.ZoneRecord left, Economicon.Core.ZoneRecord right) -> bool
-static Economicon.Core.ZoneRecord.operator ==(Economicon.Core.ZoneRecord left, Economicon.Core.ZoneRecord right) -> bool
-~override Economicon.Core.ZoneRecord.Equals(object obj) -> bool
-~override Economicon.Core.ZoneRecord.ToString() -> string
-Economicon.Core.MetricSampler
-Economicon.Core.MetricSampler.CreateMeter(string! name) -> System.Diagnostics.Metrics.Meter!
-Economicon.Core.MetricSampler.Dispose() -> void
-Economicon.Core.MetricSampler.GetSeriesName(int series) -> string!
-Economicon.Core.MetricSampler.GetTick(int sample) -> long
-Economicon.Core.MetricSampler.GetValue(int series, int sample) -> long
-Economicon.Core.MetricSampler.MetricSampler(int capacity) -> void
-Economicon.Core.MetricSampler.EndTick(long tick) -> void
-Economicon.Core.MetricSampler.SampleCount.get -> int
-Economicon.Core.MetricSampler.SeriesCount.get -> int
-Economicon.Core.ChromeTrace
-static Economicon.Core.ChromeTrace.Write(Economicon.Core.Profiler! profiler, System.IO.Stream! output) -> void
-Economicon.Core.Profiler.TimestampFrequency.get -> long
-Economicon.Core.MetricJson
-static Economicon.Core.MetricJson.Write(Economicon.Core.MetricSampler! sampler, System.IO.Stream! output) -> void
-Economicon.Core.BenchmarkScenario
-Economicon.Core.BenchmarkScenario.BenchmarkScenario(string! name, int warmUpTicks, int measuredTicks, Economicon.Core.TickBudget budget, System.Func<System.TimeProvider!, System.Action<long>!>! start) -> void
-Economicon.Core.BenchmarkScenario.Budget.get -> Economicon.Core.TickBudget
-Economicon.Core.BenchmarkScenario.BeforeEachTick.get -> System.Action<long>?
-Economicon.Core.BenchmarkScenario.BeforeEachTick.init -> void
-Economicon.Core.BenchmarkScenario.Counts.get -> System.Func<System.Collections.Generic.IReadOnlyDictionary<string!, long>!>?
-Economicon.Core.BenchmarkScenario.Counts.init -> void
-Economicon.Core.BenchmarkScenario.Produced.get -> System.Func<string!>?
-Economicon.Core.BenchmarkScenario.Produced.init -> void
-Economicon.Core.BenchmarkScenario.MayAllocate.get -> bool
-Economicon.Core.BenchmarkScenario.MayAllocate.init -> void
-Economicon.Core.BenchmarkScenario.MeasuredTicks.get -> int
-Economicon.Core.BenchmarkScenario.Name.get -> string!
-Economicon.Core.BenchmarkScenario.Start(System.TimeProvider! time) -> System.Action<long>!
-Economicon.Core.BenchmarkScenario.WarmUpTicks.get -> int
-Economicon.Core.TickBudget
-Economicon.Core.TickBudget.Deconstruct(out System.TimeSpan Median, out System.TimeSpan Percentile99, out System.TimeSpan Maximum) -> void
-Economicon.Core.TickBudget.Equals(Economicon.Core.TickBudget other) -> bool
-Economicon.Core.TickBudget.Maximum.get -> System.TimeSpan
-Economicon.Core.TickBudget.Maximum.init -> void
-Economicon.Core.TickBudget.Median.get -> System.TimeSpan
-Economicon.Core.TickBudget.Median.init -> void
-Economicon.Core.TickBudget.Percentile99.get -> System.TimeSpan
-Economicon.Core.TickBudget.Percentile99.init -> void
-Economicon.Core.TickBudget.TickBudget() -> void
-Economicon.Core.TickBudget.TickBudget(System.TimeSpan Median, System.TimeSpan Percentile99, System.TimeSpan Maximum) -> void
-override Economicon.Core.TickBudget.GetHashCode() -> int
-static Economicon.Core.TickBudget.operator !=(Economicon.Core.TickBudget left, Economicon.Core.TickBudget right) -> bool
-static Economicon.Core.TickBudget.operator ==(Economicon.Core.TickBudget left, Economicon.Core.TickBudget right) -> bool
-~override Economicon.Core.TickBudget.Equals(object obj) -> bool
-~override Economicon.Core.TickBudget.ToString() -> string
-Economicon.Core.JsonLinesLog
-Economicon.Core.JsonLinesLog.CreateLogger(string! category) -> Economicon.Core.JsonLinesLogger!
-Economicon.Core.JsonLinesLog.Flush() -> void
-Economicon.Core.JsonLinesLog.JsonLinesLog(System.IO.Stream! output, long world, Microsoft.Extensions.Logging.LogLevel minimumLevel) -> void
-Economicon.Core.JsonLinesLog.System.get -> string!
-Economicon.Core.JsonLinesLog.System.set -> void
-Economicon.Core.JsonLinesLog.Tick.get -> long
-Economicon.Core.JsonLinesLog.Tick.set -> void
-Economicon.Core.JsonLinesLogger
-Economicon.Core.JsonLinesLogger.BeginScope<TState>(TState state) -> System.IDisposable?
-Economicon.Core.JsonLinesLogger.IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) -> bool
-Economicon.Core.JsonLinesLogger.Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, System.Exception? exception, System.Func<TState, System.Exception?, string!>! formatter) -> void
-Economicon.Core.JsonLinesLogger.Write(Microsoft.Extensions.Logging.LogLevel level, string! template, params System.ReadOnlySpan<Economicon.Core.LogValue> values) -> void
-Economicon.Core.LogValue
-Economicon.Core.LogValue.LogValue() -> void
-static Economicon.Core.LogValue.implicit operator Economicon.Core.LogValue(long number) -> Economicon.Core.LogValue
-static Economicon.Core.LogValue.implicit operator Economicon.Core.LogValue(string? text) -> Economicon.Core.LogValue
-Economicon.Core.Fixed64
-Economicon.Core.Fixed64.Fixed64() -> void
-Economicon.Core.Fixed64.Raw.get -> long
-static Economicon.Core.Fixed64.Epsilon.get -> Economicon.Core.Fixed64
-static Economicon.Core.Fixed64.FromRaw(long raw) -> Economicon.Core.Fixed64
-static Economicon.Core.Fixed64.MaxValue.get -> Economicon.Core.Fixed64
-static Economicon.Core.Fixed64.MinValue.get -> Economicon.Core.Fixed64
-static Economicon.Core.Fixed64.One.get -> Economicon.Core.Fixed64
-static Economicon.Core.Fixed64.Zero.get -> Economicon.Core.Fixed64
-Economicon.Core.Fixed64.CompareTo(Economicon.Core.Fixed64 other) -> int
-Economicon.Core.Fixed64.Equals(Economicon.Core.Fixed64 other) -> bool
-override Economicon.Core.Fixed64.Equals(object? obj) -> bool
-override Economicon.Core.Fixed64.GetHashCode() -> int
-static Economicon.Core.Fixed64.operator !=(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
-static Economicon.Core.Fixed64.operator <(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
-static Economicon.Core.Fixed64.operator <=(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
-static Economicon.Core.Fixed64.operator ==(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
-static Economicon.Core.Fixed64.operator >(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
-static Economicon.Core.Fixed64.operator >=(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
-static Economicon.Core.Fixed64.explicit operator Economicon.Core.Fixed64(long value) -> Economicon.Core.Fixed64
-static Economicon.Core.Fixed64.implicit operator Economicon.Core.Fixed64(int value) -> Economicon.Core.Fixed64
-static Economicon.Core.Fixed64.operator -(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
-static Economicon.Core.Fixed64.operator -(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
-static Economicon.Core.Fixed64.operator +(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
-static Economicon.Core.Fixed64.operator *(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
-static Economicon.Core.Fixed64.operator /(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
-override Economicon.Core.Fixed64.ToString() -> string!
-static Economicon.Core.Fixed64.explicit operator double(Economicon.Core.Fixed64 value) -> double
-static Economicon.Core.Fixed64.explicit operator float(Economicon.Core.Fixed64 value) -> float
-Economicon.Core.DMath
-static Economicon.Core.DMath.Abs(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
-static Economicon.Core.DMath.Abs(long value) -> long
-static Economicon.Core.DMath.Clamp(Economicon.Core.Fixed64 value, Economicon.Core.Fixed64 minimum, Economicon.Core.Fixed64 maximum) -> Economicon.Core.Fixed64
-static Economicon.Core.DMath.Clamp(long value, long minimum, long maximum) -> long
-static Economicon.Core.DMath.Max(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
-static Economicon.Core.DMath.Max(long left, long right) -> long
-static Economicon.Core.DMath.Min(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
-static Economicon.Core.DMath.Min(long left, long right) -> long
-static Economicon.Core.DMath.Sign(Economicon.Core.Fixed64 value) -> int
-static Economicon.Core.DMath.Sign(long value) -> int
-static Economicon.Core.DMath.Ceiling(Economicon.Core.Fixed64 value) -> long
-static Economicon.Core.DMath.Floor(Economicon.Core.Fixed64 value) -> long
-static Economicon.Core.DMath.FloorDivide(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
-static Economicon.Core.DMath.FloorDivide(long left, long right) -> long
-static Economicon.Core.DMath.Round(Economicon.Core.Fixed64 value) -> long
-static Economicon.Core.DMath.Truncate(Economicon.Core.Fixed64 value) -> long
-static Economicon.Core.DMath.Add(long left, long right) -> long
-static Economicon.Core.DMath.Multiply(long left, long right) -> long
-static Economicon.Core.DMath.Scale(long amount, Economicon.Core.Fixed64 rate) -> long
-static Economicon.Core.DMath.Subtract(long left, long right) -> long
-static Economicon.Core.DMath.Sqrt(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
-static Economicon.Core.DMath.Exp(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
-static Economicon.Core.DMath.Log(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
-static Economicon.Core.DMath.Pow(Economicon.Core.Fixed64 value, Economicon.Core.Fixed64 exponent) -> Economicon.Core.Fixed64
-Economicon.Core.NamespacedId
-Economicon.Core.NamespacedId.Equals(Economicon.Core.NamespacedId other) -> bool
-Economicon.Core.NamespacedId.Name.get -> string!
-Economicon.Core.NamespacedId.NamespacedId() -> void
-Economicon.Core.NamespacedId.NamespacedId(string! text) -> void
-Economicon.Core.NamespacedId.Pack.get -> string!
-const Economicon.Core.NamespacedId.MaxLength = 128 -> int
-override Economicon.Core.NamespacedId.Equals(object? obj) -> bool
-override Economicon.Core.NamespacedId.GetHashCode() -> int
-override Economicon.Core.NamespacedId.ToString() -> string!
-static Economicon.Core.NamespacedId.operator !=(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
-static Economicon.Core.NamespacedId.operator ==(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
-Economicon.Core.NamespacedId.CompareTo(Economicon.Core.NamespacedId other) -> int
-Economicon.Core.NamespacedId.Key.get -> ulong
-static Economicon.Core.NamespacedId.operator <(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
-static Economicon.Core.NamespacedId.operator <=(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
-static Economicon.Core.NamespacedId.operator >(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
-static Economicon.Core.NamespacedId.operator >=(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
-Economicon.Core.WorldSeed
-Economicon.Core.WorldSeed.Value.get -> ulong
-Economicon.Core.WorldSeed.WorldSeed() -> void
-Economicon.Core.WorldSeed.WorldSeed(ulong value) -> void
-Economicon.Core.RandomSource
-Economicon.Core.RandomSource.NextBits() -> ulong
-Economicon.Core.RandomSource.RandomSource() -> void
-static Economicon.Core.RandomSource.ForChunk(Economicon.Core.WorldSeed seed, Economicon.Core.NamespacedId system, long chunk, long tick) -> Economicon.Core.RandomSource
-static Economicon.Core.RandomSource.ForEntity(Economicon.Core.WorldSeed seed, Economicon.Core.NamespacedId system, long entity, long tick) -> Economicon.Core.RandomSource
-Economicon.Core.RandomSource.NextLong(long minimum, long maximum) -> long
-Economicon.Core.RandomSource.NextFraction() -> Economicon.Core.Fixed64
-Economicon.Core.EntityId
-Economicon.Core.EntityId.CompareTo(Economicon.Core.EntityId other) -> int
-Economicon.Core.EntityId.EntityId() -> void
-Economicon.Core.EntityId.Equals(Economicon.Core.EntityId other) -> bool
-Economicon.Core.EntityId.Reuse.get -> uint
-Economicon.Core.EntityId.Slot.get -> int
-override Economicon.Core.EntityId.Equals(object? obj) -> bool
-override Economicon.Core.EntityId.GetHashCode() -> int
-override Economicon.Core.EntityId.ToString() -> string!
-static Economicon.Core.EntityId.Parse(string! text) -> Economicon.Core.EntityId
-static Economicon.Core.EntityId.operator !=(Economicon.Core.EntityId left, Economicon.Core.EntityId right) -> bool
-static Economicon.Core.EntityId.operator <(Economicon.Core.EntityId left, Economicon.Core.EntityId right) -> bool
-static Economicon.Core.EntityId.operator <=(Economicon.Core.EntityId left, Economicon.Core.EntityId right) -> bool
-static Economicon.Core.EntityId.operator ==(Economicon.Core.EntityId left, Economicon.Core.EntityId right) -> bool
-static Economicon.Core.EntityId.operator >(Economicon.Core.EntityId left, Economicon.Core.EntityId right) -> bool
-static Economicon.Core.EntityId.operator >=(Economicon.Core.EntityId left, Economicon.Core.EntityId right) -> bool
-Economicon.Core.EntityIdAllocator
-Economicon.Core.EntityIdAllocator.Allocate() -> Economicon.Core.EntityId
-Economicon.Core.EntityIdAllocator.EntityIdAllocator(int maximumLiveIds) -> void
-Economicon.Core.EntityIdAllocator.IsAlive(Economicon.Core.EntityId id) -> bool
-Economicon.Core.EntityIdAllocator.LiveCount.get -> int
-Economicon.Core.EntityIdAllocator.Remove(Economicon.Core.EntityId id) -> void
-const Economicon.Core.EntityIdAllocator.AllocationsPerSlot = 2147483647 -> int
-static Economicon.Core.RandomSource.ForEntity(Economicon.Core.WorldSeed seed, Economicon.Core.NamespacedId system, Economicon.Core.EntityId entity, long tick) -> Economicon.Core.RandomSource
-Economicon.Core.Jobs.Chunk
-Economicon.Core.Jobs.Chunk.Chunk() -> void
-Economicon.Core.Jobs.Chunk.End.get -> int
-Economicon.Core.Jobs.Chunk.Index.get -> int
-Economicon.Core.Jobs.Chunk.Start.get -> int
-Economicon.Core.Jobs.Chunk.ThreadNumber.get -> int
-Economicon.Core.Jobs.ChunkJob
-Economicon.Core.Jobs.ChunkJob.ChunkJob() -> void
-abstract Economicon.Core.Jobs.ChunkJob.RunChunk(in Economicon.Core.Jobs.Chunk chunk) -> void
-Economicon.Core.Jobs.ChunkReduction<TPartial>
-Economicon.Core.Jobs.ChunkReduction<TPartial>.ChunkReduction() -> void
-abstract Economicon.Core.Jobs.ChunkReduction<TPartial>.Combine(TPartial combined, TPartial chunkPartial) -> TPartial
-abstract Economicon.Core.Jobs.ChunkReduction<TPartial>.ReduceChunk(in Economicon.Core.Jobs.Chunk chunk) -> TPartial
-Economicon.Core.Jobs.JobScheduler
-Economicon.Core.Jobs.JobScheduler.Reduce<TPartial>(Economicon.Core.Jobs.ChunkReduction<TPartial>! reduction, int count, int chunkSize, TPartial initial) -> TPartial
-Economicon.Core.Jobs.JobScheduler.Dispose() -> void
-Economicon.Core.Jobs.JobScheduler.JobScheduler(int threadCount) -> void
-Economicon.Core.Jobs.JobScheduler.Run(Economicon.Core.Jobs.ChunkJob! job, int count, int chunkSize) -> void
-Economicon.Core.Jobs.WorkerBytes
-Economicon.Core.Jobs.WorkerBytes.Read() -> long
-Economicon.Core.Jobs.WorkerBytes.WorkerBytes(Economicon.Core.Jobs.JobScheduler! jobs, int threadCount) -> void
-Economicon.Core.BenchmarkScenario.AllocatedOnOtherThreads.get -> System.Func<long>?
-Economicon.Core.BenchmarkScenario.AllocatedOnOtherThreads.init -> void
-Economicon.Core.BenchmarkScenario.AddedCostLimit.get -> Economicon.Core.AddedCostLimit?
-Economicon.Core.BenchmarkScenario.AddedCostLimit.init -> void
-Economicon.Core.BenchmarkScenario.MedianLimit.get -> Economicon.Core.MedianLimit?
-Economicon.Core.BenchmarkScenario.MedianLimit.init -> void
-Economicon.Core.BenchmarkScenario.ParallelWork.get -> Economicon.Core.ParallelWork?
-Economicon.Core.BenchmarkScenario.ParallelWork.init -> void
 Economicon.Core.AddedCostLimit
 Economicon.Core.AddedCostLimit.<Clone>$() -> Economicon.Core.AddedCostLimit!
 Economicon.Core.AddedCostLimit.AddedCostLimit(string! OfScenario, int PercentOfItsMedian) -> void
+Economicon.Core.AddedCostLimit.AddedCostLimit(string! ofScenario, System.TimeSpan atMostOnItsMedian) -> void
+Economicon.Core.AddedCostLimit.AtMostOnItsMedian.get -> System.TimeSpan?
 Economicon.Core.AddedCostLimit.Deconstruct(out string! OfScenario, out int PercentOfItsMedian) -> void
 Economicon.Core.AddedCostLimit.Equals(Economicon.Core.AddedCostLimit? other) -> bool
 Economicon.Core.AddedCostLimit.OfScenario.get -> string!
 Economicon.Core.AddedCostLimit.OfScenario.init -> void
 Economicon.Core.AddedCostLimit.PercentOfItsMedian.get -> int
 Economicon.Core.AddedCostLimit.PercentOfItsMedian.init -> void
-Economicon.Core.MedianLimit
-Economicon.Core.MedianLimit.<Clone>$() -> Economicon.Core.MedianLimit!
-Economicon.Core.MedianLimit.Deconstruct(out string! OfScenario, out int Percent) -> void
-Economicon.Core.MedianLimit.Equals(Economicon.Core.MedianLimit? other) -> bool
-Economicon.Core.MedianLimit.MedianLimit(string! OfScenario, int Percent) -> void
-Economicon.Core.MedianLimit.OfScenario.get -> string!
-Economicon.Core.MedianLimit.OfScenario.init -> void
-Economicon.Core.MedianLimit.Percent.get -> int
-Economicon.Core.MedianLimit.Percent.init -> void
-Economicon.Core.ParallelWork
-Economicon.Core.ParallelWork.ChunkCount.get -> int
-Economicon.Core.ParallelWork.ChunkCount.init -> void
-Economicon.Core.ParallelWork.ChunkSize.get -> int
-Economicon.Core.ParallelWork.ChunkSize.init -> void
-Economicon.Core.ParallelWork.Deconstruct(out int ThreadCount, out int ChunkSize, out int ChunkCount) -> void
-Economicon.Core.ParallelWork.Equals(Economicon.Core.ParallelWork other) -> bool
-Economicon.Core.ParallelWork.ParallelWork() -> void
-Economicon.Core.ParallelWork.ParallelWork(int ThreadCount, int ChunkSize, int ChunkCount) -> void
-Economicon.Core.ParallelWork.ThreadCount.get -> int
-Economicon.Core.ParallelWork.ThreadCount.init -> void
-override Economicon.Core.AddedCostLimit.Equals(object? obj) -> bool
-override Economicon.Core.AddedCostLimit.GetHashCode() -> int
-override Economicon.Core.AddedCostLimit.ToString() -> string!
-override Economicon.Core.MedianLimit.Equals(object? obj) -> bool
-override Economicon.Core.MedianLimit.GetHashCode() -> int
-override Economicon.Core.MedianLimit.ToString() -> string!
-override Economicon.Core.ParallelWork.GetHashCode() -> int
-static Economicon.Core.AddedCostLimit.operator !=(Economicon.Core.AddedCostLimit? left, Economicon.Core.AddedCostLimit? right) -> bool
-static Economicon.Core.AddedCostLimit.operator ==(Economicon.Core.AddedCostLimit? left, Economicon.Core.AddedCostLimit? right) -> bool
-static Economicon.Core.MedianLimit.operator !=(Economicon.Core.MedianLimit? left, Economicon.Core.MedianLimit? right) -> bool
-static Economicon.Core.MedianLimit.operator ==(Economicon.Core.MedianLimit? left, Economicon.Core.MedianLimit? right) -> bool
-static Economicon.Core.ParallelWork.operator !=(Economicon.Core.ParallelWork left, Economicon.Core.ParallelWork right) -> bool
-static Economicon.Core.ParallelWork.operator ==(Economicon.Core.ParallelWork left, Economicon.Core.ParallelWork right) -> bool
-~override Economicon.Core.ParallelWork.Equals(object obj) -> bool
-~override Economicon.Core.ParallelWork.ToString() -> string
-Economicon.Core.Profiler.OpenZone(string! name, in Economicon.Core.Jobs.Chunk chunk) -> Economicon.Core.Zone
-Economicon.Core.Profiler.Profiler(System.TimeProvider! time, int capacity, int threadCount) -> void
-Economicon.Core.ZoneRecord.ThreadNumber.get -> int
-Economicon.Core.ZoneRecord.ThreadNumber.init -> void
-Economicon.Core.JsonLinesLog.CreateLogger(string! category, Economicon.Core.LogContext! context) -> Economicon.Core.JsonLinesLogger!
-Economicon.Core.JsonLinesLog.Dispose() -> void
-Economicon.Core.LogContext
-Economicon.Core.LogContext.LogContext() -> void
-Economicon.Core.LogContext.System.get -> string!
-Economicon.Core.LogContext.System.set -> void
-Economicon.Core.LogContext.Tick.get -> long
-Economicon.Core.LogContext.Tick.set -> void
-Economicon.Core.Profiler.Capturing.get -> bool
-Economicon.Core.Profiler.Capturing.set -> void
-Economicon.Core.JsonLinesLog.JsonLinesLog(System.IO.Stream! output, long world, Microsoft.Extensions.Logging.LogLevel minimumLevel, int linesPerTick) -> void
-Economicon.Core.JsonLinesLog.LinesDropped.get -> long
-Economicon.Core.JsonLinesLog.LinesWritten.get -> long
-Economicon.Core.MetricSampler.MetricSampler(int capacity, int ticksPerSample) -> void
-const Economicon.Core.PngEncoder.MaxPixels = 16777216 -> int
-Economicon.Core.PngEncoder
-Economicon.Core.PngEncoder.PngEncoder() -> void
-Economicon.Core.PngEncoder.Write(System.IO.Stream! destination, int width, int height, System.ReadOnlySpan<byte> pixels) -> void
+Economicon.Core.AddedCostLimit.PercentOfItsPercentile99.get -> int
+Economicon.Core.AddedCostLimit.PercentOfItsPercentile99.init -> void
+Economicon.Core.BenchmarkScenario
+Economicon.Core.BenchmarkScenario.AddedCostLimit.get -> Economicon.Core.AddedCostLimit?
+Economicon.Core.BenchmarkScenario.AddedCostLimit.init -> void
+Economicon.Core.BenchmarkScenario.AllocatedOnOtherThreads.get -> System.Func<long>?
+Economicon.Core.BenchmarkScenario.AllocatedOnOtherThreads.init -> void
+Economicon.Core.BenchmarkScenario.BeforeEachTick.get -> System.Action<long>?
+Economicon.Core.BenchmarkScenario.BeforeEachTick.init -> void
+Economicon.Core.BenchmarkScenario.BenchmarkScenario(string! name, int warmUpTicks, int measuredTicks, Economicon.Core.TickBudget budget, System.Func<System.TimeProvider!, System.Action<long>!>! start) -> void
+Economicon.Core.BenchmarkScenario.Budget.get -> Economicon.Core.TickBudget
+Economicon.Core.BenchmarkScenario.BytesAllowedPerTick.get -> int
+Economicon.Core.BenchmarkScenario.BytesAllowedPerTick.init -> void
+Economicon.Core.BenchmarkScenario.Counts.get -> System.Func<System.Collections.Generic.IReadOnlyDictionary<string!, long>!>?
+Economicon.Core.BenchmarkScenario.Counts.init -> void
+Economicon.Core.BenchmarkScenario.Faults.get -> System.Func<System.Collections.Generic.IReadOnlyList<string!>!>?
+Economicon.Core.BenchmarkScenario.Faults.init -> void
+Economicon.Core.BenchmarkScenario.MayAllocate.get -> bool
+Economicon.Core.BenchmarkScenario.MayAllocate.init -> void
+Economicon.Core.BenchmarkScenario.MeasuredTicks.get -> int
+Economicon.Core.BenchmarkScenario.MedianLimit.get -> Economicon.Core.MedianLimit?
+Economicon.Core.BenchmarkScenario.MedianLimit.init -> void
+Economicon.Core.BenchmarkScenario.Name.get -> string!
+Economicon.Core.BenchmarkScenario.ParallelWork.get -> Economicon.Core.ParallelWork?
+Economicon.Core.BenchmarkScenario.ParallelWork.init -> void
+Economicon.Core.BenchmarkScenario.Produced.get -> System.Func<string!>?
+Economicon.Core.BenchmarkScenario.Produced.init -> void
+Economicon.Core.BenchmarkScenario.Publications.get -> System.Func<Economicon.Core.ScenarioPublications!>?
+Economicon.Core.BenchmarkScenario.Publications.init -> void
+Economicon.Core.BenchmarkScenario.Saves.get -> System.Func<System.Collections.Generic.IReadOnlyList<Economicon.Core.ScenarioSave>!>?
+Economicon.Core.BenchmarkScenario.Saves.init -> void
+Economicon.Core.BenchmarkScenario.Start(System.TimeProvider! time) -> System.Action<long>!
+Economicon.Core.BenchmarkScenario.StateHashes.get -> System.Func<Economicon.Core.ScenarioStateHashes!>?
+Economicon.Core.BenchmarkScenario.StateHashes.init -> void
+Economicon.Core.BenchmarkScenario.Systems.get -> System.Func<System.Collections.Generic.IReadOnlyList<Economicon.Core.ScenarioSystemTimes!>!>?
+Economicon.Core.BenchmarkScenario.Systems.init -> void
+Economicon.Core.BenchmarkScenario.WarmUpTicks.get -> int
+Economicon.Core.ByteFormatAttribute
+Economicon.Core.ByteFormatAttribute.ByteFormatAttribute() -> void
+Economicon.Core.ByteFormatException
+Economicon.Core.ByteFormatException.ByteFormatException(string! message, int offset, string! what) -> void
+Economicon.Core.ByteFormatException.Offset.get -> int
+Economicon.Core.ByteFormatException.What.get -> string!
+Economicon.Core.ByteLimits
+Economicon.Core.ByteReader
+Economicon.Core.ByteReader.ByteReader() -> void
+Economicon.Core.ByteReader.ByteReader(System.ReadOnlySpan<byte> input) -> void
+Economicon.Core.ByteReader.ExpectEnd() -> void
+Economicon.Core.ByteReader.ReadBlock(string! name, int maxBytes) -> System.ReadOnlySpan<byte>
+Economicon.Core.ByteReader.ReadBool(string! name) -> bool
+Economicon.Core.ByteReader.ReadByte(string! name) -> byte
+Economicon.Core.ByteReader.ReadCount(string! name, int limit, int smallestElementSize) -> int
+Economicon.Core.ByteReader.ReadEntityId(string! name) -> Economicon.Core.EntityId
+Economicon.Core.ByteReader.ReadFixed64(string! name) -> Economicon.Core.Fixed64
+Economicon.Core.ByteReader.ReadInt16(string! name) -> short
+Economicon.Core.ByteReader.ReadInt32(string! name) -> int
+Economicon.Core.ByteReader.ReadInt64(string! name) -> long
+Economicon.Core.ByteReader.ReadNamespacedId(string! name) -> Economicon.Core.NamespacedId
+Economicon.Core.ByteReader.ReadRawBytes(string! name, int length) -> System.ReadOnlySpan<byte>
+Economicon.Core.ByteReader.ReadSByte(string! name) -> sbyte
+Economicon.Core.ByteReader.ReadText(string! name, int maxBytes) -> string!
+Economicon.Core.ByteReader.ReadUInt16(string! name) -> ushort
+Economicon.Core.ByteReader.ReadUInt32(string! name) -> uint
+Economicon.Core.ByteReader.ReadUInt64(string! name) -> ulong
+Economicon.Core.ByteReader.Remaining.get -> int
+Economicon.Core.ByteWriter
+Economicon.Core.ByteWriter.ByteWriter(int limit) -> void
+Economicon.Core.ByteWriter.ByteWriter(int limit, int firstCapacity) -> void
+Economicon.Core.ByteWriter.Clear() -> void
+Economicon.Core.ByteWriter.WriteBlock(System.ReadOnlySpan<byte> value) -> void
+Economicon.Core.ByteWriter.WriteBool(bool value) -> void
+Economicon.Core.ByteWriter.WriteByte(byte value) -> void
+Economicon.Core.ByteWriter.WriteCount(int count) -> void
+Economicon.Core.ByteWriter.WriteEntityId(Economicon.Core.EntityId value) -> void
+Economicon.Core.ByteWriter.WriteFixed64(Economicon.Core.Fixed64 value) -> void
+Economicon.Core.ByteWriter.WriteInt16(short value) -> void
+Economicon.Core.ByteWriter.WriteInt32(int value) -> void
+Economicon.Core.ByteWriter.WriteInt64(long value) -> void
+Economicon.Core.ByteWriter.WriteNamespacedId(Economicon.Core.NamespacedId value) -> void
+Economicon.Core.ByteWriter.WriteRawBytes(System.ReadOnlySpan<byte> value) -> void
+Economicon.Core.ByteWriter.WriteSByte(sbyte value) -> void
+Economicon.Core.ByteWriter.WriteText(string! value) -> void
+Economicon.Core.ByteWriter.WriteUInt16(ushort value) -> void
+Economicon.Core.ByteWriter.WriteUInt32(uint value) -> void
+Economicon.Core.ByteWriter.WriteUInt64(ulong value) -> void
+Economicon.Core.ByteWriter.Written.get -> System.ReadOnlySpan<byte>
+Economicon.Core.ChromeTrace
+Economicon.Core.DMath
+Economicon.Core.EngineInfo
+Economicon.Core.EntityId
+Economicon.Core.EntityId.CompareTo(Economicon.Core.EntityId other) -> int
+Economicon.Core.EntityId.EntityId() -> void
+Economicon.Core.EntityId.Equals(Economicon.Core.EntityId other) -> bool
+Economicon.Core.EntityId.Reuse.get -> uint
+Economicon.Core.EntityId.Slot.get -> int
+Economicon.Core.EntityIdAllocator
+Economicon.Core.EntityIdAllocator.Allocate() -> Economicon.Core.EntityId
+Economicon.Core.EntityIdAllocator.CopyFreeSlots(System.Span<int> destination) -> int
+Economicon.Core.EntityIdAllocator.EntityIdAllocator(int maximumLiveIds) -> void
+Economicon.Core.EntityIdAllocator.IsAlive(Economicon.Core.EntityId id) -> bool
+Economicon.Core.EntityIdAllocator.LiveCount.get -> int
+Economicon.Core.EntityIdAllocator.MaximumLiveIds.get -> int
+Economicon.Core.EntityIdAllocator.ReasonItIsNotAState(System.ReadOnlySpan<uint> reuseCounters, System.ReadOnlySpan<int> freeSlots) -> string?
+Economicon.Core.EntityIdAllocator.Remove(Economicon.Core.EntityId id) -> void
+Economicon.Core.EntityIdAllocator.Restore(System.ReadOnlySpan<uint> reuseCounters, System.ReadOnlySpan<int> freeSlots) -> void
+Economicon.Core.EntityIdAllocator.ReuseCounters.get -> System.ReadOnlySpan<uint>
 Economicon.Core.FieldColour
 Economicon.Core.FieldColour.Blue.get -> byte
 Economicon.Core.FieldColour.Blue.init -> void
@@ -315,8 +133,11 @@ Economicon.Core.FieldElementType.Whole = 0 -> Economicon.Core.FieldElementType
 Economicon.Core.FieldImage
 Economicon.Core.FieldImage.Description.get -> Economicon.Core.FieldImageDescription
 Economicon.Core.FieldImage.FieldImage() -> void
+Economicon.Core.FieldImage.FieldImage(System.ReadOnlySpan<byte> pixels, Economicon.Core.FieldImageDescription description) -> void
 Economicon.Core.FieldImage.Pixels.get -> System.ReadOnlySpan<byte>
 Economicon.Core.FieldImageDescription
+Economicon.Core.FieldImageDescription.Column.get -> int
+Economicon.Core.FieldImageDescription.Column.init -> void
 Economicon.Core.FieldImageDescription.Deconstruct(out int Width, out int Height, out Economicon.Core.FieldElementType ElementType, out long Minimum, out long Maximum, out string! Mapping, out System.ReadOnlyMemory<Economicon.Core.FieldColour> Stops) -> void
 Economicon.Core.FieldImageDescription.ElementType.get -> Economicon.Core.FieldElementType
 Economicon.Core.FieldImageDescription.ElementType.init -> void
@@ -333,180 +154,166 @@ Economicon.Core.FieldImageDescription.Minimum.get -> long
 Economicon.Core.FieldImageDescription.Minimum.init -> void
 Economicon.Core.FieldImageDescription.Stops.get -> System.ReadOnlyMemory<Economicon.Core.FieldColour>
 Economicon.Core.FieldImageDescription.Stops.init -> void
+Economicon.Core.FieldImageDescription.Store.get -> Economicon.Core.NamespacedId
+Economicon.Core.FieldImageDescription.Store.init -> void
 Economicon.Core.FieldImageDescription.Width.get -> int
 Economicon.Core.FieldImageDescription.Width.init -> void
+Economicon.Core.FieldImageJson
 Economicon.Core.FieldRamp
 Economicon.Core.FieldRasterizer
 Economicon.Core.FieldRasterizer.FieldRasterizer() -> void
 Economicon.Core.FieldRasterizer.Render(int width, int height, System.ReadOnlySpan<Economicon.Core.Fixed64> values) -> Economicon.Core.FieldImage
 Economicon.Core.FieldRasterizer.Render(int width, int height, System.ReadOnlySpan<long> values) -> Economicon.Core.FieldImage
-const Economicon.Core.FieldRamp.Name = "viridis-9" -> string!
-override Economicon.Core.FieldColour.GetHashCode() -> int
-override Economicon.Core.FieldImageDescription.GetHashCode() -> int
-static Economicon.Core.FieldColour.operator !=(Economicon.Core.FieldColour left, Economicon.Core.FieldColour right) -> bool
-static Economicon.Core.FieldColour.operator ==(Economicon.Core.FieldColour left, Economicon.Core.FieldColour right) -> bool
-static Economicon.Core.FieldImageDescription.operator !=(Economicon.Core.FieldImageDescription left, Economicon.Core.FieldImageDescription right) -> bool
-static Economicon.Core.FieldImageDescription.operator ==(Economicon.Core.FieldImageDescription left, Economicon.Core.FieldImageDescription right) -> bool
-static Economicon.Core.FieldRamp.ColourOf(long value, long minimum, long maximum) -> Economicon.Core.FieldColour
-static Economicon.Core.FieldRamp.Stops.get -> System.ReadOnlySpan<Economicon.Core.FieldColour>
-~override Economicon.Core.FieldColour.Equals(object obj) -> bool
-~override Economicon.Core.FieldColour.ToString() -> string
-~override Economicon.Core.FieldImageDescription.Equals(object obj) -> bool
-~override Economicon.Core.FieldImageDescription.ToString() -> string
-Economicon.Core.FieldImageJson
-static Economicon.Core.FieldImageJson.Write(Economicon.Core.FieldImageDescription description, System.IO.Stream! output) -> void
-Economicon.Core.BenchmarkScenario.BytesAllowedPerTick.get -> int
-Economicon.Core.BenchmarkScenario.BytesAllowedPerTick.init -> void
-Economicon.Core.ByteReader
-Economicon.Core.ByteReader.ByteReader() -> void
-Economicon.Core.ByteReader.ByteReader(System.ReadOnlySpan<byte> input) -> void
-Economicon.Core.ByteReader.ReadBool(string! name) -> bool
-Economicon.Core.ByteReader.ReadByte(string! name) -> byte
-Economicon.Core.ByteReader.ReadEntityId(string! name) -> Economicon.Core.EntityId
-Economicon.Core.ByteReader.ReadFixed64(string! name) -> Economicon.Core.Fixed64
-Economicon.Core.ByteReader.ReadInt16(string! name) -> short
-Economicon.Core.ByteReader.ReadInt32(string! name) -> int
-Economicon.Core.ByteReader.ReadInt64(string! name) -> long
-Economicon.Core.ByteReader.ReadSByte(string! name) -> sbyte
-Economicon.Core.ByteReader.ReadUInt16(string! name) -> ushort
-Economicon.Core.ByteReader.ReadUInt32(string! name) -> uint
-Economicon.Core.ByteReader.ReadUInt64(string! name) -> ulong
-Economicon.Core.ByteReader.Remaining.get -> int
-Economicon.Core.ByteWriter
-Economicon.Core.ByteWriter.ByteWriter(int limit) -> void
-Economicon.Core.ByteWriter.ByteWriter(int limit, int firstCapacity) -> void
-Economicon.Core.ByteWriter.WriteBool(bool value) -> void
-Economicon.Core.ByteWriter.WriteByte(byte value) -> void
-Economicon.Core.ByteWriter.WriteEntityId(Economicon.Core.EntityId value) -> void
-Economicon.Core.ByteWriter.WriteFixed64(Economicon.Core.Fixed64 value) -> void
-Economicon.Core.ByteWriter.WriteInt16(short value) -> void
-Economicon.Core.ByteWriter.WriteInt32(int value) -> void
-Economicon.Core.ByteWriter.WriteInt64(long value) -> void
-Economicon.Core.ByteWriter.WriteSByte(sbyte value) -> void
-Economicon.Core.ByteWriter.WriteUInt16(ushort value) -> void
-Economicon.Core.ByteWriter.WriteUInt32(uint value) -> void
-Economicon.Core.ByteWriter.WriteUInt64(ulong value) -> void
-Economicon.Core.ByteWriter.Written.get -> System.ReadOnlySpan<byte>
-Economicon.Core.ByteFormatException
-Economicon.Core.ByteFormatException.Offset.get -> int
-Economicon.Core.ByteFormatException.What.get -> string!
-Economicon.Core.ByteReader.ExpectEnd() -> void
-Economicon.Core.ByteFormatException.ByteFormatException(string! message, int offset, string! what) -> void
-Economicon.Core.ByteWriter.Clear() -> void
-Economicon.Core.ByteReader.ReadBlock(string! name, int maxBytes) -> System.ReadOnlySpan<byte>
-Economicon.Core.ByteReader.ReadCount(string! name, int limit, int smallestElementSize) -> int
-Economicon.Core.ByteReader.ReadNamespacedId(string! name) -> Economicon.Core.NamespacedId
-Economicon.Core.ByteReader.ReadRawBytes(string! name, int length) -> System.ReadOnlySpan<byte>
-Economicon.Core.ByteReader.ReadText(string! name, int maxBytes) -> string!
-Economicon.Core.ByteWriter.WriteBlock(System.ReadOnlySpan<byte> value) -> void
-Economicon.Core.ByteWriter.WriteCount(int count) -> void
-Economicon.Core.ByteWriter.WriteNamespacedId(Economicon.Core.NamespacedId value) -> void
-Economicon.Core.ByteWriter.WriteRawBytes(System.ReadOnlySpan<byte> value) -> void
-Economicon.Core.ByteWriter.WriteText(string! value) -> void
-Economicon.Core.ByteLimits
-const Economicon.Core.ByteLimits.DefaultBlockBytes = 4194304 -> int
-const Economicon.Core.ByteLimits.DefaultCount = 65536 -> int
-const Economicon.Core.ByteLimits.DefaultTextBytes = 4096 -> int
+Economicon.Core.Fixed64
+Economicon.Core.Fixed64.CompareTo(Economicon.Core.Fixed64 other) -> int
+Economicon.Core.Fixed64.Equals(Economicon.Core.Fixed64 other) -> bool
+Economicon.Core.Fixed64.Fixed64() -> void
+Economicon.Core.Fixed64.Raw.get -> long
 Economicon.Core.HashTrail
 Economicon.Core.HashTrail.Line(params System.ReadOnlySpan<string!> pieces) -> void
-static Economicon.Core.HashTrail.Write(System.IO.Stream! output, params System.ReadOnlySpan<Economicon.Core.HashTrailSection!> sections) -> void
 Economicon.Core.HashTrailSection
 Economicon.Core.HashTrailSection.HashTrailSection(string! name, System.Action<Economicon.Core.HashTrail!>! write) -> void
 Economicon.Core.HashTrailSection.Name.get -> string!
-Economicon.Core.BenchmarkScenario.Systems.get -> System.Func<System.Collections.Generic.IReadOnlyList<Economicon.Core.ScenarioSystemTimes!>!>?
-Economicon.Core.BenchmarkScenario.Systems.init -> void
-Economicon.Core.ScenarioSystemTimes
-Economicon.Core.ScenarioSystemTimes.Id.get -> string!
-Economicon.Core.ScenarioSystemTimes.Phase.get -> string!
-Economicon.Core.ScenarioSystemTimes.ScenarioSystemTimes(string! id, string! phase, long[]! timestamps) -> void
-Economicon.Core.ScenarioSystemTimes.Timestamps.get -> System.ReadOnlySpan<long>
+Economicon.Core.Jobs.Chunk
+Economicon.Core.Jobs.Chunk.Chunk() -> void
+Economicon.Core.Jobs.Chunk.End.get -> int
+Economicon.Core.Jobs.Chunk.Index.get -> int
+Economicon.Core.Jobs.Chunk.Start.get -> int
+Economicon.Core.Jobs.Chunk.ThreadNumber.get -> int
+Economicon.Core.Jobs.ChunkJob
+Economicon.Core.Jobs.ChunkJob.ChunkJob() -> void
+Economicon.Core.Jobs.ChunkReduction<TPartial>
+Economicon.Core.Jobs.ChunkReduction<TPartial>.ChunkReduction() -> void
+Economicon.Core.Jobs.JobScheduler
+Economicon.Core.Jobs.JobScheduler.Dispose() -> void
+Economicon.Core.Jobs.JobScheduler.JobScheduler(int threadCount) -> void
+Economicon.Core.Jobs.JobScheduler.Reduce<TPartial>(Economicon.Core.Jobs.ChunkReduction<TPartial>! reduction, int count, int chunkSize, TPartial initial) -> TPartial
+Economicon.Core.Jobs.JobScheduler.Run(Economicon.Core.Jobs.ChunkJob! job, int count, int chunkSize) -> void
+Economicon.Core.Jobs.JobScheduler.ThreadCount.get -> int
+Economicon.Core.Jobs.WorkerBytes
+Economicon.Core.Jobs.WorkerBytes.Read() -> long
+Economicon.Core.Jobs.WorkerBytes.WorkerBytes(Economicon.Core.Jobs.JobScheduler! jobs, int threadCount) -> void
+Economicon.Core.JsonLinesLog
+Economicon.Core.JsonLinesLog.CreateLogger(string! category) -> Economicon.Core.JsonLinesLogger!
+Economicon.Core.JsonLinesLog.CreateLogger(string! category, Economicon.Core.LogContext! context) -> Economicon.Core.JsonLinesLogger!
+Economicon.Core.JsonLinesLog.Dispose() -> void
+Economicon.Core.JsonLinesLog.Entity.get -> Economicon.Core.EntityId
+Economicon.Core.JsonLinesLog.Entity.set -> void
+Economicon.Core.JsonLinesLog.Flush() -> void
+Economicon.Core.JsonLinesLog.ForEntity(Economicon.Core.EntityId entity) -> Economicon.Core.LoggedEntity
+Economicon.Core.JsonLinesLog.JsonLinesLog(System.IO.Stream! output, long world, Microsoft.Extensions.Logging.LogLevel minimumLevel) -> void
+Economicon.Core.JsonLinesLog.JsonLinesLog(System.IO.Stream! output, long world, Microsoft.Extensions.Logging.LogLevel minimumLevel, int linesPerTick) -> void
+Economicon.Core.JsonLinesLog.LinesDropped.get -> long
+Economicon.Core.JsonLinesLog.LinesWritten.get -> long
+Economicon.Core.JsonLinesLog.System.get -> string!
+Economicon.Core.JsonLinesLog.System.set -> void
+Economicon.Core.JsonLinesLog.Tick.get -> long
+Economicon.Core.JsonLinesLog.Tick.set -> void
+Economicon.Core.JsonLinesLogger
+Economicon.Core.JsonLinesLogger.BeginScope<TState>(TState state) -> System.IDisposable?
+Economicon.Core.JsonLinesLogger.IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) -> bool
+Economicon.Core.JsonLinesLogger.Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, System.Exception? exception, System.Func<TState, System.Exception?, string!>! formatter) -> void
+Economicon.Core.JsonLinesLogger.Write(Microsoft.Extensions.Logging.LogLevel level, string! template, params System.ReadOnlySpan<Economicon.Core.LogValue> values) -> void
+Economicon.Core.LogContext
+Economicon.Core.LogContext.LogContext() -> void
+Economicon.Core.LogContext.System.get -> string!
+Economicon.Core.LogContext.System.set -> void
+Economicon.Core.LogContext.Tick.get -> long
+Economicon.Core.LogContext.Tick.set -> void
 Economicon.Core.LogMessageAttribute
 Economicon.Core.LogMessageAttribute.Level.get -> Microsoft.Extensions.Logging.LogLevel
 Economicon.Core.LogMessageAttribute.LogMessageAttribute(Microsoft.Extensions.Logging.LogLevel level, string! template) -> void
 Economicon.Core.LogMessageAttribute.Template.get -> string!
-Economicon.Core.NumberText
-const Economicon.Core.NumberText.MaxDigits = 256 -> int
-static Economicon.Core.NumberText.TryParseFixed64(System.ReadOnlySpan<char> text, out Economicon.Core.Fixed64 value, out Economicon.Core.NumberTextFault fault) -> bool
-static Economicon.Core.NumberText.TryParseWhole(System.ReadOnlySpan<char> text, out long value, out Economicon.Core.NumberTextFault fault) -> bool
-Economicon.Core.NumberTextFault
-Economicon.Core.NumberTextFault.None = 0 -> Economicon.Core.NumberTextFault
-Economicon.Core.NumberTextFault.Empty = 1 -> Economicon.Core.NumberTextFault
-Economicon.Core.NumberTextFault.SignWithoutDigits = 2 -> Economicon.Core.NumberTextFault
-Economicon.Core.NumberTextFault.UnexpectedCharacter = 3 -> Economicon.Core.NumberTextFault
-Economicon.Core.NumberTextFault.MoreThanOnePoint = 4 -> Economicon.Core.NumberTextFault
-Economicon.Core.NumberTextFault.NoDigitBeforeThePoint = 5 -> Economicon.Core.NumberTextFault
-Economicon.Core.NumberTextFault.NoDigitAfterThePoint = 6 -> Economicon.Core.NumberTextFault
-Economicon.Core.NumberTextFault.LeadingZero = 7 -> Economicon.Core.NumberTextFault
-Economicon.Core.NumberTextFault.ExponentNotAccepted = 8 -> Economicon.Core.NumberTextFault
-Economicon.Core.NumberTextFault.PointInAWholeNumber = 9 -> Economicon.Core.NumberTextFault
-Economicon.Core.NumberTextFault.TooManyDigits = 10 -> Economicon.Core.NumberTextFault
-Economicon.Core.NumberTextFault.OutOfRange = 11 -> Economicon.Core.NumberTextFault
-static Economicon.Core.NamespacedId.ReasonItIsNotAnId(System.ReadOnlySpan<char> text) -> string?
-const Economicon.Core.NamespacedId.MaxPackIdLength = 48 -> int
-static Economicon.Core.NamespacedId.ReasonItIsNotAPackId(string! text) -> string?
-Economicon.Core.ByteFormatAttribute
-Economicon.Core.ByteFormatAttribute.ByteFormatAttribute() -> void
-Economicon.Core.BenchmarkScenario.StateHashes.get -> System.Func<Economicon.Core.ScenarioStateHashes!>?
-Economicon.Core.BenchmarkScenario.StateHashes.init -> void
-Economicon.Core.ScenarioStateHashes
-Economicon.Core.ScenarioStateHashes.Final.get -> ulong
-Economicon.Core.ScenarioStateHashes.ScenarioStateHashes(ulong final, System.Collections.Generic.IReadOnlyList<Economicon.Core.ScenarioStoreHash>! stores) -> void
-Economicon.Core.ScenarioStateHashes.Stores.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.ScenarioStoreHash>!
-Economicon.Core.ScenarioStoreHash
-Economicon.Core.ScenarioStoreHash.Deconstruct(out string! Store, out ulong Hash) -> void
-Economicon.Core.ScenarioStoreHash.Equals(Economicon.Core.ScenarioStoreHash other) -> bool
-Economicon.Core.ScenarioStoreHash.Hash.get -> ulong
-Economicon.Core.ScenarioStoreHash.Hash.init -> void
-Economicon.Core.ScenarioStoreHash.ScenarioStoreHash() -> void
-Economicon.Core.ScenarioStoreHash.ScenarioStoreHash(string! Store, ulong Hash) -> void
-Economicon.Core.ScenarioStoreHash.Store.get -> string!
-Economicon.Core.ScenarioStoreHash.Store.init -> void
-override Economicon.Core.ScenarioStoreHash.GetHashCode() -> int
-static Economicon.Core.ScenarioStoreHash.operator !=(Economicon.Core.ScenarioStoreHash left, Economicon.Core.ScenarioStoreHash right) -> bool
-static Economicon.Core.ScenarioStoreHash.operator ==(Economicon.Core.ScenarioStoreHash left, Economicon.Core.ScenarioStoreHash right) -> bool
-~override Economicon.Core.ScenarioStoreHash.Equals(object obj) -> bool
-~override Economicon.Core.ScenarioStoreHash.ToString() -> string
-Economicon.Core.EntityIdAllocator.CopyFreeSlots(System.Span<int> destination) -> int
-Economicon.Core.EntityIdAllocator.ReuseCounters.get -> System.ReadOnlySpan<uint>
-Economicon.Core.JsonLinesLog.Entity.get -> Economicon.Core.EntityId
-Economicon.Core.JsonLinesLog.Entity.set -> void
-Economicon.Core.JsonLinesLog.ForEntity(Economicon.Core.EntityId entity) -> Economicon.Core.LoggedEntity
+Economicon.Core.LogValue
+Economicon.Core.LogValue.LogValue() -> void
 Economicon.Core.LoggedEntity
 Economicon.Core.LoggedEntity.Dispose() -> void
 Economicon.Core.LoggedEntity.LoggedEntity() -> void
-Economicon.Core.FieldImage.FieldImage(System.ReadOnlySpan<byte> pixels, Economicon.Core.FieldImageDescription description) -> void
-Economicon.Core.FieldImageDescription.Column.get -> int
-Economicon.Core.FieldImageDescription.Column.init -> void
-Economicon.Core.FieldImageDescription.Store.get -> Economicon.Core.NamespacedId
-Economicon.Core.FieldImageDescription.Store.init -> void
-static Economicon.Core.DMath.TryAbs(long value, out long distance) -> bool
-static Economicon.Core.DMath.TryAdd(long left, long right, out long sum) -> bool
-static Economicon.Core.DMath.TryClamp(long value, long minimum, long maximum, out long clamped) -> bool
-static Economicon.Core.DMath.TryExp(Economicon.Core.Fixed64 value, out Economicon.Core.Fixed64 exponential) -> bool
-static Economicon.Core.DMath.TryFloorDivide(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right, out Economicon.Core.Fixed64 quotient) -> bool
-static Economicon.Core.DMath.TryFloorDivide(long left, long right, out long quotient) -> bool
-static Economicon.Core.DMath.TryLog(Economicon.Core.Fixed64 value, out Economicon.Core.Fixed64 logarithm) -> bool
-static Economicon.Core.DMath.TryMultiply(long left, long right, out long product) -> bool
-static Economicon.Core.DMath.TryPow(Economicon.Core.Fixed64 value, Economicon.Core.Fixed64 exponent, out Economicon.Core.Fixed64 power) -> bool
-static Economicon.Core.DMath.TrySqrt(Economicon.Core.Fixed64 value, out Economicon.Core.Fixed64 root) -> bool
-static Economicon.Core.DMath.TrySubtract(long left, long right, out long difference) -> bool
-static Economicon.Core.Fixed64.TryDivide(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right, out Economicon.Core.Fixed64 quotient) -> bool
-static Economicon.Core.Fixed64.TryMultiply(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right, out Economicon.Core.Fixed64 product) -> bool
-static Economicon.Core.NumberText.SaidPlainly(Economicon.Core.NumberTextFault fault) -> string!
-Economicon.Core.Profiler.ThreadCount.get -> int
-Economicon.Core.Profiler.ZonesClosedOn(int thread) -> long
-Economicon.Core.Profiler.RecordCountOn(int thread) -> int
+Economicon.Core.MedianLimit
+Economicon.Core.MedianLimit.<Clone>$() -> Economicon.Core.MedianLimit!
+Economicon.Core.MedianLimit.Deconstruct(out string! OfScenario, out int Percent) -> void
+Economicon.Core.MedianLimit.Equals(Economicon.Core.MedianLimit? other) -> bool
+Economicon.Core.MedianLimit.MedianLimit(string! OfScenario, int Percent) -> void
+Economicon.Core.MedianLimit.OfScenario.get -> string!
+Economicon.Core.MedianLimit.OfScenario.init -> void
+Economicon.Core.MedianLimit.Percent.get -> int
+Economicon.Core.MedianLimit.Percent.init -> void
+Economicon.Core.MetricJson
+Economicon.Core.MetricSampler
+Economicon.Core.MetricSampler.CreateMeter(string! name) -> System.Diagnostics.Metrics.Meter!
+Economicon.Core.MetricSampler.Dispose() -> void
+Economicon.Core.MetricSampler.EndTick(long tick) -> void
+Economicon.Core.MetricSampler.GetSeriesName(int series) -> string!
+Economicon.Core.MetricSampler.GetTick(int sample) -> long
+Economicon.Core.MetricSampler.GetValue(int series, int sample) -> long
+Economicon.Core.MetricSampler.MetricSampler(int capacity) -> void
+Economicon.Core.MetricSampler.MetricSampler(int capacity, int ticksPerSample) -> void
+Economicon.Core.MetricSampler.SampleCount.get -> int
+Economicon.Core.MetricSampler.SeriesCount.get -> int
+Economicon.Core.NamespacedId
+Economicon.Core.NamespacedId.CompareTo(Economicon.Core.NamespacedId other) -> int
+Economicon.Core.NamespacedId.Equals(Economicon.Core.NamespacedId other) -> bool
+Economicon.Core.NamespacedId.Key.get -> ulong
+Economicon.Core.NamespacedId.Name.get -> string!
+Economicon.Core.NamespacedId.NamespacedId() -> void
+Economicon.Core.NamespacedId.NamespacedId(string! text) -> void
+Economicon.Core.NamespacedId.Pack.get -> string!
+Economicon.Core.NumberText
+Economicon.Core.NumberTextFault
+Economicon.Core.NumberTextFault.Empty = 1 -> Economicon.Core.NumberTextFault
+Economicon.Core.NumberTextFault.ExponentNotAccepted = 8 -> Economicon.Core.NumberTextFault
+Economicon.Core.NumberTextFault.LeadingZero = 7 -> Economicon.Core.NumberTextFault
+Economicon.Core.NumberTextFault.MoreThanOnePoint = 4 -> Economicon.Core.NumberTextFault
+Economicon.Core.NumberTextFault.NoDigitAfterThePoint = 6 -> Economicon.Core.NumberTextFault
+Economicon.Core.NumberTextFault.NoDigitBeforeThePoint = 5 -> Economicon.Core.NumberTextFault
+Economicon.Core.NumberTextFault.None = 0 -> Economicon.Core.NumberTextFault
+Economicon.Core.NumberTextFault.OutOfRange = 11 -> Economicon.Core.NumberTextFault
+Economicon.Core.NumberTextFault.PointInAWholeNumber = 9 -> Economicon.Core.NumberTextFault
+Economicon.Core.NumberTextFault.SignWithoutDigits = 2 -> Economicon.Core.NumberTextFault
+Economicon.Core.NumberTextFault.TooManyDigits = 10 -> Economicon.Core.NumberTextFault
+Economicon.Core.NumberTextFault.UnexpectedCharacter = 3 -> Economicon.Core.NumberTextFault
+Economicon.Core.ParallelWork
+Economicon.Core.ParallelWork.ChunkCount.get -> int
+Economicon.Core.ParallelWork.ChunkCount.init -> void
+Economicon.Core.ParallelWork.ChunkSize.get -> int
+Economicon.Core.ParallelWork.ChunkSize.init -> void
+Economicon.Core.ParallelWork.Deconstruct(out int ThreadCount, out int ChunkSize, out int ChunkCount) -> void
+Economicon.Core.ParallelWork.Equals(Economicon.Core.ParallelWork other) -> bool
+Economicon.Core.ParallelWork.ParallelWork() -> void
+Economicon.Core.ParallelWork.ParallelWork(int ThreadCount, int ChunkSize, int ChunkCount) -> void
+Economicon.Core.ParallelWork.ThreadCount.get -> int
+Economicon.Core.ParallelWork.ThreadCount.init -> void
+Economicon.Core.PngEncoder
+Economicon.Core.PngEncoder.PngEncoder() -> void
+Economicon.Core.PngEncoder.Write(System.IO.Stream! destination, int width, int height, System.ReadOnlySpan<byte> pixels) -> void
+Economicon.Core.Profiler
+Economicon.Core.Profiler.Capturing.get -> bool
+Economicon.Core.Profiler.Capturing.set -> void
+Economicon.Core.Profiler.GetRecord(int index) -> Economicon.Core.ZoneRecord
 Economicon.Core.Profiler.GetRecordOn(int thread, int index) -> Economicon.Core.ZoneRecord
-Economicon.Core.Jobs.JobScheduler.ThreadCount.get -> int
-Economicon.Core.AddedCostLimit.AddedCostLimit(string! ofScenario, System.TimeSpan atMostOnItsMedian) -> void
-Economicon.Core.AddedCostLimit.AtMostOnItsMedian.get -> System.TimeSpan?
-Economicon.Core.EntityIdAllocator.MaximumLiveIds.get -> int
-Economicon.Core.EntityIdAllocator.ReasonItIsNotAState(System.ReadOnlySpan<uint> reuseCounters, System.ReadOnlySpan<int> freeSlots) -> string?
-Economicon.Core.EntityIdAllocator.Restore(System.ReadOnlySpan<uint> reuseCounters, System.ReadOnlySpan<int> freeSlots) -> void
-Economicon.Core.BenchmarkScenario.Faults.get -> System.Func<System.Collections.Generic.IReadOnlyList<string!>!>?
-Economicon.Core.BenchmarkScenario.Faults.init -> void
-Economicon.Core.BenchmarkScenario.Saves.get -> System.Func<System.Collections.Generic.IReadOnlyList<Economicon.Core.ScenarioSave>!>?
-Economicon.Core.BenchmarkScenario.Saves.init -> void
+Economicon.Core.Profiler.OpenZone(string! name) -> Economicon.Core.Zone
+Economicon.Core.Profiler.OpenZone(string! name, in Economicon.Core.Jobs.Chunk chunk) -> Economicon.Core.Zone
+Economicon.Core.Profiler.Profiler(System.TimeProvider! time, int capacity) -> void
+Economicon.Core.Profiler.Profiler(System.TimeProvider! time, int capacity, int threadCount) -> void
+Economicon.Core.Profiler.RecordCount.get -> int
+Economicon.Core.Profiler.RecordCountOn(int thread) -> int
+Economicon.Core.Profiler.ThreadCount.get -> int
+Economicon.Core.Profiler.TimestampFrequency.get -> long
+Economicon.Core.Profiler.ZonesClosed.get -> long
+Economicon.Core.Profiler.ZonesClosedOn(int thread) -> long
+Economicon.Core.RandomSource
+Economicon.Core.RandomSource.NextBits() -> ulong
+Economicon.Core.RandomSource.NextFraction() -> Economicon.Core.Fixed64
+Economicon.Core.RandomSource.NextLong(long minimum, long maximum) -> long
+Economicon.Core.RandomSource.RandomSource() -> void
+Economicon.Core.ScenarioPublications
+Economicon.Core.ScenarioPublications.Bytes.get -> System.ReadOnlySpan<long>
+Economicon.Core.ScenarioPublications.Copied.get -> int
+Economicon.Core.ScenarioPublications.CopyNanoseconds.get -> System.ReadOnlySpan<long>
+Economicon.Core.ScenarioPublications.ReaderWaits.get -> long
+Economicon.Core.ScenarioPublications.Rows.get -> System.ReadOnlySpan<long>
+Economicon.Core.ScenarioPublications.ScenarioPublications(long[]! copyNanoseconds, long[]! rows, long[]! bytes, int copied, long simWaits, long readerWaits) -> void
+Economicon.Core.ScenarioPublications.SimWaits.get -> long
 Economicon.Core.ScenarioSave
 Economicon.Core.ScenarioSave.BackgroundAllocatedBytes.get -> long
 Economicon.Core.ScenarioSave.BackgroundAllocatedBytes.init -> void
@@ -524,25 +331,30 @@ Economicon.Core.ScenarioSave.TickTimestamps.get -> long
 Economicon.Core.ScenarioSave.TickTimestamps.init -> void
 Economicon.Core.ScenarioSave.UncompressedBytes.get -> long
 Economicon.Core.ScenarioSave.UncompressedBytes.init -> void
-override Economicon.Core.ScenarioSave.GetHashCode() -> int
-~override Economicon.Core.ScenarioSave.Equals(object obj) -> bool
-~override Economicon.Core.ScenarioSave.ToString() -> string
-static Economicon.Core.ScenarioSave.operator !=(Economicon.Core.ScenarioSave left, Economicon.Core.ScenarioSave right) -> bool
-static Economicon.Core.ScenarioSave.operator ==(Economicon.Core.ScenarioSave left, Economicon.Core.ScenarioSave right) -> bool
-const Economicon.Core.EntityId.Form = "slot#reuse" -> string!
-static Economicon.Core.EntityId.TryParse(string! text, out Economicon.Core.EntityId entity) -> bool
-Economicon.Core.AddedCostLimit.PercentOfItsPercentile99.get -> int
-Economicon.Core.AddedCostLimit.PercentOfItsPercentile99.init -> void
-Economicon.Core.BenchmarkScenario.Publications.get -> System.Func<Economicon.Core.ScenarioPublications!>?
-Economicon.Core.BenchmarkScenario.Publications.init -> void
-Economicon.Core.ScenarioPublications
-Economicon.Core.ScenarioPublications.Bytes.get -> System.ReadOnlySpan<long>
-Economicon.Core.ScenarioPublications.Copied.get -> int
-Economicon.Core.ScenarioPublications.CopyNanoseconds.get -> System.ReadOnlySpan<long>
-Economicon.Core.ScenarioPublications.ReaderWaits.get -> long
-Economicon.Core.ScenarioPublications.Rows.get -> System.ReadOnlySpan<long>
-Economicon.Core.ScenarioPublications.ScenarioPublications(long[]! copyNanoseconds, long[]! rows, long[]! bytes, int copied, long simWaits, long readerWaits) -> void
-Economicon.Core.ScenarioPublications.SimWaits.get -> long
+Economicon.Core.ScenarioStateHashes
+Economicon.Core.ScenarioStateHashes.Final.get -> ulong
+Economicon.Core.ScenarioStateHashes.ScenarioStateHashes(ulong final, System.Collections.Generic.IReadOnlyList<Economicon.Core.ScenarioStoreHash>! stores) -> void
+Economicon.Core.ScenarioStateHashes.Stores.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.ScenarioStoreHash>!
+Economicon.Core.ScenarioStoreHash
+Economicon.Core.ScenarioStoreHash.Deconstruct(out string! Store, out ulong Hash) -> void
+Economicon.Core.ScenarioStoreHash.Equals(Economicon.Core.ScenarioStoreHash other) -> bool
+Economicon.Core.ScenarioStoreHash.Hash.get -> ulong
+Economicon.Core.ScenarioStoreHash.Hash.init -> void
+Economicon.Core.ScenarioStoreHash.ScenarioStoreHash() -> void
+Economicon.Core.ScenarioStoreHash.ScenarioStoreHash(string! Store, ulong Hash) -> void
+Economicon.Core.ScenarioStoreHash.Store.get -> string!
+Economicon.Core.ScenarioStoreHash.Store.init -> void
+Economicon.Core.ScenarioSystemTimes
+Economicon.Core.ScenarioSystemTimes.Id.get -> string!
+Economicon.Core.ScenarioSystemTimes.Phase.get -> string!
+Economicon.Core.ScenarioSystemTimes.ScenarioSystemTimes(string! id, string! phase, long[]! timestamps) -> void
+Economicon.Core.ScenarioSystemTimes.Timestamps.get -> System.ReadOnlySpan<long>
+Economicon.Core.SimAssemblyAttribute
+Economicon.Core.SimAssemblyAttribute.SimAssemblyAttribute(Economicon.Core.SimTier tier) -> void
+Economicon.Core.SimAssemblyAttribute.Tier.get -> Economicon.Core.SimTier
+Economicon.Core.SimTier
+Economicon.Core.SimTier.A = 1 -> Economicon.Core.SimTier
+Economicon.Core.SimTier.L = 0 -> Economicon.Core.SimTier
 Economicon.Core.StateLimits
 Economicon.Core.StateLimits.DefaultPageSize.get -> int
 Economicon.Core.StateLimits.Equals(Economicon.Core.StateLimits other) -> bool
@@ -580,35 +392,225 @@ Economicon.Core.StoredValueKind.ContentReference = 2 -> Economicon.Core.StoredVa
 Economicon.Core.StoredValueKind.EntityReference = 3 -> Economicon.Core.StoredValueKind
 Economicon.Core.StoredValueKind.ExactFraction = 1 -> Economicon.Core.StoredValueKind
 Economicon.Core.StoredValueKind.WholeNumber = 0 -> Economicon.Core.StoredValueKind
+Economicon.Core.TickBudget
+Economicon.Core.TickBudget.Deconstruct(out System.TimeSpan Median, out System.TimeSpan Percentile99, out System.TimeSpan Maximum) -> void
+Economicon.Core.TickBudget.Equals(Economicon.Core.TickBudget other) -> bool
+Economicon.Core.TickBudget.Maximum.get -> System.TimeSpan
+Economicon.Core.TickBudget.Maximum.init -> void
+Economicon.Core.TickBudget.Median.get -> System.TimeSpan
+Economicon.Core.TickBudget.Median.init -> void
+Economicon.Core.TickBudget.Percentile99.get -> System.TimeSpan
+Economicon.Core.TickBudget.Percentile99.init -> void
+Economicon.Core.TickBudget.TickBudget() -> void
+Economicon.Core.TickBudget.TickBudget(System.TimeSpan Median, System.TimeSpan Percentile99, System.TimeSpan Maximum) -> void
+Economicon.Core.WorldSeed
+Economicon.Core.WorldSeed.Value.get -> ulong
+Economicon.Core.WorldSeed.WorldSeed() -> void
+Economicon.Core.WorldSeed.WorldSeed(ulong value) -> void
+Economicon.Core.Zone
+Economicon.Core.Zone.Dispose() -> void
+Economicon.Core.Zone.Zone() -> void
+Economicon.Core.ZoneRecord
+Economicon.Core.ZoneRecord.Deconstruct(out string! Name, out long Start, out long Duration) -> void
+Economicon.Core.ZoneRecord.Duration.get -> long
+Economicon.Core.ZoneRecord.Duration.init -> void
+Economicon.Core.ZoneRecord.Equals(Economicon.Core.ZoneRecord other) -> bool
+Economicon.Core.ZoneRecord.Name.get -> string!
+Economicon.Core.ZoneRecord.Name.init -> void
+Economicon.Core.ZoneRecord.Start.get -> long
+Economicon.Core.ZoneRecord.Start.init -> void
+Economicon.Core.ZoneRecord.ThreadNumber.get -> int
+Economicon.Core.ZoneRecord.ThreadNumber.init -> void
+Economicon.Core.ZoneRecord.ZoneRecord() -> void
+Economicon.Core.ZoneRecord.ZoneRecord(string! Name, long Start, long Duration) -> void
+abstract Economicon.Core.Jobs.ChunkJob.RunChunk(in Economicon.Core.Jobs.Chunk chunk) -> void
+abstract Economicon.Core.Jobs.ChunkReduction<TPartial>.Combine(TPartial combined, TPartial chunkPartial) -> TPartial
+abstract Economicon.Core.Jobs.ChunkReduction<TPartial>.ReduceChunk(in Economicon.Core.Jobs.Chunk chunk) -> TPartial
+const Economicon.Core.ByteLimits.DefaultBlockBytes = 4194304 -> int
+const Economicon.Core.ByteLimits.DefaultCount = 65536 -> int
+const Economicon.Core.ByteLimits.DefaultTextBytes = 4096 -> int
+const Economicon.Core.EngineInfo.ContractVersion = 0 -> int
+const Economicon.Core.EngineInfo.Name = "Economicon" -> string!
+const Economicon.Core.EntityId.Form = "slot#reuse" -> string!
+const Economicon.Core.EntityIdAllocator.AllocationsPerSlot = 2147483647 -> int
+const Economicon.Core.FieldRamp.Name = "viridis-9" -> string!
+const Economicon.Core.NamespacedId.MaxLength = 128 -> int
+const Economicon.Core.NamespacedId.MaxPackIdLength = 48 -> int
+const Economicon.Core.NumberText.MaxDigits = 256 -> int
+const Economicon.Core.PngEncoder.MaxPixels = 16777216 -> int
 const Economicon.Core.StateQuery.EntityForm = "pack:name/slot#reuse/field" -> string!
 const Economicon.Core.StateQuery.Form = "pack:name/row/field" -> string!
 const Economicon.Core.StateQuery.SeriesForm = "metric/pack:name" -> string!
-override Economicon.Core.StateQuery.GetHashCode() -> int
-override Economicon.Core.StateQuery.ToString() -> string!
-static Economicon.Core.StateQuery.Forms.get -> System.Collections.Immutable.ImmutableArray<string!>
-static Economicon.Core.StateQuery.ReasonItIsNotAQuery(string? text, out Economicon.Core.StateQuery query) -> string?
-static Economicon.Core.StateQuery.operator !=(Economicon.Core.StateQuery left, Economicon.Core.StateQuery right) -> bool
-static Economicon.Core.StateQuery.operator ==(Economicon.Core.StateQuery left, Economicon.Core.StateQuery right) -> bool
-~override Economicon.Core.StateQuery.Equals(object obj) -> bool
-override Economicon.Core.StoredValue.GetHashCode() -> int
-override Economicon.Core.StoredValue.ToString() -> string!
-static Economicon.Core.StoredValue.OfAContentReference(int denseId) -> Economicon.Core.StoredValue
-static Economicon.Core.StoredValue.OfAWholeNumber(long value) -> Economicon.Core.StoredValue
-static Economicon.Core.StoredValue.OfAnEntity(Economicon.Core.EntityId value) -> Economicon.Core.StoredValue
-static Economicon.Core.StoredValue.TextOf(Economicon.Core.StoredValueKind kind) -> string!
-static Economicon.Core.StoredValue.OfAnExactFraction(Economicon.Core.Fixed64 value) -> Economicon.Core.StoredValue
-static Economicon.Core.StoredValue.operator !=(Economicon.Core.StoredValue left, Economicon.Core.StoredValue right) -> bool
-static Economicon.Core.StoredValue.operator ==(Economicon.Core.StoredValue left, Economicon.Core.StoredValue right) -> bool
-~override Economicon.Core.StoredValue.Equals(object obj) -> bool
+override Economicon.Core.AddedCostLimit.Equals(object? obj) -> bool
+override Economicon.Core.AddedCostLimit.GetHashCode() -> int
+override Economicon.Core.AddedCostLimit.ToString() -> string!
+override Economicon.Core.EntityId.Equals(object? obj) -> bool
+override Economicon.Core.EntityId.GetHashCode() -> int
+override Economicon.Core.EntityId.ToString() -> string!
+override Economicon.Core.FieldColour.GetHashCode() -> int
+override Economicon.Core.FieldImageDescription.GetHashCode() -> int
+override Economicon.Core.Fixed64.Equals(object? obj) -> bool
+override Economicon.Core.Fixed64.GetHashCode() -> int
+override Economicon.Core.Fixed64.ToString() -> string!
+override Economicon.Core.MedianLimit.Equals(object? obj) -> bool
+override Economicon.Core.MedianLimit.GetHashCode() -> int
+override Economicon.Core.MedianLimit.ToString() -> string!
+override Economicon.Core.NamespacedId.Equals(object? obj) -> bool
+override Economicon.Core.NamespacedId.GetHashCode() -> int
+override Economicon.Core.NamespacedId.ToString() -> string!
+override Economicon.Core.ParallelWork.GetHashCode() -> int
+override Economicon.Core.ScenarioSave.GetHashCode() -> int
+override Economicon.Core.ScenarioStoreHash.GetHashCode() -> int
 override Economicon.Core.StateLimits.GetHashCode() -> int
 override Economicon.Core.StatePage.GetHashCode() -> int
+override Economicon.Core.StateQuery.GetHashCode() -> int
+override Economicon.Core.StateQuery.ToString() -> string!
+override Economicon.Core.StoredValue.GetHashCode() -> int
+override Economicon.Core.StoredValue.ToString() -> string!
+override Economicon.Core.TickBudget.GetHashCode() -> int
+override Economicon.Core.ZoneRecord.GetHashCode() -> int
+static Economicon.Core.AddedCostLimit.operator !=(Economicon.Core.AddedCostLimit? left, Economicon.Core.AddedCostLimit? right) -> bool
+static Economicon.Core.AddedCostLimit.operator ==(Economicon.Core.AddedCostLimit? left, Economicon.Core.AddedCostLimit? right) -> bool
+static Economicon.Core.ChromeTrace.Write(Economicon.Core.Profiler! profiler, System.IO.Stream! output) -> void
+static Economicon.Core.DMath.Abs(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
+static Economicon.Core.DMath.Abs(long value) -> long
+static Economicon.Core.DMath.Add(long left, long right) -> long
+static Economicon.Core.DMath.Ceiling(Economicon.Core.Fixed64 value) -> long
+static Economicon.Core.DMath.Clamp(Economicon.Core.Fixed64 value, Economicon.Core.Fixed64 minimum, Economicon.Core.Fixed64 maximum) -> Economicon.Core.Fixed64
+static Economicon.Core.DMath.Clamp(long value, long minimum, long maximum) -> long
+static Economicon.Core.DMath.Exp(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
+static Economicon.Core.DMath.Floor(Economicon.Core.Fixed64 value) -> long
+static Economicon.Core.DMath.FloorDivide(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
+static Economicon.Core.DMath.FloorDivide(long left, long right) -> long
+static Economicon.Core.DMath.Log(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
+static Economicon.Core.DMath.Max(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
+static Economicon.Core.DMath.Max(long left, long right) -> long
+static Economicon.Core.DMath.Min(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
+static Economicon.Core.DMath.Min(long left, long right) -> long
+static Economicon.Core.DMath.Multiply(long left, long right) -> long
+static Economicon.Core.DMath.Pow(Economicon.Core.Fixed64 value, Economicon.Core.Fixed64 exponent) -> Economicon.Core.Fixed64
+static Economicon.Core.DMath.Round(Economicon.Core.Fixed64 value) -> long
+static Economicon.Core.DMath.Scale(long amount, Economicon.Core.Fixed64 rate) -> long
+static Economicon.Core.DMath.Sign(Economicon.Core.Fixed64 value) -> int
+static Economicon.Core.DMath.Sign(long value) -> int
+static Economicon.Core.DMath.Sqrt(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
+static Economicon.Core.DMath.Subtract(long left, long right) -> long
+static Economicon.Core.DMath.Truncate(Economicon.Core.Fixed64 value) -> long
+static Economicon.Core.DMath.TryAbs(long value, out long distance) -> bool
+static Economicon.Core.DMath.TryAdd(long left, long right, out long sum) -> bool
+static Economicon.Core.DMath.TryClamp(long value, long minimum, long maximum, out long clamped) -> bool
+static Economicon.Core.DMath.TryExp(Economicon.Core.Fixed64 value, out Economicon.Core.Fixed64 exponential) -> bool
+static Economicon.Core.DMath.TryFloorDivide(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right, out Economicon.Core.Fixed64 quotient) -> bool
+static Economicon.Core.DMath.TryFloorDivide(long left, long right, out long quotient) -> bool
+static Economicon.Core.DMath.TryLog(Economicon.Core.Fixed64 value, out Economicon.Core.Fixed64 logarithm) -> bool
+static Economicon.Core.DMath.TryMultiply(long left, long right, out long product) -> bool
+static Economicon.Core.DMath.TryPow(Economicon.Core.Fixed64 value, Economicon.Core.Fixed64 exponent, out Economicon.Core.Fixed64 power) -> bool
+static Economicon.Core.DMath.TrySqrt(Economicon.Core.Fixed64 value, out Economicon.Core.Fixed64 root) -> bool
+static Economicon.Core.DMath.TrySubtract(long left, long right, out long difference) -> bool
+static Economicon.Core.EntityId.Parse(string! text) -> Economicon.Core.EntityId
+static Economicon.Core.EntityId.TryParse(string! text, out Economicon.Core.EntityId entity) -> bool
+static Economicon.Core.EntityId.operator !=(Economicon.Core.EntityId left, Economicon.Core.EntityId right) -> bool
+static Economicon.Core.EntityId.operator <(Economicon.Core.EntityId left, Economicon.Core.EntityId right) -> bool
+static Economicon.Core.EntityId.operator <=(Economicon.Core.EntityId left, Economicon.Core.EntityId right) -> bool
+static Economicon.Core.EntityId.operator ==(Economicon.Core.EntityId left, Economicon.Core.EntityId right) -> bool
+static Economicon.Core.EntityId.operator >(Economicon.Core.EntityId left, Economicon.Core.EntityId right) -> bool
+static Economicon.Core.EntityId.operator >=(Economicon.Core.EntityId left, Economicon.Core.EntityId right) -> bool
+static Economicon.Core.FieldColour.operator !=(Economicon.Core.FieldColour left, Economicon.Core.FieldColour right) -> bool
+static Economicon.Core.FieldColour.operator ==(Economicon.Core.FieldColour left, Economicon.Core.FieldColour right) -> bool
+static Economicon.Core.FieldImageDescription.operator !=(Economicon.Core.FieldImageDescription left, Economicon.Core.FieldImageDescription right) -> bool
+static Economicon.Core.FieldImageDescription.operator ==(Economicon.Core.FieldImageDescription left, Economicon.Core.FieldImageDescription right) -> bool
+static Economicon.Core.FieldImageJson.Write(Economicon.Core.FieldImageDescription description, System.IO.Stream! output) -> void
+static Economicon.Core.FieldRamp.ColourOf(long value, long minimum, long maximum) -> Economicon.Core.FieldColour
+static Economicon.Core.FieldRamp.Stops.get -> System.ReadOnlySpan<Economicon.Core.FieldColour>
+static Economicon.Core.Fixed64.Epsilon.get -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.FromRaw(long raw) -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.MaxValue.get -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.MinValue.get -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.One.get -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.TryDivide(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right, out Economicon.Core.Fixed64 quotient) -> bool
+static Economicon.Core.Fixed64.TryMultiply(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right, out Economicon.Core.Fixed64 product) -> bool
+static Economicon.Core.Fixed64.Zero.get -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.explicit operator Economicon.Core.Fixed64(long value) -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.explicit operator double(Economicon.Core.Fixed64 value) -> double
+static Economicon.Core.Fixed64.explicit operator float(Economicon.Core.Fixed64 value) -> float
+static Economicon.Core.Fixed64.implicit operator Economicon.Core.Fixed64(int value) -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.operator !=(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
+static Economicon.Core.Fixed64.operator *(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.operator +(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.operator -(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.operator -(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.operator /(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.operator <(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
+static Economicon.Core.Fixed64.operator <=(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
+static Economicon.Core.Fixed64.operator ==(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
+static Economicon.Core.Fixed64.operator >(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
+static Economicon.Core.Fixed64.operator >=(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
+static Economicon.Core.HashTrail.Write(System.IO.Stream! output, params System.ReadOnlySpan<Economicon.Core.HashTrailSection!> sections) -> void
+static Economicon.Core.LogValue.implicit operator Economicon.Core.LogValue(long number) -> Economicon.Core.LogValue
+static Economicon.Core.LogValue.implicit operator Economicon.Core.LogValue(string? text) -> Economicon.Core.LogValue
+static Economicon.Core.MedianLimit.operator !=(Economicon.Core.MedianLimit? left, Economicon.Core.MedianLimit? right) -> bool
+static Economicon.Core.MedianLimit.operator ==(Economicon.Core.MedianLimit? left, Economicon.Core.MedianLimit? right) -> bool
+static Economicon.Core.MetricJson.Write(Economicon.Core.MetricSampler! sampler, System.IO.Stream! output) -> void
+static Economicon.Core.NamespacedId.ReasonItIsNotAPackId(string! text) -> string?
+static Economicon.Core.NamespacedId.ReasonItIsNotAnId(System.ReadOnlySpan<char> text) -> string?
+static Economicon.Core.NamespacedId.operator !=(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
+static Economicon.Core.NamespacedId.operator <(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
+static Economicon.Core.NamespacedId.operator <=(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
+static Economicon.Core.NamespacedId.operator ==(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
+static Economicon.Core.NamespacedId.operator >(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
+static Economicon.Core.NamespacedId.operator >=(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
+static Economicon.Core.NumberText.SaidPlainly(Economicon.Core.NumberTextFault fault) -> string!
+static Economicon.Core.NumberText.TryParseFixed64(System.ReadOnlySpan<char> text, out Economicon.Core.Fixed64 value, out Economicon.Core.NumberTextFault fault) -> bool
+static Economicon.Core.NumberText.TryParseWhole(System.ReadOnlySpan<char> text, out long value, out Economicon.Core.NumberTextFault fault) -> bool
+static Economicon.Core.ParallelWork.operator !=(Economicon.Core.ParallelWork left, Economicon.Core.ParallelWork right) -> bool
+static Economicon.Core.ParallelWork.operator ==(Economicon.Core.ParallelWork left, Economicon.Core.ParallelWork right) -> bool
+static Economicon.Core.RandomSource.ForChunk(Economicon.Core.WorldSeed seed, Economicon.Core.NamespacedId system, long chunk, long tick) -> Economicon.Core.RandomSource
+static Economicon.Core.RandomSource.ForEntity(Economicon.Core.WorldSeed seed, Economicon.Core.NamespacedId system, Economicon.Core.EntityId entity, long tick) -> Economicon.Core.RandomSource
+static Economicon.Core.RandomSource.ForEntity(Economicon.Core.WorldSeed seed, Economicon.Core.NamespacedId system, long entity, long tick) -> Economicon.Core.RandomSource
+static Economicon.Core.ScenarioSave.operator !=(Economicon.Core.ScenarioSave left, Economicon.Core.ScenarioSave right) -> bool
+static Economicon.Core.ScenarioSave.operator ==(Economicon.Core.ScenarioSave left, Economicon.Core.ScenarioSave right) -> bool
+static Economicon.Core.ScenarioStoreHash.operator !=(Economicon.Core.ScenarioStoreHash left, Economicon.Core.ScenarioStoreHash right) -> bool
+static Economicon.Core.ScenarioStoreHash.operator ==(Economicon.Core.ScenarioStoreHash left, Economicon.Core.ScenarioStoreHash right) -> bool
 static Economicon.Core.StateLimits.Of(int defaultPageSize, int largestPageSize) -> Economicon.Core.StateLimits
 static Economicon.Core.StateLimits.operator !=(Economicon.Core.StateLimits left, Economicon.Core.StateLimits right) -> bool
 static Economicon.Core.StateLimits.operator ==(Economicon.Core.StateLimits left, Economicon.Core.StateLimits right) -> bool
 static Economicon.Core.StatePage.Of(Economicon.Core.StateLimits limits, int from, int? limit) -> Economicon.Core.StatePage
 static Economicon.Core.StatePage.operator !=(Economicon.Core.StatePage left, Economicon.Core.StatePage right) -> bool
 static Economicon.Core.StatePage.operator ==(Economicon.Core.StatePage left, Economicon.Core.StatePage right) -> bool
+static Economicon.Core.StateQuery.Forms.get -> System.Collections.Immutable.ImmutableArray<string!>
+static Economicon.Core.StateQuery.OfAField(Economicon.Core.NamespacedId store, Economicon.Core.EntityId entity, int field) -> Economicon.Core.StateQuery
+static Economicon.Core.StateQuery.OfAField(Economicon.Core.NamespacedId store, int row, int field) -> Economicon.Core.StateQuery
+static Economicon.Core.StateQuery.ReasonItIsNotAQuery(string? text, out Economicon.Core.StateQuery query) -> string?
+static Economicon.Core.StateQuery.operator !=(Economicon.Core.StateQuery left, Economicon.Core.StateQuery right) -> bool
+static Economicon.Core.StateQuery.operator ==(Economicon.Core.StateQuery left, Economicon.Core.StateQuery right) -> bool
+static Economicon.Core.StoredValue.OfAContentReference(int denseId) -> Economicon.Core.StoredValue
+static Economicon.Core.StoredValue.OfAWholeNumber(long value) -> Economicon.Core.StoredValue
+static Economicon.Core.StoredValue.OfAnEntity(Economicon.Core.EntityId value) -> Economicon.Core.StoredValue
+static Economicon.Core.StoredValue.OfAnExactFraction(Economicon.Core.Fixed64 value) -> Economicon.Core.StoredValue
+static Economicon.Core.StoredValue.TextOf(Economicon.Core.StoredValueKind kind) -> string!
+static Economicon.Core.StoredValue.operator !=(Economicon.Core.StoredValue left, Economicon.Core.StoredValue right) -> bool
+static Economicon.Core.StoredValue.operator ==(Economicon.Core.StoredValue left, Economicon.Core.StoredValue right) -> bool
+static Economicon.Core.TickBudget.operator !=(Economicon.Core.TickBudget left, Economicon.Core.TickBudget right) -> bool
+static Economicon.Core.TickBudget.operator ==(Economicon.Core.TickBudget left, Economicon.Core.TickBudget right) -> bool
+static Economicon.Core.ZoneRecord.operator !=(Economicon.Core.ZoneRecord left, Economicon.Core.ZoneRecord right) -> bool
+static Economicon.Core.ZoneRecord.operator ==(Economicon.Core.ZoneRecord left, Economicon.Core.ZoneRecord right) -> bool
+~override Economicon.Core.FieldColour.Equals(object obj) -> bool
+~override Economicon.Core.FieldColour.ToString() -> string
+~override Economicon.Core.FieldImageDescription.Equals(object obj) -> bool
+~override Economicon.Core.FieldImageDescription.ToString() -> string
+~override Economicon.Core.ParallelWork.Equals(object obj) -> bool
+~override Economicon.Core.ParallelWork.ToString() -> string
+~override Economicon.Core.ScenarioSave.Equals(object obj) -> bool
+~override Economicon.Core.ScenarioSave.ToString() -> string
+~override Economicon.Core.ScenarioStoreHash.Equals(object obj) -> bool
+~override Economicon.Core.ScenarioStoreHash.ToString() -> string
 ~override Economicon.Core.StateLimits.Equals(object obj) -> bool
 ~override Economicon.Core.StateLimits.ToString() -> string
 ~override Economicon.Core.StatePage.Equals(object obj) -> bool
 ~override Economicon.Core.StatePage.ToString() -> string
+~override Economicon.Core.StateQuery.Equals(object obj) -> bool
+~override Economicon.Core.StoredValue.Equals(object obj) -> bool
+~override Economicon.Core.TickBudget.Equals(object obj) -> bool
+~override Economicon.Core.TickBudget.ToString() -> string
+~override Economicon.Core.ZoneRecord.Equals(object obj) -> bool
+~override Economicon.Core.ZoneRecord.ToString() -> string

@@ -62,6 +62,7 @@ public sealed partial class World
         // the phases before it and before any step a part added to it, so the steps and the Publish systems
         // run on the world the tick's spawns and removals made.
         _entityCommands.Apply();
+        _watches?.AfterStructuralChanges(tick);
         RunSystems(changesAt, _schedule.Count, tick);
 
         // A line written between two ticks belongs to no system and to no entity, so the tick takes both
@@ -134,6 +135,11 @@ public sealed partial class World
             var closed = _time.GetTimestamp();
             _times[slot + order] = closed - boundary;
             boundary = closed;
+
+            // Watches compare after the grant is taken back and after the system's time is closed, so a
+            // watch reads the stores as a host between two ticks does and costs the system nothing. With no
+            // watch set this is the whole of the watch path: one test of a field per system.
+            _watches?.AfterSystem(order, tick);
         }
     }
 

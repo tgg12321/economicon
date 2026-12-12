@@ -86,6 +86,7 @@ public sealed partial class World
         EntityTables = entities;
         _entityCommands = new EntityCommands(
             entities, entityIds, schedule.StructuralChangesAt, built.StartingEntityCommands, access.Checks);
+        WatchedChangeCapacity = built.WatchedChangeCapacity;
         HashInterval = built.HashInterval;
         HashTrail = new HashTrail(stores, built.HashTickCapacity);
 

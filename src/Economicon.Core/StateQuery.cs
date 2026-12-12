@@ -82,6 +82,35 @@ public readonly record struct StateQuery
     public bool NamesAnEntity => Entity.HasValue;
 
     /// <summary>
+    /// The query that names one field of one row of a table store, which is the one shape that names a
+    /// single value. A watch names each value it compares this way, so a change it logs reads as the text
+    /// someone would have typed to ask for that value.
+    /// </summary>
+    /// <param name="store">The table store the row is in.</param>
+    /// <param name="row">Which row of it, from 0.</param>
+    /// <param name="field">Which column of that row, from 0.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="row"/> or <paramref name="field"/> is negative.</exception>
+    public static StateQuery OfAField(NamespacedId store, int row, int field)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
+        ArgumentOutOfRangeException.ThrowIfNegative(field);
+
+        return new StateQuery(StateQueryShape.Field, store, row, null, field);
+    }
+
+    /// <summary>The same for one field of the component row an entity holds.</summary>
+    /// <param name="store">The component the entity holds a row of.</param>
+    /// <param name="entity">The entity whose row it is.</param>
+    /// <param name="field">Which field of that row, from 0.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="field"/> is negative.</exception>
+    public static StateQuery OfAField(NamespacedId store, EntityId entity, int field)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(field);
+
+        return new StateQuery(StateQueryShape.Field, store, 0, entity, field);
+    }
+
+    /// <summary>
     /// Reads the query <paramref name="text"/> names, or says in plain words why it is none. Everything the
     /// text alone can be wrong about is refused here; whether a world holds what the query names is for
     /// whoever answers it.
