@@ -32,14 +32,18 @@ internal sealed class PackFolder : IDisposable
     /// a pack ID alone or a pack ID and a range with a space between them.
     /// </summary>
     public static string Manifest(
-        string id, string dependencies = "", string gameVersions = "(,)", bool carriesCode = false)
+        string id,
+        string dependencies = "",
+        string gameVersions = "(,)",
+        bool carriesCode = false,
+        string version = "1.0.0")
     {
         var needs = string.Join(", ", dependencies.Split(';', StringSplitOptions.RemoveEmptyEntries)
             .Select(each => Entry(each.Trim())));
         return $$"""
             {
               "id": "{{id}}",
-              "version": "1.0.0",
+              "version": "{{version}}",
               "gameVersions": "{{gameVersions}}",
               "dependencies": [{{needs}}],
               "carriesCode": {{(carriesCode ? "true" : "false")}}

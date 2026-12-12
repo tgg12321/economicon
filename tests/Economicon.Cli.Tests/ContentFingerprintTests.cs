@@ -127,12 +127,122 @@ public class ContentFingerprintTests
         });
     }
 
+    [Test]
+    public void ReasonItDiffersFrom_TheSameSourcesAndModules_IsNull()
+    {
+        using var folder = PackFolder.Create();
+        var sources = ThePackAndTwoMods(folder);
+
+        var first = Fingerprint(sources);
+        var again = Fingerprint(sources);
+
+        Assert.That(first.ReasonItDiffersFrom(again), Is.Null);
+    }
+
+    [Test]
+    public void ReasonItDiffersFrom_AModAdded_NamesThePackList()
+    {
+        using var folder = PackFolder.Create();
+
+        var withoutIt = Fingerprint([BasePack.Folder, Mod(folder, "alpha", "mod-alpha")]);
+        var withIt = Fingerprint(ThePackAndTwoMods(folder));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(withIt.Value, Is.Not.EqualTo(withoutIt.Value));
+            Assert.That(
+                withoutIt.ReasonItDiffersFrom(withIt),
+                Is.EqualTo("the pack list differs: 2 packs here and 3 in the other fingerprint."));
+        });
+    }
+
+    // Two mods that do not need each other load in ID order unless the player says otherwise, and what the
+    // later one says wins: the same two packs in the other order are not the same content.
+    [Test]
+    public void ReasonItDiffersFrom_TwoModsSwappedInLoadOrder_NamesThePackList()
+    {
+        using var folder = PackFolder.Create();
+        var sources = ThePackAndTwoMods(folder);
+
+        var alphaFirst = Fingerprint(sources, TwoModules, ["sample", "alpha", "beta"]);
+        var betaFirst = Fingerprint(sources, TwoModules, ["sample", "beta", "alpha"]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(betaFirst.Value, Is.Not.EqualTo(alphaFirst.Value));
+            Assert.That(
+                alphaFirst.ReasonItDiffersFrom(betaFirst),
+                Is.EqualTo(
+                    "the pack list differs: pack 1 is 'alpha' 1.0.0 here and 'beta' 1.0.0 in the other fingerprint."));
+        });
+    }
+
+    [Test]
+    public void ReasonItDiffersFrom_APacksVersionChanged_NamesThePackList()
+    {
+        using var folder = PackFolder.Create();
+
+        var released = Fingerprint([BasePack.Folder, Mod(folder, "alpha", "mod-alpha")]);
+        var patched = Fingerprint([BasePack.Folder, Mod(folder, "alpha", "mod-alpha-patched", version: "1.1.0")]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(patched.Value, Is.Not.EqualTo(released.Value));
+            Assert.That(
+                released.ReasonItDiffersFrom(patched),
+                Is.EqualTo(
+                    "the pack list differs: pack 1 is 'alpha' 1.0.0 here and 'alpha' 1.1.0 in the other fingerprint."));
+        });
+    }
+
+    [Test]
+    public void ReasonItDiffersFrom_AModulesVersionChanged_NamesTheModuleList()
+    {
+        using var folder = PackFolder.Create();
+        var sources = ThePackAndTwoMods(folder);
+
+        var before = Fingerprint(sources);
+        var after = Fingerprint(sources, [TwoModules[0], TwoModules[1] with { Version = new ModuleVersion(2, 2, 0) }]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(after.Value, Is.Not.EqualTo(before.Value));
+            Assert.That(
+                before.ReasonItDiffersFrom(after),
+                Is.EqualTo(
+                    "the module list differs: module 1 is 'engine:entities' 2.1.0 here and 'engine:entities' 2.2.0 in the other fingerprint."));
+        });
+    }
+
+    // The packs and the modules can agree to the letter and the defs still differ, which is the case the
+    // content hash is there for.
+    [Test]
+    public void ReasonItDiffersFrom_OneFieldOfOneDefChanged_NamesTheContentHash()
+    {
+        using var folder = PackFolder.Create();
+
+        var labelled = Fingerprint([BasePack.Folder, Mod(folder, "alpha", "mod-alpha")]);
+        var relabelled = Fingerprint([BasePack.Folder, Mod(folder, "alpha", "mod-alpha-relabelled", label: "two")]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(relabelled.Value, Is.Not.EqualTo(labelled.Value));
+            Assert.That(PacksIn(relabelled), Is.EqualTo(PacksIn(labelled)));
+            Assert.That(labelled.ReasonItDiffersFrom(relabelled), Does.Match(
+                "^the content hash differs: 0x[0-9A-F]{16} here and 0x[0-9A-F]{16} in the other fingerprint[.]$"));
+        });
+    }
+
     private static string[] ThePackAndTwoMods(PackFolder folder) =>
-    [
-        BasePack.Folder,
-        folder.Pack("mod-alpha", PackFolder.Manifest("alpha", dependencies: "sample"), (ModDefs, $"[{Group("alpha:group-001")}]")),
-        folder.Pack("mod-beta", PackFolder.Manifest("beta", dependencies: "sample"), (ModDefs, $"[{Group("beta:group-001")}]")),
-    ];
+        [BasePack.Folder, Mod(folder, "alpha", "mod-alpha"), Mod(folder, "beta", "mod-beta")];
+
+    /// <summary>A mod in a folder of its own, declaring the one def whose field a test changes.</summary>
+    private static string Mod(
+        PackFolder folder, string id, string folderName, string version = "1.0.0", string label = "one") =>
+        folder.Pack(
+            folderName,
+            PackFolder.Manifest(id, dependencies: "sample", version: version),
+            (ModDefs, $"[{Group($"{id}:group-001", label)}]"));
 
     /// <summary>One def a mod adds, of the sample pack's list-of-everything type.</summary>
     private static string Group(string id, string label = "one") => $$"""
