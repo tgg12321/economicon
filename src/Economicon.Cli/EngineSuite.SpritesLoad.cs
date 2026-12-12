@@ -68,7 +68,7 @@ public sealed partial class EngineSuite
     // and not after: it owns an App, and SDL allows one in a process at a time.
     private Action<long> StartSpritesLoad(TimeProvider time)
     {
-        DisposeSpritesLoad();
+        DisposeEveryRenderScene();
         var load = new SpritesLoad();
         _spritesLoad = load;
 

@@ -107,7 +107,7 @@ Economicon.Render.Renderer.MaxTargetSize.get -> int
 Economicon.Render.Renderer.Renderer(Economicon.Platform.App! app, Economicon.Render.RendererSettings settings, Economicon.Core.JsonLinesLog! log, Economicon.Render.ArtSource? art = null) -> void
 Economicon.Render.Renderer.ThreadThatLoadedTheLastTexture.get -> int
 Economicon.Render.Renderer.ThreadThatStagedTheLastTexture.get -> int
-Economicon.Render.Renderer.TimesAFrameWaitedForATexture.get -> long
+Economicon.Render.Renderer.TimesAFrameBlockedOnTheTextureHandoff.get -> long
 Economicon.Render.Renderer.UseCamera(Economicon.Render.RenderPass pass, in Economicon.Render.OrthographicCamera camera) -> void
 Economicon.Render.Renderer.WaitForEveryTexture() -> void
 Economicon.Render.RendererSettings

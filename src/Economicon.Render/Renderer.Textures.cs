@@ -31,10 +31,11 @@ public sealed unsafe partial class Renderer
     public int ThreadThatStagedTheLastTexture => _uploads.ThreadThatStagedTheLastTexture;
 
     /// <summary>
-    /// The times a frame had to wait for the thread carrying textures to the GPU: the frame path never waits
-    /// on a load, so this stays 0, and a benchmark scene that loads while it draws reports it.
+    /// The times a frame found the handoff of staged texture rows held by another thread. Nothing under that
+    /// gate reads, decodes or copies pixels, so a frame never waits there for a load; a benchmark scene that
+    /// loads while it draws reports the count as evidence.
     /// </summary>
-    public long TimesAFrameWaitedForATexture => _uploads.TimesAFrameWaited;
+    public long TimesAFrameBlockedOnTheTextureHandoff => _uploads.TimesAFrameBlockedOnTheHandoff;
 
     /// <inheritdoc/>
     public Texture CreateTexture(int width, int height, ReadOnlyMemory<byte> pixels)

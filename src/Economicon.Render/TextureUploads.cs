@@ -52,10 +52,10 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     private int _threadThatStaged;
     private string? _failure;
 
-    // The times a frame found the queue held by the upload thread. The frame path must never wait on a
-    // load (design doc, section 4.2), and the thread holds the gate for index work alone, so this stays 0;
-    // a benchmark scene reports it and fails on anything else.
-    private long _frameWaits;
+    // The times a frame found the handoff gate held by another thread. No load work happens under the gate
+    // (a file is read, decoded and copied into staging outside it), so a frame blocked here never waits for
+    // a load (design doc, section 4.2); the count is reported as evidence of how often it collides at all.
+    private long _framesBlocked;
 
     /// <summary>Creates the staging blocks and starts the thread that fills them.</summary>
     /// <exception cref="PlatformException">SDL could not create a staging block.</exception>
@@ -115,8 +115,8 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     /// </summary>
     internal int ThreadThatStagedTheLastTexture => Volatile.Read(ref _threadThatStaged);
 
-    /// <summary>The times a frame had to wait for the upload thread to let go of the queue.</summary>
-    internal long TimesAFrameWaited => Volatile.Read(ref _frameWaits);
+    /// <summary>The times a frame found the handoff gate held and waited for the index work under it.</summary>
+    internal long TimesAFrameBlockedOnTheHandoff => Volatile.Read(ref _framesBlocked);
 
     /// <summary>Takes a texture whose pixels are to be carried to the GPU.</summary>
     internal void Add(Texture texture)
@@ -268,9 +268,10 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         }
     }
 
-    // Takes the queue for a frame and counts the times it was already held. The upload thread holds it for
-    // index work alone, never while pixels are copied or SDL is called, so a frame takes it uncontended;
-    // TryEnter on a free lock is the same compare-and-swap Enter is, so counting costs the frame nothing.
+    // Takes the queue for a frame and counts the times it was already held. The gate is only ever held for
+    // index work, never while pixels are copied or a file is read, so a frame that waits here waits for
+    // nanoseconds and never for a load; TryEnter on a free lock is the same compare-and-swap Enter is, so
+    // counting costs an uncontended frame nothing.
     private void TakeTheGateForAFrame()
     {
         if (Monitor.TryEnter(_gate))
@@ -278,7 +279,7 @@ internal sealed unsafe partial class TextureUploads : IDisposable
             return;
         }
 
-        Interlocked.Increment(ref _frameWaits);
+        Interlocked.Increment(ref _framesBlocked);
         Monitor.Enter(_gate);
     }
 
