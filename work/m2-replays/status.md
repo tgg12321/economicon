@@ -1,3 +1,3 @@
-**Now:** All the work is done and measured; the goal is ready for its final review
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-12T17:53:31Z
+**Updated:** 2026-12-12T18:02:00Z
