@@ -12,7 +12,8 @@ namespace Economicon.Content;
 internal sealed partial class DefBinding
 {
     // Every kind the registry accepts, and it accepts nothing else, so there is no other case to meet.
-    private void WriteValue(DefValue holds, FieldPath at, ContentValue value)
+    // merged is the field's own merged fields when both trees wrote a record there, and null otherwise.
+    private void WriteValue(DefValue holds, FieldPath at, ContentValue value, MergedFields? merged)
     {
         switch (holds.Kind)
         {
@@ -50,13 +51,21 @@ internal sealed partial class DefBinding
             // A modifier and an effect are records of a target, a kind, a value and an optional gate, so the
             // walk that checks a nested record checks them too and each of their parts keeps its own place.
             default:
-                WriteRecord(holds.Record!, at, value);
+                WriteRecord(holds.Record!, at, value, merged);
                 break;
         }
     }
 
-    private void WriteRecord(JsonTypeInfo record, FieldPath at, ContentValue value)
+    private void WriteRecord(JsonTypeInfo record, FieldPath at, ContentValue value, MergedFields? merged)
     {
+        // Already a record in both of the trees that were merged here, or the merge would have refused the
+        // pair, so there is nothing left to check about its kind.
+        if (merged is { } fields)
+        {
+            Check(record, new WrittenFields(fields), at);
+            return;
+        }
+
         if (value.Kind != ContentValueKind.Record)
         {
             Fault(ContentErrorKind.WrongFieldType, value.Where, at.Text,
@@ -94,7 +103,9 @@ internal sealed partial class DefBinding
             var written = value.Child(index);
             var itemAt = at.Item(index);
             _positions.Add(new BoundField(itemAt.Text, written.Where));
-            WriteValue(item, itemAt, written);
+
+            // A list is replaced whole, never item by item, so no item of one is ever a merge of two.
+            WriteValue(item, itemAt, written, null);
         }
 
         if (IsClean)
@@ -210,8 +221,25 @@ internal sealed partial class DefBinding
         // own bytes, quotes included, so nothing is encoded a second time.
         if (IsClean)
         {
+            // The name the reference stage reports an unresolved target by, which the record itself no
+            // longer holds now that it holds the target's dense ID (progress.md, T7).
+            _references.Add(new BoundReference(at.Text, TargetNamed(TextOf(value))));
             writer.WriteRawValue(value.QuotedText);
         }
+    }
+
+    // The ID this text names, read out of the walk's table or put there the first time the load sees it,
+    // so a reference that names a def another reference already named costs nothing at all.
+    private NamespacedId TargetNamed(ReadOnlySpan<char> text)
+    {
+        if (_targets.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(text, out var target))
+        {
+            return target;
+        }
+
+        var found = new NamespacedId(text.ToString());
+        _targets.Add(found.ToString(), found);
+        return found;
     }
 
     // A value's text as characters, in the walk's own buffer where it fits, so reading 200,000 numbers and

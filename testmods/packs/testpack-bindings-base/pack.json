@@ -1,0 +1,10 @@
+// The pack a game's own input bindings would arrive in, standing in for it with nothing in it that means
+// anything to a game: three actions of its own, each on one input. It is handed to the loading call as one
+// source among the others, exactly as the mod beside it is (design principle 3).
+{
+  "id": "testpack.bindings",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": [],
+  "carriesCode": false
+}

@@ -1,0 +1,161 @@
+{
+  "goal": "m3-defs-database",
+  "outcomes": [
+    "**The database.** After stage (b) finds no faults, the loader builds one immutable defs database in `Economicon.Content` from the bound defs of every loaded pack, and gives each def a slot: a dense integer in one order, chosen and recorded by the spike, that depends only on the loaded content (def types, def IDs, pack load order) and never on the order the file system lists files, the thread count or the culture. A load whose stages report any fault returns the errors and no database. Tests: the same packs loaded twice, once with their files handed over in reverse order and once under the `tr-TR` culture, give every def the same slot (all slots folded into one value compared between runs); a lookup by `pack:name` finds every loaded def and its slot, and an ID nobody loaded is reported as not found; a lookup by a slot out of range, or one that asks for a def type other than the def's own, throws an exception naming the slot and the types involved and never returns another def's data; 8 threads reading every field of every def at once read exactly what one thread reads. `NamespacedId.Key` is a 64-bit hash, so if the `pack:name` index searches by it, every match is confirmed against the whole ID: a test gives two different IDs equal keys through the index's internal key function and finds each one, never the other's def. The declared public API has no member that changes a database after it is built, and one database can be handed to any number of holders (worlds hold it in `m3-world-content`).",
+    "**Broken references.** The database adds the reference checks of the epic's stage (c) at the place `m3-defs-binding` left for it. Every reference field, at the top level of a def, inside a list and inside a nested record, is checked against the loaded def IDs, and a reference resolves to a def of any loaded pack whichever pack loads first (the epic's Mods proof has base defs refer to TestMod's). For the fault kind \"reference to a def that does not exist\", a test pack set seeded with exactly that one fault makes `econ content validate --json` exit 1 and report it exactly once, at the line of the reference, with pack, file, line, stage, kind, the referring def's type and ID, the field path and the missing ID, and nothing else: one test with the reference at the top level, one in a list, one in a nested record. One pack set with broken references in several files of two packs reports all of them in one run, in the fixed order `m3-defs-binding` shipped. A pack set with one stage-(b) fault and one broken reference reports only the stage-(b) fault. The same packs without the faults exit 0 with no errors. If reference fields name the def type they point to (*Agents decide*), a reference to a def of another type is a boundary error with pack, file, line, both types and one test, not a new fault kind. A reference to a def a later pack removed is `m3-inheritance-patching`'s, not this goal's.",
+    "**Lookup with no allocation.** After warm-up, reading a def's fields by slot allocates exactly 0 bytes, for every supported field kind (`long`, `Fixed64`, `bool`, text, a reference, an element of a list, a field of a nested record), proved by a fast test with the `Economicon.Testing` allocation helper at a small size. The read path does no text comparison and no hashing of `pack:name` (resolving by `pack:name` happens at load, never on the read path).",
+    "**Printing a def.** One def can be printed by `pack:name` as JSON through `econ content` (the sub-option is the agents'): its type, ID and slot, and every field with its value and the pack, file and line its value came from; a reference shows the target's `pack:name`. A list longer than the verb's page is bounded with a total and paging in the form the verb already uses. An ID nobody loaded exits non-zero naming it. A test prints a def bound from a tree assembled from two files (the shape `m3-inheritance-patching`'s merged trees take) and reads each field's own file and line back from the JSON; `m3-inheritance-patching` extends the same output to parents and patches.",
+    "**A mod can use it.** In a test pack set, a sample def refers to a TestMod def and a TestMod def refers to a sample def: both resolve; a broken reference in a TestMod file gives the same error, with pack, file and line, as the same fault in a sample file; TestMod's defs get slots and print with their positions. TestMod writes nothing for this beyond its record type and its registration from `m3-defs-binding`, and no engine file names TestMod. (TestMod in dense IDs and the ID table: the two *waits* items below.)",
+    "**Benchmarks.** `econ bench` has the `content-load` and `defs-lookup` scenarios in *Performance*; on the owner's PC in Release each exits 0 within its budget, `defs-lookup` at exactly 0 bytes, and each has a committed baseline for that PC. The numbers are in progress.md.",
+    "**Dense IDs** (*waits*). Every reference field resolves to M2's content-reference type, carrying the target's dense ID, which is its slot. Lookups by the content-reference type find the same def as lookups by slot, at 0 bytes after warm-up (the allocation test above extended). The printed def shows its dense ID. A test adds to a pack set one def whose ID sorts before existing ones under the chosen order: at least one existing def's dense ID changes, and every `pack:name` still names the same def (what `m3-save-pack-changes` remaps). TestMod's defs get dense IDs and their cross-references with sample defs resolve to dense IDs, exactly like a sample type's. Both scenarios are re-run and still within budget and baseline; a number past its baseline is parked as a question with the measurements, never re-recorded. How the content-reference type sits in records or beside them is the agents'; what M2 defined is used as defined, never redefined here.",
+    "**The ID table** (*waits*). The database fills the content entries of M2's ID-table type; if that type also maps other IDs (M2's saves remap store IDs through it), those entries are M2's and this goal neither fills nor changes them. Every content dense ID maps to its def's `pack:name`, exactly the loaded defs (TestMod's included) and no other content, and dense ID to `pack:name` to dense ID gives back the same ID for every def. The same packs give an equal table in two runs and under the `tr-TR` culture. The table can be printed as JSON through `econ content` in dense-ID order, bounded with a total and paging.",
+    "**Gates** (at finish, after every item above). `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs (Windows x64, Linux x64, macOS ARM64) and the NativeAOT job."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Spike: measure two database layouts, two `pack:name` indexes and three slot orders, and record the choices",
+      "acceptance": [
+        "progress.md holds a decision record for the database layout: at least two real layouts (for example one array of records per def type indexed by slot, against one array of all defs with a type check per read) measured on both shapes this goal is judged on - 1,000,000 reads of one field by slot, and `content-read`'s 20,000 defs of 4 types - with nanoseconds per read, bytes allocated per read, the sources opened in this session, the choice and why.",
+        "A decision record for the `pack:name` index: at least two (for example a sorted array searched by `NamespacedId.Key` with every match confirmed against the whole ID, against `FrozenDictionary`), measured for build time over 20,000 defs and for lookup time, with the measured cost of confirming the whole ID after a key match stated separately.",
+        "A decision record for the slot order: at least three candidate orders (global ordinal order of `pack:name`; per def type then ordinal; pack load order then ordinal), each with a table of which slots move when a mod adds one def whose ID sorts before existing ones, and which order the epic's save proof needs.",
+        "The record settles, each with its consequence for the read path and for remapping a save: per-type or global dense IDs, and whether a reference field names the def type it points to. Both are written in questions.md as assumptions under the 2026-12-09 delegation, together with the slot order and the rule that a reference may point to a def of any loaded pack whichever loads first.",
+        "The prototype is throwaway: it lives under a git-ignored scratch folder and nothing of it is committed. The record carries the measured loop's source and every number a later task needs, so T2, T4 and T5 can be built from the record alone."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "The immutable defs database: slots in the chosen order, lookup by `pack:name` and by slot, and the thread and culture tests",
+      "acceptance": [
+        "After stage (b) finds no faults, a load exposes one immutable defs database in `Economicon.Content` built from the bound defs of every loaded pack, each def given a slot in the order T1 chose; a load whose stages report any fault returns the errors and no database at all. One test each.",
+        "The same packs loaded twice - once with the pack's def files handed over in reverse order, once under the `tr-TR` culture - give every def the same slot, compared as one value folded over all slots.",
+        "A lookup by `pack:name` finds every loaded def and its slot, and an ID nobody loaded is reported as not found. Two different IDs given equal keys through the index's own internal key function each find their own def and never the other's.",
+        "A lookup by a slot out of range, and a lookup that asks for a def type other than the def's own, each throw an exception naming the slot and the types involved, and neither returns another def's data.",
+        "8 threads reading every field of every def at once read exactly what one thread reads; one database is handed to several holders at once in a test; and the declared public API (`src/Economicon.Content/PublicAPI.*.txt`, this goal's to change) has no member that changes a database after it is built. A def type registered the way `TestMod` registers its own gets slots through the same path as a sample type's."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Stage (c): every reference checked against the loaded defs, with pack, file and line, across packs and in `TestMod`'s files",
+      "acceptance": [
+        "Every reference field is checked against the loaded def IDs at the top level of a def, inside a list and inside a nested record; a reference resolves to a def of any loaded pack whichever pack loads first, proved by a pack set where a sample def refers to a `TestMod` def and a `TestMod` def refers to a sample def and both resolve.",
+        "A test pack set seeded with exactly one \"reference to a def that does not exist\" makes `econ content validate --json` exit 1 and report it exactly once, at the line of the reference, with pack, file, line, stage, kind, the referring def's type and ID, the field path and the missing ID, and nothing else. One test with the reference at the top level, one in a list, one in a nested record.",
+        "One pack set with broken references in several files of two packs reports all of them in one run, in the fixed order `m3-defs-binding` shipped; the same packs without the faults exit 0 with no errors.",
+        "A pack set with one stage-(b) fault and one broken reference reports only the stage-(b) fault.",
+        "A broken reference in a `TestMod` file gives the same kind, stage, line and shape of IDs as the same fault in a sample file. If reference fields name their target def type (T1's choice), a reference to a def of another type is reported with pack, file, line and both types as a boundary error with one test, and not as a new fault kind. No engine file names `TestMod`."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Reading by slot allocates nothing, and the `defs-lookup` scenario with its first baseline",
+      "acceptance": [
+        "A fast test using `Economicon.Testing`'s allocation helper shows exactly 0 bytes after warm-up for reading a def's fields by slot, for every supported field kind: `long`, `Fixed64`, `bool`, text, a reference, an element of a list, and a field of a nested record. It runs at a small size and stays inside the fast gate's 1 s.",
+        "A test proves the by-slot read path compares no text and hashes no `pack:name`: resolving by `pack:name` happens at load and never on the read path.",
+        "`econ bench` has the `engine:defs-lookup` scenario: 1,000,000 reads of a def field by slot inside a tick, on 1 thread, reported with median, 99th percentile and maximum, with the zero-byte rule on (not marked as a load), and a `Produced` line saying how many reads the pass really did.",
+        "On the owner's PC in Release the scenario exits 0 within median <= 2 ms at exactly 0 bytes, and its first baseline for that PC is committed in `benchmarks/baselines.jsonl`.",
+        "progress.md records the command, the machine and the measured median, 99th percentile, maximum and bytes. A miss is parked with its measurements and never re-recorded or loosened."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "The `content-load` scenario over `content-read`'s content, with its first baseline",
+      "acceptance": [
+        "`econ bench` has the `engine:content-load` scenario: `content-read`'s generated content (20,000 defs of 4 types, 10 fields and 2 references each, 1 thread) read, bound, its references resolved and its database built, reusing that scenario's pack on disk, with generating or writing the pack outside the measured ticks.",
+        "The scenario's references really resolve: its content is such that every reference names a def of the pack, and a pass throws rather than measuring a fault path if the load reports any fault or builds no database.",
+        "It is marked a load and not a tick, as `content-read` is, and its `Produced` line says how many defs the pass bound and how many references resolved.",
+        "On the owner's PC in Release it exits 0 within median <= 400 ms, and its first baseline for that PC is committed in `benchmarks/baselines.jsonl`.",
+        "`dotnet run -c Release --project src/Economicon.Cli -- bench <suite> --json` exits 0 and lists both `content-load` and `defs-lookup` with their numbers and baselines; the command, the machine and the numbers are in progress.md."
+      ],
+      "depends": [
+        "T3",
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Print one def by `pack:name` through `econ content`, with the pack, file and line of every value",
+      "acceptance": [
+        "`econ content` prints one def by `pack:name` as JSON: its def type, its ID, its slot, and every field with its value and the pack, file and line that value came from; a reference shows the target's `pack:name`. The sub-option and the JSON shape are the task's to choose.",
+        "A field holding a list longer than the verb's page is bounded with a total and paging, in the form the verb already uses.",
+        "An ID nobody loaded exits non-zero naming the ID, with a code following the verb's existing codes; a test asserts the code and the message.",
+        "A test prints a def whose fields' values come from two different files - the shape `m3-inheritance-patching`'s merged trees take, assembled in the test because patching is that goal's - and reads each field's own file and line back out of the JSON.",
+        "A `TestMod` def prints the same way, with its own def type, slot and positions, through the same command; no engine file names `TestMod`. The declared public API gains whatever the printing needs."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Dense IDs through M2's content-reference type, `TestMod` included, with both scenarios re-run",
+      "acceptance": [
+        "Every reference field resolves to M2's content-reference type, carrying the target's dense ID, which is its slot. M2's type is used exactly as `m2-snapshots` defined it and no version of it is defined here.",
+        "A lookup by the content-reference type finds the same def as a lookup by slot, and does so at exactly 0 bytes after warm-up: T4's allocation test is extended to it.",
+        "The printed def shows its dense ID.",
+        "A test adds to a pack set one def whose ID sorts before existing ones under the chosen order: at least one existing def's dense ID changes, and every `pack:name` still names the same def.",
+        "`TestMod`'s defs get dense IDs, and their cross-references with sample defs resolve to dense IDs exactly as a sample type's do. Both scenarios are re-run on the owner's PC in Release and are still within budget and baseline, with the numbers in progress.md; a number past its baseline is parked as a question with the measurements and never re-recorded."
+      ],
+      "depends": [
+        "T4",
+        "T5",
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Fill the content entries of M2's ID-table type and print the table in dense-ID order",
+      "acceptance": [
+        "The database fills the content entries of M2's ID-table type, and neither fills nor changes any entry of that table that is not content.",
+        "Every content dense ID maps to its def's `pack:name`, for exactly the loaded defs (`TestMod`'s included) and no other content, and dense ID to `pack:name` to dense ID gives back the same ID for every def.",
+        "The same packs give an equal table in two runs and under the `tr-TR` culture.",
+        "The table can be printed as JSON through `econ content` in dense-ID order, bounded with a total and paging; the command and its output over a pack set of the sample pack and `TestMod` are recorded in progress.md.",
+        "The declared public API gains the table and its printing, and has no member that changes the content entries after they are filled; a test covers that the filled table is immutable."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Bring the `content-read` bench shape guard up to `ContentRef`, so the full gate and CI are green",
+      "acceptance": [
+        "`tests/Economicon.Cli.Tests/ContentReadLoadTests.cs` guards the bench pack's shape against the reference type the four `content-read` records now hold (`ContentRef`, since T7 moved them off `NamespacedId`): each of the four records still has 10 fields of which exactly `ContentReadLoad.ReferencesPerDef` are reference fields, so a record that loses a field or a reference still fails here rather than quietly measuring less work than the budget was set for.",
+        "`Load_TheLoadsPack_BindsAValueOfEverySupportedFieldKind` asserts the bound reference really resolves instead of asserting its text starts with `contentread:`: the reference is looked up in the database (or its target's `pack:name` read back) and names a def of the pack.",
+        "`grep -rn \"typeof(NamespacedId)\" tests/ src/` finds no other stale guard; if it does, that one is brought up to `ContentRef` the same way.",
+        "`dotnet test tests/Economicon.Cli.Tests -c Release --filter \"FullyQualifiedName~ContentReadLoadTests\"` passes all 17 cases.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green in this worktree, and CI on the goal branch head is green: the three OS jobs (Windows x64, Linux x64, macOS ARM64) and the NativeAOT job. This closes the *Gates* outcome, which adversary round 1 found unmet."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

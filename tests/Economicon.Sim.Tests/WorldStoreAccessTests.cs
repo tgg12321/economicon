@@ -133,6 +133,24 @@ public class WorldStoreAccessTests
         Assert.That(module.Stores[0].Read<long>(StoresModule.Column)[0], Is.EqualTo(1));
     }
 
+    // A restore replaces every value a store holds, so it belongs between two ticks and no system may make
+    // one, even the one that declared the store to write: the rows and values a running system is holding
+    // would move under it (work/m2-snapshots/progress.md, T3).
+    [Test]
+    public void Advance_WhenASystemReadsBytesBackIntoAStoreItDeclaredToWrite_FailsNamingTheSystemAndTheStore()
+    {
+        using var host = new WorldHost();
+        var bytes = Array.Empty<byte>();
+        var module = new StoresModule("a:bank", [Ledger], stores =>
+            [StoresModule.System(Audit, _ => stores[0].ReadBytes(bytes), writes: [Ledger])]);
+        var world = host.Build([module]);
+        bytes = BytesOfAnyStore(module.Stores[0]);
+
+        var failure = Assert.Throws<StoreAccessException>(world.Advance);
+
+        Assert.That(failure.Message, Does.Contain("'a:audit'").And.Contain("'a:ledger'").And.Contain("between two ticks"));
+    }
+
     // State changes inside a tick, by a system that said it would: a write from anywhere else is one no
     // declared write marks, and in a replay one nothing would make again.
     [Test]
@@ -270,5 +288,12 @@ public class WorldStoreAccessTests
                 _ = store.Hash();
                 break;
         }
+    }
+
+    private static byte[] BytesOfAnyStore(TableStore store)
+    {
+        var writer = new ArrayBufferWriter<byte>();
+        store.WriteBytes(writer);
+        return writer.WrittenSpan.ToArray();
     }
 }

@@ -66,7 +66,11 @@ public class DefBinderTests
             Assert.That(thing.Rate, Is.EqualTo(Fixed64.FromRaw(429_496_730)), "0.1 is the nearest step to it");
             Assert.That(thing.Enabled, Is.True);
             Assert.That(thing.Label, Is.EqualTo("a thing"));
-            Assert.That(thing.Needs, Is.EqualTo(new NamespacedId("sample:thing-002")));
+            Assert.That(thing.Needs, Is.EqualTo(ContentRef.None),
+                "the def it names is not among the defs bound here, so it has no dense ID");
+            Assert.That(bound.References.ToArray(),
+                Is.EqualTo(new[] { new BoundReference("needs", new NamespacedId("sample:thing-002")) }),
+                "the name it was written with is kept for the reference stage and for printing");
             Assert.That(thing.Steps, Is.EqualTo(TheStepsAsWritten));
             Assert.That(thing.Part.Weight, Is.EqualTo(Fixed64.FromRaw(5L << 31)), "two and a half");
             Assert.That(thing.Part.Limit, Is.EqualTo(9));
@@ -126,31 +130,24 @@ public class DefBinderTests
     }
 
     [Test]
-    public void Bind_ADefAssembledFromTwoFiles_GivesEachFieldTheFileItCameFrom()
+    public void Bind_ADefMergedFromTwoFiles_GivesEachFieldTheFileItCameFrom()
     {
-        // The shape a merged tree takes once inheritance and patching land: one def, values from two files.
+        // The shape a def with a parent and a patched def both take: one def, values from two files, merged
+        // by MergedFields rather than assembled by hand (progress.md, T1).
         var fromBase = Def("base", "defs/base.json", WholeDef);
         var fromPatch = Def("mod", "defs/patch.json", WholeDef.Replace("0.1", "2.5", StringComparison.Ordinal));
         var faults = new List<ContentError>();
 
         var bound = BindWith(
-            new WrittenFields(fromBase.Where, [
-                Written(fromBase, "count"),
-                Written(fromPatch, "rate"),
-                Written(fromBase, "enabled"),
-                Written(fromPatch, "label"),
-                Written(fromBase, "needs"),
-                Written(fromBase, "steps"),
-                Written(fromPatch, "part"),
-            ]),
+            new WrittenFields(MergedFields.Of(
+                fromBase.Where, new WrittenFields(fromBase), new WrittenFields(fromPatch), faults)!),
             faults);
 
         Assert.That(faults, Is.Empty);
         Assert.Multiple(() =>
         {
             Assert.That(((ThingDef)bound!.Value).Rate, Is.EqualTo(Fixed64.FromRaw(5L << 31)), "the patch's 2.5");
-            Assert.That(bound!.WhereOf("count")?.Path, Is.EqualTo("defs/base.json"));
-            Assert.That(bound.WhereOf("count")?.Pack, Is.EqualTo("base"));
+            Assert.That(bound!.Where, Is.EqualTo(fromBase.Where), "the def that was written over");
             Assert.That(bound.WhereOf("rate")?.Path, Is.EqualTo("defs/patch.json"));
             Assert.That(bound.WhereOf("part")?.Pack, Is.EqualTo("mod"));
             Assert.That(bound.WhereOf("part.limit")?.Path, Is.EqualTo("defs/patch.json"),
@@ -359,29 +356,41 @@ public class DefBinderTests
         Assert.That(bound, Is.Null, "a def with a fault never reaches the engine half-built");
     }
 
-    // A boundary fault, not one of the stage-(b) kinds: a name held back for a feature still to come, told
-    // now rather than read as a field of the def type (questions.md, A5).
+    // The names the loader reads off the entry itself: what the def inherits from and what a pack adds,
+    // replaces, patches and removes with. A def type may declare none of them (DefTypeRegistry), so the
+    // walk passes over them rather than taking one for a field of the def or refusing it (questions.md, A5).
     [TestCase("parent")]
     [TestCase("add")]
     [TestCase("replace")]
     [TestCase("patch")]
     [TestCase("remove")]
-    public void Bind_ADefWithAFieldUnderAReservedName_SaysSoNamingTheName(string reserved)
+    public void Bind_ADefWithAFieldUnderANameTheLoaderReads_PassesOverItAndBindsTheDef(string reserved)
     {
         var faults = new List<ContentError>();
 
-        Bind(
+        var bound = Bind(
             WholeDef.Replace("\"count\": 7,", $"\"{reserved}\": \"anything\",\n    \"count\": 7,",
                 StringComparison.Ordinal),
             faults);
 
-        Assert.Multiple(() =>
-        {
-            Assert.That(faults.Select(fault => (fault.Kind, Field(fault))),
-                Is.EqualTo(new[] { (ContentErrorKind.ReservedFieldName, reserved) }));
-            Assert.That(faults[0].Message, Does.Contain($"'{reserved}'"));
-            Assert.That(faults[0].Where.Line, Is.EqualTo(3), "the line the field is written on");
-        });
+        Assert.That(faults, Is.Empty);
+        Assert.That(((ThingDef)bound!.Value).Count, Is.EqualTo(7));
+    }
+
+    // Only on the def itself: inside a nested record a reserved name is a field like any other, so one no
+    // record of the def type declares is a stray field rather than something the loader reads.
+    [Test]
+    public void Bind_ANestedRecordWithAFieldUnderANameTheLoaderReads_SaysItIsNotAField()
+    {
+        var faults = new List<ContentError>();
+
+        Bind(
+            WholeDef.Replace("{ \"weight\": 2.5,", "{ \"parent\": \"anything\", \"weight\": 2.5,",
+                StringComparison.Ordinal),
+            faults);
+
+        Assert.That(faults.Select(fault => (fault.Kind, Field(fault))),
+            Is.EqualTo(new[] { (ContentErrorKind.UnknownField, "part.parent") }));
     }
 
     [Test]
@@ -465,7 +474,7 @@ public class DefBinderTests
     private static string TheLimit(int limit) => limit.ToString(CultureInfo.InvariantCulture);
 
     private static BoundDef? BindWith(WrittenFields def, ICollection<ContentError> faults)
-        => Things.Registered().Binder().Bind(Things.Type, Things.Id, def, faults);
+        => Things.Registered().Binder().BindOne(Things.Type, Things.Id, def, faults);
 
     private static BoundDef? Bind(string text, ICollection<ContentError> faults)
         => BindWith(new WrittenFields(ContentFiles.ReadWithoutFault(text).Root.Child(0)), faults);
@@ -475,7 +484,7 @@ public class DefBinderTests
     {
         var registry = new DefTypeRegistry();
         BasePack.Register(registry);
-        return registry.Binder().Bind(
+        return registry.Binder().BindOne(
             BasePack.GroupType, new NamespacedId("sample:group-001"),
             new WrittenFields(ContentFiles.ReadWithoutFault(text).Root.Child(0)), faults);
     }
@@ -486,20 +495,6 @@ public class DefBinderTests
         var read = ContentReader.Read(pack, path, Encoding.UTF8.GetBytes(text));
         Assert.That(read.Error, Is.Null);
         return read.File!.Root.Child(0);
-    }
-
-    /// <summary>One field of a def as the file wrote it, which is what a merged tree is assembled from.</summary>
-    private static ContentValue Written(ContentValue def, string name)
-    {
-        for (var at = 0; at < def.ChildCount; at++)
-        {
-            if (string.Equals(def.Child(at).Text, name, StringComparison.Ordinal))
-            {
-                return def.Child(at);
-            }
-        }
-
-        throw new ArgumentException($"no field '{name}' was written", nameof(name));
     }
 
     /// <summary>The field path a fault is about: the last of the IDs it names.</summary>

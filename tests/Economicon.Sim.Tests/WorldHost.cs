@@ -35,12 +35,16 @@ internal sealed class WorldHost : IDisposable
     // test's to dispose.
     private readonly JobScheduler? _ownJobs;
 
+    // The clock the world times its systems by: the standing-still one above, unless a test that measures
+    // what a system took asked for a real one.
+    private readonly TimeProvider _clock;
+
     internal WorldHost(
         ulong seed = 20_261_209, int timedTicks = 8, long clockStep = 0, bool checksStoreAccess = true,
         int hashInterval = 1, int hashTicks = 128, int threads = 1, int chunkSize = 16, int ticksPerSample = 1,
         JobScheduler? sharedJobs = null, int? logLinesPerTick = null, int startingEntityRows = 16,
         int startingEntityCommands = 16, int commands = 64, int commandPayloadBytes = 1024,
-        int commandPayloadByteLimit = 64, int eventCapacity = 64)
+        int commandPayloadByteLimit = 64, int eventCapacity = 64, bool realClock = false)
     {
         _eventCapacity = eventCapacity;
         _commands = commands;
@@ -48,6 +52,7 @@ internal sealed class WorldHost : IDisposable
         _commandPayloadByteLimit = commandPayloadByteLimit;
         Seed = new WorldSeed(seed);
         Time = new FakeTime { Step = clockStep };
+        _clock = realClock ? TimeProvider.System : Time;
         Log = logLinesPerTick is { } limit
             ? new JsonLinesLog(_written, world: 1, LogLevel.Information, limit)
             : new JsonLinesLog(_written, world: 1, LogLevel.Information);
@@ -84,7 +89,7 @@ internal sealed class WorldHost : IDisposable
         new(modules)
         {
             Seed = Seed,
-            Time = Time,
+            Time = _clock,
             Log = Log,
             Metrics = Metrics,
             Profiler = Profiler,

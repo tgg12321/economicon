@@ -131,7 +131,7 @@ public class ContentLoadTests
           "rate": 0.1,
           "enabled": true,
           "label": "one",
-          "needs": "sample:thing-002",
+          "needs": "sample:thing-001",
           "steps": [1],
           "part": { "weight": 2.5, "limit": 9 }
         }

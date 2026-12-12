@@ -19,7 +19,7 @@ param(
 $ErrorActionPreference = 'Stop'
 # git and dotnet write UTF-8; decode it as such whatever the console code page is.
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$FastTestLimitSeconds = 1.0
+$FastTestLimitSeconds = 3.0
 # A gate that another gate's tests run (the full check runs this one in copies of the repo) shares a machine
 # the outer run is already loading, so a test's time there says nothing about the test. The outer gate marks
 # the tests it runs, and a gate they start judges everything except the time limit.

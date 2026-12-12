@@ -3,6 +3,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
+using Economicon.Content;
 using Economicon.Core;
 
 namespace Economicon.Cli;
@@ -43,17 +44,17 @@ internal static class ContentReadPack
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
     /// <summary>
-    /// The pack's files as the bytes they are written and compared as: the manifest, then a def file per
-    /// type, in the order <see cref="TypeIds"/> names them.
+    /// The pack's files, each at its path under the pack's folder and as the bytes it is written and
+    /// compared as: the manifest, then a def file per type, in the order <see cref="TypeIds"/> names them.
     /// </summary>
-    public static ImmutableArray<byte[]> Files()
+    public static ImmutableArray<(string Path, byte[] Bytes)> Files()
     {
         var draw = new Draw(Seed);
-        var files = ImmutableArray.CreateBuilder<byte[]>(ContentReadLoad.DefTypes + 1);
-        files.Add(Manifest());
+        var files = ImmutableArray.CreateBuilder<(string Path, byte[] Bytes)>(ContentReadLoad.DefTypes + 1);
+        files.Add((PackManifest.FileName, Manifest()));
         for (var type = 0; type < ContentReadLoad.DefTypes; type++)
         {
-            files.Add(DefFile(type, draw));
+            files.Add((Path.Combine("defs", TypeIds[type] + ".json"), DefFile(type, draw)));
         }
 
         return files.MoveToImmutable();
@@ -62,9 +63,12 @@ internal static class ContentReadPack
     /// <summary>The def type one of the pack's files holds, as a def file names it.</summary>
     public static NamespacedId TypeId(int type) => new($"{PackId}:{TypeIds[type]}");
 
-    // A def's own ID: the type's name and its place in that type's file, so 5,000 IDs of a type sort in the
-    // order they were written and a fault names the def a reader can find.
-    private static string DefId(int type, int def) =>
+    /// <summary>
+    /// A def's own ID: the type's name and its place in that type's file, so 5,000 IDs of a type sort in the
+    /// order they were written and a fault names the def a reader can find. Read by the lookup scenario too,
+    /// which asks the database for each of these defs' slots (<see cref="DefsLookupLoad"/>).
+    /// </summary>
+    public static string DefId(int type, int def) =>
         FormattableString.Invariant($"{PackId}:{TypeIds[type]}-{def:00000}");
 
     // The manifest: a modder's own, the three required fields and nothing else.

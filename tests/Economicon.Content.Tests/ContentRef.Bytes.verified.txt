@@ -1,0 +1,5 @@
+ContentRef none: 00 00 00 00 00 00 00 00
+ContentRef content 0: 01 00 00 00 00 00 00 00
+ContentRef content 1: 02 00 00 00 00 00 00 00
+ContentRef content 16909060 (0x01020304): 05 03 02 01 00 00 00 00
+ContentRef content 2147483647 (the last dense ID): 00 00 00 80 00 00 00 00

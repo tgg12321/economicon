@@ -19,7 +19,7 @@ public class EconProcessTests
     private const int UsageError = 2;
 
     /// <summary>A run takes about 0.1 s; half a minute means something is stuck.</summary>
-    private static readonly TimeSpan RunTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
 
     [Test]
     public async Task InfoJson_ExitsZero_WithTheOneJsonLineOnStandardOutput_AndNothingOnStandardError()
@@ -33,7 +33,7 @@ public class EconProcessTests
         // the processors this one may, so it reads the count this test reads (work/m1-jobs/goal.md, *Done
         // when*, "Visible").
         var assemblies = $$"""
-            "assemblies":[{"name":"Economicon.Core","tier":"L","presentation":false},{"name":"Economicon.Sim","tier":"L","presentation":false},{"name":"Economicon.UI","tier":null,"presentation":true},{"name":"econ","tier":null,"presentation":false}],"jobThreads":{{Cli.JobThreads.Default}}}
+            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"Economicon.Platform","tier":null,"presentation":true},{"name":"Economicon.UI","tier":null,"presentation":true},{"name":"econ","tier":null}],"jobThreads":{{Cli.JobThreads.Default}}}
             """;
         // A line feed and not this machine's newline: the one JSON line of a real process, as CI compares it
         // between the JIT and the native build.

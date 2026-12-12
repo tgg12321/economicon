@@ -8,10 +8,10 @@ using Microsoft.Extensions.Logging;
 namespace Economicon.Sim.Tests;
 
 /// <summary>
-/// A world of the <c>core-load</c> module alone, built the way the benchmark suite builds one: its tables
-/// start at the rows they hold, its command buffer at the commands a tick records, and every store is hashed
-/// every tick. It makes a scheduler of its own unless the caller hands it a pool several worlds share, which
-/// stays the caller's to dispose.
+/// A world of the <c>core-load</c> module, with whatever module a caller wants beside it, built the way the
+/// benchmark suite builds one: its tables start at the rows they hold, its command buffer at the commands a
+/// tick records, and every store is hashed every tick. It makes a scheduler of its own unless the caller
+/// hands it a pool several worlds share, which stays the caller's to dispose.
 /// </summary>
 internal sealed class CoreLoadWorld : IDisposable
 {
@@ -21,12 +21,12 @@ internal sealed class CoreLoadWorld : IDisposable
 
     internal CoreLoadWorld(
         CoreLoadModule module, int threads, int chunkSize, int hashTicks = 128, ulong seed = 1,
-        JobScheduler? sharedJobs = null)
+        JobScheduler? sharedJobs = null, IReadOnlyList<IModule>? beside = null, int timedTicks = 1)
     {
         _ownJobs = sharedJobs is null ? new JobScheduler(threads) : null;
         _log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         _metrics = new MetricSampler(capacity: 4);
-        World = new WorldBuilder([module])
+        World = new WorldBuilder([module, .. beside ?? []])
         {
             Seed = new WorldSeed(seed),
             Time = TimeProvider.System,
@@ -38,7 +38,7 @@ internal sealed class CoreLoadWorld : IDisposable
             MaximumLiveEntityIds = module.Entities,
             StartingEntityRows = module.EntitiesPerArchetype,
             StartingEntityCommands = module.ChurnPerTick,
-            TimedTickCapacity = 1,
+            TimedTickCapacity = timedTicks,
             HashTickCapacity = hashTicks,
         }.Build();
         Module = module;

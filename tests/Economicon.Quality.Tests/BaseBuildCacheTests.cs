@@ -19,7 +19,7 @@ public class BaseBuildCacheTests
     /// T5). Two minutes is for a machine that has to restore packages first, and still says "stuck" rather
     /// than "slow".
     /// </summary>
-    private static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan BuildTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(2));
 
     /// <summary>
     /// Long enough for a base build to start the runtime cold and measure the whole <c>engine</c> suite,
@@ -27,9 +27,9 @@ public class BaseBuildCacheTests
     /// (<see cref="EngineSuitePass"/>). A flat two minutes stopped a healthy pass of the suite here on a
     /// hosted Linux runner once it had sixteen scenarios (work/m1-jobs/progress.md, T11).
     /// </summary>
-    private static readonly TimeSpan PassTimeout = EngineSuitePass.Limit;
+    private static readonly TimeSpan PassTimeout = ChildProcessTimeout.Of(EngineSuitePass.Limit);
 
-    private static readonly TimeSpan GitTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan GitTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
 
     /// <summary>
     /// Outside every checkout, as the production default is and for the same reason: a worktree under the
@@ -215,6 +215,40 @@ public class BaseBuildCacheTests
             // no other run can be using, and not the whole list. The name and not the path, because git
             // registers a worktree under the path it resolved, which is not always the path it was given.
             Assert.That(worktreesAfter, Does.Not.Contain(Path.GetFileName(_folder)));
+        });
+    }
+
+    /// <summary>
+    /// The race the cache documents, from the losing side: another run already holds the folder of this
+    /// commit, so the rename finds the name taken and what is there is not a build this cache can use. What
+    /// the caller reads is that, and not whatever the cleanup after it had to say - a cleanup that throws
+    /// while a failure is on its way out replaces it, which is how git's "Filename too long" came back from a
+    /// comparison whose real failure was elsewhere (work/m4-platform-input/progress.md, T10).
+    /// </summary>
+    [Test]
+    public async Task Of_ACommitWhoseKeptBuildHasNoEcon_ThrowsNamingThatAndLeavesNoWorktree()
+    {
+        var sha = (await GitAsync("rev-parse", "HEAD")).Trim();
+        var alreadyThere = Directory.CreateDirectory(Path.Combine(_folder, sha)).FullName;
+        await File.WriteAllTextAsync(Path.Combine(alreadyThere, "not-an-econ.txt"), "what the other run kept");
+        var cache = new BaseBuildCache(Worktree.Root, _folder, BuildTimeout);
+
+        var failed = Assert.Throws<InvalidOperationException>(() => cache.Of(sha))!;
+
+        var worktreesAfter = await GitAsync("worktree", "list", "--porcelain");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(failed.Message, Is.EqualTo($"The build kept at '{alreadyThere}' has no econ.dll."));
+
+            // This cache folder's own name and not the whole list, for the reason
+            // Of_ACommit_LeavesNothingInTheWorktreeItRanIn gives: other checkouts register worktrees of their
+            // own while this reads it.
+            Assert.That(worktreesAfter, Does.Not.Contain(Path.GetFileName(_folder)));
+            Assert.That(
+                Directory.GetFileSystemEntries(_folder),
+                Is.EqualTo(new[] { alreadyThere }),
+                "The throwaway worktree the failed build ran in is still in the cache folder.");
         });
     }
 

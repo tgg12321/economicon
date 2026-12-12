@@ -6,7 +6,7 @@ namespace Economicon.Quality.Tests;
 internal static class FixtureProject
 {
     /// <summary>A fixture build takes about 2 s; a minute means something is stuck.</summary>
-    public static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan BuildTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(1));
 
     /// <summary>
     /// The framework the engine's shared settings target, and so the folder the output lands in. Kept in step

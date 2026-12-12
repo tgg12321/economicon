@@ -236,6 +236,8 @@ public class GridStoreImageTests
 
         public long HashCount => 0;
 
+        public bool WrittenSinceItsLastHash => false;
+
         public ulong Hash() => 0;
 
         public void WriteBytes(IBufferWriter<byte> writer) => writer.Advance(0);

@@ -27,7 +27,7 @@ public class InfoCommandTests
             {"engine":"{{EngineInfo.Name}}","contractVersion":{{EngineInfo.ContractVersion}},
             """;
         var assemblies = $$"""
-            "assemblies":[{"name":"Economicon.Core","tier":"L","presentation":false},{"name":"Economicon.Sim","tier":"L","presentation":false},{"name":"Economicon.UI","tier":null,"presentation":true},{"name":"econ","tier":null,"presentation":false}],"jobThreads":{{JobThreads.Default}}}
+            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"Economicon.Platform","tier":null,"presentation":true},{"name":"Economicon.UI","tier":null,"presentation":true},{"name":"econ","tier":null}],"jobThreads":{{JobThreads.Default}}}
             """;
         var expected = engine + assemblies + "\n";
         Assert.Multiple(() =>
@@ -53,7 +53,7 @@ public class InfoCommandTests
 
         Assert.That(
             described!.Assemblies,
-            Has.Exactly(1).EqualTo(new EngineAssembly("Economicon.UI", null, Presentation: true)));
+            Has.Exactly(1).EqualTo(new EngineAssembly("Economicon.UI", null) { Presentation = true }));
     }
 
     [Test]
@@ -68,7 +68,7 @@ public class InfoCommandTests
 
         Assert.That(
             described!.Assemblies,
-            Has.Exactly(1).EqualTo(new EngineAssembly("Economicon.Sim", SimTier.L, Presentation: false)));
+            Has.Exactly(1).EqualTo(new EngineAssembly("Economicon.Sim", SimTier.L)));
     }
 
     // The M0 gap this goal closes (work/m0-build-guarantees/summary.md): the line ended with the newline the
