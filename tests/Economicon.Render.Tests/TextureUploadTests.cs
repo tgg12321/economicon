@@ -30,6 +30,11 @@ public class TextureUploadTests
     private const int SplitWidth = 64;
     private const int SplitHeight = 256;
 
+    // A texture whose upload takes hundreds of frames while costing 4 MB rather than the largest texture's
+    // 64 MB: at the smallest per-frame limit its 4,096-byte rows go four to a frame, so its 1,024 rows take
+    // 256 frames - more than a drain bounded by a count of frames would ever run (T14).
+    private const int ManyFramesSide = 1024;
+
     private const int SpritesPerFrame = 2;
 
     // Enough measured frames that an allocation of a few bytes a frame could not be missed, and few enough
@@ -47,23 +52,37 @@ public class TextureUploadTests
     private byte[] _largestPixels;
 
     [OneTimeSetUp]
-    public void CreateTheAppTheRendererAndTheTarget()
+    public void CreateTheAppAndTheLargestPixels()
     {
         _app = new App();
         _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
-        _renderer = new Renderer(_app, Settings, _log);
-        _target = _renderer.CreateOffscreenTarget(TextureWidth, TextureHeight);
-        _pixels = new byte[TextureWidth * TextureHeight * OffscreenTarget.BytesPerPixel];
         _largestPixels = new byte[LargestSide * LargestSide * OffscreenTarget.BytesPerPixel];
     }
 
     [OneTimeTearDown]
-    public void DisposeTheTargetTheRendererAndTheApp()
+    public void DisposeTheLogAndTheApp()
+    {
+        _log.Dispose();
+        _app.Dispose();
+    }
+
+    // A renderer of its own for every test, so each starts from an empty upload queue: several of these
+    // tests leave a texture half-uploaded on purpose, and a queue shared with the next test would carry
+    // those rows into its count of what it uploaded (T14). The texture itself goes when the App's device
+    // does, at the end of the fixture.
+    [SetUp]
+    public void CreateTheRendererAndTheTarget()
+    {
+        _renderer = new Renderer(_app, Settings, _log);
+        _target = _renderer.CreateOffscreenTarget(TextureWidth, TextureHeight);
+        _pixels = new byte[TextureWidth * TextureHeight * OffscreenTarget.BytesPerPixel];
+    }
+
+    [TearDown]
+    public void DisposeTheTargetAndTheRenderer()
     {
         _target.Dispose();
         _renderer.Dispose();
-        _log.Dispose();
-        _app.Dispose();
     }
 
     private static RendererSettings Settings =>
@@ -90,20 +109,16 @@ public class TextureUploadTests
 
     private static int RowsPerChunkOfTheSplitTexture => SplitHeight / ChunksForTheSplitTexture;
 
+    // How many frames the texture of hundreds of frames takes: its rows at the rows one frame carries.
+    private static int FramesForManyFrames =>
+        ManyFramesSide / (SmallestUploadBytesPerFrame / (ManyFramesSide * OffscreenTarget.BytesPerPixel));
+
     [Test]
     public void CreateTexture_BeforeAFrameHasCarriedItsPixels_GivesATextureThatIsNotReady()
     {
         var texture = Created();
 
-        try
-        {
-            Assert.That(texture.IsReady, Is.False);
-        }
-        finally
-        {
-            Uploads.Finish(_renderer, _target, texture);
-            texture.Dispose();
-        }
+        Assert.That(texture.IsReady, Is.False);
     }
 
     [Test]
@@ -111,27 +126,21 @@ public class TextureUploadTests
     {
         using var watched = new WatchedPixels(Numbered());
 
-        var texture = _renderer.CreateTexture(TextureWidth, TextureHeight, watched.Memory);
-        try
-        {
-            Uploads.Finish(_renderer, _target, texture);
+        using var texture = _renderer.CreateTexture(TextureWidth, TextureHeight, watched.Memory);
 
-            Assert.Multiple(() =>
-            {
-                Assert.That(watched.ReadOnThread, Is.Not.Zero, "the pixels were never read");
-                Assert.That(watched.ReadOnThread, Is.Not.EqualTo(Environment.CurrentManagedThreadId));
-            });
-        }
-        finally
+        Uploads.Finish(_renderer, _target, texture);
+
+        Assert.Multiple(() =>
         {
-            texture.Dispose();
-        }
+            Assert.That(watched.ReadOnThread, Is.Not.Zero, "the pixels were never read");
+            Assert.That(watched.ReadOnThread, Is.Not.EqualTo(Environment.CurrentManagedThreadId));
+        });
     }
 
     [Test]
     public void DrawSprite_OfATextureWhoseUploadHasNotFinished_DrawsNothingAndCountsItSkipped()
     {
-        using var texture = Created();
+        var texture = Created();
 
         var report = DrawTheWholeTextureOverAClearedTarget(texture);
 
@@ -145,8 +154,6 @@ public class TextureUploadTests
                 Is.Zero,
                 "a sprite of a texture that is still uploading drew something");
         });
-
-        Uploads.Finish(_renderer, _target, texture);
     }
 
     [Test]
@@ -182,7 +189,7 @@ public class TextureUploadTests
     {
         using var texture = _renderer.CreateTexture(LargestSide, LargestSide, _largestPixels);
 
-        var (frames, most, total) = FramesUntilReady(_renderer, _target, texture);
+        var (frames, most, total) = Uploads.Carry(_renderer, _target, texture);
 
         TestContext.Out.WriteLine($"{frames} frames, at most {most} bytes in one of them, {total} in all");
         Assert.Multiple(() =>
@@ -200,6 +207,26 @@ public class TextureUploadTests
     }
 
     [Test]
+    public void Upload_AtTheSmallestPerFrameShare_IsCarriedOverAsManyFramesAsItTakes()
+    {
+        using var renderer = new Renderer(_app, Settings with { UploadBytesPerFrame = SmallestUploadBytesPerFrame }, _log);
+        using var target = renderer.CreateOffscreenTarget(TextureWidth, TextureHeight);
+        var pixels = new byte[ManyFramesSide * ManyFramesSide * OffscreenTarget.BytesPerPixel];
+        using var texture = renderer.CreateTexture(ManyFramesSide, ManyFramesSide, pixels);
+
+        var (frames, most, total) = Uploads.Carry(renderer, target, texture);
+
+        TestContext.Out.WriteLine($"{frames} frames, at most {most} bytes in one of them, {total} in all");
+        Assert.Multiple(() =>
+        {
+            Assert.That(texture.IsReady, Is.True, "the whole texture reached the GPU");
+            Assert.That(frames, Is.GreaterThanOrEqualTo(FramesForManyFrames), "frames carrying a share each");
+            Assert.That(most, Is.EqualTo(SmallestUploadBytesPerFrame), "the most any one frame carried");
+            Assert.That(total, Is.EqualTo(pixels.Length), "the bytes the frames carried in all");
+        });
+    }
+
+    [Test]
     public void Frames_AfterASplitUploadFinishes_DrawEveryTexelFromTheRowItWasGivenIn()
     {
         using var renderer = new Renderer(_app, Settings with { UploadBytesPerFrame = SmallestUploadBytesPerFrame }, _log);
@@ -208,7 +235,7 @@ public class TextureUploadTests
         using var texture = renderer.CreateTexture(SplitWidth, SplitHeight, expected);
         var drawn = new byte[expected.Length];
 
-        var (frames, most, _) = FramesUntilReady(renderer, target, texture);
+        var (frames, most, _) = Uploads.Carry(renderer, target, texture);
         DrawTheWholeTextureOverAClearedTarget(renderer, target, texture, drawn);
 
         // The row each chunk's first row drew as, so a run says where the chunks landed and not only that
@@ -232,7 +259,7 @@ public class TextureUploadTests
     [Test]
     public void Frames_WhileTheLargestTextureIsStillUploading_AllocateNothingOnEitherThread()
     {
-        using var texture = _renderer.CreateTexture(LargestSide, LargestSide, _largestPixels);
+        var texture = _renderer.CreateTexture(LargestSide, LargestSide, _largestPixels);
 
         var bytes = Allocation.MeasureEveryThread(
             WarmUpFrames, MeasuredFrames, _ => ClearedFrame(), () => _renderer.BytesTheUploadThreadAllocated);
@@ -243,8 +270,6 @@ public class TextureUploadTests
             Assert.That(bytes.OnTheCallingThread, Is.Zero, "the frame thread");
             Assert.That(bytes.OnOtherThreads, Is.Zero, "the upload thread");
         });
-
-        Uploads.Finish(_renderer, _target, texture);
     }
 
     [Test]
@@ -255,9 +280,6 @@ public class TextureUploadTests
         Assert.That(
             texture.Dispose,
             Throws.InstanceOf<InvalidOperationException>().With.Message.Contains($"{TextureWidth} by {TextureHeight}"));
-
-        Uploads.Finish(_renderer, _target, texture);
-        texture.Dispose();
     }
 
     [Test]
@@ -343,25 +365,6 @@ public class TextureUploadTests
     {
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
         _renderer.EndFrame();
-    }
-
-    // How many frames the texture took, the most any one of them carried, and what they carried in all.
-    private static (int Frames, int Most, long Total) FramesUntilReady(
-        Renderer renderer, OffscreenTarget target, Texture texture)
-    {
-        var frames = 0;
-        var most = 0;
-        var total = 0L;
-        while (!texture.IsReady && frames < 4 * FramesForTheLargestTexture)
-        {
-            renderer.BeginFrame(target, ClearColour, clears: 1);
-            var report = renderer.EndFrame();
-            most = Math.Max(most, report.UploadedBytes);
-            total += report.UploadedBytes;
-            frames++;
-        }
-
-        return (frames, most, total);
     }
 
     // A pixel source that records which thread read it, so a test can tell whether the copy into the GPU's
