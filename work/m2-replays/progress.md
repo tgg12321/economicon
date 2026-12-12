@@ -918,3 +918,99 @@ later: one golden file and one `catch`.
   the engine's own catalog cannot, so it would need a test module written for it.
 - `econ replay` passes no `playing` list, so the CLI never reaches the extra-module case. A lockstep host is
   the first caller that will want it.
+
+## T8 - A mod reaches recording and replay through the public API alone (2026-12-12)
+
+TestMod now records and replays through the public API only, and a playback reports what it refused.
+
+**What changed.** `ReplayedRun` tallies what each tick's world refused, read inside the tick loop before the
+next tick forgets it: `Rejected` counts them all and `Rejections` keeps the first `RejectionsKept` (64), the
+same shape a run's report has. `econ replay --json` gained `rejected`, `rejectedLimit` and `rejectedCommands`
+with the field names `RunReport` already uses, so one tool compares a run's refusals with its playback's field
+for field. `FloorModule` (the test mod) now asks for its floor to be hashed every fourth tick through
+`ModuleBuilder.HashEvery`, the same registration the engine's own stores use.
+
+**Evidence.** Fast check `GREEN in 39.0s`.
+
+- `tests/Economicon.Cli.Tests/TestModReplayTests.cs` - 7 of 7 passed, 299 ms. Acceptance 1: the mod's
+  recording replays to equal checkpoints over the thread matrix (1, 8) x (1, 8) in
+  `Replay_OfTheModsRecording_OnEitherThreadCount_MatchesEveryCheckpoint`. Acceptance 2:
+  `Replay_OfTheModsRecording_RefusesTheSameOrderForTheModsOwnReason` reads the run's `rejectedCommands` from
+  the run report and asserts the playback's summary holds the same one. Acceptance 3:
+  `Replay_OfTheModsRecording_WithoutTheModInTheCatalog_SaysItHasNoneOfThatModule` and
+  `Replay_OfAReplayRecordedByAnotherVersionOfTheMod_SaysBothVersionsOfIt`.
+- `tests/Economicon.Cli.Tests/FloorHashIntervalTests.cs` - 3 of 3 passed, 43 ms. Acceptance 4: the floor is
+  hashed at the interval the mod asked for (3 hashes over nine ticks), is hashed at a checkpoint its own
+  interval does not fall on (in the hash trail at tick 3), and a world at the mod's interval records the same
+  checkpoints as one that hashes every store every tick. Red before `HashEvery` was registered: 9 hashes
+  instead of 3, 4 instead of 2.
+- `tests/Economicon.Persistence.Tests/ReplayedRunTests.cs` - 9 of 9 passed, 145 ms, including
+  `PlayToTheEnd_OfTheReplayOfARunThatRefusedACommand_RefusesItAgainAtTheSameTick` (the refusal comes back at
+  the same tick, with the module's own reason, and is no difference because the recording holds it too) and
+  `PlayToTheEnd_OfAReplayThatRefusesMoreThanAPlaybackKeeps_CountsThemAllAndKeepsTheFirstOnes` (68 refusals:
+  `Rejected` counts all 68, `Rejections` stays at 64 - without the bound the tally would run off its array).
+- `tests/Economicon.Persistence.Tests/ReplayedRunCostTests.cs` - passed, 116 ms: a playback's tick still
+  allocates zero bytes on the sim thread and the tick workers with the tally in it.
+- Acceptance 5: `git grep -in testmod -- src/` prints nothing and exits 1 - no engine file names TestMod.
+
+**Looked at.** `econ run` over the turn-order scenario into a scratch runs folder ("Ran 'engine:turn-order':
+6 of 6 ticks of 1 systems, seed 1. Pass."), then `econ replay --json` over the replay file it wrote, which
+printed `"rejected":1,"rejectedLimit":64,"rejectedCommands":[{"tick":4,"slot":2,"sequence":1,
+"type":"engine:turn-order-mark","reason":"engine:turn-order-no-such-mark"}]` - the same refusal, field for
+field, as the run's own report. The scratch folder was removed afterwards.
+
+### Decision: where a playback's refusals are read (T8, 2026-12-12)
+
+**Question:** `World` forgets a tick's refusals at the start of the next tick
+(`RejectedCommands.ForgetTheLastTicks()`), so a caller that wants them has to read them while the tick is
+still the current one.
+
+**Options:** *the host steps the playback* - the CLI calls `PlayTo(tick)` in a loop and tallies after each
+tick; no new public surface, but it makes `PlayToTheEnd()` unusable for anyone who wants refusals, and every
+host (CLI, lockstep, a game's replay viewer) would write the same loop. *the playback tallies its own* -
+`ReplayedRun.Advance` reads `World.RejectedCommandCount` right after `World.Advance()`, before `Compare`;
+`PlayToTheEnd()` keeps working and every host gets the same numbers. Reusing `CommandTally` was not
+possible: it indexes per-slot arrays and a playback does not know the recording's slot count until it reads
+the log.
+
+**Sources:** `src/Economicon.Sim/RejectedCommands.cs`, `src/Economicon.Sim/World.cs`,
+`src/Economicon.Cli/CommandTally.cs` and `src/Economicon.Cli/RunReport.cs`, read this session; the
+zero-allocation test above measured the tally's cost on the tick path (0 bytes).
+
+**Chosen:** the playback tallies its own, bounded at `RejectionsKept = 64` - the same bound
+`CommandTally.DefaultRejectedLimit` puts on a run's report, so a run and its playback print the same number
+of refusals, and the count keeps growing past it as a run's does. To change it later: one constant and the
+`rejectedLimit` field of the summary, which the golden pins.
+
+### Decision: how often the test mod's floor is hashed (T8, 2026-12-12)
+
+**Question:** acceptance 4 wants a store a mod registers with its own hash interval. The floor is the mod's
+largest state and every cell of it is written every tick, so what interval is right for it?
+
+**Options:** *every tick* (no `HashEvery` call) - the default, and what every store did before; it hashes the
+whole grid 144 times a second for a run that only needs to know a divergence happened. *every fourth tick* -
+a quarter of the hashing, and a divergence is still found within four ticks; checkpoints hash every store
+whatever the interval says, so a divergence at a checkpoint is still found exactly.
+
+**Sources:** `src/Economicon.Sim/ModuleBuilder.cs` lines 123-141 (`HashEvery`), `src/Economicon.Sim/World.cs`
+and `tests/Economicon.Sim.Tests/WorldStoreHashesTests.cs`, read this session; the third test above measured
+the consequence - the two worlds record byte-identical checkpoints.
+
+**Chosen:** every fourth tick. It is a test mod, so the number only has to be a number the engine honours and
+a test can see; nothing of the engine's own behaviour depends on it, and `HashesEveryStoreEveryTick` (the
+debug switch, on by default) means no existing world or golden changes.
+
+**Notes for review added by this change.**
+
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt : changed (the declared public API)`: a playback's
+  refusals are public API - `ReplayedRun.Rejected`, `ReplayedRun.Rejections` and the `RejectionsKept` bound.
+- `tests/Economicon.Cli.Tests/ReplayJson.verified.txt : changed (golden files)`: re-recorded because the
+  `econ replay --json` summary gained the three refusal fields (acceptance 2).
+
+**Follow-ups** (not tasks):
+
+- `Rejections` is a span over the playback's own buffer, so a caller that wants to keep the list past the
+  playback has to copy it. No caller does today.
+- The mod's floor hash interval is exercised through the public `WorldBuilder` in the CLI test project
+  because `WorldHost` is internal to `Economicon.Sim.Tests`. A shared test host in `Economicon.Testing`
+  would remove the duplicated world setup in `FloorHashIntervalTests` and `FloorPictureTests`.
