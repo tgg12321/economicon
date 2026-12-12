@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text;
+using Economicon.Core;
+using Economicon.Core.Tests;
+using Economicon.Testing;
 using NUnit.Framework;
 using SampleBasePack;
 
@@ -10,18 +14,160 @@ namespace Economicon.Content.Tests;
 /// the same bytes wherever and however it is written, which is what the content fingerprint is taken over
 /// (docs/formats/canonical-def-files.md).
 /// </summary>
+// The working-directory test moves the process's current directory, which every test in the run shares.
+[NonParallelizable]
 public class CanonicalContentTests
 {
     private static readonly string[] TheSampleBasePacksFiles = ["sample/pack.json", "sample/defs/defs.json"];
 
+    private const string AManifestOfTheEdgePack = """
+        { "id": "edge", "version": "1.0.0", "gameVersions": "(,)" }
+        """;
+
+    /// <summary>
+    /// Two defs holding every kind of value at an edge: zero, a negative, the largest whole number a long
+    /// holds, the smallest step a <see cref="Fixed64"/> holds, an empty string, and a string holding each
+    /// character JSON must escape beside ones it must not.
+    /// </summary>
+    private const string TheEdgeDefs = """
+        [
+          {
+            "type": "sample:thing", "id": "edge:first",
+            "count": 0, "rate": 0, "enabled": false,
+            "label": "a quote \" a backslash \\ a tab \t a line end \n a less-than < and caf\u00e9",
+            "needs": "edge:second", "steps": [], "part": { "weight": 0.0000000002, "limit": 9223372036854775807 }
+          },
+          {
+            "type": "sample:thing", "id": "edge:second",
+            "count": -9223372036854775808, "rate": -0.5, "enabled": true, "label": "",
+            "needs": "edge:first", "steps": [-1, 0, 1], "part": { "weight": 2, "limit": -1 }
+          }
+        ]
+        """;
+
+    private const string TheEdgePacksCanonicalForm = """
+        --- edge/pack.json ---
+        {
+          "id": "edge",
+          "version": "1.0.0",
+          "gameVersions": "(,)"
+        }
+        --- edge/defs/defs.json ---
+        [
+          {
+            "type": "sample:thing",
+            "id": "edge:first",
+            "count": 0,
+            "rate": 0,
+            "enabled": false,
+            "label": "a quote \" a backslash \\ a tab \t a line end \n a less-than < and café",
+            "needs": "edge:second",
+            "steps": [],
+            "part": {
+              "weight": 0.0000000002,
+              "limit": 9223372036854775807
+            }
+          },
+          {
+            "type": "sample:thing",
+            "id": "edge:second",
+            "count": -9223372036854775808,
+            "rate": -0.5,
+            "enabled": true,
+            "label": "",
+            "needs": "edge:first",
+            "steps": [
+              -1,
+              0,
+              1
+            ],
+            "part": {
+              "weight": 2,
+              "limit": -1
+            }
+          }
+        ]
+        """ + "\n";
+
     [Test]
-    public void WritesAFolderPerPackOfTheLoad()
+    public void Of_TheSampleBasePack_WritesAFolderPerPackOfTheLoad()
     {
         var written = CanonicalOfTheSampleBasePack();
 
-        Assert.That(
-            written.Files.Select(file => file.Path),
-            Is.EqualTo(TheSampleBasePacksFiles));
+        Assert.That(written.Files.Select(file => file.Path), Is.EqualTo(TheSampleBasePacksFiles));
+    }
+
+    [Test]
+    public void Of_TheSampleBasePack_IsTheTextOfTheGoldenFile() =>
+        Golden.Verify(TextOf(CanonicalOfTheSampleBasePack()), "CanonicalContent.SampleBasePack");
+
+    // A field order, a number or a name that came from a dictionary, a hash or a thread would differ between
+    // two loads in the same process, and the fingerprint of a save would differ from the fingerprint of the
+    // same content loaded again.
+    [Test]
+    public void WriteTo_TwiceInOneProcess_IsByteIdenticalFiles()
+    {
+        using var once = TestFolder.Create();
+        using var again = TestFolder.Create();
+
+        CanonicalOfTheSampleBasePack().WriteTo(once.Path);
+        CanonicalOfTheSampleBasePack().WriteTo(again.Path);
+
+        Assert.That(BytesOf(again.Path), Is.EqualTo(BytesOf(once.Path)));
+    }
+
+    // A path written relative to where the process happens to be running, or a load that reads files in the
+    // order the file system gives from there, would change the bytes with the working directory.
+    [Test]
+    public void WriteTo_FromAnotherWorkingDirectory_IsByteIdenticalFiles()
+    {
+        using var here = TestFolder.Create();
+        using var elsewhere = TestFolder.Create();
+        using var somewhereElseToRunFrom = TestFolder.Create();
+        CanonicalOfTheSampleBasePack().WriteTo(here.Path);
+        var was = Environment.CurrentDirectory;
+
+        try
+        {
+            Environment.CurrentDirectory = somewhereElseToRunFrom.Path;
+            CanonicalOfTheSampleBasePack().WriteTo(elsewhere.Path);
+        }
+        finally
+        {
+            Environment.CurrentDirectory = was;
+        }
+
+        Assert.That(BytesOf(elsewhere.Path), Is.EqualTo(BytesOf(here.Path)));
+    }
+
+    // A number written through the current culture would write a comma for the decimal point on the owner's
+    // machine in one country and a point in another, and the two would hash differently.
+    [Test]
+    public void Of_UnderACultureThatWritesADecimalComma_IsTheTextOfTheGoldenFile()
+    {
+        using var culture = new WhileTheCultureIs(WhileTheCultureIs.WhereNumbersReadDifferently());
+
+        Golden.Verify(TextOf(CanonicalOfTheSampleBasePack()), "CanonicalContent.SampleBasePack");
+    }
+
+    // The exact text of a number and of a string is what the fingerprint is taken over, so each kind of
+    // value is pinned here rather than left to whatever a writer happens to do: a whole number in ASCII
+    // digits, a Fixed64 as the shortest decimal that reads back as itself, and a string escaped only where
+    // JSON must.
+    [Test]
+    public void Of_ValuesAtTheEdgeOfTheirKind_WritesTheTextTheFormStates()
+    {
+        using var folder = TestFolder.Create();
+        folder.Write($"edge/{PackManifest.FileName}", AManifestOfTheEdgePack);
+        folder.Write("edge/defs/edge.json", TheEdgeDefs);
+        var registry = Things.Registered();
+        using var packs = PackSet.Open([folder.PathOf("edge")]);
+        var load = ContentLoad.Of(packs, registry, new RuleValueCatalogue([]));
+        Assert.That(load.Errors, Is.Empty, string.Join("; ", load.Errors.Select(fault => fault.ToString())));
+
+        var written = CanonicalContent.Of(load, packs, registry);
+
+        Assert.That(TextOf(written), Is.EqualTo(TheEdgePacksCanonicalForm));
     }
 
     private static CanonicalContent CanonicalOfTheSampleBasePack()
@@ -33,5 +179,32 @@ public class CanonicalContentTests
         var load = ContentLoad.Of(packs, registry, new RuleValueCatalogue([]));
         Assert.That(load.Errors, Is.Empty, string.Join("; ", load.Errors.Select(fault => fault.ToString())));
         return CanonicalContent.Of(load, packs, registry);
+    }
+
+    /// <summary>Every file of the form, its path then its text, as one text a golden file can hold.</summary>
+    private static string TextOf(CanonicalContent written)
+    {
+        var text = new StringBuilder();
+        foreach (var (path, contents) in written.Files)
+        {
+            text.Append("--- ").Append(path).Append(" ---\n").Append(contents);
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>
+    /// Every file under a written folder, by its path with forward slashes, and its bytes: the comparison
+    /// two folders are judged byte for byte by.
+    /// </summary>
+    private static SortedDictionary<string, byte[]> BytesOf(string folder)
+    {
+        var files = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
+        foreach (var path in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+        {
+            files.Add(Path.GetRelativePath(folder, path).Replace('\\', '/'), File.ReadAllBytes(path));
+        }
+
+        return files;
     }
 }

@@ -1,0 +1,161 @@
+--- sample/pack.json ---
+{
+  "id": "sample",
+  "version": "1.0.0",
+  "gameVersions": "(,)"
+}
+--- sample/defs/defs.json ---
+[
+  {
+    "type": "sample:group",
+    "id": "sample:group-001",
+    "members": [
+      "sample:thing-001",
+      "sample:thing-002"
+    ],
+    "measures": [
+      {
+        "weight": 0.5,
+        "limit": 1
+      },
+      {
+        "weight": 1.5,
+        "limit": 2
+      }
+    ],
+    "labels": [
+      "one",
+      "two"
+    ],
+    "flags": [
+      true,
+      false
+    ],
+    "rates": [
+      0.25,
+      0.75
+    ]
+  },
+  {
+    "type": "sample:thing",
+    "id": "sample:thing-001",
+    "count": 1,
+    "rate": 0.5,
+    "enabled": true,
+    "label": "thing one",
+    "needs": "sample:thing-002",
+    "steps": [
+      1,
+      2,
+      3
+    ],
+    "measure": {
+      "weight": 0.25,
+      "limit": 4
+    },
+    "source": {
+      "from": "sample:thing-002"
+    },
+    "output": "self.rate * 2.0 + sqrt(self.rate)",
+    "note": "a thing that leaves nothing out"
+  },
+  {
+    "type": "sample:thing",
+    "id": "sample:thing-002",
+    "count": 2,
+    "rate": 1.5,
+    "enabled": false,
+    "label": "thing two",
+    "needs": "sample:thing-001",
+    "steps": [],
+    "measure": {
+      "weight": 0.75,
+      "limit": 8
+    }
+  },
+  {
+    "type": "sample:thing",
+    "id": "sample:thing-heir",
+    "count": 4,
+    "rate": 0.75,
+    "enabled": true,
+    "label": "a def that takes its parent's rate",
+    "needs": "sample:thing-001",
+    "steps": [
+      1,
+      2
+    ],
+    "measure": {
+      "weight": 0.5,
+      "limit": 6
+    },
+    "note": "a def that is built on is a def like any other"
+  },
+  {
+    "type": "sample:thing",
+    "id": "sample:thing-own",
+    "count": 4,
+    "rate": 2.5,
+    "enabled": true,
+    "label": "a def that writes a rate of its own",
+    "needs": "sample:thing-001",
+    "steps": [
+      1,
+      2
+    ],
+    "measure": {
+      "weight": 0.5,
+      "limit": 6
+    },
+    "note": "a def that is built on is a def like any other"
+  },
+  {
+    "type": "sample:thing",
+    "id": "sample:thing-parent",
+    "count": 4,
+    "rate": 0.75,
+    "enabled": true,
+    "label": "the def the two below build on",
+    "needs": "sample:thing-001",
+    "steps": [
+      1,
+      2
+    ],
+    "measure": {
+      "weight": 0.5,
+      "limit": 6
+    },
+    "note": "a def that is built on is a def like any other"
+  },
+  {
+    "type": "sample:thing",
+    "id": "sample:thing-spare",
+    "count": 1,
+    "rate": 0.25,
+    "enabled": false,
+    "label": "a def nothing else refers to",
+    "needs": "sample:thing-001",
+    "steps": [],
+    "measure": {
+      "weight": 0.25,
+      "limit": 2
+    }
+  },
+  {
+    "type": "sample:thing",
+    "id": "sample:thing-swap",
+    "count": 3,
+    "rate": 1.5,
+    "enabled": true,
+    "label": "a def another pack may bring whole instead",
+    "needs": "sample:thing-001",
+    "steps": [
+      2
+    ],
+    "measure": {
+      "weight": 0.5,
+      "limit": 7
+    },
+    "note": "written where this def was declared"
+  }
+]
