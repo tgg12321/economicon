@@ -170,6 +170,36 @@ public class CanonicalContentTests
         Assert.That(WrittenForm.TextOf(written), Is.EqualTo(TheEdgePacksCanonicalForm));
     }
 
+    // What the form says a string is cannot depend on how long that string happens to be: were a long value
+    // escaped by another route than a short one, two packs holding the same text would write it two ways and
+    // so fingerprint apart.
+    [Test]
+    public void Of_ATextValueFarLongerThanAnyOther_WritesTheSameEscapesAsAShortOne()
+    {
+        var mostlyPlain = new string('a', 2_000);
+        var asItsFileWritesIt = $"{mostlyPlain} a quote \\\" a backslash \\\\ and caf\\u00e9";
+        var asTheFormWritesIt = $"{mostlyPlain} a quote \\\" a backslash \\\\ and café";
+        using var folder = TestFolder.Create();
+        folder.Write($"edge/{PackManifest.FileName}", AManifestOfTheEdgePack);
+        folder.Write("edge/defs/edge.json", $$"""
+            [
+              {
+                "type": "sample:thing", "id": "edge:long",
+                "count": 0, "rate": 0, "enabled": false, "label": "{{asItsFileWritesIt}}",
+                "needs": "edge:long", "steps": [], "part": { "weight": 0, "limit": 0 }
+              }
+            ]
+            """);
+        var registry = Things.Registered();
+        using var packs = PackSet.Open([folder.PathOf("edge")]);
+        var load = ContentLoad.Of(packs, registry, new RuleValueCatalogue([]));
+        Assert.That(load.Errors, Is.Empty, string.Join("; ", load.Errors.Select(fault => fault.ToString())));
+
+        var written = CanonicalContent.Of(load, packs, registry);
+
+        Assert.That(WrittenForm.TextOf(written), Does.Contain($"\"label\": \"{asTheFormWritesIt}\""));
+    }
+
     // The writer and the registry each hold their own list of the field kinds a def file can carry. Were the
     // writer's list left to a catch-all arm, a kind nobody taught it to write would come out as whatever that
     // arm happened to do - an object with no fields - and the fingerprint would quietly cover a def the

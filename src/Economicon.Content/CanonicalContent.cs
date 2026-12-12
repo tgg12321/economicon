@@ -4,7 +4,6 @@ using System.Collections;
 using System.Collections.Immutable;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 using Economicon.Core;
 
 namespace Economicon.Content;
@@ -63,6 +62,7 @@ public sealed class CanonicalContent
             }
         }
 
+        var fields = new CanonicalFields(options);
         var bySlot = BySlot(load, database);
         var byPack = ByPack(bySlot);
         var files = ImmutableArray.CreateBuilder<CanonicalFile>(packs.Packs.Length * 2);
@@ -72,7 +72,7 @@ public sealed class CanonicalContent
             var id = pack.Manifest.Id;
             var defs = byPack.TryGetValue(id, out var held) ? held : [];
             files.Add(new CanonicalFile($"{id}/{PackManifest.FileName}", ManifestText(pack.Manifest)));
-            files.Add(new CanonicalFile($"{id}/{DefsFile}", DefsText(defs, bySlot, defTypes, options)));
+            files.Add(new CanonicalFile($"{id}/{DefsFile}", DefsText(defs, bySlot, defTypes, fields)));
             written.Add(new CanonicalPack(id, defs.Count));
         }
 
@@ -237,13 +237,13 @@ public sealed class CanonicalContent
     }
 
     private static string DefsText(
-        List<BoundDef> defs, BoundDef[] bySlot, DefTypeRegistry defTypes, JsonSerializerOptions options)
+        List<BoundDef> defs, BoundDef[] bySlot, DefTypeRegistry defTypes, CanonicalFields fields)
     {
         var text = new CanonicalText();
         text.StartArray();
         foreach (var def in defs)
         {
-            WriteDef(text, def, bySlot, defTypes, options);
+            WriteDef(text, def, bySlot, defTypes, fields);
         }
 
         text.EndArray();
@@ -253,51 +253,45 @@ public sealed class CanonicalContent
     // One def: what type it is, what it is called, and then its own fields. Its parent is not written -
     // inheritance is resolved by now, so what is written is the def the sim sees.
     private static void WriteDef(
-        CanonicalText text,
-        BoundDef def,
-        BoundDef[] bySlot,
-        DefTypeRegistry defTypes,
-        JsonSerializerOptions options)
+        CanonicalText text, BoundDef def, BoundDef[] bySlot, DefTypeRegistry defTypes, CanonicalFields fields)
     {
         text.StartObject();
         text.Name(ReservedFieldNames.Type);
         text.Text(def.TypeId.ToString());
         text.Name(ReservedFieldNames.Id);
         text.Text(def.Id.ToString());
-        WriteFields(text, options.GetTypeInfo(defTypes.RecordOf(def.TypeId)), def.Value, bySlot, options);
+        WriteFields(text, fields.Of(defTypes.RecordOf(def.TypeId)), def.Value, bySlot, fields);
         text.EndObject();
     }
 
     // The fields of a record in the order its type declares them, which is an order no file decides: two
     // defs of one def type write their fields alike however their files were written (DefPrinter).
     private static void WriteFields(
-        CanonicalText text, JsonTypeInfo record, object holder, BoundDef[] bySlot, JsonSerializerOptions options)
+        CanonicalText text, CanonicalField[] record, object holder, BoundDef[] bySlot, CanonicalFields fields)
     {
-        foreach (var property in record.Properties)
+        foreach (var field in record)
         {
             // A field with nothing in it is a field no file wrote, and the canonical form leaves it out,
             // because leaving it out is what gave it nothing.
-            if (property.Get!(holder) is not { } value)
+            if (field.Get(holder) is not { } value)
             {
                 continue;
             }
 
-            text.Name(property.Name);
-            WriteValue(
-                text, DefFieldType.Of(property.PropertyType, options), property.PropertyType, value, bySlot,
-                options);
+            text.Name(field.Name);
+            WriteValue(text, field.Kind, field.Held, value, bySlot, fields);
         }
     }
 
     private static void WriteValue(
         CanonicalText text,
-        DefFieldType field,
+        DefFieldType kind,
         Type held,
         object value,
         BoundDef[] bySlot,
-        JsonSerializerOptions options)
+        CanonicalFields fields)
     {
-        switch (field.Kind)
+        switch (kind.Kind)
         {
             case DefFieldKind.Whole:
                 text.Whole((long)value);
@@ -320,33 +314,33 @@ public sealed class CanonicalContent
                 text.Text(((WrittenRule)value).Text);
                 return;
             case DefFieldKind.List:
-                WriteList(text, field.Element!, value, bySlot, options);
+                WriteList(text, kind.Element!, value, bySlot, fields);
                 return;
             case DefFieldKind.Record or DefFieldKind.Modifier or DefFieldKind.Effect:
                 text.StartObject();
-                WriteFields(text, options.GetTypeInfo(held), value, bySlot, options);
+                WriteFields(text, fields.Of(held), value, bySlot, fields);
                 text.EndObject();
                 return;
             default:
                 // Of refuses a def type holding a kind with no form before a byte is written, so a value of
                 // one cannot arrive here; this arm keeps a kind added later from being written as an object.
                 throw new NotSupportedException(
-                    $"A field of type {held} is of a kind the canonical form has no text for ({field.Kind}).");
+                    $"A field of type {held} is of a kind the canonical form has no text for ({kind.Kind}).");
         }
     }
 
     // A list keeps the order its file wrote: the items of a list are content, and nothing about them is
     // unordered, so there is nothing here to put in an order of our own.
     private static void WriteList(
-        CanonicalText text, Type element, object written, BoundDef[] bySlot, JsonSerializerOptions options)
+        CanonicalText text, Type element, object written, BoundDef[] bySlot, CanonicalFields fields)
     {
-        var field = DefFieldType.Of(element, options);
+        var kind = fields.KindOf(element);
         text.StartArray();
         foreach (var item in (IEnumerable)written)
         {
             if (item is { } held)
             {
-                WriteValue(text, field, element, held, bySlot, options);
+                WriteValue(text, kind, element, held, bySlot, fields);
             }
             else
             {
