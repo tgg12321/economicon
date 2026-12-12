@@ -1,3 +1,3 @@
-**Now:** Settled how a recorded run is stored and which version it plays on; 2 of 10 steps done
+**Now:** A run can be recorded to one file and read back; 3 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-12T09:03:14Z
+**Updated:** 2026-12-12T09:32:16Z

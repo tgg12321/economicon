@@ -292,3 +292,129 @@ one) gained the new field because the task adds it to that output; no expectatio
 - 0 A.D. records each mod's version in the replay head and only *warns* on a mismatch. This goal refuses on a
   module-list mismatch (T5). If a game ever wants "play it anyway", that is a flag on `econ replay`, not a
   change to the format.
+
+## 2026-12-12 — T3: a replay written and read back, with its document, golden and listing
+
+**What changed.** `Economicon.Persistence` records and reads a replay as one file:
+
+- `ReplayWriter` (`Record(in Command)`, `Checkpoint(long tick, ulong hash)`, `Flush`, `Dispose`) writes the
+  head and then the tagged-chunk tail T2 settled, embedding the command log byte-for-byte as
+  `CommandLogWriter` writes it. `ReplayWriter.Format` names the layout version.
+- `Replay.ReadFrom(Stream)` reads it back: `Version`, `SimulationVersion`, `Modules`, `WorldInputs`,
+  `CommandLog` (one span for `CommandLogReader`) and `Checkpoints`.
+- `ReplayWorldInputs` (ten `required init` members, `Of(WorldBuilder)`), `ReplayModule`, `ReplayCheckpoint`
+  carry the parts; `ReplayFormat` (internal) holds the layout, the magic `ERPL`, version 1 and the chunk kinds.
+- `docs/formats/replay-file.md` documents the layout beside the command log's, and `econ help --json` now
+  lists `replay.erpl` v1 and `commands.ecmd` v1 with their documents (`CommandLogWriter.Format` was exposed
+  for the second, so `CommandLogFormat` stays internal).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` → `GREEN in 38.0s` (build 21.4s, tests (fast) 14.3s,
+guard scan 2.3s). Tests: `ReplayTests` 5/5 —
+`ReadFrom_OfTheReplayOfARun_GivesBackEveryPartAsItWasRecorded` (acceptance 2: version, simulation version,
+module list, every world input, four commands as text, checkpoint ticks 0 and 2 with non-zero hashes),
+`ReadFrom_OfTheReplayOfARun_CarriesTheSameBytesAsTheRunsOwnCommandLog`,
+`ReadFrom_OfAReplayOfALaterFormatVersion_IsRefusedNamingBothVersions` (acceptance 5),
+`ReadFrom_OfAReplayWithASectionThisBuildDoesNotKnow_ReadsEveryPartItDoesKnow` (acceptance 4: an unknown chunk
+kind spliced before the command log is stepped over), `Record_OfARun_WritesTheBytesOfTheGoldenFile`
+(`Replay.Bytes.verified.txt`, 287 bytes, decoded by hand against the document before it was accepted).
+`ReplayWriterCostTests` 1/1 — `Record_OfATicksCommandsAndItsCheckpointAfterWarmUp_AllocatesNothing`: 1,100
+measured ticks of four commands and a checkpoint each over a counting stream, **0 bytes allocated**.
+`HelpCommandTests` 26/26.
+
+**Looked at, not only tested.** `dotnet run --project src/Economicon.Cli -- help --json` lists five formats in
+ordinal order: `commands.ecmd` 1 → `docs/formats/command-log-file.md`, `replay.erpl` 1 →
+`docs/formats/replay-file.md`, `report.json` 1, `scenario file` 2, `sweep report.json` 1. That is acceptance 3
+seen from outside the tests.
+
+### Decision: which world inputs a replay records (T3, 2026-12-12)
+
+**Options:** *every `WorldBuilder` setting* — simplest rule, but it writes host wiring (the module instances,
+the scheduler), observation-only settings (`TimedTickCapacity`) and development checks into a file meant to
+pin results, so a run recorded with timings on would refuse to play on a build without them. *Only the seed* —
+the smallest head, but a world built with a different `MaximumLiveEntityIds` or `CommandPayloadByteLimit`
+reaches different state or refuses different commands, so the replay would diverge with no explanation.
+*The settings that change state* — the ten in `ReplayWorldInputs`.
+
+**Sources (this repo, this session):** `src/Economicon.Sim/WorldBuilder.cs:189,203` (which settings reach the
+world's stores versus its host), `src/Economicon.Sim/EntityIdAllocator.cs:309` (growth is capped by
+`MaximumLiveEntityIds`, so the maximum changes allocation), `src/Economicon.Sim/EntityIdStore.cs:184-196` (the
+hash covers the slot arrays, whose size follows `StartingEntityRows`), `World.Submit`'s capacity bounds
+(`CommandCapacity`, `CommandPayloadByteCapacity`, `CommandPayloadByteLimit` decide which commands are
+accepted at all), `src/Economicon.Persistence/CommandLogFormat.cs` (the log records the payload limit it was
+written with, so the two must agree).
+
+**Chosen:** the ten settings that change state or decide which commands are accepted: seed, chunk size,
+maximum live entity IDs, starting entity rows, starting entity commands, checkpoint interval, command
+capacity, command payload byte capacity, command payload byte limit, event capacity. `TimedTickCapacity`, the
+module *instances* and the scheduler stay out: they change what a run reports, not what it computes.
+`ReplayWorldInputs.Of(WorldBuilder)` takes them from the builder rather than the world, because `World`
+exposes neither the module list nor five of the settings — so recording needs no new public API in
+`Economicon.Sim`.
+
+### Decision: how the command log is embedded byte-identically (T3, 2026-12-12)
+
+**Options:** *`CommandLogWriter` straight onto the replay stream* — byte-identical, but its 64 KiB buffer
+flushes wherever it likes, so a checkpoint written in between would land inside the log's bytes.
+*Re-encode each command into the replay's own record form* — no wrapper, but two encoders to keep in step and
+the embedded bytes stop being a command log, so `CommandLogReader` could not read them. *A `Stream` wrapper
+that turns each write into one chunk.*
+
+**Sources (this repo, this session):** `src/Economicon.Persistence/CommandLogWriter.cs` (writes through a
+`ByteWriter` and flushes whole writes to the stream it was given), `src/Economicon.Persistence/CommandLogReader.cs`
+(a `ref struct` over one `ReadOnlySpan<byte>`), the golden decode above (the log's chunks concatenate to
+exactly the 155 bytes a standalone `commands.ecmd` of the same run holds — asserted by
+`ReadFrom_OfTheReplayOfARun_CarriesTheSameBytesAsTheRunsOwnCommandLog`).
+
+**Chosen:** the wrapper (`ReplayWriter.CommandChunks`). Each `CommandLogWriter` write becomes exactly one
+`u8 kind` + `u32 length` + bytes chunk (an empty write writes nothing), so checkpoints interleave freely, the
+log's bytes stay exactly what a standalone log holds, and the length gives the reader its bounds check for
+free. One chunk per checkpoint, written straight to the stream from a reused 21-byte `ByteWriter`, so a run
+that crashes leaves whole checkpoints and no half-written one.
+
+### Decision: an unknown chunk kind is stepped over, not refused (T3, 2026-12-12)
+
+**Options:** *refuse* — a replay a build cannot fully understand never plays, which is the safe reading for
+state-bearing sections. *step over* — acceptance 4 asks that the layout leave a later section addable, and
+every chunk carries its length, so a reader knows exactly how far to skip.
+
+**Sources (this repo, this session):** `src/Economicon.Persistence/SnapshotChunks.cs` (the existing chunked
+form, lengths first), `docs/formats/command-log-file.md` (the format-version rule: a new section that older
+readers can ignore does not raise the version).
+
+**Chosen:** step over, documented in `docs/formats/replay-file.md` under "A later section". Anything that
+*must* be understood to play a replay correctly raises the format version instead, and the version check
+refuses it before any chunk is read — so the skip only ever drops sections a reader is allowed to ignore.
+Nothing a replay needs for playback (inputs, modules, engine version) lives in a chunk.
+
+### Decision: a replay does not store its tick count (T3, 2026-12-12)
+
+**Options:** *a tick count in the head* — one number, but the head is written before the run starts, so it
+would have to be patched at the end, and a crashed run would leave it wrong (0 A.D. appends `end` at the
+close and lives without a count). *derive it* — the last checkpoint's tick, with no patching and nothing wrong
+after a crash.
+
+**Sources (this repo, this session):** `src/Economicon.Persistence/CommandLogFormat.cs` (the log stores no
+record count for the same reason), 0 A.D.'s `ps/Replay.cpp` as read in T2 (no turn count; the file ends where
+the run ended).
+
+**Chosen:** derive it. A run therefore has to checkpoint its closing tick for the replay to say how long it
+was — T5 records a checkpoint at the end of a run, a failed run's included.
+
+**Notes for review added by this change.**
+
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt : changed (the declared public API)`: acceptance 1
+  requires the new recording API (`ReplayWriter`, `Replay`, `ReplayWorldInputs`, `ReplayModule`,
+  `ReplayCheckpoint`, and `CommandLogWriter.Format` for the help listing) declared in this file.
+- `tests/Economicon.Persistence.Tests/Replay.Bytes.verified.txt : changed (golden files)`: acceptance 4's new
+  golden, freezing the replay's byte form; it was decoded by hand against `docs/formats/replay-file.md` before
+  it was accepted, not copied from a failing run.
+
+`SnapshotHost` gained a `Builder(...)` method and a payload-byte limit so a test can hand a `WorldBuilder` to
+`ReplayWorldInputs.Of`; no existing expectation changed.
+
+**Follow-ups** (not tasks):
+
+- `Replay.ReadFrom` copies the whole stream into memory before reading it, with no limit of its own. T4 is
+  where the limits come in (a section limit the host passes, 4 MiB being too small for the command log).
+- `ReplayWriter` takes the command type list from its caller. T5 will have the run hand it the same list it
+  gives `CommandLogWriter`; nothing yet checks the two agree.
