@@ -103,6 +103,10 @@ defaults a game gets:
 | `MaxChunkBytes` | 4 MiB | How many bytes one chunk may carry, and how many uncompressed bytes one chunk of a snapshot start may hold |
 | `MaxSnapshotBytes` | 150 MB | How many bytes a snapshot start may come to once uncompressed |
 
+`MaxReplayBytes` is also how long a run a replay can hold. A tick of the `core-load` scenario comes to
+about 21 bytes, so the 64 MiB default stops a recording at roughly three million ticks; a host that
+records longer runs than that hands over a larger number.
+
 Nothing else needs a number: the command log and the checkpoints are read out of the file's own bytes, so
 neither can come to more than the file was allowed to be. A snapshot start is the one part that can come to
 more than the bytes that carry it, because it is compressed, which is why it has a number of its own; it is

@@ -1354,3 +1354,74 @@ allows; neither loosens anything.
 - The engine suite's scenario list and that test's baseline list have to be kept in step by hand, and nothing
   fails until the slow tier runs. The test could record a zero baseline for every scenario the suite reports
   instead of naming them, which would make the next scenario free.
+
+## Adversary round 1 (2026-12-12) — verdict FIX FIRST
+
+The adversary ran the full gate itself in its own detached worktree at `0b294ad`: build 36.2s, tests (all)
+572.0s, guard scan 4.4s, **GREEN in 612.7s**, with the same 12 notes, every one with a reason. It found five
+things.
+
+**Finding 1 (bug, `src/Economicon.Cli/ReplayCommand.cs:156`) → task T11.** A replay holding no checkpoints
+replays as a pass: "0 of 0 checkpoints over 0 ticks. Pass.", `"pass":true`,
+`"finalHash":"0000000000000000"`, exit 0. The only guard is
+`played.CheckpointsCompared == replay.Checkpoints.Count`, vacuously true at 0. Reachable from this goal's own
+use: a run whose first tick throws leaves a replay with no checkpoints, which goal.md asks for, and a
+truncated file does the same. Evidence: `econ run scenarios/turn-order.json` wrote a 647-byte replay with 6
+checkpoints; `head -c 156` of it replayed as a pass at `--threads 1`.
+
+**Finding 2 (bug, `src/Economicon.Cli/ReplayCommand.cs:88`, `src/Economicon.Persistence/Replay.cs:194-206`)
+→ task T12.** A damaged replay that gets past `Replay.ReadFrom` crashes with an unhandled exception and a
+stack trace (exit 127) instead of the refusal the format doc promises. Three files at head: truncated to its
+90-byte head (`ByteFormatException` from `CommandLogReader..ctor`), one flipped byte in the command-log chunk
+(`ByteFormatException` at byte 13), and `MaximumLiveEntityIds` overwritten with -1
+(`ArgumentOutOfRangeException` from `EntityIdAllocator..ctor`). `ChunkSize = 0` *is* handled (exit 2, named
+message), which is the shape the other three should take. `Replay.InputsIn` reads the nine world inputs with
+no range check, and `ReplayFuzzTests` fuzzes `Replay.ReadFrom` only, which is why none of this was caught.
+
+**Finding 4 (untested, same line as finding 1) → folded into task T11.** Deleting
+`&& played.CheckpointsCompared == replay.Checkpoints.Count` leaves `Economicon.Cli.Tests` fully green (fast
+1056 passed, slow 130 passed in 12m48s). The adversary's control mutation (`World.Restore.cs:67`,
+`store.Hash()` → `_ = store;`) *was* caught, so the suite is not blind in general. Same expression and same
+probe as finding 1, so one task covers both.
+
+**Finding 5 (goal, `src/Economicon.Cli/EngineSuite.cs:39`) → task T13.** goal.md's first *Done when* item
+says the per-store hash is "off in `econ bench`'s Release runs, the same switch as M1's store access check".
+`HashesEveryStoreEveryTick` is set nowhere outside its declaration and `= true` default, while
+`ChecksStoreAccess = false` is set in seven bench and trail hosts. So every `econ bench` Release run measures
+the debug cadence and the release cadence is measured nowhere. Agreed: this is a *Done when* item not met, not
+a reading of the clause. Its effect on today's numbers should be nil, because every bench world uses
+`checkpointInterval: 1`; T13 proves that rather than assuming it.
+
+**Finding 3 (goal, goal.md Gates) — recorded, not a task.** Two parts. (a) CI on the branch head is red:
+run `48988321890` on `0b294ad` has `native-aot`, `check (windows-latest)` and `check (macos-latest)` green,
+and `check (ubuntu-latest)` red on
+`HashTrail_WrittenByTwoProcesses_IsTheSameBytes: System.TimeoutException : ... econ.dll hash-trail engine ...
+was stopped after 00:00:30`, with `compare-trails` red only because the linux trail artifact never arrived.
+This is the pre-existing runner-timeout family, not this goal's: main's last five runs all fail
+(`48968817228`, `48952030135`, `48950345481`, `48945247634`, `48920359056`), the goal touches nothing on the
+`hash-trail` path, and locally `econ hash-trail engine` with `ECONOMICON_CI_ENTITIES=10000` takes 5.49s /
+6.66s / 7.72s against a 30s timeout. `gh run rerun` is outside the allowed command set, so this session could
+not re-run the jobs to confirm: the owner re-runs them, or the flake is his to take up as its own goal.
+(b) nothing in `work/m2-replays/` records the `../tradegame-game` clause ever being run. Building there is a
+write outside this repo, which is blocked, so it cannot be verified from this worktree either. The adversary's
+grep is the evidence that stands: that repo references only `Economicon.Core` and uses none of the renamed
+members, so the `World.HashInterval` → `CheckpointInterval` rename should not reach it.
+
+**Follow-ups** (not tasks, from the adversary's notes)
+
+- `econ bench engine` exits 1 on this machine on pre-existing M1 scenarios: `publish-load` median 1,061,100 ns
+  against a 626,700 baseline (+69%, repeated at +60%), and `autosave-load` / `diag-load` maxima 2–3× budget.
+  The diff touches no publish, autosave or view source, and `--against <merge-base>` was killed at the
+  background limit, so it is unattributed. The new `engine:core-load-replay` scenario passes comfortably
+  (median 1,681,500 / 1,672,900 ns against a 1,971,000 baseline, −15%; p99 ~1.8 ms, max ~2.1 ms; 0 allocated
+  bytes; 0 hitches).
+- `ReplayCommand` never passes `playing`, so the "extra module" refusal is reachable only from the public
+  call, never from the CLI.
+- `ReplayedRun.TheWorldOf` never sets the hash cadence, so a playback always hashes every store every tick.
+  Nothing in this goal needs otherwise; a bisect goal would have to change it.
+- The engine suite's scenario list and the slow test's baseline list are kept in step by hand (the follow-up
+  already logged under the finishing section above).
+- The ~3M-tick cap that `MaxReplayBytes` puts on a recording is now stated in `docs/formats/replay-file.md`
+  (fixed in this session, the one note worth a minute).
+- `benchmarks/baselines.jsonl` gained exactly one line, the new scenario, and `presentation:input-frame` moved
+  for sort order only: no baseline re-recorded, no budget loosened.

@@ -169,6 +169,48 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Refuse a replay with no checkpoints instead of calling it a pass",
+      "acceptance": [
+        "A replay holding no checkpoints is never a pass: `econ replay` on one exits non-zero with a message naming that the recording has nothing to compare, and `--json` says `\"pass\":false`. Adversary round 1, finding 1: today `econ replay` on such a file prints \"0 of 0 checkpoints over 0 ticks. Pass.\" with `\"pass\":true`, `\"finalHash\":\"0000000000000000\"` and exit 0, because the only guard is `played.CheckpointsCompared == replay.Checkpoints.Count`, which is vacuously true at 0 (`src/Economicon.Cli/ReplayCommand.cs:156`).",
+        "Probe test: a run whose first tick throws leaves a replay with zero checkpoints (goal.md requires a failed run to leave a replay); replaying that file is refused, not a pass. Written with a module that throws on tick 0, as the adversary's probe did.",
+        "Probe test: a replay truncated to its log-only head (the adversary used the first 156 bytes of a `scenarios/turn-order.json` recording) is refused, not a pass.",
+        "The deliberate false-pass rule is covered: deleting `&& played.CheckpointsCompared == replay.Checkpoints.Count` from the pass expression makes a test in `tests/Economicon.Cli.Tests` fail. Adversary round 1, finding 4: today that mutation leaves the whole project green (fast 1056 passed, slow 130 passed).",
+        "`pwsh -NoProfile -File scripts/check.ps1` is green."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Refuse a damaged replay that gets past the reader instead of crashing with a stack trace",
+      "acceptance": [
+        "A damaged replay that `Replay.ReadFrom` accepts but that fails while the run is built is refused the way the documented refusals are (exit 2 with a message naming what was wrong), not an unhandled exception. Adversary round 1, finding 2: three files at head exit 127 with a stack trace — one truncated to its 90-byte head (`ByteFormatException` from `CommandLogReader..ctor`), one with a flipped byte in the command-log chunk (`ByteFormatException` at byte 13), and one with `MaximumLiveEntityIds` overwritten with -1 (`ArgumentOutOfRangeException` from `EntityIdAllocator..ctor`). `ChunkSize = 0` is already handled this way, so the three match it.",
+        "`Replay.InputsIn` (`src/Economicon.Persistence/Replay.cs:194-206`) validates the nine world inputs it reads and throws `ByteFormatException` naming the input and its value, instead of passing a value a constructor rejects.",
+        "`PlayItBack` (`src/Economicon.Cli/ReplayCommand.cs:88`) catches what `ReplayedRun.Of` can throw on a damaged file, not only `ReplayRecordedElsewhereException`, `InvalidOperationException` and `WorldLoadException`.",
+        "The fuzz test covers building the run, not only `Replay.ReadFrom`: `ReplayFuzzTests` feeds its mutated files all the way through `ReplayedRun.Of` and asserts every failure is a refusal with a message, never an unhandled exception.",
+        "`pwsh -NoProfile -File scripts/check.ps1` is green."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Turn the per-store hash off in `econ bench`'s Release runs, beside the store access check",
+      "acceptance": [
+        "Every bench and trail host that sets `ChecksStoreAccess = false` sets `HashesEveryStoreEveryTick = false` with it: `EngineSuite` (`src/Economicon.Cli/EngineSuite.cs:39`), `CoreLoadWorlds`, `AutosaveLoad` and `CoreLoadTrail`. Adversary round 1, finding 5: goal.md's first *Done when* item says the switch is \"off in `econ bench`'s Release runs, the same switch as M1's store access check\", but `HashesEveryStoreEveryTick` is set nowhere outside its declaration, so every bench run measures the debug cadence and the release cadence is measured nowhere.",
+        "A test shows a bench host's world does not hash every store every tick, so the clause cannot silently come undone again.",
+        "The budgets still pass with the switch off, including `engine:core-load-replay`, and the numbers go in progress.md with the machine. No baseline is re-recorded and no budget loosened; if a scenario needs either, the task stops and parks it for the owner.",
+        "progress.md records whether the cadence changed any measured number (at `checkpointInterval: 1`, which every bench world uses, it should not) and whether the hash trail is unaffected.",
+        "`pwsh -NoProfile -File scripts/check.ps1` is green."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
