@@ -1,3 +1,3 @@
-**Now:** Each part of the world is now checked as often as it needs to be; 1 of 10 steps done
+**Now:** Settled how a recorded run is stored and which version it plays on; 2 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-12T08:49:41Z
+**Updated:** 2026-12-12T09:03:14Z

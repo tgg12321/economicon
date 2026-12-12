@@ -161,3 +161,134 @@ which is exactly what hashing every store every tick removes; all three now buil
 - `HashTheStoresDueAt` walks every store to test one modulus each. At a few dozen stores that is nothing (the
   allocation test's 64 ticks show no cost), but a world with thousands of stores would want the stores grouped
   by interval at build.
+
+## 2026-12-12 — T2: the replay format spike, the engine version, and the refusal's exit code
+
+**What changed.** `EngineInfo.SimulationVersion` (a `public const int`, 1) is the number a replay records and
+is refused on when it differs. `econ info` reports it: `--json` gains `"simulationVersion":1` after
+`contractVersion`, and the human output gains a line saying a recorded run plays back only on a build of this
+version. The three records below settle what T3 and T4 build; no replay code exists yet.
+
+**Evidence.** `scripts/check.ps1`: `GREEN in 34.1s` (build 16.7s, fast tests 15.3s, guard scan 2.1s). Tests:
+`EngineInfoTests.SimulationVersion_IsTheNumberThisBuildRecordsInEveryReplay` pins the number so a raise is a
+deliberate edit to the test as well; `InfoCommandTests` (7 of 7) covers the `--json` golden and the human line;
+the changed slow process test `EconProcessTests` (`InfoJson_...`, `Info_...`, 2 of 2, 292 ms) proves the
+published build prints the same JSON. Looked at through the CLI, not only tests:
+`dotnet run --project src/Economicon.Cli -- info --json` printed
+`{"engine":"Economicon","contractVersion":0,"simulationVersion":1,"assemblies":[...],"jobThreads":15}`, and
+`-- info` printed `Simulation version: 1 (a recorded run plays back only on a build of this version)`.
+
+### Decision: what identifies the engine version a replay was recorded on (T2, 2026-12-12)
+
+**Options:**
+- *A number raised by hand when results can move* (`EngineInfo.SimulationVersion`). 0 A.D. does this: its
+  replay head carries `engine_serialization_version`, a hand-maintained constant, not a build id. StarCraft II
+  does the same in effect: the replay header's version struct carries `baseBuild`, and parsers switch on
+  `baseBuild` alone — the patch-level `revision` does not select a decoder. Goes stale only when a change could
+  really move a hash, so a committed replay golden survives ordinary commits, and JIT and NativeAOT builds of
+  one commit record the same number because nothing in the build stamps it.
+- *The build's own identity* (commit SHA via `SourceRevisionId`, or an informational version). Exact, needs no
+  discipline, and is what Factorio effectively compares: a replay plays only on the version that made it, and
+  the refusal names both versions. But every commit would change `info --json`, the committed replay golden and
+  every scenario golden that quotes it, i.e. a re-record per commit, which the owner has to approve; and a
+  build from a source archive has no SHA.
+- *A fingerprint of the simulation assemblies* (module MVIDs, or a hash of the IL). Also exact and automatic,
+  but moves on any edit to a sim assembly and on an SDK bump, so it is the second option's staleness with
+  worse diagnosis, and reading `ManifestModule.ModuleVersionId` under NativeAOT is not a guaranteed surface.
+
+**Sources:** 0 A.D. `ps/Replay.cpp` and `ps/Replay.h` (<https://sources.debian.org/data/main/0/0ad/0.28.0-3/source/ps/Replay.cpp>,
+`.../ps/Replay.h>`): `CReplayLogger::StartGame` writes `engine_serialization_version` =
+`PS_SERIALIZATION_VERSION` and a `mods` array of pathname+version into the first line's JSON; a missing `mods`
+property is a hard stop, a mod-list mismatch only logs "Incompatible replay mods detected" and plays on, and
+the serialization version is written but never compared on load. StarCraft II replay header: `icza/s2prot`
+docs and the `s2protocol` crate's header struct and tests — major, minor, revision, build, **baseBuild** plus
+a fixed signature, with `baseBuild` selecting the protocol. Factorio replay compatibility: forum threads
+including staff answers — a replay runs only on its creating version, the message names both, and migration is
+not planned.
+
+**Chosen:** the hand-raised number. Determinism is the reason the number exists, and the number names exactly
+the thing determinism cares about (can the same seed, content and commands give a different hash), which no
+build id knows. The cost of the discipline is bounded: a forgotten raise does not corrupt anything, because
+the replay still plays and its checkpoint hashes differ, which names the first tick that moved — strictly more
+diagnostic than a refusal. The upside is the one the committed goldens need: `info --json` and the replay
+golden change only when behaviour changes. The constant's comment says what raises it and what does not.
+Unlike 0 A.D., this engine *compares* the recorded number and refuses before the first tick: the goal asks for
+a refusal, and a silent warning is the failure mode 0 A.D. ships (its mod mismatch warns and plays).
+
+### Decision: the replay file's layout, name and how its command log is read (T2, 2026-12-12)
+
+**Options:**
+- *A head of fixed sections, then one length-prefixed command-log section and one hash section, lengths written
+  at close.* Simplest to read. But the lengths are unknown while the run is going, so either the whole log is
+  buffered in memory or the writer seeks back at close — and a run that crashes leaves a file whose lengths say
+  zero. The goal wants a failed run to leave its replay up to the failure, so this is out.
+- *A head written once, then a tail of tagged chunks to the end of the file* (chunk = kind byte, u32 byte
+  length, bytes), with command chunks carrying stretches of command-log bytes and checkpoint chunks carrying
+  (tick, hash) entries, in the order the run produced them. This is what both pieces of prior art do: 0 A.D.
+  writes `turn`/`cmd`/`hash` records line by line as the game runs, and this repo's own
+  `CommandLogFormat` ends the file at the end of its last record, treating a cut record as a
+  `ByteFormatException` and never as an end. Streams through the existing 64 KiB `ByteWriter` with no
+  per-tick allocation and no seek; a killed run leaves a valid prefix, and a half-written chunk is refused.
+  Interleaving also means a long run keeps *every* checkpoint: the world's hash trail is a ring buffer, so a
+  tail written only at close would have dropped the early ones.
+- *Point at `commands.ecmd` beside the replay instead of embedding it.* Costs nothing to write and no bytes are
+  copied. But the replay stops being one file: m2-invariants-bundles wants a bundle to carry a run, and a
+  replay that loses its sibling is not refused, it is unreadable for a different reason. 0 A.D. puts everything
+  but the metadata in the one `commands.txt`.
+
+**Sources:** 0 A.D. `ps/Replay.cpp` (above): one text file, `start` + attributes JSON, then `turn`, `cmd`,
+`hash`/`hash-quick`, `end`, appended as the game runs. In this repo: `src/Economicon.Persistence/CommandLogFormat.cs`
+(header once, then a record a command to the end of the file; a cut record is an exception),
+`src/Economicon.Persistence/SnapshotChunks.cs` (an existing chunked form: lengths, hash, bytes, Brotli q1
+window 22), `src/Economicon.Persistence/CommandLogWriter.cs` (`Stream` + a 64 KiB `ByteWriter`,
+`DefaultBufferByteCapacity = 64 * 1024`), `src/Economicon.Core/ByteLimits.cs` (DefaultTextBytes 4 KiB,
+DefaultBlockBytes 4 MiB, DefaultCount 65,536). Measurement from this session: a `turn-order` run
+(`econ run scenarios/turn-order.json`, 6 ticks, 10 commands submitted, 9 applied) writes a 421-byte
+`commands.ecmd`, so a record with its payload averages about 42 bytes against the 32-byte record header.
+
+**Chosen:** head plus tagged-chunk tail, with the command log's bytes embedded exactly as `CommandLogWriter`
+writes them. Section order in the head is identity first, so a refusal needs only the first few dozen bytes:
+the four bytes `ERPL`, a u8 format version, the recorded `SimulationVersion`, then the module list (each
+`pack:name` with its `ModuleVersion`), then the world inputs the run was built from (seed and the settings that
+change state, checkpoint and store intervals among them). The file is `replay.erpl` in the run folder, beside
+`report.json` and `commands.ecmd`, and joins `econ help --json`'s format list in T3.
+
+On reading, the command chunks are concatenated into **one span** and handed to `CommandLogReader` unchanged —
+it is a `ref struct` over a single `ReadOnlySpan<byte>`, so one span costs no new reader and keeps the
+embedded bytes byte-identical to a standalone log. That bounds a replay's run length by the limit the host
+passes for the section (T4 sets the limits; `ByteLimits.DefaultBlockBytes`, 4 MiB, is too small here at about
+100,000 commands). At a 64 MiB section limit the file holds roughly 1.5 million commands at the measured 42
+bytes each — about two hours of a 60-tick/s run submitting four commands a tick — and refuses anything longer
+with a clear message rather than reading it half-way. Feeding the log in pieces would lift that ceiling, and is
+the change to make if a run ever needs it: the chunk tail already stores the log in pieces, so only the reader
+would change, not the format.
+
+### Decision: the exit code for "recorded on something else" (T2, 2026-12-12)
+
+**Options:** `2` (`ExitCode.UsageError`) — the in-repo precedent is `RunCommand` exiting 2 when a scenario file
+names a module the catalog lacks (`src/Economicon.Cli/RunCommand.cs:32-36`): a well-formed file the engine
+cannot run is the caller's input problem, not an engine fault. `3` (`ExitCode.EngineError`) — reads as "the
+engine broke", which is wrong for a file that is exactly as recorded, and would collide with a genuine engine
+fault during playback. `4` (`NothingOfThatName`) — reserved for an unknown verb or name, not a mismatch. `1` is
+excluded by goal.md and is needed for "the replay ran and its hashes differed".
+
+**Chosen: 2.** A replay recorded on another simulation version, or on a different module list, exits 2, and
+`--json` carries the structured refusal (what was recorded, what this build is) so the ambiguity with a bad
+command line costs nothing to a caller reading JSON. 1 stays "it played and differed", 3 stays an engine fault
+during playback. `m2-invariants-bundles` and `m3-schema-session-checks` reuse this code.
+
+**Notes for review added by this change.**
+
+- `src/Economicon.Core/PublicAPI.Unshipped.txt : changed (the declared public API)`: the task adds the public
+  constant `EngineInfo.SimulationVersion`, which the file must declare.
+
+The two `info --json` expectations (`InfoCommandTests`' in-source golden and `EconProcessTests`' process-level
+one) gained the new field because the task adds it to that output; no expectation was weakened.
+
+**Follow-ups** (not tasks):
+
+- The command log is not in `econ help --json`'s format list (`src/Economicon.Cli/Verbs.cs`) although
+  `docs/formats/command-log-file.md` exists. T3 adds the replay to that list and can add the log beside it.
+- 0 A.D. records each mod's version in the replay head and only *warns* on a mismatch. This goal refuses on a
+  module-list mismatch (T5). If a game ever wants "play it anyway", that is a flag on `econ replay`, not a
+  change to the format.

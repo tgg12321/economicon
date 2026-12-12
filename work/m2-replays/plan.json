@@ -37,7 +37,7 @@
         "progress.md records the one non-zero exit code for \"recorded on something else\", from design §9's set and never 1, for `m2-invariants-bundles` and `m3-schema-session-checks` to reuse."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
