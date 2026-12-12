@@ -2177,17 +2177,20 @@ is what the NULL image case asks for.
   `[ok] guard scan 2.7s`, **GREEN**. The fast check before it: `[ok] build 17.3s`, `[ok] tests (fast) 20.0s`,
   `[ok] guard scan 3.7s`, **GREEN**.
 - `dotnet test tests/Economicon.Render.Tests` (the whole project, 116 tests): `Failed: 0, Passed: 116`.
-- New tests, both `[Category("Slow")]` in `WindowTargetTests`:
-  `PresentFrames_ToAWindowThatIsThenResized_ReportsTheWindowsNewPixelSize` and
-  `ReadPixels_AfterPresentingASpriteToAWindow_GivesThePixelsThatWereDrawn`.
+- New tests, all three `[Category("Slow")]` in `WindowTargetTests`:
+  `PresentFrames_ToAWindowThatIsThenResized_ReportsTheWindowsNewPixelSize`,
+  `ReadPixels_AfterPresentingASpriteToAWindow_GivesThePixelsThatWereDrawn` and
+  `BeginFrame_ForAWindowResizedPastTheSizeLimit_ThrowsNamingTheSizeAndTheLimit`.
 - **The run on the owner's PC, with a window on screen** (acceptance 4):
   `dotnet test tests/Economicon.Render.Tests --filter "FullyQualifiedName~WindowTargetTests"` →
-  `Passed! - Failed: 0, Passed: 2, Skipped: 0, Total: 2, Duration: 2 s`. What the two tests printed:
+  `Passed! - Failed: 0, Passed: 3, Skipped: 0, Total: 3, Duration: 2 s`. What the tests printed:
+  - `video drivers asked for: windows`
+  - `asked for 4097 by 32 logical, got 4097 by 32 pixels`
   - `video driver: windows, GPU backend: direct3d12`
   - `100 frames at 64 by 32 pixels, then 100 at 128 by 64; the window asked for 128 by 64 logical, display scale 1`
   - `video driver: windows, GPU backend: direct3d12, window: 64 by 32 pixels`
 
-  The second test's window is `visible: true, focusable: false`, so this run puts a window on the owner's
+  The readback test's window is `visible: true, focusable: false`, so this run puts a window on the owner's
   screen for about a second without taking his keyboard, presents 100 frames of a sprite into it and then
   reads the last one back: every pixel under the sprite is the sprite's colour and no pixel in the window is
   anything but the sprite's colour or the clear colour.
@@ -2222,6 +2225,41 @@ is what the NULL image case asks for.
   gate file and the `Economicon.Core` and `TestMod.Presentation` API files, are earlier tasks' and have their
   reasons in their own entries.)
 
+- **CI on the goal branch** (acceptance 5), run
+  [48977470900](https://github.com/tgg12321/economicon/actions/runs/48977470900) (`341aeb2`), what each runner
+  did:
+  - `native-aot`: **success**.
+  - `check (macos-latest)`: **success**. The macOS gate solution (`.github/macos-gate.slnf`) does not list
+    `tests/Economicon.Render.Tests`, so the window tests do not run there; that predates this goal.
+  - `check (ubuntu-latest)`: **success**. The virtual X server step logged its socket
+    (`srwxrwxrwx 1 runner runner 0 Dec 12 12:35 X99`) and the gate ran with `DISPLAY: :99`. **A hidden window
+    on a build machine does take a swapchain**: the goal's named risk did not happen on any runner, so there
+    is nothing to park. Mesa's lavapipe presents to an X11 surface, which no document could tell us.
+  - `check (windows-latest)`: **failure**, and none of it this goal's. All four failures are
+    `Economicon.Quality.Tests` watchdogs stopping a process it started: one nested `check.ps1` after 5
+    minutes (`Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted`) and
+    three nested `dotnet build`s after 1 minute (`Build_OfATypedLogCallWithAValueThatIsNeitherIntegerNorString_FailsNamingTheValuesType`,
+    `Build_OfAProjectWithTheReferenceItsTierNeeds_Succeeds` twice). Every render test passed on that runner,
+    the three new window tests among them, so Direct3D 12 presents to and reads back from a hidden window on
+    `windows-latest`.
+  - `compare-trails`: **failure**, as a consequence only - "Expected 4 trail files, 3 arrived". The three that
+    did arrive (`trail-linux-x64`, `trail-linux-x64-aot`, `trail-macos-arm64`) are the same bytes,
+    sha256 `D7589B6F...3E6EF4`.
+- **Why the Windows job is not this goal's to fix** (questions.md Q3, answered 2026-12-11: "a Windows failure
+  that is still `main`'s own code gets fixed on a side branch, not in this goal"). `origin/main` is already
+  merged into this branch (`c353e6d`, so the branch carries `af59140` and `d9b99b6`), and **`main` itself is
+  red on `windows-latest` at that very commit** with the same watchdogs firing:
+  [48968817228](https://github.com/tgg12321/economicon/actions/runs/48968817228) stopped the same nested
+  `check.ps1` after 5 minutes and two of the same fixture builds after 1 minute. Its five runs before it failed
+  the same job too. The victims differ run to run (2026-12-11's
+  [48714450835](https://github.com/tgg12321/economicon/actions/runs/48714450835), before any window work,
+  stopped `git add --all` in `Replace_OfTextTheFileDoesNotHold_Throws`), which is contention and not a hang in
+  one place: that runner's `tests (all)` took 1,547.7 s here against 708.1 s two runs earlier and 933.8 s
+  yesterday, and its own `build` step took 136.0 s against 84.3 s, so the machine's speed varies by a factor
+  approaching two while the watchdogs are fixed at 1 and 5 minutes. Raising a watchdog is the owner's
+  (it loosens a test), and Q3's answer already placed that work outside this goal, so nothing here is changed
+  for it.
+
 **Follow-ups noticed:**
 - No `econ` verb puts a frame into a window from the command line. T10's acceptance does not ask for one, and
   the frame report already reaches `econ bench --json`, but a `econ render --window` verb would let an agent
@@ -2229,6 +2267,10 @@ is what the NULL image case asks for.
 - `WindowTarget` rebuilds its picture whenever the window's pixel size changes, which during a drag-resize is
   once a frame. A pool or a picture rounded up to a size class would stop that; nothing in this goal resizes
   continuously, so it is not measured yet.
+- `Economicon.Quality.Tests`' watchdogs (1 minute for a fixture `dotnet build`, 5 for a nested `check.ps1`)
+  are tighter than `windows-latest` varies, and that job is red on `main` as well as here. Under Q3's answer
+  it belongs to a side branch of its own, which would do what Q3 already suggested: measure what the slow tier
+  costs on that runner and set the watchdogs from the measurement.
 - The present mode is SDL's default VSYNC with no way to ask for another (the decision record above). A game
   that wants an uncapped frame rate will need `m4-frame-pacing` to expose one, together with
   `SDL_WindowSupportsGPUPresentMode` so an unsupported mode is refused with a clear message.
