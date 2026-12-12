@@ -13,13 +13,19 @@ namespace Economicon.Content;
 public sealed class BoundDef
 {
     internal BoundDef(
-        NamespacedId typeId, NamespacedId id, ContentLocation where, object value, ImmutableArray<BoundField> fields)
+        NamespacedId typeId,
+        NamespacedId id,
+        ContentLocation where,
+        object value,
+        ImmutableArray<BoundField> fields,
+        ImmutableArray<BoundReference> references)
     {
         TypeId = typeId;
         Id = id;
         Where = where;
         Value = value;
         Fields = fields;
+        References = references;
     }
 
     /// <summary>The def type this def named, which its record type is registered under.</summary>
@@ -36,6 +42,12 @@ public sealed class BoundDef
 
     /// <summary>Every bound field, in the order the fields were written.</summary>
     public ImmutableArray<BoundField> Fields { get; }
+
+    /// <summary>
+    /// Every reference the def wrote, with the <c>pack:name</c> it named: the record holds the target's dense
+    /// ID, and this is what names that target in a fault and in a printed def.
+    /// </summary>
+    internal ImmutableArray<BoundReference> References { get; }
 
     /// <summary>
     /// Where the value of one field was written, or <see langword="null"/> when the def has no field of that

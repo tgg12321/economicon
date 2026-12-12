@@ -47,6 +47,7 @@ public sealed class ModuleCatalog
             () => new DiagModule(),
             () => new ScheduleLoadModule(),
             () => new CoreLoadModule(),
+            () => new AutosaveLoadModule(),
             () => new TurnOrderModule());
 
     /// <summary>Every module in the catalog as <c>pack:name version</c>, in the order it was handed in.</summary>

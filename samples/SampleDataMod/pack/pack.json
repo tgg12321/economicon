@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The one file that makes this folder a pack. This one carries no code at all: everything it does to the
+// content of the pack it depends on is written in its def files. Naming that pack as a dependency is what
+// puts this pack after it, whatever order a game hands the two in.
+{
+  "id": "sample.mod",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["sample"],
+  "carriesCode": false
+}

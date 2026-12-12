@@ -72,7 +72,7 @@ public class InputBindingFaultTests
         Assert.Multiple(() =>
         {
             Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.WrongFieldType));
-            Assert.That(fault.Stage, Is.EqualTo(ContentStage.Binding));
+            Assert.That(fault.Stage, Is.EqualTo(ContentStage.Checks));
             Assert.That(fault.Where.Line, Is.EqualTo(ActionLine));
         });
     }

@@ -21,6 +21,7 @@ public sealed partial class World
 
     private readonly Schedule _schedule;
     private readonly WorldStores _stores;
+    private readonly WorldPublications _publications;
     private readonly SystemStoreAccess _access;
     private readonly CommandQueue _commandQueue;
     private readonly RegisteredCommands _registeredCommands;
@@ -41,12 +42,17 @@ public sealed partial class World
     private readonly long[] _times;
     private int _nextTimedTick;
 
+    // How many of the latest ticks the ring holds times for. Counted rather than worked out from the tick
+    // number, because a world restored from a save stands at a tick it never ran (Restore).
+    private int _timedTicksHeld;
+
     // The run order of the system a tick is running right now.
     private int _running = NoSystem;
 
     internal World(
         Schedule schedule,
         WorldStores stores,
+        WorldPublications publications,
         SystemStoreAccess access,
         CommandQueue commandQueue,
         RegisteredCommands registeredCommands,
@@ -59,6 +65,7 @@ public sealed partial class World
     {
         _schedule = schedule;
         _stores = stores;
+        _publications = publications;
         _access = access;
         _commandQueue = commandQueue;
         _registeredCommands = registeredCommands;
@@ -158,7 +165,9 @@ public sealed partial class World
 
     /// <summary>
     /// The store at <paramref name="order"/>, which is ordinal ID order whatever order the modules
-    /// registered them in, so the same number names the same store in every run and on every machine.
+    /// registered them in, so the same number names the same store in every run and on every machine. It is
+    /// also the order of the <see cref="HashTrail"/>'s entries, and the order a snapshot lists the stores
+    /// in, so a snapshot needs no closed hash tick to find them.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="order"/> is negative or is not under <see cref="StoreCount"/>.
@@ -175,24 +184,6 @@ public sealed partial class World
     /// with (<see cref="WorldBuilder.ChecksStoreAccess"/>).
     /// </summary>
     public bool ChecksStoreAccess => _access.Checks;
-
-    /// <summary>
-    /// How many ticks apart the world's hash ticks are: a tick whose number is a multiple of this is one,
-    /// tick 0 first. What its host built it with (<see cref="WorldBuilder.HashInterval"/>).
-    /// </summary>
-    public int HashInterval { get; }
-
-    /// <summary>Every store's hash at each of the world's latest hash ticks.</summary>
-    public HashTrail HashTrail { get; }
-
-    /// <summary>
-    /// The world's state as one number: the hashes its stores had when its latest hash tick closed, combined
-    /// in the <see cref="HashTrail"/>'s order. Two worlds that give the same number held the same store hashes
-    /// at that tick; when they give different ones, the trail says at which tick and in which store they
-    /// first differ.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">The world has closed no hash tick yet.</exception>
-    public ulong FinalStateHash() => HashTrail.HashOfTheLatestTick();
 
     /// <summary>How many tunables the world's modules registered.</summary>
     public int TunableCount => _tunables.Count;
@@ -219,15 +210,18 @@ public sealed partial class World
     /// </summary>
     public bool EventQueueIsEmpty => _events.NoneQueued;
 
+    /// <summary>
+    /// Whether no spawn and no removal is waiting to be applied. The world applies the lot where
+    /// <see cref="SystemPhase.ApplyStructuralChanges"/> begins and drops what a failed tick recorded, so this
+    /// is true at every tick boundary and a snapshot of the world keeps no record (design section 4.4).
+    /// </summary>
+    public bool EntityCommandBufferIsEmpty => _entityCommands.NoneRecorded;
 
     /// <summary>
-    /// The world's state as one number as it stands now: every store's hash combined in the
-    /// <see cref="HashTrail"/>'s order, which is the number <see cref="FinalStateHash"/> gives when the
-    /// latest hash tick is the tick that just closed. A host that has to name the state of a tick its
-    /// <see cref="HashInterval"/> does not hash - the last tick of a run, or a tick a scenario asserts on -
-    /// takes it with this. The trail is left exactly as it was, and nothing is allocated.
+    /// The ID of the system a tick is running right now, and the ID with no text between two ticks: what a
+    /// call that belongs between two ticks names when it refuses.
     /// </summary>
-    public ulong StateHashNow() => HashTrail.HashOfTheStoresNow();
+    public NamespacedId RunningSystem => _running == NoSystem ? default : _schedule.IdAt(_running);
 
     /// <summary>
     /// How many elements a chunk of a system's parallel work holds: what its host built it with
@@ -240,9 +234,11 @@ public sealed partial class World
 
     /// <summary>
     /// How many ticks' times the world holds right now: every tick it has run, up to
-    /// <see cref="TimedTickCapacity"/>, after which each tick overwrites the oldest one held.
+    /// <see cref="TimedTickCapacity"/>, after which each tick overwrites the oldest one held. A world
+    /// restored from a save holds none until it runs a tick of its own: the saved run's times are not state
+    /// a snapshot keeps.
     /// </summary>
-    public int TimedTickCount => Tick < TimedTickCapacity ? (int)Tick : TimedTickCapacity;
+    public int TimedTickCount => _timedTicksHeld;
 
     /// <summary>
     /// What the system a tick runs <paramref name="order"/>th took on <paramref name="timedTick"/>, counted
@@ -259,135 +255,10 @@ public sealed partial class World
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(timedTick, TimedTickCount);
 
         var at = InRunOrder(order);
-        var oldest = Tick < TimedTickCapacity ? 0 : _nextTimedTick;
+        var oldest = _timedTicksHeld < TimedTickCapacity ? 0 : _nextTimedTick;
         var slot = (oldest + timedTick) % TimedTickCapacity;
         return _times[(slot * _schedule.Count) + at];
     }
-
-    /// <summary>
-    /// Runs one tick: the six phases in their fixed order, and the systems of each phase one after another,
-    /// each started on the thread that called this; a system may split its own work across the threads of
-    /// the scheduler its context hands it. Every line a system writes carries this tick and that system's ID.
-    /// The spawns and removals the systems recorded are applied where
-    /// <see cref="SystemPhase.ApplyStructuralChanges"/> begins, in the same order whatever the number of
-    /// threads. The tick ends by recording every store's hash in the <see cref="HashTrail"/> when it is a
-    /// hash tick, and by closing the tick on the world's metrics, so what any phase recorded is in that tick's
-    /// sample (design section 4.4).
-    /// </summary>
-    public void Advance()
-    {
-        var tick = Tick;
-        try
-        {
-            RunTick(tick);
-        }
-        finally
-        {
-            // Also when a system threw: nothing may publish into a world no tick of which is running, and a
-            // host that looks at a world whose tick failed is nobody's system.
-            _events.NoPublishing();
-
-            // A tick that threw never reached its own close, so the world's tick number is still the one
-            // that was running: that is what says the tick failed. What it published and what its systems
-            // recorded are of a tick that did not happen, and are dropped rather than carried over the
-            // boundary, so the event queue is empty at every boundary (design section 4.7) and the next
-            // Advance runs the tick over on a world whose per-tick state is empty. The commands it applied
-            // left the queue in the command step's own finally. What its systems wrote to the stores stays
-            // written: nothing short of a snapshot takes a failed tick's writes back.
-            if (Tick == tick)
-            {
-                _events.DropTheFailedTicksEvents();
-                _entityCommands.DropTheFailedTicksRecords();
-            }
-        }
-    }
-
-    private void RunTick(long tick)
-    {
-        // The refusals a host reads are of the tick that ran last: the tick about to run takes the list, so
-        // nothing of the one before it is read as this one's and no run grows it.
-        _rejectedCommands.ForgetTheLastTicks();
-
-        var changesAt = _schedule.StructuralChangesAt;
-        RunSystems(0, changesAt, tick);
-
-        // Where the engine's own phase begins (work/m1-entities/progress.md, T4): after the last system of
-        // the phases before it and before any step a part added to it, so the steps and the Publish systems
-        // run on the world the tick's spawns and removals made.
-        _entityCommands.Apply();
-        RunSystems(changesAt, _schedule.Count, tick);
-
-        // A line written between two ticks belongs to no system and to no entity, so the tick takes both
-        // back off the log.
-        Log.System = "";
-        Log.Entity = default;
-
-        // The close of the tick is where Publish takes the hashes (design section 4.4): after the last
-        // system, so a hash is of everything the tick did. The hash tick is worked out from the tick's
-        // number, so the world holds no countdown a save would have to keep.
-        if (tick % HashInterval == 0)
-        {
-            HashTrail.Record(tick);
-        }
-
-        // Before the tick closes on the metrics, so the tick's events are in its own sample, and after the
-        // last system, so no system of the tick reads an empty buffer. Once a tick with the tick's total: a
-        // counter's sample is what the ticks it covers added, so nothing is recorded per event.
-        _eventsPublished.Add(_events.CloseTick());
-        Metrics.EndTick(tick);
-        _nextTimedTick = _nextTimedTick + 1 == TimedTickCapacity ? 0 : _nextTimedTick + 1;
-        Tick = tick + 1;
-    }
-
-    // The systems a tick runs from one order up to another, one after another, each timed.
-    private void RunSystems(int from, int until, long tick)
-    {
-        var slot = _nextTimedTick * _schedule.Count;
-
-        // One reading before the first system and one after each: a system's time is the span between the two
-        // readings around it, so a run reads the clock once per system instead of twice. The reading is
-        // taken afresh for each run, so what the world does between two runs is in no system's time.
-        var boundary = _time.GetTimestamp();
-
-        // The systems of a tick all run on the thread that called Advance, and that is the only thread a
-        // sim event may be published from: a publish compares against this mark.
-        _events.PublishingOnThisThread();
-        for (var order = from; order < until; order++)
-        {
-            var name = _schedule.NameAt(order);
-            Log.Tick = tick;
-            Log.System = name;
-
-            // A line of this system is about no entity until the system says so: whatever the system before
-            // it logged about is not this one's (work/m1-entities/progress.md, T8).
-            Log.Entity = default;
-            var context = ContextAt(order);
-            _access.Grant(order);
-            _running = order;
-            try
-            {
-                using (Profiler.OpenZone(name))
-                {
-                    _schedule.SystemAt(order).Run(in context);
-                }
-            }
-            finally
-            {
-                // Also when the system threw: a host that looks at the stores of a world whose tick failed
-                // is nobody's system, and may read them.
-                _access.Revoke(order);
-                _running = NoSystem;
-            }
-
-            var closed = _time.GetTimestamp();
-            _times[slot + order] = closed - boundary;
-            boundary = closed;
-        }
-    }
-
-    /// <summary>What the system a tick runs <paramref name="order"/>th is told when the next tick runs it.</summary>
-    internal SystemContext ContextAt(int order) =>
-        new(Tick, Seed, _schedule.IdAt(order), order, _jobs, ChunkSize, _entityCommands, Log, _access);
 
     private int InRunOrder(int order)
     {

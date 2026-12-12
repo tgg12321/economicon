@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
-
 namespace Economicon.Platform;
 
 /// <summary>
@@ -14,9 +12,11 @@ public sealed record InputBindingDef
 {
     /// <summary>
     /// The action this input stands for, named <c>pack:name</c> so a mod's actions are its own. Several
-    /// bindings may name one action, which is how an action sits under two keys at once.
+    /// bindings may name one action, which is how an action sits under two keys at once. Text rather than an
+    /// ID, because an action is no def for the loader to resolve a reference to: the bindings' own stage
+    /// checks it is named <c>pack:name</c> (<see cref="InputBindings.Load"/>).
     /// </summary>
-    public required NamespacedId Action { get; init; }
+    public required string Action { get; init; }
 
     /// <summary>
     /// Which device the input is on: <c>keyboard</c>, <c>mouse</c> or <c>gamepad</c>. A device is a part of

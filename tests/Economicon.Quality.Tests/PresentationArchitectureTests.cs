@@ -10,12 +10,31 @@ namespace Economicon.Quality.Tests;
 
 /// <summary>
 /// The rules that keep presentation apart (design section 3): nothing headless reaches it, it is never a
-/// simulation assembly, the library it adopts stays behind engine types, and it keeps no statics. A later
-/// child adds its presentation project to <see cref="PresentationAssemblies"/> and is held to the same rules.
+/// simulation assembly, the library it adopts stays behind engine types, and it keeps no statics. They hold
+/// for the stand-in mod's two halves as they do for the engine's: a later child adds its presentation
+/// project to <see cref="PresentationProjects"/> and is held to the same rules.
 /// </summary>
 public class PresentationArchitectureTests
 {
-    private static readonly string[] PresentationAssemblies = ["Economicon.Platform", "Economicon.Render"];
+    // Each presentation project by its folder from the repo root, which is also the name of the assembly it
+    // builds. testmods/TestMod.Presentation is the stand-in mod's own presentation side
+    // (work/m4-publication/progress.md, T6).
+    private static readonly string[] PresentationProjects =
+    [
+        "src/Economicon.Platform",
+        "src/Economicon.Render",
+        "testmods/TestMod.Presentation",
+    ];
+
+    private static readonly string[] PresentationAssemblies =
+        [.. PresentationProjects.Select(project => project.Split('/')[^1])];
+
+    // The engine's own presentation projects. The stand-in mod's presentation side is left out of the rule on
+    // sim state alone: it reads the publications its own simulation side registers, so it references
+    // Economicon.Sim by design (testmods/TestMod.Presentation/TestMod.Presentation.csproj).
+    private static readonly string[] EnginePresentationAssemblies =
+        [.. PresentationProjects.Where(project => project.StartsWith("src/", StringComparison.Ordinal))
+            .Select(project => project.Split('/')[^1])];
 
     // The projects that hold a world's state, decide the order its commands apply in or carry them: input
     // reaches the sim only as a command through a session (principle 5, design section 4.7), so presentation
@@ -26,6 +45,7 @@ public class PresentationArchitectureTests
     [TestCase("src/Economicon.Core/Economicon.Core.csproj")]
     [TestCase("src/Economicon.Sim/Economicon.Sim.csproj")]
     [TestCase("src/Economicon.Testing/Economicon.Testing.csproj")]
+    [TestCase("testmods/TestMod/TestMod.csproj")]
     public void HeadlessProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother(string project)
     {
         var reached = ProjectReferences.ReachedFrom(Path.Combine(Worktree.Root, project));
@@ -91,7 +111,13 @@ public class PresentationArchitectureTests
         // Economicon.Content only through Economicon.Platform, which logs through the one and loads its
         // input bindings through the other; the allocation helper directly.
         Assert.That(reached, Is.EquivalentTo(
-            [.. PresentationAssemblies, "Economicon.Core", "Economicon.Content", "Economicon.Testing"]));
+        [
+            "Economicon.Render",
+            "Economicon.Platform",
+            "Economicon.Core",
+            "Economicon.Content",
+            "Economicon.Testing",
+        ]));
     }
 
     /// <summary>
@@ -99,7 +125,7 @@ public class PresentationArchitectureTests
     /// name the world or one of its stores however the code is written. What a bound action gives the sim is
     /// a command, and it crosses a seam the host wires (<see cref="CommandSubmission"/>).
     /// </summary>
-    [TestCaseSource(nameof(PresentationAssemblies))]
+    [TestCaseSource(nameof(EnginePresentationAssemblies))]
     public void PresentationProject_ReachesNoProjectThatWritesOrOrdersSimState(string assembly)
     {
         var reached = ProjectReferences.ReachedFrom(
@@ -132,10 +158,10 @@ public class PresentationArchitectureTests
         Assert.That(presentation.GetCustomAttribute<SimAssemblyAttribute>(), Is.Null);
     }
 
-    [TestCaseSource(nameof(PresentationAssemblies))]
-    public void PresentationAssembly_NamesNoSdlTypeInItsDeclaredPublicApi(string assembly)
+    [TestCaseSource(nameof(PresentationProjects))]
+    public void PresentationAssembly_NamesNoSdlTypeInItsDeclaredPublicApi(string project)
     {
-        var declared = PresentationAssembly.DeclaredPublicApi(assembly);
+        var declared = PresentationAssembly.DeclaredPublicApi(project);
 
         Assert.That(declared, Has.None.Match(PresentationAssembly.SdlTypeName));
     }

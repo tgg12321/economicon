@@ -34,24 +34,30 @@ public class DefBinderScaleTests
         // One pass to warm up, as econ bench does: a cold pass is mostly the compiler, not the binder.
         for (var at = 0; at < defs.ChildCount; at++)
         {
-            binder.Bind(Things.Type, Things.Id, new WrittenFields(defs.Child(at)), faults);
+            binder.Check(Things.Type, Things.Id, new WrittenFields(defs.Child(at)), faults);
         }
 
-        var bind = Stopwatch.StartNew();
-        var bound = new List<BoundDef>(Defs);
+        // The two passes a load makes: every def is checked and its fields written out, then all of them are
+        // built against the slots the whole load numbered (progress.md, T7).
+        var check = Stopwatch.StartNew();
+        var sound = new List<CheckedDef>(Defs);
         for (var at = 0; at < defs.ChildCount; at++)
         {
-            bound.Add(binder.Bind(Things.Type, Things.Id, new WrittenFields(defs.Child(at)), faults)!);
+            sound.Add(binder.Check(Things.Type, Things.Id, new WrittenFields(defs.Child(at)), faults)!.Value);
         }
 
+        check.Stop();
+        var bind = Stopwatch.StartNew();
+        var bound = binder.Bind(sound, DefSlots.Of(sound));
         bind.Stop();
 
-        TestContext.Out.WriteLine(FormattableString.Invariant(
-            $"tree {read.ElapsedMilliseconds} ms, bind {bind.ElapsedMilliseconds} ms, {Defs} defs"));
+        TestContext.Out.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"tree {read.ElapsedMilliseconds} ms, check {check.ElapsedMilliseconds} ms, bind {bind.ElapsedMilliseconds} ms, {Defs} defs"));
         Assert.Multiple(() =>
         {
             Assert.That(faults, Is.Empty);
-            Assert.That(bound, Has.Count.EqualTo(Defs).And.None.Null);
+            Assert.That(bound, Has.Length.EqualTo(Defs).And.None.Null);
             Assert.That(bound[^1].Fields, Has.Length.EqualTo(14), "eight fields, four list items and two fields of the nested record");
             Assert.That(((ThingDef)bound[^1].Value).Count, Is.EqualTo(Defs - 1));
         });

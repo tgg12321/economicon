@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TestMod.Presentation</RootNamespace>
+    <!-- No EconomiconSimTier: this is the reader's side of the mod's publication, where the floating point a
+         frame draws from is allowed and every simulation assembly's is not (design section 5, ECON0100). -->
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt: an undeclared,
+         removed or changed public member fails the build, as it does for every engine assembly. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The engine assemblies a mod's presentation side sees, and only their public API: Core's numbers and
+         IDs, and Sim's publications and world. No render reference: this project only reads the buffers it
+         was handed, and m4-render-core adds the drawing to it. -->
+    <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <!-- The mod's own simulation side, for the ID of the publication it registers and the size of its floor.
+         The reference runs this way only: a simulation assembly never reaches presentation (design section 3). -->
+    <ProjectReference Include="../TestMod/TestMod.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,204 @@
+{
+  "goal": "m2-snapshots",
+  "outcomes": [
+    "**The boundary copy, measured first.** Before any snapshot code is kept, throwaway code copies every store of a world shaped like `autosave-load` (see *Performance*) at a tick boundary into reused buffers, in Release on the owner's PC. progress.md records, over at least 100 copies: the copy's median and maximum time, the bytes copied, the bytes allocated on the copying thread, and the slack between `core-load`'s measured tick and 13.9 ms. It also records at least two ways of copying (for example each store's `WriteBytes` into a pooled buffer against a direct block copy of a blittable store). If the measured copy leaves no way to meet the budget without a different state layout, that is the owner's question named in *Owner decides*, parked with these numbers, and the tasks that do not depend on it go on.",
+    "**The content-reference and ID-table types.** Public types in `Economicon.Content`, as the M3 epic places them; nothing here needs a world, a store or `Economicon.Persistence`. **Content reference.** A fixed-size value type holding one dense integer content ID, so it can sit in a table store column, an entity component and a `[ByteFormat]` struct. One content reference is one integer with nothing beside it naming its kind (`m3-defs-database` A5: one dense-ID space over every def). Its byte form is fixed, little-endian, and frozen in a golden file. A test shows it round-trips through a table store's bytes, a component's bytes and a generated `[ByteFormat]` writer and reader. **ID table.** It maps dense integer IDs back to `pack:name`, in sections: a content section that this goal leaves empty and `m3-defs-database` fills, and the section or sections the snapshot itself needs for every dense integer its bytes use in place of a `pack:name` (at least the stores, in the order the world registered them). Each section maps dense ID to `pack:name` and back. It is built through a builder and has no member that changes it once built. A duplicate dense ID or a duplicate `pack:name` within a section is refused at build, naming both, with a test. **Its bytes.** It is written and read with `m2-binary-format`'s writer and reader, under limits passed in. Tests show a round trip, golden bytes, and a truncated or corrupted table refused with `ByteFormatException`, never another exception. A CsCheck fuzz run of its reader (at least 100,000 cases in the slow tier, a sample in the fast tier) raises only that exception and never hangs. **Handed over.** progress.md records the public shape as built, so `m3-defs-database`'s waiting tasks use it as defined. These tasks are committed on their own (see *Dependencies and blocked work*).",
+    "**[waits] A snapshot of the whole world.** Needs the empty `Economicon.Persistence` project on `main`. A public call in `Economicon.Persistence` takes a snapshot of a world between ticks. **What it holds.** Every store's byte form, as M1 and `m2-commands-events` define it: table stores, grid stores, entity component stores, the entity ID store and the tunables store. With it, the ID table and the world state that lives outside stores: the tick, the random root (the world seed), the commands queued for later ticks with their payload bytes, and each store's written-since-last-hash mark. **Same bytes as the hash.** A test shows that for every store, the bytes the snapshot holds hash, with M1's hash, to that store's hash in the trail at the snapshot's tick. **Checked, not saved.** The sim event queue and the entity command buffers are empty at a tick boundary. The snapshot checks both instead of saving them, and fails with an error naming which one is not empty, with a test for each. A snapshot asked for while a tick runs is refused naming the system, with a test. **The state outside stores, listed.** A test lists each piece of world state that lives outside stores and shows it survives a snapshot and a restore: the tick; the entity ID allocator's free slots, their order and every reuse counter; the world seed; the queued commands in apply order with their bytes; each store's written mark. A piece of state found later joins this list and this test. The session's per-slot sequence numbers and turn are `m2-saves`' part of the epic's list. **The allocator.** The entity ID allocator gains a public way to restore the state it can already be read for. A test restores it and shows the next IDs handed out, and the reuse of removed slots, match the original's.",
+    "**[waits] Restore and carrying on without a session.** Needs the empty `Economicon.Persistence` project on `main`. A world built from the same modules and inputs and restored from a snapshot has the same state hash as the world the snapshot was taken from, and carries on identically. **Continuation.** A world restored from a snapshot taken at tick 300 and run to tick 600, with the same commands submitted directly to its queue, gives the same hash trail for ticks 301 to 600 as the uninterrupted run. This holds with 1 and with 8 worker threads, in both directions (taken with one count, restored with the other). Two worlds are checked: `command-load`'s world at a fast-test size (commands from more than one player slot, some rejected) and a world of TestMod's modules (see \"A mod can use it\"). **Commands already received.** One case takes the snapshot while commands for tick 301 or later are already in the world's queue; they apply at their ticks after the restore. **Refusals.** Restoring into a world whose stores do not match the snapshot's is refused before any state changes, naming the store and what differs: a store missing, an extra store, and a store whose byte form or size differs. One test each. Remapping a snapshot into a world that registered the same stores in another order, migrations, and refusal by missing module are `m2-saves`'.",
+    "**[waits] Chunks and compression.** Needs the empty `Economicon.Persistence` project on `main`. **Chosen by measurement.** A benchmark compares Brotli and Deflate from .NET's own compression, at more than one level each, on `autosave-load`'s snapshot bytes: compressed size, compression time and decompression time per save, and managed bytes allocated per save. The decision record in progress.md carries the numbers and the choice (design section 6: \"picked by benchmark in M2\"). **Chunked.** The snapshot is written as chunks of a size passed in, so no single buffer has to hold a whole large store compressed. **Reading is bounded.** Reading a snapshot is bounds-checked and size-limited: a chunk whose stated or actual decompressed size passes its limit is refused before the memory is taken. A truncated snapshot, one with a corrupted chunk, and one with bytes after its end are each refused with `ByteFormatException` naming where, one test each. A CsCheck fuzz run of random and mutated snapshots (at least 100,000 cases in the slow tier, a sample in the fast tier) raises only that exception, never hangs, and allocates no more than a bound stated in the test. **Compressed bytes are not compared.** Nothing hashes or compares compressed bytes; equality is checked on the uncompressed store bytes, so a different compressor build on another machine changes nothing.",
+    "**[waits] The background worker.** Needs the empty `Economicon.Persistence` project on `main`. **Handed in by the host.** A public background-worker interface lets the host hand in the thread that compresses and writes snapshots. `econ` creates it. Compression and writing never run on the sim thread or the M1 tick pool, and `Economicon.Persistence` starts no thread of its own. **Progress.** The worker reports progress (done and total) that the host can read while a save is written, and that `econ bench --json` reports. A test reads progress during a save and sees it rise to the total. **The world keeps going.** A test advances the world at least 10 ticks while a snapshot is still being compressed and written, and shows that the written snapshot restores to the state at its own tick, not a later one. **Pooled buffers.** The copy at the boundary goes into reused buffers. After warm-up, taking a snapshot allocates exactly 0 bytes on the sim thread and the tick workers, checked with `Economicon.Testing`'s `Allocation.Measure`. A snapshot asked for while the previous one is still being written is handled the way the agents choose and record (*Agents decide*), with a test, and never allocates on the sim thread.",
+    "**[waits] `autosave-load`.** Needs the empty `Economicon.Persistence` project on `main`. `econ bench` has the `autosave-load` scenario in *Performance*: 1,000 measured ticks on 8 worker threads with an autosave every 100 ticks, the snapshot copy counted in the tick it is taken in. **Ticks.** No tick, autosave ticks included, is over 13.9 ms. Ticks without a save keep `core-load`'s median and 99th-percentile budgets (all provisional, see *Performance*). **Allocation.** The sim thread and the tick workers allocate exactly 0 bytes on every tick, autosave ticks included. **Background cost.** Compression and writing run on the background worker and report progress. The background worker's managed allocation per save is reported. A test takes snapshots of the same shape at two sizes of the large store, one at least four times the other, and shows the allocation per save does not grow with the size. **Collections.** The garbage collections during the 1,000 ticks are reported (count and total pause), and none is a full (generation 2) collection. **Loads back.** Each of the 10 snapshots restores to a world whose state hash equals the run's hash at the tick it was taken. **Report.** `econ bench --json` reports all of these numbers. On the owner's PC in Release it exits 0 within budget, with a newly committed baseline for that PC; the numbers are in progress.md.",
+    "**[waits] `autosave-load` as a scenario file.** Needs `m2-run-reports` on `main`. The epic lists `autosave-load` among the sample scenarios every shipped scenario file belongs to. Its module joins the `econ` binary's catalog and its scenario file ships, so `econ run` on it exits 0 and later children (`m2-multi-peer-checks`, `m2-queries-watches`) run it like any other.",
+    "**[waits] A mod can use it.** Needs the empty `Economicon.Persistence` project on `main`. TestMod's stores (its table stores, its grid store, its component and its tunable) are kept in snapshots with no registration beyond the stores themselves. A test runs a world of TestMod's modules through the public API alone and shows: its stores' snapshot bytes hash to their trail hashes; a TestMod command queued for a later tick survives the snapshot and applies after the restore; the continuation check of \"Restore and carrying on\" holds; restoring into a world without TestMod is refused naming TestMod's missing store. No engine file names TestMod (`git grep` in the summary).",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs, the NativeAOT job (which must also pass with compression in the native build) and the hash comparison job."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Measure the boundary copy of `autosave-load`'s world, two ways, with throwaway code",
+      "acceptance": [
+        "Throwaway code in Release on the owner's PC builds a world of `autosave-load`'s shape (`core-load` on 8 worker threads plus one table store of 1,000,000 rows by 4 columns of 8 bytes registered as a 1,000 by 1,000 grid, filled at setup) and copies every store at a tick boundary into reused buffers, over at least 100 copies. Nothing of it is added to `src/` and no baseline is committed.",
+        "progress.md records, over those copies: the copy's median and maximum time, the bytes copied in total and per store kind (the large grid table, `core-load`'s stores, the entity ID store, the tunables store), the bytes allocated on the copying thread (`Allocation.Measure`), `core-load`'s measured tick on the same PC, and the slack between it and 13.9 ms.",
+        "The decision record in progress.md compares at least two ways of copying, measured side by side (for example each store's `WriteBytes` into a pooled `IBufferWriter<byte>` against a direct block copy of a blittable store's columns), with the sources opened in this session, and names the way the later tasks use (goal.md, *Agents decide*).",
+        "The record states whether the measured copy leaves a way to hold every tick within 13.9 ms with `core-load`'s own tick inside it. If it does not, the question goal.md names under *Owner decides* is parked in questions.md with these numbers, status.md's health becomes `slowed`, and the tasks that do not depend on it go on.",
+        "The record states what the chunk size, the buffer pool size and the read limits of the later tasks are sized against, from the bytes measured per store kind."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "The content-reference type and the ID table in `Economicon.Content`, with their bytes, goldens and fuzzed reader",
+      "acceptance": [
+        "progress.md holds the decision record, with at least two options each and the sources opened in this session (`m3-defs-database`'s A4 and A5 among them), for: the content-reference type's width, its name and whether it has a \"no content\" value; and the ID table's sections, which dense integers beyond the stores the snapshot numbers, its builder and its byte layout.",
+        "A public fixed-size value type in `Economicon.Content` holds one dense integer content ID with nothing beside it naming its kind, declared in `src/Economicon.Content/PublicAPI.Unshipped.txt` with a one-line reason in progress.md. Tests show one value round-trips through a table store's bytes, an entity component's bytes and a generated `[ByteFormat]` writer and reader, and a committed `.verified.*` golden freezes its fixed little-endian byte form.",
+        "A public ID table maps dense integer IDs to `pack:name` and back in sections: a content section this goal leaves empty, and at least one section for the stores in the order the world registered them. It is built through a builder and has no member that changes it once built. A duplicate dense ID and a duplicate `pack:name` within a section are each refused at build naming both, one test each.",
+        "The table is written and read with `ByteWriter` and `ByteReader` under limits passed in, never constants: tests show a round trip, a committed `.verified.*` golden, and a truncated table and a corrupted table each refused with `ByteFormatException` naming where, with no other exception type escaping.",
+        "A CsCheck fuzz run of the table's reader over random byte arrays and mutated valid tables raises only `ByteFormatException` and never hangs: at least 100,000 cases in the slow tier (`[Category(\"Slow\")]`) and a sample in the fast tier within the gate's 1 s, with the time and allocation bounds stated in the test. progress.md records the public shape as built for `m3-defs-database`'s two waiting tasks, and this task's work is committed on its own."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Read every store's byte form back, and restore the entity ID allocator",
+      "acceptance": [
+        "progress.md holds the decision record, with at least two options and the sources opened in this session, for how reading a store's bytes back is exposed (on each store, on the world, or both) and what it refuses; and it states whether any store's byte form must change so it can be read back (which archetype each entity sits in, the allocator's free-slot order), listing every golden and committed hash such a change moves with its reason (goal.md, *Owner files*).",
+        "Every store kind reads its own byte form back: a table store with and without a grid shape, an entity component store, the entity ID store and the tunables store. A test per kind writes a store's bytes, reads them into a second store built from the same registration, and shows the two hash to the same value with M1's hash. New members are declared in the right `PublicAPI.Unshipped.txt` with a one-line reason in progress.md.",
+        "Reading back is bounds-checked and size-limited under limits passed in: a store's bytes truncated, bytes whose row, column or entity counts do not match the store read into, and bytes left over at the end are each refused with `ByteFormatException` naming the store and what differs, one test each.",
+        "`EntityIdAllocator` gains a public way to restore the state `ReuseCounters` and `CopyFreeSlots` already read. A test restores it and shows the next IDs handed out, and the reuse of removed slots, match the original's; another shows state that does not fit the allocator's maximum live IDs refused, naming it.",
+        "No array is sized by a count the bytes claim before that count is checked: a test reads back a store whose bytes claim a huge count and shows the read allocates under a bound stated in the test (`Allocation.Measure`), and reading back the large grid table of T1's shape allocates no more than the bound that test states."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "The snapshot of a whole world: every store, the ID table, and the state outside stores",
+      "acceptance": [
+        "A public call in `Economicon.Persistence` takes a snapshot of a world between ticks, holding every store's byte form (table stores, grid stores, entity component stores, the entity ID store and the tunables store), the ID table of T2 with its store section filled in registration order, and the state outside stores: the tick, the world seed, the commands queued for later ticks with their payload bytes, and each store's written-since-last-hash mark. Its types, and any public read the snapshot needs from `Economicon.Sim` (the written mark among them), are declared in the right `PublicAPI.Unshipped.txt` with a one-line reason in progress.md.",
+        "progress.md holds the decision record, with at least two options and the sources opened in this session, for the snapshot's byte layout and the order of its parts, and for how the boundary copy goes into reused buffers the way T1's measurement favoured.",
+        "A test shows that for every store, the bytes the snapshot holds hash with M1's hash to that store's hash in the hash trail at the snapshot's tick.",
+        "The snapshot checks that the sim event queue and the entity command buffers are empty instead of saving them, and fails naming which one is not empty, one test each; a snapshot asked for while a tick runs is refused naming the system, with a test.",
+        "A test lists each piece of world state that lives outside stores and shows every one of them in the snapshot: the tick; the entity ID allocator's free slots, their order and every reuse counter; the world seed; the queued commands in apply order with their bytes; each store's written mark. T5 extends this same test through a restore."
+      ],
+      "depends": [
+        "T2",
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Restore a world from a snapshot, refuse a world that does not match, and carry on identically",
+      "acceptance": [
+        "A world built from the same modules and inputs and restored from a snapshot has the same state hash as the world the snapshot was taken from, with a test; and T4's list test is extended to show every piece of state outside stores survives the restore (the tick, the allocator's free slots with their order and reuse counters, the seed, the queued commands in apply order with their bytes, each store's written mark).",
+        "A world restored from a snapshot taken at tick 300 and run to tick 600, with the same commands submitted directly to its queue, gives the same hash trail for ticks 301 to 600 as the uninterrupted run. It holds with 1 and with 8 worker threads and in both directions (taken with one count, restored with the other), on `command-load`'s world at a fast-test size with commands from more than one player slot, some rejected; the full-size run goes in the slow tier.",
+        "One case takes the snapshot while commands for tick 301 or later are already in the world's queue, and shows they apply at their own ticks after the restore.",
+        "Restoring into a world whose stores do not match the snapshot's is refused before any state changes, naming the store and what differs: a store missing, an extra store, and a store whose byte form or size differs, one test each. A further test shows a world a restore refused is unchanged: its state hash is what it was.",
+        "progress.md holds the decision record for what restore refuses and what it leaves to `m2-saves` (remapping stores registered in another order, migrations, refusal by missing module), and the restore time of a snapshot of `autosave-load`'s shape (reported, no budget here)."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Chunks and compression: Brotli or Deflate by benchmark, chunked writing, and the bounded, fuzzed reader",
+      "acceptance": [
+        "A benchmark compares Brotli and Deflate from `System.IO.Compression`, at more than one level each, on the snapshot bytes of `autosave-load`'s shape: compressed size, compression time and decompression time per save, and managed bytes allocated per save. progress.md holds the decision record with those numbers, the sources opened in this session, the chosen compressor and level, and the chunk size (design section 6, \"picked by benchmark in M2\"). No new package is added.",
+        "A snapshot is written as chunks of a size passed in, never a constant, so no single buffer has to hold a whole large store compressed, and reads back to a snapshot that restores as T5's does, with a test. If `ByteWriter` must be able to reserve a length and fill it in later, that additive change to `Economicon.Core` is made, declared in its `PublicAPI.Unshipped.txt` with a one-line reason in progress.md.",
+        "Reading is bounded: a chunk whose stated decompressed size, and one whose actual decompressed size, passes the limit passed in is refused before the memory is taken, one test each, with the read's allocation under a bound stated in the test (`Allocation.Measure`).",
+        "A truncated snapshot, one with a corrupted chunk, and one with bytes after its end are each refused with `ByteFormatException` naming where, one test each; a CsCheck fuzz run of random and mutated snapshots raises only that exception, never hangs, and allocates no more than a bound stated in the test, with at least 100,000 cases in the slow tier and a sample in the fast tier.",
+        "Nothing hashes or compares compressed bytes: a `git grep` recorded in progress.md shows hashing and equality are on the uncompressed store bytes only. A snapshot read back gives a summary through the public API, with a test: its tick, every store by `pack:name` with its byte size and hash, the ID table's sections with their entry counts, and its chunk count and sizes."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "The background worker: the host's thread, progress, and pooled buffers that allocate nothing on the sim thread",
+      "acceptance": [
+        "progress.md holds the decision record, with at least two options each and the sources opened in this session, for the background-worker interface's shape and which project of the dependency rule holds it, and for what happens when a snapshot is asked for while the previous one is still being written (wait, skip or refuse).",
+        "A public background-worker interface lets the host hand in the thread that compresses and writes snapshots, and `econ` creates it; it is declared in `PublicAPI.Unshipped.txt` with a one-line reason in progress.md. `Economicon.Persistence` starts no thread of its own, and a test shows compression and writing run on neither the sim thread nor the M1 tick pool.",
+        "The worker reports progress as done and total that the host can read while a save is written: a test reads progress during a save and sees it rise to the total.",
+        "A test advances the world at least 10 ticks while a snapshot is still being compressed and written, and shows the written snapshot restores to the state at its own tick, not a later one.",
+        "The boundary copy goes into reused buffers of a pool size passed in: after warm-up, taking a snapshot allocates exactly 0 bytes on the sim thread and the tick workers (`Allocation.Measure`); and a snapshot asked for while the previous one is still being written behaves as the record says, with a test, without allocating on or blocking the sim thread."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "`autosave-load` in `econ bench`: its ticks, its collections, its background numbers, its baseline and its loads-back check",
+      "acceptance": [
+        "`econ bench` has the `autosave-load` scenario: `core-load` on 8 worker threads plus one table store of 1,000,000 rows by 4 columns of 8 bytes registered as a 1,000 by 1,000 grid, filled at setup and not written during the measured ticks, an autosave every 100 ticks over 1,000 measured ticks, with the snapshot copy counted in the tick it is taken in. The autosave interval, chunk size, pool size and read limits are passed in, never constants.",
+        "On the owner's PC in Release it exits 0 within budget: no tick, autosave ticks included, over 13.9 ms, and ticks without a save within `core-load`'s median of 4 ms and 99th percentile of 6.9 ms; the sim thread and the tick workers allocate exactly 0 bytes on every tick, autosave ticks included. A budget that is met stands, one the measurements support is tightened, and one that cannot be met is parked as a question with the numbers and never loosened.",
+        "`econ bench --json` reports, for the scenario: each autosave tick's time with the copy in it, the background time and progress, the uncompressed and compressed bytes, the managed allocation per save, and the garbage collections by generation with their total pause, none of generation 2. Its first baseline for the owner's PC is committed to `benchmarks/baselines.jsonl` with a one-line reason in progress.md, and the JSON is quoted in progress.md.",
+        "A test shows each of the 10 snapshots the run takes restores to a world whose state hash equals the run's hash at the tick it was taken.",
+        "A slow-tier test takes snapshots of the same shape at two sizes of the large store, one at least four times the other, and shows the background worker's managed allocation per save does not grow with the size."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "TestMod's stores, command and tunable in snapshots, and the gate in both repos",
+      "acceptance": [
+        "A test runs a world of TestMod's modules through the public API alone, with no registration beyond the stores themselves, and shows TestMod's table stores, its grid store, its component and its tunable are all in the snapshot and that their snapshot bytes hash to their hash-trail hashes.",
+        "A TestMod command queued for a later tick survives the snapshot and applies at its tick after the restore, and TestMod's tunable value comes back as it was, with a test for each.",
+        "T5's continuation check holds for the world of TestMod's modules: restored from a snapshot taken at tick 300 and run to tick 600, it gives the same hash trail for ticks 301 to 600 as the uninterrupted run, with 1 and with 8 worker threads in both directions.",
+        "Restoring a snapshot of TestMod's world into a world built without TestMod is refused naming TestMod's missing store, with a test.",
+        "progress.md records: a `git grep` showing no file under `src/` names TestMod; `pwsh -NoProfile -File scripts/check.ps1 -Full` green here; `pwsh scripts/check.ps1 -Full` green in `../tradegame-game` built against this worktree with `git status` there showing no file changed; and the full gate's time before this goal and after it."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "`autosave-load` as a shipped scenario file (waits on `m2-run-reports` reaching main)",
+      "acceptance": [
+        "`origin/main` is merged first. If `m2-run-reports`' scenario files are not on `main`, the task is marked blocked with the reason \"waits on `m2-run-reports` reaching main\" (not an owner question) and nothing else is done.",
+        "`autosave-load`'s module joins the `econ` binary's catalog and its scenario file ships in the shape `m2-run-reports` gave, so later children (`m2-multi-peer-checks`, `m2-queries-watches`) run it like any other scenario.",
+        "A test shows `econ run` on the shipped scenario file exits 0 and leaves the run folder and report `m2-run-reports` defines, with the autosave numbers in it.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green with the scenario file in the repo, and progress.md records the gate's time before and after it."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "`autosave-load`'s bench pass on the CI Windows runner, where it exits 1 and here it does not",
+      "acceptance": [
+        "The reason the whole-suite bench pass exits 1 on `windows-latest` is named from the report the failing assertion now carries: which scenario, which number, and whether it is a full collection, a refused or missing save, or a save that threw.",
+        "The scenario holds on that runner without loosening any budget or re-recording any baseline: a budget or baseline change is an owner question, not this task's work.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green locally and the branch's CI is green on every job, with the trail comparison reaching all four trails."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Entities of an archetype with no component at all: kept in a snapshot or the world refused, with the probe test",
+      "acceptance": [
+        "A world whose module declares an archetype with no components at all (`ModuleBuilder.AddArchetype()` with an empty component set, which `EntityTables` allows) and spawns entities into it is either refused where the case is found - at world build or in `WorldSnapshot.Of`/`Take`, with a message naming the archetype whose rows no store's bytes can hold - or has those entity rows recorded in the snapshot and restored.",
+        "The adversary's probe is a committed test: a module with one table store and a component-less archetype that spawns one entity on each of the first three ticks, snapshotted after four ticks and restored into a world built from the same module. If the choice is to record the rows, the test asserts the restored world's live entity count, the rows the world's own query visits, and the state hash of the tick after the restore all equal the saved world's (the probe saw 3 live in both but 3 rows against 0, and diverging hashes). If the choice is to refuse, the test asserts the refusal and its message, and no restore happens.",
+        "A restore can no longer leave the world internally inconsistent for this input: whichever way it is settled, `World.Entities.LiveCount` and the archetype tables agree after the restore, and the tick after a restore gives the saved run's hash.",
+        "The choice is a decision record in progress.md (refuse where it is found against recording the rows, what each costs a mod that wants such an archetype) and the piece of state joins the whole-world snapshot's list and its test, as goal.md's *Done when* requires.",
+        "No budget loosened and no baseline re-recorded: `autosave-load`'s numbers hold. `pwsh -NoProfile -File scripts/check.ps1 -Full` is green locally and the branch's CI is green on every job."
+      ],
+      "depends": [
+        "T4",
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

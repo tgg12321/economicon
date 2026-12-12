@@ -24,11 +24,15 @@ public class CommittedPackTests
 
     private const string TheIdOfThePackCommittedToFault = "testpack.asks-for-a-later-base";
 
+    /// <summary>The sample pack that brings the sample def types, which every sample data mod changes.</summary>
+    private const string TheSamplePack = "sample";
+
     /// <summary>
     /// Where each committed pack that means to load sits in the load order, and the reason it sits there:
     /// the order `main` gives for the packs it has, with the two packs this repo gained when a dependency
     /// could first name versions in their places (work/m3-pack-dependency-versions/progress.md, T6). A pack
-    /// committed later belongs in this list.
+    /// committed later belongs in this list, unless it is a sample data mod
+    /// (<see cref="TheOrderWithTheSamplesDataMods"/>).
     /// </summary>
     private static readonly string[] TheOrderTheCommittedPacksLoadIn =
     [
@@ -74,7 +78,7 @@ public class CommittedPackTests
         Assert.Multiple(() =>
         {
             Assert.That(packs.Ok, Is.True, Faults(packs));
-            Assert.That(Places(packs), Is.EqualTo(TheOrderTheCommittedPacksLoadIn));
+            Assert.That(Places(packs), Is.EqualTo(TheOrderWithTheSamplesDataMods()));
         });
     }
 
@@ -93,6 +97,36 @@ public class CommittedPackTests
             Assert.That(packs.Packs, Is.Empty);
         });
     }
+
+    /// <summary>
+    /// The order above with each sample data mod right after the sample pack whose content it changes, which
+    /// is the pack it depends on. A data mod is found on disk rather than named here, because no test but its
+    /// own may name one (<see cref="SamplePackNamesTests"/>). The repo commits one, so how two of them would
+    /// sit among themselves is not settled here.
+    /// </summary>
+    private static string[] TheOrderWithTheSamplesDataMods()
+    {
+        var order = TheOrderTheCommittedPacksLoadIn.ToList();
+        var afterTheSamplePack = order.IndexOf($"{TheSamplePack} IdTieBreak -") + 1;
+        order.InsertRange(
+            afterTheSamplePack, TheSamplesDataModIds().Select(id => $"{id} FollowsDependency {TheSamplePack}"));
+        return [.. order];
+    }
+
+    /// <summary>
+    /// The ID of every sample pack that is files alone: a sample folder with no project in it, which is what a
+    /// data mod is (the same rule <see cref="SamplePackNamesTests"/> finds them by).
+    /// </summary>
+    private static string[] TheSamplesDataModIds() =>
+    [
+        .. PackFolders()
+            .Where(static folder => RepoPathOf(folder).StartsWith("samples/", StringComparison.Ordinal)
+                && !Directory.EnumerateFiles(Path.GetDirectoryName(folder)!, "*.csproj").Any())
+            .Select(static folder => PackManifest
+                .Read(RepoPathOf(folder), File.ReadAllBytes(Path.Combine(folder, PackManifest.FileName)))
+                .Manifest!.Id)
+            .Order(StringComparer.Ordinal),
+    ];
 
     /// <summary>Each committed pack as the loading call takes it: the folder its manifest sits in.</summary>
     private static string[] PackFolders() =>

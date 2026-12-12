@@ -1,3 +1,3 @@
-**Now:** Mods that say which versions they need is finished; fast shared lookup is next
+**Now:** Mods that add, change and remove content is finished; spotting when two setups' mods differ is next
 **Health:** slowed
-**Updated:** 2026-12-11T04:05:00Z
+**Updated:** 2026-12-12T07:05:00Z

@@ -124,6 +124,7 @@ static Economicon.Core.Fixed64.operator *(Economicon.Core.Fixed64 left, Economic
 static Economicon.Core.Fixed64.operator /(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
 override Economicon.Core.Fixed64.ToString() -> string!
 static Economicon.Core.Fixed64.explicit operator double(Economicon.Core.Fixed64 value) -> double
+static Economicon.Core.Fixed64.explicit operator float(Economicon.Core.Fixed64 value) -> float
 Economicon.Core.DMath
 static Economicon.Core.DMath.Abs(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
 static Economicon.Core.DMath.Abs(long value) -> long
@@ -499,7 +500,46 @@ Economicon.Core.Profiler.GetRecordOn(int thread, int index) -> Economicon.Core.Z
 Economicon.Core.Jobs.JobScheduler.ThreadCount.get -> int
 Economicon.Core.AddedCostLimit.AddedCostLimit(string! ofScenario, System.TimeSpan atMostOnItsMedian) -> void
 Economicon.Core.AddedCostLimit.AtMostOnItsMedian.get -> System.TimeSpan?
+Economicon.Core.EntityIdAllocator.MaximumLiveIds.get -> int
+Economicon.Core.EntityIdAllocator.ReasonItIsNotAState(System.ReadOnlySpan<uint> reuseCounters, System.ReadOnlySpan<int> freeSlots) -> string?
+Economicon.Core.EntityIdAllocator.Restore(System.ReadOnlySpan<uint> reuseCounters, System.ReadOnlySpan<int> freeSlots) -> void
+Economicon.Core.BenchmarkScenario.Faults.get -> System.Func<System.Collections.Generic.IReadOnlyList<string!>!>?
+Economicon.Core.BenchmarkScenario.Faults.init -> void
+Economicon.Core.BenchmarkScenario.Saves.get -> System.Func<System.Collections.Generic.IReadOnlyList<Economicon.Core.ScenarioSave>!>?
+Economicon.Core.BenchmarkScenario.Saves.init -> void
+Economicon.Core.ScenarioSave
+Economicon.Core.ScenarioSave.BackgroundAllocatedBytes.get -> long
+Economicon.Core.ScenarioSave.BackgroundAllocatedBytes.init -> void
+Economicon.Core.ScenarioSave.BackgroundTimestamps.get -> long
+Economicon.Core.ScenarioSave.BackgroundTimestamps.init -> void
+Economicon.Core.ScenarioSave.CompressedBytes.get -> long
+Economicon.Core.ScenarioSave.CompressedBytes.init -> void
+Economicon.Core.ScenarioSave.Deconstruct(out long Tick, out long TickTimestamps, out long BackgroundTimestamps, out long UncompressedBytes, out long CompressedBytes, out long BackgroundAllocatedBytes) -> void
+Economicon.Core.ScenarioSave.Equals(Economicon.Core.ScenarioSave other) -> bool
+Economicon.Core.ScenarioSave.ScenarioSave() -> void
+Economicon.Core.ScenarioSave.ScenarioSave(long Tick, long TickTimestamps, long BackgroundTimestamps, long UncompressedBytes, long CompressedBytes, long BackgroundAllocatedBytes) -> void
+Economicon.Core.ScenarioSave.Tick.get -> long
+Economicon.Core.ScenarioSave.Tick.init -> void
+Economicon.Core.ScenarioSave.TickTimestamps.get -> long
+Economicon.Core.ScenarioSave.TickTimestamps.init -> void
+Economicon.Core.ScenarioSave.UncompressedBytes.get -> long
+Economicon.Core.ScenarioSave.UncompressedBytes.init -> void
+override Economicon.Core.ScenarioSave.GetHashCode() -> int
+~override Economicon.Core.ScenarioSave.Equals(object obj) -> bool
+~override Economicon.Core.ScenarioSave.ToString() -> string
+static Economicon.Core.ScenarioSave.operator !=(Economicon.Core.ScenarioSave left, Economicon.Core.ScenarioSave right) -> bool
+static Economicon.Core.ScenarioSave.operator ==(Economicon.Core.ScenarioSave left, Economicon.Core.ScenarioSave right) -> bool
 const Economicon.Core.EntityId.Form = "slot#reuse" -> string!
 static Economicon.Core.EntityId.TryParse(string! text, out Economicon.Core.EntityId entity) -> bool
 Economicon.Core.AddedCostLimit.PercentOfItsPercentile99.get -> int
 Economicon.Core.AddedCostLimit.PercentOfItsPercentile99.init -> void
+Economicon.Core.BenchmarkScenario.Publications.get -> System.Func<Economicon.Core.ScenarioPublications!>?
+Economicon.Core.BenchmarkScenario.Publications.init -> void
+Economicon.Core.ScenarioPublications
+Economicon.Core.ScenarioPublications.Bytes.get -> System.ReadOnlySpan<long>
+Economicon.Core.ScenarioPublications.Copied.get -> int
+Economicon.Core.ScenarioPublications.CopyNanoseconds.get -> System.ReadOnlySpan<long>
+Economicon.Core.ScenarioPublications.ReaderWaits.get -> long
+Economicon.Core.ScenarioPublications.Rows.get -> System.ReadOnlySpan<long>
+Economicon.Core.ScenarioPublications.ScenarioPublications(long[]! copyNanoseconds, long[]! rows, long[]! bytes, int copied, long simWaits, long readerWaits) -> void
+Economicon.Core.ScenarioPublications.SimWaits.get -> long

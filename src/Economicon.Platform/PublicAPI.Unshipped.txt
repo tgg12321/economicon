@@ -337,7 +337,7 @@ Economicon.Platform.ActionState.WasPressed.get -> bool
 Economicon.Platform.ActionState.WasReleased.get -> bool
 Economicon.Platform.InputBindingDef
 Economicon.Platform.InputBindingDef.<Clone>$() -> Economicon.Platform.InputBindingDef!
-Economicon.Platform.InputBindingDef.Action.get -> Economicon.Core.NamespacedId
+Economicon.Platform.InputBindingDef.Action.get -> string!
 Economicon.Platform.InputBindingDef.Action.init -> void
 Economicon.Platform.InputBindingDef.Device.get -> string!
 Economicon.Platform.InputBindingDef.Device.init -> void

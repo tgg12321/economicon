@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 
 namespace Economicon.Cli;
@@ -15,9 +16,9 @@ public sealed record ContentReadSpan
 
     public required string Text { get; init; }
 
-    public required NamespacedId From { get; init; }
+    public required ContentRef From { get; init; }
 
-    public required NamespacedId To { get; init; }
+    public required ContentRef To { get; init; }
 
     public required IReadOnlyList<long> Points { get; init; }
 

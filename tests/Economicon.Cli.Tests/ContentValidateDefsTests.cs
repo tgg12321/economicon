@@ -31,7 +31,7 @@ public class ContentValidateDefsTests
             "rate": 0.5,
             "enabled": true,
             "label": "one",
-            "needs": "sample:thing-002",
+            "needs": "sample:thing-001",
             "steps": [1, 2],
             "measure": { "weight": 0.25, "limit": 4 }
           }
@@ -122,7 +122,6 @@ public class ContentValidateDefsTests
     [TestCase("a field written twice", "repeated-key", 6, 5)]
     [TestCase("a def id the pack already used", "def-id-twice-in-pack", 13, 2)]
     [TestCase("a def type nobody registered", "unknown-def-type", 3, null)]
-    [TestCase("a field under a reserved name", "reserved-field-name", 5, null)]
     [TestCase("a file nested deeper than a file may be", "nesting-too-deep", 1, null)]
     [TestCase("a list longer than a list may be", "list-too-long", 10, null)]
     [TestCase("text longer than text may be", "text-too-long", 8, null)]
@@ -172,6 +171,34 @@ public class ContentValidateDefsTests
             Assert.That(only.GetProperty("kind").GetString(), Is.EqualTo("unclosed-array"));
             Assert.That(only.GetProperty("stage").GetString(), Is.EqualTo("binding"));
             Assert.That(only.GetProperty("path").GetString(), Is.EqualTo(Things));
+        });
+    }
+
+    // The resolving stage through the verb: what a def inherits is worked out after every def's own fields
+    // have bound, so a parent nothing declares is reported with its own stage and the line it is named on.
+    // The rest of the stage's kinds, and a pack set holding all of them at once, are the next task's.
+    [Test]
+    public void ContentValidate_ADefNamingAParentNoPackDeclares_ExitsOne_AndReportsItAtTheResolvingStage()
+    {
+        using var folder = PackFolder.Create();
+        var pack = folder.Pack(
+            "base", PackFolder.Manifest("base"), (Things, DefsSeededWith("a parent no pack declares")));
+
+        var run = Run(["content", "validate", pack, "--json"], Registered());
+
+        using var report = JsonDocument.Parse(run.Output);
+        var errors = report.RootElement.GetProperty("errors");
+        var only = Shown(errors, 0);
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(ContentFaults), run.Error);
+            Assert.That(errors.GetProperty("total").GetInt32(), Is.EqualTo(1), run.Output);
+            Assert.That(only.GetProperty("kind").GetString(), Is.EqualTo("missing-parent"));
+            Assert.That(only.GetProperty("stage").GetString(), Is.EqualTo("resolving"));
+            Assert.That(only.GetProperty("pack").GetString(), Is.EqualTo("base"));
+            Assert.That(only.GetProperty("path").GetString(), Is.EqualTo(Things));
+            Assert.That(only.GetProperty("line").GetInt32(), Is.EqualTo(5));
+            Assert.That(Ids(only), Does.Contain("sample:nobody"));
         });
     }
 
@@ -370,7 +397,7 @@ public class ContentValidateDefsTests
             Instead("\"count\": 1,", "\"count\": 1, \"nope\": 1,"),
         "a field of the wrong type" => Instead("\"enabled\": true", "\"enabled\": \"yes\""),
         "a field written as null" => Instead("\"label\": \"one\"", "\"label\": null"),
-        "a reference that is not a name" => Instead("\"needs\": \"sample:thing-002\"", "\"needs\": \"Not A Name\""),
+        "a reference that is not a name" => Instead("\"needs\": \"sample:thing-001\"", "\"needs\": \"Not A Name\""),
         "a def id that is not a name" => Instead("\"id\": \"sample:thing-001\"", "\"id\": \"Not A Name\""),
         "a required field left out" => Instead("\"enabled\": true,", string.Empty),
 
@@ -387,8 +414,8 @@ public class ContentValidateDefsTests
         "a field written twice" => Instead("\"count\": 1,", "\"count\": 1,\n    \"count\": 2,"),
         "a def id the pack already used" => $"[\n{OneDef},\n{OneDef}\n]",
         "a def type nobody registered" => Instead("\"sample:thing\"", "\"sample:nobody\""),
-        "a field under a reserved name" =>
-            Instead("\"count\": 1,", "\"parent\": \"sample:thing-002\",\n    \"count\": 1,"),
+        "a parent no pack declares" =>
+            Instead("\"count\": 1,", "\"parent\": \"sample:nobody\",\n    \"count\": 1,"),
         "a file nested deeper than a file may be" =>
             new string('[', ContentReader.MaxDepth + 2) + new string(']', ContentReader.MaxDepth + 2),
         "a list longer than a list may be" =>

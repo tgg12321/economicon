@@ -64,6 +64,9 @@ public sealed class EntityIdAllocator
     /// <summary>How many IDs are alive now.</summary>
     public int LiveCount { get; private set; }
 
+    /// <summary>The most IDs this world may hold alive at once, the bound it was made with.</summary>
+    public int MaximumLiveIds => _maximumLiveIds;
+
     /// <summary>
     /// The next ID: the slot freed most recently, or a slot never used before when none is free.
     /// </summary>
@@ -162,6 +165,125 @@ public sealed class EntityIdAllocator
         }
 
         return free;
+    }
+
+    /// <summary>
+    /// Takes back the state <see cref="ReuseCounters"/> and <see cref="CopyFreeSlots"/> read, replacing
+    /// whatever this allocator held: from here on it hands out the IDs the allocator that state came from
+    /// would have handed out next. A world loaded from a snapshot restores its allocator this way.
+    /// </summary>
+    /// <param name="reuseCounters">Every slot ever handed out, by slot, as <see cref="ReuseCounters"/> gives them.</param>
+    /// <param name="freeSlots">The free slots, the one to be handed out first, as <see cref="CopyFreeSlots"/> copies them.</param>
+    /// <exception cref="ArgumentException">
+    /// The two are not a state an allocator of this world could be in: see
+    /// <see cref="ReasonItIsNotAState"/>.
+    /// </exception>
+    public void Restore(ReadOnlySpan<uint> reuseCounters, ReadOnlySpan<int> freeSlots)
+    {
+        var reason = ReasonItIsNotAState(reuseCounters, freeSlots);
+        if (reason is not null)
+        {
+            throw new ArgumentException(reason, nameof(reuseCounters));
+        }
+
+        if (_reuses.Length < reuseCounters.Length)
+        {
+            Array.Resize(ref _reuses, reuseCounters.Length);
+            Array.Resize(ref _nextFreeSlot, reuseCounters.Length);
+        }
+
+        // The counters this allocator held past the state's slots are cleared: a slot the state never handed
+        // out is one the next allocation hands out for the first time, and a counter left behind would make
+        // its first ID carry the old one.
+        if (_slotCount > reuseCounters.Length)
+        {
+            Array.Clear(_reuses, reuseCounters.Length, _slotCount - reuseCounters.Length);
+        }
+
+        reuseCounters.CopyTo(_reuses);
+        _slotCount = reuseCounters.Length;
+        LiveCount = reuseCounters.Length - freeSlots.Length;
+
+        // The chain built from its end, so each slot points at the one freed before it and the first in the
+        // span is the one the next allocation takes.
+        _freeSlot = NoSlot;
+        for (var i = freeSlots.Length - 1; i >= 0; i--)
+        {
+            _nextFreeSlot[freeSlots[i]] = _freeSlot;
+            _freeSlot = freeSlots[i];
+        }
+    }
+
+    /// <summary>
+    /// Why <paramref name="reuseCounters"/> and <paramref name="freeSlots"/> are not a state an allocator of
+    /// this world could be in, or null when they are: whoever reads a state out of bytes someone else wrote
+    /// asks this and words the refusal in its own terms.
+    /// </summary>
+    public string? ReasonItIsNotAState(ReadOnlySpan<uint> reuseCounters, ReadOnlySpan<int> freeSlots)
+    {
+        if (reuseCounters.Length > _maximumLiveIds)
+        {
+            return FormattableString.Invariant(
+                $"An entity ID allocator state of {reuseCounters.Length} slots is not one of this world's: it holds at most {_maximumLiveIds} live IDs at once, and every slot was handed out.");
+        }
+
+        var free = 0;
+        for (var slot = 0; slot < reuseCounters.Length; slot++)
+        {
+            var counter = reuseCounters[slot];
+            if (counter is 0 or uint.MaxValue)
+            {
+                return FormattableString.Invariant(
+                    $"An entity ID allocator state says slot {slot} has a reuse counter of {counter}: a slot that was handed out has a counter of 1 to {uint.MaxValue - 1}, odd while it is alive.");
+            }
+
+            free += (int)(1 - (counter & 1));
+        }
+
+        // Each listed slot before their number, so a slot that is alive or listed twice is named rather than
+        // counted: the number is what is left over once each of them is a free slot of its own.
+        var reason = ReasonTheFreeSlotsAreNotTheEvenOnes(reuseCounters, freeSlots);
+        if (reason is not null)
+        {
+            return reason;
+        }
+
+        return free == freeSlots.Length
+            ? null
+            : FormattableString.Invariant(
+                $"An entity ID allocator state lists {freeSlots.Length} free {(freeSlots.Length == 1 ? "slot" : "slots")}, and its counters say {free} of its {reuseCounters.Length} slots are free: the free slots are every slot whose counter is even, in the order the next allocations take them.");
+    }
+
+    // Walked with a mark per slot, so a slot named twice is told apart from one named once: that costs a
+    // span of the world's slots, which a restore (a load, never a tick) can pay.
+    private static string? ReasonTheFreeSlotsAreNotTheEvenOnes(
+        ReadOnlySpan<uint> reuseCounters, ReadOnlySpan<int> freeSlots)
+    {
+        var listed = new bool[reuseCounters.Length];
+        foreach (var slot in freeSlots)
+        {
+            if ((uint)slot >= (uint)reuseCounters.Length)
+            {
+                return FormattableString.Invariant(
+                    $"An entity ID allocator state lists free slot {slot}, which is not one of the {reuseCounters.Length} slots it gave a reuse counter for.");
+            }
+
+            if ((reuseCounters[slot] & 1) == 1)
+            {
+                return FormattableString.Invariant(
+                    $"An entity ID allocator state lists free slot {slot}, whose reuse counter of {reuseCounters[slot]} is odd and says it is alive.");
+            }
+
+            if (listed[slot])
+            {
+                return FormattableString.Invariant(
+                    $"An entity ID allocator state lists free slot {slot} twice, and a slot is free once.");
+            }
+
+            listed[slot] = true;
+        }
+
+        return null;
     }
 
     private int SlotNeverUsed()

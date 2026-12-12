@@ -1,4 +1,66 @@
 #nullable enable
+Economicon.Persistence.SnapshotStore
+Economicon.Persistence.SnapshotStore.Bytes.get -> System.ReadOnlySpan<byte>
+Economicon.Persistence.SnapshotStore.Id.get -> Economicon.Core.NamespacedId
+Economicon.Persistence.SnapshotStore.SnapshotStore() -> void
+Economicon.Persistence.SnapshotStore.WrittenSinceItsLastHash.get -> bool
+Economicon.Persistence.WorldSnapshot
+Economicon.Persistence.WorldSnapshot.GetQueuedCommand(int index) -> Economicon.Sim.Command
+Economicon.Persistence.WorldSnapshot.GetStore(int index) -> Economicon.Persistence.SnapshotStore
+Economicon.Persistence.WorldSnapshot.Ids.get -> Economicon.Content.IdTable!
+Economicon.Persistence.WorldSnapshot.QueuedCommandCount.get -> int
+Economicon.Persistence.WorldSnapshot.Seed.get -> Economicon.Core.WorldSeed
+Economicon.Persistence.WorldSnapshot.StoreCount.get -> int
+Economicon.Persistence.WorldSnapshot.TakeAgain() -> void
+Economicon.Persistence.WorldSnapshot.Tick.get -> long
+static Economicon.Persistence.WorldSnapshot.Of(Economicon.Sim.World! world) -> Economicon.Persistence.WorldSnapshot!
+Economicon.Persistence.WorldSnapshot.RestoreInto(Economicon.Sim.World! world) -> void
+Economicon.Persistence.SavedWorld
+Economicon.Persistence.SavedWorld.GetQueuedCommand(int index) -> Economicon.Sim.Command
+Economicon.Persistence.SavedWorld.Ids.get -> Economicon.Content.IdTable!
+Economicon.Persistence.SavedWorld.QueuedCommandCount.get -> int
+Economicon.Persistence.SavedWorld.RestoreInto(Economicon.Sim.World! world) -> void
+Economicon.Persistence.SavedWorld.Seed.get -> Economicon.Core.WorldSeed
+Economicon.Persistence.SavedWorld.StoreCount.get -> int
+Economicon.Persistence.SavedWorld.Summary() -> Economicon.Persistence.SnapshotSummary!
+Economicon.Persistence.SavedWorld.Tick.get -> long
+Economicon.Persistence.SnapshotSummary
+Economicon.Persistence.SnapshotSummary.ChunkByteCountAt(int chunk) -> int
+Economicon.Persistence.SnapshotSummary.ChunkCount.get -> int
+Economicon.Persistence.SnapshotSummary.Ids.get -> Economicon.Content.IdTable!
+Economicon.Persistence.SnapshotSummary.StoreByteCountAt(int index) -> int
+Economicon.Persistence.SnapshotSummary.StoreCount.get -> int
+Economicon.Persistence.SnapshotSummary.StoreHashAt(int index) -> ulong
+Economicon.Persistence.SnapshotSummary.StoreIdAt(int index) -> Economicon.Core.NamespacedId
+Economicon.Persistence.SnapshotSummary.Tick.get -> long
+Economicon.Persistence.SnapshotSummary.UncompressedByteCount.get -> int
+Economicon.Persistence.WorldSnapshot.WriteTo(System.IO.Stream! to, int chunkSizeBytes) -> void
+static Economicon.Persistence.SavedWorld.ReadFrom(System.IO.Stream! from, int maxChunkBytes, int maxUncompressedBytes) -> Economicon.Persistence.SavedWorld!
+Economicon.Persistence.SaveProgress
+Economicon.Persistence.SaveProgress.DoneBytes.get -> long
+Economicon.Persistence.SaveProgress.DoneBytes.init -> void
+Economicon.Persistence.SaveProgress.Deconstruct(out long DoneBytes, out long TotalBytes) -> void
+Economicon.Persistence.SaveProgress.Equals(Economicon.Persistence.SaveProgress other) -> bool
+Economicon.Persistence.SaveProgress.SaveProgress() -> void
+Economicon.Persistence.SaveProgress.SaveProgress(long DoneBytes, long TotalBytes) -> void
+Economicon.Persistence.SaveProgress.TotalBytes.get -> long
+Economicon.Persistence.SaveProgress.TotalBytes.init -> void
+override Economicon.Persistence.SaveProgress.GetHashCode() -> int
+~override Economicon.Persistence.SaveProgress.Equals(object obj) -> bool
+~override Economicon.Persistence.SaveProgress.ToString() -> string
+static Economicon.Persistence.SaveProgress.operator !=(Economicon.Persistence.SaveProgress left, Economicon.Persistence.SaveProgress right) -> bool
+static Economicon.Persistence.SaveProgress.operator ==(Economicon.Persistence.SaveProgress left, Economicon.Persistence.SaveProgress right) -> bool
+Economicon.Persistence.SnapshotWriter
+Economicon.Persistence.SnapshotWriter.SnapshotWriter(Economicon.Sim.World! world, int pooledCopyCount, int chunkSizeBytes) -> void
+Economicon.Persistence.SnapshotWriter.Progress.get -> Economicon.Persistence.SaveProgress
+Economicon.Persistence.SnapshotWriter.SavesWritten.get -> long
+Economicon.Persistence.SnapshotWriter.SavesRefused.get -> long
+Economicon.Persistence.SnapshotWriter.TrySave(System.IO.Stream! to) -> bool
+Economicon.Persistence.SnapshotWriter.WriteOneSave() -> bool
+Economicon.Persistence.SnapshotWriter.WaitForASave() -> bool
+Economicon.Persistence.SnapshotWriter.WriteTheSaveWaiting() -> void
+Economicon.Persistence.SnapshotWriter.Stop() -> void
+Economicon.Persistence.SnapshotWriter.Dispose() -> void
 Economicon.Persistence.CommandLogReader
 Economicon.Persistence.CommandLogReader.CommandLogReader() -> void
 Economicon.Persistence.CommandLogReader.CommandLogReader(System.ReadOnlySpan<byte> log) -> void

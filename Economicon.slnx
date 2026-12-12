@@ -21,6 +21,7 @@
   </Folder>
   <Folder Name="/testmods/">
     <Project Path="testmods/TestMod/TestMod.csproj" />
+    <Project Path="testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Economicon.Analyzers.Tests/Economicon.Analyzers.Tests.csproj" />

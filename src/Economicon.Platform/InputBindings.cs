@@ -30,6 +30,8 @@ public sealed class InputBindings
 
     // The fields a fault is about, as a def file writes them: the loader keeps a field's place under the
     // name the file used, so an error can point at the value and not only at the def.
+    private const string ActionField = "action";
+
     private const string DeviceField = "device";
 
     private const string InputField = "input";
@@ -75,9 +77,10 @@ public sealed class InputBindings
     }
 
     /// <summary>
-    /// Reads the binding defs of a load into this table, as a loading stage: a def whose device or input
-    /// names nothing the engine has is reported with the pack, file and line of that value, and a load that
-    /// reported anything leaves the table empty, because nothing loads from content a stage refused.
+    /// Reads the binding defs of a load into this table, as a loading stage: a def whose action is not named
+    /// <c>pack:name</c>, or whose device or input names nothing the engine has, is reported with the pack,
+    /// file and line of that value, and a load that reported anything leaves the table empty, because
+    /// nothing loads from content a stage refused.
     /// </summary>
     /// <param name="defs">Every def of the pack set, bound, in load order.</param>
     /// <param name="faults">Where the stage reports what it finds.</param>
@@ -97,9 +100,11 @@ public sealed class InputBindings
         var read = new List<(NamespacedId Action, BoundInput Kind, int Code)>();
         foreach (var def in defs)
         {
-            if (def.Value is InputBindingDef binding && TryReadTheInput(def, binding, faults, out var what))
+            if (def.Value is InputBindingDef binding
+                && TryReadTheAction(def, binding, faults, out var action)
+                && TryReadTheInput(def, binding, faults, out var what))
             {
-                read.Add((binding.Action, what.Kind, what.Code));
+                read.Add((action, what.Kind, what.Code));
             }
         }
 
@@ -219,6 +224,23 @@ public sealed class InputBindings
             default:
                 throw new PlatformException($"No input kind {binding.Kind} is read into an action.");
         }
+    }
+
+    // An action is named as every ID is, and only this stage reads the name, because an action is no def a
+    // reference could be resolved to.
+    private static bool TryReadTheAction(
+        BoundDef def, InputBindingDef binding, ICollection<ContentError> faults, out NamespacedId action)
+    {
+        if (NamespacedId.ReasonItIsNotAnId(binding.Action) is { } reason)
+        {
+            action = default;
+            faults.Add(Fault(
+                def, ActionField, $"'{binding.Action}' is no action: an action is named 'pack:name', and {reason}."));
+            return false;
+        }
+
+        action = new NamespacedId(binding.Action);
+        return true;
     }
 
     private bool TryReadTheInput(
