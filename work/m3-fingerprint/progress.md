@@ -294,3 +294,64 @@ round trip for that def type end to end.
 - `econ content write` is unreachable from the shipped `econ` until a host hands in def types, as every stage
   (b) verb is. If that matters for an agent inspecting content without a game, a verb that registers the
   engine's own def types would be its own goal.
+
+## 2026-12-12 - T3: the round trip proved, def by def and field by field
+
+**What changed.** `tests/Economicon.Content.Tests/RoundTrip.cs` (new) holds what a round trip is judged by:
+`ReasonTheWrittenContentDiffers(content, written, defTypes)` returns the first difference between two loads in
+words, or null when they match. It fills a `BoundDef` per slot from `load.Defs` and `DefDatabase.TryGetSlot`
+(the same pattern `CanonicalContent.BySlot` uses, since the database has no by-slot accessor), compares the def
+counts, then the def at each slot in slot order, then every field of each def read through `DefPrinter`. Seven
+`[Category("Slow")]` tests use it:
+
+- `CanonicalRoundTripTests`: the sample base pack written, altered and loaded again -
+  `WriteTo_TheSampleBasePackLoadedAgain_HoldsEveryDefAtTheSameSlotWithTheSameFields` plus four tests that
+  assert the exact message for an altered field value, a def taken out, a def ID changed and a field added or
+  dropped. The alteration goes through a `Func<string, string>` over the written def file, so each test says
+  only what it breaks.
+- `SampleDataModCanonicalFormTests`: `WriteTo_TheModdedFormLoadedAgain_HoldsEveryDefAtTheSameSlotWithTheSameFields`
+  and `..._HoldsWhatTheModAddedReplacedPatchedAndRemoved`, which names the mod's result on both sides at once
+  (added `sample.mod:thing-added` count 2, replaced `sample:thing-swap` count 5, patched `sample:thing-001`
+  count 9, the patched parent's rate 3.5 inherited by `sample:thing-heir`, removed `sample:thing-spare` absent).
+- `ContentWriteCommandTests`: `ContentWrite_TheFoldersItWrote_HoldEveryDefAtTheSameSlotWithTheSameFields`, over
+  the base pack and the data-only `testmod` pack, comparing the load the command wrote from with the load of
+  the folders it wrote.
+
+**Why this is not what T1 and T2 already had.** The existing round trips compare `WrittenForm.FieldsOf`, which
+orders defs by ID. A def written at another slot, a def lost or a def arriving twice passes that and fails
+this, and the fingerprint is taken over the slots.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` -> `GREEN in 49.1s` (`[ok] build 35.9s`,
+`[ok] tests (fast) 11.6s`, `[ok] guard scan 1.6s`). Slow tier:
+`dotnet test tests/Economicon.Content.Tests --filter "TestCategory=Slow"` -> 26 passed, 41 s;
+`dotnet test tests/Economicon.Cli.Tests --filter "TestCategory=Slow&FullyQualifiedName~ContentWrite"` -> 1
+passed. The red step was real: a stub returning `"they differ."` failed the three message tests with the
+expected text and passed the rest, which also proved all three file alterations still load without faults.
+The `rate` assertion first failed as `3.5` against the printer's `3.5000000000` - a rate is an exact step, not
+a float - and the expectation now names that form through a `Rate` constant.
+
+**Decision: where the comparison lives.** Written up as A9 in questions.md: a test helper linked into
+`tests/Economicon.Cli.Tests` with `<Compile Include="../Economicon.Content.Tests/RoundTrip.cs" Link=... />`,
+the way `WhileTheCultureIs.cs` already is, rather than public API in `Economicon.Content` (T4 adds the real
+comparison surface, the fingerprint) or `Economicon.Testing` (which would need a content reference). Linking
+keeps the helper `internal` and the message one text.
+
+**What was looked at.** `econ content ids samples/SampleBasePack/pack samples/SampleDataMod/pack` still prints
+`not numbered, no def types reached this run`: the standalone CLI binary has no def types until the mod loader
+exists (M6), which is why T3's criterion 3 is met in-process - the content verbs take a `DefTypeRegistry?`
+through `Program.Run`, not a `ModuleCatalog`, so "TestMod in the module catalog" is TestMod's def type
+registered through its own public `WidgetPack.Register` and no other code of the mod. The module list is part
+of the fingerprint and belongs to T4/T5. The written modded form itself was read in
+`tests/Economicon.Content.Tests/SampleDataMod.CanonicalForm.verified.txt`: `sample:thing-001` count 9,
+`sample:thing-heir` rate 3.5, `sample.mod:thing-added` count 2, `sample:thing-swap` count 5, no `thing-spare`.
+
+**Notes for review.** T3 added none; the three standing notes are T2's and keep their reasons there.
+
+**Follow-ups.**
+- The seven new slow tests run in milliseconds each (the Content.Tests slow tier's 41 s is the pre-existing
+  tests in it). They carry `[Category("Slow")]` because T3's criterion 5 asks for it; they could move to the
+  fast tier if the round trip is ever wanted between TDD steps.
+- `Economicon.Sim.Tests.PublicationAllocationTests.Advance_WithPublicationsSubscribedAndAReaderOnAnotherThread_AllocatesNothingOnTheSimThread`
+  failed once on a busy PC (`reader.Takes` was 0: the reader thread never got scheduled) and passed on its own
+  and in the next full fast run. It is nothing this goal touches; the test waits on another thread making
+  progress, which is not something an idle-PC assumption should decide.

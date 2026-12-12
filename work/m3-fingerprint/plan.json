@@ -50,7 +50,7 @@
         "The round-trip tests carry `[Category(\"Slow\")]`, so they run in `check.ps1 -Full` and in CI on all three operating systems while the fast gate stays within its per-test limit."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

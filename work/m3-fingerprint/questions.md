@@ -149,3 +149,27 @@ asked for.
 
 **To change it later:** the verb name and the `written` fields are public CLI surface once a script reads
 them; changing either breaks callers, so it would want a deprecation rather than a rename.
+
+## A9 (T3, 2026-12-12): What a round trip is judged by lives as a test helper, not as engine API
+
+**Question:** The round trip needs one rule for whether two loads hold the same content, def by def and field
+by field, with the first difference named. Does that rule belong in `Economicon.Content` as public API, in
+`Economicon.Testing`, or in the test projects?
+
+**Options:** Public API in `Economicon.Content` would make comparing two loads something a game or a tool
+could do, but nothing in the repo asks for it and T4 adds the real comparison surface - the fingerprint, which
+is compared part by part through the CLI - so a second comparison next to it would be the speculative one the
+code-quality rule bans. `Economicon.Testing` would need a reference to `Economicon.Content`, which it does not
+have and which every test project that uses the testing helpers would then carry. A test helper in
+`tests/Economicon.Content.Tests/RoundTrip.cs`, linked into `tests/Economicon.Cli.Tests` with
+`<Compile Include=... Link=...>` the way `WhileTheCultureIs.cs` already is, costs one file and keeps the rule
+in one place.
+
+**Chosen:** the test helper, `internal static class RoundTrip`, linked into the CLI tests. Linking rather than
+referencing is what keeps it internal: the source is compiled into both test assemblies, so neither test
+project has to see the other's internals. Criterion 4's "diagnosable from CI output alone" is met by the
+message being the NUnit failure text, which is what CI prints.
+
+**To change it later:** moving the rule into `Economicon.Content` would be an added public method plus its
+`PublicAPI.Unshipped.txt` line; the comparison itself is written against public content API only, so nothing
+in it would change.
