@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using NUnit.Framework;
 
 namespace Economicon.Render.Tests;
@@ -11,12 +12,13 @@ namespace Economicon.Render.Tests;
 /// </summary>
 internal static class Uploads
 {
-    // A frame that carries nothing is one the upload thread had staged no chunk for yet. Each of them is
-    // submitted to the GPU and waited on, so the thread has had a whole frame to fill one of the renderer's
-    // two staging blocks: a run this long means it is not staging at all, which should be a failed test
-    // rather than a test that hangs. This bounds frames that do no work, never the upload itself, so a PC
-    // busy with another GPU makes each frame longer instead of making the bound too small (T14).
+    // A frame that carries nothing is one the upload thread had staged no chunk for yet. A long run of them
+    // means the thread is not staging at all, which should be a failed test rather than a test that hangs.
+    // An empty frame costs almost nothing, so frames alone are no bound: 64 of them can pass in under a
+    // millisecond, which on a PC the owner is gaming on is less than the upload thread may wait to be
+    // scheduled. The wait is therefore in time as well, and both have to run out.
     private const int MostFramesCarryingNothingInARow = 64;
+    private static readonly TimeSpan LongestWaitForAStagedChunk = TimeSpan.FromSeconds(5);
 
     private static readonly Rgba Black = new(0, 0, 0, 255);
 
@@ -44,6 +46,7 @@ internal static class Uploads
         var most = 0;
         var total = 0L;
         var carryingNothing = 0;
+        var sinceAChunkWasStaged = Stopwatch.StartNew();
         while (!Array.TrueForAll(textures, texture => texture.IsReady && !texture.IsCarryingAWrite))
         {
             renderer.BeginFrame(target, Black, clears: 1);
@@ -52,6 +55,10 @@ internal static class Uploads
             most = Math.Max(most, report.UploadedBytes);
             total += report.UploadedBytes;
             carryingNothing = report.UploadedBytes == 0 ? carryingNothing + 1 : 0;
+            if (report.UploadedBytes > 0)
+            {
+                sinceAChunkWasStaged.Restart();
+            }
 
             // The textures' own bytes are all these frames can have to carry, so anything past that came from
             // a texture another test left half-uploaded and is being charged to this one.
@@ -61,10 +68,11 @@ internal static class Uploads
                     $"{frames} frames carried {total} bytes, more than the {bytesTheyHold} these {textures.Length} textures hold: a texture left half-uploaded elsewhere was charged to this test.");
             }
 
-            if (carryingNothing > MostFramesCarryingNothingInARow)
+            if (carryingNothing > MostFramesCarryingNothingInARow
+                && sinceAChunkWasStaged.Elapsed > LongestWaitForAStagedChunk)
             {
                 Assert.Fail(
-                    $"{carryingNothing} frames in a row carried none of the {bytesTheyHold - total} bytes still to reach the GPU of these {textures.Length} textures.");
+                    $"{carryingNothing} frames over {sinceAChunkWasStaged.Elapsed.TotalSeconds:F1} seconds carried none of the {bytesTheyHold - total} bytes still to reach the GPU of these {textures.Length} textures.");
             }
         }
 
