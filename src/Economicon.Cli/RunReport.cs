@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
-using Economicon.Core;
 using Economicon.Sim;
 
 namespace Economicon.Cli;
@@ -336,23 +335,17 @@ internal sealed class RunReport : IDisposable
         Flush();
     }
 
-    // A value as its own kind writes it: a hash as the digits the trail writes, a count as a whole number,
-    // an exact fraction as the decimal it prints as, which is the decimal a scenario file reads back.
+    // A value as its own kind writes it: a hash as the digits the trail writes, and anything else through
+    // the engine's own printer, so the report says a value exactly as a state query does.
     private void WriteTheValue(string field, AssertedKind kind, long raw)
     {
-        switch (kind)
+        if (kind == AssertedKind.Hash)
         {
-            case AssertedKind.Hash:
-                ReportJson.Hash(_writer, field, unchecked((ulong)raw));
-                break;
-            case AssertedKind.WholeNumber:
-                _writer.WriteNumber(field, raw);
-                break;
-            default:
-                _writer.WritePropertyName(field);
-                _writer.WriteRawValue(Fixed64.FromRaw(raw).ToString(), skipInputValidation: true);
-                break;
+            ReportJson.Hash(_writer, field, unchecked((ulong)raw));
+            return;
         }
+
+        AssertedValue.Stored(kind, raw).WriteTo(_writer, field);
     }
 
     private void FlushWhenTheBufferIsFull()

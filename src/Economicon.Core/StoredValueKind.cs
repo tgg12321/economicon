@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Economicon.Core;
+
+/// <summary>
+/// What the eight bytes of a value held in a world's state mean, which is what tells a reader how to print
+/// them. Every column of a table store, and every field of a component, is one of these three.
+/// </summary>
+public enum StoredValueKind
+{
+    /// <summary>
+    /// A count, a quantity of money, a tick: anything held as a <see cref="long"/>. Named for the numbers and
+    /// not for the C# type, which the naming rules do not allow in an identifier.
+    /// </summary>
+    WholeNumber,
+
+    /// <summary>A price, a rate or a ratio, held as a <see cref="Fixed64"/>.</summary>
+    ExactFraction,
+
+    /// <summary>
+    /// A reference to content, held as the dense ID a load gave the def. The number means nothing outside the
+    /// run that assigned it (moddability rule, "Stable, namespaced identity"): what maps it back to
+    /// <c>pack:name</c> is the ID table a snapshot carries.
+    /// </summary>
+    ContentReference,
+}

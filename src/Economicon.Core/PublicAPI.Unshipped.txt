@@ -558,6 +558,16 @@ Economicon.Core.StateQueryShape.Field = 2 -> Economicon.Core.StateQueryShape
 Economicon.Core.StateQueryShape.Row = 1 -> Economicon.Core.StateQueryShape
 Economicon.Core.StateQueryShape.Series = 4 -> Economicon.Core.StateQueryShape
 Economicon.Core.StateQueryShape.Store = 0 -> Economicon.Core.StateQueryShape
+Economicon.Core.StoredValue
+Economicon.Core.StoredValue.Equals(Economicon.Core.StoredValue other) -> bool
+Economicon.Core.StoredValue.Kind.get -> Economicon.Core.StoredValueKind
+Economicon.Core.StoredValue.StoredValue() -> void
+Economicon.Core.StoredValue.WriteTo(System.Text.Json.Utf8JsonWriter! writer) -> void
+Economicon.Core.StoredValue.WriteTo(System.Text.Json.Utf8JsonWriter! writer, string! name) -> void
+Economicon.Core.StoredValueKind
+Economicon.Core.StoredValueKind.ContentReference = 2 -> Economicon.Core.StoredValueKind
+Economicon.Core.StoredValueKind.ExactFraction = 1 -> Economicon.Core.StoredValueKind
+Economicon.Core.StoredValueKind.WholeNumber = 0 -> Economicon.Core.StoredValueKind
 const Economicon.Core.StateQuery.EntityForm = "pack:name/slot#reuse/field" -> string!
 const Economicon.Core.StateQuery.Form = "pack:name/row/field" -> string!
 const Economicon.Core.StateQuery.SeriesForm = "metric/pack:name" -> string!
@@ -568,3 +578,11 @@ static Economicon.Core.StateQuery.ReasonItIsNotAQuery(string? text, out Economic
 static Economicon.Core.StateQuery.operator !=(Economicon.Core.StateQuery left, Economicon.Core.StateQuery right) -> bool
 static Economicon.Core.StateQuery.operator ==(Economicon.Core.StateQuery left, Economicon.Core.StateQuery right) -> bool
 ~override Economicon.Core.StateQuery.Equals(object obj) -> bool
+override Economicon.Core.StoredValue.GetHashCode() -> int
+override Economicon.Core.StoredValue.ToString() -> string!
+static Economicon.Core.StoredValue.OfAContentReference(int denseId) -> Economicon.Core.StoredValue
+static Economicon.Core.StoredValue.OfAWholeNumber(long value) -> Economicon.Core.StoredValue
+static Economicon.Core.StoredValue.OfAnExactFraction(Economicon.Core.Fixed64 value) -> Economicon.Core.StoredValue
+static Economicon.Core.StoredValue.operator !=(Economicon.Core.StoredValue left, Economicon.Core.StoredValue right) -> bool
+static Economicon.Core.StoredValue.operator ==(Economicon.Core.StoredValue left, Economicon.Core.StoredValue right) -> bool
+~override Economicon.Core.StoredValue.Equals(object obj) -> bool
