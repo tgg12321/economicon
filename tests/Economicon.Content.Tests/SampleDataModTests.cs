@@ -28,7 +28,7 @@ public class SampleDataModTests
 
     private static readonly long[] TheBasePacksStepsOfThePatchedDef = [1, 2, 3];
 
-    private static readonly string[] WhatTheSetLeaves =
+    internal static readonly string[] WhatTheSetLeaves =
     [
         "sample:group-001", "sample:thing-001", "sample:thing-002", "sample:thing-parent", "sample:thing-heir",
         "sample:thing-own", "sample.mod:thing-added", "sample:thing-swap",
@@ -167,7 +167,7 @@ public class SampleDataModTests
     /// Where the mod's files are: copied beside the tests, as the committed test packs are, so a load reads
     /// the same bytes on every machine from a path no checkout layout decides.
     /// </summary>
-    private static string Folder =>
+    internal static string Folder =>
         Path.Combine(AppContext.BaseDirectory, "samplepacks", "SampleDataMod", "pack");
 
     private static BoundDef Named(string id)
