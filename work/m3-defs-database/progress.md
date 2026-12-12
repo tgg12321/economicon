@@ -1416,6 +1416,10 @@ finding 0, and the text assertion reading `content 15001`). Green after: 17 of 1
 GREEN in 428.7 s on the owner's PC (build 31.1 s, tests (all) 395.4 s, guard scan 2.1 s) - the run adversary
 round 1 found red is green here now.
 
+**CI.** Run `48909503977` on head `bf58ada` is green on every job: `check (windows-latest)`,
+`check (ubuntu-latest)`, `check (macos-latest)`, `native-aot` and `compare-trails`. That closes the *Gates*
+outcome adversary round 1 found unmet (the `../tradegame-game` gate is `finish-goal`'s to confirm).
+
 **What I looked at.** The resolved reference itself, through the public path a game uses: the failing run
 printed the bound value as `content 15001` and the green run reads dense ID 15001 back out of the database's
 content section as a `contentread:thing-` def, so the benchmark's 40,000 references resolve to real defs of
