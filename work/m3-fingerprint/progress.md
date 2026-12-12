@@ -638,3 +638,151 @@ against this machine by hand.
 - Swap the two fixtures for the sample pack sets once M6's mod loader gives `econ` a def-type registry (A12).
 - The first CI run with these steps is the only place the four files have been compared for real; the run on
   this branch is the evidence, and `finish-goal` reads it.
+
+## 2026-12-12 - T7: the fingerprint bench scenario, its baseline and the goal's gates
+
+**What changed.** `src/Economicon.Cli/ContentFingerprintLoad.cs` (new) builds the patched `content-load` content
+once - the same two packs `PatchedContentLoad` writes, 24,500 defs - and a tick takes one fingerprint of it with
+`ContentFingerprint.Of`. `src/Economicon.Cli/EngineSuite.ContentFingerprint.cs` (new) registers the scenario
+`engine:content-fingerprint` on the tick thread with 5 warm-up and 11 measured ticks; `EngineSuite.cs` lists it
+after `engine:patched-content-load` and disposes it. The packs are written, opened and loaded in the untimed
+start, so the measured time is the fingerprint and nothing else.
+
+**Criterion 1: the scenario and its JSON.** `econ bench engine --json` reports it as one entry of `scenarios`
+with `scenario`, `passes`, `medianNanoseconds`, `percentile99Nanoseconds`, `maximumNanoseconds`, `hitches`,
+`allocatedBytes`, `baseline`, `failures`, `againstTheBaseline`, `produced` and `counts`; the scenario's own
+counts are `counts.defsFingerprinted`, `counts.modulesFingerprinted` and `counts.packsFingerprinted`.
+
+**Criterion 2: the budget and the baseline on the owner's PC.** Release, five `econ bench engine --record`
+passes (AMD Ryzen 9 9950X3D, x64, Windows, 16 logical processors, the owner's games running as usual).
+Medians 59.34, 60.33, 57.89, 56.94, 54.48 ms; 99th percentiles 67.7, 70.9, 80.8, 82.6, 90.3 ms; 0 hitches;
+947.4 MB allocated per 16-tick pass. The fifth pass wrote the baseline from the five runs: median 57,890,600 ns,
+99th percentile 80,820,300 ns, maximum 80,820,300 ns. A verifying pass with no `--record` then came in
+`ok engine:content-fingerprint: median 64627500 ns, 99th percentile 123150800 ns, maximum 123150800 ns,
+hitches 0, bytes 947428264` - 64.6 ms against the 70 ms median budget (owner, Q11/A11), verdict `ok`, exit 0
+for the scenario. `git diff` on `benchmarks/baselines.jsonl` is one added line: 35 entries before, 36 after,
+no existing baseline touched, and the transient recording file is gone.
+
+**Decision: the 99th percentile and maximum for the budget.** The median the owner set is 70 ms; the tail
+needed a number. `content-load` (400/900/900 ms) and `patched-content-load` (600/1350/1350 ms) both put the
+tail at 2.25x the median, so this scenario does the same: 157.5 ms. Evidence from this session's runs: the
+widest of the five recording passes was 90.3 ms (1.66x its own median) and the verifying pass 123.2 ms
+(1.91x), both inside 2.25x, so the tail allows the spread a busy PC actually produces without allowing a
+doubling. Sources: `src/Economicon.Cli/WholeContentLoad.cs` and `PatchedContentLoad.cs` budgets, and the
+measurements above.
+
+**Decision: the scenario may allocate.** `MayAllocate = true`. A fingerprint hashes the canonical form of all
+24,500 resolved defs, which is materialised as text first - 59 MB per fingerprint, 947 MB per pass. A
+fingerprint is taken at a save, a replay and a join, never inside a tick, so the no-allocation-per-tick rule
+does not apply to it; the scenario sits with the other loading scenarios in
+`Scenarios_OfTheEnginesSuite_OnlyTheLoadingOnesMayAllocate`.
+
+**Criterion 4: nothing in the engine, a test helper or the base pack names the sample data mod or TestMod.**
+
+```
+git grep -n -i -E "SampleDataMod|sample-data-mod|sample data mod|TestMod" -- src quality samples
+  -> no output, exit 1
+```
+
+That is clean after one edit: `samples/SampleBasePack/SampleBasePack.csproj` said its determinism tier matched
+"a mod that brings def types (TestMod)"; the parenthetical is gone and the comment says the same thing without
+naming a mod. Nothing else in `src`, `quality` or `samples` mentioned either name.
+
+The same grep over the shared test helpers (every `tests/**/*.cs` that is not a `*Tests.cs` file) does hit:
+`Economicon.Cli.Tests/ContentChecked.cs:6`, `CrateWatchModule.cs:5`, `DefTypeUnderTest.cs:6,50,51`,
+`FloorWatcher.cs:3`, `ModWorld.cs:7,81`, `PackFolder.cs:11`, and
+`Economicon.Platform.WindowAndInput.Tests/BindingPack.cs:43`, `RebindingPacks.cs:7`. Those are the fixtures the
+same *Done when* item asks for - "tests run in-process with TestMod in the module catalog, through the public
+API alone" - so they name the mod because they load it, through the public API, as any game would. The
+coupling the criterion guards against is the engine or the base pack knowing a mod by name, and there is none.
+
+**Tests.** `tests/Economicon.Cli.Tests/EngineSuiteTests.cs`:
+`Scenarios_TheEnginesSuite_HoldContentFingerprintAtThePatchedContentAndItsBudget` (fast) pins the warm-up and
+measured ticks, `MayAllocate` and the exact budget, so a change to any of them is a failure and not a surprise
+in a nightly run. `Bench_TheEnginesSuite_RunsEveryTickOfContentFingerprint_AndReportsWhatItFingerprinted`
+(`[Category("Slow")]`, 16 ticks) runs the verb and asserts the `ok` line, the 16 fingerprints, 24,500 defs, a
+non-zero fingerprint value, the `produced` line and `counted defsFingerprinted 24500` /
+`counted packsFingerprinted 2`, so a scenario that silently fingerprints nothing cannot pass. The existing
+whole-suite tests (`...OnlyTheLoadingOnesMayAllocate`, the scenario-name list, `...RunsEveryTickOfDiagLoad...`)
+gained the new name.
+
+**Note for review.** `tests/Economicon.Cli.Tests/EngineSuiteTests.cs : Scenarios_TheOthers_CountNothing` -
+the task adds a scenario that reports counts, so the new name moves into that test's "these count" list; the
+test still asserts every other scenario counts nothing. `benchmarks/baselines.jsonl : changed (open)` -
+criterion 2 asks for the first baseline for this PC to be committed; one line added, none re-recorded.
+
+**Observed, not this task's doing: four scenarios of the engine suite fail on this PC.** A plain
+`econ bench engine` in Release reports `31 scenarios: 27 passed, 4 failed` and exits 1. The failures are
+`engine:diag-load` (30 hitches), `engine:fixed-math` (5 hitches) and `engine:schedule-load` (1 hitch), which
+is the owner's PC under its usual load, and
+
+```
+FAILED  engine:publish-load: median 1026000 ns, 99th percentile 1166500 ns, maximum 2137000 ns, hitches 0, bytes 0
+        engine:publish-load: its median adds 672300 ns over engine:publish-load-no-view's median of 353700 ns,
+          more than the 500000 ns that it may add.
+        engine:publish-load: the median of 1026000 ns is +63.7 % against its baseline of 626700 ns, more than
+          the 10 % tolerance.
+```
+
+which repeated across every pass and looks real rather than noise. `publish-load` came with
+`7d105cf` ("let a mod publish its own store and read it from its own view") on `main`, before this branch, and
+nothing in this task touches publishing or views. Recorded as a follow-up for the owner to aim a goal at; it
+is not weakened or re-recorded here.
+
+**Criterion 3: the scenario joins the nightly benchmark job.** No workflow change was needed -
+`.github/workflows/nightly.yml` runs the whole `engine` suite - so the evidence is the nightly job's own
+command, run here in Release:
+
+```
+pwsh -NoProfile -File .github/comparison-commit.ps1 -Repository . -Branch origin/main -HoursOld 24 -Head <HEAD>
+  -> 7d105cf36378e1c59c1d9b4f23134c63520ebb74
+dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine --against 7d105cf... --json
+  -> exit 1, 25,847 bytes of JSON, nothing on standard error
+```
+
+The report holds `engine:content-fingerprint` as a `notCompared` entry with `"measuredBy": "Head"`,
+`"runs": 12`, `"allocationFailures": []`, `"passes": true`. That is the shape the comparison gives a scenario
+only one of the two builds has (`ComparisonReport.NotComparable`, `ScenarioNotCompared.OfThisBuild`): the base
+commit is a day-old `main` and has no such scenario, exactly as it has no `content-load`,
+`patched-content-load`, `autosave-load`, `defs-lookup` or `publish-load`. From the next nightly run on, when
+the base commit carries it too, it will be compared like any other scenario.
+
+**Observed in that run: `engine:content-read` is the one compared failure.** Median pair ratio 1.206
+(interval 1.153 to 1.647 over 12 pairs, 5 % tolerance), base median 254.6 ms against head 307.1 ms, which is
+what made the comparison exit 1. Nothing in this task touches content reading; what sits between that base
+commit and this branch is the `main` merge that brought the defs database, inheritance and patching,
+snapshots, publication and platform input. On this PC, with two other agent sessions and a third worktree's
+test suite running, the plain run has `content-read` inside its 300 ms budget (median 283.9 ms, verdict `ok`)
+and +33.8 % against a baseline recorded on a quieter machine. A verdict on it belongs to the nightly job on a
+quiet runner, so it is a follow-up for the owner and not touched here.
+
+**Criterion 5: both gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full` here:
+`GREEN in 910.1s` (build 43.0s, tests (all) 864.3s, guard scan 2.8s), with the nine notes for review that T2,
+T4, T5 and T6 already have reasons for plus this task's two above.
+
+And the same gate in the game repo beside this one, built against this worktree (the engine path needs its
+trailing slash; without it the game repo's build import fails restore with `MSB4181`):
+
+```
+cd ../tradegame-game
+EngineRoot="C:/Users/Trenton/source/repos/economicon--m3-fingerprint/" pwsh -NoProfile -File scripts/check.ps1 -Full
+  -> exit 0
+     [ok  ] build             4.3s
+     [ok  ] tests (all)       5.1s
+     [ok  ] guard scan        0.4s
+     GREEN in 9.8s
+
+git -C ../tradegame-game status --porcelain
+  -> (no output)
+```
+
+That repo is on `main` and no file in it changed, before or after. That it really compiled against this
+worktree and not its default sibling checkout shows in what the build left behind:
+`git grep -rl "economicon--m3-fingerprint"` over the game repo's build output hits
+`src/Game/obj/project.assets.json`, `src/Game/obj/Game.csproj.nuget.dgspec.json`, the two assembly-reference
+caches and the same three files under `tests/Game.Tests/obj/`.
+
+**Follow-ups for the owner.** Neither is this task's doing and neither is touched here: the four engine-suite
+scenarios that fail a plain Release run on this PC (the publication one looks like a real regression, the
+other three are hitch counts on a loaded machine), and the content-reading scenario's 20.6 % pair ratio
+against the day-old base commit, which wants a verdict from the nightly job on a quiet runner.

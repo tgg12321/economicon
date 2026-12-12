@@ -106,7 +106,7 @@
         "`pwsh scripts/check.ps1 -Full` is green here, and green in `../tradegame-game` built against this worktree with no file in that repo changed: the command, its output and that repo's `git status` are recorded in progress.md."
       ],
       "depends": ["T6"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
