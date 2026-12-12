@@ -1258,3 +1258,49 @@ and no existing entry changed (`1 insertion(+)`).
 
 - `engine:jobs-load-1-thread` reported +10.6 % against its baseline in one run of the suite and +1 % in
   another; it passes its budget either way and is not this goal's code. Worth a look if it keeps drifting.
+
+## Adversary round 1 (2026-12-12)
+
+**Verdict:** FIX FIRST. The agent ran the full gate itself (GREEN in 448.5s), `econ bench engine --json` in
+Release (30 passed, `engine:patched-content-load` median 289.7 ms against its 600 ms budget), killed seven
+deliberate mutations, and confirmed determinism, the chain limit, moddability and the visibility verbs. Two
+findings block; both become tasks (T10, T11). Its notes and risks are recorded below and in the summary.
+
+### Finding 1 (goal gap, becomes T10): stage (c) needs two runs to list every kind
+
+`ContentLoad.Of` returns on `!defs.Ok` before `DefReferences.Of` runs (src/Economicon.Content/ContentLoad.cs,
+the gate above the reference stage), so any resolving fault anywhere in a pack set suppresses every
+broken-reference error in it, including references held by defs that resolved cleanly. goal.md's *References to
+removed defs* item asks that "the stage-(c) pack set holding every stage-(c) kind (this goal's and
+`m3-defs-database`'s) reports all of them in one run", and the owner's check step 2 asks the same of the seeded
+set. Probe: a base pack with `sample:a` (needs `sample:b`), `sample:b` and an orphan `sample:c` whose parent
+does not exist, plus a mod that removes `sample:b`, reports `missing-parent` alone; the same files with only the
+reference broken report that reference, so it genuinely takes two runs.
+
+We accept the finding. A13 reasoned that a reference fault on an unresolved def would be a follow-on of the
+earlier fault, which is true for that def but not for a def that resolved cleanly and merely points at a
+removed ID, and goal.md's no-follow-on rule is written per def ("a def that cannot be resolved is not checked
+for missing required fields"), not per stage. A13 is reversed by T10 and will be rewritten as the assumption
+T10 settles.
+
+### Finding 2 (bug, becomes T11): a field written beside an operation is silently dropped
+
+`DefSet.ReadEntry` keeps `type`, `id`, `parent` and the one operation name and ignores every other member of an
+operation entry, and `Checked` checks only the operation's body against the def type, so
+`{ "type": ..., "id": ..., "count": 99, "patch": { "label": "patched" } }` loads with no error and `count` never
+takes effect. The same mistake on a plain declaring def is caught as `unknown-field`. The patch form and the def
+form differ only by one level of nesting, so writing the field at the wrong level is the likeliest modder
+mistake in the feature, and goal.md's *Precise errors* item asks for a boundary error for "the operation forms
+*Agents decide* rules out" while the workflow asks a mechanism to "fail with a clear message on anything else".
+Probes: a field beside `patch`, beside `add` and beside `remove` each load with no error; the plain-def contrast
+probe reports `unknown-field` as it should.
+
+### Round 1 findings we did not turn into tasks
+
+None: the agent raised no finding we disagree with. Its non-blocking notes (extensibility for cleared optional
+fields, finer list operations, template parents; `Program.Main` still handing the verbs no `DefTypeRegistry`
+until M6) are already logged follow-ups or goal.md's own accommodation, and its three risks (the benchmark
+fixture's sizes are `const`s so it could not scale the fixture without a code edit; `DefResolvingFuzzTests`
+finds the sample packs by enumerating the folders beside it, so a later M3 child shipping a faulty-by-design
+pack would break it silently; `MergedFields.CannotBeMerged` looks unreachable through `DefSet.Of`) go to the
+summary as follow-ups.

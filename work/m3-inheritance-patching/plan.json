@@ -174,6 +174,41 @@
       "passes": true,
       "blocked_by": null,
       "notes": "Outcome 11. content-load is m3-defs-database's scenario, so this task waits on it reaching main; T1's merge-only timing is the early warning that the budget is reachable. The suite and the baselines live under src/Economicon.Cli (EngineSuite.*, BaselineFiles) and a baseline is an owner-open file: a one-line reason in progress.md, never a re-record to get green."
+    },
+    {
+      "id": "T10",
+      "title": "Report broken references beside the resolving faults, so one run lists every stage-(c) kind",
+      "acceptance": [
+        "The reference stage runs over the defs that did resolve instead of being skipped whenever the resolving stage found a fault: the seeded pack set that holds every stage-(c) kind, this goal's and `m3-defs-database`'s, makes `econ content validate --json` exit 1 and report all of them in one run, each exactly once with pack, file, line, stage, kind and the IDs involved.",
+        "A def that never resolved (a missing parent, a parent in a cycle, an operation that hit nothing, directly or through others) gets no reference error of its own, with a test: the no-follow-on rule stays per def.",
+        "The adversary's probe passes: a base pack declaring a def that refers to a second def, that second def, and a third def whose parent does not exist, plus a mod that removes the second def, reports the missing parent and the broken reference in one run, each at its own line.",
+        "`ContentValidateResolvingTests.ContentValidate_EveryResolvingFaultBesideAReferenceToARemovedDef_...` is rewritten to assert every kind in one run, with a one-line reason in progress.md; the same packs without the faults still exit 0 with no errors, and stage (c) still runs only when stages (a) and (b) found none.",
+        "A13 in questions.md is rewritten as the assumption this task settles (reporting the two halves of stage (c) together), with what it would cost to change later."
+      ],
+      "depends": [
+        "T4",
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 1. Outcome 9's 'all of them in one run'. The gate is the `if (!defs.Ok) return` above `DefReferences.Of` in src/Economicon.Content/ContentLoad.cs; `DefSet.Of` already knows which defs resolved (the unresolved ones have no resolved form), so the reference stage needs a way to skip exactly those and the resolving faults have to flow into the same fault builder in ContentError.InReadOrder. Keep the design's stage order (section 7): stages (a) and (b) still gate stage (c) as a whole."
+    },
+    {
+      "id": "T11",
+      "title": "Refuse a field written beside an operation instead of dropping it",
+      "acceptance": [
+        "A member of an operation entry that is not `type`, `id`, `parent` or the operation's own name is a boundary error at its own line, with pack, file, line and a plain message that says the field does not belong beside the operation and names where it belongs (inside the operation's body), with a test for a field beside each of `add`, `replace`, `patch` and `remove`.",
+        "The adversary's three probes pass: a field beside `patch`, beside `add` and beside `remove` each report the error rather than loading clean, and the field's value never silently takes effect or silently vanishes.",
+        "A plain declaring def keeps `m3-defs-binding`'s `unknown-field` behavior unchanged, with its test green, and a legitimate operation entry (`type`, `id`, the operation, and `parent` where it is allowed) stays free of the new error.",
+        "progress.md records the kind the error uses and why, and the T1 decision record's list of ruled-out operation forms gains this form."
+      ],
+      "depends": [
+        "T3",
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 2. Outcome 4's boundary errors ('the operation forms T1 ruled out') and the workflow's boundary rule. `DefSet.ReadEntry` (src/Economicon.Content/DefSet.cs) finds the operation through `OperationOf` and then ignores the entry's other members; `Checked` builds `new WrittenFields(operation.Body)` so only the body is ever visited. Report from ReadEntry at the stray member's own line, and keep the fuzz tests green (a generated entry with a stray field now has an expected error)."
     }
   ]
 }
