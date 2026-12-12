@@ -519,6 +519,7 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, ContentLoadName, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, PatchedContentLoadName, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, CoreLoadRunReport, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, CoreLoadReplay, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, SweepLoadSolo, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, SweepLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, AutosaveLoad, new ScenarioBaseline(0, 0, 0));

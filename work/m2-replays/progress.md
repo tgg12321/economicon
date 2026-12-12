@@ -1328,3 +1328,29 @@ already, and the workflow keeps every step it had.
   existing behaviour on a loaded PC, not something this scenario adds.
 - `econ bench` has no way to run one scenario, so proving a single scenario costs a full suite pass of about
   90 seconds. A filter would make a tight loop on one budget cheaper.
+
+## 2026-12-12 — Finishing: two slow-tier tests the goal's own additions had left behind
+
+The first full gate of the finish session was red on two tests the fast check never runs, both stale lists
+rather than broken behaviour:
+
+- `Economicon.Quality.Tests.EconProcessTests.UnknownVerb_ExitsTwo_...` spells the usage message's verb list out
+  as a literal, and `replay` (T6) was never added to it. **Reason for the test change:** the verb list grew by
+  the verb this goal adds; the test now expects `..., info, replay, rules, run, sweep`. The same message is
+  checked against `Verbs.Names` in `DiagCommandTests`, which is why nothing caught it earlier.
+- `Economicon.Cli.Tests.EngineSuiteTests.Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated`
+  records a zero baseline on the fake test machine for every scenario of the engine suite, and T10's
+  `engine:core-load-replay` had none. A missing baseline is a deliberate failure
+  (`ScenarioJudgement.WhatTheBaselineSays`), so the suite exited 1 on that one scenario while its own budget
+  and its zero-byte rule both held. **Reason for the test change:** one more
+  `baselines.Record(TestBench.Machine, CoreLoadReplay, ...)` line, the same zero-against-a-standing-clock
+  baseline the other thirty scenarios get. No budget and no real baseline moved.
+
+Both are the task's own behaviour change reaching a test that spells the old shape out, which the tests rule
+allows; neither loosens anything.
+
+**Follow-up** (not a task):
+
+- The engine suite's scenario list and that test's baseline list have to be kept in step by hand, and nothing
+  fails until the slow tier runs. The test could record a zero baseline for every scenario the suite reports
+  instead of naming them, which would make the next scenario free.
