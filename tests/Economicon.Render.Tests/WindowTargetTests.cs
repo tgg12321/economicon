@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using Economicon.Core;
@@ -25,7 +26,12 @@ public class WindowTargetTests
     // Frames enough that the swapchain cycles through every one of its images many times over.
     private const int FramesPresented = 100;
 
+    // Long enough for the slowest display server here to answer a resize (the owner's PC answers within the
+    // call), short enough that a resize that never arrives fails the test instead of hanging the suite.
+    private static readonly TimeSpan ResizeAnswer = TimeSpan.FromSeconds(5);
+
     private App _app;
+    private EventPump _pump;
     private JsonLinesLog _log;
     private Renderer _renderer;
     private OffscreenTarget _offscreen;
@@ -43,6 +49,7 @@ public class WindowTargetTests
         var drivers = TheDisplaysOwnDrivers();
         TestContext.Out.WriteLine($"video drivers asked for: {drivers}");
         _app = new App(videoDriver: drivers);
+        _pump = new EventPump(_app);
         _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
         _renderer = new Renderer(_app, Settings, _log);
 
@@ -107,7 +114,7 @@ public class WindowTargetTests
 
         var before = PresentSprites(target, FramesPresented);
         var sizeBefore = (before.TargetWidth, before.TargetHeight);
-        window.Resize(WindowWidth * 2, WindowHeight * 2);
+        Resized(window, WindowWidth * 2, WindowHeight * 2);
         var after = PresentSprites(target, FramesPresented);
         TestContext.Out.WriteLine(
             $"{FramesPresented} frames at {sizeBefore.TargetWidth} by {sizeBefore.TargetHeight} pixels, then "
@@ -172,21 +179,45 @@ public class WindowTargetTests
     [Test]
     public void BeginFrame_ForAWindowResizedPastTheSizeLimit_ThrowsNamingTheSizeAndTheLimit()
     {
+        // A renderer of its own: the frame this test begins is meant to be refused, and a renderer whose
+        // frame was begun after all would carry that open frame into the next test (seen on the Linux build
+        // machine, run 48974869698).
+        using var renderer = new Renderer(_app, Settings, _log);
         using var window = new Window(_app, Title, WindowWidth, WindowHeight);
-        using var target = _renderer.CreateWindowTarget(window);
-        var tooWide = _renderer.MaxTargetSize + 1;
+        using var target = renderer.CreateWindowTarget(window);
+        var tooWide = renderer.MaxTargetSize + 1;
 
-        window.Resize(tooWide, WindowHeight);
+        Resized(window, tooWide, WindowHeight);
         TestContext.Out.WriteLine(
             $"asked for {tooWide} by {WindowHeight} logical, got "
                 + $"{window.WidthInPixels} by {window.HeightInPixels} pixels");
 
         var thrown = Assert.Throws<ArgumentOutOfRangeException>(
-            () => _renderer.BeginFrame(target, ClearColour, clears: 1));
+            () => renderer.BeginFrame(target, ClearColour, clears: 1));
         Assert.That(
             thrown.Message,
             Does.Contain(window.WidthInPixels.ToString(CultureInfo.InvariantCulture))
-                .And.Contain(_renderer.MaxTargetSize.ToString(CultureInfo.InvariantCulture)));
+                .And.Contain(renderer.MaxTargetSize.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    // A resize is a request to the display server, which answers with an event: on X11 and Wayland the size
+    // SDL reports right after the call is still the old one (the decision record in progress.md), so a test
+    // that read it straight away would judge the frame against a size the window no longer has. Draining
+    // events until the window says it is the size asked for is what a game's own frame loop does.
+    private void Resized(Window window, int width, int height)
+    {
+        window.Resize(width, height);
+
+        var waited = Stopwatch.StartNew();
+        while (window.Width != width || window.Height != height)
+        {
+            Assert.That(
+                waited.Elapsed,
+                Is.LessThan(ResizeAnswer),
+                $"the window was still {window.Width} by {window.Height} logical after being asked for "
+                    + $"{width} by {height}");
+            _pump.NextFrame();
+        }
     }
 
     // The sprite covers the middle half of the window in both directions, so a frame presented at the wrong

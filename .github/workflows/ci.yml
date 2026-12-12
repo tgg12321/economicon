@@ -64,7 +64,9 @@ jobs:
       - name: Start a virtual display (Linux)
         if: runner.os == 'Linux'
         run: |
-          Xvfb :99 -screen 0 1920x1080x24 &
+          # Wider than the renderer's 4,096-pixel limit, so the render tests can make a window bigger
+          # than the limit allows and see it refused.
+          Xvfb :99 -screen 0 5120x1440x24 &
           echo "DISPLAY=:99" >> "$GITHUB_ENV"
           # Its socket appearing is the X server being ready, and needs no package of its own to look at.
           for _ in $(seq 1 30); do
