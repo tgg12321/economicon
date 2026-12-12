@@ -109,7 +109,7 @@
         "T5"
       ],
       "passes": false,
-      "blocked_by": "waits on `m3-inheritance-patching` reaching main",
+      "blocked_by": null,
       "notes": "Outcome 4; goal.md, *Approach* step 4, and the risk \"Inheritance and patches change what is required\". `m3-inheritance-patching` has a goal folder but no plan and nothing on `main`, so this task is blocked, not an owner question (goal.md, *Dependencies and blocked work*): the orchestrating session restarts the autopilot when it lands. Until then T3's tests state what the loader on `main` states, which is that all five names are refused. Changing those tests is the agent's to do, with a reason, because this task changes that behaviour (workflow doc, *Settings and test changes are yours, with a reason*)."
     },
     {
