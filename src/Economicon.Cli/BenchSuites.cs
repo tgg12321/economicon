@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Economicon.Cli;
+
+/// <summary>
+/// The benchmark suites econ itself brings, and which of them one command line of <c>bench</c> asked for.
+/// Apart from <see cref="BenchCommand"/>, which runs a pass of whichever suite's scenarios it is handed,
+/// because a suite is made only once the command line has named it: the presentation suite's scenarios open a
+/// window and start SDL, and a verb that does not render must load neither
+/// (<c>SdlStaysUnloadedTests</c>).
+/// </summary>
+internal static class BenchSuites
+{
+    // The host is read for bench alone and not where the program starts, so econ info and econ diag still run
+    // on a machine whose CPU model cannot be read (questions.md, A12). The suite is disposed after the pass:
+    // it holds what the pass made. The engine's suite runs alone in this process, so it judges the budgets that
+    // are read off the whole process's counters (EngineSuite.AloneInItsProcess).
+    public static int Bench(
+        string[] options, TextWriter output, TextWriter error, TimeProvider time, Func<BenchmarkHost> host)
+    {
+        // A word starting with '-' in the suite's place is a mistyped option and no suite at all, which the
+        // verb itself reports as the usage error it is.
+        if (options is not [var suite, ..] || suite.StartsWith('-'))
+        {
+            return BenchCommand.Run(options, output, error, time, host, scenarios: default);
+        }
+
+        if (string.Equals(suite, PresentationSuite.Name, StringComparison.Ordinal))
+        {
+            using var presentation = new PresentationSuite();
+            return BenchCommand.Run(options, output, error, time, host, presentation.Scenarios());
+        }
+
+        if (string.Equals(suite, EngineSuite.Name, StringComparison.Ordinal))
+        {
+            using var engine = new EngineSuite { AloneInItsProcess = true };
+            return BenchCommand.Run(options, output, error, time, host, engine.Scenarios());
+        }
+
+        // Said here, before a suite is made, so the message names both of the engine's suites where the one
+        // that was built could only name its own.
+        return BenchCommand.UnknownSuite(error, suite, $"{EngineSuite.Name}, {PresentationSuite.Name}");
+    }
+}

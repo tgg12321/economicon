@@ -136,7 +136,7 @@ public sealed unsafe class TexturedQuad : IDisposable
 
     private SDL_GPUShader* CreateShader(string name, SDL_GPUShaderStage stage, uint samplerCount)
     {
-        var code = CompiledShader.Load(name, _app.GpuBackend, out var form);
+        var code = CompiledShader.Load(name, _app.DeviceBackend, out var form);
         fixed (byte* codeStart = code)
         fixed (byte* entryPoint = Encoding.UTF8.GetBytes(form.EntryPoint + '\0'))
         {

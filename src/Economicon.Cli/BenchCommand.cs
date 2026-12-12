@@ -19,16 +19,6 @@ internal static class BenchCommand
         "the stored baseline is information: a difference from it does not fail the run, and "
         + "--against <commit> is how a slowdown is judged.";
 
-    // The host is read for bench alone and not where the program starts, so econ info and econ diag still run
-    // on a machine whose CPU model cannot be read (questions.md, A12). The suite is disposed after the pass:
-    // it holds what the pass made. It runs alone in this process, so it judges the budgets that are read off
-    // the whole process's counters (EngineSuite.AloneInItsProcess).
-    internal static int OfTheEnginesSuite(string[] options, TextWriter output, TextWriter error, TimeProvider time)
-    {
-        using var engine = new EngineSuite { AloneInItsProcess = true };
-        return Run(options, output, error, time, BenchmarkHost.OfThisProcess, engine.Scenarios());
-    }
-
     // The suite first, then the options, as the usage line says: a word starting with '-' in the suite's place
     // is a mistyped option and not a suite nothing belongs to.
     internal static int Run(
@@ -60,6 +50,14 @@ internal static class BenchCommand
         return RunSuite(asked, output, error, time, host, scenarios);
     }
 
+    // Said the same way wherever it is found: by the verb, when nothing handed in belongs to the suite, and
+    // before a suite is made, when neither of the engine's own two was named (BenchSuites).
+    internal static int UnknownSuite(TextWriter error, string suite, string suites)
+    {
+        error.WriteLine($"Unknown suite '{suite}'. Suites: {suites}");
+        return ExitCode.UsageError;
+    }
+
     private static int Usage(TextWriter error, string[] options)
     {
         error.WriteLine(
@@ -85,8 +83,7 @@ internal static class BenchCommand
         var ofTheSuite = ScenariosOfTheSuite(options.Suite, scenarios);
         if (ofTheSuite.Count == 0)
         {
-            error.WriteLine($"Unknown suite '{options.Suite}'. Suites: {SuiteNames(scenarios)}");
-            return ExitCode.UsageError;
+            return UnknownSuite(error, options.Suite, SuiteNames(scenarios));
         }
 
         // The host and the baselines are read only once the command line and the suite hold up, so a usage

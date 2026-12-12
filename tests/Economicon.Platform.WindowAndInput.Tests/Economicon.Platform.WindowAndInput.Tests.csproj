@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.Platform.WindowAndInput.Tests</RootNamespace>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated
+         (work/m1-measurement/progress.md, T2). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Economicon.Platform/Economicon.Platform.csproj" />
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <!-- ActionsReachTheSimTests plays the world a bound action's command reaches inside a loopback session,
+         which is the only way presentation reaches the sim. A test project may name both sides; no project
+         under src/ does (PresentationArchitectureTests). -->
+    <ProjectReference Include="../../src/Economicon.Session/Economicon.Session.csproj" />
+    <!-- The stand-in mod whose command type a bound action gives: a mod's own action ID, command type and
+         payload, through the public API a mod has. No engine project names it. -->
+    <ProjectReference Include="../../testmods/TestMod/TestMod.csproj" />
+    <!--
+      The packs ModRebindingTests loads, copied beside the test as a player's pack folders would sit on disk.
+      The whole folder comes over, as it does for Economicon.Content.Tests, so this line names no mod.
+    -->
+    <Content Include="../../testmods/packs/**/*" LinkBase="testpacks" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

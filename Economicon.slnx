@@ -34,6 +34,7 @@
     <Project Path="tests/Economicon.Testing.BackgroundCollection.Tests/Economicon.Testing.BackgroundCollection.Tests.csproj" />
     <Project Path="tests/Economicon.Sim.Tests/Economicon.Sim.Tests.csproj" />
     <Project Path="tests/Economicon.Platform.Tests/Economicon.Platform.Tests.csproj" />
+    <Project Path="tests/Economicon.Platform.WindowAndInput.Tests/Economicon.Platform.WindowAndInput.Tests.csproj" />
     <Project Path="tests/Economicon.Render.Tests/Economicon.Render.Tests.csproj" />
     <Project Path="tests/Economicon.RenderSmoke.Tests/Economicon.RenderSmoke.Tests.csproj" />
     <Project Path="tests/Economicon.Content.Tests/Economicon.Content.Tests.csproj" />

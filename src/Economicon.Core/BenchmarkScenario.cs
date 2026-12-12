@@ -97,6 +97,15 @@ public sealed class BenchmarkScenario
     public Func<long>? AllocatedOnOtherThreads { get; init; }
 
     /// <summary>
+    /// What the scenario puts in place before each tick, warm-up and measured alike, handed the tick's
+    /// number: the events, input or rows the tick is to work through. It runs outside the time the tick is
+    /// measured by, because preparing is not the work a budget is a promise about, and inside the byte count,
+    /// because nothing a measured tick's thread does may allocate. None when the tick needs nothing put in
+    /// place, which is the default.
+    /// </summary>
+    public Action<long>? BeforeEachTick { get; init; }
+
+    /// <summary>
     /// The parallel work the scenario's tick does, for the report to carry beside its times. None when the
     /// scenario says nothing about it, which is the default.
     /// </summary>
