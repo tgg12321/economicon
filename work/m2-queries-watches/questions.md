@@ -213,3 +213,50 @@ snapshot's own answer. (c) Save the samples in the snapshot: more bytes in every
 **To change it later:** (b) is one line and still wrong. (c) is a snapshot format change, which is the
 owner's: the saved samples would need their own section and the series' own bounds, and every store hash
 recorded today would move.
+
+## A16 (T6, 2026-12-12): A query naming nothing the snapshot holds exits with the code a failed claim uses
+**Question:** which of the CLI's exit codes should `econ inspect <snapshot> <query>` give when the query names
+a store, row, field, entity or series the snapshot does not hold?
+**Options:** (a) 1, the code a scenario whose claim failed gives: the command line is a command line and the
+file is a snapshot, so neither is wrong; the asking simply has that answer. (b) 2, a usage error: the query is
+part of the command line, so a name nothing answers is a bad command line. Against it: whether a name answers
+depends on the file, not the command line, so the same command line would be a usage error for one file and
+fine for another, and a script could not tell a typo from a world that lacks the store. (c) 3, an engine
+error: nothing went wrong in the engine, so a script watching for real failures would see them everywhere.
+(d) 4, the code `econ content` gives for a name it does not have: closest in meaning, but it is the code for a
+name no *content* database has, and a caller testing for 4 today means content.
+**Chosen:** (a) 1, declared in the dispatch table as "the snapshot holds no store, row, field, entity or
+series of the name the query gives", so `econ help --json` lists it. A malformed query - one that is not a
+query at all, like a row that is not a number - stays 2, and an unreadable snapshot stays 3. Five tests pin
+it: `Inspect_OfAQueryTheSnapshotHoldsNothingOf_ExitsOne_SayingWhatItHasNot` with four names (a store, a row,
+a field, a metric series) and `Inspect_OfAMalformedQuery_ExitsTwo_SayingWhatAQueryLooksLike` with three.
+**To change it later:** One constant and the dispatch table's one line; the tests name the code once each.
+
+## A17 (T6, 2026-12-12): The page an answer starts at is given as "from", the same word the answer prints
+**Question:** `econ content` skips entries with `--skip <count>`. What should the option be called that says
+which entry of a snapshot's list or a query's page to start at?
+**Options:** (a) `--from <index>`, matching the `from` an answer's JSON prints and the `next` it hands back,
+so paging is "pass back what next said". (b) `--skip <count>`, matching `econ content`: one word across the
+CLI, but an answer's own JSON says `from` and `next`, so a reader would hold two words for one number.
+**Chosen:** (a). The number a caller passes is the number the previous answer printed, under the same name.
+**To change it later:** One case of the option switch and the usage line; `--skip` could be added beside it.
+
+## A18 (T6, 2026-12-12): The text form of an answer is written from the JSON the engine produced
+**Question:** should the text form of a query's answer read the saved state itself, or the JSON the engine
+already wrote?
+**Options:** (a) parse the answer's JSON and print a line per field (`AnswerText`): text and `--json` cannot
+disagree, and an answer shape the engine grows next prints without a change here. (b) A second renderer
+reading the world's stores: no JSON parse per command, and two paths that can drift - a field added to the
+JSON would silently go missing from the text.
+**Chosen:** (a). One answer, two renderings of it. The parse is of an answer already bounded to a page, so it
+costs a page and never the store. Pinned by
+`Inspect_OfAQueryAsText_PrintsTheAnswerWithItsTotalAndNextPage`.
+**To change it later:** (b) is a new file and the tests that each shape prints; nothing else moves.
+
+## A19 (T6, 2026-12-12): A page of a thousand rows is the most one command prints
+**Question:** what is the largest page `econ inspect` will print for an answer or a list?
+**Options:** (a) 1,000, which is what T4 measured a query of the engine's largest scenario world at and what
+the suite's own cost test already uses. (b) The engine's own largest page, whatever a caller asks for: a
+command could print a store of a million rows to a terminal, which the bounded-output rule forbids.
+**Chosen:** (a). A limit over it is a usage error naming the bound.
+**To change it later:** One constant, and the two tests that name 1,000.

@@ -636,3 +636,133 @@ changing the snapshot's byte form, which is the owner's.
 - The query budget has 8 ms of headroom at 32 MB of stores on a quiet PC, and the cost is linear in the whole
   world's compressed size: a world several times larger will not answer a snapshot query inside 100 ms by this
   path. T9 records the number against a baseline so the trend is visible.
+
+## 2026-12-12 - T6: `econ inspect`, a snapshot's summary, a query's answer and every exit code
+
+`econ inspect <snapshot> [<query>]` is a verb of the dispatch table. With no query it prints the snapshot's
+summary - the tick, every store by `pack:name` with its size and hash, the ID table's sections, the chunks and
+the uncompressed total - bounded with `--limit`, `--from`, a total and a "showing m to n" line, as text and
+with `--json`. With a query it reads the state back into a world of the modules that registered those stores
+and prints the answer, which with `--json` is byte for byte the JSON the public call writes on a live world of
+the same state.
+
+**What changed:** `src/Economicon.Cli/InspectCommand.cs` (the verb, now taking a `VerbHost` so it reaches the
+catalog and the clock), `InspectOptions.cs` (the optional positional query and `--entities`), `SnapshotWorld.cs`
+(finding the modules and reading the state back), `AnswerText.cs` (the text rendering, from the answer's own
+JSON), `ExitCode.cs` (`NothingInTheSnapshot = 1`), `ModuleCatalog.cs` (`Ids` and `MadeWithWhatTheyDependOn`,
+both internal), `Verbs.cs` (the `--entities` option and the new exit code in `inspect`'s entry), and the
+summary's parts from the earlier cycles (`SnapshotReport`, `SnapshotListing`, `SummarizedStore`,
+`SummarizedIdSection`, `Counted`).
+
+**Evidence:** fast check `GREEN in 51.5s`. 39 tests under `FullyQualifiedName~Inspect`, all passing in 179 ms:
+`InspectSummaryTests` (3, one a golden), `InspectRefusalTests` (12), `InspectQueryTests` (15 cases over 7
+tests) and the `HelpCommandTests` cases that walk every verb of the table. The criteria, each against the test
+that proves it:
+
+1. the summary, text and `--json`, golden `InspectSummary.verified.txt`, paging:
+   `Inspect_OfASnapshot_PrintsItsTickStoresIdsAndChunks`, `..._WithJson_WritesTheSummaryAsJson`,
+   `..._WithALimitAndAFrom_ListsThatPageOfEachList`.
+2. the answer, byte-equal with the public call: `Inspect_OfAQueryWithJson_WritesWhatThePublicCallWrites` and
+   `Inspect_OfEveryShapeOfQueryWithJson_...` over a store, a row, a field and a component store; paging by
+   `Inspect_OfAQueryAtAPage_AnswersThatPageAlone`; text by `Inspect_OfAQueryAsText_...`.
+3. every exit code: 0 (above), 1 (`Inspect_OfAQueryTheSnapshotHoldsNothingOf_ExitsOne_...`, four names),
+   2 (`Inspect_OfAMalformedQuery_ExitsTwo_...` and the six option cases of `InspectRefusalTests`),
+   3 (`Inspect_OfAQueryWithFewerEntitiesThanTheSnapshotHandedOut_ExitsThree_SayingTheBound` and
+   `Inspect_OfAQueryOnASnapshotNoModuleOfTheCatalogRegistered_ExitsThree_NamingTheStore`).
+4. a snapshot that cannot be read: `InspectRefusalTests` covers missing, cut short, a changed byte and over
+   `--max-bytes`, each exit 3 with the bounded reader's own message.
+5. `econ help --json` lists `inspect` with its five options and four exit codes by construction, from the one
+   dispatch table; `HelpCommandTests` walks the table. No help golden file exists, and no `Verbs.Formats`
+   entry was added: a format entry needs a `docs/formats/` document, and the snapshot byte form has none yet
+   (follow-up below).
+
+**Looked at, not only tested:** a temporary test wrote a snapshot of a `TurnOrderModule` world (two ticks) to
+scratch, and the built `econ` binary was run against it: the summary as text (`snapshot of tick 2, 171
+uncompressed bytes`, 2 stores with their hashes, 1 chunk, 1 ID section) and as `--json`; the store query as
+text (`1 row` / `next none`) and the row query as `--json`; a field query; `--from 3` past the end (exit 1,
+"has no row 3 to start a page at: it has 1"); `engine:nope` (exit 1, naming the two stores the world has);
+`metric/engine:nope` (exit 1, saying a snapshot holds stores and not samples); a row named `x` (exit 2, with
+the usage line); a missing file (exit 3); and `econ help --json`, whose `inspect` entry printed all five
+options and all four exit codes. One run was informative in the wrong direction first: a snapshot of a
+4-by-3 `AutosaveLoadModule` grid was refused with exit 3 because the catalog's own module registers the
+scenario's million-row grid, so the saved bytes are not that store's - which is the refusal criterion 3 and 4
+ask for, naming the store and the byte. The scratch folder and the temporary test were deleted.
+
+### Decision: how the modules of a snapshot's world are found (T6, 2026-12-12)
+
+**The question:** `World.Restore` takes the saved state only into a world whose stores are exactly the saved
+world's (`src/Economicon.Sim/World.Restore.cs`), and a snapshot holds no module list - that belongs to a save's
+metadata, which M6 (`m2-saves`) adds. So the verb must decide which modules to build the receiving world from.
+
+**Options:**
+- (a) every module of the catalog, always. Refuses any snapshot of a smaller world: the engine's own
+  `autosave-load` world has two modules of the catalog's five, so the owner's own hand check would fail.
+- (b) a `--modules` or `--scenario` option naming them. Works, but the goal's own usage is
+  `econ inspect <snapshot> <query>` with nothing else, so the common call would always need a second lookup.
+- (c) a module section in the snapshot's byte form. Pre-empts `m2-saves`, moves every store hash recorded
+  today, and is the owner's decision (a format change).
+- (d) **one probe world per catalog module, matched by the stores it registers.** A module is part of the
+  receiving world when every store it (and what it depends on) registers is in the snapshot; stores no module
+  accounts for are named in a refusal. No new engine API, no format change, no option to pass.
+- (e) a tolerant restore that takes whatever stores match. Changes what a restore means for saves and replays
+  too, which is the opposite of M6's exactness.
+- (f) read the module list from the run folder's `report.json`. Ties `inspect` to a snapshot sitting beside the
+  run that wrote it; a snapshot moved anywhere else stops working.
+- (g) one all-catalog probe world plus a new public `World` accessor from store to module. Grows
+  `Economicon.Sim`'s public API for a mechanism `m2-saves` deletes.
+
+**Sources and measurements:** no external source decides this; the evidence is this repository and three
+experiments run this session. (1) A scenario naming all five catalog modules runs: exit 0, 223 systems - the
+modules coexist. (2) Each catalog module built and ticked alone: `diag:load` 11 systems, `engine:schedule-load`
+201, `engine:core-load` 13, `engine:autosave-load` 1, `engine:turn-order` 1 - every one stands alone, so a
+probe world per module is always buildable. (3) Six probe worlds (the five engine modules and the test mod's)
+built in **30 ms in all**, and the union of the test mod's modules' stores is exactly the seven stores of the
+summary golden. Read this session: `src/Economicon.Sim/World.Restore.cs` (what a restore refuses),
+`src/Economicon.Persistence/SavedWorld.cs:148` (`StoreIdAt` is explicit on `ISavedWorldState`, so store names
+are read without hashing anything), `src/Economicon.Sim/WorldBuilder.cs` (what a world must be given).
+
+**Chosen:** (d). It answers the goal's own call with nothing extra passed, costs a module registration per
+catalog module (30 ms for six) and no tick, and adds no public API and no format change for a mechanism the
+saves goal will replace with the metadata's own module list. Its two weaknesses are written into
+`SnapshotWorld`'s remarks: a module whose stores are a subset of another's is always selected (it can only add
+systems, never change the store set, so the answer is the same), and a module that cannot be built alone
+accounts for no store - the verb then refuses, naming the stores no module accounts for, which is behavior a
+test pins (`Inspect_OfAQueryOnASnapshotNoModuleOfTheCatalogRegistered_ExitsThree_NamingTheStore`).
+
+**To change it later:** Cheap. `SnapshotWorld.Restoring` takes the saved world and returns the world its state
+went into; when a save carries its module list, that method reads the list instead of probing and everything
+above it is unchanged.
+
+### The receiving world's two numbers
+
+A snapshot says its seed and how many commands its queue held, so those are read from it (`Seed`,
+`QueuedCommandCount`). It does not say how many entity IDs its world could hold at once, and that is a build
+input, so it is a number the verb passes: `1 << 20` by default, which is well above any world the engine's own
+runs snapshot, and `--entities <count>` for a larger one. A snapshot of a world that handed out more IDs than
+the bound is refused by the restore, naming the bound (exit 3, with a test). Each world built here gets its
+own `MetricSampler` (a shared one refuses a metric ID it has already seen) and `Profiler`; the job scheduler
+and the `Stream.Null` log are shared, and the probe worlds take one entity ID because they are never ticked
+and never restored into.
+
+### Notes for review added by this task
+
+- `tests/Economicon.Cli.Tests/InspectSummary.verified.txt` (golden, changed): new in this task - it pins the
+  JSON of a snapshot summary, which criterion 1 asks a golden for. Written from the test mod's five-module
+  world; its chunk numbers are compressed bytes, so they depend on .NET's Brotli output (assumption noted
+  below).
+- The three `PublicAPI.Unshipped.txt` files are T1 to T5's and already have their reasons in those entries.
+
+### Follow-ups (not tasks)
+
+- The summary golden's `chunks.listed` numbers are compressed byte counts, so a change in .NET's Brotli
+  encoder would move them. The store sizes, hashes and the uncompressed total do not depend on it. If that
+  ever breaks on a runtime upgrade, the fix is to pin the chunk count and total and not each chunk's size.
+- The answer path catches `ArgumentException` to mean "the snapshot holds nothing of that name", which is what
+  every refusal of a query is today. A genuine argument bug inside the writer would also read as exit 1. A
+  refusal type of its own in the engine would separate them; nothing in the repo needs that distinction yet.
+- `Verbs.Formats` has no entry for the snapshot byte form or the summary's JSON, because a format entry points
+  at a `docs/formats/` document and none exists for snapshots. Worth one when the saves goal documents the
+  format it extends.
+- `--from` past the end of a store answers exit 1 with the engine's own message ("has no row 3 to start a page
+  at: it has 1"). An empty page with the total would be friendlier for a script walking pages; the engine's
+  refusal is the saved world's own answer, so changing it is a change to the public call, not to the verb.
