@@ -16,6 +16,9 @@ namespace Economicon.Cli;
 /// </summary>
 public sealed partial class EngineSuite
 {
+    /// <summary>The name of the scenario, which <c>command-load</c>'s allowance is read against.</summary>
+    public const string CoreLoadName = $"{Name}:core-load";
+
     private MetricSampler? _coreLoadMetrics;
     private JsonLinesLog? _coreLoadLog;
     private World? _coreLoadWorld;
@@ -38,7 +41,7 @@ public sealed partial class EngineSuite
     // twelve systems took, the state its last tick left - the world's final state hash and every store's -
     // and the entities it left alive.
     private BenchmarkScenario CoreLoadScenario() =>
-        new($"{Name}:core-load", CoreLoadWarmUpTicks, CoreLoadMeasuredTicks, CoreLoadBudget, StartCoreLoad)
+        new(CoreLoadName, CoreLoadWarmUpTicks, CoreLoadMeasuredTicks, CoreLoadBudget, StartCoreLoad)
         {
             ParallelWork = CoreLoadWork,
             Systems = () => SystemTimesOf(_coreLoadWorld),
@@ -62,16 +65,40 @@ public sealed partial class EngineSuite
     private Action<long> StartCoreLoad(TimeProvider time)
     {
         var module = new CoreLoadModule();
-        var profiler = new Profiler(time, RingCapacity, CoreLoadThreads);
         var metrics = new MetricSampler(RingCapacity);
         var log = new JsonLinesLog(Stream.Null, WorldId, LogLevel.Information);
+        var world = ACoreLoadWorldFilledToSize(time, module, metrics, log);
+
+        // A pass of its own for every start, as diag-load has: the sampler holds its meters and the log its
+        // thread until they are disposed, so the pass before this one goes now and the last one on dispose.
+        _coreLoadMetrics?.Dispose();
+        _coreLoadLog?.Dispose();
+        _coreLoadMetrics = metrics;
+        _coreLoadLog = log;
+        _coreLoadWorld = world;
+
+        // One reading of the pool for every pass, as everything else of a pass is made here. Made after the
+        // fill ticks, so the threads it meets are the threads that will run the measured ticks.
+        _coreLoadWorkers = new WorkerBytes(_coreLoadJobs, CoreLoadThreads);
+
+        return _ => world.Advance();
+    }
+
+    // The scenario's world, filled to the size it churns at: built here rather than in the start above so
+    // that the same world is what the session scenario plays (EngineSuite.CoreLoadInSession.cs) and the two
+    // medians of one pass differ by the session alone. Filling takes a tick of the world per thousand
+    // entities, through the same command buffer a measured tick records into, and those ticks are the
+    // world's setup and not ticks the pass measures.
+    private World ACoreLoadWorldFilledToSize(
+        TimeProvider time, CoreLoadModule module, MetricSampler metrics, JsonLinesLog log)
+    {
         var world = new WorldBuilder([module])
         {
             Seed = new WorldSeed(Seed),
             Time = time,
             Log = log,
             Metrics = metrics,
-            Profiler = profiler,
+            Profiler = new Profiler(time, RingCapacity, CoreLoadThreads),
             Jobs = _coreLoadJobs,
             ChunkSize = CoreLoadModule.ScenarioChunkSize,
             MaximumLiveEntityIds = module.Entities,
@@ -91,18 +118,6 @@ public sealed partial class EngineSuite
             world.Advance();
         }
 
-        // A pass of its own for every start, as diag-load has: the sampler holds its meters and the log its
-        // thread until they are disposed, so the pass before this one goes now and the last one on dispose.
-        _coreLoadMetrics?.Dispose();
-        _coreLoadLog?.Dispose();
-        _coreLoadMetrics = metrics;
-        _coreLoadLog = log;
-        _coreLoadWorld = world;
-
-        // One reading of the pool for every pass, as everything else of a pass is made here. Made after the
-        // fill ticks, so the threads it meets are the threads that will run the measured ticks.
-        _coreLoadWorkers = new WorkerBytes(_coreLoadJobs, CoreLoadThreads);
-
-        return _ => world.Advance();
+        return world;
     }
 }

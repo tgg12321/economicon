@@ -31,7 +31,7 @@ public class ContentValidateDefsTests
             "rate": 0.5,
             "enabled": true,
             "label": "one",
-            "needs": "sample:thing-002",
+            "needs": "sample:thing-001",
             "steps": [1, 2],
             "measure": { "weight": 0.25, "limit": 4 }
           }
@@ -397,7 +397,7 @@ public class ContentValidateDefsTests
             Instead("\"count\": 1,", "\"count\": 1, \"nope\": 1,"),
         "a field of the wrong type" => Instead("\"enabled\": true", "\"enabled\": \"yes\""),
         "a field written as null" => Instead("\"label\": \"one\"", "\"label\": null"),
-        "a reference that is not a name" => Instead("\"needs\": \"sample:thing-002\"", "\"needs\": \"Not A Name\""),
+        "a reference that is not a name" => Instead("\"needs\": \"sample:thing-001\"", "\"needs\": \"Not A Name\""),
         "a def id that is not a name" => Instead("\"id\": \"sample:thing-001\"", "\"id\": \"Not A Name\""),
         "a required field left out" => Instead("\"enabled\": true,", string.Empty),
 

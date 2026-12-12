@@ -3,6 +3,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using Economicon.Content;
+using Economicon.Core;
 
 namespace Economicon.Cli;
 
@@ -33,6 +34,9 @@ internal sealed record ContentOptions
     /// <summary>The path to answer for, for <see cref="ContentVerb.File"/>.</summary>
     public required string Path { get; init; }
 
+    /// <summary>The def to print, for <see cref="ContentVerb.Def"/>, and null for every other verb.</summary>
+    public required NamespacedId? Id { get; init; }
+
     /// <summary>
     /// The command line, or null when it is not one. Nothing is read from disk until it holds up, so a usage
     /// error is reported as one even where no pack could have been read.
@@ -62,6 +66,8 @@ internal sealed record ContentOptions
         "validate" => ContentVerb.Validate,
         "file" => ContentVerb.File,
         "rules" => ContentVerb.Rules,
+        "def" => ContentVerb.Def,
+        "ids" => ContentVerb.Ids,
         _ => null,
     };
 
@@ -79,6 +85,7 @@ internal sealed record ContentOptions
         private int _limit = DefaultLimit;
         private int _skipped;
         private string _path = string.Empty;
+        private NamespacedId? _id;
 
         /// <summary>Reads the option or the pack at <paramref name="at"/> and moves past it.</summary>
         public bool Read(string[] options, ref int at)
@@ -111,7 +118,9 @@ internal sealed record ContentOptions
         /// <summary>The whole command line, or null when what was read is not one.</summary>
         public ContentOptions? Whole()
         {
-            if (_sources.Count == 0 || (verb == ContentVerb.File && _path.Length == 0))
+            if (_sources.Count == 0
+                || (verb == ContentVerb.File && _path.Length == 0)
+                || (verb == ContentVerb.Def && _id is null))
             {
                 return null;
             }
@@ -126,6 +135,7 @@ internal sealed record ContentOptions
                 Limit = _limit,
                 Skipped = _skipped,
                 Path = _path,
+                Id = _id,
             };
         }
 
@@ -136,6 +146,7 @@ internal sealed record ContentOptions
             "--limit" => SetLimit(value),
             "--skip" => SetSkipped(value),
             "--path" => SetPath(value),
+            "--id" => SetId(value),
             _ => false,
         };
 
@@ -187,6 +198,19 @@ internal sealed record ContentOptions
             }
 
             _path = value;
+            return true;
+        }
+
+        // A name that is not 'pack:name' is a mistake in what was asked for and not a def nobody declares:
+        // no pack could hold a def of it whatever the pack set is.
+        private bool SetId(string value)
+        {
+            if (verb != ContentVerb.Def || NamespacedId.ReasonItIsNotAnId(value) is not null)
+            {
+                return false;
+            }
+
+            _id = new NamespacedId(value);
             return true;
         }
 

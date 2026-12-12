@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics.Metrics;
 using Economicon.Core;
 using Economicon.Sim;
 
@@ -20,7 +21,25 @@ public sealed class StockroomModule(bool declaresItsWrite = true) : IModule
     /// <summary>The store's one column: how many crates each shelf holds.</summary>
     public const int CratesColumn = 0;
 
+    /// <summary>The mod's module ID, which a scenario file of the mod's own names it by.</summary>
+    public const string Named = $"{Pack}:stockroom";
+
+    /// <summary>
+    /// The mod's own metric series: how many crates a tick's delivery brought in, counted through the same
+    /// instruments the engine's own modules count through.
+    /// </summary>
+    public const string CratesDelivered = $"{Pack}:crates";
+
+    // The pack every name the mod brings is in: its module, its store, its system and its metric series.
+    private const string Pack = "testmod";
+
     private const int Shelves = 4;
+
+    /// <summary>
+    /// What one delivery brings in all: one crate for the first shelf, two for the second, and so on, which
+    /// is what the series is sampled at on a tick that has a delivery and nothing on a tick between two.
+    /// </summary>
+    public const int CratesADelivery = Shelves * (Shelves + 1) / 2;
 
     // Most ticks bring nothing, so the store's hash stands still between two deliveries.
     private const int TicksBetweenDeliveries = 3;
@@ -31,7 +50,7 @@ public sealed class StockroomModule(bool declaresItsWrite = true) : IModule
     /// <summary>The ID of the system that takes deliveries into the stockroom.</summary>
     public static NamespacedId System { get; } = new("testmod:delivery");
 
-    public NamespacedId Id { get; } = new("testmod:stockroom");
+    public NamespacedId Id { get; } = new(Named);
 
     public ModuleVersion Version => new(1, 0, 0);
 
@@ -46,7 +65,8 @@ public sealed class StockroomModule(bool declaresItsWrite = true) : IModule
         ArgumentNullException.ThrowIfNull(builder);
 
         var stock = builder.AddTableStore(Stock, Shelves, typeof(long));
-        builder.AddSystem(new SystemDeclaration(System, SystemPhase.Update, new Delivery(stock))
+        var crates = builder.Metrics.CreateMeter(Pack).CreateCounter<long>(CratesDelivered);
+        builder.AddSystem(new SystemDeclaration(System, SystemPhase.Update, new Delivery(stock, crates))
         {
             Writes = declaresItsWrite ? [Stock] : [],
         });
@@ -54,7 +74,7 @@ public sealed class StockroomModule(bool declaresItsWrite = true) : IModule
 
     // Every delivery puts one crate more on a shelf than on the shelf before it, so no two shelves and no
     // two deliveries leave the store the same.
-    private sealed class Delivery(TableStore stock) : ISystem
+    private sealed class Delivery(TableStore stock, Counter<long> delivered) : ISystem
     {
         public void Run(in SystemContext context)
         {
@@ -68,6 +88,8 @@ public sealed class StockroomModule(bool declaresItsWrite = true) : IModule
             {
                 crates[shelf] = checked(crates[shelf] + shelf + 1);
             }
+
+            delivered.Add(CratesADelivery);
         }
     }
 }

@@ -62,9 +62,12 @@ internal static class ContentReadPack
     /// <summary>The def type one of the pack's files holds, as a def file names it.</summary>
     public static NamespacedId TypeId(int type) => new($"{PackId}:{TypeIds[type]}");
 
-    // A def's own ID: the type's name and its place in that type's file, so 5,000 IDs of a type sort in the
-    // order they were written and a fault names the def a reader can find.
-    private static string DefId(int type, int def) =>
+    /// <summary>
+    /// A def's own ID: the type's name and its place in that type's file, so 5,000 IDs of a type sort in the
+    /// order they were written and a fault names the def a reader can find. Read by the lookup scenario too,
+    /// which asks the database for each of these defs' slots (<see cref="DefsLookupLoad"/>).
+    /// </summary>
+    public static string DefId(int type, int def) =>
         FormattableString.Invariant($"{PackId}:{TypeIds[type]}-{def:00000}");
 
     // The manifest: a modder's own, the three required fields and nothing else.

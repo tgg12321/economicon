@@ -23,11 +23,21 @@ internal sealed partial class DefBinding(JsonSerializerOptions options, Utf8Json
     private readonly List<ContentError> _faults = [];
     private readonly List<BoundField> _positions = [];
 
+    // The pack:name every reference field named. The record itself holds the target's dense ID alone, and
+    // no dense ID is known while a def file is still being read, so the names are kept here for the stage
+    // that reports an unresolved one and for a printed def (progress.md, T7).
+    private readonly List<BoundReference> _references = [];
+
     // A value's text as characters, for the two things that read one: a number's digits and a reference's
     // ID. One buffer for the whole load rather than a stack buffer per value, because a stack buffer is
     // cleared before it is used - 576 bytes a number, which a load of 200,000 numbers pays for twice over
     // in memory the processor has to write (progress.md, T10).
     private readonly char[] _text = new char[LongestNumberText];
+
+    // One ID per distinct target over the whole load, found by the characters of the file's own bytes. A
+    // pack holds tens of thousands of references and they name a few hundred defs between them, so an ID
+    // per reference is tens of thousands of strings a load pays a collection for (progress.md, T7).
+    private readonly Dictionary<string, NamespacedId> _targets = new(StringComparer.Ordinal);
 
     // The fields of one record type, read off the generated metadata, which never changes, so they are
     // worked out once for a load rather than once per def (progress.md, T9).
@@ -62,11 +72,14 @@ internal sealed partial class DefBinding(JsonSerializerOptions options, Utf8Json
         _requiredFields = requiredFields;
         _faults.Clear();
         _positions.Clear();
+        _references.Clear();
         _written.Clear();
         IsClean = true;
     }
 
     public ImmutableArray<BoundField> Positions => [.. _positions];
+
+    public ImmutableArray<BoundReference> References => [.. _references];
 
     /// <summary>
     /// What is wrong with the def, in the one order the whole load reports in: the line each fault is at, and

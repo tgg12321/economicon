@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 
 namespace SampleBasePack;
@@ -7,8 +8,8 @@ namespace SampleBasePack;
 /// <summary>A second def type, whose fields are lists of every kind a list can hold.</summary>
 public sealed record GroupDef
 {
-    /// <summary>A list of references to other defs.</summary>
-    public required IReadOnlyList<NamespacedId> Members { get; init; }
+    /// <summary>A list of other defs, each held as its dense ID.</summary>
+    public required IReadOnlyList<ContentRef> Members { get; init; }
 
     /// <summary>A list of nested records.</summary>
     public required IReadOnlyList<MeasureDef> Measures { get; init; }

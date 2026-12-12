@@ -29,4 +29,4 @@ internal readonly record struct DefEntry(
     ContentLocation Where,
     DefParent? Parent,
     int Slot,
-    BoundDef? Whole);
+    CheckedDef? Whole);

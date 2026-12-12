@@ -9,14 +9,16 @@
     <!-- While a background collection runs, an allocation test can read bytes nobody allocated
          (ContentPackAllocationTests, CompiledRuleAllocationTests; Allocation.Measure refuses to measure in such a host). -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
-    <!-- The culture test of the operations needs a culture object named tr-TR; invariant globalization
-         refuses to make one unless this is off (WhileTheCultureIs, work/m1-rng-ids/questions.md A6). -->
+    <!-- The culture tests of the database and of the operations need a culture object named tr-TR;
+         invariant globalization refuses to make one unless this is off (WhileTheCultureIs,
+         work/m1-rng-ids/questions.md A6). -->
     <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The culture helper the Core tests use, linked rather than copied: one definition of what it costs to
-         set a culture under invariant globalization. -->
+    <!-- The two test helpers these tests share with Economicon.Core.Tests, rather than a copy of each: a
+         culture held for the length of a test, and several threads reading one thing at once. -->
     <Compile Include="../Economicon.Core.Tests/WhileTheCultureIs.cs" Link="WhileTheCultureIs.cs" />
+    <Compile Include="../Economicon.Core.Tests/Jobs/CallerThreads.cs" Link="CallerThreads.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- The fuzz target for the reader (design section 11; the version line is already in quality/Packages.props). -->

@@ -75,10 +75,13 @@ public class Fixed64FingerprintTests
         yield return Operation("greater", 0xAA93_968E_4079_630D, (left, right) => Flag(Raw(left) > Raw(right)));
         yield return Operation("greater or equal", 0x9E62_49ED_7ED8_573D, (left, right) => Flag(Raw(left) >= Raw(right)));
 
-        // The two ways a value leaves for a person to read. Their constants can be nothing like the rows
-        // above: one folds text a character at a time and the other the bits of a double.
+        // The three ways a value leaves tier L: the text a person reads and the two conversions out to
+        // floating point, the float one being what a published row carries to the frame
+        // (work/m4-publication/progress.md, T2). Their constants can be nothing like the rows above: one
+        // folds text a character at a time and the others the bits of a float or a double.
         yield return Operation("text", 0xC018_2A7B_F173_EBC8, (left, _) => Bits(Raw(left).ToString()));
         yield return Operation("to double", 0x5C16_553B_4DE7_41D2, (left, _) => Bits(BitConverter.DoubleToInt64Bits((double)Raw(left))));
+        yield return Operation("to float", 0x0CD5_9AB0_B9BF_5229, (left, _) => Bits((long)BitConverter.SingleToInt32Bits((float)Raw(left))));
     }
 
     // One row per function, as the operations have (work/m1-fixed-math/questions.md, A3). The exact

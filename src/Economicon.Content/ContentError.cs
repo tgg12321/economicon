@@ -67,6 +67,9 @@ public sealed record ContentError
         "text-too-long",
         "rule-syntax",
         "rule-type",
+        "malformed-dependency-versions",
+        "dependency-version-mismatch",
+        "missing-reference",
         "missing-parent",
         "parent-cycle",
         "parent-chain-too-long",
@@ -74,9 +77,10 @@ public sealed record ContentError
         "def-id-already-declared",
     ];
 
-    // Indexed by ContentStage, for the same reason.
+    // Indexed by ContentStage, for the same reason: by the stage's value, which is not the order the stages
+    // run in (resolving runs between binding and rules, and was numbered after the stages main already had).
     private static readonly ImmutableArray<string> StageNames =
-        ["none", "reading", "ordering", "binding", "resolving", "rules"];
+        ["none", "reading", "ordering", "binding", "rules", "references", "resolving"];
 
     // The packs of a stage that reports them by ID rather than by the order they were read in.
     private static readonly Comparison<string> ByPackId = string.CompareOrdinal;

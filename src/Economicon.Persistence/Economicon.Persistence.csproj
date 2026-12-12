@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.Persistence</RootNamespace>
+    <!-- Tier L because it decides state bytes (work/m2-commands-persistence/goal.md, Decisions, Tiers). -->
+    <EconomiconSimTier>L</EconomiconSimTier>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt, which the package
+         finds beside the project: an undeclared, removed or changed public member fails the build. Private,
+         so projects that reference Economicon.Persistence are not checked. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- A simulation assembly needs Economicon.Core for its tier stamp. -->
+    <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
+    <!-- Every snapshot carries the table that maps its dense integers back to pack:name (design section
+         4.3), which lives in Economicon.Content. -->
+    <ProjectReference Include="../Economicon.Content/Economicon.Content.csproj" />
+    <!-- Persistence saves and restores the world (design section 3: Sim, Persistence). -->
+    <ProjectReference Include="../Economicon.Sim/Economicon.Sim.csproj" />
+  </ItemGroup>
+</Project>

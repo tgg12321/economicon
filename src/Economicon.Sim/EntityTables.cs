@@ -39,14 +39,47 @@ internal sealed class EntityTables
     /// <summary>Every component registered, in the order the modules registered them.</summary>
     internal IReadOnlyList<Component> Components => _components;
 
+    /// <summary>The most entities the world may hold at once: what bounds every row count read back.</summary>
+    internal int MaximumRows => _maximumRows;
+
+    /// <summary>
+    /// Replaces the rows of <paramref name="table"/> with <paramref name="ids"/>, which a component read
+    /// back out of its own byte form: the IDs are in every one of the table's components' bytes, so each of
+    /// them brings the same rows and the first to be read is what the table takes.
+    /// </summary>
+    internal void Restore(ArchetypeTable table, ReadOnlySpan<EntityId> ids)
+    {
+        // The IDs are ascending, so the last one has the highest slot of them all.
+        if (!ids.IsEmpty)
+        {
+            HoldSlot(ids[^1].Slot);
+        }
+
+        table.Restore(ids, _locations);
+    }
+
     internal void Add(Component component) => _components.Add(component);
 
     /// <summary>Registers the archetype of exactly <paramref name="components"/>.</summary>
     /// <exception cref="ArgumentException">
-    /// A component is named twice, or is one registered for another world.
+    /// No component is named, a component is named twice, or one is registered for another world.
     /// </exception>
     internal Archetype AddArchetype(ReadOnlySpan<Component> components)
     {
+        // A component is where a row lives: its column holds the row's value and its byte form carries the
+        // row's entity ID. An entity of an archetype with no component would therefore have a row in no
+        // store of the world, which no snapshot could hold and no restore could put back - the world would
+        // say the entity is alive with nowhere to find its row (work/m2-snapshots/progress.md, T12).
+        if (components.IsEmpty)
+        {
+            throw new ArgumentException(
+                "An archetype must have at least one component: an entity of one with none would have a row "
+                + "in no store, so a snapshot of the world could not hold it and a restore would leave the "
+                + "world saying it is alive with nowhere to find its row. Give the archetype a component to "
+                + "mark it by, even a single byte, if its entities carry no data.",
+                nameof(components));
+        }
+
         var sorted = OfThisWorld(components, "An archetype");
         var ids = new NamespacedId[sorted.Length];
         for (var i = 0; i < sorted.Length; i++)
@@ -162,6 +195,19 @@ internal sealed class EntityTables
         }
     }
 
+    /// <summary>
+    /// Drops every row staged since the last batch, which a tick that threw before its batch leaves staged:
+    /// nothing holds a staged row once the commands that named it are dropped, and a world whose ticks keep
+    /// failing would otherwise grow the staging of every table it stages into.
+    /// </summary>
+    internal void DropStaged()
+    {
+        foreach (var table in _tables)
+        {
+            table.DropStaged();
+        }
+    }
+
     /// <summary>The components <paramref name="entity"/> has: those of its archetype.</summary>
     /// <exception cref="ArgumentException"><paramref name="entity"/> has no row in this world.</exception>
     internal ReadOnlySpan<Component> ComponentsOf(EntityId entity) => _tables[Locate(entity).Table].Components;
@@ -170,18 +216,33 @@ internal sealed class EntityTables
     /// <exception cref="ArgumentException"><paramref name="entity"/> has no row in this world.</exception>
     internal EntityLocation Locate(EntityId entity)
     {
-        var slot = entity.Slot;
-        if ((uint)slot < (uint)_locations.Length)
+        if (TryLocate(entity, out var at))
         {
-            var at = _locations[slot];
-            if (_tables[at.Table].Holds(at.Row, entity))
-            {
-                return at;
-            }
+            return at;
         }
 
         ThrowHasNoRow(entity);
         return default;
+    }
+
+    /// <summary>
+    /// Where the row of <paramref name="entity"/> is, or false when it has none here: for a caller that asks
+    /// whether an entity is alive in this world rather than being thrown at.
+    /// </summary>
+    internal bool TryLocate(EntityId entity, out EntityLocation at)
+    {
+        var slot = entity.Slot;
+        if ((uint)slot < (uint)_locations.Length)
+        {
+            at = _locations[slot];
+            if (_tables[at.Table].Holds(at.Row, entity))
+            {
+                return true;
+            }
+        }
+
+        at = default;
+        return false;
     }
 
     [DoesNotReturn]

@@ -20,7 +20,9 @@ internal enum DefFieldKind
     /// <summary>Text.</summary>
     Text,
 
-    /// <summary>A reference to another def by <c>pack:name</c> (<c>NamespacedId</c>), left unresolved here.</summary>
+    /// <summary>
+    /// Another def, written as its <c>pack:name</c> and held as that def's dense ID (<c>ContentRef</c>).
+    /// </summary>
     Reference,
 
     /// <summary>A list of any of these kinds.</summary>

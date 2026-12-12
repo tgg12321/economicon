@@ -66,7 +66,11 @@ public class DefBinderTests
             Assert.That(thing.Rate, Is.EqualTo(Fixed64.FromRaw(429_496_730)), "0.1 is the nearest step to it");
             Assert.That(thing.Enabled, Is.True);
             Assert.That(thing.Label, Is.EqualTo("a thing"));
-            Assert.That(thing.Needs, Is.EqualTo(new NamespacedId("sample:thing-002")));
+            Assert.That(thing.Needs, Is.EqualTo(ContentRef.None),
+                "the def it names is not among the defs bound here, so it has no dense ID");
+            Assert.That(bound.References.ToArray(),
+                Is.EqualTo(new[] { new BoundReference("needs", new NamespacedId("sample:thing-002")) }),
+                "the name it was written with is kept for the reference stage and for printing");
             Assert.That(thing.Steps, Is.EqualTo(TheStepsAsWritten));
             Assert.That(thing.Part.Weight, Is.EqualTo(Fixed64.FromRaw(5L << 31)), "two and a half");
             Assert.That(thing.Part.Limit, Is.EqualTo(9));
@@ -470,7 +474,7 @@ public class DefBinderTests
     private static string TheLimit(int limit) => limit.ToString(CultureInfo.InvariantCulture);
 
     private static BoundDef? BindWith(WrittenFields def, ICollection<ContentError> faults)
-        => Things.Registered().Binder().Bind(Things.Type, Things.Id, def, faults);
+        => Things.Registered().Binder().BindOne(Things.Type, Things.Id, def, faults);
 
     private static BoundDef? Bind(string text, ICollection<ContentError> faults)
         => BindWith(new WrittenFields(ContentFiles.ReadWithoutFault(text).Root.Child(0)), faults);
@@ -480,7 +484,7 @@ public class DefBinderTests
     {
         var registry = new DefTypeRegistry();
         BasePack.Register(registry);
-        return registry.Binder().Bind(
+        return registry.Binder().BindOne(
             BasePack.GroupType, new NamespacedId("sample:group-001"),
             new WrittenFields(ContentFiles.ReadWithoutFault(text).Root.Child(0)), faults);
     }

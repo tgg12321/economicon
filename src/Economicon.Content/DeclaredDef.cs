@@ -16,4 +16,4 @@ internal readonly record struct DeclaredDef(
     WrittenFields Fields,
     DefParent? Parent,
     int Slot,
-    BoundDef? Whole);
+    CheckedDef? Whole);

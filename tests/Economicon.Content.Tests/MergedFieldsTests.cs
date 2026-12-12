@@ -209,7 +209,7 @@ public class MergedFieldsTests
     }
 
     private static BoundDef? Bind(WrittenFields def, ICollection<ContentError> faults)
-        => Things.Registered().Binder().Bind(Things.Type, Things.Id, def, faults);
+        => Things.Registered().Binder().BindOne(Things.Type, Things.Id, def, faults);
 
     /// <summary>The first def of a file read under a pack and a path of its own.</summary>
     private static ContentValue Def(string pack, string path, string text)

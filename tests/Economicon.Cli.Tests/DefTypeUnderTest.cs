@@ -60,14 +60,21 @@ internal sealed record DefTypeUnderTest(
         NestedWhole: "limit",
         Optional: "note");
 
+    /// <summary>
+    /// A def ID nothing of either pack declares, and the same text for both def types: the two def files are
+    /// written value for value alike, so what a fault's column points at can be compared between them.
+    /// </summary>
+    public const string Nowhere = "nowhere:nobody";
+
     public string PackId => TypeId.Pack;
 
     /// <summary>
-    /// The fields of a whole def on one line, which a def, an add and a replacing body all write in full.
+    /// The fields of a whole def on one line, which a def, an add and a replacing body all write in full. Its
+    /// reference names the def <paramref name="id"/> itself, which every load that holds the def can find.
     /// </summary>
-    public string TheFields =>
+    public string TheFieldsOf(string id) =>
         $"\"{Whole}\": 1, \"{Fraction}\": 0.5, \"{Truth}\": true, \"{Words}\": \"one\", "
-        + $"\"{Reference}\": \"{OtherId}\", \"{List}\": [1, 2], "
+        + $"\"{Reference}\": \"{id}\", \"{List}\": [1, 2], "
         + $"\"{Nested}\": {{ \"{NestedFraction}\": 0.25, \"{NestedWhole}\": 4 }}";
 
     /// <summary>The one field a patch of this def type writes, and the value it writes.</summary>
@@ -98,7 +105,7 @@ internal sealed record DefTypeUnderTest(
 
     /// <summary>A def of this type under <paramref name="id"/>, on one line, with whatever is added to it.</summary>
     public string DefOf(string id, string extra = "") =>
-        $"{{ \"type\": \"{TypeId}\", \"id\": \"{id}\", {TheFields}{extra} }}";
+        $"{{ \"type\": \"{TypeId}\", \"id\": \"{id}\", {TheFieldsOf(id)}{extra} }}";
 
     /// <summary>
     /// One of the four things a pack does to a def of an earlier pack, on one line. An add and a replace
@@ -110,7 +117,7 @@ internal sealed record DefTypeUnderTest(
         {
             "patch" => OneField,
             "remove" => string.Empty,
-            _ => TheFields,
+            _ => TheFieldsOf(id),
         };
         return $"{{ \"type\": \"{TypeId}\", \"id\": \"{id}\", \"{operation}\": {{ {body} }} }}";
     }
@@ -158,12 +165,16 @@ internal sealed record DefTypeUnderTest(
             "{{Fraction}}": 0.5,
             "{{Truth}}": true,
             "{{Words}}": "one",
-            "{{Reference}}": "{{OtherId}}",
+            "{{Reference}}": "{{DefId}}",
             "{{List}}": [1, 2],
             "{{Nested}}": { "{{NestedFraction}}": 0.25, "{{NestedWhole}}": 4 }
           }
         ]
         """;
+
+    /// <summary>The same file with the def's own reference naming <paramref name="target"/>.</summary>
+    public string FileReferringTo(NamespacedId target) =>
+        Instead($"\"{Reference}\": \"{DefId}\"", $"\"{Reference}\": \"{target}\"");
 
     /// <summary>
     /// The same file with one fault in it. Every seed keeps the file's lines where they were, so the line
@@ -177,12 +188,14 @@ internal sealed record DefTypeUnderTest(
         "a field of the wrong type" => Instead($"\"{Truth}\": true", $"\"{Truth}\": \"yes\""),
         "a field written as null" => Instead($"\"{Words}\": \"one\"", $"\"{Words}\": null"),
         "a reference that is not a name" =>
-            Instead($"\"{Reference}\": \"{OtherId}\"", $"\"{Reference}\": \"Not A Name\""),
+            Instead($"\"{Reference}\": \"{DefId}\"", $"\"{Reference}\": \"Not A Name\""),
         "a def id that is not a name" => Instead($"\"id\": \"{DefId}\"", "\"id\": \"Not A Name\""),
         "a required field left out" => Instead($"\"{Truth}\": true,", string.Empty),
         "a whole number with a fraction" => Instead($"\"{Whole}\": 1", $"\"{Whole}\": 1.5"),
         "a number past what the field holds" =>
             Instead($"\"{Fraction}\": 0.5", $"\"{Fraction}\": 99999999999"),
+        "a reference to a def that does not exist" =>
+            Instead($"\"{Reference}\": \"{DefId}\"", $"\"{Reference}\": \"{Nowhere}\""),
         _ => throw new ArgumentOutOfRangeException(nameof(seed), seed, "no def file is seeded with that"),
     };
 
@@ -194,6 +207,9 @@ internal sealed record DefTypeUnderTest(
     {
         "" => [],
         "id" => [TypeId.ToString(), "id"],
+
+        // A broken reference names what it could not find as well, which no stage-(b) fault has to.
+        "reference-nobody" => [TypeId.ToString(), DefId.ToString(), Reference, Nowhere],
         _ => [TypeId.ToString(), DefId.ToString(), NameOf(field)],
     };
 

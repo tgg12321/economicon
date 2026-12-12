@@ -165,18 +165,34 @@ public enum ContentErrorKind
     /// </summary>
     RuleType = 49,
 
+    /// <summary>
+    /// The versions of a pack a dependency says it needs are not written as a range, or are a range no
+    /// version could match.
+    /// </summary>
+    MalformedDependencyVersions = 50,
+
+    /// <summary>
+    /// A pack a dependency names is there, at a version outside the versions that dependency says it needs.
+    /// </summary>
+    DependencyVersionMismatch = 51,
+
+    /// <summary>
+    /// A def refers to a def no pack of the load declares, so there is nothing for the reference to mean.
+    /// </summary>
+    MissingReference = 52,
+
     /// <summary>A def names a def as its parent that no pack of the set declares.</summary>
-    MissingParent = 50,
+    MissingParent = 53,
 
     /// <summary>Defs name each other as parent in a circle, so none of them has a parent to resolve from.</summary>
-    ParentCycle = 51,
+    ParentCycle = 54,
 
     /// <summary>A def has more defs above it in its parent chain than a def may inherit through.</summary>
-    ParentChainTooLong = 52,
+    ParentChainTooLong = 55,
 
     /// <summary>A pack patches, replaces or removes a def no pack of the set declares any more.</summary>
-    OperationOnMissingDef = 53,
+    OperationOnMissingDef = 56,
 
     /// <summary>A pack adds a def as one that is new under an ID an earlier pack has already declared.</summary>
-    DefIdAlreadyDeclared = 54,
+    DefIdAlreadyDeclared = 57,
 }

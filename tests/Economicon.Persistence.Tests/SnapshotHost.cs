@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+using Economicon.Core.Jobs;
+using Economicon.Sim;
+using Microsoft.Extensions.Logging;
+
+namespace Economicon.Persistence.Tests;
+
+/// <summary>
+/// What a host hands a world, made once for a test: its seed, a clock that stands still, a log, a metric
+/// sampler, a profiler and the job scheduler its systems split their work with. The snapshot tests build
+/// their worlds through this, so what every world is given is stated in one place.
+/// </summary>
+internal sealed class SnapshotHost : IDisposable
+{
+    /// <summary>The entity-ID bound every world a snapshot test builds is given.</summary>
+    internal const int MaximumLiveEntityIds = 32;
+
+    private readonly MemoryStream _written = new();
+    private readonly JobScheduler _jobs;
+    private readonly int _hashInterval;
+    private readonly ulong _seed;
+    private readonly int _hashTickCapacity;
+    private readonly int _eventCapacity;
+
+    internal SnapshotHost(
+        int threads = 1,
+        int hashInterval = 1,
+        ulong seed = 20_261_210,
+        int hashTickCapacity = 64,
+        int eventCapacity = 64)
+    {
+        _jobs = new JobScheduler(threads);
+        Workers = new WorkerBytes(_jobs, threads);
+        _hashInterval = hashInterval;
+        _seed = seed;
+        _hashTickCapacity = hashTickCapacity;
+        _eventCapacity = eventCapacity;
+        Time = new StandingClock();
+        Log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
+        Metrics = new MetricSampler(capacity: 8);
+        Profiler = new Profiler(Time, capacity: 64);
+    }
+
+    internal TimeProvider Time { get; }
+
+    /// <summary>The bytes the pool's worker threads have allocated, for an allocation test of a tick.</summary>
+    internal WorkerBytes Workers { get; }
+
+    internal JsonLinesLog Log { get; }
+
+    internal MetricSampler Metrics { get; }
+
+    internal Profiler Profiler { get; }
+
+    internal World Build(params IReadOnlyList<IModule> modules) =>
+        new WorldBuilder(modules)
+        {
+            Seed = new WorldSeed(_seed),
+            Time = Time,
+            Log = Log,
+            Metrics = Metrics,
+            Profiler = Profiler,
+            Jobs = _jobs,
+            ChunkSize = 16,
+            MaximumLiveEntityIds = MaximumLiveEntityIds,
+            TimedTickCapacity = 8,
+            HashInterval = _hashInterval,
+            HashTickCapacity = _hashTickCapacity,
+            EventCapacity = _eventCapacity,
+            CommandCapacity = 32,
+            CommandPayloadByteCapacity = 1024,
+            CommandPayloadByteLimit = 64,
+        }.Build();
+
+    public void Dispose()
+    {
+        _jobs.Dispose();
+        Metrics.Dispose();
+        Log.Dispose();
+        _written.Dispose();
+    }
+}

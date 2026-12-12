@@ -21,10 +21,11 @@ public readonly struct SystemContext
 
     internal SystemContext(
         long tick, WorldSeed seed, NamespacedId system, int order, JobScheduler jobs, int chunkSize,
-        EntityCommands commands, JsonLinesLog log)
+        EntityCommands commands, JsonLinesLog log, SystemStoreAccess access)
     {
         _commands = commands;
         _log = log;
+        Access = access;
         Tick = tick;
         Seed = seed;
         System = system;
@@ -35,6 +36,12 @@ public readonly struct SystemContext
 
     /// <summary>Where the system being run comes in the tick's run order, which its commands are sorted by.</summary>
     internal int Order { get; }
+
+    /// <summary>
+    /// The store check of the world the system belongs to, which an action the system runs is held to. None
+    /// in a context no world gave out.
+    /// </summary>
+    internal SystemStoreAccess? Access { get; }
 
     /// <summary>The number of the tick being run: 0 for a new world's first tick.</summary>
     public long Tick { get; }

@@ -71,22 +71,22 @@ internal sealed class DefParents
     }
 
     /// <summary>
-    /// Resolves every def that names a parent and binds every def into <paramref name="bound"/> at the place
+    /// Resolves every def that names a parent and checks every def into <paramref name="found"/> at the place
     /// it was declared at, reporting what cannot be resolved to <paramref name="faults"/>. A def that names
-    /// no parent is its own resolved form, and binds here only when a later pack's operation changed it:
-    /// otherwise the record it bound to in the binding stage stands.
+    /// no parent is its own resolved form, and is checked here only when a later pack's operation changed it:
+    /// otherwise the record it checked to in the binding stage stands.
     /// </summary>
     public static void Resolve(
         DefOperations operations,
         DefBinder binder,
-        List<BoundDef?> bound,
+        List<CheckedDef?> found,
         ICollection<ContentError> faults)
     {
         ArgumentNullException.ThrowIfNull(operations);
 
         var parents = new DefParents(operations, faults);
         parents.ResolveEach();
-        parents.BindTheResolved(binder, bound);
+        parents.CheckTheResolved(binder, found);
     }
 
     private void ResolveEach()
@@ -252,7 +252,7 @@ internal sealed class DefParents
 
     // In the order the defs were declared, which is the order the packs were read: a def's place in the
     // result does not depend on how deep its parent chain is or on what a later pack changed about it.
-    private void BindTheResolved(DefBinder binder, List<BoundDef?> bound)
+    private void CheckTheResolved(DefBinder binder, List<CheckedDef?> found)
     {
         for (var def = 0; def < _declared.Count; def++)
         {
@@ -265,8 +265,8 @@ internal sealed class DefParents
 
             // A def that inherits nothing and that no operation touched already bound to the record its own
             // file holds whole, so it is not walked a second time for the same answer.
-            bound[declared.Slot] = declared.Whole
-                ?? binder.BindResolved(declared.TypeId, declared.Id, _resolved[def], _faults);
+            found[declared.Slot] = declared.Whole
+                ?? binder.CheckResolved(declared.TypeId, declared.Id, _resolved[def], _faults);
         }
     }
 

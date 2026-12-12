@@ -40,10 +40,11 @@ public sealed partial class DefSet
 
     private const string FileSuffix = ".json";
 
-    private DefSet(ImmutableArray<BoundDef> defs, ImmutableArray<ContentError> errors)
+    private DefSet(ImmutableArray<BoundDef> defs, ImmutableArray<ContentError> errors, DefSlots slots)
     {
         Defs = defs;
         Errors = errors;
+        Slots = slots;
     }
 
     /// <summary>
@@ -57,6 +58,12 @@ public sealed partial class DefSet
     /// with a fault is not in <see cref="Defs"/> at all.
     /// </summary>
     public ImmutableArray<ContentError> Errors { get; }
+
+    /// <summary>
+    /// The dense ID every def of the load got, worked out between the two passes because a reference field
+    /// holds the dense ID of its target. The database of the load is filled from these.
+    /// </summary>
+    internal DefSlots Slots { get; }
 
     /// <summary>Whether every def of every pack could be read and bound.</summary>
     public bool Ok => Errors.IsEmpty;
@@ -88,10 +95,10 @@ public sealed partial class DefSet
         using var binder = defTypes.Binder();
         var faults = ImmutableArray.CreateBuilder<ContentError>();
 
-        // One place per def declared, filled when the def binds, so the result keeps the order the packs
-        // were read in whether a def bound as its file wrote it or only once what a later pack changed and
-        // its parent chain were resolved.
-        var bound = new List<BoundDef?>();
+        // One place per def declared, filled when the def is checked as its file wrote it or once what a
+        // later pack changed and its parent chain were resolved, so the result keeps the order the packs
+        // were read in. The records are built in a second pass, once the slots are known (DefBinder).
+        var found = new List<CheckedDef?>();
 
         // Every entry as its pack wrote it, kept until the last pack has been read: an operation acts on
         // the defs the packs before it left (DefOperations), and a def names its parent by ID alone, which
@@ -111,25 +118,26 @@ public sealed partial class DefSet
             readAt.TryAdd(file.Pack.Pack, readAt.Count);
             if (IsADefFile(file.Path) && Parsed(file, readTheFile, faults) is { } read)
             {
-                Read(read, binder, claimed, entries, bound, faults);
+                Read(read, binder, claimed, entries, found, faults);
             }
         }
 
         // Only on a sound set: a def whose own fields are wrong has nothing sound for another def to
         // inherit or for a patch to change, so what every pack did and what every def inherits are resolved
-        // once every def's and every patch body's own fields have bound.
+        // once every def's and every patch body's own fields have been checked.
         if (faults.Count == 0)
         {
-            Resolve(entries, binder, bound, faults);
+            Resolve(entries, binder, found, faults);
 
             // The stage finds its faults in two passes, so they are put back into the order every stage
             // reports in: pack by pack in load order, file by file, and down each file.
-            return new DefSet(
-                Bound(bound),
+            return Bound(
+                binder,
+                found,
                 ContentError.InReadOrder(faults, pack => readAt.GetValueOrDefault(pack, int.MaxValue)));
         }
 
-        return new DefSet(Bound(bound), faults.DrainToImmutable());
+        return Bound(binder, found, faults.DrainToImmutable());
     }
 
     /// <summary>
@@ -159,19 +167,24 @@ public sealed partial class DefSet
         return read;
     }
 
-    /// <summary>The defs that bound, in the order they were read, with the places of those that did not left out.</summary>
-    private static ImmutableArray<BoundDef> Bound(List<BoundDef?> bound)
+    /// <summary>
+    /// The defs that were checked, in the order they were read with the places of those that were not left
+    /// out, numbered (<see cref="DefSlots"/>) and then built as records against those numbers.
+    /// </summary>
+    private static DefSet Bound(
+        DefBinder binder, List<CheckedDef?> found, ImmutableArray<ContentError> errors)
     {
-        var defs = ImmutableArray.CreateBuilder<BoundDef>(bound.Count);
-        foreach (var def in bound)
+        var sound = new List<CheckedDef>(found.Count);
+        foreach (var def in found)
         {
-            if (def is not null)
+            if (def is { } checkedDef)
             {
-                defs.Add(def);
+                sound.Add(checkedDef);
             }
         }
 
-        return defs.ToImmutable();
+        var slots = DefSlots.Of(sound);
+        return new DefSet(binder.Bind(sound, slots), errors, slots);
     }
 
     private static bool IsADefFile(string path)
@@ -187,7 +200,7 @@ public sealed partial class DefSet
         DefBinder binder,
         Dictionary<(string Pack, NamespacedId Id), ContentLocation> claimed,
         List<DefEntry> entries,
-        List<BoundDef?> bound,
+        List<CheckedDef?> found,
         ImmutableArray<ContentError>.Builder faults)
     {
         var all = file.Root;
@@ -208,7 +221,7 @@ public sealed partial class DefSet
                 continue;
             }
 
-            ReadEntry(written, binder, claimed, entries, bound, faults);
+            ReadEntry(written, binder, claimed, entries, found, faults);
         }
     }
 
@@ -217,7 +230,7 @@ public sealed partial class DefSet
         DefBinder binder,
         Dictionary<(string Pack, NamespacedId Id), ContentLocation> claimed,
         List<DefEntry> entries,
-        List<BoundDef?> bound,
+        List<CheckedDef?> found,
         ImmutableArray<ContentError>.Builder faults)
     {
         // Without a def type nothing about the entry can be checked, so neither its ID nor its fields are
@@ -256,39 +269,39 @@ public sealed partial class DefSet
         var slot = -1;
         if (operation.Declares)
         {
-            slot = bound.Count;
-            bound.Add(whole);
+            slot = found.Count;
+            found.Add(whole);
         }
 
         entries.Add(new DefEntry(
             typeId, id, operation.Kind, operation.Body, written.Where, parent, slot, whole));
     }
 
-    // Every def that one file holds whole bound as it was read, so a faulted set still tells a modder which
-    // of its defs are sound. On a sound set the operations and the parent chains decide which of them are
-    // still there at all and which have something merged over them, so the result is emptied and filled
-    // again from what they leave; the record a def already bound to stands (DefParents).
+    // Every def that one file holds whole checked as it was read, so a faulted set still tells a modder
+    // which of its defs are sound. On a sound set the operations and the parent chains decide which of them
+    // are still there at all and which have something merged over them, so the result is emptied and filled
+    // again from what they leave; what a def was already checked to stands (DefParents).
     private static void Resolve(
         List<DefEntry> entries,
         DefBinder binder,
-        List<BoundDef?> bound,
+        List<CheckedDef?> found,
         ImmutableArray<ContentError>.Builder faults)
     {
-        for (var slot = 0; slot < bound.Count; slot++)
+        for (var slot = 0; slot < found.Count; slot++)
         {
-            bound[slot] = null;
+            found[slot] = null;
         }
 
-        DefParents.Resolve(DefOperations.Of(entries, faults), binder, bound, faults);
+        DefParents.Resolve(DefOperations.Of(entries, faults), binder, found, faults);
     }
 
     /// <summary>
     /// What the entry wrote checked against its def type, in the binding stage, whether it is a def's own
-    /// fields or a patch body: every fault of what a file wrote is told where the file wrote it. The record
-    /// a def that inherits nothing binds to here, which stands unless a later pack's operation changes it;
-    /// null for everything else, which binds once the operations and the parent chains are resolved.
+    /// fields or a patch body: every fault of what a file wrote is told where the file wrote it. What a def
+    /// that inherits nothing is checked to here stands unless a later pack's operation changes it; null for
+    /// everything else, which is checked once the operations and the parent chains are resolved.
     /// </summary>
-    private static BoundDef? Checked(
+    private static CheckedDef? Checked(
         DefBinder binder,
         NamespacedId typeId,
         NamespacedId id,
@@ -302,7 +315,7 @@ public sealed partial class DefSet
         // of twenty thousand is.
         if (operation.Declares && !inherits)
         {
-            return binder.Bind(typeId, id, fields, faults);
+            return binder.Check(typeId, id, fields, faults);
         }
 
         binder.CheckOwnFields(typeId, id, fields, faults);

@@ -7,7 +7,7 @@ namespace Economicon.Sim.Tests;
 
 public class WorldBuilderSystemErrorTests
 {
-    private static readonly string[] EarlyThenLate = ["a:early", "a:late"];
+    private static readonly string[] EarlyThenLate = [ScheduleFixture.CommandStep, "a:early", "a:late"];
 
     [Test]
     public void Build_WithAModulesSystemInTheEnginesPhase_FailsNamingTheSystemAndItsModule()

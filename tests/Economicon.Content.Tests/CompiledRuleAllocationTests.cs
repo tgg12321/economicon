@@ -31,7 +31,7 @@ public class CompiledRuleAllocationTests
         // The shapes of the rules-load scenario: operators, function calls, a literal and references; and a
         // condition whose right side can fail, so the bracket and its guard column are on the path.
         var formula = Compiled.Rule("clamp(a * (a + b) - b * b, b, limit) + max(a, b)", RuleValueType.Fixed64, Catalogue);
-        var condition = Compiled.Rule("n > 0 and a < limit and (not closed or 1000 / n >= 3)", RuleValueType.Bool, Catalogue);
+        var condition = Compiled.Rule("n > 0 and a < limit and (not closed or 1000 // n >= 3)", RuleValueType.Bool, Catalogue);
         var rows = new SampleRows(Column(3L << 30), Column(1L << 29), Column(1L << 40), Column(7), [.. Enumerable.Range(0, Rows).Select(row => (long)(row % 2))]);
         var scratch = new long[formula.ScratchLength > condition.ScratchLength ? formula.ScratchLength : condition.ScratchLength];
         var results = new long[Rows];
@@ -55,7 +55,7 @@ public class CompiledRuleAllocationTests
         // is zero the division by zero is reached. The condition fails inside its bracket wherever 'n' is
         // above zero, four rows in five.
         var formula = Compiled.Rule("exp(limit) + a / (b - b)", RuleValueType.Fixed64, Catalogue);
-        var condition = Compiled.Rule("n > 0 and 1000 / (n - n) >= 3", RuleValueType.Bool, Catalogue);
+        var condition = Compiled.Rule("n > 0 and 1000 // (n - n) >= 3", RuleValueType.Bool, Catalogue);
         var rows = new SampleRows(Column(3L << 30), Column(1L << 29), Column(1L << 40), Column(7), Column(1));
         var scratch = new long[formula.ScratchLength > condition.ScratchLength ? formula.ScratchLength : condition.ScratchLength];
         var results = new long[Rows];

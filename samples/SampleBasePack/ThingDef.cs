@@ -24,14 +24,17 @@ public sealed record ThingDef
     /// <summary>Text.</summary>
     public required string Label { get; init; }
 
-    /// <summary>A reference to another def, by <c>pack:name</c> and unresolved until it is looked up.</summary>
-    public required NamespacedId Needs { get; init; }
+    /// <summary>Another def, written as its <c>pack:name</c> and held as that def's dense ID.</summary>
+    public required ContentRef Needs { get; init; }
 
     /// <summary>A list of whole numbers.</summary>
     public required IReadOnlyList<long> Steps { get; init; }
 
     /// <summary>A nested record.</summary>
     public required MeasureDef Measure { get; init; }
+
+    /// <summary>A nested record holding a reference, which a def file may leave out.</summary>
+    public SourceDef? Source { get; init; }
 
     /// <summary>
     /// A formula giving a fixed-point number, which the rules stage parses, checks and compiles at load. A

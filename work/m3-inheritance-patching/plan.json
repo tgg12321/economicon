@@ -155,7 +155,7 @@
         "T6"
       ],
       "passes": false,
-      "blocked_by": "waits on `m3-defs-database` reaching main",
+      "blocked_by": null,
       "notes": "Outcomes 9 and 10. Merge origin/main first and order the two halves of stage (c): parents and operations first, then references on the resolved defs. m3-defs-database has a goal.md only and a branch in flight, so this task stays blocked until it is on main; the orchestrating session restarts the autopilot when it lands."
     },
     {
@@ -172,7 +172,7 @@
         "T8"
       ],
       "passes": false,
-      "blocked_by": "waits on `m3-defs-database` reaching main",
+      "blocked_by": null,
       "notes": "Outcome 11. content-load is m3-defs-database's scenario, so this task waits on it reaching main; T1's merge-only timing is the early warning that the budget is reachable. The suite and the baselines live under src/Economicon.Cli (EngineSuite.*, BaselineFiles) and a baseline is an owner-open file: a one-line reason in progress.md, never a re-record to get green."
     }
   ]

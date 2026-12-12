@@ -87,6 +87,12 @@ internal sealed class ArchetypeTable
         return new StagedSpawn(Number, _stagedCount++);
     }
 
+    /// <summary>
+    /// Drops every row staged and not yet merged, which a tick that threw before its batch leaves: the
+    /// values stay in the staging rows and the next tick stages over them.
+    /// </summary>
+    internal void DropStaged() => _stagedCount = 0;
+
     /// <summary>Adds the removal of <paramref name="row"/> to the batch.</summary>
     internal void Remove(int row)
     {
@@ -160,6 +166,27 @@ internal sealed class ArchetypeTable
         _removedCount = 0;
         _spawnCount = 0;
         _stagedCount = 0;
+    }
+
+    /// <summary>
+    /// Replaces the table's rows with <paramref name="ids"/>, in ascending ID order as a table's rows are,
+    /// and tells <paramref name="locations"/> where each of them is: what a world loaded from a snapshot
+    /// does to every table, from the entity IDs a component's byte form holds. The values of each column
+    /// are its own component's to read back; a batch gathered and not yet merged is dropped, as the rows it
+    /// was gathered against are gone.
+    /// </summary>
+    internal void Restore(ReadOnlySpan<EntityId> ids, Span<EntityLocation> locations)
+    {
+        HoldRows(ids.Length);
+        ids.CopyTo(_ids);
+        _count = ids.Length;
+        _removedCount = 0;
+        _spawnCount = 0;
+        _stagedCount = 0;
+        for (var row = 0; row < ids.Length; row++)
+        {
+            locations[ids[row].Slot] = new EntityLocation(Number, row);
+        }
     }
 
     private static int Doubled(int capacity) => int.Max(FirstRows, checked(capacity * 2));

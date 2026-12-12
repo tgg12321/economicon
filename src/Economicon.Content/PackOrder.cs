@@ -107,9 +107,10 @@ public sealed partial class PackOrder
     }
 
     /// <summary>
-    /// The faults of each pack on its own: it works with game versions that do not include the game that is
-    /// running, or it depends on a pack the set has not. Both are read off one pack's manifest, which is why
-    /// they are found in one pass over the packs in ID order.
+    /// The faults of each pack read off the pack set: it works with game versions that do not include the
+    /// game that is running, it depends on a pack the set has not, or it depends on a pack the set has at a
+    /// version outside the ones it says it needs. All three are found in one pass over the packs in ID
+    /// order, so the faults come out in an order the pack set alone decides.
     /// </summary>
     private static void PackFaults(
         ImmutableArray<PackManifest> packs,
@@ -132,20 +133,53 @@ public sealed partial class PackOrder
                 });
             }
 
-            foreach (var dependency in pack.Dependencies)
+            DependencyFaults(pack, packs, placeOf, faults);
+        }
+    }
+
+    /// <summary>
+    /// What one pack's dependency entries get wrong about the set they load with: a pack the set has not, or
+    /// a pack it has at a version outside the ones the entry says it needs. One entry gives at most one of
+    /// the two - a dependency the set has not has no version to check, and the missing pack is the one thing
+    /// the modder must fix - and an entry naming a pack twice is checked once for each entry, at that
+    /// entry's own line (questions.md, A6).
+    /// </summary>
+    private static void DependencyFaults(
+        PackManifest pack,
+        ImmutableArray<PackManifest> packs,
+        Dictionary<string, int> placeOf,
+        ImmutableArray<ContentError>.Builder faults)
+    {
+        foreach (var dependency in pack.Dependencies)
+        {
+            if (!placeOf.TryGetValue(dependency.Id, out var place))
             {
-                if (!placeOf.ContainsKey(dependency.Id))
+                faults.Add(new ContentError(
+                    ContentErrorKind.MissingDependency,
+                    ContentStage.Ordering,
+                    dependency.Where,
+                    $"pack '{pack.Id}' depends on pack '{dependency.Id}', which is not among the packs " +
+                    "being loaded")
                 {
-                    faults.Add(new ContentError(
-                        ContentErrorKind.MissingDependency,
-                        ContentStage.Ordering,
-                        dependency.Where,
-                        $"pack '{pack.Id}' depends on pack '{dependency.Id}', which is not among the packs " +
-                        "being loaded")
-                    {
-                        Ids = [pack.Id, dependency.Id],
-                    });
-                }
+                    Ids = [pack.Id, dependency.Id],
+                });
+                continue;
+            }
+
+            // An entry that names a pack by ID alone asks for no versions of it, so there is nothing to
+            // check: it works with any version, as every entry did before a range could be written.
+            var found = packs[place].Version;
+            if (dependency.Versions is { } wanted && !wanted.Allows(found))
+            {
+                faults.Add(new ContentError(
+                    ContentErrorKind.DependencyVersionMismatch,
+                    ContentStage.Ordering,
+                    dependency.VersionsWhere,
+                    $"pack '{pack.Id}' needs pack '{dependency.Id}' at versions {wanted} and the one being " +
+                    $"loaded is {found}")
+                {
+                    Ids = [pack.Id, dependency.Id],
+                });
             }
         }
     }

@@ -50,18 +50,18 @@ public static class RuleSamples
 
     private static readonly ImmutableArray<(string Text, RuleValueType Type)> EdgeRules =
     [
-        ("f0 + f1", Fixed), ("f0 - f1", Fixed), ("f0 * f1", Fixed), ("f0 / f1", Fixed), ("-f0", Fixed),
-        ("abs(f0)", Fixed), ("sign(f0)", Whole), ("min(f0, f1)", Fixed), ("max(f0, f1)", Fixed),
+        ("f0 + f1", Fixed), ("f0 - f1", Fixed), ("f0 * f1", Fixed), ("f0 / f1", Fixed), ("f0 // f1", Fixed),
+        ("-f0", Fixed), ("abs(f0)", Fixed), ("sign(f0)", Whole), ("min(f0, f1)", Fixed), ("max(f0, f1)", Fixed),
         ("clamp(f0, f1, f2)", Fixed), ("floor(f0)", Whole), ("ceiling(f0)", Whole), ("round(f0)", Whole),
         ("truncate(f0)", Whole), ("sqrt(f0)", Fixed), ("exp(f0)", Fixed), ("log(f0)", Fixed), ("pow(f0, f1)", Fixed),
         ("f0 < f1", Bool), ("f0 <= f1", Bool), ("f0 > f1", Bool), ("f0 >= f1", Bool), ("f0 == f1", Bool), ("f0 != f1", Bool),
-        ("w0 + w1", Whole), ("w0 - w1", Whole), ("w0 * w1", Whole), ("w0 / w1", Whole), ("-w0", Whole),
-        ("abs(w0)", Whole), ("sign(w0)", Whole), ("min(w0, w1)", Whole), ("max(w0, w1)", Whole), ("clamp(w0, w1, w2)", Whole),
+        ("w0 + w1", Whole), ("w0 - w1", Whole), ("w0 * w1", Whole), ("w0 / w1", Fixed), ("w0 // w1", Whole),
+        ("-w0", Whole), ("abs(w0)", Whole), ("sign(w0)", Whole), ("min(w0, w1)", Whole), ("max(w0, w1)", Whole), ("clamp(w0, w1, w2)", Whole),
         ("w0 < w1", Bool), ("w0 <= w1", Bool), ("w0 > w1", Bool), ("w0 >= w1", Bool), ("w0 == w1", Bool), ("w0 != w1", Bool),
         ("b0 and b1", Bool), ("b0 or b1", Bool), ("not b0", Bool), ("b0 == b1", Bool), ("b0 != b1", Bool),
 
         // A side that stopping early does not always reach, and that fails for some of the rows it skips.
-        ("w1 == 0 or w0 / w1 > 0", Bool), ("w1 != 0 and w0 / w1 > 0", Bool), ("b0 or f0 * f1 > f2", Bool),
+        ("w1 == 0 or w0 // w1 > 0", Bool), ("w1 != 0 and w0 / w1 > f0", Bool), ("b0 or f0 * f1 > f2", Bool),
         ("b0 and (b1 or w0 + w1 > 0)", Bool), ("f1 > f0 or clamp(f2, f0, f1) == f2", Bool),
     ];
 
@@ -186,7 +186,13 @@ public static class RuleSamples
 
     private static string WrittenFixed(int depth, ref Draws draws)
     {
-        var form = draws.Below(13);
+        var form = draws.Below(15);
+        if (form == 14)
+        {
+            // '/' between two longs, which gives a Fixed64.
+            return $"({Written(Whole, depth, ref draws)} / {Written(Whole, depth, ref draws)})";
+        }
+
         var a = Written(Fixed, depth, ref draws);
         if (form is 4 or 5 or 6 or 7 or 8)
         {
@@ -210,6 +216,7 @@ public static class RuleSamples
             9 => $"min({a}, {b})",
             10 => $"max({a}, {b})",
             11 => $"pow({a}, {b})",
+            13 => $"({a} // {b})",
             _ => $"clamp({a}, {b}, {Written(Fixed, depth, ref draws)})",
         };
     }
@@ -242,7 +249,7 @@ public static class RuleSamples
             0 => $"({a} + {b})",
             1 => $"({a} - {b})",
             2 => $"({a} * {b})",
-            3 => $"({a} / {b})",
+            3 => $"({a} // {b})",
             7 => $"min({a}, {b})",
             8 => $"max({a}, {b})",
             _ => $"clamp({a}, {b}, {Written(Whole, depth, ref draws)})",

@@ -1,0 +1,11 @@
+#nullable enable
+Economicon.Net.ITransport
+Economicon.Net.ITransport.LocalPeer.get -> int
+Economicon.Net.ITransport.MessageByteLimit.get -> int
+Economicon.Net.ITransport.PeerCount.get -> int
+Economicon.Net.ITransport.Send(int toPeer, System.ReadOnlySpan<byte> message) -> void
+Economicon.Net.ITransport.TryReceive(System.Span<byte> into, out int fromPeer, out int byteCount) -> bool
+Economicon.Net.LoopbackNetwork
+Economicon.Net.LoopbackNetwork.LoopbackNetwork(int peerCount, int messageByteLimit, int inboxByteCapacity) -> void
+Economicon.Net.LoopbackNetwork.PeerAt(int peer) -> Economicon.Net.ITransport!
+const Economicon.Net.LoopbackNetwork.DefaultInboxByteCapacity = 1048576 -> int

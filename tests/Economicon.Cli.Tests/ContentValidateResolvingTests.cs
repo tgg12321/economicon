@@ -32,7 +32,7 @@ public class ContentValidateResolvingTests
 
     /// <summary>The fields of a whole sample thing, which a def and a replacing body both write in full.</summary>
     private const string TheFields =
-        "\"count\": 1, \"rate\": 0.5, \"enabled\": true, \"label\": \"one\", \"needs\": \"sample:thing-002\", "
+        "\"count\": 1, \"rate\": 0.5, \"enabled\": true, \"label\": \"one\", \"needs\": \"sample:thing-001\", "
         + "\"steps\": [1, 2], \"measure\": { \"weight\": 0.25, \"limit\": 4 }";
 
     /// <summary>The fields of a whole def of the second sample def type, whose fields are all lists.</summary>
