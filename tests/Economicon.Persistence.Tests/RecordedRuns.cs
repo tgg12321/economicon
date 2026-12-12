@@ -51,19 +51,19 @@ internal static class RecordedRuns
     /// <summary>
     /// Records <paramref name="ticks"/> ticks of a run on <paramref name="threads"/> tick workers, logging
     /// the command of tick <paramref name="changedAt"/> with another amount than the world was given, and
-    /// posting the command of tick <paramref name="refusedAt"/> to a row the ledger has not, which the
-    /// module's own validation refuses.
+    /// posting the command of every tick from <paramref name="refusedFrom"/> on to a row the ledger has not,
+    /// which the module's own validation refuses.
     /// </summary>
     internal static Replay ReplayOf(
-        int ticks, int threads = 1, long changedAt = NoCommandChanged, long refusedAt = NoCommandRefused) =>
-        Replays.ReadFrom(BytesOf(ticks, threads, changedAt, refusedAt));
+        int ticks, int threads = 1, long changedAt = NoCommandChanged, long refusedFrom = NoCommandRefused) =>
+        Replays.ReadFrom(BytesOf(ticks, threads, changedAt, refusedFrom));
 
     /// <summary>
     /// The same recording as its bytes, for a test that changes what the replay says of itself - the engine
     /// version, say - before reading it back.
     /// </summary>
     internal static byte[] BytesOf(
-        int ticks, int threads = 1, long changedAt = NoCommandChanged, long refusedAt = NoCommandRefused)
+        int ticks, int threads = 1, long changedAt = NoCommandChanged, long refusedFrom = NoCommandRefused)
     {
         using var host = new SnapshotHost(threads, CheckpointInterval);
         var builder = host.Builder(new TradeModule(leavesTheLedgerToCommands: true));
@@ -74,7 +74,8 @@ internal static class RecordedRuns
         {
             for (var tick = 0; tick < ticks; tick++)
             {
-                var row = tick == refusedAt ? TradeModule.LedgerRows : Row;
+                var refused = refusedFrom != NoCommandRefused && tick >= refusedFrom;
+                var row = refused ? TradeModule.LedgerRows : Row;
                 world.Submit(TradeModule.PostId, Slot, tick, tick, new Posting(row, tick + 1), Posting.Write);
                 replay.CommandLog.Record(
                     tick == changedAt

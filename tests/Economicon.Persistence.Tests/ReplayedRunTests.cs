@@ -14,7 +14,8 @@ public class ReplayedRunTests
     private const int Ticks = 6;
     private const long TheChangedTick = 2;
     private const long TheTickPlayedTo = 3;
-    private const long TheRefusedTick = 2;
+    private const long TheRefusedTick = Ticks - 1;
+    private const int ManyRefusedTicks = ReplayedRun.RejectionsKept + 4;
 
     [Test]
     public void PlayToTheEnd_OfTheReplayOfARun_MatchesEveryCheckpointOfTheRecording()
@@ -121,7 +122,7 @@ public class ReplayedRunTests
     [Test]
     public void PlayToTheEnd_OfTheReplayOfARunThatRefusedACommand_RefusesItAgainAtTheSameTick()
     {
-        var replay = RecordedRuns.ReplayOf(Ticks, refusedAt: TheRefusedTick);
+        var replay = RecordedRuns.ReplayOf(Ticks, refusedFrom: TheRefusedTick);
         using var host = new SnapshotHost();
 
         var played = ReplayedRun.Of(replay, RecordedRuns.TheTradeModule, RecordedRuns.HostOf(host));
@@ -134,6 +135,25 @@ public class ReplayedRunTests
             Assert.That(refused.Tick, Is.EqualTo(TheRefusedTick), "the tick it was refused in");
             Assert.That(refused.Type, Is.EqualTo(TradeModule.PostId), "the command type");
             Assert.That(refused.Reason.ToString(), Is.EqualTo(PostingAction.NoSuchRow), "why it was refused");
+            Assert.That(played.FirstDifference, Is.Null, "a refusal the recording holds too is no difference");
+        });
+    }
+
+    [Test]
+    public void PlayToTheEnd_OfAReplayThatRefusesMoreThanAPlaybackKeeps_CountsThemAllAndKeepsTheFirstOnes()
+    {
+        var replay = RecordedRuns.ReplayOf(ManyRefusedTicks, refusedFrom: 0);
+        using var host = new SnapshotHost();
+
+        var played = ReplayedRun.Of(replay, RecordedRuns.TheTradeModule, RecordedRuns.HostOf(host));
+        played.PlayToTheEnd();
+
+        var kept = played.Rejections.ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(played.Rejected, Is.EqualTo(ManyRefusedTicks), "every tick's command was refused");
+            Assert.That(kept, Has.Length.EqualTo(ReplayedRun.RejectionsKept), "the refusals it kept");
+            Assert.That(kept[^1].Tick, Is.EqualTo(ReplayedRun.RejectionsKept - 1), "the last one it kept");
             Assert.That(played.FirstDifference, Is.Null, "a refusal the recording holds too is no difference");
         });
     }
