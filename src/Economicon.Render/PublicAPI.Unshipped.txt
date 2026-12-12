@@ -57,6 +57,14 @@ Economicon.Render.PassReport.PassReport() -> void
 Economicon.Render.PassReport.PassReport(Economicon.Render.RenderPass Pass, int DrawCalls, int Batches, int SpritesDrawn) -> void
 Economicon.Render.PassReport.SpritesDrawn.get -> int
 Economicon.Render.PassReport.SpritesDrawn.init -> void
+Economicon.Render.PictureWrites
+Economicon.Render.PictureWrites.BytesTheWriteThreadAllocated.get -> long
+Economicon.Render.PictureWrites.Dispose() -> void
+Economicon.Render.PictureWrites.PictureWrites() -> void
+Economicon.Render.PictureWrites.PicturesWritten.get -> int
+Economicon.Render.PictureWrites.Save(Economicon.Render.OffscreenTarget! target, string! path) -> void
+Economicon.Render.PictureWrites.ThreadThatWroteTheLastPicture.get -> int
+Economicon.Render.PictureWrites.WaitForEveryPicture() -> void
 Economicon.Render.RenderPass
 Economicon.Render.RenderPass.Overlays = 2 -> Economicon.Render.RenderPass
 Economicon.Render.RenderPass.Scene = 1 -> Economicon.Render.RenderPass
