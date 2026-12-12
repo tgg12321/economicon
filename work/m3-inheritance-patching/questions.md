@@ -212,25 +212,32 @@ tries to change or inherit from a def that is gone and nothing brought back.
 **To change it later:** One lookup in the applier and its test. A pack that relied on bringing a def back
 would stop loading, so it is the harder direction to take.
 
-## A13 (T8, 2026-12-12): Broken references are reported after the earlier faults, not beside them
+## A13 (T10, 2026-12-12): Everything wrong with a load's parents, operations and references is reported in one run
 
-**Question:** Should a reference to a removed def be reported in the same run as a fault of the parents and
-operations stage, so one run lists every stage-(c) kind at once?
+**Question:** Should a broken reference be reported in the same run as a fault of the parents and operations
+stage, so one run lists every stage-(c) kind at once?
 
-**Options:** Report them together, by letting the reference check run over whatever the earlier stage managed
-to resolve; or keep the design's staging, where a stage runs only once every earlier stage found nothing
-(`docs/design/2026-12-04-engine-design.md`, section 7), so the broken reference is reported in the next run.
+**Options:** Report them together, by letting the reference check run over whatever the other check managed
+to resolve; or keep one stage per run, where a stage runs only once every earlier stage found nothing
+(`docs/design/2026-12-04-engine-design.md`, section 7), so the broken reference waits for the next run.
 
-**Chosen:** Keep the staging. A def whose parent is missing or whose operation hit nothing has no resolved
-form, so its fields' references would be read off a tree the load never built: every "reference" fault it
-produced would be a follow-on of the earlier fault, which the design forbids. The one pack set that holds
-every stage-(c) kind is therefore tested as one set over two runs
-(`ContentValidateResolvingTests.ContentValidate_EveryResolvingFaultBesideAReferenceToARemovedDef_...` and
-`...TheSameFilesWithOnlyTheReferenceBroken_...`): with the parent and operation faults seeded it reports
-exactly those five kinds, and with them fixed and the same remove still breaking a reference it reports that
-one, naming the pack that removed the def. Every fault of each stage is still reported in one run, which is
-what the no-follow-ons rule promises.
+**Chosen:** Report them together. Section 7 makes resolving and references the two lanes of one stage (c), so
+running them as two stages was reading the design more strictly than it asks, and it cost a modder whose mod
+broke both an extra load to see the second half. The no-follow-on rule is kept where it actually bites, per
+def rather than per stage: a def that did not resolve has no resolved form, so it is reported once by the
+lane that refused it, is in no slot, and `DefSet.Unresolved` tells the reference lane to leave every
+reference that names it alone - the only reason that name answers nothing is the fault already told. Reading
+and binding still gate stage (c) as a whole, since a def whose own fields could not be read is in no state to
+be inherited from or referred to, and the rules are still compiled only over a def set that resolved whole.
+Both lanes report into one builder and the whole of it is ordered pack by pack in load order, file by file
+and down each file, so one run of the seeded pack set lists all six kinds, each once, at its own line
+(`ContentValidateResolvingTests.ContentValidate_EveryResolvingFaultBesideAReferenceToARemovedDef_ReportsEveryStageCKind`,
+`..._AMissingParentBesideAReferenceAModRemoved_ReportsBothAtTheirOwnLines`), while a def whose parent and
+reference are both missing still reports only the missing parent
+(`..._ADefWhoseParentAndReferenceAreBothMissing_ReportsOnlyTheMissingParent`,
+`..._AReferenceToADefThatNeverResolved_ReportsOnlyThatDefsResolvingFault`).
 
-**To change it later:** `ContentLoad.Of` would stop gating on `DefSet`'s faults and `DefReferences` would
-need a way to skip a def that never resolved; the five resolving faults and the reference fault would then
-arrive together, ordered pack by pack.
+**To change it later:** `ContentLoad.Of` would gate on `DefSet`'s faults again and `DefReferences` would
+drop its `unresolved` parameter; the tests that assert the six kinds in one run would go back to asserting
+five and then one. Nothing outside the load's own fault list depends on it, so either direction is a small
+change - but going back makes a modder load twice to see what one load can tell him.

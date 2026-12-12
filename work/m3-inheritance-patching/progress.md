@@ -1304,3 +1304,96 @@ fixture's sizes are `const`s so it could not scale the fixture without a code ed
 finds the sample packs by enumerating the folders beside it, so a later M3 child shipping a faulty-by-design
 pack would break it silently; `MergedFields.CannotBeMerged` looks unreachable through `DefSet.Of`) go to the
 summary as follow-ups.
+
+## 2026-12-12 - T10: both lanes of stage (c) report in one run
+
+**What changed.** `ContentLoad.Of` no longer returns on the resolving lane's faults before the reference lane
+runs. Reading and binding still gate stage (c) as a whole; past that gate the load builds the database from
+the defs that did resolve, hands both lanes' faults to one builder and orders the two together, so one run
+lists every kind of stage-(c) fault. The no-follow-on rule moved from per stage to per def, which is where
+goal.md writes it: `DefSet` now reports `Unresolved`, the IDs of the defs that were declared and have no
+resolved form, and `DefReferences.Of` leaves every reference that names one of them alone - the name answers
+nothing only because of the fault the other lane already told. `DefSet` also exposes `Resolved` (whether the
+resolving lane ran at all, so a binding fault is still told alone) and an `InReadOrder` instance method, so
+the merged list is ordered by the one pack-read-order map the read stage built rather than a second one.
+The rules stage is compiled only over a def set that resolved whole (`ContentLoad.Compiled`): the rules of a
+def that inherits from a def the load has not got are not the rules the modder wrote.
+
+**Evidence.**
+
+- Fast gate: `GREEN in 22.9s` (build 8.7s, tests (fast) 12.0s, guard scan 2.3s).
+- `ContentValidateResolvingTests.ContentValidate_EveryResolvingFaultBesideAReferenceToARemovedDef_ReportsEveryStageCKind`
+  (renamed from `...ReportsTheResolvingFaults`): the seeded set with `sound: false, breakAReference: true`
+  exits 1 and reports all six kinds, five under stage `resolving` and one under `references`, each with a
+  pack, a path, a line past the file's first and the IDs involved.
+- `..._AMissingParentBesideAReferenceAModRemoved_ReportsBothAtTheirOwnLines` is the adversary's own probe
+  (finding 1): a base pack with a def referring to a second def, that second def, and a third whose parent
+  does not exist, plus a mod that removes the second - the broken reference on line 2 and the missing parent
+  on line 4, in one run.
+- The no-follow-on guards: `..._ADefWhoseParentAndReferenceAreBothMissing_ReportsOnlyTheMissingParent`,
+  `..._AReferenceToADefThatNeverResolved_ReportsOnlyThatDefsResolvingFault` and
+  `..._ADefFaultBesideABrokenReference_ReportsOnlyTheDefFault` (stage (b) still gates the reference lane too).
+- The set without the faults still exits 0 (`..._TheSameFilesWithoutTheFaults_ExitsZeroWithNoError`), the
+  reference alone is still reported alone (`..._TheSameFilesWithOnlyTheReferenceBroken_...`), and a def fault
+  still hides the resolving lane (`..._ADefFaultBesideAMissingParent_ReportsOnlyTheDefFault`).
+- Whole projects, slow tier included: `Economicon.Content.Tests` 1191 passed, 0 failed (40 s);
+  `Economicon.Cli.Tests` 1135 passed, 0 failed (7 m 41 s).
+
+**Looked at.** The verb's own JSON for the adversary's probe, read out of
+`..._AMissingParentBesideAReferenceAModRemoved_ReportsBothAtTheirOwnLines` (the def types reach
+`econ content validate` in-process until the mod loader exists, so the test helper prints what the
+verb wrote). Exit code 1, both faults in one run, each at the line that holds it, and the broken
+reference also names where the mod's remove is:
+
+```json
+{"ok":false,...,"defsChecked":true,"packs":{"total":2,...},"errors":{"total":2,"skipped":0,"limit":50,"shown":[
+  {"stage":"references","kind":"missing-reference","pack":"base","path":"defs/things.json","line":2,"column":64,
+   "message":"The field 'needs' refers to 'sample:thing-004', and the pack 'mod' removed it.",
+   "also":{"pack":"mod","path":"defs/things.json","line":2,"column":3},
+   "ids":["sample:thing","sample:thing-003","needs","sample:thing-004"]},
+  {"stage":"resolving","kind":"missing-parent","pack":"base","path":"defs/things.json","line":4,"column":212,
+   "message":"'sample:thing-001' names 'sample:nobody' as its parent, and no pack of this set declares a def called that",
+   "ids":["sample:thing","sample:thing-001","sample:nobody"]}]}}
+```
+
+And the whole stage over the pack set that holds every kind of it, one per file (read out of
+`..._ReportsEveryStageCKind`): six faults, in the order the engine met the files, five of one lane
+and one of the other.
+
+```
+base defs/circle.json:2   resolving   parent-cycle
+base defs/deep.json:19    resolving   parent-chain-too-long
+base defs/orphan.json:2   resolving   missing-parent
+base defs/refers.json:2   references  missing-reference
+mod  defs/add.json:2      resolving   def-id-already-declared
+mod  defs/missing.json:2  resolving   operation-on-missing-def
+```
+
+**Decisions.** A13 is rewritten as the assumption this task settles (questions.md): the two lanes report
+together, and the no-follow-on rule holds per def through `DefSet.Unresolved`. One ordering choice came with
+it: the merged list is sorted by place (pack read order, file, line, column) rather than lane by lane, so a
+modder reads the faults of one file together whichever lane found them; the existing reference-ordering tests
+(`DefReferenceTests.Load_BrokenReferencesInSeveralFilesOfTwoPacks_...`,
+`..._ADefWithTwoBrokenReferences_...`) hold unchanged under it.
+
+**Also in this task.** Two things the change made necessary, both in test or file shape rather
+than behaviour:
+
+- The resolving tests' `Whole(id)` helper wrote every def's one reference as `sample:thing-001`,
+  which several of those fixtures leave undeclared on purpose (it is the def an operation is
+  seeded as missing). With both lanes reporting, four tests were told a real broken reference
+  beside the fault they seeded. `Whole(id)` now writes the def's own ID as its reference, so a
+  whole def brings no reference to another def with it and each test is told only what it seeded;
+  a def that refers to another is written with the `Referring` helper those tests already had.
+- `DefSet.cs` went past the 400-line file limit, so the half that reads the files (`Parsed`,
+  `IsADefFile`, `Read`, `ReadEntry`, `Checked`, `TakenAlready`, `FoundHere` - all of the binding
+  stage) moved to a new partial `DefSet.Reading.cs`, beside the `DefSet.Entries.cs` that was
+  already there. `DefSet.cs` keeps the set itself and what the entries resolve to: 257 and 199
+  lines. No behaviour moved with it.
+
+**Notes for review.** One renamed test:
+`ContentValidate_EveryResolvingFaultBesideAReferenceToARemovedDef_ReportsTheResolvingFaults` became
+`...ReportsEveryStageCKind` because this task changes exactly what that set reports - the same pack set, now
+asserted to list all six kinds in one run instead of five.
+
+**Follow-ups.** None new.
