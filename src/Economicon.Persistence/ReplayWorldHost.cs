@@ -28,13 +28,4 @@ public sealed record ReplayWorldHost
 
     /// <summary>The thread pool the world's systems run their chunks on. Stays the host's to dispose.</summary>
     public required JobScheduler Jobs { get; init; }
-
-    /// <summary>
-    /// Whether the playback's world refuses a system that reads or writes a store it did not declare
-    /// (<see cref="Economicon.Sim.WorldBuilder.ChecksStoreAccess"/>). On by default, as it is for any world:
-    /// a playback is where a replay's run is looked at, and the check is what says a module misdeclared
-    /// itself. A host turns it off to play a replay back at the speed of the run that recorded it, which is
-    /// what a benchmark comparing the two has to do.
-    /// </summary>
-    public bool ChecksStoreAccess { get; init; } = true;
 }

@@ -241,7 +241,6 @@ public sealed class ReplayedRun
             EventCapacity = inputs.EventCapacity,
             TimedTickCapacity = TheLatestTickAlone,
             HashTickCapacity = TheLatestHashTickAlone,
-            ChecksStoreAccess = host.ChecksStoreAccess,
         }.Build();
     }
 
