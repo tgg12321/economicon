@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Text;
 using System.Text.Json;
 using Economicon.Core;
 using Economicon.Core.Tests;
@@ -100,7 +99,7 @@ public class CanonicalContentTests
 
     [Test]
     public void Of_TheSampleBasePack_IsTheTextOfTheGoldenFile() =>
-        Golden.Verify(TextOf(CanonicalOfTheSampleBasePack()), "CanonicalContent.SampleBasePack");
+        Golden.Verify(WrittenForm.TextOf(CanonicalOfTheSampleBasePack()), "CanonicalContent.SampleBasePack");
 
     // A field order, a number or a name that came from a dictionary, a hash or a thread would differ between
     // two loads in the same process, and the fingerprint of a save would differ from the fingerprint of the
@@ -114,7 +113,7 @@ public class CanonicalContentTests
         CanonicalOfTheSampleBasePack().WriteTo(once.Path);
         CanonicalOfTheSampleBasePack().WriteTo(again.Path);
 
-        Assert.That(BytesOf(again.Path), Is.EqualTo(BytesOf(once.Path)));
+        Assert.That(WrittenForm.BytesOf(again.Path), Is.EqualTo(WrittenForm.BytesOf(once.Path)));
     }
 
     // A path written relative to where the process happens to be running, or a load that reads files in the
@@ -138,7 +137,7 @@ public class CanonicalContentTests
             Environment.CurrentDirectory = was;
         }
 
-        Assert.That(BytesOf(elsewhere.Path), Is.EqualTo(BytesOf(here.Path)));
+        Assert.That(WrittenForm.BytesOf(elsewhere.Path), Is.EqualTo(WrittenForm.BytesOf(here.Path)));
     }
 
     // A number written through the current culture would write a comma for the decimal point on the owner's
@@ -148,7 +147,7 @@ public class CanonicalContentTests
     {
         using var culture = new WhileTheCultureIs(WhileTheCultureIs.WhereNumbersReadDifferently());
 
-        Golden.Verify(TextOf(CanonicalOfTheSampleBasePack()), "CanonicalContent.SampleBasePack");
+        Golden.Verify(WrittenForm.TextOf(CanonicalOfTheSampleBasePack()), "CanonicalContent.SampleBasePack");
     }
 
     // The exact text of a number and of a string is what the fingerprint is taken over, so each kind of
@@ -168,7 +167,7 @@ public class CanonicalContentTests
 
         var written = CanonicalContent.Of(load, packs, registry);
 
-        Assert.That(TextOf(written), Is.EqualTo(TheEdgePacksCanonicalForm));
+        Assert.That(WrittenForm.TextOf(written), Is.EqualTo(TheEdgePacksCanonicalForm));
     }
 
     // The writer and the registry each hold their own list of the field kinds a def file can carry. Were the
@@ -219,32 +218,5 @@ public class CanonicalContentTests
         var load = ContentLoad.Of(packs, registry, new RuleValueCatalogue([]));
         Assert.That(load.Errors, Is.Empty, string.Join("; ", load.Errors.Select(fault => fault.ToString())));
         return CanonicalContent.Of(load, packs, registry);
-    }
-
-    /// <summary>Every file of the form, its path then its text, as one text a golden file can hold.</summary>
-    private static string TextOf(CanonicalContent written)
-    {
-        var text = new StringBuilder();
-        foreach (var (path, contents) in written.Files)
-        {
-            text.Append("--- ").Append(path).Append(" ---\n").Append(contents);
-        }
-
-        return text.ToString();
-    }
-
-    /// <summary>
-    /// Every file under a written folder, by its path with forward slashes, and its bytes: the comparison
-    /// two folders are judged byte for byte by.
-    /// </summary>
-    private static SortedDictionary<string, byte[]> BytesOf(string folder)
-    {
-        var files = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
-        foreach (var path in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
-        {
-            files.Add(Path.GetRelativePath(folder, path).Replace('\\', '/'), File.ReadAllBytes(path));
-        }
-
-        return files;
     }
 }
