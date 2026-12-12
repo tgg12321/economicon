@@ -26,7 +26,7 @@ internal static class RunCommand
         IModule[] modules;
         try
         {
-            scenario = ScenarioFile.ReadFrom(line.Scenario);
+            scenario = ScenarioFile.ReadFrom(line.Options.Scenario);
             modules = catalog.Build(scenario);
         }
         catch (InvalidOperationException refused)
@@ -39,11 +39,13 @@ internal static class RunCommand
     }
 
     private static int RunTheScenario(
-        ScenarioFile scenario, IModule[] modules, RunOptions line, TextWriter output, TextWriter error,
+        ScenarioFile scenario, IModule[] modules, RunCommandLine line, TextWriter output, TextWriter error,
         TimeProvider time)
     {
-        using var jobs = new JobScheduler(line.JobThreads ?? scenario.Settings.WorkerThreads ?? JobThreads.Default);
-        var folder = RunFolder.New(line.RunsFolder, time);
+        var shared = line.Options;
+        using var jobs = new JobScheduler(
+            shared.JobThreads ?? scenario.Settings.WorkerThreads ?? JobThreads.Default);
+        var folder = RunFolder.New(shared.RunsFolder, time);
         ScenarioRun run;
 
         // A world that cannot be built from the modules the scenario named is a scenario that cannot run: the
@@ -51,7 +53,8 @@ internal static class RunCommand
         try
         {
             run = ScenarioRun.Start(
-                scenario, modules, folder, time, jobs, line.WritesTrace, line.CapturesHitches);
+                scenario, modules, folder, time, jobs, shared.WritesTrace, shared.CapturesHitches,
+                line.KeepsSnapshot);
         }
         catch (WorldLoadException cannotLoad)
         {
@@ -75,7 +78,7 @@ internal static class RunCommand
             }
 
             var exitCode = run.Finish();
-            if (line.AnswersInJson)
+            if (shared.AnswersInJson)
             {
                 JsonAnswer.Write(
                     output,
@@ -83,7 +86,7 @@ internal static class RunCommand
             }
             else
             {
-                Say(run, scenario, output);
+                Say(run, scenario, line.KeepsSnapshot, output);
             }
 
             return exitCode;
@@ -91,12 +94,18 @@ internal static class RunCommand
     }
 
     // The same facts the JSON summary holds, for a person to read, and bounded the same way.
-    private static void Say(ScenarioRun run, ScenarioFile scenario, TextWriter output)
+    private static void Say(
+        ScenarioRun run, ScenarioFile scenario, bool keptASnapshot, TextWriter output)
     {
         var ticks = FormattableString.Invariant(
             $"{run.TicksRun} of {scenario.Ticks} ticks of {run.SystemCount} systems, seed {scenario.Seed.Value}");
         output.WriteLine($"Ran '{scenario.Name}': {ticks}. {(run.Passed ? "Pass" : "Fail")}.");
         output.WriteLine($"Run {run.Folder.RunId} written to {run.Folder.Path}");
+        if (keptASnapshot)
+        {
+            output.WriteLine($"World kept as {RunFiles.Snapshot}, which econ inspect answers queries on");
+        }
+
         SayWhatDidNotHold(run, scenario.Settings.PageSize, output);
         foreach (var error in run.Errors)
         {
@@ -147,21 +156,39 @@ internal static class RunCommand
             : FormattableString.Invariant($"was never judged: the run did not reach tick {claim.Tick}");
     }
 
-    private static bool TheCommandLine(string[] options, out RunOptions line)
+    // The options econ run alone takes, taken here, and the ones it shares with econ sweep taken by
+    // RunOptions, as the sweep takes its own seed range (SweepCommand.TheCommandLine).
+    private static bool TheCommandLine(string[] options, out RunCommandLine line)
     {
-        line = new RunOptions();
+        var shared = new RunOptions();
+        var keepsSnapshot = false;
         var rest = options.AsSpan();
         while (rest.Length > 0)
         {
-            var took = line.Take(rest);
+            int took;
+            switch (rest)
+            {
+                case ["--snapshot", ..]:
+                    keepsSnapshot = true;
+                    took = 1;
+                    break;
+                default:
+                    took = shared.Take(rest);
+                    break;
+            }
+
             if (took == 0)
             {
+                line = new RunCommandLine(shared, keepsSnapshot);
                 return false;
             }
 
             rest = rest[took..];
         }
 
-        return line.Scenario.Length > 0;
+        line = new RunCommandLine(shared, keepsSnapshot);
+        return shared.Scenario.Length > 0;
     }
+
+    private sealed record RunCommandLine(RunOptions Options, bool KeepsSnapshot);
 }

@@ -48,14 +48,15 @@ internal sealed class RunReport : IDisposable
     /// The hash trail is left open for <see cref="HashTick"/>.
     /// </summary>
     public static RunReport Opened(
-        Stream output, ScenarioFile scenario, RunFolder folder, bool writesTrace, int workerThreads)
+        Stream output, ScenarioFile scenario, RunFolder folder, bool writesTrace, bool keepsSnapshot,
+        int workerThreads)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(folder);
 
         var report = new RunReport(output);
-        report.WriteTheHead(scenario, folder, writesTrace, workerThreads);
+        report.WriteTheHead(scenario, folder, writesTrace, keepsSnapshot, workerThreads);
         return report;
     }
 
@@ -303,7 +304,8 @@ internal sealed class RunReport : IDisposable
         _writer.Dispose();
     }
 
-    private void WriteTheHead(ScenarioFile scenario, RunFolder folder, bool writesTrace, int workerThreads)
+    private void WriteTheHead(
+        ScenarioFile scenario, RunFolder folder, bool writesTrace, bool keepsSnapshot, int workerThreads)
     {
         _writer.WriteStartObject();
         _writer.WriteNumber("formatVersion", Format);
@@ -325,6 +327,15 @@ internal sealed class RunReport : IDisposable
         else
         {
             _writer.WriteNull("trace");
+        }
+
+        if (keepsSnapshot)
+        {
+            _writer.WriteString("snapshot", RunFiles.Snapshot);
+        }
+        else
+        {
+            _writer.WriteNull("snapshot");
         }
 
         _writer.WriteEndObject();

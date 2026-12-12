@@ -2,6 +2,7 @@
 
 using Economicon.Core;
 using Economicon.Core.Jobs;
+using Economicon.Persistence;
 using Economicon.Session;
 using Economicon.Sim;
 using Microsoft.Extensions.Logging;
@@ -30,10 +31,15 @@ internal sealed partial class ScenarioRun : IDisposable
     // the fastest (work/m1-jobs/progress.md, T1), as diag hands its world. It is part of what a run computes.
     private const int ChunkSize = JobsLoad.ScenarioChunkSize;
 
+    // What one chunk of a kept snapshot holds before it is compressed, as the autosave-load scenario writes
+    // its own (EngineSuite.AutosaveLoad): well inside the largest chunk econ inspect will read back.
+    private const int SnapshotChunkBytes = 256 * 1024;
+
     private readonly ScenarioFile _scenario;
     private readonly TimeProvider _time;
     private readonly long _timestampFrequency;
     private readonly bool _writesTrace;
+    private readonly bool _keepsSnapshot;
 
     private readonly FileStream _logFile;
     private readonly JsonLinesLog _log;
@@ -55,8 +61,9 @@ internal sealed partial class ScenarioRun : IDisposable
 
     private ScenarioRun(
         ScenarioFile scenario, RunFolder folder, TimeProvider time, bool writesTrace, bool capturesHitches,
-        int workerThreads, FileStream logFile, JsonLinesLog log, MetricSampler metrics, Profiler profiler,
-        World world, ScenarioAssertions claims, PlayedWorld played, ScriptedCommands scripted)
+        bool keepsSnapshot, int workerThreads, FileStream logFile, JsonLinesLog log, MetricSampler metrics,
+        Profiler profiler, World world, ScenarioAssertions claims, PlayedWorld played,
+        ScriptedCommands scripted)
     {
         _scenario = scenario;
         _claims = claims;
@@ -65,6 +72,7 @@ internal sealed partial class ScenarioRun : IDisposable
         _time = time;
         _timestampFrequency = time.TimestampFrequency;
         _writesTrace = writesTrace;
+        _keepsSnapshot = keepsSnapshot;
         Folder = folder;
         _logFile = logFile;
         _log = log;
@@ -81,7 +89,8 @@ internal sealed partial class ScenarioRun : IDisposable
 
         _metricsOfTheRun = RunMetrics.Over(_metrics);
         _reportFile = folder.CreateFile(RunFiles.Report);
-        _report = RunReport.Opened(_reportFile, scenario, folder, writesTrace, workerThreads);
+        _report = RunReport.Opened(
+            _reportFile, scenario, folder, writesTrace, keepsSnapshot, workerThreads);
         _hitches = capturesHitches
             ? new HitchCapture(
                 folder.CreateFile(RunFiles.Hitches, FileAccess.ReadWrite),
@@ -93,6 +102,11 @@ internal sealed partial class ScenarioRun : IDisposable
 
     /// <summary>The folder the run writes into.</summary>
     public RunFolder Folder { get; }
+
+    /// <summary>
+    /// The file the run leaves the world it ended with in, or null where it was not asked to keep one.
+    /// </summary>
+    public string? KeptSnapshot => _keepsSnapshot ? RunFiles.Snapshot : null;
 
     /// <summary>How many ticks the run has advanced, which is every one of them unless a tick failed.</summary>
     public long TicksRun => _world.Tick;
@@ -152,6 +166,8 @@ internal sealed partial class ScenarioRun : IDisposable
 
     /// <summary>
     /// Builds the world the scenario names and opens the run's files. Nothing has ticked when it returns.
+    /// A run that <paramref name="keepsSnapshot"/> asks for writes the world it ends with into its folder
+    /// when it finishes, which the report says it will from its first line.
     /// </summary>
     /// <exception cref="WorldLoadException">
     /// The world cannot be built from the modules the scenario named: a dependency one of them names is not
@@ -165,7 +181,7 @@ internal sealed partial class ScenarioRun : IDisposable
     /// <exception cref="IOException">The run folder already holds a file of one of the run's names.</exception>
     public static ScenarioRun Start(
         ScenarioFile scenario, IModule[] modules, RunFolder folder, TimeProvider time, JobScheduler jobs,
-        bool writesTrace, bool capturesHitches)
+        bool writesTrace, bool capturesHitches, bool keepsSnapshot = false)
     {
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(modules);
@@ -198,8 +214,8 @@ internal sealed partial class ScenarioRun : IDisposable
             try
             {
                 return new ScenarioRun(
-                    scenario, folder, time, writesTrace, capturesHitches, jobs.ThreadCount, logFile, log,
-                    metrics, profiler, world, claims, played, scripted);
+                    scenario, folder, time, writesTrace, capturesHitches, keepsSnapshot, jobs.ThreadCount,
+                    logFile, log, metrics, profiler, world, claims, played, scripted);
             }
             catch
             {
@@ -288,6 +304,14 @@ internal sealed partial class ScenarioRun : IDisposable
         {
             using var traceFile = Folder.CreateFile(RunFiles.Trace);
             ChromeTrace.Write(_profiler, traceFile);
+        }
+
+        // The world as the last tick left it, kept whether the run passed or not: the state a run that
+        // failed its claims ended with is the state worth looking at.
+        if (_keepsSnapshot)
+        {
+            using var snapshotFile = Folder.CreateFile(RunFiles.Snapshot);
+            WorldSnapshot.Of(_world).WriteTo(snapshotFile, SnapshotChunkBytes);
         }
 
         // An engine error is the heavier answer: a run that broke says so, whatever its claims came to.

@@ -16,6 +16,14 @@ internal static class RunFiles
     public const string Trace = "trace.json";
 
     /// <summary>
+    /// The world the run ended with, written only when the run was asked to keep it: a later
+    /// <c>econ inspect</c> answers queries on it without the run being played again (design section 9).
+    /// The state kept is the one after the run's last tick and no earlier tick can be asked for
+    /// (work/m2-queries-watches/questions.md, A5).
+    /// </summary>
+    public const string Snapshot = "world.snapshot";
+
+    /// <summary>
     /// The run's command log: every command of every turn the session gathered, in the order the ticks
     /// applied them (docs/formats/command-log-file.md). Always written, because every world of a run is
     /// played inside a session, and a run of a world nobody gave an order to leaves its header alone.

@@ -158,6 +158,9 @@ internal static class Verbs
                 VerbOption.Alone("--json", "Print a bounded summary of the run as JSON instead of as text."),
                 VerbOption.Alone("--no-hitches", "Record no tick that goes over the scenario's hitch budget."),
                 new("--runs", "folder", "Where the run folder is made, 'runs' by default."),
+                VerbOption.Alone(
+                    "--snapshot",
+                    "Keep the world the run ends with as world.snapshot, for econ inspect to answer on."),
                 new("--threads", "count", "How many threads the systems may split their work across."),
                 VerbOption.Alone("--trace", "Write trace.json as well, holding every zone of every tick."),
             ],

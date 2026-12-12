@@ -10,7 +10,7 @@ namespace Economicon.Cli.Tests;
 internal sealed class RunsFolder : IDisposable
 {
     private static readonly string[] RunFiles =
-        ["commands.ecmd", "log.jsonl", "metrics.json", "report.json", "trace.json"];
+        ["commands.ecmd", "log.jsonl", "metrics.json", "report.json", "trace.json", "world.snapshot"];
 
     private RunsFolder(string path) => Path = path;
 
