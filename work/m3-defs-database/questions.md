@@ -195,3 +195,20 @@ checked def, which fails the test outright. (c) Keep a pointer into the file's b
 Rejected - the file's bytes are gone by the time a def is printed, and the printed def has to show the name.
 **Chosen:** (a).
 **To change it later:** the table is one field of the binder; the names it hands out are the same either way.
+
+## A13 (T8, 2026-12-12): The table is printed by a sub-verb of its own, `econ content ids`
+**Question:** goal.md leaves the `econ content` sub-options and JSON shapes to the agents. Where does the ID
+table get printed: as a list of its own, or as part of what `validate` already prints?
+**Options:** (a) A sub-verb, `econ content ids <pack>...`, whose list is the content section and whose
+`--skip` and `--limit` page it exactly as they page the packs, the rules and the faults. Every other list the
+command prints already belongs to one verb, and a table of 20,000 entries printed under `validate` would
+bury the load order and the faults that verb exists for. (b) A section of `validate`'s output, printed when
+asked for with a flag such as `--ids`. Rejected: `--limit` and `--skip` would then have to mean two lists at
+once, and the flag would be the only one of the command's options that changes what the verb prints rather
+than how much of it. (c) A field on each def that `econ content def` prints. Rejected: that is already there
+- a printed def carries its slot (T6) - and it answers the other direction, one name to its number, not the
+numbers to their names.
+**Chosen:** (a). The verb reads the way the other three do, and the table is bounded on its own terms.
+**To change it later:** the printing is one file (`src/Economicon.Cli/ContentCommand.Ids.cs`) and three lines
+of hooks in `ContentCommand.cs`; the engine side does not move, and a tool reading the JSON would see the
+same `ids` object under a different verb.

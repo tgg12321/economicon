@@ -1218,3 +1218,114 @@ types until the mod loader exists (M6), as T6 recorded.
 - CI run 48893257630 (at `9bc9e6f`) failed on the hosted Windows runner in `main`'s own gate step: two
   `Economicon.Quality.Tests` tests timed out waiting 60 s for `git add --all`. Both pass here in 10 s and
   neither touches anything this goal changed; a newer run is in progress, so nothing was acted on.
+
+## 2026-12-12 - T8: the ID table's content entries, and the table printed in dense-ID order
+
+**What changed.** `DefDatabase` now fills the content section of M2's ID table, and `econ content` prints it.
+
+- `DefDatabase.FillContentSection(IdTableBuilder)` adds one entry per slot to `IdTable.ContentSection` of a
+  builder the caller hands in, in slot order, and touches no other section: a caller building one table for a
+  snapshot adds its store entries before or after, as `WorldSnapshot` already does for its own
+  (`src/Economicon.Persistence/WorldSnapshot.cs:46`). The decision record below says why the database fills a
+  caller's builder rather than handing back a table of its own.
+- The database kept no way to go from a slot to the def's `pack:name`: its index is a frozen dictionary from
+  name to slot, and enumerating one is both unordered and banned in a simulation assembly
+  (`.claude/rules/determinism.md`). So `DefDatabase.Of` now fills a second array, `_idBySlot`, as it fills the
+  records - the same loop, one more write per def, nothing added to a read path.
+- `econ content ids <pack>...` is a new sub-verb: the content section in dense-ID order, each entry carrying
+  its own number beside the name, bounded with a total, `--skip` and `--limit` like every other list the verb
+  prints. Its half of the command lives in `src/Economicon.Cli/ContentCommand.Ids.cs`, because
+  `ContentCommand.cs` is at 354 of the 400 lines the guard scan allows a file under `src/`.
+- A run with no def types says `content ids: not numbered, no def types reached this run` rather than printing
+  an empty table as if the packs held no content, matching what `rules` already does for the same case.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 31.7s` (build 17.7s, tests (fast) 11.8s,
+guard scan 2.1s), one note, its reason below. Targeted runs:
+`dotnet test tests/Economicon.Content.Tests --filter "FullyQualifiedName~DefDatabaseTests"`: 22 passed in
+226 ms; `--filter "FullyQualifiedName~ContentIdsCommandTests"` (CLI): 6 passed in 215 ms.
+
+- Acceptance 1: `DefDatabaseTests.FillContentSection_ABuilderThatAlreadyHoldsAStore_LeavesTheEntriesThatAreNotContentAsTheyWere`
+  - a builder pre-seeded with a store entry comes out with both sections, the store's entry untouched.
+- Acceptance 2: `FillContentSection_ALoadOfTwoPacks_MapsEveryDefsSlotToItsNameAndBack` - the section holds
+  exactly `database.Count` entries, names them in slot order (`base:thing-b`, `base:thing-c`, `amod:thing-a`,
+  the mod's last), and dense ID to name to dense ID gives back the same number for every def. `TestMod`'s own
+  def is in the table through the CLI test below, where `testmod:widget-001` is the fourth entry.
+- Acceptance 3: `FillContentSection_TheSamePacksLoadedTwiceAndUnderATurkishCulture_GivesAnEqualTable` - the
+  table's dense IDs and names fold to the same hash in two loads and again under `tr-TR`.
+- Acceptance 4: `ContentIdsCommandTests.ContentIds_ThePacksOfASamplePackAndAMod_PrintsEveryDefsDenseIdWithItsName`,
+  `ContentIds_APageOfTheTable_ShowsThatPageAndHowManyEntriesThereAreInAll` (total 4, skipped 1, limit 2, the
+  two entries after the first with their own numbers), `ContentIds_WithoutJson_PrintsATotalAndOneLinePerEntry`,
+  `ContentIds_WithNoDefTypesToBindAgainst_SaysNoDefWasNumbered`,
+  `ContentIds_APackWhoseDefNamesNoKnownType_ReportsTheFaultAndNumbersNothing` (exit 1, nothing numbered),
+  `ContentIds_WithNoPackToRead_IsAUsageErrorNamingTheVerb` (exit 2). The command and its output are below.
+- Acceptance 5: `src/Economicon.Content/PublicAPI.Unshipped.txt` gains the one member and no other - nothing
+  public changes a filled table - and
+  `FillContentSection_ABuilderFilledFurtherAfterItsTableWasBuilt_LeavesTheBuiltTableAsItWas` fills a builder,
+  builds the table, adds a further entry to the builder, and the built table still holds the content section
+  alone with the same names, while the builder's next table holds both.
+- Each behaviour was run red first: the four engine tests against a database with no `FillContentSection`
+  (`CS0117`/`CS1061` at four call sites), and the six CLI tests against a `content` verb that did not know the
+  word `ids` (5 failed, the usage-error one passing for the wrong reason until the verb existed).
+
+**Looked at, not only tested.** `econ content ids <the sample pack> <a TestMod widget pack> --json` over a
+pack set of the sample base pack and a data-only mod bringing one `testmod:widget`:
+
+```
+econ content ids .../bin/Debug/net10.0/pack .../economicon-content-cli-tests-.../mod --json -> 0
+{"ok":true,"gameVersion":null,"gameVersionsChecked":false,"defsChecked":true,"ids":{"total":4,"skipped":0,
+"limit":50,"shown":[{"denseId":0,"id":"sample:group-001"},{"denseId":1,"id":"sample:thing-001"},
+{"denseId":2,"id":"sample:thing-002"},{"denseId":3,"id":"testmod:widget-001"}]},
+"errors":{"total":0,"skipped":0,"limit":50,"shown":[]}}
+```
+
+and without `--json`, the same four entries as text:
+
+```
+econ content ids .../pack .../mod -> 0
+4 content ids
+  0 sample:group-001
+  1 sample:thing-001
+  2 sample:thing-002
+  3 testmod:widget-001
+no faults
+```
+
+The mod's def is numbered beside the base pack's, after the pack it depends on, and both were read out of a
+test run's console (`dotnet test --logger "console;verbosity=detailed"`), because the shipped `econ` binary is
+handed no def types until the mod loader exists (M6), as T6 and T7 recorded.
+
+**Notes for review.** `src/Economicon.Content/PublicAPI.Unshipped.txt : changed` - the task adds one public
+member, `DefDatabase.FillContentSection(IdTableBuilder)`, which is the goal's own *Done when* item; the file
+is the declared list that member has to be in.
+
+**Follow-ups (not tasks).**
+- Nothing yet hands the database's content section to a save: `WorldSnapshot` still builds its table with the
+  store section alone (`src/Economicon.Persistence/WorldSnapshot.cs:46`, and its test
+  `Ids_OfASnapshotTakenBeforeTheContentDatabaseExists_HasTheStoreSectionAlone`). Wiring the two together is
+  `m3-world-content`'s, which is where a world first holds a database.
+- `econ content ids` builds the whole table to print one page. A pack set of 20,000 defs is 20,000 entries
+  sorted once per run of the command, which a command that reads every pack from disk can afford; a paged
+  read straight off the database would need the slot-to-name array to be public, which nothing asks for.
+
+### Decision: how the database fills the ID table (T8, 2026-12-12)
+**Options:** (a) `FillContentSection(IdTableBuilder)`: the database adds its entries to a builder the caller
+owns. One table can then carry both the stores' section and the content's, which is what a snapshot needs -
+`WorldSnapshot` already builds a single builder and leaves the content section out for exactly this
+(`src/Economicon.Persistence/WorldSnapshot.cs:46`, `:56`) - and the builder refuses a duplicate dense ID or
+name inside a section (`src/Economicon.Content/IdTableBuilder.cs:28`), so a caller that fills content twice is
+told so rather than writing a table with the section twice over. (b) An `IdTable ContentIds()` on the
+database, handing back a table of its own. Rejected: `IdTable` has no way to merge two tables - it is built
+from sections in one go and then only read or written
+(`src/Economicon.Content/IdTable.cs:44`, `:56`, `:73`, `:100`) - so a snapshot holding both sections would
+have to take its table apart and build a third, or save two tables, which changes M2's save format. (c) A
+public slot-to-name reader (`NamespacedId NameOf(int slot)`) and let each caller write the loop. Rejected:
+the same three-line loop in the snapshot, in the CLI and in every game, and the goal says the database fills
+the table's content entries, not that each caller fills them from the database.
+**Sources:** the repo's own M2 code, read this session: `src/Economicon.Content/IdTable.cs` (what a table
+offers once built: section count, lookup, write, read - and no merge), `IdTableBuilder.cs:28`, `:46` (what the
+builder refuses, and that it sorts sections by ID and entries by dense ID, so the printed table is in
+dense-ID order without the database sorting anything), `IdTableSection.cs` (the entry readers the `ids` verb
+pages over), `src/Economicon.Persistence/WorldSnapshot.cs:46`-`:60` (the one caller that exists, already
+building a builder of its own).
+**Chosen:** (a). It is the only option where one table holds both kinds of ID without changing M2's save
+format, and it keeps the database as the only thing that decides what a content dense ID means.
