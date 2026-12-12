@@ -124,13 +124,17 @@ internal static class Verbs
                 new("--limit", "count", "How many entries of a list to print before the total."),
                 new("--from", "index", "Which entry a list starts at, which an answer's next says."),
                 new("--max-bytes", "count", "The most bytes of state to read out of the snapshot."),
+                new("--entities", "count", "The most entity IDs the world a query is answered on may hold."),
             ],
             [
                 VerbExit.Ok(NothingWasWrong),
+                new(
+                    ExitCode.NothingInTheSnapshot,
+                    "the snapshot holds no store, row, field, entity or series of the name the query gives"),
                 VerbExit.UsageError(TheCommandLineWasWrong),
                 VerbExit.EngineError("the snapshot could not be read; the message says where reading stopped"),
             ],
-            (options, host) => InspectCommand.Run(options, host.Output, host.Error)),
+            (options, host) => InspectCommand.Run(options, host)),
         new(
             "rules",
             "Prints what this build makes of the engine's generated sample rules, compiled and evaluated by "
