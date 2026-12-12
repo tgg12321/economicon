@@ -40,23 +40,10 @@ public static class DefPrinter
 
         var options = defTypes.Reading();
         var printed = ImmutableArray.CreateBuilder<PrintedDefField>();
-        OfRecord(printed, def, options, options.GetTypeInfo(RecordOf(def.TypeId, defTypes)), def.Value, string.Empty);
+        OfRecord(
+            printed, def, options, options.GetTypeInfo(defTypes.RecordOf(def.TypeId)), def.Value,
+            string.Empty);
         return printed.DrainToImmutable();
-    }
-
-    private static Type RecordOf(NamespacedId typeId, DefTypeRegistry defTypes)
-    {
-        foreach (var (registered, record) in defTypes.DefTypes)
-        {
-            if (registered.Equals(typeId))
-            {
-                return record;
-            }
-        }
-
-        throw new ArgumentException(
-            $"No def type '{typeId}' is registered here, so nothing says what fields a def of it has.",
-            nameof(defTypes));
     }
 
     private static void OfRecord(

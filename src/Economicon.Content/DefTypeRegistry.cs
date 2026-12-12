@@ -76,6 +76,25 @@ public sealed class DefTypeRegistry
     internal IReadOnlyList<(NamespacedId TypeId, Type Record)> DefTypes => _inOrder;
 
     /// <summary>
+    /// The record a def of this type binds to. Whatever reads or writes a def's fields asks here, so the
+    /// fields a def type has are the fields it was registered with and nothing else.
+    /// </summary>
+    internal Type RecordOf(NamespacedId typeId)
+    {
+        foreach (var (registered, record) in _inOrder)
+        {
+            if (registered.Equals(typeId))
+            {
+                return record;
+            }
+        }
+
+        throw new ArgumentException(
+            $"No def type '{typeId}' is registered here, so nothing says what fields a def of it has.",
+            nameof(typeId));
+    }
+
+    /// <summary>
     /// Why no def file could be bound to this record, or null when one can: a field of a C# type the binder
     /// cannot hold, a field under a reserved name, or a field that is neither required nor nullable - which a
     /// file could leave out and which would then bind to nothing at all, because a property initializer does

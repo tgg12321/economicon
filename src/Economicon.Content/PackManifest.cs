@@ -22,12 +22,14 @@ public sealed partial class PackManifest
     /// </summary>
     public const string ReservedId = "engine";
 
-    private const string IdField = "id";
-    private const string VersionField = "version";
-    private const string GameVersionsField = "gameVersions";
-    private const string DependenciesField = "dependencies";
-    private const string VersionsField = "versions";
-    private const string CarriesCodeField = "carriesCode";
+    // The names of a manifest's fields, which the canonical writer writes under as well, so the one file
+    // that reads them is the one file that says what they are called (CanonicalContent).
+    internal const string IdField = "id";
+    internal const string VersionField = "version";
+    internal const string GameVersionsField = "gameVersions";
+    internal const string DependenciesField = "dependencies";
+    internal const string VersionsField = "versions";
+    internal const string CarriesCodeField = "carriesCode";
 
     private PackManifest(
         string id,
