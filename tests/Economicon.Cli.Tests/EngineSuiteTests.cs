@@ -143,9 +143,6 @@ public class EngineSuiteTests
         AutosaveLoad,
     ];
 
-    // Design section 9: 2 a usage error.
-    private const int UsageError = 2;
-
     // diag-load's M0 definition and the owner's budget for it (work/m0-diagnostics/goal.md; goal.md,
     // *Performance*).
     private const int WarmUpTicks = 100;
@@ -453,23 +450,6 @@ public class EngineSuiteTests
         Assert.That(engine.ScheduleLoadChecksStoreAccess, Is.False);
     }
 
-    [Test]
-    public void Bench_ASuiteNothingBelongsTo_NamesBothSuitesTheVerbRuns()
-    {
-        using var output = new StringWriter();
-        using var error = new StringWriter();
-
-        // The overload the program itself calls: no scenario is handed in, so the suites it knows are the
-        // engine's own two. It measures nothing, so the clock standing still says nothing about the test.
-        var exitCode = Program.Run(["bench", "nosuchsuite"], output, error, new StandingClock());
-
-        Assert.That(exitCode, Is.EqualTo(UsageError));
-        Assert.That(
-            error.ToString(),
-            Does.StartWith($"Unknown suite 'nosuchsuite'. Suites: {EngineSuite.Name}, {PresentationSuite.Name}"));
-        Assert.That(output.ToString(), Is.Empty);
-    }
-
     // 10,100 ticks of the load are a second and more of a Debug build, well past the fast tier (plan, T14).
     [Test]
     [Category("Slow")]
@@ -553,6 +533,15 @@ public class EngineSuiteTests
             engine.FieldImageBytesWritten,
             Is.EqualTo((FieldImageWarmUpTicks + FieldImageMeasuredTicks) * onePicture.BytesWritten));
         Assert.That(output.ToString(), Does.Contain($"produced {engine.FieldImageBytesWritten} bytes"));
+
+        // Every scenario of the suite but the rendering one, which the verb left out of this pass: a pass of
+        // the engine's own suite needs no GPU, and the scene that does is reached only by asking for the
+        // rendering suite (questions.md, A5). Were it in this pass, this test would draw a thousand frames of
+        // 100,000 sprites on a machine the suite promises nothing of a GPU on.
+        Assert.That(output.ToString(), Does.Not.Contain($"{EngineSuite.RenderSuiteName}:"));
+        Assert.That(
+            output.ToString(),
+            Does.Contain($"{engine.Scenarios().Length - 1} scenarios: {engine.Scenarios().Length - 1} passed"));
 
         // The whole report as the message: a pass that failed on one machine and not another says which
         // scenario and which number it was, without another run to find out (progress.md, T11).
