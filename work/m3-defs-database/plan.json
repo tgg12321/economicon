@@ -140,6 +140,22 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Bring the `content-read` bench shape guard up to `ContentRef`, so the full gate and CI are green",
+      "acceptance": [
+        "`tests/Economicon.Cli.Tests/ContentReadLoadTests.cs` guards the bench pack's shape against the reference type the four `content-read` records now hold (`ContentRef`, since T7 moved them off `NamespacedId`): each of the four records still has 10 fields of which exactly `ContentReadLoad.ReferencesPerDef` are reference fields, so a record that loses a field or a reference still fails here rather than quietly measuring less work than the budget was set for.",
+        "`Load_TheLoadsPack_BindsAValueOfEverySupportedFieldKind` asserts the bound reference really resolves instead of asserting its text starts with `contentread:`: the reference is looked up in the database (or its target's `pack:name` read back) and names a def of the pack.",
+        "`grep -rn \"typeof(NamespacedId)\" tests/ src/` finds no other stale guard; if it does, that one is brought up to `ContentRef` the same way.",
+        "`dotnet test tests/Economicon.Cli.Tests -c Release --filter \"FullyQualifiedName~ContentReadLoadTests\"` passes all 17 cases.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green in this worktree, and CI on the goal branch head is green: the three OS jobs (Windows x64, Linux x64, macOS ARM64) and the NativeAOT job. This closes the *Gates* outcome, which adversary round 1 found unmet."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

@@ -1329,3 +1329,61 @@ pages over), `src/Economicon.Persistence/WorldSnapshot.cs:46`-`:60` (the one cal
 building a builder of its own).
 **Chosen:** (a). It is the only option where one table holds both kinds of ID without changing M2's save
 format, and it keeps the database as the only thing that decides what a content dense ID means.
+
+## Adversary round 1 (2026-12-12)
+
+**Verdict: FIX FIRST.** `scripts/check.ps1 -Full` RED here (build ok, 5 slow test cases failed, guard scan
+ok, 643 s) and CI run `48904277193` on head `204febe` red in `check (windows-latest)` and
+`check (ubuntu-latest)` (`native-aot` green, macOS still running at review time). One blocking finding; the
+rest are notes.
+
+### Finding 1 (blocking) -> T9: the `content-read` bench shape guard is stale
+
+T7 moved the four `content-read` bench records' reference fields from `NamespacedId` to `ContentRef`
+(`src/Economicon.Cli/ContentReadThing.cs:19` and the three other records) without updating
+`tests/Economicon.Cli.Tests/ContentReadLoadTests.cs:66` and `:92`, which guard that pack's shape. Both are
+`[Category("Slow")]`, so the fast gate stayed green and only the full gate and CI went red:
+`DefTypes_EachOfTheLoadsFourRecords_HasTenFieldsOfWhichTwoAreReferences` counts
+`field.PropertyType == typeof(NamespacedId)` and now finds 0 of an expected 2 (four cases), and
+`Load_TheLoadsPack_BindsAValueOfEverySupportedFieldKind` asserts `thing.Needs.ToString()` starts with
+`contentread:` where a `ContentRef` prints `content 15001`. Nothing in the engine is wrong - the guard is.
+Until it is fixed the benchmark's shape is unguarded, which is the one thing that test exists for, so the
+*Gates* outcome is not met and this is a task, not a follow-up. `grep -rn "typeof(NamespacedId)" tests/ src/`
+shows this file is the only stale place. Added as T9.
+
+### Notes and follow-ups from round 1 (not tasks)
+
+- `engine:content-load` reports `allocatedBytes: 1529722928` against `bytesAllowed: 0` and still passes: the
+  harness's existing treatment of load scenarios (goal.md, *Performance*: loading may allocate). Follow-up for
+  whoever owns the bench harness: state the allowance rather than printing 0.
+- Lookup cost grows with database size through cache misses, not algorithm: 1,000,000 random reads by slot
+  cost median 1.04 ms at 20,000 defs, 2.05 ms at 80,000, 7.78 ms at 320,000, 0 bytes at every size. The 2 ms
+  budget is defined on the 20,000-def shape (goal.md, *Performance*) and holds there with room. Follow-up: if
+  a game's content ever reaches that size, re-measure on the real shape.
+- A def an earlier pack declared and a later pack re-declares by ID still faults the whole load if *its*
+  reference is broken, although it gets no slot, so a mod cannot repair a base def's broken reference by
+  re-declaring it. Patching is `m3-inheritance-patching`'s; follow-up for that goal, which owns re-declared
+  defs.
+- `src/Economicon.Content/DefTypeRegistry.cs:163` tells a mod author a reference field is "of the form
+  'pack:name'" but never names `ContentRef`, so a mod still holding a `NamespacedId` field is given no type to
+  switch to. Follow-up (a message change with its own message test, and this is a review session).
+- `DefPrinter.NameOfTarget` (`src/Economicon.Content/DefPrinter.cs:153`) linear-scans `def.References` per
+  reference field, so printing one def with very many references is quadratic in its reference count. CLI
+  only, never on a tick path; a 200-member probe printed fine. Follow-up.
+
+### Probes that held
+
+Mutation testing found a test for every mutation tried: the slot sort key with the pack dropped (7 failures),
+an off-by-one in `DefDatabase.Get(int)`'s bounds check, a `break` after the first broken reference of a def
+(2 failures), every printed field placed at the def's own position instead of the field's (2 failures),
+`FillContentSection` skipping the last slot (6 failures), and publishing the database alongside stage-(c)
+faults (1 failure). Also held: a broken reference at index 137 of a 200-item list reports exactly once at
+`members[137]`; two packs named in the opposite order on the command line give byte-identical
+`econ content ids --json`; `Get<ThingDef>(ContentRef.None)` throws naming the slot and the count; a second
+`FillContentSection` on one builder throws naming the clashing entry; a content-only pack re-declaring
+`sample:thing-001` takes the mod's slot and prints the mod's file and line for every field with no C#
+touched; `grep -rni "testmod\|samplebasepack" src/` is empty; no protected or process file is touched by
+`origin/main..HEAD` (77 files, +6838/-701). Benchmarks in Release: 29 scenarios passed, 0 failed,
+`engine:defs-lookup` median 0.9204 ms / p99 0.9411 ms / max 0.9425 ms at 0 bytes (budget 2 ms, 29.5 % under
+baseline), `engine:content-load` median 193.8 ms / p99 and max 233.3 ms (budget 400 ms, 44.7 % under), two
+baseline lines added and none re-recorded.
