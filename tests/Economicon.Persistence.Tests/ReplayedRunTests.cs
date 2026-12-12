@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Economicon.Core;
 using NUnit.Framework;
 
 namespace Economicon.Persistence.Tests;
@@ -16,6 +17,12 @@ public class ReplayedRunTests
     private const long TheTickPlayedTo = 3;
     private const long TheRefusedTick = Ticks - 1;
     private const int ManyRefusedTicks = ReplayedRun.RejectionsKept + 4;
+
+    // Far enough into a run that the ticks before the snapshot outnumber the ones recorded after it.
+    private const int TheSnapshotTick = 300;
+    private const int TheTickRecordedTo = 600;
+    private const int AShortRunsSnapshotTick = 2;
+    private const int AShortRunsTickRecordedTo = 4;
 
     [Test]
     public void PlayToTheEnd_OfTheReplayOfARun_MatchesEveryCheckpointOfTheRecording()
@@ -155,6 +162,71 @@ public class ReplayedRunTests
             Assert.That(kept, Has.Length.EqualTo(ReplayedRun.RejectionsKept), "the refusals it kept");
             Assert.That(kept[^1].Tick, Is.EqualTo(ReplayedRun.RejectionsKept - 1), "the last one it kept");
             Assert.That(played.FirstDifference, Is.Null, "a refusal the recording holds too is no difference");
+        });
+    }
+
+    /// <summary>
+    /// A replay whose start is a snapshot and not the world's seed: the playback restores the snapshot, so
+    /// the world stands at the tick it was taken at and the ticks before it are never replayed, and every
+    /// checkpoint the recording took after it still matches - on the thread count that recorded it or another.
+    /// </summary>
+    [TestCase(1, 8)]
+    [TestCase(8, 1)]
+    public void PlayToTheEnd_OfAReplayThatStartsFromASnapshot_RestoresItAndMatchesEveryCheckpoint(
+        int recordedOn, int playedOn)
+    {
+        var replay = RecordedRuns.SnapshotStartReplayOf(
+            TheSnapshotTick, TheTickRecordedTo, threads: recordedOn);
+        using var host = new SnapshotHost(playedOn);
+
+        var played = ReplayedRun.Of(replay, RecordedRuns.TheTradeModule, RecordedRuns.HostOf(host));
+        played.PlayToTheEnd();
+
+        Assert.That(replay.Snapshot, Is.Not.Null, "the snapshot the replay starts from");
+        Assert.Multiple(() =>
+        {
+            Assert.That(replay.Snapshot!.Tick, Is.EqualTo(TheSnapshotTick), "the tick it was taken at");
+            Assert.That(played.FirstDifference, Is.Null, "the first checkpoint that differs");
+            Assert.That(played.CheckpointsCompared, Is.EqualTo(replay.Checkpoints.Count), "checkpoints compared");
+            Assert.That(played.World.Tick, Is.EqualTo(TheTickRecordedTo), "the tick the world stands at");
+            Assert.That(played.World.StateHashNow(), Is.EqualTo(replay.Checkpoints[^1].Hash), "the final hash");
+        });
+    }
+
+    // A replay with no snapshot section starts from its seed, which is every replay econ run records today.
+    [Test]
+    public void Of_AReplayThatStartsFromItsSeed_HasNoSnapshotAndRunsFromTickZero()
+    {
+        var replay = RecordedRuns.ReplayOf(Ticks);
+        using var host = new SnapshotHost();
+
+        var played = ReplayedRun.Of(replay, RecordedRuns.TheTradeModule, RecordedRuns.HostOf(host));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(replay.Snapshot, Is.Null, "the snapshot the replay starts from");
+            Assert.That(played.World.Tick, Is.Zero, "the tick the world stands at");
+        });
+    }
+
+    /// <summary>
+    /// A snapshot of a world with a store the replay's own modules do not build: the restore refuses it the
+    /// way a saved world is refused, naming the store, before a tick of the playback runs.
+    /// </summary>
+    [Test]
+    public void Of_AReplayWhoseSnapshotHasAStoreTheModulesDoNotBuild_IsRefusedNamingTheStore()
+    {
+        var replay = RecordedRuns.SnapshotStartReplayOf(
+            AShortRunsSnapshotTick, AShortRunsTickRecordedTo, beside: new ExtraStoreModule());
+        using var host = new SnapshotHost();
+
+        var refused = Assert.Throws<ByteFormatException>(
+            () => ReplayedRun.Of(replay, RecordedRuns.TheTradeModule, RecordedRuns.HostOf(host)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused!.What, Is.EqualTo("World.Stores"), "what the refusal is about");
+            Assert.That(refused.Message, Does.Contain(ExtraStoreModule.StockId.ToString()), "the store it names");
         });
     }
 

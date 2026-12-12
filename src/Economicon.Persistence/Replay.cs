@@ -18,7 +18,9 @@ namespace Economicon.Persistence;
 /// against the bytes really there, and a replay that says anything else - the wrong four opening bytes, a
 /// version this build does not read, a chunk cut short, bytes after the last chunk - is a
 /// <see cref="ByteFormatException"/> and never another exception. A chunk of a kind this build does not know
-/// is stepped over, so a later build may add one without raising the format version.
+/// is stepped over, so a later build may add one without raising the format version. A replay whose start is
+/// a snapshot carries it the same way, and it is read back here as the saved world it restores from, so a
+/// replay in hand has had every byte it holds checked.
 /// </remarks>
 public sealed class Replay
 {
@@ -36,7 +38,8 @@ public sealed class Replay
         ReplayModule[] modules,
         ReplayWorldInputs worldInputs,
         byte[] commandLog,
-        ReplayCheckpoint[] checkpoints)
+        ReplayCheckpoint[] checkpoints,
+        SavedWorld? snapshot)
     {
         Version = version;
         SimulationVersion = simulationVersion;
@@ -44,6 +47,7 @@ public sealed class Replay
         WorldInputs = worldInputs;
         _commandLog = commandLog;
         _checkpoints = checkpoints;
+        Snapshot = snapshot;
     }
 
     /// <summary>The version of the layout the replay was written in.</summary>
@@ -66,6 +70,13 @@ public sealed class Replay
 
     /// <summary>The tick and state hash of every checkpoint, in the order the run recorded them.</summary>
     public IReadOnlyList<ReplayCheckpoint> Checkpoints => _checkpoints;
+
+    /// <summary>
+    /// The state the run began from, for a run recorded from a world already at a tick; null for a run
+    /// recorded from its seed, which begins at tick zero. Its <see cref="SavedWorld.Tick"/> is the first tick
+    /// the replay records, and the ticks before it are not in the replay at all.
+    /// </summary>
+    public SavedWorld? Snapshot { get; }
 
     /// <summary>
     /// Reads the whole of <paramref name="input"/> as a replay, within <paramref name="limits"/>.
@@ -143,8 +154,10 @@ public sealed class Replay
         var simulationVersion = (int)reader.ReadUInt32("simulation version");
         var modules = ModulesIn(ref reader, limits.MaxModules);
         var inputs = InputsIn(ref reader);
-        var (commandLog, checkpoints) = ChunksIn(ref reader, limits.MaxChunkBytes);
-        return new Replay(version, simulationVersion, modules, inputs, commandLog, checkpoints);
+        var chunksAt = replay.Length - reader.Remaining;
+        var (commandLog, checkpoints, snapshot) = ChunksIn(ref reader, limits);
+        RefuseCheckpointsTheSnapshotHasPassed(snapshot, checkpoints, chunksAt);
+        return new Replay(version, simulationVersion, modules, inputs, commandLog, checkpoints, snapshot);
     }
 
     private static void RefuseWhatIsNotAReplay(ref ByteReader reader)
@@ -193,20 +206,22 @@ public sealed class Replay
             EventCapacity = reader.ReadInt32("event capacity"),
         };
 
-    private static (byte[] CommandLog, ReplayCheckpoint[] Checkpoints) ChunksIn(
-        ref ByteReader reader, int maxChunkBytes)
+    private static (byte[] CommandLog, ReplayCheckpoint[] Checkpoints, SavedWorld? Snapshot) ChunksIn(
+        ref ByteReader reader, ReplayReadLimits limits)
     {
         // Measured before anything is held, so each array is made at the size the file's own bytes come to:
         // reading a replay holds the file and one copy of its command log, never a list growing by doubling.
-        var (logBytes, checkpointCount) = SizeOfTheChunks(reader, maxChunkBytes);
-        var log = new byte[logBytes];
-        var checkpoints = new ReplayCheckpoint[checkpointCount];
+        var sizes = SizeOfTheChunks(reader, limits.MaxChunkBytes);
+        var log = new byte[sizes.LogBytes];
+        var checkpoints = new ReplayCheckpoint[sizes.CheckpointCount];
+        var snapshot = new byte[sizes.SnapshotBytes];
         var written = 0;
         var recorded = 0;
+        var restored = 0;
         while (reader.Remaining > 0)
         {
             var kind = reader.ReadByte("chunk kind");
-            var bytes = reader.ReadBlock("chunk", maxChunkBytes);
+            var bytes = reader.ReadBlock("chunk", limits.MaxChunkBytes);
             switch (kind)
             {
                 case ReplayFormat.CommandLogChunk:
@@ -216,21 +231,24 @@ public sealed class Replay
                 case ReplayFormat.CheckpointChunk:
                     checkpoints[recorded++] = CheckpointIn(bytes);
                     break;
+                case ReplayFormat.SnapshotChunk:
+                    bytes.CopyTo(snapshot.AsSpan(restored));
+                    restored += bytes.Length;
+                    break;
                 default:
                     // A kind a later build added: its length said how far to step, so this replay reads on.
                     break;
             }
         }
 
-        return (log, checkpoints);
+        return (log, checkpoints, sizes.HasASnapshot ? SavedWorldIn(snapshot, limits) : null);
     }
 
     // A pass over a copy of the reader, which leaves the replay where it was: every chunk is stepped over
     // under the same limits the second pass reads them under, so a chunk no reader accepts is refused here.
-    private static (int LogBytes, int CheckpointCount) SizeOfTheChunks(ByteReader counting, int maxChunkBytes)
+    private static ChunkSizes SizeOfTheChunks(ByteReader counting, int maxChunkBytes)
     {
-        var logBytes = 0;
-        var checkpoints = 0;
+        var sizes = new ChunkSizes();
         while (counting.Remaining > 0)
         {
             var kind = counting.ReadByte("chunk kind");
@@ -239,17 +257,52 @@ public sealed class Replay
             {
                 case ReplayFormat.CommandLogChunk:
                     // No sum of lengths can pass the bytes of the file they were read from, so this holds.
-                    logBytes += bytes.Length;
+                    sizes = sizes with { LogBytes = sizes.LogBytes + bytes.Length };
                     break;
                 case ReplayFormat.CheckpointChunk:
-                    checkpoints++;
+                    sizes = sizes with { CheckpointCount = sizes.CheckpointCount + 1 };
+                    break;
+                case ReplayFormat.SnapshotChunk:
+                    sizes = sizes with
+                    {
+                        SnapshotBytes = sizes.SnapshotBytes + bytes.Length,
+                        HasASnapshot = true,
+                    };
                     break;
                 default:
                     break;
             }
         }
 
-        return (logBytes, checkpoints);
+        return sizes;
+    }
+
+    // The snapshot's chunks joined back into its own bytes, read as a saved world here and not later: a
+    // replay is checked where it is read, so a caller holding one holds a start that restores or nothing.
+    private static SavedWorld SavedWorldIn(byte[] snapshot, ReplayReadLimits limits)
+    {
+        using var bytes = new MemoryStream(snapshot, writable: false);
+        return SavedWorld.ReadFrom(bytes, limits.MaxChunkBytes, limits.MaxSnapshotBytes);
+    }
+
+    // A replay whose first checkpoint is of a tick its snapshot has already run could never compare that
+    // checkpoint, and a playback that compares nothing differs from nothing: it would read as a pass.
+    private static void RefuseCheckpointsTheSnapshotHasPassed(
+        SavedWorld? snapshot, ReplayCheckpoint[] checkpoints, int at)
+    {
+        if (snapshot is null || checkpoints.Length == 0 || checkpoints[0].Tick >= snapshot.Tick)
+        {
+            return;
+        }
+
+        throw new ByteFormatException(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"At byte {at}, reading the replay's chunks: it starts from a snapshot of tick "
+                + $"{snapshot.Tick} and its first checkpoint is of tick {checkpoints[0].Tick}, which a "
+                + $"playback from that snapshot has already passed."),
+            at,
+            "checkpoint tick");
     }
 
     private static ReplayCheckpoint CheckpointIn(ReadOnlySpan<byte> chunk)
@@ -259,4 +312,7 @@ public sealed class Replay
         reader.ExpectEnd();
         return checkpoint;
     }
+
+    private readonly record struct ChunkSizes(
+        int LogBytes, int CheckpointCount, int SnapshotBytes, bool HasASnapshot);
 }

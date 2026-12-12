@@ -72,24 +72,69 @@ internal static class RecordedRuns
         using var written = new MemoryStream();
         using (var replay = new ReplayWriter(written, inputs, Modules, CommandTypes, commandLogCopy: null))
         {
-            for (var tick = 0; tick < ticks; tick++)
-            {
-                var refused = refusedFrom != NoCommandRefused && tick >= refusedFrom;
-                var row = refused ? TradeModule.LedgerRows : Row;
-                world.Submit(TradeModule.PostId, Slot, tick, tick, new Posting(row, tick + 1), Posting.Write);
-                replay.CommandLog.Record(
-                    tick == changedAt
-                        ? PostingOf(tick, sequence: tick, amount: tick + 1 + AChangedAmount)
-                        : world.GetQueuedCommand(world.QueuedCommandCount - 1));
-                world.Advance();
-                Checkpointed(replay, world, tick, ticks);
-            }
+            Recorded(replay, world, from: 0, to: ticks, changedAt, refusedFrom);
         }
 
         return written.ToArray();
     }
 
-    private static void Checkpointed(ReplayWriter replay, World world, long tick, int ticks)
+    /// <summary>
+    /// Records a run whose start is a snapshot and not the world's seed: the world runs to tick
+    /// <paramref name="from"/>, a snapshot is taken there, and the ticks from there up to
+    /// <paramref name="to"/> are recorded over it. <paramref name="beside"/> is a module the recorded world
+    /// is built with and the replay does not name, for a snapshot that cannot restore into the world the
+    /// replay's own modules build.
+    /// </summary>
+    internal static Replay SnapshotStartReplayOf(int from, int to, int threads = 1, IModule? beside = null) =>
+        Replays.ReadFrom(SnapshotStartBytesOf(from, to, threads, beside));
+
+    /// <summary>The same recording as its bytes, for a test that reads the snapshot section itself.</summary>
+    internal static byte[] SnapshotStartBytesOf(int from, int to, int threads = 1, IModule? beside = null)
+    {
+        using var host = new SnapshotHost(threads, CheckpointInterval);
+        var trade = new TradeModule(leavesTheLedgerToCommands: true);
+        var builder = beside is null ? host.Builder(trade) : host.Builder(trade, beside);
+        var world = builder.Build();
+        var inputs = ReplayWorldInputs.Of(builder);
+        Ran(world, to: from);
+        using var written = new MemoryStream();
+        using (var replay = new ReplayWriter(
+            written, inputs, Modules, CommandTypes, commandLogCopy: null, WorldSnapshot.Of(world)))
+        {
+            Recorded(replay, world, from, to, NoCommandChanged, NoCommandRefused);
+        }
+
+        return written.ToArray();
+    }
+
+    // The ticks before a snapshot start, which the replay does not record: its start is the state they left.
+    private static void Ran(World world, int to)
+    {
+        for (var tick = 0; tick < to; tick++)
+        {
+            world.Submit(TradeModule.PostId, Slot, tick, tick, new Posting(Row, tick + 1), Posting.Write);
+            world.Advance();
+        }
+    }
+
+    private static void Recorded(
+        ReplayWriter replay, World world, long from, long to, long changedAt, long refusedFrom)
+    {
+        for (var tick = from; tick < to; tick++)
+        {
+            var refused = refusedFrom != NoCommandRefused && tick >= refusedFrom;
+            var row = refused ? TradeModule.LedgerRows : Row;
+            world.Submit(TradeModule.PostId, Slot, tick, tick, new Posting(row, tick + 1), Posting.Write);
+            replay.CommandLog.Record(
+                tick == changedAt
+                    ? PostingOf(tick, sequence: tick, amount: tick + 1 + AChangedAmount)
+                    : world.GetQueuedCommand(world.QueuedCommandCount - 1));
+            world.Advance();
+            Checkpointed(replay, world, tick, to);
+        }
+    }
+
+    private static void Checkpointed(ReplayWriter replay, World world, long tick, long ticks)
     {
         if (tick % CheckpointInterval == 0)
         {

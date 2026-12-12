@@ -14,8 +14,9 @@ namespace Economicon.Persistence;
 /// <remarks>
 /// Only what a replay could make a reader hold needs a number here. The checkpoints and the command log are
 /// bounded by <see cref="MaxReplayBytes"/> already: both are read out of the file's own bytes, so neither
-/// can come to more than the file was allowed to be. The numbers, and the run length they allow, are in
-/// work/m2-replays/progress.md (T4).
+/// can come to more than the file was allowed to be. A snapshot start is the one part that can come to more
+/// than the bytes that carry it, because it is compressed, so it has a number of its own. The numbers, and
+/// the run length they allow, are in work/m2-replays/progress.md (T4 and T9).
 /// </remarks>
 public sealed record ReplayReadLimits
 {
@@ -36,9 +37,19 @@ public sealed record ReplayReadLimits
     public int MaxModules { get; init; } = 256;
 
     /// <summary>
-    /// The most bytes one chunk may carry. A command-log chunk is one write of the log's buffer, so at most
+    /// The most bytes one chunk may carry, and the most uncompressed bytes one chunk of a snapshot start may
+    /// hold. A command-log chunk is one write of the log's buffer, so at most
     /// <see cref="CommandLogWriter.DefaultBufferByteCapacity"/>, and the largest a writer produces is the
-    /// log's own header: <see cref="ByteLimits.DefaultBlockBytes"/> leaves two orders of magnitude over both.
+    /// log's own header: <see cref="ByteLimits.DefaultBlockBytes"/> leaves two orders of magnitude over both,
+    /// and over the 256 KiB a snapshot start is written at.
     /// </summary>
     public int MaxChunkBytes { get; init; } = ByteLimits.DefaultBlockBytes;
+
+    /// <summary>
+    /// The most bytes a snapshot start may come to once uncompressed. It needs a number of its own because it
+    /// is the one part of a replay that can be larger than the bytes that carry it: a replay within
+    /// <see cref="MaxReplayBytes"/> could claim a snapshot of many gigabytes. 150 MB, what the CLI reads an
+    /// autosave under, which is four times the largest world this engine has snapshotted.
+    /// </summary>
+    public int MaxSnapshotBytes { get; init; } = 150_000_000;
 }

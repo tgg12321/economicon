@@ -109,6 +109,23 @@ public class ReplayTests
         });
     }
 
+    // A checkpoint of a tick the snapshot has already run could never be compared, and a playback that
+    // compares nothing has no difference to report: without this refusal such a replay reads as a pass.
+    [Test]
+    public void ReadFrom_OfAReplayWhoseCheckpointIsBeforeItsSnapshot_IsRefusedNamingBothTicks()
+    {
+        var bytes = BytesOfARunCheckpointedBeforeItsSnapshot();
+
+        var refusal = Assert.Throws<ByteFormatException>(() => Replays.ReadFrom(bytes))!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal.Message, Does.Contain("snapshot of tick 2"));
+            Assert.That(refusal.Message, Does.Contain("first checkpoint is of tick 0"));
+            Assert.That(refusal.What, Is.EqualTo("checkpoint tick"));
+        });
+    }
+
     // The bytes of a recorded run frozen in a committed file: the format a bundle, a hash comparison and
     // every tool that reads a replay is written against. CI holds Windows x64, Linux x64 and macOS ARM64 to
     // them.
@@ -125,6 +142,30 @@ public class ReplayTests
         unknown.WriteByte(200);
         unknown.WriteBlock([1, 2, 3]);
         return [.. replay[..at], .. unknown.Written, .. replay[at..]];
+    }
+
+    // A world two ticks on, recorded from the snapshot of that state but checkpointed at tick 0: a replay no
+    // playback could compare.
+    private static byte[] BytesOfARunCheckpointedBeforeItsSnapshot()
+    {
+        using var host = new SnapshotHost();
+        var builder = host.Builder(new TradeModule());
+        var world = builder.Build();
+        world.Advance();
+        world.Advance();
+        using var written = new MemoryStream();
+        using (var replay = new ReplayWriter(
+            written,
+            ReplayWorldInputs.Of(builder),
+            Modules,
+            CommandTypes,
+            commandLogCopy: null,
+            WorldSnapshot.Of(world)))
+        {
+            replay.Checkpoint(tick: 0, world.StateHashNow());
+        }
+
+        return written.ToArray();
     }
 
     private static byte[] BytesOfAShortRun()

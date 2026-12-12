@@ -68,7 +68,10 @@ public sealed class ReplayedRun
     /// <summary>The world the replay is being played back in, to read at the tick it stands at.</summary>
     public World World { get; }
 
-    /// <summary>How many ticks the replay recorded.</summary>
+    /// <summary>
+    /// One past the last tick the replay recorded, where a playback leaves the world standing. A replay from
+    /// a seed recorded that many ticks; one from a snapshot recorded the ticks from its snapshot's tick on.
+    /// </summary>
     public long Ticks { get; }
 
     /// <summary>How many of the recording's checkpoints this playback has compared so far.</summary>
@@ -97,8 +100,10 @@ public sealed class ReplayedRun
     public ulong LastPlayedHash { get; private set; }
 
     /// <summary>
-    /// Rebuilds the world the replay recorded, ready at tick 0. The modules are asked for by id, so a caller
-    /// supplies them however it holds them - a catalog, a mod's own list - without this assembly knowing of it.
+    /// Rebuilds the world the replay recorded, ready at the first tick it recorded: tick 0, or the tick of
+    /// the snapshot the recording started from, restored into the world before a tick of the playback runs.
+    /// The modules are asked for by id, so a caller supplies them however it holds them - a catalog, a mod's
+    /// own list - without this assembly knowing of it.
     /// </summary>
     /// <param name="replay">The recording to play back.</param>
     /// <param name="modules">The module of an id, or null when the caller has none of it.</param>
@@ -112,6 +117,10 @@ public sealed class ReplayedRun
     /// The replay was recorded by another engine version, or on another module list.
     /// </exception>
     /// <exception cref="WorldLoadException">The recorded inputs cannot build a world.</exception>
+    /// <exception cref="ByteFormatException">
+    /// The replay starts from a snapshot that does not restore into the world its modules build, which names
+    /// what differs - a store, the queued commands, the random root - the way a saved world does.
+    /// </exception>
     public static ReplayedRun Of(
         Replay replay,
         Func<NamespacedId, IModule?> modules,
@@ -124,6 +133,7 @@ public sealed class ReplayedRun
 
         RefuseUnlessRecordedHere(replay, playing);
         var world = TheWorldOf(replay, modules, host);
+        replay.Snapshot?.RestoreInto(world);
         var commands = TheCommandsOf(replay.CommandLog.Span, out var payloads);
         return new ReplayedRun(replay, world, commands, payloads);
     }

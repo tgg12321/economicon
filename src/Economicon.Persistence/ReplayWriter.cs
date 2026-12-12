@@ -27,7 +27,7 @@ public sealed class ReplayWriter : IDisposable
             ReplayFormat.ChunkHeaderBytes + ReplayFormat.CheckpointBytes);
 
     private readonly Stream _output;
-    private readonly CommandChunks _chunks;
+    private readonly Chunks _chunks;
     private readonly CommandLogWriter _commands;
 
     /// <summary>
@@ -42,13 +42,19 @@ public sealed class ReplayWriter : IDisposable
     /// Where the command log's own bytes go as well as into the replay, for a host that keeps the log as a
     /// file of its own; null to keep the log in the replay alone. It stays open.
     /// </param>
+    /// <param name="start">
+    /// The world's state at the tick the recording begins, for a run recorded from a snapshot rather than from
+    /// the world's seed; null for a run recorded from tick zero. It is written here, before the run's first
+    /// command, so a replay cannot carry a start the middle of its run reached.
+    /// </param>
     /// <exception cref="ByteFormatException">The modules take more bytes to name than a head holds.</exception>
     public ReplayWriter(
         Stream output,
         ReplayWorldInputs inputs,
         IReadOnlyList<ReplayModule> modules,
         IReadOnlyList<NamespacedId> commandTypes,
-        Stream? commandLogCopy)
+        Stream? commandLogCopy,
+        WorldSnapshot? start = null)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(inputs);
@@ -56,7 +62,8 @@ public sealed class ReplayWriter : IDisposable
 
         _output = output;
         WriteTheHead(inputs, modules);
-        _chunks = new CommandChunks(output, commandLogCopy);
+        WriteTheStart(start);
+        _chunks = new Chunks(output, ReplayFormat.CommandLogChunk, commandLogCopy);
         _commands = new CommandLogWriter(
             _chunks,
             commandTypes,
@@ -128,12 +135,25 @@ public sealed class ReplayWriter : IDisposable
         _output.Write(head.Written);
     }
 
+    // The snapshot writes itself the way a save does, into chunks of this file: a reader joins the snapshot
+    // chunks back into the bytes a saved world reads from, so one form serves a save and a replay.
+    private void WriteTheStart(WorldSnapshot? start)
+    {
+        if (start is null)
+        {
+            return;
+        }
+
+        using var chunks = new Chunks(_output, ReplayFormat.SnapshotChunk, copy: null);
+        start.WriteTo(chunks, ReplayFormat.SnapshotChunkSizeBytes);
+    }
+
     /// <summary>
-    /// The command log's stream: every write the log makes becomes one chunk of the replay, and the same
-    /// bytes unframed in the copy where the host asked for one, so the log's own buffer is the only one in
-    /// the way and its bytes reach both files unchanged.
+    /// A stream that frames what is written to it as chunks of one kind: every write becomes one chunk of the
+    /// replay, and the same bytes unframed in the copy where the host asked for one, so the writer's own
+    /// buffer is the only one in the way and its bytes reach both files unchanged.
     /// </summary>
-    private sealed class CommandChunks(Stream output, Stream? copy) : Stream
+    private sealed class Chunks(Stream output, byte kind, Stream? copy) : Stream
     {
         private readonly ByteWriter _header =
             new(ReplayFormat.ChunkHeaderBytes, ReplayFormat.ChunkHeaderBytes);
@@ -160,7 +180,7 @@ public sealed class ReplayWriter : IDisposable
             }
 
             _header.Clear();
-            _header.WriteByte(ReplayFormat.CommandLogChunk);
+            _header.WriteByte(kind);
             _header.WriteUInt32((uint)buffer.Length);
             output.Write(_header.Written);
             output.Write(buffer);
