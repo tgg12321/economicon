@@ -1691,3 +1691,27 @@ saw and no new one. **No finding.** All five are fixed, and it could not break a
 - Round 2's own Release `econ bench engine` ran while the full gate had the machine, so eight pre-existing
   scenarios came in over budget there. Noise, not a regression: T13's `--against HEAD~1` run (31/31 within 5%)
   on a quiet machine is the evidence on record, and `engine:core-load-replay` passed in both.
+
+## Merging main before the pull request (2026-12-12)
+
+Round 2 said SHIP on `8314619`, whose CI run `49006680498` was green on all five jobs. The two docs commits
+that followed (`15160e2`, `12025ad`) changed nothing but goal files, and their run `49010452547` came back
+`failure`: `check (windows-latest)` red at `[FAIL] tests (all) 1,568.3s` with four `Economicon.Quality.Tests`
+child processes timing out at `tests/Economicon.Quality.Tests/Command.cs:29` — the nested `check.ps1` stopped
+after 5 min in `Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted`,
+and `dotnet build` of a fixture stopped after 60 s in three `Build_...` tests. `compare-trails` then failed only
+because the windows trail artifact never arrived.
+
+That is the pre-existing runner-timeout family, not this goal: the identical source was green on windows forty
+minutes earlier, and main already carries the fix (`9254db7 test: scale child-process timeouts on CI runners`).
+`gh run rerun` is outside the set agents may call, so the remedy is the one round 2 itself recommended:
+`git merge origin/main` (`e2ae1f5`), which brings the timeout scaling in and makes the branch mergeable.
+
+Main had advanced by the whole `m4-render-core` goal (115 files, +10,467/-1,053). One file conflicted,
+`tests/Economicon.Cli.Tests/EngineSuiteTests.cs`: the scenario-name list, resolved as the union in the order
+the merged `EngineSuite.cs` produces (`SpritesLoad` last, `CoreLoadReplay` after `CoreLoadRunReport`); and a
+second hunk where this branch's new `Scenarios_ThatRunAWorld_BuildItNotToHashEveryStoreEveryTick` met main's
+move of `Bench_ASuiteNothingBelongsTo_NamesBothSuitesTheVerbRuns` to `BenchSuitesTests.cs` — the new test kept,
+the moved one dropped (it lives in its new home with main's longer suites list).
+
+The gate on the merge is green; its numbers and the branch head's CI run are in summary.md under Checks.

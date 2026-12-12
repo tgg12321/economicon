@@ -197,12 +197,13 @@ None.
   public call.
 - The command log is still absent from `econ help --json`'s format list although its document exists; the
   replay is now in that list and the log could sit beside it.
-- The branch does not contain main's CI child-process timeout change, so a re-run on the pull request could
-  still meet the old `hash-trail` runner flake until main is merged in.
 
 ### Checks
 
-- `pwsh -NoProfile -File scripts/check.ps1 -Full` on the goal branch: build 39.6s, tests (all) 800.6s, guard
-  scan 4.5s — **GREEN in 844.7s**, with the twelve notes above.
-- CI on the branch head: all five jobs green (the three OS checks, the NativeAOT job with the native replay
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` on the goal branch, with main merged in: build 33.1s, tests
+  (all) 659.7s, guard scan 3.0s — **GREEN in 695.8s**, with the twelve notes above.
+- CI on the branch head: **all five jobs green** (the three OS checks, the NativeAOT job with the native replay
   step, and the hash comparison job).
+- Main was merged into the branch before the pull request (progress.md, *Merging main before the pull
+  request*). The run before it had the pre-existing windows runner-timeout failure, whose fix was already on
+  main and is now on this branch; one file conflicted, a test list, resolved to the union both sides need.
