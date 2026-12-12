@@ -472,3 +472,89 @@ reasons there.
   must hold. It changes `Economicon.Content` only, not the form.
 - `CanonicalFields` caches per `JsonSerializerOptions` instance, which is one per write. Caching across writes
   would save the first def of each type and would be static mutable state, which the determinism rule bans.
+
+## 2026-12-12 - T5: the fingerprint and its parts in `econ content validate`
+
+**What changed.** `econ content validate` now prints what a run on the content it checked would be made with.
+The text output gains one line after the `defs:` line, `fingerprint: 0x849A3A32D2F59731`, and `--json` gains a
+`fingerprint` object with the three parts. The JSON field names (goal.md, *Agents decide*):
+
+| Field | What it holds |
+|-------|---------------|
+| `fingerprint.value` | the whole fingerprint, `0x` and sixteen hex digits, the form a save carries |
+| `fingerprint.packs[].id`, `.version` | the pack part: every pack of the load in load order, with its version |
+| `fingerprint.modules[].id`, `.version` | the module part: the host's modules, sorted by ID by the engine |
+| `fingerprint.contentHash` | the content part: the hash over the canonical form, same `0x` form as the value |
+
+The object is left out of the JSON entirely, and the text line says why, where no fingerprint can be taken:
+`fingerprint: not taken, the content has faults` (content the loader refused has no canonical form to hash,
+and a number over it would claim two runs agree on content neither can run) and `fingerprint: not taken, no
+def types reached this run`. Only `content validate` prints the line; the other content verbs report on files,
+defs or rules and have no pack list in their output.
+
+New code: `ContentCommand.Fingerprint.cs` (the fingerprint part of the verb, split off because
+`ContentCommand.cs` reached the guard's 400-line limit), `ContentFingerprinted` and `VersionedId` (the report
+shape), `ModuleCatalog.IdsWithVersions` (the module part, straight off the catalog the host handed in).
+`ContentCommand.Run` and the public `Program.Run(string[], TextWriter, TextWriter, DefTypeRegistry?,
+ModuleCatalog?)` take the modules; the `econ` binary passes `ModuleCatalog.OfTheEngine` as it already did.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` -> `GREEN in 32.4s` (`[ok] build`, `[ok] tests (fast)`,
+`[ok] guard scan`). `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~ContentValidate"` ->
+145 passed.
+
+Criterion by criterion. The text line and the `--json` parts: `ContentValidateFingerprintTests.ContentValidate_
+TheSampleBasePack_PrintsTheFingerprintAndItsThreeParts` and the four golden tests. The module part off the
+host's catalog: `ContentValidate_AHostWhoseCatalogCarriesAMod_ListsTheModsModuleWithItsVersion` (a catalog
+carrying the mod's module prints `testmod:mod 2.1.0`). No second computation in the CLI:
+`ContentValidate_TheSampleBasePack_PrintsTheValueTheEnginesOwnApiTakes` compares the printed value with
+`ContentFingerprint.Of` over the same sources through the public API alone. Same sources twice and the same
+packs copied elsewhere on disk: `ContentValidate_TheSameSourcesTwice_PrintsTheSameFingerprint` and
+`ContentValidate_ThePackFoldersCopiedElsewhereOnDisk_PrintsTheSameFingerprint`. The goldens, with exit 0
+asserted in each: `ContentValidate.SampleBasePack.verified.txt`, `ContentValidate.SampleBasePack.Json.verified.txt`,
+`SampleDataMod.Validate.verified.txt`, `SampleDataMod.ValidateJson.verified.txt`. Base pack alone
+`0x849A3A32D2F59731` (content hash `0x43C23AD49DC8F580`), with the data mod after it `0xAA82A24F82893B50`
+(content hash `0xB8F66C9D7D9AB952`): the extra pack shows in the pack part and in both numbers.
+
+**A defect my own diff found.** The first version of the text line read its reason off `DefsChecked`, which is
+false both when no def types reached the run and when the pack set itself was refused before the def stage
+(`ContentLoad.Of` returns `defsChecked: false` for `!packs.Ok`). A modder validating a pack whose dependency is
+missing would have been told the def types were the problem. `ContentValidate_APackSetTheLoaderRefused_
+SaysTheFaultsAreWhyNoFingerprintWasTaken` now fails on that wording, and the line reads its reason off `Ok`.
+
+**Decision: a def type the canonical writer has no form for is not caught here.** `CanonicalContent.Of` throws
+`NotSupportedException` for such a type. Options: catch it in the verb and report an engine error, or let it
+go. No registry the CLI can be handed holds such a type - `DefTypeRegistry.Add` refuses one, and the tests for
+the refusal reach it only through `ReadWith(UnbindableDefs.Default)` (tests/Economicon.Content.Tests/
+CanonicalContentTests.cs:195-245) - and `econ content write` already lets the same exception go
+(`ReasonItCouldNotWrite` catches only `IOException` and `UnauthorizedAccessException`). Chosen: let it go, so
+the two verbs behave the same and no fixture exists only to be caught. To change it later: one `catch` in
+`ContentCommand.Fingerprint.cs` and the same in the write path, with a test pack carrying such a type.
+
+**Decision: the goldens run on one fixed module, not the engine's catalog.** Recording the engine's own
+synthetic modules would make all four goldens change whenever any goal adds or versions an engine module, and
+a golden change needs the owner. `ContentChecked` hands in a catalog of one mod module instead, so the goldens
+move only when the sample packs' content, the fingerprint itself or the report shape moves. The module part
+off the real catalog is covered by the test above.
+
+**Notes for review.** Four new golden files - `tests/Economicon.Cli.Tests/ContentValidate.SampleBasePack.verified.txt`,
+`ContentValidate.SampleBasePack.Json.verified.txt`, `SampleDataMod.Validate.verified.txt` and
+`SampleDataMod.ValidateJson.verified.txt`: criterion 3 asks for the verb's output recorded for both sample pack
+sets in both forms, and each was read by hand before it was committed. The other notes are T2's and T4's and
+keep their reasons there. No public API file changed: the report types are internal and `Program.Run` gained an
+optional parameter on an existing overload.
+
+**What was looked at.** `dotnet run --project src/Economicon.Cli -- content validate samples/SampleBasePack/pack`
+and the same with `samples/SampleDataMod/pack` added, in text and `--json`: both exit 0, both list the packs in
+load order, and both print `fingerprint: not taken, no def types reached this run`, because the standalone
+binary still has no def-type registry (the same M6 limit T3 and T4 recorded). The fingerprint itself was looked
+at through the verb in the test runs, whose output each test writes to the test log: `econ content validate
+<base pack> --json -> 0` with `"fingerprint":{"value":"0x849A3A32D2F59731","packs":[{"id":"sample","version":
+"1.0.0"}],"modules":[{"id":"testmod:mod","version":"2.1.0"}],"contentHash":"0x43C23AD49DC8F580"}`, and the text
+run printing the `fingerprint: 0x849A3A32D2F59731` line between `defs:` and `no faults`.
+
+**Follow-ups.**
+- The fingerprint is only visible from a terminal once def types reach the CLI (M6's mod loader). A host that
+  calls `Program.Run` with a registry - a game repo, or these tests - sees it today. Worth telling the owner in
+  the goal summary, since running the verb himself shows the `not taken` line.
+- `econ content write` does not surface `NotSupportedException` either (decision above); if the writer ever
+  gains a reachable unwritable type, both verbs want the same catch.

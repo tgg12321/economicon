@@ -78,7 +78,7 @@
         "Running the verb twice over the same sources prints the same fingerprint, and running it over a copy of the folders elsewhere on disk prints that same fingerprint too."
       ],
       "depends": ["T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -1,3 +1,3 @@
-**Now:** The fingerprint is built and timed; waiting on your call about how fast it must be
+**Now:** The content check now shows the code and what it was made from; waiting on your speed call
 **Health:** slowed
-**Updated:** 2026-12-12T11:09:00Z
+**Updated:** 2026-12-12T11:33:00Z
