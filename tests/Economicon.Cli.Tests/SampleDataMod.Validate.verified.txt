@@ -1,0 +1,7 @@
+2 packs in load order
+  1 sample 1.0.0 id-tie-break code:no needs:-
+  2 sample.mod 1.0.0 follows-dependency sample code:no needs:sample
+game versions: not checked, no game version was given
+defs: read and checked against the def types this run knows
+fingerprint: 0xAA82A24F82893B50
+no faults

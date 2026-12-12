@@ -1,0 +1,6 @@
+1 pack in load order
+  1 sample 1.0.0 id-tie-break code:no needs:-
+game versions: not checked, no game version was given
+defs: read and checked against the def types this run knows
+fingerprint: 0x849A3A32D2F59731
+no faults
