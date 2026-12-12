@@ -73,6 +73,7 @@ public sealed partial class EngineSuite
             StartingEntityCommands = load.ChurnPerTick,
             TimedTickCapacity = EntityLoadMeasuredTicks,
             ChecksStoreAccess = ChecksStoreAccess,
+            HashesEveryStoreEveryTick = HashesEveryStoreEveryTick,
         }.Build();
         for (var fill = 0; fill < load.FillTicks; fill++)
         {

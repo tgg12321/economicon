@@ -8,7 +8,7 @@ namespace Economicon.Render.Tests;
 public class RenderReferencesTests
 {
     [Test]
-    public void EconomiconRender_DeclaresAReferenceToEconomiconPlatformAlone()
+    public void EconomiconRender_DeclaresAReferenceToEconomiconPlatformAndEconomiconCore()
     {
         // What the build resolved for each project the tests run against: a project's own references, those
         // its code does not use yet included.
@@ -20,6 +20,8 @@ public class RenderReferencesTests
 
         Assert.That(
             string.Join(", ", render.Value.GetProperty("dependencies").EnumerateObject().Select(reference => reference.Name)),
-            Is.EqualTo("Economicon.Platform"));
+            // Economicon.Platform for the GPU device, Economicon.Core for the structured log the renderer
+            // writes its backend, GPU and refused targets to.
+            Is.EqualTo("Economicon.Core, Economicon.Platform"));
     }
 }

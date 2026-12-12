@@ -38,7 +38,7 @@ public class PassBaselinesTests
     /// A cold base build measured 4.0 s on the owner's PC inside the agent job (work/bench-ab/progress.md,
     /// T5). Two minutes is for a machine that has to restore packages first.
     /// </summary>
-    private static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan BuildTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(2));
 
     /// <summary>
     /// Long enough for the build to start the runtime cold and measure the whole <c>engine</c> suite, read
@@ -47,7 +47,7 @@ public class PassBaselinesTests
     /// times on hosted runners - twice on macOS and once on Linux - once the suite had sixteen scenarios,
     /// while the same commits measured it in 14.3 s on the owner's PC (work/m1-jobs/progress.md, T11).
     /// </summary>
-    private static readonly TimeSpan RunTimeout = EngineSuitePass.Limit;
+    private static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(EngineSuitePass.Limit);
 
     private string _builds = null!;
     private string _econ = null!;

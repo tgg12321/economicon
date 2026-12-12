@@ -1,0 +1,25 @@
+[
+  // Walking moves to another key: a patch writes the one field it names over the binding the pack before it
+  // declared and leaves the action and the device alone.
+  {
+    "type": "engine:input-binding",
+    "id": "testpack.bindings:walk-on-a-key",
+    "patch": { "input": "K" }
+  },
+  // An action of this mod's own, on a gamepad button nothing was bound to: an add, because the ID is new.
+  {
+    "type": "engine:input-binding",
+    "id": "testpack.rebind:crouch-on-a-pad-button",
+    "add": {
+      "action": "testpack.rebind:crouch",
+      "device": "gamepad",
+      "input": "South"
+    }
+  },
+  // Selecting is unbound: a remove takes the binding out of the set, and nothing else binds that action.
+  {
+    "type": "engine:input-binding",
+    "id": "testpack.bindings:select-on-a-mouse-button",
+    "remove": {}
+  }
+]

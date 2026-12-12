@@ -38,6 +38,19 @@ public class CiWorkflowTests
         Assert.That(recording, Is.Empty);
     }
 
+    // Hosted runners, the two-core Windows one above all, ran builds and gate runs the tests start past the
+    // timeouts the owner's PC needs (owner, 2026-12-12). The check job lengthens them through this variable;
+    // a renamed variable on either side would quietly put the runners back on the owner's timeouts.
+    [Test]
+    public void CheckWorkflow_ScalesTheTimeoutsOfTheProgramsTestsStart()
+    {
+        var naming = WorkflowLines()
+            .Where(line => string.Equals(line.File, "ci.yml", StringComparison.Ordinal))
+            .Where(line => line.Text.TrimStart().StartsWith($"{ChildProcessTimeout.Variable}:", StringComparison.Ordinal));
+
+        Assert.That(naming, Is.Not.Empty);
+    }
+
     private static IEnumerable<(string File, int Number, string Text)> WorkflowLines() =>
         from path in Directory
             .EnumerateFiles(Path.Combine(Worktree.Root, ".github", "workflows"), "*.yml")

@@ -1,0 +1,23 @@
+[
+  {
+    "type": "engine:input-binding",
+    "id": "testpack.bindings:walk-on-a-key",
+    "action": "testpack.bindings:walk",
+    "device": "keyboard",
+    "input": "W"
+  },
+  {
+    "type": "engine:input-binding",
+    "id": "testpack.bindings:select-on-a-mouse-button",
+    "action": "testpack.bindings:select",
+    "device": "mouse",
+    "input": "Left"
+  },
+  {
+    "type": "engine:input-binding",
+    "id": "testpack.bindings:fire-on-a-key",
+    "action": "testpack.bindings:fire",
+    "device": "keyboard",
+    "input": "Space"
+  }
+]

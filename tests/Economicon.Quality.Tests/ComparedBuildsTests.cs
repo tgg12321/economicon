@@ -33,7 +33,7 @@ public class ComparedBuildsTests
     private static readonly int Pairs = PairedComparison.LeastPairs;
 
     /// <summary>A fixture pass takes about 0.1 s; thirty seconds means something is stuck.</summary>
-    private static readonly TimeSpan PassTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan PassTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
 
     private static readonly Machine TheMachine = new("Fixture CPU", "x64", "windows", 4);
 

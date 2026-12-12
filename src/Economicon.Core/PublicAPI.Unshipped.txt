@@ -1,6 +1,7 @@
 #nullable enable
 const Economicon.Core.EngineInfo.ContractVersion = 0 -> int
 const Economicon.Core.EngineInfo.Name = "Economicon" -> string!
+const Economicon.Core.EngineInfo.SimulationVersion = 1 -> int
 Economicon.Core.EngineInfo
 Economicon.Core.SimAssemblyAttribute
 Economicon.Core.SimAssemblyAttribute.SimAssemblyAttribute(Economicon.Core.SimTier tier) -> void
@@ -51,6 +52,8 @@ static Economicon.Core.MetricJson.Write(Economicon.Core.MetricSampler! sampler, 
 Economicon.Core.BenchmarkScenario
 Economicon.Core.BenchmarkScenario.BenchmarkScenario(string! name, int warmUpTicks, int measuredTicks, Economicon.Core.TickBudget budget, System.Func<System.TimeProvider!, System.Action<long>!>! start) -> void
 Economicon.Core.BenchmarkScenario.Budget.get -> Economicon.Core.TickBudget
+Economicon.Core.BenchmarkScenario.BeforeEachTick.get -> System.Action<long>?
+Economicon.Core.BenchmarkScenario.BeforeEachTick.init -> void
 Economicon.Core.BenchmarkScenario.Counts.get -> System.Func<System.Collections.Generic.IReadOnlyDictionary<string!, long>!>?
 Economicon.Core.BenchmarkScenario.Counts.init -> void
 Economicon.Core.BenchmarkScenario.Produced.get -> System.Func<string!>?
@@ -498,6 +501,8 @@ Economicon.Core.Profiler.GetRecordOn(int thread, int index) -> Economicon.Core.Z
 Economicon.Core.Jobs.JobScheduler.ThreadCount.get -> int
 Economicon.Core.AddedCostLimit.AddedCostLimit(string! ofScenario, System.TimeSpan atMostOnItsMedian) -> void
 Economicon.Core.AddedCostLimit.AtMostOnItsMedian.get -> System.TimeSpan?
+Economicon.Core.BenchmarkScenario.LastTickJson.get -> System.Func<string!>?
+Economicon.Core.BenchmarkScenario.LastTickJson.init -> void
 Economicon.Core.EntityIdAllocator.MaximumLiveIds.get -> int
 Economicon.Core.EntityIdAllocator.ReasonItIsNotAState(System.ReadOnlySpan<uint> reuseCounters, System.ReadOnlySpan<int> freeSlots) -> string?
 Economicon.Core.EntityIdAllocator.Restore(System.ReadOnlySpan<uint> reuseCounters, System.ReadOnlySpan<int> freeSlots) -> void

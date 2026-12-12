@@ -70,11 +70,17 @@ public sealed partial class World
         Log.Entity = default;
 
         // The close of the tick is where Publish takes the hashes (design section 4.4): after the last
-        // system, so a hash is of everything the tick did. The hash tick is worked out from the tick's
-        // number, so the world holds no countdown a save would have to keep.
-        if (tick % HashInterval == 0)
+        // system, so a hash is of everything the tick did. The checkpoint tick is worked out from the tick's
+        // number, so the world holds no countdown a save would have to keep. A checkpoint records every
+        // store, so a tick between two of them only hashes the stores due at it; hashing a store early never
+        // changes what a checkpoint records, because a store written since its last hash is hashed again.
+        if (tick % CheckpointInterval == 0)
         {
             HashTrail.Record(tick);
+        }
+        else
+        {
+            HashTheStoresDueAt(tick);
         }
 
         // Before the tick closes on the metrics, so the tick's events are in its own sample, and after the

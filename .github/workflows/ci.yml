@@ -56,6 +56,24 @@ jobs:
           sudo apt-get install --yes --no-install-recommends mesa-vulkan-drivers
           apt-cache depends mesa-vulkan-drivers
           dpkg-query --show mesa-vulkan-drivers libvulkan1
+      # The Linux runner has no display at all, and a swapchain needs a window the display server owns (the
+      # render tests' on-screen check, work/m4-render-core/progress.md, T10). Xvfb is an X server that draws
+      # into memory; it is already on the runner image, so this starts one and names it for the steps below.
+      # Nothing else changes: every other test asks SDL for its offscreen driver by name, whatever DISPLAY
+      # says.
+      - name: Start a virtual display (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          # Wider than the renderer's 4,096-pixel limit, so the render tests can make a window bigger
+          # than the limit allows and see it refused.
+          Xvfb :99 -screen 0 5120x1440x24 &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          # Its socket appearing is the X server being ready, and needs no package of its own to look at.
+          for _ in $(seq 1 30); do
+            if [ -e /tmp/.X11-unix/X99 ]; then break; fi
+            sleep 1
+          done
+          ls -l /tmp/.X11-unix/
       # The gate script and the list of owner-controlled files come from main, so a branch cannot be judged
       # by a gate it has changed itself. Where the matrix names a solution, the gate checks that one, and so
       # does every gate a test starts on a copy of the repo (ECONOMICON_GATE_SOLUTION).
@@ -63,9 +81,16 @@ jobs:
         shell: pwsh
         # Tests that spawn `dotnet build` can starve the next test host on a two-core hosted runner past
         # vstest's default 90 s connection limit (four of six Windows runs on m1-determinism-analyzers).
+        # The same runners ran the programs tests start (fixture builds, the gate on a repo copy, git, econ)
+        # past the timeouts sized for the owner's PC, stopping healthy ones: the 5-minute gate run and the
+        # 1-minute fixture builds on Windows, a 30-second econ run on Linux. Three times over gives the gate run
+        # 15 minutes, about half of what a whole Windows job takes (some 1,550 s), and a fixture build 3 minutes,
+        # while a program that really hangs still fails the job long before GitHub's 6-hour limit (owner,
+        # 2026-12-12). Unset off CI, where every timeout stays as its test names it.
         env:
           ECONOMICON_GATE_SOLUTION: ${{ matrix.gate-solution }}
           VSTEST_CONNECTION_TIMEOUT: 300
+          ECONOMICON_CI_TIMEOUT_SCALE: 3
         run: |
           git worktree add --detach "$env:RUNNER_TEMP/gate" origin/main
           $gate = @{ Full = $true }
@@ -177,6 +202,24 @@ jobs:
           grep -o '"hashTrail":\[[^]]*\]' "$RUNNER_TEMP"/core-load-aot/*/report.json > "$RUNNER_TEMP/core-load-trail-aot.txt"
           wc -c "$RUNNER_TEMP/core-load-trail-aot.txt"
           cmp "$RUNNER_TEMP/core-load-trail-jit.txt" "$RUNNER_TEMP/core-load-trail-aot.txt"
+      # Every scenario the engine ships, recorded by the regular build and played back by the build games
+      # ship as (work/m2-replays/goal.md, Done when, "A recording plays back under the shipping build"). A
+      # replay is only worth writing if another binary reads it, so the recording and the playback are two
+      # different builds of the engine here. The loop walks the shipped folder itself, so a scenario file
+      # added later joins this step with nothing to change. Each run gets a runs folder of its own, so the
+      # folder holds exactly one run and the path needs no run id; test -f fails the step when a run wrote no
+      # replay at all. Two worker threads and not the eight some of the files ask for, as above: a hosted
+      # runner has four logical CPUs, and a thread count never reaches a result. No pipe after either
+      # command: the step must fail on the program's own exit code.
+      - name: Replay every shipped scenario with the native binary
+        run: |
+          for scenario in scenarios/*.json; do
+            name=$(basename "$scenario" .json)
+            dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll run "$scenario" --runs "$RUNNER_TEMP/replays/$name" --threads 2 --json
+            replay=$(echo "$RUNNER_TEMP/replays/$name"/*/replay.erpl)
+            test -f "$replay"
+            "$RUNNER_TEMP/econ-aot/econ" replay "$replay" --threads 2 --json
+          done
       # The shipping path is NativeAOT (design section 9), so the diag-load benchmark is published and run the
       # same way. A shared runner's ticks are too noisy to judge a time, so the binary is run with
       # --allocation-only: its exit code then covers a crash and a byte allocated on the tick's thread, and

@@ -3,9 +3,9 @@
 namespace Economicon.Cli;
 
 /// <summary>
-/// What a run folder holds, by name (design section 9): the report, the log, and the trace a run writes only
-/// when it is asked for it. Named here once, because the report says which files the run left and whoever
-/// reads a run folder looks for the same names.
+/// What a run folder holds, by name (design section 9): the report, the log, the command log, the replay,
+/// and the trace a run writes only when it is asked for it. Named here once, because the report says which
+/// files the run left and whoever reads a run folder looks for the same names.
 /// </summary>
 internal static class RunFiles
 {
@@ -21,6 +21,13 @@ internal static class RunFiles
     /// played inside a session, and a run of a world nobody gave an order to leaves its header alone.
     /// </summary>
     public const string Commands = "commands.ecmd";
+
+    /// <summary>
+    /// The run's replay: what its world was built from, the commands its ticks applied and the hash of
+    /// every checkpoint tick (docs/formats/replay-file.md). Always written, and written as the run goes, so
+    /// a run that failed leaves the replay of everything it played up to the failure.
+    /// </summary>
+    public const string Replay = "replay.erpl";
 
     /// <summary>
     /// Where the hitches go while the run runs, spliced into the report when it ends and gone with it: the

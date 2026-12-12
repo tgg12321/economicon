@@ -214,7 +214,7 @@ public class BenchCoreLoadReportTests
 
                 // Every store hashed every tick, and the one hash tick the report reads: the suite's own
                 // core-load world is built the same way (EngineSuite.CoreLoad.cs).
-                HashInterval = 1,
+                CheckpointInterval = 1,
                 HashTickCapacity = 1,
                 ChecksStoreAccess = false,
             }.Build();

@@ -1,3 +1,3 @@
-**Now:** Handing the picture its data is done and with you; the window and input are next
+**Now:** Drawing pictures on screen is with you; pictures that mods can replace is next
 **Health:** on-track
-**Updated:** 2026-12-11T20:36:30Z
+**Updated:** 2026-12-12T17:05:00Z

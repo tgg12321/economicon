@@ -97,6 +97,15 @@ public sealed class BenchmarkScenario
     public Func<long>? AllocatedOnOtherThreads { get; init; }
 
     /// <summary>
+    /// What the scenario puts in place before each tick, warm-up and measured alike, handed the tick's
+    /// number: the events, input or rows the tick is to work through. It runs outside the time the tick is
+    /// measured by, because preparing is not the work a budget is a promise about, and inside the byte count,
+    /// because nothing a measured tick's thread does may allocate. None when the tick needs nothing put in
+    /// place, which is the default.
+    /// </summary>
+    public Action<long>? BeforeEachTick { get; init; }
+
+    /// <summary>
     /// The parallel work the scenario's tick does, for the report to carry beside its times. None when the
     /// scenario says nothing about it, which is the default.
     /// </summary>
@@ -132,6 +141,16 @@ public sealed class BenchmarkScenario
     /// is the default.
     /// </summary>
     public Func<IReadOnlyDictionary<string, long>>? Counts { get; init; }
+
+    /// <summary>
+    /// What the last measured tick of the latest pass reported about itself, as one JSON object, which
+    /// <c>econ bench --json</c> carries nested under the scenario. A rendering scenario answers with its
+    /// frame report, so a reader of the report sees what the frame drew and not only how long it took
+    /// (work/m4-render-core/goal.md, <c>Visibility</c>). <c>econ bench</c> reads it once, after the pass, so
+    /// building the JSON is not measured, and the tick itself never builds it. None when the scenario reports
+    /// nothing about its last tick, which is the default.
+    /// </summary>
+    public Func<string>? LastTickJson { get; init; }
 
     /// <summary>
     /// What each system of the world the latest pass ran took, tick by tick, in the clock's own units.
