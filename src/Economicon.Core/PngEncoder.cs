@@ -5,8 +5,9 @@ using System.Buffers.Binary;
 namespace Economicon.Core;
 
 /// <summary>
-/// Writes an image as a PNG to a stream the caller owns: 8-bit truecolour (three bytes a pixel, red, green
-/// then blue, no transparency), every row filtered Sub, the pixel data deflated by .NET's zlib.
+/// Writes an image as a PNG to a stream the caller owns: 8-bit truecolour, either three bytes a pixel (red,
+/// green then blue) or four with an alpha channel, every row filtered Sub, the pixel data deflated by .NET's
+/// zlib.
 /// </summary>
 /// <remarks>
 /// One encoder writes any number of images, one at a time, and keeps the buffers of the largest it has been
@@ -23,7 +24,10 @@ public sealed class PngEncoder
     /// </summary>
     public const int MaxPixels = 16_777_216;
 
-    private const int BytesPerPixel = 3;
+    private const int RgbBytesPerPixel = 3;
+    private const int RgbaBytesPerPixel = 4;
+    private const byte Truecolour = 2;
+    private const byte TruecolourWithAlpha = 6;
     private const int IhdrLength = 13;
 
     // Of the five row filters, Sub reads only the three bytes to its left: no copy of the row above, no
@@ -56,26 +60,54 @@ public sealed class PngEncoder
     /// A dimension is below 1, or the image holds more than <see cref="MaxPixels"/> pixels.
     /// </exception>
     /// <exception cref="ArgumentException"><paramref name="pixels"/> is not the length the size calls for.</exception>
-    public void Write(Stream destination, int width, int height, ReadOnlySpan<byte> pixels)
+    public void Write(Stream destination, int width, int height, ReadOnlySpan<byte> pixels) =>
+        WriteImage(destination, width, height, pixels, RgbBytesPerPixel, Truecolour, "three");
+
+    /// <summary>
+    /// Writes <paramref name="pixels"/> as a PNG image with an alpha channel, otherwise exactly as
+    /// <see cref="Write"/> does. A readback of a render target keeps its transparency this way.
+    /// </summary>
+    /// <param name="destination">The stream the file is written to, from wherever it is positioned.</param>
+    /// <param name="width">The image's width in pixels, at least 1.</param>
+    /// <param name="height">The image's height in pixels, at least 1.</param>
+    /// <param name="pixels">
+    /// The pixels row by row from the top, four bytes each (red, green, blue, alpha): exactly
+    /// <paramref name="width"/> x <paramref name="height"/> x 4 bytes.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A dimension is below 1, or the image holds more than <see cref="MaxPixels"/> pixels.
+    /// </exception>
+    /// <exception cref="ArgumentException"><paramref name="pixels"/> is not the length the size calls for.</exception>
+    public void WriteRgba(Stream destination, int width, int height, ReadOnlySpan<byte> pixels) =>
+        WriteImage(destination, width, height, pixels, RgbaBytesPerPixel, TruecolourWithAlpha, "four");
+
+    private void WriteImage(
+        Stream destination,
+        int width,
+        int height,
+        ReadOnlySpan<byte> pixels,
+        int bytesPerPixel,
+        byte colourType,
+        string bytesAPixel)
     {
         ArgumentNullException.ThrowIfNull(destination);
         CheckSize(width, height);
-        var needed = (long)width * height * BytesPerPixel;
+        var needed = (long)width * height * bytesPerPixel;
         if (pixels.Length != needed)
         {
             throw new ArgumentException(
                 FormattableString.Invariant(
-                    $"An image of {width} by {height} pixels needs {needed} bytes, three for each pixel; ")
+                    $"An image of {width} by {height} pixels needs {needed} bytes, {bytesAPixel} for each pixel; ")
                 + FormattableString.Invariant($"{pixels.Length} were given."),
                 nameof(pixels));
         }
 
-        var stride = 1 + (width * BytesPerPixel);
+        var stride = 1 + (width * bytesPerPixel);
         var rows = Rows(height * stride);
-        FilterRows(pixels, rows, width, height, stride);
+        FilterRows(pixels, rows, height, stride, bytesPerPixel);
 
         destination.Write(Signature);
-        WriteIhdr(destination, width, height);
+        WriteIhdr(destination, width, height, colourType);
         IdatChunkStream.WriteChunks(destination, _staging, rows);
         WriteChunk(destination, "IEND"u8, default);
     }
@@ -104,9 +136,10 @@ public sealed class PngEncoder
         }
     }
 
-    private static void FilterRows(ReadOnlySpan<byte> pixels, Span<byte> rows, int width, int height, int stride)
+    private static void FilterRows(
+        ReadOnlySpan<byte> pixels, Span<byte> rows, int height, int stride, int bytesPerPixel)
     {
-        var rowBytes = width * BytesPerPixel;
+        var rowBytes = stride - 1;
         for (var y = 0; y < height; y++)
         {
             var source = pixels.Slice(y * rowBytes, rowBytes);
@@ -116,10 +149,10 @@ public sealed class PngEncoder
 
             // Sub is each byte less the byte of the same channel in the pixel to its left, modulo 256, with
             // nothing to the left of the first pixel (W3C PNG 3, sections 7.3 and 9.2).
-            source[..BytesPerPixel].CopyTo(filtered);
-            for (var i = BytesPerPixel; i < rowBytes; i++)
+            source[..bytesPerPixel].CopyTo(filtered);
+            for (var i = bytesPerPixel; i < rowBytes; i++)
             {
-                filtered[i] = (byte)(source[i] - source[i - BytesPerPixel]);
+                filtered[i] = (byte)(source[i] - source[i - bytesPerPixel]);
             }
         }
     }
@@ -134,12 +167,12 @@ public sealed class PngEncoder
         return _rows.AsSpan(0, length);
     }
 
-    private void WriteIhdr(Stream destination, int width, int height)
+    private void WriteIhdr(Stream destination, int width, int height, byte colourType)
     {
         BinaryPrimitives.WriteUInt32BigEndian(_ihdr, (uint)width);
         BinaryPrimitives.WriteUInt32BigEndian(_ihdr.AsSpan(4), (uint)height);
         _ihdr[8] = 8;   // bit depth: eight bits a channel
-        _ihdr[9] = 2;   // colour type 2: truecolour, no palette and no alpha channel
+        _ihdr[9] = colourType;  // 2: truecolour, no palette and no alpha channel; 6: the same with alpha
         _ihdr[10] = 0;  // the only compression method PNG defines: deflate
         _ihdr[11] = 0;  // the only filter method PNG defines: the five row filters
         _ihdr[12] = 0;  // not interlaced

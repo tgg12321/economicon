@@ -298,6 +298,7 @@ const Economicon.Core.PngEncoder.MaxPixels = 16777216 -> int
 Economicon.Core.PngEncoder
 Economicon.Core.PngEncoder.PngEncoder() -> void
 Economicon.Core.PngEncoder.Write(System.IO.Stream! destination, int width, int height, System.ReadOnlySpan<byte> pixels) -> void
+Economicon.Core.PngEncoder.WriteRgba(System.IO.Stream! destination, int width, int height, System.ReadOnlySpan<byte> pixels) -> void
 Economicon.Core.FieldColour
 Economicon.Core.FieldColour.Blue.get -> byte
 Economicon.Core.FieldColour.Blue.init -> void
