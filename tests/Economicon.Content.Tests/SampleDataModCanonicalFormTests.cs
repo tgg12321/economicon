@@ -16,6 +16,9 @@ public class SampleDataModCanonicalFormTests
 {
     private static readonly string[] TheDataModsOwnDefs = ["sample.mod:thing-added", "sample:thing-swap"];
 
+    /// <summary>The rate the mod patched into the parent, as a rate is printed: an exact step, not a float.</summary>
+    private const string Rate = "3.5000000000";
+
     /// <summary>Where the sample data mod's files are copied for this test project.</summary>
     private static string DataModFolder =>
         Path.Combine(AppContext.BaseDirectory, "samplepacks", "SampleDataMod", "pack");
@@ -105,6 +108,91 @@ public class SampleDataModCanonicalFormTests
 
         Assert.That(again.Errors, Is.Empty, string.Join("; ", again.Errors.Select(fault => fault.ToString())));
         Assert.That(WrittenForm.FieldsOf(again, registry), Is.EqualTo(TheModdedFields()));
+    }
+
+    // The whole of the modded content against the whole of what the written folders load back as: the same
+    // number of defs, the same def at every slot and every field of every def equal. The field round trip
+    // above compares by def ID, which the mod's own hazards would pass - a replaced def declared by both
+    // folders and so loaded twice, or one written at another slot - and the fingerprint is taken over the
+    // slots, so it would not.
+    [Test]
+    [Category("Slow")]
+    public void WriteTo_TheModdedFormLoadedAgain_HoldsEveryDefAtTheSameSlotWithTheSameFields()
+    {
+        using var packs = TheModdedPacks(out var registry, out var content);
+        using var folder = TestFolder.Create();
+        CanonicalContent.Of(content, packs, registry).WriteTo(folder.Path);
+
+        using var written = TheWrittenPacks(folder);
+
+        Assert.That(
+            RoundTrip.ReasonTheWrittenContentDiffers(content, Loaded(written, registry), registry), Is.Null);
+    }
+
+    // What the mod did has to survive the round trip as the mod's result, not as the base pack's lines: the
+    // def it added present, the def it replaced holding the replacement's number, the def it patched and the
+    // heir of the def it patched holding the patched numbers, and the def it removed gone. The comparison
+    // above would hold just as well if both sides had lost all of it, so these are named on both sides.
+    [Test]
+    [Category("Slow")]
+    public void WriteTo_TheModdedFormLoadedAgain_HoldsWhatTheModAddedReplacedPatchedAndRemoved()
+    {
+        using var packs = TheModdedPacks(out var registry, out var content);
+        using var folder = TestFolder.Create();
+        CanonicalContent.Of(content, packs, registry).WriteTo(folder.Path);
+
+        using var written = TheWrittenPacks(folder);
+        var again = Loaded(written, registry);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Values(content, again, registry, "sample.mod:thing-added", "count"), Is.EqualTo("2"));
+            Assert.That(Values(content, again, registry, "sample:thing-swap", "count"), Is.EqualTo("5"));
+            Assert.That(Values(content, again, registry, "sample:thing-001", "count"), Is.EqualTo("9"));
+            Assert.That(Values(content, again, registry, "sample:thing-parent", "rate"), Is.EqualTo(Rate));
+            Assert.That(Values(content, again, registry, "sample:thing-heir", "rate"), Is.EqualTo(Rate));
+            Assert.That(Values(content, again, registry, "sample:thing-spare", "count"), Is.Null);
+        });
+    }
+
+    /// <summary>The two folders the modded form was written to, opened as the pair of packs they are.</summary>
+    private static PackSet TheWrittenPacks(TestFolder folder)
+    {
+        var packs = PackSet.Open([folder.PathOf("sample"), folder.PathOf("sample.mod")]);
+        Assert.That(packs.Errors, Is.Empty, string.Join("; ", packs.Errors.Select(fault => fault.ToString())));
+        return packs;
+    }
+
+    private static ContentLoad Loaded(PackSet packs, DefTypeRegistry registry)
+    {
+        var load = ContentLoad.Of(packs, registry, new RuleValueCatalogue([]));
+        Assert.That(load.Errors, Is.Empty, string.Join("; ", load.Errors.Select(fault => fault.ToString())));
+        return load;
+    }
+
+    /// <summary>
+    /// What both loads hold for one field of one def, or null when neither holds that def. Asserting on the
+    /// pair is what makes "on both sides" one assertion: were the two to differ, the pair would not equal
+    /// either value and the failure would print both.
+    /// </summary>
+    private static string? Values(
+        ContentLoad content, ContentLoad written, DefTypeRegistry registry, string id, string field)
+    {
+        var held = Value(content, registry, id, field);
+        var again = Value(written, registry, id, field);
+        return string.Equals(held, again, StringComparison.Ordinal)
+            ? held
+            : $"{held ?? "nothing"} in the content and {again ?? "nothing"} in the written files";
+    }
+
+    private static string? Value(ContentLoad load, DefTypeRegistry registry, string id, string field)
+    {
+        var def = load.Defs.SingleOrDefault(
+            candidate => string.Equals(candidate.Id.ToString(), id, StringComparison.Ordinal));
+        return def is null
+            ? null
+            : DefPrinter.FieldsOf(def, registry)
+                .Single(printed => string.Equals(printed.Path, field, StringComparison.Ordinal)).Value;
     }
 
     private static CanonicalContent TheModdedForm()
