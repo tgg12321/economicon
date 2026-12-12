@@ -1,82 +1,302 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "sample~group.schema.json",
-  "type": "object",
-  "properties": {
-    "type": {
-      "const": "sample:group"
-    },
-    "id": {
-      "type": "string",
-      "maxLength": 128,
-      "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$"
-    },
-    "members": {
-      "type": "array",
-      "maxItems": 4096,
-      "items": {
-        "type": "string",
-        "maxLength": 128,
-        "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$"
-      }
-    },
-    "measures": {
-      "type": "array",
-      "maxItems": 4096,
-      "items": {
-        "type": "object",
-        "properties": {
-          "weight": {
+  "definitions": {
+    "fields": {
+      "type": "object",
+      "properties": {
+        "members": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$"
+          }
+        },
+        "measures": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "type": "object",
+            "properties": {
+              "weight": {
+                "type": "number",
+                "minimum": -2147483648.0000000000,
+                "maximum": 2147483647.9999999998
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": -9223372036854775808,
+                "maximum": 9223372036854775807
+              }
+            },
+            "required": [
+              "weight",
+              "limit"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "labels": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "type": "string",
+            "maxLength": 8192
+          }
+        },
+        "flags": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "type": "boolean"
+          }
+        },
+        "rates": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
             "type": "number",
             "minimum": -2147483648.0000000000,
             "maximum": 2147483647.9999999998
-          },
-          "limit": {
-            "type": "integer",
-            "minimum": -9223372036854775808,
-            "maximum": 9223372036854775807
           }
-        },
-        "required": [
-          "weight",
-          "limit"
-        ],
-        "additionalProperties": false
-      }
-    },
-    "labels": {
-      "type": "array",
-      "maxItems": 4096,
-      "items": {
-        "type": "string",
-        "maxLength": 8192
-      }
-    },
-    "flags": {
-      "type": "array",
-      "maxItems": 4096,
-      "items": {
-        "type": "boolean"
-      }
-    },
-    "rates": {
-      "type": "array",
-      "maxItems": 4096,
-      "items": {
-        "type": "number",
-        "minimum": -2147483648.0000000000,
-        "maximum": 2147483647.9999999998
-      }
+        }
+      },
+      "additionalProperties": false
     }
   },
-  "required": [
-    "type",
-    "id",
-    "members",
-    "measures",
-    "labels",
-    "flags",
-    "rates"
-  ],
-  "additionalProperties": false
+  "type": "object",
+  "oneOf": [
+    {
+      "properties": {
+        "type": {
+          "const": "sample:group"
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$"
+        },
+        "parent": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$"
+        },
+        "members": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$"
+          }
+        },
+        "measures": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "type": "object",
+            "properties": {
+              "weight": {
+                "type": "number",
+                "minimum": -2147483648.0000000000,
+                "maximum": 2147483647.9999999998
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": -9223372036854775808,
+                "maximum": 9223372036854775807
+              }
+            },
+            "required": [
+              "weight",
+              "limit"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "labels": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "type": "string",
+            "maxLength": 8192
+          }
+        },
+        "flags": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "type": "boolean"
+          }
+        },
+        "rates": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "type": "number",
+            "minimum": -2147483648.0000000000,
+            "maximum": 2147483647.9999999998
+          }
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "parent"
+          ]
+        },
+        {
+          "required": [
+            "members",
+            "measures",
+            "labels",
+            "flags",
+            "rates"
+          ]
+        }
+      ]
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "sample:group"
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$"
+        },
+        "parent": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$"
+        },
+        "add": {
+          "$ref": "#/definitions/fields"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "add"
+      ],
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "parent"
+          ]
+        },
+        {
+          "properties": {
+            "add": {
+              "required": [
+                "members",
+                "measures",
+                "labels",
+                "flags",
+                "rates"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "sample:group"
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$"
+        },
+        "parent": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$"
+        },
+        "replace": {
+          "$ref": "#/definitions/fields"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "replace"
+      ],
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "parent"
+          ]
+        },
+        {
+          "properties": {
+            "replace": {
+              "required": [
+                "members",
+                "measures",
+                "labels",
+                "flags",
+                "rates"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "sample:group"
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$"
+        },
+        "patch": {
+          "$ref": "#/definitions/fields"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "patch"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "sample:group"
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$"
+        },
+        "remove": {
+          "type": "object",
+          "maxProperties": 0
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "remove"
+      ],
+      "additionalProperties": false
+    }
+  ]
 }

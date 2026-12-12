@@ -9,7 +9,9 @@ namespace Economicon.Content.Tests;
 /// The guard that holds the schema to the loader: for every def type of a registry holding the sample base
 /// pack's two and the mod's one, the schema's fields, their kinds and its required list are compared against
 /// the registry's own reading of the record, so a field the loader gains or loses without the schema
-/// following it fails here (design section 7).
+/// following it fails here (design section 7). The form compared is the one that declares a def whole, where
+/// the fields are the entry's own members; a def that names a parent is required to write none of them, so
+/// the comparison takes the required list of the choice that names no parent.
 /// </summary>
 public class DefSchemaRegistryTests
 {
@@ -20,7 +22,7 @@ public class DefSchemaRegistryTests
     public void Of_ADefTypeTheRegistryKnows_StatesTheFieldsTheRegistryReadsOffTheRecord(NamespacedId typeId)
     {
         var registry = Registered();
-        var schema = DefSchema.Of(registry, typeId);
+        var schema = Schemas.Declaring(DefSchema.Of(registry, typeId));
         var fields = registry.Reading().GetTypeInfo(registry.RecordOf(typeId)!).Properties;
 
         Assert.That(Schemas.OwnFieldNamesOf(schema), Is.EqualTo(fields.Select(field => field.Name)));
@@ -30,7 +32,7 @@ public class DefSchemaRegistryTests
     public void Of_ADefTypeTheRegistryKnows_StatesTheKindTheRegistryReadsForEachField(NamespacedId typeId)
     {
         var registry = Registered();
-        var schema = DefSchema.Of(registry, typeId);
+        var schema = Schemas.Declaring(DefSchema.Of(registry, typeId));
         var options = registry.Reading();
         var fields = options.GetTypeInfo(registry.RecordOf(typeId)!).Properties;
 
@@ -45,11 +47,11 @@ public class DefSchemaRegistryTests
         NamespacedId typeId)
     {
         var registry = Registered();
-        var schema = DefSchema.Of(registry, typeId);
+        var schema = Schemas.Declaring(DefSchema.Of(registry, typeId));
         var fields = registry.Reading().GetTypeInfo(registry.RecordOf(typeId)!).Properties;
 
         Assert.That(
-            Schemas.RequiredOf(schema),
+            Schemas.RequiredWithoutAParentOf(schema),
             Is.EqualTo(new[] { ReservedFieldNames.Type, ReservedFieldNames.Id }
                 .Concat(fields.Where(field => field.IsRequired).Select(field => field.Name))));
     }

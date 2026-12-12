@@ -1074,3 +1074,156 @@ None of the four is an owner question. `m3-inheritance-patching` has a goal fold
 three have no goal folder at all. The orchestrating session restarts the autopilot on this goal when the
 first of them lands. status.md is `stuck` for that reason: the schema half of the goal (its first three
 *Done when* items) is finished and green on all three operating systems.
+
+## 2026-12-12, T6: `parent` and the four patch operations, exactly where the loader takes them
+
+`origin/main` was already merged into this branch (`430ebdd`, `b7f469e`), and `git log HEAD..origin/main` was
+empty at the start of this session, so the loader the schema is read off is the one on `main`.
+
+A def file entry is no longer one shape. The loader reads `type` and `id` off every entry, then at most one of
+four operations, and `parent` only where the operation declares a def (`DefSet.Entries`, `OperationOf`;
+`WrittenOperation.Declares`). The written schema now says the same, as a `oneOf` over five forms:
+
+| form | holds | `parent`? | required fields |
+|---|---|---|---|
+| a def declared whole | the def type's fields as its own members | yes | unless it names a parent |
+| `add` | the fields in the operation's body | yes | unless it names a parent |
+| `replace` | the fields in the operation's body | yes | unless it names a parent |
+| `patch` | the fields in the operation's body | no | none |
+| `remove` | a body of no members at all (`maxProperties: 0`) | no | none |
+
+Every form carries `additionalProperties: false`, so a def field written beside an operation is refused the way
+the loader refuses it, and so is a `parent` beside `patch` or `remove`.
+
+The tests read the rule off the loader rather than restating it: `DefSchemaReservedNameTests` asks
+`new WrittenOperation(operation, default).Declares` and `ReservedFieldNames.NameOf(operation)` what each form
+should hold, and `Of_ADefType_StatesOneFormPerWayTheLoaderReadsAnEntry` counts the forms against
+`Enum.GetValues<DefOperation>().Length`, so a fifth operation added to the loader turns these red instead of
+leaving the schema a form short.
+
+### Decision: how one written description covers five shapes of entry (T6, 2026-12-12)
+
+**Options:**
+
+- **`oneOf` over five forms, each naming its own operation, with `anyOf` for the required fields.** Draft-07's
+  oldest combining keywords. Exactly one form can fit an entry, because each form states one operation's name
+  and `additionalProperties: false` refuses the others, which mirrors the loader taking at most one operation.
+  "Either name a parent or write every required field" becomes
+  `anyOf: [{required: [parent]}, {required: [<the fields>]}]`.
+- **`if`/`then`/`else` on the operation's name.** One form with conditions instead of five. The keyword is
+  draft-07, so it is no older or newer than `anyOf`, but it is the one editors implemented last, and a message
+  from a failed `if`/`then` points at the condition rather than at the member that is wrong.
+
+**Sources** (opened this session and earlier in this goal): the editor's own documentation says it
+"supports all draft versions from draft 4 to draft 7, with limited support for drafts 2019-09 and 2020-12"
+(https://code.visualstudio.com/docs/languages/json); its schema service implements both -
+`testAlternatives` for `anyOf`/`oneOf` and `testCondition` for `if`/`then`/`else` - in
+`src/parser/jsonParser.ts` of https://github.com/microsoft/vscode-json-languageservice, where a `oneOf` that
+several forms fit reports "Matches multiple schemas when only one must validate".
+
+**Chosen: `oneOf` of five forms with `anyOf` inside.** Both work in the editor this goal targets, and `anyOf`
+is the keyword with the longer history outside it (every draft since 4), which matters because the written
+files are what other people's tools read (A8). Five named forms also make the failure legible: an entry that
+writes `patch` is refused by the `patch` form, naming the member at fault, where one conditional form would
+report the condition.
+
+**What it costs:** draft-07 reads `additionalProperties` against the properties written beside it, not against
+the ones a `$ref` brought in, so the form that declares a def restates the def type's fields as its own
+members while the three operation bodies point at `#/definitions/fields`. The def type's fields are therefore
+written twice per file, and a committed copy grew from about 1.7 kB to about 6.9 kB. The alternative is to drop
+`additionalProperties: false` from the declaring form, which would stop the editor flagging a misspelt field -
+the thing this whole outcome is for.
+
+### The tests of T3 that this task changed, and why
+
+T3's reserved-name tests stated what the loader stated then: all five names refused everywhere. This task
+changes that behaviour, so changing them is the task's own work (workflow doc, *Settings and test changes are
+yours, with a reason*). Each one:
+
+- `Of_ANameTheLoaderReadsOffEveryDef_IsAFieldOfTheSchemasOwnAndIsRequired` →
+  `Of_ANameTheLoaderReadsOffEveryDef_IsAFieldOfEveryFormAndRequiredOfIt`. Same two names (`type`, `id`), now
+  asserted of all five forms rather than of the one shape there used to be.
+- `Of_ANameKeptForPatching_IsStatedNowhereAndRefusedAsTheLoaderRefusesIt` →
+  `Of_ANameKeptForPatching_IsStatedByTheFormsTheLoaderTakesItOnAndNoOther`. The behaviour it pinned is the
+  behaviour this task replaces; it now compares each form's members against the loader's own rule for that
+  name, so the five cases still cover `parent`, `add`, `replace`, `patch` and `remove`.
+- `Of_ANameKeptForPatching_IsNoFieldOfTheDefTypeAtAnyDepth` is new beside it, keeping the half of the old test
+  that is still true: none of the five names is a field *of the def type* - not an own field, not inside a
+  patch body, not inside the nested record - and every form still refuses a member nobody declared.
+- `All_TheNamesTheseTestsCover_AreEveryNameTheLoaderKeeps` is unchanged: it still pins the case list to
+  `ReservedFieldNames.All`.
+- `Of_ARequiredFieldAndAnOptionalOne_RequiresOnlyTheRequiredOne` →
+  `..._RequiresOnlyTheRequiredOneOfADefThatNamesNoParent` (`DefSchemaTests`). The required list is now the
+  second choice of the form's `anyOf`, because a def that names a parent is required to write nothing.
+- `ContentSchema_ADefTypesSchema_IsTheOneTheBuilderStatesWithTheFilesOwnNameInIt` (`Economicon.Cli.Tests`)
+  read the def type's `type` and its field names off the top level of the written file, which is now the five
+  forms. It reads them off the form that declares a def, found from the outside the way an editor would see
+  it (the form writing none of the four operation names). Same two assertions, one level down.
+- `DefSchemaOperationTests` keeps the forms and the base pack's heir; the six cases that name the stand-in
+  data mod moved to a new `SampleDataModSchemaTests`, because a test file may name a sample pack only when
+  its own path does (`SamplePackNamesTests.NoTestFileButTheSampleDataPacksOwn_NamesOne`). Reading one entry
+  out of a committed def file is shared by both as `WrittenEntries.In(folder, file, id)`, which takes the
+  folder as an argument and so names no pack.
+- `DefSchemaTests`, `DefSchemaDepthTests` and `DefSchemaRegistryTests` otherwise test what one field or one
+  depth looks like, which the form that declares a def still holds unchanged: each reads that form
+  (`Schemas.Declaring`) and is otherwise untouched. The registry comparison test
+  (`Of_ADefTypeTheRegistryKnows_RequiresTheFieldsTheRegistryCallsRequiredAndTheLoadersTwo`) passes against the
+  declaring form's `anyOf` choice.
+
+### T6 evidence
+
+`DefSchemaOperationTests` (17 cases) and `SampleDataModSchemaTests` (6) are the new sets. The ones that
+answer the acceptance items:
+
+- `Of_ADefType_StatesOneFormPerWayTheLoaderReadsAnEntry`, and
+  `Of_TheFormOfAnOperation_StatesNoFieldOfTheDefTypeBesideIt` over every `DefOperation`: one form per way the
+  loader reads an entry, read off the loader's own enumeration.
+- `Of_ADefThatLeavesItsRequiredFieldsToItsParent_IsAccepted`: the sample base pack's `sample:thing-heir`,
+  which writes `parent` and two fields and leaves the other five to its parent.
+- `Of_TheFormThatPatches_RequiresNoFieldOfTheDefType`, and
+  `Of_ADefTheSampleDataModChanges_IsAccepted` over the stand-in mod's four entries:
+  `sample.mod:thing-added` (`add`), `sample:thing-swap` (`replace`), `sample:thing-001` (`patch`, one field of
+  seven) and `sample:thing-spare` (`remove`) - one per operation, from the mod's own `defs/changes.json`.
+- `Of_ADefWithAFieldWrittenBesideAnOperation_IsRefused` and `Of_APatchThatNamesAParent_IsRefused`: the two
+  entries the loader refuses that a looser schema would let through.
+
+Acceptance is read with `SchemaFit` (new, in the test project): a bounded reader of the schema keywords this
+goal writes, which answers why an entry does not fit. It knows `properties`, `required`,
+`additionalProperties`, `anyOf`, `oneOf`, `const`, `maxProperties` and `$ref`; the keywords the field tests
+already cover one by one (`type`, `pattern`, `maxLength`, `items`, `maxItems`, `minimum`, `maximum`) it passes
+over, and **any other keyword throws**, so a schema that grows a keyword this reader does not know turns the
+tests red rather than being read wrongly. No validator package is granted (the epic's *Out*), and a
+hand-written reader of eight keywords is the boundary the workflow doc asks for rather than completeness.
+
+### Follow-ups (not tasks)
+
+- T3's and T4's follow-up is now the larger one it was already pointing at: a `$defs` entry per field kind
+  would cut the repeated bounds, and the declaring form's restated fields are a second copy on top of that. A
+  committed copy is about 6.9 kB for a nine-field def type. It would change every committed copy, so it stays
+  a follow-up.
+- `SchemaFit` reads the forms of one def type's schema. The def-file schema (`defs.schema.json`) is still only
+  compared as bytes; nothing in this goal needs an entry judged through it.
+
+### What was looked at, and the check
+
+`pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 25.6s` (build 11.9s, fast tests 12.1s, guard scan 1.6s).
+`dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~ContentSchemaCommandTests"`: 27 of 27,
+which includes `ContentSchema_RunTwice_WritesTheSameBytesBothTimes`,
+`ContentSchema_UnderATurkishCulture_WritesTheSameBytesAsUnderTheInvariantOne` and the four byte-for-byte
+golden cases.
+
+`econ content schema <folder>` reads no pack, so a plain run of it writes nothing ("no def types reached this
+run, so no schema was written" - confirmed by running it against an empty folder). What the verb writes is
+the committed copy byte for byte, so the written file was read there: `DefSchema.SampleThing.verified.txt`
+holds five forms - the declaring one (13 members, requires `type` and `id`, `anyOf` for the parent), `add`
+and `replace` (4 members each, `anyOf` for the parent), `patch` and `remove` (3 members, no `anyOf`) - and
+`remove`'s body is `{"type": "object", "maxProperties": 0}`, which is the empty braces the loader asks for.
+
+### Reasons for the "Notes for review" lines this task added
+
+- `tests/Economicon.Cli.Tests/DefSchema.SampleThing.verified.txt`,
+  `DefSchema.SampleGroup.verified.txt` and `DefSchema.TestModWidget.verified.txt`: regenerated because this
+  task changes what the verb writes (one form per way the loader reads an entry, instead of one shape). Each
+  was replaced by the run's own `.received.txt` after reading the new structure; the fourth golden
+  (`DefSchema.DefFile.verified.txt`) and `src/Economicon.Content/PublicAPI.Unshipped.txt` are T5's notes,
+  unchanged here.

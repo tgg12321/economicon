@@ -8,12 +8,12 @@ namespace Economicon.Content.Tests;
 
 /// <summary>
 /// What the schema says about each of the field names the loader keeps for itself and for patching
-/// (<see cref="ReservedFieldNames.All"/>). Two of them the loader reads off every def, so the schema states
-/// them; the other five no def type may declare (DefTypeRegistry) and the loader refuses a def that writes
-/// one (DefBinderTests.Bind_ADefWithAFieldUnderAReservedName_SaysSoNamingTheName), so the schema states none
-/// of them and refuses them with every other field nobody declared.
+/// (<see cref="ReservedFieldNames.All"/>). Two of them the loader reads off every entry, so every form of one
+/// states them; the other five it takes only where it acts on them - a parent where the entry declares a def,
+/// an operation's name on the form of that operation - and no def type may declare any of them
+/// (DefTypeRegistry), so none is ever a field of the def type itself.
 /// </summary>
-public class DefSchemaReservedNameTests
+internal sealed class DefSchemaReservedNameTests
 {
     private static readonly NamespacedId ThingType = new("sample:thing");
 
@@ -24,32 +24,52 @@ public class DefSchemaReservedNameTests
 
     [TestCase(ReservedFieldNames.Type, TestName = "the name a def writes its type under")]
     [TestCase(ReservedFieldNames.Id, TestName = "the name a def writes its own ID under")]
-    public void Of_ANameTheLoaderReadsOffEveryDef_IsAFieldOfTheSchemasOwnAndIsRequired(string name)
+    public void Of_ANameTheLoaderReadsOffEveryDef_IsAFieldOfEveryFormAndRequiredOfIt(string name)
     {
         var schema = SampleThing();
 
         Assert.Multiple(() =>
         {
-            Assert.That(Schemas.FieldNamesOf(schema), Does.Contain(name));
-            Assert.That(Schemas.RequiredOf(schema), Does.Contain(name));
+            Assert.That(EveryForm(schema).Select(form => Schemas.FieldNamesOf(form).Contains(name, Exactly)),
+                Is.All.True);
+            Assert.That(EveryForm(schema).Select(form => Schemas.RequiredOf(form).Contains(name, Exactly)),
+                Is.All.True);
         });
     }
 
-    [TestCase("parent", TestName = "the name inheritance will read")]
-    [TestCase("add", TestName = "the name a pack will add with")]
-    [TestCase("replace", TestName = "the name a pack will replace with")]
-    [TestCase("patch", TestName = "the name a pack will patch with")]
-    [TestCase("remove", TestName = "the name a pack will remove with")]
-    public void Of_ANameKeptForPatching_IsStatedNowhereAndRefusedAsTheLoaderRefusesIt(string name)
+    [TestCase("parent", TestName = "the name inheritance reads")]
+    [TestCase("add", TestName = "the name a pack adds with")]
+    [TestCase("replace", TestName = "the name a pack replaces with")]
+    [TestCase("patch", TestName = "the name a pack patches with")]
+    [TestCase("remove", TestName = "the name a pack removes with")]
+    public void Of_ANameKeptForPatching_IsStatedByTheFormsTheLoaderTakesItOnAndNoOther(string name)
     {
         var schema = SampleThing();
 
+        Assert.That(
+            EveryForm(schema).Select(form => Schemas.FieldNamesOf(form).Contains(name, Exactly)),
+            Is.EqualTo(EveryOperation().Select(operation => TheLoaderTakesItOn(name, operation))));
+    }
+
+    [TestCase("parent", TestName = "the name inheritance reads")]
+    [TestCase("add", TestName = "the name a pack adds with")]
+    [TestCase("replace", TestName = "the name a pack replaces with")]
+    [TestCase("patch", TestName = "the name a pack patches with")]
+    [TestCase("remove", TestName = "the name a pack removes with")]
+    public void Of_ANameKeptForPatching_IsNoFieldOfTheDefTypeAtAnyDepth(string name)
+    {
+        var schema = SampleThing();
+        var declaring = Schemas.Declaring(schema);
+
         Assert.Multiple(() =>
         {
-            Assert.That(Schemas.FieldNamesOf(schema), Does.Not.Contain(name));
-            Assert.That(Schemas.RefusesUnknownFields(schema), Is.True);
-            Assert.That(Schemas.FieldNamesOf(Schemas.FieldOf(schema, "measure")), Does.Not.Contain(name),
+            Assert.That(Schemas.OwnFieldNamesOf(declaring), Does.Not.Contain(name));
+            Assert.That(Schemas.FieldNamesOf(Schemas.BodyOf(schema, DefOperation.Patch)),
+                Does.Not.Contain(name),
+                "nor in the body an operation writes the fields in, which the loader reads the same way");
+            Assert.That(Schemas.FieldNamesOf(Schemas.FieldOf(declaring, "measure")), Does.Not.Contain(name),
                 "nor in a record nested in the def, where the loader calls it an unknown field");
+            Assert.That(Schemas.RefusesUnknownFields(declaring), Is.True);
         });
     }
 
@@ -59,6 +79,21 @@ public class DefSchemaReservedNameTests
         Assert.That(TheNamesCoveredHere, Is.EqualTo(ReservedFieldNames.All),
             "a name the loader starts keeping needs a case here saying what the schema does with it");
     }
+
+    // Whether the loader itself reads this name off an entry that writes this operation: a parent wherever the
+    // operation declares a def, and an operation's own name only on that operation (DefSet.Entries).
+    private static bool TheLoaderTakesItOn(string name, DefOperation operation)
+        => string.Equals(name, ReservedFieldNames.Parent, StringComparison.Ordinal)
+            ? new WrittenOperation(operation, default).Declares
+            : operation is not DefOperation.Declare
+                && string.Equals(name, ReservedFieldNames.NameOf(operation), StringComparison.Ordinal);
+
+    private static DefOperation[] EveryOperation() => Enum.GetValues<DefOperation>();
+
+    private static IEnumerable<JsonObject> EveryForm(JsonObject schema)
+        => EveryOperation().Select(operation => Schemas.FormOf(schema, operation));
+
+    private static StringComparer Exactly => StringComparer.Ordinal;
 
     private static JsonObject SampleThing()
     {

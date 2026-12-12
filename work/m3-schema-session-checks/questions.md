@@ -143,3 +143,18 @@ has, so a tool that reads one reads them all. (b) The contents of each descripti
 twice over, once in the files and once in the output, and output that grows without limit.
 **Chosen:** (a), with the same page, total and passed-over count the other listings carry.
 **To change it later:** One record and its test.
+
+## A13 (T6, 2026-12-12): The editor help judges one entry at a time, not whether what it changes exists
+**Question:** An entry that patches, replaces or removes names a def that lives in another file, often in
+another pack. Should the written description say that def must exist?
+**Options:** (a) No: the description covers the entry in front of the editor, and the loader is what refuses a
+change to a def nothing declares, with the pack and file in the message. A description can only reach what one
+file holds; reaching across packs would mean writing one description per installed pack set and rewriting it
+whenever a pack is enabled, and it would still be wrong for a def a pack later in the order declares.
+(b) Pin each operation's ID to the defs the current content set holds: the editor would flag a typo in an ID
+at once, but the description would be true only of that one set of packs, and an entry that patches a def a
+mod adds later would be flagged wrongly.
+**Chosen:** (a). The description states the shape of an entry; existence stays the loader's to check, which it
+already does for every pack in order.
+**To change it later:** The writer would gain the set of known IDs as an input, and the four operation forms
+an enumeration of them. Every committed copy would change.

@@ -32,10 +32,15 @@ public static class DefSchema
     // here in a second language and could otherwise drift from the one the loader applies.
     private const string IdPattern = "^[a-z0-9_.-]+:[a-z0-9_.-]+$";
 
+    // Where the def type's fields are kept once, and the reference the forms that write them in a body use.
+    private const string SharedFields = "fields";
+    private const string SharedFieldsAt = "#/definitions/" + SharedFields;
+
     /// <summary>
-    /// The schema of the def type <paramref name="typeId"/>, as a def file writes a def of it: the
-    /// <c>type</c> and <c>id</c> the loader reads off every def, and every field of the def type under the
-    /// camel-case name a file writes it by.
+    /// The schema of the def type <paramref name="typeId"/>, as a def file writes an entry about one of its
+    /// defs: the <c>type</c> and <c>id</c> the loader reads off every entry, and then one of the five things
+    /// an entry can be - a def declared whole, with every field of the def type under the camel-case name a
+    /// file writes it by, or one of the four operations a pack adds, replaces, patches and removes with.
     /// </summary>
     /// <exception cref="ArgumentException">Nothing is registered under that type ID.</exception>
     public static JsonObject Of(DefTypeRegistry registry, NamespacedId typeId)
@@ -46,25 +51,134 @@ public static class DefSchema
             $"No def type '{typeId}' is registered, so there is no schema of it to write.", nameof(typeId));
 
         var options = registry.Reading();
-        var properties = new JsonObject
-        {
-            [ReservedFieldNames.Type] = new JsonObject { ["const"] = (JsonNode?)typeId.ToString() },
-            [ReservedFieldNames.Id] = Id(),
-        };
-
-        // The loader reads both off every def before it knows the def type, so both are always written.
-        var required = new JsonArray(
-            (JsonNode?)ReservedFieldNames.Type, (JsonNode?)ReservedFieldNames.Id);
-        Fields(typeId, record, options, properties, required);
+        var fields = new JsonObject();
+        var required = new JsonArray();
+        Fields(typeId, record, options, fields, required);
 
         return new JsonObject
         {
             ["$schema"] = (JsonNode?)Draft,
+
+            // The def type's fields once, for the three operations that write them in a body. The form that
+            // declares a def states them again as its own members, because draft-07 reads
+            // additionalProperties against the properties beside it and not against the ones a reference
+            // brought in, so a form that refuses an undeclared field cannot point at them (progress.md, T6).
+            ["definitions"] = new JsonObject
+            {
+                [SharedFields] = new JsonObject
+                {
+                    ["type"] = (JsonNode?)"object",
+                    ["properties"] = fields.DeepClone(),
+                    ["additionalProperties"] = (JsonNode?)false,
+                },
+            },
             ["type"] = (JsonNode?)"object",
-            ["properties"] = properties,
-            ["required"] = required,
-            ["additionalProperties"] = (JsonNode?)false,
+
+            // Exactly one, and each form states the operation's own name and no other, so the one an entry
+            // fits is the one whose operation it wrote - as the loader reads an entry, which takes at most
+            // one of the four (DefSet.Entries, OperationOf).
+            ["oneOf"] = new JsonArray(
+                Declaring(typeId, fields, required),
+                Operating(typeId, DefOperation.Add, required),
+                Operating(typeId, DefOperation.Replace, required),
+                Operating(typeId, DefOperation.Patch, required),
+                Removing(typeId)),
         };
+    }
+
+    // A def declared whole: its fields are its own members, and it is judged on every required one unless it
+    // names a parent to leave them to (DefSet.Reading, Checked).
+    private static JsonObject Declaring(NamespacedId typeId, JsonObject fields, JsonArray required)
+    {
+        var form = Entry(typeId);
+        var members = form["properties"]!.AsObject();
+        members[ReservedFieldNames.Parent] = Id();
+        foreach (var field in fields)
+        {
+            members[field.Key] = field.Value?.DeepClone();
+        }
+
+        return WithoutAParent(form, required.DeepClone().AsArray(), null);
+    }
+
+    // An entry that writes one operation: its body holds the fields, and 'parent' stands beside it only
+    // where the operation declares a def (WrittenOperation.Declares), which is where the loader takes one.
+    private static JsonObject Operating(NamespacedId typeId, DefOperation operation, JsonArray required)
+    {
+        var name = ReservedFieldNames.NameOf(operation);
+        var form = Entry(typeId);
+        var members = form["properties"]!.AsObject();
+        var declares = new WrittenOperation(operation, default).Declares;
+        if (declares)
+        {
+            members[ReservedFieldNames.Parent] = Id();
+        }
+
+        members[name] = new JsonObject { ["$ref"] = (JsonNode?)SharedFieldsAt };
+        form["required"]!.AsArray().Add((JsonNode?)name);
+
+        // Only an operation that declares a def is judged on its required fields, and then only when the
+        // entry leaves none of them to a parent.
+        return declares
+            ? WithoutAParent(form, required.DeepClone().AsArray(), name)
+            : form;
+    }
+
+    // Taking a def out of the set: the loader reads the operation's body and asks that it hold nothing,
+    // because there is nothing left to say about a def that is going (DefSet.Entries, TheBodyHolds).
+    private static JsonObject Removing(NamespacedId typeId)
+    {
+        var name = ReservedFieldNames.NameOf(DefOperation.Remove);
+        var form = Entry(typeId);
+        form["properties"]![name] = new JsonObject
+        {
+            ["type"] = (JsonNode?)"object",
+            ["maxProperties"] = (JsonNode?)0,
+        };
+        form["required"]!.AsArray().Add((JsonNode?)name);
+
+        return form;
+    }
+
+    // What every form of an entry holds: the def type as a constant, the def's own ID, the two of them as
+    // the only members required of any entry, and nothing nobody declared.
+    private static JsonObject Entry(NamespacedId typeId) => new()
+    {
+        ["properties"] = new JsonObject
+        {
+            [ReservedFieldNames.Type] = new JsonObject { ["const"] = (JsonNode?)typeId.ToString() },
+            [ReservedFieldNames.Id] = Id(),
+        },
+        ["required"] = new JsonArray(
+            (JsonNode?)ReservedFieldNames.Type, (JsonNode?)ReservedFieldNames.Id),
+        ["additionalProperties"] = (JsonNode?)false,
+    };
+
+    // The required fields as a choice: name a parent, or write them. A def type that requires nothing gets
+    // no choice, because either side of it would be true of every entry. 'inside' is the operation whose
+    // body holds the fields, or null where the form holds them as its own members.
+    private static JsonObject WithoutAParent(JsonObject form, JsonArray required, string? inside)
+    {
+        if (required.Count == 0)
+        {
+            return form;
+        }
+
+        JsonNode writing = inside is null
+            ? new JsonObject { ["required"] = required }
+            : new JsonObject
+            {
+                ["properties"] = new JsonObject
+                {
+                    [inside] = new JsonObject { ["required"] = required },
+                },
+            };
+
+        form["anyOf"] = new JsonArray(
+            new JsonObject { ["required"] = new JsonArray((JsonNode?)ReservedFieldNames.Parent) },
+            writing);
+
+        return form;
     }
 
     // Every field of a record, under the camel-case name a def file writes it by and in the order the

@@ -84,12 +84,13 @@ public partial class ContentSchemaCommandTests
         {
             Assert.That(written.RootElement.GetProperty("$id").GetString(), Is.EqualTo("sample~thing.schema.json"));
             Assert.That(
-                written.RootElement.GetProperty("properties").GetProperty("type").GetProperty("const").GetString(),
+                Declaring(written.RootElement).GetProperty("properties").GetProperty("type")
+                    .GetProperty("const").GetString(),
                 Is.EqualTo("sample:thing"));
             Assert.That(
-                Fields(written.RootElement),
-                Is.EqualTo(Fields(JsonDocument.Parse(
-                    DefSchema.Of(registry, BasePack.ThingType).ToJsonString()).RootElement)));
+                Fields(Declaring(written.RootElement)),
+                Is.EqualTo(Fields(Declaring(JsonDocument.Parse(
+                    DefSchema.Of(registry, BasePack.ThingType).ToJsonString()).RootElement))));
         });
     }
 
@@ -341,8 +342,20 @@ public partial class ContentSchemaCommandTests
 
     private static string Inside(string file) => Path.Combine("schemas", file);
 
-    private static string[] Fields(JsonElement schema) =>
-        [.. schema.GetProperty("properties").EnumerateObject().Select(field => field.Name)];
+    private static string[] Fields(JsonElement form) =>
+        [.. form.GetProperty("properties").EnumerateObject().Select(field => field.Name)];
+
+    // The names a pack writes an operation under, spelled out because these tests read a written file from
+    // the outside, as a modder's editor does.
+    private static readonly string[] Operations = ["add", "replace", "patch", "remove"];
+
+    // A schema offers one form per way a def file entry can be written (DefSchemaOperationTests). The form
+    // that declares a def whole is the one writing none of the operations, and it holds the def type's own
+    // fields as its members.
+    private static JsonElement Declaring(JsonElement schema)
+        => schema.GetProperty("oneOf").EnumerateArray().Single(form =>
+            !form.GetProperty("properties").EnumerateObject()
+                .Any(member => Operations.Contains(member.Name, StringComparer.Ordinal)));
 
     /// <summary>
     /// A registry holding the sample base pack's two def types and the mod's one, each registered through

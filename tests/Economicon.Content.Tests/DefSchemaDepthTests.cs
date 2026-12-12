@@ -29,7 +29,7 @@ public class DefSchemaDepthTests
     [TestCase("sample:group", "measures", "object", TestName = "a list of records")]
     public void Of_AListField_IsAnArrayOfItsItemKind(string typeId, string field, string itemKind)
     {
-        var list = Schemas.FieldOf(SchemaOf(typeId), field);
+        var list = Schemas.FieldOf(DeclaringADefOf(typeId), field);
 
         Assert.Multiple(() =>
         {
@@ -41,7 +41,7 @@ public class DefSchemaDepthTests
     [Test]
     public void Of_AListOfReferences_HoldsItemsUnderThePackNameRule()
     {
-        var members = Schemas.ItemsOf(Schemas.FieldOf(SchemaOf("sample:group"), "members"));
+        var members = Schemas.ItemsOf(Schemas.FieldOf(DeclaringADefOf("sample:group"), "members"));
 
         Assert.Multiple(() =>
         {
@@ -53,7 +53,7 @@ public class DefSchemaDepthTests
     [Test]
     public void Of_AListOfRecords_HoldsItemsStatingTheRecordsOwnFields()
     {
-        var measure = Schemas.ItemsOf(Schemas.FieldOf(SchemaOf("sample:group"), "measures"));
+        var measure = Schemas.ItemsOf(Schemas.FieldOf(DeclaringADefOf("sample:group"), "measures"));
 
         Assert.Multiple(() =>
         {
@@ -66,7 +66,7 @@ public class DefSchemaDepthTests
     [Test]
     public void Of_ANestedRecord_IsAnObjectOfItsOwnFieldsWithNoTypeAndNoIdOfItsOwn()
     {
-        var measure = Schemas.FieldOf(SchemaOf("sample:thing"), "measure");
+        var measure = Schemas.FieldOf(DeclaringADefOf("sample:thing"), "measure");
 
         Assert.Multiple(() =>
         {
@@ -79,7 +79,7 @@ public class DefSchemaDepthTests
     [Test]
     public void Of_ARecordInsideARecord_IsStatedToItsFullDepth()
     {
-        var part = Schemas.FieldOf(Schemas.FieldOf(CrateSchema(), "shelf"), "part");
+        var part = Schemas.FieldOf(Schemas.FieldOf(DeclaringACrate(), "shelf"), "part");
 
         Assert.Multiple(() =>
         {
@@ -93,7 +93,7 @@ public class DefSchemaDepthTests
     [TestCase("effects", TestName = "an effect")]
     public void Of_AModifierOrAnEffect_IsTheRecordItIsWithItsRuleFieldsAsText(string field)
     {
-        var modifier = Schemas.ItemsOf(Schemas.FieldOf(RuledSchema(), field));
+        var modifier = Schemas.ItemsOf(Schemas.FieldOf(DeclaringARuled(), field));
 
         Assert.Multiple(() =>
         {
@@ -109,7 +109,7 @@ public class DefSchemaDepthTests
     [Test]
     public void Of_AListOfRules_IsAnArrayOfText()
     {
-        var amounts = Schemas.FieldOf(RuledSchema(), "amounts");
+        var amounts = Schemas.FieldOf(DeclaringARuled(), "amounts");
 
         Assert.That((string?)Schemas.ItemsOf(amounts)["type"], Is.EqualTo("string"));
     }
@@ -117,13 +117,13 @@ public class DefSchemaDepthTests
     [Test]
     public void Of_ADefTypesOwnObject_RefusesAFieldNobodyDeclared()
     {
-        Assert.That(Schemas.RefusesUnknownFields(SchemaOf("sample:thing")), Is.True);
+        Assert.That(Schemas.RefusesUnknownFields(DeclaringADefOf("sample:thing")), Is.True);
     }
 
     [Test]
     public void Of_ARecordNestedInADef_RefusesAFieldNobodyDeclared()
     {
-        var measure = Schemas.FieldOf(SchemaOf("sample:thing"), "measure");
+        var measure = Schemas.FieldOf(DeclaringADefOf("sample:thing"), "measure");
 
         Assert.That(Schemas.RefusesUnknownFields(measure), Is.True);
     }
@@ -131,7 +131,7 @@ public class DefSchemaDepthTests
     [Test]
     public void Of_ARecordInsideAList_RefusesAFieldNobodyDeclared()
     {
-        var measure = Schemas.ItemsOf(Schemas.FieldOf(SchemaOf("sample:group"), "measures"));
+        var measure = Schemas.ItemsOf(Schemas.FieldOf(DeclaringADefOf("sample:group"), "measures"));
 
         Assert.That(Schemas.RefusesUnknownFields(measure), Is.True);
     }
@@ -139,7 +139,7 @@ public class DefSchemaDepthTests
     [Test]
     public void Of_ARecordInsideARecord_RefusesAFieldNobodyDeclared()
     {
-        var shelf = Schemas.FieldOf(CrateSchema(), "shelf");
+        var shelf = Schemas.FieldOf(DeclaringACrate(), "shelf");
 
         Assert.Multiple(() =>
         {
@@ -151,7 +151,7 @@ public class DefSchemaDepthTests
     [Test]
     public void Of_AListField_HoldsNoMoreItemsThanTheLoaderBinds()
     {
-        var steps = Schemas.FieldOf(SchemaOf("sample:thing"), "steps");
+        var steps = Schemas.FieldOf(DeclaringADefOf("sample:thing"), "steps");
 
         Assert.That((int?)steps["maxItems"], Is.EqualTo(DefSet.MaxListLength));
     }
@@ -160,7 +160,7 @@ public class DefSchemaDepthTests
     [TestCase("output", TestName = "a rule field, which is text")]
     public void Of_ATextField_HoldsNoMoreCharactersThanTheLoadersByteLimit(string field)
     {
-        var text = Schemas.FieldOf(SchemaOf("sample:thing"), field);
+        var text = Schemas.FieldOf(DeclaringADefOf("sample:thing"), field);
 
         // The loader counts the bytes a file wrote (DefSet.MaxTextBytes) and a validator counts characters,
         // and a character is never fewer than one byte, so no text the loader accepts is refused here.
@@ -170,8 +170,8 @@ public class DefSchemaDepthTests
     [Test]
     public void Of_AListsItemsAndANestedRecordsFields_CarryTheSameLimitsAsADefsOwn()
     {
-        var labels = Schemas.ItemsOf(Schemas.FieldOf(SchemaOf("sample:group"), "labels"));
-        var label = Schemas.FieldOf(Schemas.FieldOf(CrateSchema(), "shelf"), "label");
+        var labels = Schemas.ItemsOf(Schemas.FieldOf(DeclaringADefOf("sample:group"), "labels"));
+        var label = Schemas.FieldOf(Schemas.FieldOf(DeclaringACrate(), "shelf"), "label");
 
         Assert.Multiple(() =>
         {
@@ -180,19 +180,21 @@ public class DefSchemaDepthTests
         });
     }
 
-    private static JsonObject SchemaOf(string typeId)
+    // The form an entry takes to declare a def whole, which is the one that states the def type's fields as
+    // its own members; what the other four forms do with them is DefSchemaOperationTests.
+    private static JsonObject DeclaringADefOf(string typeId)
     {
         var registry = new DefTypeRegistry();
         SampleBasePack.BasePack.Register(registry);
-        return DefSchema.Of(registry, new NamespacedId(typeId));
+        return Schemas.Declaring(DefSchema.Of(registry, new NamespacedId(typeId)));
     }
 
-    private static JsonObject CrateSchema()
+    private static JsonObject DeclaringACrate()
     {
         var registry = new DefTypeRegistry();
         registry.Add<CrateDef>(CrateType, ThingDefs.Default);
-        return DefSchema.Of(registry, CrateType);
+        return Schemas.Declaring(DefSchema.Of(registry, CrateType));
     }
 
-    private static JsonObject RuledSchema() => DefSchema.Of(Rules.Registered(), Rules.Type);
+    private static JsonObject DeclaringARuled() => Schemas.Declaring(DefSchema.Of(Rules.Registered(), Rules.Type));
 }

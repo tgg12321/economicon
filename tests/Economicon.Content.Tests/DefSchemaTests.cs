@@ -32,7 +32,7 @@ public class DefSchemaTests
     [Test]
     public void Of_ADefTypeTheRegistryKnows_StatesItsTypeIdAsAConstant()
     {
-        var schema = SchemaOfValueDef();
+        var schema = DeclaringAValueDef();
 
         Assert.That((string?)Schemas.FieldOf(schema, "type")["const"], Is.EqualTo("sample:value"));
     }
@@ -40,7 +40,7 @@ public class DefSchemaTests
     [Test]
     public void Of_ADefType_StatesEveryFieldTheRegistryReadsAndNoOther()
     {
-        var schema = SchemaOfValueDef();
+        var schema = DeclaringAValueDef();
 
         Assert.That(Schemas.OwnFieldNamesOf(schema), Is.EqualTo(TheFieldNamesTheRegistryReads()));
     }
@@ -48,7 +48,7 @@ public class DefSchemaTests
     [Test]
     public void Of_TheIdField_IsTextUnderThePackNameRuleAndItsLengthLimit()
     {
-        var id = Schemas.FieldOf(SchemaOfValueDef(), "id");
+        var id = Schemas.FieldOf(DeclaringAValueDef(), "id");
 
         Assert.That((string?)id["type"], Is.EqualTo("string"));
         Assert.That((int)id["maxLength"]!, Is.EqualTo(NamespacedId.MaxLength));
@@ -61,7 +61,7 @@ public class DefSchemaTests
     [TestCase("sample:thing:more", false, TestName = "two colons")]
     public void Of_TheIdField_AdmitsTheTextsTheIdRuleAdmits(string text, bool admitted)
     {
-        var id = Schemas.FieldOf(SchemaOfValueDef(), "id");
+        var id = Schemas.FieldOf(DeclaringAValueDef(), "id");
 
         Assert.That(AdmitsText(id, text), Is.EqualTo(admitted));
     }
@@ -69,7 +69,7 @@ public class DefSchemaTests
     [Test]
     public void Of_TheIdField_AdmitsAnIdOfTheFullLengthAndNothingPastIt()
     {
-        var id = Schemas.FieldOf(SchemaOfValueDef(), "id");
+        var id = Schemas.FieldOf(DeclaringAValueDef(), "id");
 
         Assert.That(AdmitsText(id, AnIdOf(NamespacedId.MaxLength)), Is.True);
         Assert.That(AdmitsText(id, AnIdOf(NamespacedId.MaxLength + 1)), Is.False);
@@ -78,7 +78,7 @@ public class DefSchemaTests
     [Test]
     public void Of_TheIdField_AdmitsAnyTextExactlyWhenTheIdRuleDoes()
     {
-        var id = Schemas.FieldOf(SchemaOfValueDef(), "id");
+        var id = Schemas.FieldOf(DeclaringAValueDef(), "id");
 
         var allowed = 0;
 
@@ -103,7 +103,7 @@ public class DefSchemaTests
     [Test]
     public void Of_AWholeNumberField_IsAnIntegerBetweenTheBoundsALongHolds()
     {
-        var count = Schemas.FieldOf(SchemaOfValueDef(), "count");
+        var count = Schemas.FieldOf(DeclaringAValueDef(), "count");
 
         Assert.That((string?)count["type"], Is.EqualTo("integer"));
         Assert.That(AdmitsNumber(count, "-9223372036854775808"), Is.True);
@@ -115,7 +115,7 @@ public class DefSchemaTests
     [Test]
     public void Of_AFixed64Field_IsANumberBetweenTheBoundsAFixed64Holds()
     {
-        var rate = Schemas.FieldOf(SchemaOfValueDef(), "rate");
+        var rate = Schemas.FieldOf(DeclaringAValueDef(), "rate");
 
         Assert.That((string?)rate["type"], Is.EqualTo("number"));
         Assert.That(ReadBack(rate, "minimum"), Is.EqualTo(Fixed64.MinValue));
@@ -127,7 +127,7 @@ public class DefSchemaTests
     [Test]
     public void Of_ATrueOrFalseField_IsABoolean()
     {
-        var enabled = Schemas.FieldOf(SchemaOfValueDef(), "enabled");
+        var enabled = Schemas.FieldOf(DeclaringAValueDef(), "enabled");
 
         Assert.That((string?)enabled["type"], Is.EqualTo("boolean"));
     }
@@ -135,7 +135,7 @@ public class DefSchemaTests
     [Test]
     public void Of_ATextField_IsAStringUnderNoFurtherRule()
     {
-        var label = Schemas.FieldOf(SchemaOfValueDef(), "label");
+        var label = Schemas.FieldOf(DeclaringAValueDef(), "label");
 
         Assert.That((string?)label["type"], Is.EqualTo("string"));
         Assert.That(label["pattern"], Is.Null);
@@ -144,7 +144,7 @@ public class DefSchemaTests
     [Test]
     public void Of_AReferenceField_IsTextUnderThePackNameRule()
     {
-        var needs = Schemas.FieldOf(SchemaOfValueDef(), "needs");
+        var needs = Schemas.FieldOf(DeclaringAValueDef(), "needs");
 
         Assert.That((string?)needs["type"], Is.EqualTo("string"));
         Assert.That((int)needs["maxLength"]!, Is.EqualTo(NamespacedId.MaxLength));
@@ -155,25 +155,25 @@ public class DefSchemaTests
     [Test]
     public void Of_ARuleField_IsAStringWithNoRuleSyntaxStated()
     {
-        var output = Schemas.FieldOf(SchemaOfValueDef(), "output");
+        var output = Schemas.FieldOf(DeclaringAValueDef(), "output");
 
         Assert.That((string?)output["type"], Is.EqualTo("string"));
         Assert.That(output["pattern"], Is.Null);
     }
 
     [Test]
-    public void Of_ARequiredFieldAndAnOptionalOne_RequiresOnlyTheRequiredOne()
+    public void Of_ARequiredFieldAndAnOptionalOne_RequiresOnlyTheRequiredOneOfADefThatNamesNoParent()
     {
-        var schema = SchemaOfValueDef();
+        var schema = DeclaringAValueDef();
 
-        Assert.That(Schemas.RequiredOf(schema), Does.Contain("count"));
-        Assert.That(Schemas.RequiredOf(schema), Does.Not.Contain("note"));
+        Assert.That(Schemas.RequiredWithoutAParentOf(schema), Does.Contain("count"));
+        Assert.That(Schemas.RequiredWithoutAParentOf(schema), Does.Not.Contain("note"));
     }
 
     [Test]
     public void Of_ADefTypeWhoseFieldsTheLoaderReadsItself_RequiresBothOfThem()
     {
-        var schema = SchemaOfValueDef();
+        var schema = DeclaringAValueDef();
 
         Assert.That(Schemas.RequiredOf(schema), Does.Contain("type"));
         Assert.That(Schemas.RequiredOf(schema), Does.Contain("id"));
@@ -184,14 +184,16 @@ public class DefSchemaTests
     {
         var schema = SchemaOfValueDef();
 
-        Assert.That((string?)Schemas.FieldOf(schema, "note")["type"], Is.EqualTo("string"));
+        Assert.That((string?)Schemas.FieldOf(Schemas.Declaring(schema), "note")["type"], Is.EqualTo("string"));
+
+        // The whole schema, forms and all: nowhere does a field admit a written null.
         Assert.That(schema.ToJsonString(), Does.Not.Contain("null"));
     }
 
     [Test]
     public void Of_AFieldOfTwoWords_IsNamedTheCamelCaseADefFileWrites()
     {
-        var schema = SchemaOfValueDef();
+        var schema = DeclaringAValueDef();
 
         Assert.That(Schemas.OwnFieldNamesOf(schema), Does.Contain("madeIn"));
         Assert.That(Schemas.OwnFieldNamesOf(schema), Does.Not.Contain("MadeIn"));
@@ -215,6 +217,10 @@ public class DefSchemaTests
     }
 
     private static JsonObject SchemaOfValueDef() => DefSchema.Of(Registered(), ValueType);
+
+    // The form an entry takes to declare a def whole: the one that states the def type's fields as its own
+    // members, which is what every test here is about.
+    private static JsonObject DeclaringAValueDef() => Schemas.Declaring(SchemaOfValueDef());
 
     // The names the loader itself binds through, read off the same metadata and the same options the registry
     // hands the binder, so the schema is compared against its own source and not against a list written here.
