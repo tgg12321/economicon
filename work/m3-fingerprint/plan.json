@@ -1,0 +1,126 @@
+{
+  "goal": "m3-fingerprint",
+  "outcomes": [
+    "**The canonical form and writer.** A public call writes a loaded defs database back out as def files in one canonical form (the choice and its rules documented beside the content format). The form is the same bytes on every machine for the same database: fields in their def type's declared order, numbers in one exact text form, no dependence on the order a dictionary, a file system or a thread gives. A golden file records the sample base pack's written form.",
+    "**The round trip.** The sample base pack loads; the writer writes its defs out; those files load to a defs database equal to the first, def by def and field by field, with the same content fingerprint. The same holds for the base pack with the sample data mod loaded after it, and for TestMod's def type. The test runs in `check.ps1 -Full` and in CI on all three operating systems.",
+    "**The fingerprint.** A public value holds the fingerprint and its three parts: the pack list with versions in load order, the module list with versions, and the content hash, an xxHash3 through the engine's existing helper over the canonical form of the resolved content that affects the sim, every def type's defs included. Two fingerprints can be compared part by part, so a later refusal can name what differs. Tests show it changes when a pack is added or removed, when two packs swap order, when a pack's or module's version changes, and when one field of one def changes, and that it does not change when the same packs are read from a copy of their folders elsewhere on disk or with their files listed in another order.",
+    "**Visible in the content check.** `econ content validate --json` prints the fingerprint and its parts (pack list with versions in load order, module list with versions, content hash); the text output prints the fingerprint. A golden file records the sample packs' output.",
+    "**The same fingerprint on every machine.** CI's cross-machine comparison collects the sample base pack's fingerprint (with and without the sample data mod) from Windows x64, Linux x64, macOS ARM64 and the NativeAOT build and fails unless all are byte-identical; it fails too if a value is missing.",
+    "**The fingerprint budget.** `econ bench` has the fingerprint scenario in *Performance*. On the owner's PC in Release it exits 0 within budget, with a newly committed baseline for that PC; the numbers are in progress.md. The scenario joins the nightly CI benchmark job.",
+    "**A mod can use it.** Tests run in-process with TestMod in the module catalog, through the public API alone, and show: adding the sample data mod changes the fingerprint, and the round trip keeps it; TestMod's def type is written, read back and fingerprinted with no code beyond its registration, and TestMod's version appears in the module list part; **[waits]** patching one world setting in the data mod changes the fingerprint (world settings become base-pack defs in `m3-world-content`; until then the clause above on one field of one def covers the mechanism). No engine file, test helper or base-pack file names the data mod or TestMod (`git grep` in the summary).",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs, the NativeAOT job and the hash comparison job with the fingerprint check."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Decide the canonical def form, document it, and write a loaded database back out",
+      "acceptance": [
+        "progress.md holds the decision record for the canonical form: the question, at least two real options with the sources opened in that session (how established tools write a canonical text form and pin number text), any measurement, the choice and why - covering field order, the exact text of a whole number and a `Fixed64`, how lists, nested records, references and absent fields are written, and the file layout of the written pack (one folder per pack of the load, each def under the pack its own ID names).",
+        "A doc beside the content format (`docs/formats/`) states the form's rules, so a person or agent writing a pack by hand reads the same rules the writer follows.",
+        "A public call writes a loaded defs database out as def files: fields in their def type's declared order, defs in the database's slot order, with no dependence on the order a dictionary, the file system or a thread gives; it is declared in `src/Economicon.Content/PublicAPI.Unshipped.txt` (open file, reason in progress.md).",
+        "Writing the loaded sample base pack twice in one process, and from two different working directories, gives byte-identical files, and a golden `.verified.*` file records the sample base pack's written form.",
+        "Numbers are written culture-invariantly: a test that writes the sample base pack under a culture whose decimal separator is a comma gets the same bytes as the golden."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Write every field kind the packs use, refuse one the writer cannot write, and expose the writer from econ",
+      "acceptance": [
+        "Every field kind the sample packs and TestMod's def type use is written as text the loader reads back to the same value: whole numbers, `Fixed64`, truth, text, references, lists, nested records and rules (a rule is written as its own text, so the columns a file happened to use are not part of the form).",
+        "A def type with a field kind the writer cannot write fails with a message naming the def type, the field path and the kind, and a test asserts that message.",
+        "An absent optional field is absent from the written file, and a def that a later pack patched, replaced or inherited from is written with the resolved values the database holds; a removed def is absent.",
+        "The writer is reachable from `econ` as a content verb with `--json` output (what was written: the folder, and the def count per pack) and a documented exit code, with a CLI test over both outputs; progress.md records the choice and the verb's name.",
+        "Writing the sample base pack with the sample data mod loaded after it produces a golden-recorded form in which the data mod's own pack folder holds only the defs it declares."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Prove the round trip for the base pack, the data mod and TestMod's def type",
+      "acceptance": [
+        "A test loads the sample base pack, writes it, loads the written files and asserts the two databases equal def by def and field by field: the same def count, the same IDs in the same slot order, and every field path and value equal.",
+        "The same holds with the sample data mod loaded after the base pack: the added, replaced and patched defs are present with their resolved values and the removed def is absent on both sides.",
+        "The same holds for TestMod's def type, loaded in-process with TestMod in the module catalog through the public API alone, with no code in TestMod beyond its registration.",
+        "A difference names the first def and field path that differs, so a later break is diagnosable from CI output alone; a test asserts that message on a deliberately altered written file.",
+        "The round-trip tests carry `[Category(\"Slow\")]`, so they run in `check.ps1 -Full` and in CI on all three operating systems while the fast gate stays within its per-test limit."
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Build the content fingerprint with its three comparable parts and measure it",
+      "acceptance": [
+        "progress.md records where the fingerprint is computed and why (`Economicon.Sim` holds `StateHash` and the module versions, and `Economicon.Content` sits below it, so no new reference or package is needed), its text form (prefix and width), how the three parts combine into one value, and what \"affects the sim\" leaves out, with the default to include when unsure.",
+        "A public value holds the fingerprint and its three parts - the pack list with versions in load order, the module list with versions, and the content hash over the canonical form of every def type's resolved defs through the existing xxHash3 helper - declared in `src/Economicon.Sim/PublicAPI.Unshipped.txt` (open file, reason in progress.md).",
+        "Two fingerprints compare part by part and the comparison names which of the three parts differs; tests show the value changes when a pack is added or removed, when two packs swap order, when a pack's version changes, when a module's version changes, and when one field of one def changes.",
+        "Tests show the value does not change when the same packs are read from a copy of their folders elsewhere on disk, nor when their files are listed in another order.",
+        "The round trip of all three cases of T3 keeps the fingerprint, and the fingerprint of the patched `content-load` content is timed on the owner's PC in Release with the median written in progress.md beside the 50 ms budget."
+      ],
+      "depends": ["T3"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Print the fingerprint and its parts in econ content validate",
+      "acceptance": [
+        "`econ content validate` prints the fingerprint in its text output, and `--json` adds the fingerprint and its three parts (pack list with versions in load order, module list with versions, content hash) to the content report through the existing JSON context; progress.md names the JSON fields.",
+        "The module list part comes from the host's module catalog, so a test that hands in a catalog carrying TestMod sees TestMod's ID and version in that part.",
+        "Golden `.verified.*` files record the output for the sample base pack and for the base pack with the sample data mod, in both text and `--json` form, and the exit code stays 0 for content that loads.",
+        "A test shows the value the verb prints equals the public value computed through the public API for the same sources, so the CLI holds no second computation.",
+        "Running the verb twice over the same sources prints the same fingerprint, and running it over a copy of the folders elsewhere on disk prints that same fingerprint too."
+      ],
+      "depends": ["T4"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Collect the fingerprint from every machine in CI and fail on a mismatch or a missing value",
+      "acceptance": [
+        "Each of the three OS check jobs writes the sample base pack's fingerprint, with and without the sample data mod, to an uploaded `fingerprint-<trail>.txt` artifact, and the NativeAOT job writes the same two values from its published `econ`.",
+        "A comparison job downloads the `fingerprint-*` artifacts and runs `.github/compare-trails.ps1` over them with four expected files and a named reference, failing unless all four are byte-identical.",
+        "A missing or empty value fails that job: the script is run locally over a folder holding three files and over one holding an empty file, and progress.md records both commands and their exit codes.",
+        "No existing CI step is removed or allowed to fail; the `ci.yml` change is as narrow as the work needs, with a one-line reason in progress.md.",
+        "The two lines each job writes come from a documented `econ` command, so the same file can be produced by hand on any machine to compare with CI."
+      ],
+      "depends": ["T5"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Add the fingerprint bench scenario with its baseline and confirm the goal's gates",
+      "acceptance": [
+        "`econ bench` lists a fingerprint scenario in the engine suite that fingerprints the patched `content-load` content, reporting median, 99th percentile and maximum; progress.md names the scenario and its JSON field names.",
+        "On the owner's PC in Release the scenario exits 0 within the 50 ms median budget, with the first baseline for that PC committed to `benchmarks/baselines.jsonl` (open file, reason in progress.md) and the numbers in progress.md; no existing baseline is re-recorded.",
+        "The scenario joins the nightly CI benchmark job, shown by running the nightly job's own bench command locally and finding the scenario in its JSON output.",
+        "`git grep` shows that no engine file, test helper or base-pack file names the sample data mod or TestMod, with the command and its output in progress.md.",
+        "`pwsh scripts/check.ps1 -Full` is green here, and green in `../tradegame-game` built against this worktree with no file in that repo changed: the command, its output and that repo's `git status` are recorded in progress.md."
+      ],
+      "depends": ["T6"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Show a patched world setting in the data mod changing the fingerprint",
+      "acceptance": [
+        "`origin/main` is merged first, so `m3-world-content`'s world-setting defs are in the worktree.",
+        "A test patches one world setting in the sample data mod and shows the fingerprint changes, with the part-by-part comparison naming the content hash as what differs.",
+        "The round trip of that pack set keeps the fingerprint and writes the patched world setting back out with its resolved value.",
+        "The test runs in-process with TestMod in the module catalog through the public API alone, and `git grep` still finds no engine, test-helper or base-pack file naming the data mod or TestMod."
+      ],
+      "depends": ["T4"],
+      "passes": false,
+      "blocked_by": "waits on `m3-world-content` reaching main"
+    }
+  ]
+}
