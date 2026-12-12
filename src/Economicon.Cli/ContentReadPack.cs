@@ -3,6 +3,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
+using Economicon.Content;
 using Economicon.Core;
 
 namespace Economicon.Cli;
@@ -43,17 +44,17 @@ internal static class ContentReadPack
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
     /// <summary>
-    /// The pack's files as the bytes they are written and compared as: the manifest, then a def file per
-    /// type, in the order <see cref="TypeIds"/> names them.
+    /// The pack's files, each at its path under the pack's folder and as the bytes it is written and
+    /// compared as: the manifest, then a def file per type, in the order <see cref="TypeIds"/> names them.
     /// </summary>
-    public static ImmutableArray<byte[]> Files()
+    public static ImmutableArray<(string Path, byte[] Bytes)> Files()
     {
         var draw = new Draw(Seed);
-        var files = ImmutableArray.CreateBuilder<byte[]>(ContentReadLoad.DefTypes + 1);
-        files.Add(Manifest());
+        var files = ImmutableArray.CreateBuilder<(string Path, byte[] Bytes)>(ContentReadLoad.DefTypes + 1);
+        files.Add((PackManifest.FileName, Manifest()));
         for (var type = 0; type < ContentReadLoad.DefTypes; type++)
         {
-            files.Add(DefFile(type, draw));
+            files.Add((Path.Combine("defs", TypeIds[type] + ".json"), DefFile(type, draw)));
         }
 
         return files.MoveToImmutable();
