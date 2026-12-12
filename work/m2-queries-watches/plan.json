@@ -37,7 +37,7 @@
         "Each column's values print exactly as the scenario report prints them, fixed-point included, through one printer shared by both, and the JSON of the same query is byte-equal under the culture-neutral, `en-US` and `tr-TR` cultures; progress.md carries the measured time for the 1,000,000-row default page on the owner's PC in Release against the 100 ms budget."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "goal.md *Approach* 2, the epic Visibility item and the live half of the query budget, measured as soon as it works. World.StoreCount, World.GetStore(int), TableStore.RowCount, ColumnCount, ColumnTypeAt and Read<T> are already public; src/Economicon.Cli/AssertedValue.cs is how a value is written today (hash, whole number, Fixed64.ToString) and is the printer to share. Economicon.Core writes JSON with Utf8JsonWriter and no reflection (MetricJson.cs, FieldImageJson.cs): follow that. A query runs between ticks, so the per-tick allocation rule does not apply; say so rather than adding an allocation test."
     },

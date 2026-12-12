@@ -127,3 +127,17 @@ described - and nothing it does not.
 **Chosen:** A `stateQuery` object with `forms` and `documented`, built from `StateQuery.Forms`, so the listing
 cannot drift from the parser. The plain help prints the same list.
 **To change it later:** Cheap: one record and one test; the listing is already generated from the parser.
+
+## A10 (T2, 2026-12-12): A live answer names a content value by its number in this run
+**Question:** a table column can hold a reference to content. A live query cannot turn that into a `pack:name`
+string, because a `World` holds no content database (`src/Economicon.Sim/World.cs` has no such property).
+What does the answer print?
+**Options:** (a) print the dense number the run assigned, as the hash trail and the snapshot bytes already do,
+and say in the API docs that it means nothing outside the run and that a snapshot's ID table is the mapping.
+(b) Give the query call a content database parameter so it can print `pack:name`: every caller - the control
+API, `econ inspect`, a watch - would have to carry one, and a world built without content could not be
+queried at all.
+**Chosen:** (a). The number is what the world holds, the moddability rule is met by the snapshot's ID table
+(T5), and `StoredValueKind.ContentReference` documents it. No content is missing: `-1` is no content.
+**To change it later:** Moderate: the answer gains an optional content database and the `ContentRef` column
+prints the string ID; the JSON field would change from a number to a string, so any reader of it changes too.

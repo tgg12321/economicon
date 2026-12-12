@@ -173,3 +173,66 @@ redefining one is not.
 - `econ help` has no `.verified.*` golden; `HelpCommandTests` is the committed expectation for both the plain
   and the JSON listing, so criterion 5's "golden for that listing updated" is met by those two tests rather
   than by a golden file.
+
+## 2026-12-12 - T2: a live query answered as bounded JSON
+
+`WorldStateJson.Write(world, query, page, output)` in `Economicon.Sim` answers the three table-store shapes
+of a `StateQuery` on a running world: a page of rows, one row, one field. Four new public values in
+`Economicon.Core` carry it: `StoredValue` and `StoredValueKind` (the one printer), `StateLimits` (the host's
+default page size and read limit) and `StatePage` (where a page starts and how many rows it may hold).
+`src/Economicon.Cli/AssertedValue.cs` now prints a scenario claim through `StoredValue`, so the report and a
+query answer cannot print the same value differently.
+
+**Evidence:** fast gate GREEN; `WorldStateJsonTests` 22 tests, `StoredValueTests` 15, `StatePageTests` 12.
+The million-row page: `Write_AStoreOfAMillionRows_GivesOneDefaultPageAndTheTotalInsideTheBudget` on the
+owner's PC in Release, a 1,000,000-row by 4-column store, default page of 20 after one warm-up call:
+**0.025 ms against the 100 ms budget**, the whole test 94 ms. It stays in the fast tier: no `[Category("Slow")]`
+is needed, because a page is bounded work and only building the store costs anything.
+
+**Looked at:** `econ run scenarios/turn-order.json` after the printer swap - its `report.json` prints every
+claim's `actual` through the shared printer and the scenario passes, so the report path is unchanged. The
+query answer itself is pinned byte for byte in the tests (`TheFirstPage`, the row and field cases); `econ
+inspect`, which prints it from the CLI, is T6.
+
+**Notes for review (reasons):**
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares the new public values (`StoredValue`,
+  `StoredValueKind`, `StateLimits`, `StatePage`), which the task adds.
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: declares `WorldStateJson.Write`, the task's public call.
+- `tests/Economicon.Sim.Tests/Economicon.Sim.Tests.csproj`: `PredefinedCulturesOnly=false` and a `Compile`
+  link to `tests/Economicon.Core.Tests/WhileTheCultureIs.cs`, so the culture-equality test can make an
+  `en-US` and a `tr-TR` culture under invariant globalization. `Economicon.Cli.Tests` and
+  `Economicon.Content.Tests` already share that file the same way.
+
+**Transitional:** an entity or a metric-series query is refused here naming the query. T3 answers both. The
+branch ships as one pull request, so no released API carries the refusal.
+
+### Decision: where the live answer lives and what its JSON holds (T2, 2026-12-12)
+
+**Question:** which project answers a live query, and what does the JSON object carry?
+
+**Options:** (a) answer it in `Economicon.Cli`, where `ScenarioAssertions` already reads a store by query:
+nothing new is public, but a host, a watch and the snapshot answer (T5) could not use it, and the CLI is not
+where the engine's API lives. (b) A public call in `Economicon.Sim` beside `GridStoreImage`, written with
+`Utf8JsonWriter` and no reflection as `FieldImageJson` is (`src/Economicon.Sim/GridStoreImage.cs`,
+`src/Economicon.Core/FieldImageJson.cs:51-96`): the control API, `econ inspect` and a watch all call the one
+answer. For the JSON itself: a row as an array of values with one `columns` list for the page, or an object
+per row repeating the column names. The arrays are what a million-row store can afford and what the paging
+fields already describe; the names are in `columns` once.
+
+**Sources:** the repo's own precedents, read this session: `src/Economicon.Core/FieldImageJson.cs` (validate
+everything, then one `Utf8JsonWriter`, numbers written as raw digits for `Fixed64`),
+`src/Economicon.Sim/TableStore.cs:126-129` (a column holds exactly `long`, `Fixed64` or `ContentRef`),
+`src/Economicon.Sim/World.cs:155-180` (stores by ID and in ordinal order) and
+`src/Economicon.Cli/ScenarioAssertions.cs:143-145` (how a claim read a value before this). The measurement
+above is the evidence for the shape: 0.025 ms for a default page of a million-row store.
+
+**Chosen:** (b), in `Economicon.Sim`, rows as arrays with `columns`, `total`, `from`, `rows` and `next`.
+`next` is the row number the next page starts at and is `null` when the page reached the end of the store, so
+a reader walks a store by following it and needs no cursor of its own.
+
+### Follow-up (not a task)
+
+- A scenario claim about a `ContentRef` column still prints as a fixed-point fraction:
+  `src/Economicon.Cli/ScenarioAssertions.cs:143-145` maps a column that is not `long` to `ExactFraction`.
+  Nothing committed claims a `ContentRef` value, so no test fails today. T3 touches that code and should map
+  the third kind through `StoredValueKind` too.

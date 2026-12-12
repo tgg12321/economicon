@@ -41,9 +41,15 @@ public static class WorldStateJson
         // behind (FieldImageJson writes the same way).
         var table = TheTableOf(world, query);
         var kinds = TheKindsOf(table);
-        var pageEnd = query.Shape == StateQueryShape.Store
-            ? ThePageEndIn(table, page)
-            : TheRowNamedIn(table, query);
+        var pageEnd = 0;
+        if (query.Shape == StateQueryShape.Store)
+        {
+            pageEnd = ThePageEndIn(table, page);
+        }
+        else
+        {
+            MustHoldWhatIsNamedIn(table, query);
+        }
 
         using var writer = new Utf8JsonWriter(output);
         writer.WriteStartObject();
@@ -187,9 +193,9 @@ public static class WorldStateJson
         return end < table.RowCount ? end : table.RowCount;
     }
 
-    // The row a single-row or single-field query names, and the column of a field query, before a byte of the
-    // answer is written. The value is one past that row, so every shape reads the same way.
-    private static int TheRowNamedIn(TableStore table, StateQuery query)
+    // The row a single-row or single-field query names, and the column a field query names, checked before a
+    // byte of the answer is written.
+    private static void MustHoldWhatIsNamedIn(TableStore table, StateQuery query)
     {
         if (query.Row >= table.RowCount)
         {
@@ -203,8 +209,6 @@ public static class WorldStateJson
         {
             _ = table.ColumnTypeAt(query.Field);
         }
-
-        return query.Row + 1;
     }
 
     // Entity and Series are refused before this, so what is left is the three shapes of a table store.

@@ -16,6 +16,8 @@ public class WorldStateJsonTests
 {
     private const string Ledger = "test:ledger";
 
+    private const string Coin = "test:coin";
+
     private const int Rows = 5;
 
     private const int AMillion = 1_000_000;
@@ -167,6 +169,16 @@ public class WorldStateJsonTests
         Assert.That(refusal.Message, Does.Contain("test:nothing"));
     }
 
+    [Test]
+    public void Write_AStoreThatHoldsNoRowsAndColumns_IsRefusedNamingIt()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+
+        var refusal = Assert.Throws<ArgumentException>(() => JsonOf(world, Coin, Limits.FirstPage));
+        Assert.That(refusal.Message, Does.Contain(Coin).And.Contain("no table of rows"));
+    }
+
     [TestCase("test:ledger/7#1")]
     [TestCase("7#1")]
     [TestCase("metric/test:ticks")]
@@ -250,6 +262,9 @@ public class WorldStateJsonTests
         {
             var table = builder.AddTableStore(
                 store, rows, typeof(long), typeof(Fixed64), typeof(ContentRef), typeof(long));
+
+            // A world holds its components beside its tables, and a query about one is answered elsewhere.
+            _ = builder.AddComponent<long>(new NamespacedId(Coin));
             builder.AddSystem(
                 new SystemDeclaration(
                     new NamespacedId("test:fill-the-ledger"), SystemPhase.Update, new FillingTheLedger(table))
