@@ -436,3 +436,90 @@ them), so the only difference between them is the one watch.
 
 **To change it later:** the pair comes from `WatchLoadPair()` in `EngineSuite.WatchLoad.cs`; the limit is one
 field. The two baselines in `benchmarks/baselines.jsonl` would be replaced by one.
+
+## Q26 (T9, 2026-12-12): Fast page reads from a saved game cost a little memory churn per save
+
+**Decision:** Make saved games open one page fast, at the cost of a little more memory churn per save as worlds grow?
+
+**Why it matters:** Reading one page out of a saved game costs a tenth of a second here and close to a second on the machines that check every change, and it gets worse on bigger worlds.
+
+**Choices:**
+- **Pack saves in independent pieces** (recommended): a page opens in about a thousandth of a second on any world, and saves stay the same size. Saving churns a little memory, more on bigger worlds.
+- **Let the page read stay slow**: nothing to build. A page keeps costing a tenth of a second here, close to a second on the checking machines, and grows with the world.
+- **Fewer, bigger pieces**: memory churn while saving stays flat, but a page read still grows with the world and is already slow on the checking machines.
+- **Keep the biggest tables uncompressed**: a page opens instantly; saved games get about five times bigger.
+
+**Recommendation:** Cheap page reads are what make looking inside a saved game usable in every later goal. The memory churn is small, happens only while a save is written, and never touches the game's own pace.
+
+**Question:** reading a page of one store out of a snapshot needs that store's bytes without decompressing the
+whole save. `SnapshotChunkWriter` drives one `BrotliEncoder` across every chunk with only `Flush()` between
+them, so a mid-stream chunk cannot be decoded on its own; making chunks independent needs one encoder per
+chunk, whose 32 bytes per chunk per save reverses m2-snapshots' A3 and the test that guards it. Which way?
+
+**Context:**
+
+Q23 chose "read only the chunks the page needs (one store's chunks via the existing index)" on the premise
+that the chunked format already allows it. Three throwaway harnesses this session show it does not, and what
+each alternative costs. Scenario throughout: `autosave-load`'s snapshot, 7,458,384 bytes on disk,
+36,524,845 bytes of state in 140 chunks of 256 KiB, Release, AMD Ryzen 9 9950X3D, processors 16-31.
+
+| Measurement | Number |
+|---|---|
+| `SavedWorld.ReadFrom`, warm | 70.4 to 71.0 ms |
+| of which Brotli decompression | 59.5 to 59.9 ms |
+| of which chunk hashing | 0.6 ms |
+| restore into a world plus the JSON of the page | 5.2 to 6.9 ms |
+| decoding chunk 3 or chunk 50 on its own | `InvalidData`, 0 of 50,585 bytes taken |
+
+So the page itself is ~6 ms and the decompression of 36 MB it does not need is ~60 ms, and the existing index
+cannot skip it: `SnapshotChunkWriter` (`src/Economicon.Persistence/SnapshotChunks.cs`) finishes no chunk, it
+flushes, so every chunk depends on the stream before it.
+
+Independently compressed chunks, same state, same quality 1 and window 22:
+
+| Chunk size | Chunks | Save bytes | Compress | Managed bytes per save | One chunk back |
+|---|---|---|---|---|---|
+| one stream, 256 KiB (today) | 140 | 7,456,123 | 84 ms | 256 | not possible |
+| independent 64 KiB | 558 | 7,475,275 | 86 ms | 17,856 | 0.102 ms |
+| independent 256 KiB | 140 | 7,456,125 | 105 ms | 4,480 | 0.407 ms |
+| independent 1 MiB | 35 | 7,460,153 | 103 ms | 1,120 | 1.781 ms |
+| independent 4 MiB | 9 | 7,454,800 | 98 ms | 288 | 7.541 ms |
+
+At 256 KiB independence costs **+2 bytes on 7.46 MB** and +25 % compression time (on the background worker,
+and no baseline measures compression). The 32 bytes per chunk is irreducible: a finished `BrotliEncoder`
+returns `InvalidData` when handed the next chunk, and a `BrotliDecoder` reused across two independently
+compressed chunks returns `Done` with the wrong bytes, so each chunk needs its own instance (140 encoders
+4,480 B, 140 decoders 4,480 B, 32 B each).
+
+That is what makes it the owner's: `tests/Economicon.Cli.Tests/AutosaveLoadAllocationTests.cs:50` asserts a
+world 16 times the size allocates no more per save, and its comment names this exact change as the bug it
+catches, citing m2-snapshots' A3; m2-snapshots' goal.md asks for "background allocation per save reported and
+not growing with world size". Rewriting that test is loosening a check to get green.
+
+The budget as it stands is missed on this PC as well as on CI. Five quiet Release runs of
+`engine:snapshot-query`: medians 122.6 / 95.5 / 94.8 / 123.9 / 125.4 ms, slowest 318.0 / 105.4 / 111.0 /
+173.7 / 342.3 ms against a 100 ms ceiling on all three numbers; `SnapshotQueryCostTests` measured 360.4 ms on
+windows-latest, 603.0 ms on macos-latest and 808.2 ms on ubuntu-latest (run 49011170404).
+
+**Options:**
+
+- (a) **Independently compressed chunks**, snapshot form version 1 to 2, plus a seam that restores one store
+  from its own chunks (`TableStore.ReadBytes` refuses anything but the store's whole form today, and
+  `SavedWorldStateJson.Write` restores the whole world). A page read becomes one or two chunks: 0.4 ms here,
+  and under 15 ms even at the 36x slower rate CI showed, on a world of any size. Saves grow by 2 bytes,
+  compression goes 84 to 105 ms on the background worker, and each save allocates 32 bytes per chunk
+  (4,480 B here, ~72 KB for a world 16 times this one). That last number is what reverses A3 and needs
+  `AutosaveLoadAllocationTests.cs:50` rewritten to assert a per-chunk bound instead of a flat one.
+- (b) **Leave the format and raise the snapshot query's budget** to fit the whole-file read: 150 ms median
+  would hold here but not on CI, where fitting ubuntu-latest needs roughly 900 ms. Nothing to build, and
+  nothing afterwards holding a page read to anything near what a page costs.
+- (c) **A fixed number of independent pieces per store** instead of per chunk: allocation per save stays flat
+  (32 B times stores times pieces), but a piece grows with the world. With 16 pieces the large store's piece
+  is 2 MB today: ~3.3 ms here and ~44 ms at CI's rate (arithmetic off the two measured rates, not a run), so
+  it passes now and fails on a world four times this one. It also leaves the page-read cost proportional to
+  the world, which is the thing the goal's budget exists to stop.
+- (d) **Write large stores uncompressed.** A page read is a seek and a copy, sub-millisecond, with no
+  allocation change at all; this save would go from 7.5 MB to about 36.5 MB, ~4.9x, and so would every
+  autosave the owner keeps.
+
+**Answer:** _(owner)_

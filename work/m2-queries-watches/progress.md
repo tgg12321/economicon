@@ -1122,3 +1122,76 @@ The other four notes (`PublicAPI.Unshipped.txt` for Core, Persistence and Sim, a
 - `engine:publish-load` missed its added-cost allowance in all five quiet runs (608 to 647 us against 500 us)
   and `engine:content-read` in four of five loaded runs (257 to 388 ms against 300 ms). Both are pre-existing
   and untouched by this goal; they belong to whoever owns those budgets.
+
+## 2026-12-12 - T9 parked again on Q26: the chunk-wise snapshot read needs a format change
+
+Q23's answer told T9 to build the chunk-wise read "via the existing index in `SnapshotChunks`/
+`SnapshotChunkReader`", on the premise that the format already allows reading one store's chunks. It does
+not, and the change that would is one the owner has to make: it reverses m2-snapshots' A3 and the test that
+guards it. T9 stays `passes: false` with `blocked_by: "Q26"`; no code changed, no budget or baseline moved.
+
+### Decision: can a page of one store be read out of a snapshot without changing the format? (T9, 2026-12-12)
+
+**Options:**
+- *Read only the chunks the page needs, format unchanged* (Q23's (a)). Impossible as written.
+  `SnapshotChunkWriter` drives one `BrotliEncoder` across every chunk and only `Flush()`es between them, so
+  a chunk depends on the whole stream before it. Measured: decoding chunk 3 or chunk 50 on its own returns
+  `InvalidData` with 0 of 50,585 bytes taken. The index can walk the 140 chunk headers, but not decode one.
+- *Decompress the prefix and discard it.* The grid store's four column slices sit at +0, +8, +16 and +24 MB of
+  its byte form, so the default page of the last column needs nearly the whole file anyway; decompression is
+  59.5 to 59.9 ms of the 70.4 to 71.0 ms read, so there is nothing left to win.
+- *Independently compressed chunks, form version 1 to 2.* One chunk comes back in 0.407 ms at 256 KiB and the
+  save grows by 2 bytes (7,456,123 to 7,456,125 on 7.46 MB), but each chunk needs its own encoder (32 B) and
+  its own decoder, and compression goes 84 to 105 ms. 32 B per chunk per save grows with the world, which is
+  exactly what `AutosaveLoadAllocationTests.cs:50` forbids and what m2-snapshots' goal.md asked for.
+- *A fixed number of independent pieces per store.* Allocation per save stays flat, but a piece's size grows
+  with the world, so the page read does too: arithmetic off the two measured rates puts a 2 MB piece at
+  ~3.3 ms here and ~44 ms at CI's rate, passing today and failing on a world four times this one.
+- *Large stores uncompressed.* Sub-millisecond page read, no allocation change, and this save goes 7.5 MB to
+  36.5 MB (~4.9x) - every autosave the owner keeps.
+
+**Sources:** three throwaway harnesses run in Release on the owner's PC this session (deleted afterwards; the
+numbers are the record). `autosave-load`'s snapshot: 7,458,384 bytes on disk, 36,524,845 bytes of state,
+140 chunks of 256 KiB.
+
+| Measurement | Number |
+|---|---|
+| `SavedWorld.ReadFrom`, warm | 70.4 / 70.8 / 71.0 ms |
+| of which Brotli decompression | 59.5 / 59.8 / 59.9 ms |
+| of which chunk hashing | 0.57 to 0.58 ms |
+| restore into a world plus the page's JSON | 5.2 / 5.6 / 6.9 ms |
+| chunk 3 and chunk 50 decoded alone | `InvalidData`, 0 of 50,585 bytes taken |
+| one stream, 256 KiB (today) | 7,456,123 bytes, compress 84 ms, 256 B per save |
+| independent 64 KiB | 558 chunks, 7,475,275 bytes, 86 ms, 17,856 B, one chunk back 0.102 ms |
+| independent 256 KiB | 140 chunks, 7,456,125 bytes, 105 ms, 4,480 B, one chunk back 0.407 ms |
+| independent 1 MiB | 35 chunks, 7,460,153 bytes, 103 ms, 1,120 B, one chunk back 1.781 ms |
+| independent 4 MiB | 9 chunks, 7,454,800 bytes, 98 ms, 288 B, one chunk back 7.541 ms |
+| a finished `BrotliEncoder` handed the next chunk | `InvalidData` |
+| one `BrotliDecoder` over two independent chunks | second returns `Done` with the wrong bytes |
+| 140 encoders / 140 decoders | 4,480 B each way, 32 B per instance |
+
+**Chosen:** park it as Q26, recommending the independently compressed chunks. The per-chunk encoder is
+irreducible (a finished encoder cannot be reused, and a decoder cannot be reused across independent chunks),
+so the page read can only get cheap by letting allocation per save grow with the chunk count. That trade is
+the owner's twice over: it reverses a decision he has (m2-snapshots A3, "background allocation per save
+reported and not growing with world size") and it means rewriting
+`AutosaveLoadAllocationTests.Saves_OfAWorldSixteenTimesTheSize_AllocateNoMoreOnTheWritingThreadPerSave`,
+whose comment names this exact change as the bug it catches. Rewriting a test so the work passes is the
+owner's call (workflow doc, *Stop for the owner*), and Q23's own answer provides for coming back: "if the
+measured result after the chunk-wise read still misses 100 ms, park it again as a new question with the
+numbers."
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` green in 88.4 s (build 37.8 s, fast tests 33.1 s,
+guard scan 17.5 s) before the harnesses, and green again after they were deleted (below). The five
+"Notes for review" lines are T1 to T7's and already have their reasons in those entries; this session added
+none. Nothing was looked at through `econ` this session because nothing was built: the last measured
+`engine:snapshot-query` numbers stand as recorded in Q23 and in T9's earlier entry.
+
+### Follow-ups (not tasks)
+
+- The whole goal is now stuck: T10 depends on T9, and T9 waits on Q26. Nothing else is workable.
+- If Q26 goes to independent chunks, the read side needs a partial-restore seam as well as the format change:
+  `TableStore.ReadBytes` refuses anything but the store's whole byte form (`TableStore.ReadBack.cs`,
+  `CheckedReaderOver`), and `SavedWorldStateJson.Write` restores the whole world before writing the page.
+- A `BrotliDecoder` reused across two independently compressed streams returns `Done` with wrong bytes rather
+  than an error. Whatever reads independent chunks must make a decoder per chunk; worth a test if that lands.
