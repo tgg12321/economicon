@@ -16,4 +16,7 @@ internal enum ContentVerb
 
     /// <summary>Print one def by its ID: its slot and every field beside where its value was written.</summary>
     Def,
+
+    /// <summary>Print the table mapping each loaded def's dense ID back to its <c>pack:name</c>.</summary>
+    Ids,
 }

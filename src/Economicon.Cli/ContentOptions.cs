@@ -67,6 +67,7 @@ internal sealed record ContentOptions
         "file" => ContentVerb.File,
         "rules" => ContentVerb.Rules,
         "def" => ContentVerb.Def,
+        "ids" => ContentVerb.Ids,
         _ => null,
     };
 

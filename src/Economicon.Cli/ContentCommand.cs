@@ -102,6 +102,7 @@ internal static partial class ContentCommand
             // A def nobody loaded is left out rather than reported as an empty one, and the run exits with the
             // verb's own code for a name it could not find.
             Def = asked.Verb == ContentVerb.Def ? Printed(asked, load, defTypes, asked.Id!.Value) : null,
+            Ids = IdsOf(asked, load),
             Errors = Reported(load?.Errors ?? packs.Errors, asked),
         };
 
@@ -244,6 +245,11 @@ internal static partial class ContentCommand
             WriteRules(rules, report.DefsChecked, output);
         }
 
+        if (report.Ids is { } ids)
+        {
+            WriteIds(ids, report.DefsChecked, output);
+        }
+
         WriteFaults(report.Errors, output);
     }
 
@@ -324,6 +330,7 @@ internal static partial class ContentCommand
         error.WriteLine("       econ content file --path <path> <pack>... [the same options]");
         error.WriteLine("       econ content rules <pack>... [the same options]");
         error.WriteLine("       econ content def --id <pack:name> <pack>... [the same options]");
+        error.WriteLine("       econ content ids <pack>... [the same options]");
         error.WriteLine($"Got: econ content {string.Join(' ', options)}");
 
         // A pack's own kind and the game's version are things only the caller knows: the engine has no game

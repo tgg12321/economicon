@@ -48,6 +48,13 @@ internal sealed record ContentReport
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DefPrinted? Def { get; init; }
 
+    /// <summary>
+    /// The dense ID of every loaded def beside its <c>pack:name</c>, in dense-ID order. Left out where the
+    /// table was not asked about.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IdListing? Ids { get; init; }
+
     /// <summary>Every fault of the pack set.</summary>
     public required FaultListing Errors { get; init; }
 }
