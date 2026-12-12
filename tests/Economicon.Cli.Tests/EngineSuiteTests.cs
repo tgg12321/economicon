@@ -71,6 +71,22 @@ public class EngineSuiteTests
     private const double PatchedContentLoadPercentile99BudgetMilliseconds = 1_350;
     private const double PatchedContentLoadMaximumBudgetMilliseconds = 1_350;
 
+    private const string ContentFingerprintName = "engine:content-fingerprint";
+
+    // content-fingerprint's definition: the content patched-content-load builds - content-read's 20,000 defs
+    // with the mod's 8,500 changes over them - fingerprinted a tick, the way a save, a replay or a joining
+    // client asks for one. Reading and loading both packs happen in the scenario's start, which is not timed.
+    // The patched load's tick counts, for its reasons: the same content, and an odd count of measured ticks
+    // puts the median on the middle tick.
+    private const int ContentFingerprintWarmUpTicks = 5;
+    private const int ContentFingerprintMeasuredTicks = 11;
+
+    // The median the owner set from T6's measurement and the tail T7 set in proportion to content-load's, in
+    // milliseconds (goal.md, *Performance*; progress.md, T7).
+    private const double ContentFingerprintMedianBudgetMilliseconds = 70;
+    private const double ContentFingerprintPercentile99BudgetMilliseconds = 157.5;
+    private const double ContentFingerprintMaximumBudgetMilliseconds = 157.5;
+
     // defs-lookup's definition: a million reads of a def field by its slot a tick, out of the database
     // content-read's 20,000 defs leave behind. The tick counts are fixed-math's and for its reasons: a tick
     // is milliseconds rather than microseconds, an odd count of measured ticks puts the median on the middle
@@ -281,7 +297,8 @@ public class EngineSuiteTests
             {
                 DiagLoad, FixedMath, DMath, RngDraws, EntityIds, ScheduleLoad, HashLoadScenario, FieldImage,
                 SerializeLoad, PackOrder, EntityLoad, ContentRead, RulesLoadName, DefsLookup, ContentLoadName,
-                PatchedContentLoadName, JobsLoadOnOneThread, JobsLoadOnEightThreads, CoreLoad, CommandLoad, CoreLoadInSession,
+                PatchedContentLoadName, ContentFingerprintName, JobsLoadOnOneThread, JobsLoadOnEightThreads,
+                CoreLoad, CommandLoad, CoreLoadInSession,
                 CoreLoadRunReport, WithNoDiagnostics, WithCaptureOff, WithCaptureOn, SweepLoadSolo, SweepLoad,
                 EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad,
             }));
@@ -501,6 +518,7 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, DefsLookup, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, ContentLoadName, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, PatchedContentLoadName, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, ContentFingerprintName, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, CoreLoadRunReport, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, SweepLoadSolo, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, SweepLoad, new ScenarioBaseline(0, 0, 0));
@@ -898,8 +916,8 @@ public class EngineSuiteTests
         Assert.That(counts, Is.EqualTo(new Dictionary<string, long>(StringComparer.Ordinal) { [UnwrittenStoreHashCount] = 0 }));
     }
 
-    // Nothing but hash-load, autosave-load and the scenarios that churn entities counts anything beside its
-    // times.
+    // Nothing but hash-load, autosave-load, content-fingerprint and the scenarios that churn entities
+    // counts anything beside its times.
     [Test]
     public void Scenarios_TheOthers_CountNothing()
     {
@@ -909,7 +927,8 @@ public class EngineSuiteTests
         string[] thatCount =
             [HashLoadScenario, EntityLoad, CoreLoad, CommandLoad, CoreLoadInSession, CoreLoadRunReport,
                 WithNoDiagnostics, WithCaptureOff, WithCaptureOn, SweepLoadSolo, SweepLoad,
-                EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad];
+                EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad,
+                ContentFingerprintName];
 
         var thatCountNothing = scenarios.Where(
             scenario => !thatCount.Contains(scenario.Name, StringComparer.Ordinal));
@@ -1209,8 +1228,8 @@ public class EngineSuiteTests
             scenarios.Where(static scenario => scenario.MayAllocate).Select(static scenario => scenario.Name),
             Is.EqualTo(new[]
             {
-                PackOrder, ContentRead, ContentLoadName, PatchedContentLoadName, SweepLoadSolo,
-                SweepLoad,
+                PackOrder, ContentRead, ContentLoadName, PatchedContentLoadName, ContentFingerprintName,
+                SweepLoadSolo, SweepLoad,
             }));
     }
 
@@ -1618,6 +1637,88 @@ public class EngineSuiteTests
                 + $"{engine.PatchedContentLoadReferencesResolved} references resolved"));
         Assert.That(exitCode, Is.Zero);
     }
+
+    // By its name and not its place in the suite, as the scenarios above are.
+    [Test]
+    public void Scenarios_TheEnginesSuite_HoldContentFingerprintAtThePatchedContentAndItsBudget()
+    {
+        using var engine = new EngineSuite();
+
+        var scenario = ContentFingerprintOf(engine);
+
+        Assert.That(scenario.WarmUpTicks, Is.EqualTo(ContentFingerprintWarmUpTicks));
+        Assert.That(scenario.MeasuredTicks, Is.EqualTo(ContentFingerprintMeasuredTicks));
+
+        // The canonical form the content hash is taken over is written out before it is hashed, which is
+        // megabytes of text for a set this size, and a fingerprint is asked for when a game saves, replays
+        // or admits a client and never inside a tick: its bytes are reported and nothing judges them, as the
+        // suite's loads' are.
+        Assert.That(scenario.MayAllocate, Is.True);
+
+        // The median the owner set and the tail T7 set in proportion to content-load's; a budget may be
+        // tightened and never loosened (goal.md, *Performance*; progress.md, T7).
+        Assert.That(scenario.Budget, Is.EqualTo(new TickBudget(
+            Median: TimeSpan.FromMilliseconds(ContentFingerprintMedianBudgetMilliseconds),
+            Percentile99: TimeSpan.FromMilliseconds(ContentFingerprintPercentile99BudgetMilliseconds),
+            Maximum: TimeSpan.FromMilliseconds(ContentFingerprintMaximumBudgetMilliseconds))));
+    }
+
+    // The verb handed this scenario alone, as the tests above are: the fingerprints counted below are the
+    // ones its own 16 ticks took. Its start loads 24,500 defs, which is seconds of a Debug build and past
+    // the fast tier.
+    [Test]
+    [Category("Slow")]
+    public void Bench_TheEnginesSuite_RunsEveryTickOfContentFingerprint_AndReportsWhatItFingerprinted()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+
+        BaselineFile.ReadFrom(path)
+            .Record(TestBench.Machine, ContentFingerprintName, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [ContentFingerprintOf(engine)]);
+
+        Assert.That(error.ToString(), Is.Empty);
+
+        // Its bytes are reported and nothing judges them, so the scenario passes with a count of its own
+        // above zero where every tick scenario of the suite would fail.
+        Assert.That(output.ToString(), Does.Contain($"ok      {ContentFingerprintName}: median 0 ns"));
+        Assert.That(
+            output.ToString(),
+            Does.Not.Contain($"{ContentFingerprintName}: the measured ticks allocated"));
+
+        // One fingerprint for every tick the pass runs, warm-up and measured, over all 24,500 defs of the
+        // patched set: a pass that skipped a tick or ran one twice reaches another number, and a tick whose
+        // content did not load throws rather than fingerprinting anything.
+        var ticks = (long)ContentFingerprintWarmUpTicks + ContentFingerprintMeasuredTicks;
+        Assert.That(engine.ContentFingerprintsTaken, Is.EqualTo(ticks));
+        Assert.That(engine.ContentFingerprintDefs, Is.EqualTo(PatchedContentLoad.DefsBoundPerTick));
+
+        // The number itself, so a reader of the report can compare this machine's content with another's
+        // without running anything, and the counts of the two parts beside the content hash.
+        Assert.That(engine.ContentFingerprintValue, Is.Not.Zero);
+        Assert.That(output.ToString(), Does.Contain(
+            $"produced {ticks} fingerprints of {PatchedContentLoad.DefsBoundPerTick} defs, "
+                + FormattableString.Invariant($"value 0x{engine.ContentFingerprintValue:X16}")));
+        Assert.That(
+            output.ToString(),
+            Does.Contain($"counted defsFingerprinted {PatchedContentLoad.DefsBoundPerTick}"));
+        Assert.That(output.ToString(), Does.Contain("counted packsFingerprinted 2"));
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    private static BenchmarkScenario ContentFingerprintOf(EngineSuite engine) =>
+        engine.Scenarios().Single(scenario =>
+            string.Equals(scenario.Name, ContentFingerprintName, StringComparison.Ordinal));
 
     private static BenchmarkScenario PatchedContentLoadOf(EngineSuite engine) =>
         engine.Scenarios().Single(scenario =>

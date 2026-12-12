@@ -173,6 +173,7 @@ public sealed partial class EngineSuite : IDisposable
         DefsLookupScenario(),
         ContentLoadScenario(),
         PatchedContentLoadScenario(),
+        ContentFingerprintScenario(),
     ];
 
     // A pass's schedulers and its logs have threads of their own, which end with the suite.
@@ -193,6 +194,7 @@ public sealed partial class EngineSuite : IDisposable
         _runReport?.Dispose();
         DisposeSweepLoad();
         _autosaveLoad?.Dispose();
+        DisposeContentFingerprint();
         DisposeJobsLoad();
         DisposeCoreLoadWorlds();
         this.DisposePublishLoad();
