@@ -159,27 +159,36 @@ public class SpriteOrderTests
     }
 
     // 10,000 sprites over 8 textures, interleaved as they are submitted and gathered by their sort keys: one
-    // texture is one run of the sorted order, so the pass tells the GPU to draw 8 times and no more.
+    // texture is one run of the sorted order, so the pass cuts 8 batches and tells the GPU to draw 8 times.
     [Test]
-    public void Frame_With10000SpritesOverEightTexturesGatheredByTheirKeys_DrawsAtMostOncePerTexture()
+    public void Frame_With10000SpritesOverEightTexturesGatheredByTheirKeys_DrawsExactlyOncePerTexture()
     {
         var scene = DrawBatched(materials: 1).Passes[(int)RenderPass.Scene];
 
         TestContext.Out.WriteLine($"{scene.SpritesDrawn} sprites in {scene.DrawCalls} draw calls");
-        Assert.That(scene.SpritesDrawn, Is.EqualTo(BatchedSprites));
-        Assert.That(scene.DrawCalls, Is.LessThanOrEqualTo(Textures));
+        Assert.Multiple(() =>
+        {
+            Assert.That(scene.SpritesDrawn, Is.EqualTo(BatchedSprites));
+            Assert.That(scene.Batches, Is.EqualTo(Textures));
+            Assert.That(scene.DrawCalls, Is.EqualTo(Textures));
+        });
     }
 
     // The same sprites again through a second material: a batch is cut by the material as well as the
-    // texture, so the pass draws at most twice per texture.
+    // texture, so each texture's sprites fall into one run per material and the pass draws exactly twice
+    // per texture. An upper bound would pass on a renderer that ignored the material altogether.
     [Test]
-    public void Frame_WithASecondMaterialOverTheSameTextures_DrawsAtMostOncePerTextureAndMaterial()
+    public void Frame_WithASecondMaterialOverTheSameTextures_DrawsExactlyOncePerTextureAndMaterial()
     {
         var scene = DrawBatched(materials: 2).Passes[(int)RenderPass.Scene];
 
         TestContext.Out.WriteLine($"{scene.SpritesDrawn} sprites in {scene.DrawCalls} draw calls");
-        Assert.That(scene.SpritesDrawn, Is.EqualTo(2 * BatchedSprites));
-        Assert.That(scene.DrawCalls, Is.LessThanOrEqualTo(2 * Textures));
+        Assert.Multiple(() =>
+        {
+            Assert.That(scene.SpritesDrawn, Is.EqualTo(2 * BatchedSprites));
+            Assert.That(scene.Batches, Is.EqualTo(2 * Textures));
+            Assert.That(scene.DrawCalls, Is.EqualTo(2 * Textures));
+        });
     }
 
     // Sorting and batching run on the frame thread every frame, so they must take no memory at all.

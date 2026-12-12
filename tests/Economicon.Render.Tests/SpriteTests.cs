@@ -28,6 +28,10 @@ public class SpriteTests
     // pixel's centre lies on an edge between two texels and every pixel has one right colour on any GPU.
     private const int TexelSize = 8;
 
+    // How many columns of a two-texel sprite drawn at that size linear filtering mixes strongly enough for a
+    // test to count on: the columns WhereTheTexelsMeet picks out.
+    private const int MixedColumns = 4;
+
     private App _app;
     private JsonLinesLog _log;
     private Renderer _renderer;
@@ -243,6 +247,50 @@ public class SpriteTests
         Assert.That(smoothedMixes, Is.GreaterThan(0));
     }
 
+    // The material is the other half of what cuts a batch, and the pixels are what it is for: two sprites of
+    // one texture, side by side, one point-sampled and one smoothed, are two batches and each block shows its
+    // own filter. Were a batch cut by the texture alone, both would be drawn with whichever material the run
+    // began with, so the block of the other one would hold the wrong colours. Both parameter orders, because
+    // a batch takes its material from its first sprite.
+    [Test]
+    public void Frame_WithTwoMaterialsOverOneTexture_CutsTwoBatchesAndFiltersEachBlockItsOwnWay(
+        [Values(false, true)] bool smoothedFirst)
+    {
+        // Both sprites leave their sort keys at 0, so they are drawn in the order they are given here, and
+        // a batch holding them both would take its material from whichever is given first.
+        const int SmoothedAt = 8;
+        const int PointSampledAt = 40;
+        var smoothed = (Smoothed, AcrossTwoTexels(SmoothedAt));
+        var pointSampled = (PointSampled, AcrossTwoTexels(PointSampledAt));
+        var (firstMaterial, firstSprite) = smoothedFirst ? smoothed : pointSampled;
+        var (secondMaterial, secondSprite) = smoothedFirst ? pointSampled : smoothed;
+
+        _renderer.BeginFrame(_target, ClearColour, clears: 1);
+        _renderer.UseCamera(RenderPass.Scene, InPixels);
+        _renderer.DrawSprite(RenderPass.Scene, _tiles, firstMaterial, firstSprite);
+        _renderer.DrawSprite(RenderPass.Scene, _tiles, secondMaterial, secondSprite);
+        var report = _renderer.EndFrame();
+        _target.ReadPixels(_pixels);
+
+        var pointSampledBlock = BlockOf(PointSampledAt);
+        var whereTheSmoothedTexelsMeet = WhereTheTexelsMeet(BlockOf(SmoothedAt));
+        TestContext.Out.WriteLine($"point-sampled row: {MiddleRowOf(pointSampledBlock)}");
+        TestContext.Out.WriteLine($"smoothed row: {MiddleRowOf(whereTheSmoothedTexelsMeet)}");
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.Batches, Is.EqualTo(2));
+            Assert.That(
+                Pixels.CountNeitherOf(_pixels, TargetWidth, pointSampledBlock, Texel(0, 0), Texel(1, 0)),
+                Is.Zero,
+                "the point-sampled block holds a colour that is no texel of the texture's first row");
+            Assert.That(
+                Pixels.CountNeitherOf(
+                    _pixels, TargetWidth, whereTheSmoothedTexelsMeet, Texel(0, 0), Texel(1, 0)),
+                Is.EqualTo(MixedColumns * TexelSize),
+                "the smoothed block holds a source texel where the two have to be mixed");
+        });
+    }
+
     [Test]
     public void DrawSprite_FrameAfterFrame_AllocatesNothing()
     {
@@ -441,6 +489,37 @@ public class SpriteTests
 
     private static PixelBlock Middle(int side) =>
         new((TargetWidth - side) / 2, (TargetHeight - side) / 2, side, side);
+
+    // A sprite over the texture's first two texels, drawn 8 pixels to the texel at the given column, so its
+    // left half is one texel and its right half the next.
+    private static Sprite AcrossTwoTexels(int left) =>
+        new(
+            new Vector2(left, TexelSize),
+            new Vector2(2 * TexelSize, TexelSize),
+            new TexelRect(0, 0, 2, 1),
+            White);
+
+    private static PixelBlock BlockOf(int left) => new(left, TexelSize, 2 * TexelSize, TexelSize);
+
+    // One row of a block as its red channels, so a failed filter test says what the pixels actually were.
+    private string MiddleRowOf(PixelBlock block)
+    {
+        var row = ((block.Top + (block.Height / 2)) * TargetWidth) + block.Left;
+        var reds = new string[block.Width];
+        for (var pixel = 0; pixel < block.Width; pixel++)
+        {
+            reds[pixel] = _pixels[(row + pixel) * OffscreenTarget.BytesPerPixel].ToString();
+        }
+
+        return string.Join(' ', reds);
+    }
+
+    // The columns of such a block where linear filtering has to mix the two texels: the four around the edge
+    // between them, whose pixel centres leave neither texel a weight below a third, so the colour there is
+    // neither texel's on any GPU. Further out a weight falls towards a sixteenth, and nearer the block's
+    // edges the sampler clamps to one texel and a mixed colour is not promised.
+    private static PixelBlock WhereTheTexelsMeet(PixelBlock block) =>
+        new(block.Left + ((block.Width - MixedColumns) / 2), block.Top, MixedColumns, block.Height);
 
     // A block of the ring between two squares nested on the same centre: the strip of the larger one that
     // lies above the smaller one.

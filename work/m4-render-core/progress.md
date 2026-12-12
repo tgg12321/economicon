@@ -2448,3 +2448,87 @@ ok      engine-render:sprites-load: median 3538100 ns, 99th percentile 4485000 n
   so a failing number cannot be told apart from a slow one; `m4-frame-bench` is where that belongs, and T8's
   two unmeasured CPU costs (the GPU record built on the stack rather than through a `ref`, and the write
   barrier on the `Texture` reference a batch key holds) are where the room would come from.
+
+## 2026-12-12 - T12: the material half of the batch predicate, proved by pixels
+
+Adversary round 1, finding 2. `SpriteQueue.SharesABatchWith` cuts a batch on texture *and* material, but
+nothing in the suite would have noticed the material half going away: goal item 4's two batching tests
+asserted `<=` bounds, and a renderer that ignored the material entirely still satisfies them. Test-only
+change; no production code was touched.
+
+### What changed
+- `SpriteTests.Frame_WithTwoMaterialsOverOneTexture_CutsTwoBatchesAndFiltersEachBlockItsOwnWay`
+  (`[Values(false, true)] bool smoothedFirst`) draws two sprites of the one `_tiles` texture side by side,
+  each spanning the texture's first two texels, one through `PointSampled` (`TextureFilter.Nearest`) and one
+  through `Smoothed` (`TextureFilter.Linear`), and asserts `report.Batches == 2` plus both blocks' pixels:
+  the point-sampled block holds *only* exact source texels (`Pixels.CountNeitherOf(...)` is zero), and the
+  four columns where the two texels meet hold *no* source texel (`MixedColumns * TexelSize` pixels that are
+  neither). The parameter swaps the **submission order**, not the positions, because a batch takes its
+  sampler from its first sprite: with one batch, whichever material came first would be used for both
+  blocks, so each order is caught through a different block.
+- New test helpers in `SpriteTests`: `AcrossTwoTexels`, `BlockOf`, `MiddleRowOf` (prints a block's red
+  channels so a filter failure says what the pixels were) and `WhereTheTexelsMeet` (the four centre columns,
+  where linear weights leave neither texel below a third, so the mixed colour is promised on any GPU -
+  further out a weight falls towards a sixteenth and nearer the edges the sampler clamps).
+- `SpriteOrderTests`: both batching tests now assert exact counts instead of bounds, and are renamed to say
+  so. `Frame_With10000SpritesOverEightTexturesGatheredByTheirKeys_DrawsExactlyOncePerTexture` asserts
+  `SpritesDrawn == 10000`, `Batches == 8` and `DrawCalls == 8`;
+  `Frame_WithASecondMaterialOverTheSameTextures_DrawsExactlyOncePerTextureAndMaterial` asserts
+  `SpritesDrawn == 20000`, `Batches == 16` and `DrawCalls == 16`. Exact is sound because `Draw` returns
+  `DrawCalls: batches` from the same run count, and the sort keys keep each texture's sprites adjacent.
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: **green in 39.7 s**, with no new "Notes for review" lines (the
+  two renamed tests were added on this branch, so the scan has nothing to report).
+- `dotnet test tests/Economicon.Render.Tests --filter "FullyQualifiedName~SpriteTests|FullyQualifiedName~SpriteOrderTests"`:
+  `Passed! Failed: 0, Passed: 42, Total: 42, Duration: 362 ms`.
+- **Mutation proof.** With `&& one.Material == other.Material` deleted from `SpriteQueue.cs:222`, both cases
+  of the new test fail: `smoothedFirst == false` fails the smoothed assertion (expected 32, was 0 - the
+  smoothed block came out point-sampled), `smoothedFirst == true` fails the point-sampled assertion
+  (expected 0, was 112 - the point-sampled block came out smoothed), and both fail `Batches == 2` (was 1).
+  Run twice, before and after the readability tidy-up; `src/` reverted clean each time
+  (`git status --short src/` empty).
+- The mutant run also showed why the pixel test is the real detector: the 10,000-sprite two-material test
+  **passed** on the mutant, because its sort keys split the runs by texture anyway. The exact counts are
+  still worth having (they would catch a batch cut that fragments), but they are not what proves the
+  material matters.
+- **Pixels actually read back.** The diagnostics printed
+  `point-sampled row: 40 40 40 40 40 40 40 40 90 90 90 90 90 90 90 90` - two exact source texel reds in
+  sharp halves - and `smoothed row: 56 62 68 74`, which matches the predicted linear weights
+  0.3125 / 0.4375 / 0.5625 / 0.6875 between reds 40 and 90, and holds no source texel.
+- The detailed logger printed the exact counts the strengthened tests assert: `10000 sprites in 8 draw calls`
+  and `20000 sprites in 16 draw calls`.
+- Zero allocation still holds: `Frame_SortingAndBatchingFrameAfterFrame_AllocatesNothing` and
+  `DrawSprite_FrameAfterFrame_AllocatesNothing` pass at 0 bytes inside the 42-test run.
+
+### What I looked at, not only the tests
+`dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine-render --json` (CPU 3 % beforehand).
+Its `lastTick` reports `drawCalls 8`, `batches 8`, `spritesDrawn 100000` and the four passes in order with
+all 8 draw calls in `scene` - the same exact-8 grouping the strengthened test now asserts, seen from outside
+the test suite. It exited 1 on the median: `engine-render:sprites-load: the median of 4107200 ns is over its
+budget of 4000000 ns` (99th 5,917,000 ns, 0 hitches, 0 allocated bytes). That is the **pre-existing** budget
+headroom already recorded as a T11 follow-up (1 of 5 quiet runs missed 4 ms), not a regression from this
+task: the change is test-only. `econ bench` is in neither `scripts/check.ps1` nor
+`.github/workflows/ci.yml`, so the gate is unaffected. The budget was not loosened and the baseline was not
+re-recorded.
+
+### Decisions
+- **Where each assertion lives.** The pixel proof went into `SpriteTests`, which owns the multi-texel
+  `_tiles` texture and the existing point-vs-linear filter test; the exact batch counts stayed in
+  `SpriteOrderTests` beside the sort-key scenarios they belong to. Splitting them keeps each fixture to its
+  own subject rather than duplicating a 10,000-sprite setup to carry a pixel read.
+- **Four columns, not two or the whole block.** A linear sampler's weights are only strongly mixed near the
+  texel edge; the block's outer columns clamp to a single texel, where a mixed colour is not promised by any
+  backend. Asserting the four centre columns is the widest window that must hold on every GPU, which is why
+  `MixedColumns` is named and commented rather than inlined.
+
+### Notes for review
+- `tests : test removed or renamed` does **not** appear for the two renames
+  (`DrawsAtMostOncePerTexture` -> `DrawsExactlyOncePerTexture`,
+  `DrawsAtMostOncePerTextureAndMaterial` -> `DrawsExactlyOncePerTextureAndMaterial`) because both tests were
+  added on this branch. Recording the reason anyway: the task's acceptance replaces the bound with an exact
+  count, so the old names became wrong. Neither test was weakened - each assertion got strictly stronger.
+
+### Follow-ups
+- None new. The `sprites-load` median headroom follow-up from T11 stands, and this task's CLI look is one
+  more data point for it.
