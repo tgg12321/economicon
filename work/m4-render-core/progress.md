@@ -2073,6 +2073,10 @@ ok      engine-render:sprites-load: median 3759100 ns, 99th percentile 4869400 n
   `targetHeight 1440`, `drawCalls 8`, `batches 8`, `spritesDrawn 100000`, `spritesSkipped 0`,
   `uploadedBytes 0` and the four passes in order (`shadows`, `scene`, `overlays`, `ui`), the scene's 8 draw
   calls all in `scene`.
+- **Superseded by T11 (2026-12-12).** The two transcripts above were taken with an uncommitted edit to
+  `BenchSuites.cs`: the committed CLI of this revision answered `Unknown suite 'engine-render'`, so neither
+  could be reproduced from the branch. T11 fixed the dispatch and re-took both from the committed CLI; the
+  numbers there are the ones to read. The scene, its shape and its zero bytes are unchanged.
 - **NativeAOT, re-proved on the merged tree** (the merge of `origin/main` landed after T8's own publish):
   `dotnet publish src/Economicon.Cli -c Release -r win-x64 -p:PublishAot=true -o tmp/t8/econ-aot` ends at
   `Economicon.Cli -> C:\Users\Trenton\source\repos\economicon--m4-render-core\tmp\t8\econ-aot\` with **0
@@ -2371,3 +2375,76 @@ same four `Economicon.Quality.Tests` watchdog timeouts `main` itself is red on a
 `Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_...`, `Build_OfATypedLogCallWith...`, each a nested
 `dotnet build` stopped after 1 minute or a nested `check.ps1` after 5), with `compare-trails` red as a
 consequence. Every render test passed on that runner. Q3's answer places that work on a side branch, not here.
+
+## 2026-12-12 - T11: `econ bench engine-render` reaches the rendering scene
+
+`BenchSuites.Bench` had no branch for `EngineSuite.RenderSuiteName`, so the shipped CLI answered
+`Unknown suite 'engine-render'. Suites: engine, presentation` and goal item 7 ("`econ bench` has the
+`sprites-load` scene ... exits 0 within its budget ... Its `--json` output carries the last frame's report")
+was unreachable from the command line (adversary round 1, finding 1). The rendering suite now dispatches to
+the same `EngineSuite` object the processor-only suite uses - `BenchCommand.ScenariosOfTheSuite` keeps
+whichever scenarios the asked-for name owns - and the unknown-suite message names all three suites.
+
+### Evidence
+- **Red first.** `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~BenchSuitesTests"`
+  before the fix: `Failed: 2, Passed: 2, Total: 4`, the failures reading
+  `But was: "Unknown suite 'engine-render'. Suites: engine, presentation"`. After the fix:
+  `Passed! Failed: 0, Passed: 4, Total: 4` in 21 ms.
+- `BenchSuitesTests` is a `[TestCaseSource]` over every distinct suite prefix in `EngineSuite.Scenarios()`
+  and `PresentationSuite.Scenarios()`, so the next suite added without a branch fails it. Each case asks the
+  verb for `bench <suite> --against HEAD --record`, which the verb refuses with a usage error *after* the
+  suite is built and *before* anything is measured (the `SdlStaysUnloadedTests` idiom): dispatch is proved
+  without starting a GPU pass. `Bench_ANameThatIsNoSuite_NamesEverySuiteTheVerbRuns` pins the three-suite
+  message.
+- The engine's own pass still leaves the rendering scene out:
+  `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~RunsEveryTickOfDiagLoad"` passes
+  (6 m 27 s, slow tier) with two added assertions - the output contains no `engine-render:` line, and the
+  report counts exactly `Scenarios().Length - 1` scenarios passed. Were the scene in that pass, the test
+  would draw a thousand frames of 100,000 sprites on a machine the suite promises nothing of a GPU on.
+  `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~SdlStaysUnloaded"` passes (1 s).
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 29.9s**.
+- **T8's transcripts re-taken from the committed CLI** (`56fcf0f`, Release,
+  `dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine-render`), **exit 0**:
+
+```
+ok      engine-render:sprites-load: median 3538100 ns, 99th percentile 4485000 ns, maximum 5114400 ns, hitches 0, bytes 0
+        engine-render:sprites-load: the median of 3538100 ns is -5.5 % against its baseline of 3745800 ns.
+        engine-render:sprites-load: the 99th percentile of 4485000 ns is -8.2 % against its baseline of 4887600 ns.
+        produced 106100000 sprites over 1061 frames on direct3d12, NVIDIA GeForce RTX 3090
+        last tick {"frameTimeMilliseconds":3.977,"cpuTimeToSubmitMilliseconds":2.0957,"targetWidth":2560,"targetHeight":1440,"drawCalls":8,"batches":8,"spritesDrawn":100000,"spritesSkipped":0,"uploadedBytes":0,"passes":[shadows 0/0/0, scene 8/8/100000, overlays 0/0/0, ui 0/0/0]}
+1 scenario: 1 passed, 0 failed.
+```
+
+- `bench engine-render --json`, same build, **exit 0**: `scenarios[0]` has `passes: true`,
+  `medianNanoseconds: 3706700`, `percentile99Nanoseconds: 4836400`, `maximumNanoseconds: 5368000`,
+  `hitches: 0`, `allocatedBytes: 0`, `bytesAllowed: 0`, `failures: []`, the stored `baseline` with its three
+  numbers and `againstTheBaseline` reading `-1.0 %` on both the median and the 99th percentile, and
+  `lastTick` with `frameTimeMilliseconds 4.0398`, `cpuTimeToSubmitMilliseconds 2.1124`, `targetWidth 2560`,
+  `targetHeight 1440`, `drawCalls 8`, `batches 8`, `spritesDrawn 100000`, `spritesSkipped 0`,
+  `uploadedBytes 0` and the four passes in order, the 8 draw calls all in `scene`. The baseline in
+  `benchmarks/baselines.jsonl` is unchanged: it is compared against, never re-recorded.
+- **The spread, and what it cost to measure.** Five runs in a quiet window gave medians 3.728, 3.572, 3.540,
+  **4.264** and 3.534 ms, every one at 0 hitches and 0 bytes; the 4.264 ms run is over the owner's 4 ms
+  median budget. Five earlier attempts failed the budget outright (medians 4.38 to 7.58 ms, 20 to 175
+  hitches, maxima to 176.7 ms, 0 bytes throughout) while two other worktrees ran full Release gates -
+  68 `dotnet` processes, `dotnet` alone at 657 % CPU - and the first `--json` attempt was spoiled the same
+  way mid-run (99th percentile 9.59 ms, maximum 37.6 ms, 5 hitches). The transcripts above were taken only
+  after a check for no other gate and total CPU under 20 %. A T9/T10 regression was ruled out first by
+  reading `c41ec3b`'s render diffs (a neutral refactor: `PassCameras` replaces two parallel arrays, the
+  offscreen texture keeps exactly its old usage flags) and by `nvidia-smi` showing the GPU unthrottled.
+  `econ bench --against <commit>` cannot bisect this scene at all, because every commit before `56fcf0f`
+  answers `Unknown suite 'engine-render'` to the base build's own run.
+
+### Notes for review
+- `tests : test removed or renamed: Bench_ASuiteNothingBelongsTo_NamesBothSuitesTheVerbRuns`. It asserted the
+  old two-suite unknown-suite message, which this task makes wrong;
+  `BenchSuitesTests.Bench_ANameThatIsNoSuite_NamesEverySuiteTheVerbRuns` replaces it and asserts all three.
+  `EngineSuiteTests`'s `UsageError` constant went with it (it had no other user, and dead code is a build
+  error).
+
+### Follow-ups
+- The median budget has no reliable headroom on a shared PC: 1 of 5 runs in a *quiet* window missed 4 ms, and
+  nothing in the budget holds while another session builds. `econ bench` cannot say that it ran under load,
+  so a failing number cannot be told apart from a slow one; `m4-frame-bench` is where that belongs, and T8's
+  two unmeasured CPU costs (the GPU record built on the stack rather than through a `ref`, and the write
+  barrier on the `Texture` reference a batch key holds) are where the room would come from.

@@ -192,7 +192,7 @@
         "The fast check is green."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 1. Goal item 7 (\"`econ bench` has the `sprites-load` scene ... exits 0 within its budget ... Its `--json` output carries the last frame's report\") and *Visibility*'s first bullet are not met from the shipped CLI, and the baseline cannot be judged by any command. Keep the 2560x1440 run brief: the GPU is shared with the owner's games."
     },
