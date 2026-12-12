@@ -632,3 +632,39 @@ static Economicon.Sim.PublishLoadModule.MoveId.get -> Economicon.Core.Namespaced
 static Economicon.Sim.PublishLoadModule.NorthId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.PublishLoadModule.PlacesId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.PublishLoadModule.WeightId.get -> Economicon.Core.NamespacedId
+Economicon.Sim.ContentFingerprint
+Economicon.Sim.ContentFingerprint.ContentHash.get -> ulong
+Economicon.Sim.ContentFingerprint.Modules.get -> System.Collections.Immutable.ImmutableArray<Economicon.Sim.FingerprintedModule>
+Economicon.Sim.ContentFingerprint.Packs.get -> System.Collections.Immutable.ImmutableArray<Economicon.Sim.FingerprintedPack>
+Economicon.Sim.ContentFingerprint.ReasonItDiffersFrom(Economicon.Sim.ContentFingerprint! other) -> string?
+Economicon.Sim.ContentFingerprint.Value.get -> ulong
+Economicon.Sim.FingerprintedModule
+Economicon.Sim.FingerprintedModule.Deconstruct(out Economicon.Core.NamespacedId Id, out Economicon.Sim.ModuleVersion Version) -> void
+Economicon.Sim.FingerprintedModule.Equals(Economicon.Sim.FingerprintedModule other) -> bool
+Economicon.Sim.FingerprintedModule.FingerprintedModule() -> void
+Economicon.Sim.FingerprintedModule.FingerprintedModule(Economicon.Core.NamespacedId Id, Economicon.Sim.ModuleVersion Version) -> void
+Economicon.Sim.FingerprintedModule.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.FingerprintedModule.Id.init -> void
+Economicon.Sim.FingerprintedModule.Version.get -> Economicon.Sim.ModuleVersion
+Economicon.Sim.FingerprintedModule.Version.init -> void
+Economicon.Sim.FingerprintedPack
+Economicon.Sim.FingerprintedPack.Deconstruct(out string! Id, out Economicon.Content.PackVersion Version) -> void
+Economicon.Sim.FingerprintedPack.Equals(Economicon.Sim.FingerprintedPack other) -> bool
+Economicon.Sim.FingerprintedPack.FingerprintedPack() -> void
+Economicon.Sim.FingerprintedPack.FingerprintedPack(string! Id, Economicon.Content.PackVersion Version) -> void
+Economicon.Sim.FingerprintedPack.Id.get -> string!
+Economicon.Sim.FingerprintedPack.Id.init -> void
+Economicon.Sim.FingerprintedPack.Version.get -> Economicon.Content.PackVersion
+Economicon.Sim.FingerprintedPack.Version.init -> void
+override Economicon.Sim.ContentFingerprint.ToString() -> string!
+override Economicon.Sim.FingerprintedModule.GetHashCode() -> int
+override Economicon.Sim.FingerprintedPack.GetHashCode() -> int
+static Economicon.Sim.ContentFingerprint.Of(Economicon.Content.ContentLoad! content, Economicon.Content.PackSet! packs, Economicon.Content.DefTypeRegistry! defTypes, System.Collections.Generic.IReadOnlyList<Economicon.Sim.FingerprintedModule>! modules) -> Economicon.Sim.ContentFingerprint!
+static Economicon.Sim.FingerprintedModule.operator !=(Economicon.Sim.FingerprintedModule left, Economicon.Sim.FingerprintedModule right) -> bool
+static Economicon.Sim.FingerprintedModule.operator ==(Economicon.Sim.FingerprintedModule left, Economicon.Sim.FingerprintedModule right) -> bool
+static Economicon.Sim.FingerprintedPack.operator !=(Economicon.Sim.FingerprintedPack left, Economicon.Sim.FingerprintedPack right) -> bool
+static Economicon.Sim.FingerprintedPack.operator ==(Economicon.Sim.FingerprintedPack left, Economicon.Sim.FingerprintedPack right) -> bool
+~override Economicon.Sim.FingerprintedModule.Equals(object obj) -> bool
+~override Economicon.Sim.FingerprintedModule.ToString() -> string
+~override Economicon.Sim.FingerprintedPack.Equals(object obj) -> bool
+~override Economicon.Sim.FingerprintedPack.ToString() -> string
