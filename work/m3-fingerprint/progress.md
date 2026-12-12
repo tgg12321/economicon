@@ -192,3 +192,105 @@ comma placement and the number text, and escaping strings with
 content fingerprint is taken over, so the layout should be a rule this repo states and tests, not a framework
 default that could differ between releases. It is a closed piece of work - the writer emits only the value
 kinds `DefFieldKind` lists - so the build-or-adopt rule does not apply.
+
+## 2026-12-12 — T2: every field kind written, a refusal for one with no form, and the `econ` verb
+
+**What changed.** The canonical writer now has a test for every field kind the packs use, refuses a def type
+it has no form for before writing a byte, and is reachable from the command line.
+
+- `CanonicalContent.ReasonItCannotBeWritten` walks a def type's fields (through lists and nested records,
+  stopping on a record already on the walk) and names the def type, the field path and the kind where one has
+  no text in the form. `CanonicalContent.Of` runs it over every registered def type before it writes.
+- `CanonicalContent.Packs` (new `CanonicalPack` value: pack ID and def count) says what each written folder
+  holds, so a caller does not re-group the load to find out.
+- `econ content write --out <folder> <pack>...` writes the load as packs and reports the folder and the packs
+  under `written` in `--json`, or one line per pack as text. `ContentVerb.Write`, `ContentOptions.Out`,
+  `ContentReport.Written`, `ContentWritten`/`PackWritten`, and `ContentCommand.Write.cs` beside
+  `ContentCommand.cs` (the file-length guard; `ContentCommand.Ids.cs` is the precedent).
+
+**Acceptance, criterion by criterion.**
+
+1. Every field kind: whole, `Fixed64`, truth, text, reference, list, nested record in
+   `CanonicalRoundTripTests.WriteTo_TheSampleBasePackLoadedAgain_HoldsEveryFieldValueItHeldBefore`; rules,
+   modifiers and effects in `WriteTo_ADefOfEveryKindOfRuleLoadedAgain_HoldsEveryRuleItHeldBefore`, and the
+   columns a file used dropping out of the form in
+   `Of_TheSameRulesWrittenAtOtherLinesAndColumns_IsTheSameCanonicalForm`. Each compares the field values of a
+   reload against the values the first load held, printed by `DefPrinter` rather than by the writer, so a
+   lossy field shows up as a difference.
+2. The refusal: `ReasonItCannotBeWritten_AFieldOfAKindTheWriterHasNoFormFor_NamesTheDefTypeTheFieldAndTheKind`
+   and `..._AFieldOfANestedRecordTheWriterHasNoFormFor_NamesThePathOfThatField` assert the def type, the field
+   path and the kind are in the message; `..._ADefTypeTheSamplePacksUse_IsNothing` asserts the sample packs
+   pass it.
+3. Absent optional fields, patch, replace, inherit and remove:
+   `SampleDataModCanonicalFormTests.Of_ADefWhoseOptionalFieldsNoFileWrote_LeavesThoseFieldsOut`,
+   `Of_ADefTheModPatched_WritesTheValueTheDatabaseHolds`,
+   `Of_ADefThatInheritedAPatchedField_WritesTheValueTheDatabaseHolds`,
+   `Of_ADefTheModReplaced_WritesItUnderTheModsOwnPack`, `Of_ADefTheModRemoved_IsAbsentFromEveryPack`.
+4. The verb: `ContentWriteCommandTests`, seven tests over both outputs — the JSON shape and the files on
+   disk, the written folders loading again with no faults, a def of the written packs holding the field values
+   it was written from, the text form, `--out` missing (exit 2), no def types (exit 3), and a pack with a def
+   of no known type (exit 1, nothing written).
+5. The modded golden: `Of_TheSampleBasePackWithTheDataModAfterIt_IsTheTextOfTheGoldenFile` against
+   `SampleDataMod.CanonicalForm.verified.txt`, with `Of_TheDataMod_WritesOnlyTheDefsItsOwnFilesDeclare`
+   asserting the mod's folder holds exactly the two defs its own files declare.
+
+**Evidence.** `scripts/check.ps1`: `GREEN in 40.6s` (build 18.6s, fast tests 19.4s, guard scan 2.6s). Commits
+`279d0a6`, `510543f`, `a05af23`, `4cfac42`, each pushed at green.
+
+**Looked at it.** Ran the built `econ.exe`: `content write` with no `--out` prints the new usage line and the
+`--out` sentence and exits 2; `content write --out <tmp> samples/SampleBasePack/pack --json` exits 3 with
+`econ content write: nothing to write, no def types reached this run.`, because the shipped `econ` registers no
+def types — that is how every stage (b) verb already behaves (`defsChecked:false`), not something this task
+added. The loaded case was read from the CLI tests' own console output:
+`{"ok":true,...,"defsChecked":true,"written":{"folder":"...\\written","packs":[{"id":"sample","defs":8},{"id":"testmod","defs":1}]},"errors":{"total":0,...}}`,
+and as text `2 packs written to ...\written` / `  sample 8 defs` / `  testmod 1 def` / `no faults`.
+
+### Decision: where does a def type with no canonical form get refused? (T2, 2026-12-12)
+
+**Options:** (a) throw from `WriteValue` when a value of an unsupported kind arrives, which needs the field
+path threaded through every write so the message can name it — on the pack T7 benchmarks (8,500 defs of about
+ten fields) that is roughly 85,000 short-lived strings per fingerprint, against a 50 ms budget, to build a
+message for a case no pack can reach, since `DefTypeRegistry.Add` already refuses such a def type.
+(b) walk each registered def type once in `Of`, before any text is built, and refuse there.
+
+**Sources:** the experiment is the repo itself: `DefTypeRegistry.Add` already rejects a def type holding an
+unsupported field, so `Unsupported` is unreachable through the public path and only the writer's own view of
+what it can write is testable (through `InternalsVisibleTo`). The budget is goal.md's 50 ms median for the
+patched `content-load` pack.
+
+**Chosen:** (b). It costs per def *type*, not per field written, so it is outside the fingerprint's hot path;
+it fails before a byte is written, so no half-written folder is left behind; and it keeps the writer's own
+list of what it can write beside the registry's, so the two cannot drift apart unnoticed. `WriteValue` keeps a
+`default` arm that throws without a path, for a kind added later that reaches it anyway.
+
+### Decision: how is TestMod's def type covered? (T2, 2026-12-12)
+
+**Options:** reference the TestMod project from `Economicon.Content.Tests` and write its def type into the
+round-trip tests; or exercise it through the new CLI verb in `Economicon.Cli.Tests`, which already has it.
+
+**Chosen:** the CLI. `WidgetDef`'s field kinds are a strict subset of `ThingDef`'s and `GroupDef`'s (whole,
+`Fixed64`, truth, text, reference, list, nested record), all of which the round-trip tests already cover
+through the sample base pack, so a new project reference into the content tests would buy nothing but a second
+copy of the same kinds. `ContentWrite_ADefOfTheWrittenPacks_HoldsTheFieldValuesTheDefItWasWrittenFromHeld`
+compares `econ content def --json` over the originals with the same over the written folders, which is the
+round trip for that def type end to end.
+
+**Notes for review, with reasons.**
+
+- `src/Economicon.Content/PublicAPI.Unshipped.txt` changed: `CanonicalContent.Packs` and the new
+  `CanonicalPack` value are the public API the CLI reads to say what it wrote.
+- `tests/Economicon.Content.Tests/CanonicalContent.SampleBasePack.verified.txt` changed: T1's golden, recorded
+  in that task; T2 did not touch it.
+- `tests/Economicon.Content.Tests/SampleDataMod.CanonicalForm.verified.txt` added: the new golden for
+  criterion 5, read line by line and hand-checked against what the mod patches, replaces, inherits and
+  removes before it was promoted from `.received.txt`.
+
+**Follow-ups noticed.**
+
+- The sample data mod's canonical-form test and its golden are named after the pack because
+  `SamplePackNamesTests` only lets a file whose own path carries a sample data pack's name mention it. The
+  first drafts (`CanonicalModdedContentTests.cs`,
+  `CanonicalContent.SampleBasePackWithTheDataMod.verified.txt`) failed that guardrail; renaming was the fix.
+- `econ content write` is unreachable from the shipped `econ` until a host hands in def types, as every stage
+  (b) verb is. If that matters for an agent inspecting content without a game, a verb that registers the
+  engine's own def types would be its own goal.

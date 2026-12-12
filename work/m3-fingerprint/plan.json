@@ -36,7 +36,7 @@
         "Writing the sample base pack with the sample data mod loaded after it produces a golden-recorded form in which the data mod's own pack folder holds only the defs it declares."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

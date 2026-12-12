@@ -125,3 +125,27 @@ No pack in the repo writes either spelling, so nothing reaches it today.
 **To change it later:** a normalising `ToString` on `PackVersionRange` plus new manifest goldens; it changes
 the fingerprint of any pack that depends on a version range, so it is fingerprint-breaking once saves record
 the value.
+
+## A8 (T2, 2026-12-12): The writer is a verb of its own, `econ content write --out <folder>`
+
+**Question:** A3 left the writer's `econ` verb to T2: what is it called, what does it report, and what are its
+exit codes?
+
+**Options:** A flag on `validate` (`econ content validate --write <folder>`), which makes writing a side
+effect of a check and leaves the report's shape dependent on a flag; or a verb of its own beside `def`, `ids`
+and `rules`, which costs one `ContentVerb` arm and an option the other verbs refuse. Every other thing the
+command can do is a verb, and writing is a thing it does rather than a way of checking, so a verb it is.
+
+**Chosen:** `econ content write --out <folder> <pack>...`, with the same `--game`, `--player-order`, `--limit`
+and `--skip` options as the rest. It writes one folder per pack of the load and reports, under `written`:
+`folder` (where it wrote) and `packs`, each `{ id, defs }` in load order, `defs` being how many defs that
+pack's folder holds after every patch, replace and remove. The whole list is reported, not a page of it: a
+write that said nothing about a pack it wrote would leave the caller unable to tell what is on disk. The text
+form is `<n> packs written to <folder>` and one `  <id> <n> defs` line per pack. Exit codes are the ones the
+command already documents: 0 wrote with no faults, 1 content faults and nothing written, 2 `--out` missing or
+given to another verb, 3 the folder could not be written or no def types reached the run. `--out` on any other
+verb is a usage error rather than an ignored option, because asking a check to write is a mistake in what was
+asked for.
+
+**To change it later:** the verb name and the `written` fields are public CLI surface once a script reads
+them; changing either breaks callers, so it would want a deprecation rather than a rename.

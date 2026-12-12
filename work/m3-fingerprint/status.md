@@ -1,3 +1,3 @@
-**Now:** Loaded content now writes back out to files that come out the same on every machine
+**Now:** Loaded content, mods and all, writes back out as packs from the command line
 **Health:** on-track
-**Updated:** 2026-12-12T09:20:41Z
+**Updated:** 2026-12-12T09:55:54Z
