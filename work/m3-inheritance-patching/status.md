@@ -1,3 +1,3 @@
-**Now:** Both problems the final review found are fixed; the goal is ready for its last check
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-12T06:20:30Z
+**Updated:** 2026-12-12T06:45:00Z
