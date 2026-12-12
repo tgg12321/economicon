@@ -150,10 +150,17 @@ internal static class ReplayCommand
     private static int Answer(
         Replay replay, ReplayedRun played, ReplayOptions line, TextWriter output, long milliseconds)
     {
+        // A recording that holds no checkpoint, which is what a run that failed in its first tick and a file
+        // cut off at its command log both leave, has nothing in it to hold a playback to: whatever the
+        // playback did, it proved nothing, so it is never a pass.
+        var nothingToCompare = replay.Checkpoints.Count == 0;
+
         // Every checkpoint the recording holds has to have been compared, not only every one the playback
         // reached: a replay whose checkpoints are not the ticks a world of those inputs hashes is one the
         // playback could walk past in silence, and that is not a replay that played back.
-        var pass = played.FirstDifference is null && played.CheckpointsCompared == replay.Checkpoints.Count;
+        var pass = !nothingToCompare
+            && played.FirstDifference is null
+            && played.CheckpointsCompared == replay.Checkpoints.Count;
         if (line.AnswersInJson)
         {
             JsonAnswer.Write(
@@ -167,7 +174,9 @@ internal static class ReplayCommand
             Say(replay, played, pass, output);
         }
 
-        return pass ? ExitCode.Ok : ExitCode.ScenarioFailed;
+        // Exit 1 is for a replay that ran and differed, so a recording there was nothing to compare in is a
+        // fault of the file handed to the verb, not a difference in the playback (goal.md, m2-replays).
+        return nothingToCompare ? ExitCode.UsageError : pass ? ExitCode.Ok : ExitCode.ScenarioFailed;
     }
 
     // The same facts the JSON summary holds, for a person to read. A difference is a result, not an error:
@@ -188,6 +197,11 @@ internal static class ReplayCommand
         {
             output.WriteLine(FormattableString.Invariant(
                 $"First difference at tick {first.Tick}: recorded {TrailRow.Hex(first.Recorded)}, played {TrailRow.Hex(first.Played)}"));
+        }
+        else if (replay.Checkpoints.Count == 0)
+        {
+            output.WriteLine(
+                "The recording holds no checkpoint, so there is nothing in it to compare a playback with.");
         }
         else if (!pass)
         {

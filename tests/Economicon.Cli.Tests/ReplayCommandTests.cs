@@ -41,6 +41,15 @@ public class ReplayCommandTests
     private const int FailsAt = 3;
     private const int NeverFails = -1;
 
+    // A module that throws in the very first tick: the run ends before it hashed a tick, so the replay it
+    // leaves holds no checkpoint at all, which is a recording a playback can prove nothing about.
+    private const int FailsOnTheFirstTick = 0;
+
+    // Where a recording of the turn-order scenario ends its command log, before the first checkpoint it
+    // wrote: a file cut off there is a whole replay to the reader and holds nothing to compare (adversary
+    // round 1, finding 1).
+    private const int TheLogOnlyHeadBytes = 156;
+
     // The turn-order scenario's first order is a mark of 1 applied in its tick 1, so a replay whose first
     // order carries another mark writes another trail from that tick on, and the hash of that checkpoint is
     // the first that differs.
@@ -194,6 +203,91 @@ public class ReplayCommandTests
             Assert.That(error, Does.Contain(ThrowingModule.Named));
             Assert.That(error, Does.Contain(ThrowingModule.Said));
             Assert.That(output, Is.Empty);
+        });
+    }
+
+    /// <summary>
+    /// A recording that holds no checkpoint is never a pass: there is nothing in it to hold a playback to,
+    /// so a playback of it proves nothing, however cleanly it ran. A run whose first tick throws leaves
+    /// exactly that recording, because a failed run still leaves its replay.
+    /// </summary>
+    [Test]
+    public void Replay_OfARecordingThatHoldsNoCheckpoint_SaysThereIsNothingToCompareAndDoesNotPass()
+    {
+        var catalog = new ModuleCatalog(() => new ThrowingModule(FailsOnTheFirstTick));
+        var folder = TheFailedRunOf(_files.Write(ThrowingScenario), catalog);
+        Assert.That(
+            TheReplayIn(folder).Checkpoints, Is.Empty, "a run that throws in tick 0 hashed no tick at all");
+
+        var exitCode = ReplayOf(folder, catalog, out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, error), Is.EqualTo((UsageError, string.Empty)));
+            Assert.That(output, Does.Contain("no checkpoint"));
+            Assert.That(output, Does.Contain("Fail"));
+        });
+    }
+
+    // The same recording as JSON: a tool reads that the playback did not pass and that there was nothing in
+    // the recording to compare it with.
+    [Test]
+    public void Replay_WithJsonOfARecordingThatHoldsNoCheckpoint_SaysItDidNotPass()
+    {
+        var catalog = new ModuleCatalog(() => new ThrowingModule(FailsOnTheFirstTick));
+        var folder = TheFailedRunOf(_files.Write(ThrowingScenario), catalog);
+
+        var exitCode = ReplayOf(folder, catalog, out var output, out _, "--json");
+
+        var summary = JsonDocument.Parse(output).RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+            Assert.That(summary.GetProperty("pass").GetBoolean(), Is.False);
+            Assert.That(summary.GetProperty("checkpoints").GetInt32(), Is.Zero);
+            Assert.That(summary.GetProperty("checkpointsCompared").GetInt32(), Is.Zero);
+        });
+    }
+
+    /// <summary>
+    /// A recording cut off at the end of its command log reads back as a whole replay holding no checkpoint,
+    /// which is the shape a truncated file takes: it is refused too, not called a pass.
+    /// </summary>
+    [Test]
+    public void Replay_OfARecordingCutOffAtItsCommandLog_SaysThereIsNothingToCompareAndDoesNotPass()
+    {
+        var whole = File.ReadAllBytes(Path.Combine(TheRunOf(Shipped("turn-order.json")), ReplayFile));
+        var path = _files.WriteBytes("log-only.erpl", whole[..TheLogOnlyHeadBytes]);
+        Assert.That(
+            TheReplayAt(path).Checkpoints, Is.Empty, "the cut keeps the recording's log and no checkpoint");
+
+        var exitCode = ReplayThe(path, out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, error), Is.EqualTo((UsageError, string.Empty)));
+            Assert.That(output, Does.Contain("no checkpoint"));
+        });
+    }
+
+    /// <summary>
+    /// A checkpoint of a tick no world of the recording's inputs hashes again is one a playback would walk
+    /// past in silence, so every checkpoint the recording holds has to have been compared for a playback to
+    /// pass: the recording's last checkpoint written twice is compared once, and that is a failure.
+    /// </summary>
+    [Test]
+    public void Replay_OfARecordingWithACheckpointAtNoTickTheWorldHashes_CountsItAndDoesNotPass()
+    {
+        var replay = TheReplayIn(TheRunOf(Shipped("turn-order.json")));
+        var path = _files.WriteBytes("checkpoint-twice.erpl", WithItsLastCheckpointTwice(replay));
+
+        var exitCode = ReplayThe(path, out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, error), Is.EqualTo((Differed, string.Empty)));
+            Assert.That(
+                output, Does.Contain("1 of the recording's checkpoints are at no tick this world hashes"));
         });
     }
 
@@ -436,9 +530,11 @@ public class ReplayCommandTests
 
     private static string Shipped(string file) => Path.Combine(AppContext.BaseDirectory, "scenarios", file);
 
-    private static Replay TheReplayIn(string folder)
+    private static Replay TheReplayIn(string folder) => TheReplayAt(Path.Combine(folder, ReplayFile));
+
+    private static Replay TheReplayAt(string path)
     {
-        using var file = File.OpenRead(Path.Combine(folder, ReplayFile));
+        using var file = File.OpenRead(path);
         return Replay.ReadFrom(file, new ReplayReadLimits());
     }
 
@@ -469,7 +565,22 @@ public class ReplayCommandTests
     {
         var orders = TheOrdersOf(replay);
         orders[0].Payload[0] = AnotherMark;
+        return WrittenAgain(replay, orders, replay.Checkpoints);
+    }
 
+    /// <summary>
+    /// The replay again with its last checkpoint written twice: a playback compares the checkpoint of a tick
+    /// once, so the copy stands at no tick the playback's world hashes, and a playback that walked past it in
+    /// silence has not played the whole recording back.
+    /// </summary>
+    private static byte[] WithItsLastCheckpointTwice(Replay replay) =>
+        WrittenAgain(replay, TheOrdersOf(replay), [.. replay.Checkpoints, replay.Checkpoints[^1]]);
+
+    // The replay written afresh from these orders and these checkpoints: every other input is the recording's
+    // own, so what the caller changed is the only difference.
+    private static byte[] WrittenAgain(
+        Replay replay, RecordedOrder[] orders, IReadOnlyList<ReplayCheckpoint> checkpoints)
+    {
         using var changed = new MemoryStream();
         using (var writer = new ReplayWriter(
             changed, replay.WorldInputs, replay.Modules, TheCommandTypesOf(replay), commandLogCopy: null))
@@ -481,7 +592,7 @@ public class ReplayCommandTests
             }
 
             writer.Flush();
-            foreach (var checkpoint in replay.Checkpoints)
+            foreach (var checkpoint in checkpoints)
             {
                 writer.Checkpoint(checkpoint.Tick, checkpoint.Hash);
             }
@@ -545,6 +656,22 @@ public class ReplayCommandTests
             (exitCode, error.ToString()),
             Is.EqualTo((Ok, string.Empty)),
             "the recording a playback is held to has to be a run that happened");
+        return _runs.Runs()[0];
+    }
+
+    // The folder of a run that ended in a failure: it still holds the replay of the ticks it reached, and
+    // that is the recording a playback of a run nobody wants to repeat is held to.
+    private string TheFailedRunOf(string path, ModuleCatalog catalog)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var exitCode = Program.Run(
+            ["run", path, "--runs", _runs.Path, "--threads", OneThread],
+            output,
+            error,
+            new FakeClock(Now),
+            catalog);
+        Assert.That(exitCode, Is.EqualTo(EngineError), "the recording here has to be the one a failed run left");
         return _runs.Runs()[0];
     }
 

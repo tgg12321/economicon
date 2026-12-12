@@ -135,6 +135,11 @@ field a playback's own summary opens with.
 Playing a replay back on the engine version and modules it names is the only case that reaches a tick; a
 difference between a played hash and a recorded one is a result, not a refusal, and leaves exit code 1.
 
+A recording that holds no checkpoint is refused the same way, with **exit code 2** and `"pass": false`: there
+is nothing in it to hold a playback to, so no playback of it can pass, however cleanly it ran. Two files read
+as that: the replay a run that failed in its first tick left, and a file cut off at the end of its command
+log, which is a whole replay to the reader.
+
 ## What it promises
 
 - **Two runs of one scenario give byte-identical replays.** Nothing about timing, the machine or the thread
