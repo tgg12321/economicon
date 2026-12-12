@@ -13,8 +13,13 @@ internal sealed record HelpReport(
     string Engine,
     int ContractVersion,
     IReadOnlyList<CommandVerb> Verbs,
-    IReadOnlyList<FileFormat> Formats)
+    IReadOnlyList<FileFormat> Formats,
+    StateQueryForms StateQuery)
 {
     public static HelpReport OfThisBinary() => new(
-        EngineInfo.Name, EngineInfo.ContractVersion, Cli.Verbs.All, Cli.Verbs.Formats);
+        EngineInfo.Name,
+        EngineInfo.ContractVersion,
+        Cli.Verbs.All,
+        Cli.Verbs.Formats,
+        StateQueryForms.OfThisBinary());
 }

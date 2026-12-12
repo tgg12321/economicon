@@ -107,13 +107,13 @@ on and exits on its claims as any run does. A scenario can therefore script an o
 
 ### `assertions`
 
-Each entry is one claim, and names either a hash or a selector, never both:
+Each entry is one claim, and names either a hash or a state query, never both:
 
 | Field | What it is |
 |-------|------------|
 | `hash` | The world hash the run must have at `tick`, as the sixteen hexadecimal digits `report.json` writes it in - no `0x`, upper or lower case. A hash is its own expected value, so an entry with `hash` has no `expected`. |
-| `select` | A selector naming one value of the world's state, `pack:name/row/field` for a table store or `pack:name/slot#reuse/field` for an entity's component (below). Needs `expected`. |
-| `expected` | The value the selector must have, as a JSON number of the field's own type (below). Only with `select`. |
+| `select` | A state query naming one value of the world's state, `pack:name/row/field` for a table store or `pack:name/slot#reuse/field` for an entity's component (below, and `docs/formats/state-query.md`). Needs `expected`. |
+| `expected` | The value the query names must have, as a JSON number of the field's own type (below). Only with `select`. |
 | `tick` | The tick the claim is about, from 0 to one less than `ticks`. The run's last tick when left out. |
 
 ```json
@@ -125,11 +125,16 @@ Each entry is one claim, and names either a hash or a selector, never both:
 ]
 ```
 
-#### The selector
+#### What `select` names
 
-A selector is one line of text in three parts, separated by `/`:
+`select` is a state query, the one text every verb that reads state is given, written in full in
+`docs/formats/state-query.md` and listed by `econ help --json`. A claim compares one value with one number,
+so it names one field of one row of a table store, `pack:name/row/field`, or one field of one entity's
+component, `pack:name/slot#reuse/field`. The query form also names wider state - a whole store, a row, an
+entity, a metric series - and a claim written in one of those shapes is refused when the file is read,
+naming the two forms a claim takes.
 
-`pack:name` **/** the row or the entity **/** the field
+In the three parts of a claim's query:
 
 - the store's own `pack:name` ID, as its module registered it;
 - the row of a table store, a whole number from 0, under the store's row count; or, for an entity component,
@@ -140,9 +145,6 @@ A selector is one line of text in three parts, separated by `/`:
   the order its module registered its columns, which is the same numbering a field image uses. A component's
   fields are numbered in the order the type of its values declares them, so a component of one whole number
   has one field, `0`, and a component of a value of three numbers has fields `0`, `1` and `2`.
-
-One selector names state for every verb that reads it, so the same text works wherever state is named, and
-later verbs (queries and watches) grow the same form rather than adding another.
 
 An entity component is reached with no registration beyond the component itself: a mod's entities are claimed
 by the mod's own `pack:name` exactly as the engine's are.
@@ -176,7 +178,7 @@ exactly as the report prints it, so the text a report prints reads back as the v
 
 A claim is judged as the tick it names closes, against the world as that tick left it. A claim about the
 world hash at a checkpoint tick is the hash the report's trail carries for that tick. Every claim is in
-`report.json` with its selector, tick, expected value, the value that was there and whether it held. A run
+`report.json` with its query, tick, expected value, the value that was there and whether it held. A run
 whose claims all hold exits 0; one with a claim that did not hold exits 1. A run an engine error stopped
 exits 3, and a claim about a tick it never reached is in the report with no value at all.
 
@@ -192,14 +194,15 @@ and the field or the position in it. The reasons, in the order they are found:
    asked for less).
 5. A field holds a value of the wrong type, or one outside what the field holds.
 6. A field this format requires is missing, or a value is outside the range the table above gives: an
-   assertion that names neither a hash nor a selector or both of them, a hash that is not sixteen
-   hexadecimal digits, a selector that is not `pack:name/row/field`, a tick the run does not reach, a
+   assertion that names neither a hash nor a state query or both of them, a hash that is not sixteen
+   hexadecimal digits, a query that is not one field of one row or of one entity's component, a tick the run
+   does not reach, a
    `slots` under 1, an order of a slot the scenario has not, an order whose `afterTick` is negative or
    whose tick plus the turn delay is past the run's last tick, a payload that is not an even number of
    hexadecimal digits, or more orders or payload bytes after one tick than a tick carries (above).
 7. It names a module the program does not have, or names one at another version than the program's. Both
    versions are named: a scenario runs on the exact version it names.
-8. A selector names a store the world has not; a row of a store that is not a table store, or an entity of
+8. A query names a store the world has not; a row of a store that is not a table store, or an entity of
    one that is not an entity component; a row past the store's rows or a field past its fields; an entity no
    world can ever hold alive (a live entity's reuse counter is odd, so `0#0` and `1#2` name none); a field of
    a component that holds an entity ID, which a claim's expected value cannot be; or an expected value of

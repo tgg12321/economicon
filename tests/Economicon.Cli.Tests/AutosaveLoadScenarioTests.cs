@@ -69,7 +69,7 @@ public class AutosaveLoadScenarioTests
             // that holds them is a run of this world.
             Assert.That(scenario.Assertions, Is.Not.Empty);
             Assert.That(
-                scenario.Assertions.Select(claim => claim.Select?.Store.ToString()),
+                scenario.Assertions.Select(claim => claim.Select?.Id.ToString()),
                 Is.All.EqualTo(AutosaveLoadModule.GridId.ToString()));
         });
     }

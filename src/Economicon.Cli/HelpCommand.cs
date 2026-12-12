@@ -7,8 +7,8 @@ namespace Economicon.Cli;
 
 /// <summary>
 /// The verb <c>econ help</c>: every verb this binary has with its options and exit codes, and the file
-/// formats it reads and writes with their format versions, printed from <see cref="Verbs.All"/> - the same
-/// table <see cref="Program"/> dispatches by. This is how an agent learns what the binary can do without
+/// formats it reads and writes with their format versions, and every form a state query takes, printed from
+/// <see cref="Verbs.All"/> - the same table <see cref="Program"/> dispatches by. This is how an agent learns what the binary can do without
 /// reading its code (.claude/rules/visibility.md).
 /// </summary>
 internal static class HelpCommand
@@ -46,6 +46,14 @@ internal static class HelpCommand
             }
 
             output.WriteLine($"  Exit codes: {string.Join("; ", verb.ExitCodes.Select(Said))}.");
+        }
+
+        output.WriteLine();
+        var query = StateQueryForms.OfThisBinary();
+        output.WriteLine($"State query forms, described in {query.Documented}:");
+        foreach (var form in query.Forms)
+        {
+            output.WriteLine($"  {form}");
         }
 
         output.WriteLine();

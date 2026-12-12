@@ -94,7 +94,7 @@ internal sealed class RunReport : IDisposable
         foreach (var claim in assertions.All)
         {
             _writer.WriteStartObject();
-            _writer.WriteString("select", claim.Selector);
+            _writer.WriteString("select", claim.Query);
             _writer.WriteNumber("tick", claim.Tick);
             WriteTheValue("expected", claim.Kind, claim.Expected);
             if (claim.Judged)

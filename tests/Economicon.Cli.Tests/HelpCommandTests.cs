@@ -122,6 +122,35 @@ public class HelpCommandTests
         }));
     }
 
+    /// <summary>
+    /// Every form a state query takes, so an agent writing a claim or a query learns them from the binary
+    /// itself rather than from the code (.claude/rules/visibility.md).
+    /// </summary>
+    [Test]
+    public void Help_WithJson_ListsEveryFormAStateQueryTakesAndWhereTheyAreDocumented()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        var query = TheAnswer(output).GetProperty("stateQuery");
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                query.GetProperty("forms").EnumerateArray().Select(form => form.GetString()),
+                Is.EqualTo(StateQuery.Forms));
+            Assert.That(
+                query.GetProperty("documented").GetString(), Is.EqualTo("docs/formats/state-query.md"));
+        });
+    }
+
+    // A person reading plain help sees the same forms, beside the file formats they are written in.
+    [Test]
+    public void Help_WithoutJson_PrintsEveryFormAStateQueryTakes()
+    {
+        TheBinary(["help"], out var output, out _);
+
+        Assert.That(output, Does.Contain(StateQuery.Form).And.Contain(StateQuery.SeriesForm));
+    }
+
     // Without --json the same facts are printed for a person to read: every verb with its options and the
     // codes it can leave behind.
     [Test]

@@ -22,7 +22,7 @@ internal sealed class JudgedAssertion
     private readonly int _field;
 
     private JudgedAssertion(
-        string selector,
+        string query,
         long tick,
         AssertedKind kind,
         long expected,
@@ -32,7 +32,7 @@ internal sealed class JudgedAssertion
         int row,
         int field)
     {
-        Selector = selector;
+        Query = query;
         Tick = tick;
         Kind = kind;
         Expected = expected;
@@ -43,8 +43,8 @@ internal sealed class JudgedAssertion
         _field = field;
     }
 
-    /// <summary>What the claim is about: a selector's own text, or <c>hash</c> for the world hash.</summary>
-    public string Selector { get; }
+    /// <summary>What the claim is about: the query's own text, or <c>hash</c> for the world hash.</summary>
+    public string Query { get; }
 
     /// <summary>The tick the claim is about, which is when it is judged.</summary>
     public long Tick { get; }
@@ -72,22 +72,22 @@ internal sealed class JudgedAssertion
 
     /// <summary>A claim about the world hash at <paramref name="tick"/>.</summary>
     public static JudgedAssertion OfTheWorldHash(long tick, ulong expected) => new(
-        ScenarioAssertion.HashSelector, tick, AssertedKind.Hash, unchecked((long)expected), table: null,
+        ScenarioAssertion.HashQuery, tick, AssertedKind.Hash, unchecked((long)expected), table: null,
         component: null, entity: default, row: 0, field: 0);
 
     /// <summary>A claim about one field of one row of <paramref name="table"/> at <paramref name="tick"/>.</summary>
     public static JudgedAssertion OfATableField(
-        StateSelector selector, long tick, AssertedKind kind, long expected, TableStore table) => new(
-        selector.ToString(), tick, kind, expected, table, component: null, entity: default, selector.Row,
-        selector.Field);
+        StateQuery query, long tick, AssertedKind kind, long expected, TableStore table) => new(
+        query.ToString(), tick, kind, expected, table, component: null, entity: default, query.Row,
+        query.Field);
 
     /// <summary>
     /// A claim about one field of one entity's <paramref name="component"/> at <paramref name="tick"/>.
     /// </summary>
     public static JudgedAssertion OfAComponentField(
-        StateSelector selector, long tick, AssertedKind kind, long expected, Component component) => new(
-        selector.ToString(), tick, kind, expected, table: null, component, selector.Entity!.Value, row: 0,
-        selector.Field);
+        StateQuery query, long tick, AssertedKind kind, long expected, Component component) => new(
+        query.ToString(), tick, kind, expected, table: null, component, query.Entity!.Value, row: 0,
+        query.Field);
 
     /// <summary>
     /// Answers the claim from the world as it stands, which is how the tick it names left it. The hash is

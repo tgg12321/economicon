@@ -61,7 +61,7 @@ internal static class RunCommand
         catch (InvalidOperationException claimsWhatIsNotThere)
         {
             // A claim about state the world has not is wrong with the scenario file, as a module it does not
-            // have is: the message already names the file, the selector and the part that is wrong.
+            // have is: the message already names the file, the query and the part that is wrong.
             error.WriteLine(claimsWhatIsNotThere.Message);
             return ExitCode.UsageError;
         }
@@ -122,7 +122,7 @@ internal static class RunCommand
             failed++;
             if (failed <= pageSize)
             {
-                output.WriteLine($"Claim '{claim.Selector}' {Said(claim)}");
+                output.WriteLine($"Claim '{claim.Query}' {Said(claim)}");
             }
         }
 
