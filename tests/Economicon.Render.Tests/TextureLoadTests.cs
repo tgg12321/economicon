@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using Economicon.Core;
 using Economicon.Platform;
+using Economicon.Testing;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
@@ -26,7 +27,12 @@ public class TextureLoadTests
     // before releasing still ends.
     private static readonly TimeSpan LongestBlockedRead = TimeSpan.FromSeconds(2);
 
+    // Enough measured frames that an allocation of a few bytes a frame could not be missed.
+    private const int WarmUpFrames = 3;
+    private const int MeasuredFrames = 12;
+
     private static readonly NamespacedId Stone = new("base:stone");
+    private static readonly NamespacedId Timber = new("base:timber");
 
     private App _app;
     private MemoryStream _logLines;
@@ -253,6 +259,56 @@ public class TextureLoadTests
         });
     }
 
+    // A frame is on the path that has to hold 144 fps, so nothing it does for a texture that is loading, has
+    // loaded or was skipped may allocate: a collection is a hitch (.claude/rules/performance.md).
+    [Test]
+    public void Frames_DrawingSpritesWhileATextureLoads_AllocateNothingOnTheFrameThread()
+    {
+        var pixels = Numbered();
+        var file = PictureOf(FileWidth, FileHeight, pixels);
+        using var opened = new ManualResetEventSlim(initialState: false);
+        using var renderer = Reading(id =>
+        {
+            if (id == Timber)
+            {
+                opened.Wait(LongestBlockedRead);
+            }
+
+            return new ArtFile("stone.png", new MemoryStream(file, writable: false));
+        });
+        using var target = renderer.CreateOffscreenTarget(FileWidth, FileHeight);
+        var ready = renderer.LoadTexture(Stone);
+        renderer.WaitForEveryTexture();
+        Uploads.Finish(renderer, target, ready.Loaded!);
+        var loading = renderer.LoadTexture(Timber);
+
+        var allocated = Allocation.Measure(
+            WarmUpFrames,
+            MeasuredFrames,
+            _ =>
+            {
+                renderer.BeginFrame(target, ClearColour, clears: 1);
+                renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(target.Width, target.Height));
+                renderer.DrawSprite(RenderPass.Scene, ready, PointSampled, WholeOf(target));
+                renderer.DrawSprite(RenderPass.Scene, loading, PointSampled, WholeOf(target));
+                renderer.EndFrame();
+            });
+
+        opened.Set();
+        var drawn = new byte[target.Width * target.Height * OffscreenTarget.BytesPerPixel];
+        target.ReadPixels(drawn);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(loading.IsReady, Is.False, "the second texture had arrived, so the frames measured nothing");
+
+            // The last measured frame really drew: the target holds the texture that was ready, and the
+            // sprite of the one still loading left nothing behind.
+            Assert.That(drawn, Is.EqualTo(pixels));
+        });
+    }
+
     private Renderer Reading(ArtSource source) => new(_app, Settings, _log, source);
 
     private static ArtSource FileOf(byte[] file) =>
@@ -304,6 +360,14 @@ public class TextureLoadTests
         return pixels;
     }
 
+    // A sprite covering the whole target, 1 pixel to 1 texel from the texture's top left.
+    private static Sprite WholeOf(OffscreenTarget target) =>
+        new(
+            Vector2.Zero,
+            new Vector2(target.Width, target.Height),
+            new TexelRect(0, 0, target.Width, target.Height),
+            White);
+
     // One frame drawing the whole texture 1 pixel to 1 texel over a cleared target: what the frame reported
     // and the pixels it left in the target.
     private static (FrameReport Report, byte[] Pixels) DrawTheWholeTexture(
@@ -312,15 +376,7 @@ public class TextureLoadTests
         var pixels = new byte[target.Width * target.Height * OffscreenTarget.BytesPerPixel];
         renderer.BeginFrame(target, ClearColour, clears: 1);
         renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(target.Width, target.Height));
-        renderer.DrawSprite(
-            RenderPass.Scene,
-            art,
-            PointSampled,
-            new Sprite(
-                Vector2.Zero,
-                new Vector2(target.Width, target.Height),
-                new TexelRect(0, 0, target.Width, target.Height),
-                White));
+        renderer.DrawSprite(RenderPass.Scene, art, PointSampled, WholeOf(target));
         var report = renderer.EndFrame();
         target.ReadPixels(pixels);
         return (report, pixels);
