@@ -161,7 +161,7 @@
         "T5"
       ],
       "passes": false,
-      "blocked_by": "waits on `m4-render-core` reaching main",
+      "blocked_by": null,
       "notes": "Outcome 6 and the presentation-mod half of outcome 8; goal.md *Approach* step 6. Blocked: `main` carries only `m4-gpu-spike`'s render surface (`OffscreenTarget`, `TexturedQuad`, `CompiledShader`, `FrameStamps` in `src/Economicon.Render/PublicAPI.Unshipped.txt`) and none of the renderer, passes, batching, staged uploads or frame report this task draws through. Merge `origin/main` at orientation and clear the wait when `m4-render-core` is there; that is not an owner question (goal.md, *Clearing a wait*). Follow the surface that shipped, not the names guessed here, and if its public API lacks something text needs, add the smallest piece with tests. `m4-render-core` creates `testmods/TestMod.Presentation` itself, so extend it if it is there. Whether text needs its own shader or texture format in `Economicon.Render` is the agents', recorded, and adds only the smallest piece. Pixel tests use the test rasterizer's pixel-aligned glyphs and point sampling; any tolerance is stated with its reason (goal.md, *Risks*). GPU tests stay small: each fast GPU test renders a small offscreen target in at most 1 s."
     },
     {
@@ -179,7 +179,7 @@
         "T9"
       ],
       "passes": false,
-      "blocked_by": "waits on `m4-render-core` reaching main",
+      "blocked_by": null,
       "notes": "Outcome 7 (the drawn and scene parts); goal.md *Performance*. Blocked with T9 on `m4-render-core`: the scene draws. `econ bench` and its baselines are on `main` (`src/Economicon.Cli/BenchCommand.cs`, `benchmarks/baselines.jsonl`), and the presentation suite is `m4-platform-input`'s, so create it only if that goal has not. A first baseline for a new scenario is the recording a new scenario needs, not a re-recording of an existing one; re-recording an existing baseline or loosening a budget stays the owner's. Only one lane at a time records a baseline, and a miss measured while the owner plays or other lanes run is re-measured on a quieter PC before it counts (goal.md, *Decisions already made*, *Performance*). `check.ps1 -Full` and CI are confirmed once by `finish-goal`, not here."
     }
   ]
