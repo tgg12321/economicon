@@ -20,5 +20,8 @@
          file (design section 7), so the pack a game ships its fonts in and a mod replacing one go one way.
          Presentation sits above content in the dependency rule (design section 3). -->
     <ProjectReference Include="../Economicon.Content/Economicon.Content.csproj" />
+    <!-- Text is drawn through the renderer's public API: atlas pages are textures it carries to the GPU
+         inside its per-frame upload limit, and a glyph is one of its sprites. -->
+    <ProjectReference Include="../Economicon.Render/Economicon.Render.csproj" />
   </ItemGroup>
 </Project>

@@ -35,7 +35,7 @@ public class GlyphAtlasTests
         var placed = atlas.TryRasterize(Font, Size, A, _face, out var glyph);
 
         Assert.That(placed, Is.True);
-        Assert.That(glyph, Is.EqualTo(new AtlasGlyph(Page: 0, X: Padding, Y: Padding, Width: 8, Height: 8)));
+        Assert.That(glyph, Is.EqualTo(new AtlasGlyph(Page: 0, X: Padding, Y: Padding, Width: 8, Height: 8, Left: 1, Top: -8)));
     }
 
     [Test]
@@ -49,7 +49,7 @@ public class GlyphAtlasTests
         // The first glyph reserved 10 by 10 at the page's corner, so the second starts past it with one
         // pixel of padding on each side of both.
         Assert.That(first.X + first.Width + (2 * Padding), Is.EqualTo(second.X));
-        Assert.That(second, Is.EqualTo(new AtlasGlyph(Page: 0, X: 11, Y: Padding, Width: 10, Height: 10)));
+        Assert.That(second, Is.EqualTo(new AtlasGlyph(Page: 0, X: 11, Y: Padding, Width: 10, Height: 10, Left: 1, Top: -10)));
     }
 
     [Test]
@@ -143,7 +143,7 @@ public class GlyphAtlasTests
         atlas.TryRasterize(Font, Size, G, _face, out var next);
 
         Assert.That(first.Page, Is.Zero);
-        Assert.That(next, Is.EqualTo(new AtlasGlyph(Page: 1, X: Padding, Y: Padding, Width: 8, Height: 8)));
+        Assert.That(next, Is.EqualTo(new AtlasGlyph(Page: 1, X: Padding, Y: Padding, Width: 8, Height: 8, Left: 1, Top: -8)));
     }
 
     [Test]

@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.UI.Rendering.Tests</RootNamespace>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated
+         (work/m1-measurement/progress.md, T2). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The text that is drawn rather than laid out or rasterized. A project of its own because these need a
+         GPU device, which the macOS build server gives only to a program's main thread, where no test runs:
+         the macOS gate's solution filter leaves these out as it leaves the render tests out
+         (work/m4-gpu-spike, question 3). -->
+    <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The box font the other text tests lay out and rasterize, so what is drawn here is the same glyphs
+         with the same metrics, and the pixel helpers the render tests read a target back with. -->
+    <Compile Include="../Economicon.UI.Tests/BoxFontFace.cs" Link="BoxFontFace.cs" />
+    <Compile Include="../Economicon.UI.Tests/BoxFonts.cs" Link="BoxFonts.cs" />
+    <Compile Include="../Economicon.UI.Tests/FontFiles.cs" Link="FontFiles.cs" />
+    <Compile Include="../Economicon.UI.Tests/BoxFontFile.cs" Link="BoxFontFile.cs" />
+    <Compile Include="../Economicon.UI.Tests/ThreadOfItsOwn.cs" Link="ThreadOfItsOwn.cs" />
+    <Compile Include="../Economicon.Render.Tests/Pixels.cs" Link="Pixels.cs" />
+    <Compile Include="../Economicon.Render.Tests/PixelBlock.cs" Link="PixelBlock.cs" />
+  </ItemGroup>
+</Project>

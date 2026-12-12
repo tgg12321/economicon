@@ -28,6 +28,12 @@ public sealed class GlyphAtlas
     private const int ChannelsPerPixel = 3;
 
     private readonly AtlasPage[] _pages;
+
+    // The rows of each page that have been rasterized into since whoever sends the page to the GPU last took
+    // them. One range a page, so two glyphs far apart on a page send the rows between them as well, which
+    // costs bandwidth once and never correctness. An empty range is _pageSize to 0.
+    private readonly int[] _writtenFrom;
+    private readonly int[] _writtenTo;
     private readonly Dictionary<GlyphKey, AtlasGlyph> _cached = [];
     private readonly int _pageSize;
     private readonly int _padding;
@@ -63,6 +69,9 @@ public sealed class GlyphAtlas
         _pageSize = pageSize;
         _padding = padding;
         _pages = new AtlasPage[pageCount];
+        _writtenFrom = new int[pageCount];
+        _writtenTo = new int[pageCount];
+        Array.Fill(_writtenFrom, pageSize);
         for (var page = 0; page < pageCount; page++)
         {
             _pages[page] = new AtlasPage(pageSize);
@@ -172,8 +181,11 @@ public sealed class GlyphAtlas
                 continue;
             }
 
-            placed = new AtlasGlyph(Array.IndexOf(_pages, page), x + _padding, y + _padding, box.Width, box.Height);
+            var number = Array.IndexOf(_pages, page);
+            placed = new AtlasGlyph(
+                number, x + _padding, y + _padding, box.Width, box.Height, box.Left, box.Top);
             face.Rasterize(glyph, size, page.From(placed.X, placed.Y), _pageSize);
+            MarkWritten(number, placed.Y, placed.Height);
             _cached[key] = placed;
             _rasterizedThisFrame++;
             return true;
@@ -197,10 +209,49 @@ public sealed class GlyphAtlas
         _evicted += _cached.Count;
         _refills++;
         _cached.Clear();
-        foreach (var page in _pages)
+        for (var page = 0; page < _pages.Length; page++)
         {
-            page.Clear();
+            if (_pages[page].InUse)
+            {
+                // Whoever sent this page to the GPU holds pixels that are no longer on it, so the whole
+                // cleared page has to reach the GPU again before anything is drawn from it.
+                MarkWritten(page, 0, _pageSize);
+            }
+
+            _pages[page].Clear();
         }
+    }
+
+    /// <summary>
+    /// One page's coverage, a byte a pixel, rows from the top of the page. Empty until a glyph lands on it.
+    /// </summary>
+    internal ReadOnlySpan<byte> CoverageOf(int page) => _pages[page].Coverage;
+
+    /// <summary>
+    /// The rows of a page that have been rasterized into since this was last called, which whoever sends the
+    /// page to the GPU is taking on by asking. It answers false when no row is waiting, and then nothing is
+    /// taken, so rows a sender could not take yet are still waiting for the next one.
+    /// </summary>
+    internal bool TryTakeWrittenRows(int page, out int firstRow, out int rows)
+    {
+        firstRow = _writtenFrom[page];
+        rows = _writtenTo[page] - firstRow;
+        if (rows <= 0)
+        {
+            firstRow = 0;
+            rows = 0;
+            return false;
+        }
+
+        _writtenFrom[page] = _pageSize;
+        _writtenTo[page] = 0;
+        return true;
+    }
+
+    private void MarkWritten(int page, int firstRow, int rows)
+    {
+        _writtenFrom[page] = Math.Min(_writtenFrom[page], firstRow);
+        _writtenTo[page] = Math.Max(_writtenTo[page], firstRow + rows);
     }
 
     /// <summary>

@@ -14,5 +14,7 @@ namespace Economicon.UI;
 /// <param name="Y">The rectangle's top edge on the page.</param>
 /// <param name="Width">The rectangle's width, the glyph's own.</param>
 /// <param name="Height">The rectangle's height, the glyph's own.</param>
+/// <param name="Left">How far right of the pen the glyph's left edge is drawn.</param>
+/// <param name="Top">How far below the baseline the glyph's top edge is drawn, negative above it.</param>
 [StructLayout(LayoutKind.Auto)]
-public readonly record struct AtlasGlyph(int Page, int X, int Y, int Width, int Height);
+public readonly record struct AtlasGlyph(int Page, int X, int Y, int Width, int Height, int Left, int Top);

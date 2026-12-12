@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Numerics;
+using Economicon.Render;
+
+namespace Economicon.UI;
+
+/// <summary>
+/// Draws laid-out text through the renderer: each atlas page is a texture the renderer carries to the GPU
+/// inside its per-frame upload limit, and each glyph is one sprite of its page, tinted and sorted by the
+/// caller (design section 10). The camera is the caller's: text is drawn into the pass it asks for, under
+/// the camera that pass already has.
+/// </summary>
+/// <remarks>
+/// The frame thread calls <see cref="StartFrame"/> and <see cref="Draw"/>, which allocate nothing and never
+/// wait for an upload. A thread of the caller's own calls <see cref="SendGlyphsToTheGpu"/>, where the
+/// rasterizing and the expanding of a page's coverage into colours happen, because both are heavy one-off
+/// work (design section 4.2). A glyph whose page has not reached the GPU yet is not drawn and is counted
+/// pending, so a later frame draws it and no frame waits for it.
+/// </remarks>
+public sealed class TextDrawer : IDisposable
+{
+    private readonly IRenderer _renderer;
+    private readonly GlyphSupply _supply;
+
+    // Written by the thread that sends pages, read by the frame thread, so both go through Volatile.
+    private readonly Texture?[] _pages;
+
+    // Each page's coverage expanded into premultiplied white: coverage in every channel times a sprite's
+    // tint is the glyph in that colour, so text needs no texture format or shader of its own. A buffer is
+    // kept as long as its page lives, because the renderer reads these bytes on its upload thread until the
+    // rows it was given have landed.
+    private readonly byte[][] _colours;
+
+    private int _glyphsDrawn;
+    private int _glyphsPending;
+
+    /// <summary>Draws the glyphs <paramref name="supply"/> holds through <paramref name="renderer"/>.</summary>
+    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
+    public TextDrawer(IRenderer renderer, GlyphSupply supply)
+    {
+        ArgumentNullException.ThrowIfNull(renderer);
+        ArgumentNullException.ThrowIfNull(supply);
+
+        _renderer = renderer;
+        _supply = supply;
+        _pages = new Texture?[supply.Atlas.PageCount];
+        _colours = new byte[supply.Atlas.PageCount][];
+    }
+
+    /// <summary>What this frame's text drawing has done so far. Reading it allocates nothing.</summary>
+    public TextFrameReport Report
+    {
+        get
+        {
+            var waiting = 0;
+            for (var page = 0; page < _pages.Length; page++)
+            {
+                var texture = Volatile.Read(ref _pages[page]);
+                if (texture is not null && (!texture.IsReady || texture.IsCarryingAWrite))
+                {
+                    waiting++;
+                }
+            }
+
+            return new TextFrameReport(_glyphsDrawn, _glyphsPending, waiting, _supply.Statistics);
+        }
+    }
+
+    private int PageSize => _supply.Atlas.PageSize;
+
+    private int BytesPerRow => PageSize * OffscreenTarget.BytesPerPixel;
+
+    /// <summary>
+    /// Opens a frame on the frame thread: it starts this frame's counts again from nothing and takes in the
+    /// glyphs the rasterizing has placed since the last one (<see cref="GlyphSupply.StartFrame"/>).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Another thread has already started a frame.</exception>
+    public void StartFrame()
+    {
+        _glyphsDrawn = 0;
+        _glyphsPending = 0;
+        _supply.StartFrame();
+    }
+
+    /// <summary>
+    /// Draws laid-out glyphs, on the frame thread. The glyphs are where <see cref="TextLayout.Of"/> put
+    /// them, relative to <paramref name="origin"/>: a pen on the first line's baseline. Allocates nothing.
+    /// </summary>
+    /// <param name="pass">The pass the text is drawn into, which already has its camera.</param>
+    /// <param name="glyphs">The glyphs a layout wrote, in the order it wrote them.</param>
+    /// <param name="font">The number the glyphs' font was registered under.</param>
+    /// <param name="pixelSize">The size the glyphs were laid out at.</param>
+    /// <param name="origin">Where the pen starts: the left edge and the first line's baseline.</param>
+    /// <param name="tint">The colour the glyphs are drawn in, alpha premultiplied.</param>
+    /// <param name="sortKey">The sort key every glyph is drawn with, as any other sprite.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// No font is registered under <paramref name="font"/>, or the size is not one
+    /// <see cref="GlyphAtlas.PixelSizeFor"/> accepts.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">No frame is running, or the pass has no camera.</exception>
+    public void Draw(
+        RenderPass pass,
+        ReadOnlySpan<LaidOutGlyph> glyphs,
+        int font,
+        int pixelSize,
+        Vector2 origin,
+        Rgba tint,
+        int sortKey = 0)
+    {
+        // Coverage is sampled one texel to one pixel, so point sampling is exact and never bleeds in a
+        // neighbour's padding.
+        var material = new Material(TextureFilter.Nearest);
+        foreach (var glyph in glyphs)
+        {
+            if (!_supply.TryGet(font, pixelSize, glyph.Glyph, out var placed))
+            {
+                _glyphsPending++;
+                continue;
+            }
+
+            if (placed.Width == 0)
+            {
+                // A glyph with nothing to draw, such as a space, which is on no page.
+                continue;
+            }
+
+            var texture = Volatile.Read(ref _pages[placed.Page]);
+            if (texture is null || !texture.IsReady)
+            {
+                _glyphsPending++;
+                continue;
+            }
+
+            _renderer.DrawSprite(
+                pass,
+                texture,
+                material,
+                new Sprite(
+                    origin + new Vector2(glyph.X + placed.Left, glyph.Y + placed.Top),
+                    new Vector2(placed.Width, placed.Height),
+                    new TexelRect(placed.X, placed.Y, placed.Width, placed.Height),
+                    tint,
+                    sortKey));
+            _glyphsDrawn++;
+        }
+    }
+
+    /// <summary>
+    /// Rasterizes what this frame's budget allows and gives the rows that landed on a page to the renderer,
+    /// on the thread that calls it: rasterizing a glyph and expanding a page's coverage into colours are
+    /// heavy one-off work, so neither runs on the frame thread (design section 4.2). Answers how many glyphs
+    /// it rasterized.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The frame thread called it, or another thread is rasterizing for this atlas already.
+    /// </exception>
+    public int SendGlyphsToTheGpu()
+    {
+        var rasterized = _supply.Rasterize();
+        for (var page = 0; page < _pages.Length; page++)
+        {
+            Send(page);
+        }
+
+        return rasterized;
+    }
+
+    /// <summary>
+    /// Gives the pages' textures up. A page with rows still on their way to the GPU refuses, so run frames
+    /// until <see cref="TextFrameReport.PagesWaitingForTheGpu"/> is zero before disposing.
+    /// </summary>
+    public void Dispose()
+    {
+        for (var page = 0; page < _pages.Length; page++)
+        {
+            var texture = Volatile.Read(ref _pages[page]);
+            Volatile.Write(ref _pages[page], null);
+            texture?.Dispose();
+        }
+    }
+
+    private void Send(int page)
+    {
+        var texture = Volatile.Read(ref _pages[page]);
+        if (texture is null)
+        {
+            // The whole page goes first, so the room between the glyphs on it is the nothing the atlas holds
+            // there and not whatever the GPU's memory held.
+            if (!_supply.Atlas.TryTakeWrittenRows(page, out _, out _))
+            {
+                return;
+            }
+
+            var whole = Colours(page);
+            Expand(page, 0, PageSize, whole);
+            Volatile.Write(ref _pages[page], _renderer.CreateTexture(PageSize, PageSize, whole));
+            return;
+        }
+
+        // A page whose last rows are still on their way keeps the rows that landed since for the next call:
+        // the renderer carries one write of a texture at a time.
+        if (!texture.IsReady || texture.IsCarryingAWrite)
+        {
+            return;
+        }
+
+        if (!_supply.Atlas.TryTakeWrittenRows(page, out var firstRow, out var rows))
+        {
+            return;
+        }
+
+        var colours = Colours(page);
+        Expand(page, firstRow, rows, colours);
+        _renderer.WriteTexture(
+            texture, firstRow, rows, colours.AsMemory(firstRow * BytesPerRow, rows * BytesPerRow));
+    }
+
+    private byte[] Colours(int page) =>
+        _colours[page] ??= new byte[PageSize * PageSize * OffscreenTarget.BytesPerPixel];
+
+    private void Expand(int page, int firstRow, int rows, byte[] colours)
+    {
+        var coverage = _supply.Atlas.CoverageOf(page);
+        for (var pixel = firstRow * PageSize; pixel < (firstRow + rows) * PageSize; pixel++)
+        {
+            colours.AsSpan(pixel * OffscreenTarget.BytesPerPixel, OffscreenTarget.BytesPerPixel)
+                .Fill(coverage[pixel]);
+        }
+    }
+}

@@ -46,5 +46,6 @@
     <Project Path="tests/Economicon.Session.Tests/Economicon.Session.Tests.csproj" />
     <Project Path="tests/TestMod.Presentation.Tests/TestMod.Presentation.Tests.csproj" />
     <Project Path="tests/Economicon.UI.Tests/Economicon.UI.Tests.csproj" />
+    <Project Path="tests/Economicon.UI.Rendering.Tests/Economicon.UI.Rendering.Tests.csproj" />
   </Folder>
 </Solution>

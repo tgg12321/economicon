@@ -107,6 +107,11 @@ public sealed partial class GlyphSupply
     public int PixelBudgetPerFrame => _pixelBudgetPerFrame;
 
     /// <summary>
+    /// The atlas the glyphs are kept on, for whoever sends its pages to the GPU on the rasterizing thread.
+    /// </summary>
+    internal GlyphAtlas Atlas => _atlas;
+
+    /// <summary>
     /// What the atlas can say about itself, for the frame thread. Reading it allocates nothing.
     /// </summary>
     public AtlasStatistics Statistics => new(
