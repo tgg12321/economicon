@@ -923,3 +923,9 @@ refused as a usage error naming what a picture is of (exit 2). No file was left 
   store itself, which is where the count lives.
 - A picture of a store with more cells than a PNG row can hold is untested: the largest grid in the repo is
   the autosave scenario's 1000 by 1000, which the hand check above drew.
+- Six fast tests ran over the 3 s limit on a loaded PC right after this task's hand checks (3.6 s to 4.4 s:
+  two scheduler and tick tests, four source-scanning tests), while the same run's build took 108 s against
+  its usual 23 s. The next run with the machine quiet was green in 50 s with every test well inside the
+  limit. Nothing here is theirs to fix - they are untouched by T8 - but the source-scanning tests
+  (`EngineSources_NameTheStandInModNowhere` and the three pack tests) walk the whole tree on every run and
+  have the least headroom, so they are the ones to speed up if this recurs.
