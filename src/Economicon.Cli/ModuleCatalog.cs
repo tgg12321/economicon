@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
 using Economicon.Sim;
 
 namespace Economicon.Cli;
@@ -52,6 +53,13 @@ public sealed class ModuleCatalog
 
     /// <summary>Every module in the catalog as <c>pack:name version</c>, in the order it was handed in.</summary>
     internal string NamesWithVersions => string.Join(", ", _modules.Select(module => module.ToString()));
+
+    /// <summary>
+    /// Makes the module of this ID, or answers null where the catalog has none. This is what a replay is
+    /// played back against: a replay names its modules by ID and version, and the version it names is
+    /// judged by the playback itself, which refuses a replay no module of the catalog answers for.
+    /// </summary>
+    internal IModule? New(NamespacedId id) => Array.Find(_modules, module => module.Id == id)?.New();
 
     /// <summary>
     /// Makes one module for each the scenario names, in the order the scenario names them. A world is built

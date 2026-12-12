@@ -642,3 +642,140 @@ lists in `RunsFolder`, `RunReportTests` and `HitchCaptureTests` gained `replay.e
   wrote into its folder between the two calls; run IDs are never reused.
 - A run whose world cannot be built leaves neither file, as before. Nothing names the replay in `log.jsonl`;
   `report.json` is the only place a reader learns the name.
+
+## 2026-12-12 — T6: replay a recording, through the public call and `econ replay`
+
+**What changed.** A recording now plays back, from the replay file alone, two ways.
+
+*The public call* (`src/Economicon.Persistence/ReplayedRun.cs`, with `ReplayWorldHost` and
+`ReplayDifference`). Its shape, as built, is what `m2-diff-bisect` and `m2-invariants-bundles` use:
+
+- `ReplayedRun.Of(Replay replay, Func<NamespacedId, IModule?> modules, ReplayWorldHost host)` rebuilds the
+  world the replay recorded, ready at tick 0. **Modules come in as a delegate**, not as a catalog type: the
+  caller is asked for the module of an ID and answers it or null, so Persistence knows nothing of the CLI's
+  `ModuleCatalog`, a mod's own list, or a test's single module. A replay names its modules by ID *and*
+  version; the playback refuses one the caller cannot answer for, or answers with a different version, with
+  `InvalidOperationException` naming the module and the version wanted. `ReplayWorldHost` carries the five
+  services a world needs from its host (`TimeProvider`, `JsonLinesLog`, `MetricSampler`, `Profiler`,
+  `JobScheduler`); every other world input — seed, capacities, the hash and checkpoint intervals — comes off
+  the replay, never from the caller, which is what makes the playback a function of the file.
+- **It stops where it is told.** `PlayTo(long tick)` advances to that tick and no further, and may be called
+  again to go on; `PlayToTheEnd()` runs to the last tick the replay recorded. **The world stays reachable**
+  the whole time as the `World` property, so a caller can inspect, query or hash it between two `PlayTo`
+  calls — that is the seam a bisect walks and an invariant bundle reads.
+- **It hashes every store at every tick the recording hashed**, by the recording's own rule: at a tick the
+  replay's checkpoint interval lands on it takes `World.FinalStateHash()`, in between
+  `World.StateHashNow()`, and compares with the checkpoint of that tick. `CheckpointsCompared`,
+  `FirstDifference` (tick, recorded hash, played hash) and `LastPlayedHash` are the result; the playback does
+  not stop at a difference, so a caller sees the whole trail and the first divergence.
+
+*The verb* `econ replay <replay> [--json] [--threads <count>]`
+(`src/Economicon.Cli/ReplayCommand.cs`, `ReplayOptions.cs`, `ReplaySummary.cs`, `ReplayedModule.cs`), wired
+into the verb table and given `ModuleCatalog.New(NamespacedId)` as its module source. It leaves no run
+folder: a playback is an answer, not a recording of its own. Exit 0 every checkpoint compared and equal,
+1 a hash differs or a checkpoint is at no tick this world hashes, 2 a command line, path or module list it
+cannot take, 3 a system threw while playing back.
+
+**Evidence.**
+
+- `GREEN in 31.6s` — build 17.4s, tests (fast) 11.9s, guard scan 2.3s.
+- `tests/Economicon.Persistence.Tests/ReplayedRunTests.cs` (8) and `ReplayedRunCostTests.cs`: a replay plays
+  back to equal hashes, `PlayTo` stops where told and resumes, a changed command is caught at the first
+  checkpoint that differs, a missing or differently versioned module is refused by name, and a tick of
+  playback allocates 0 bytes.
+- `tests/Economicon.Cli.Tests/ReplayCommandTests.cs` (16, two of them `[Category("Slow")]`):
+  `Replay_OfAShippedScenariosRecording_MatchesEveryCheckpoint` over all four shipped scenarios asserts
+  exit 0, nothing on error, and that the playback's checkpoint count, compared count and final hash equal
+  the run's own report hash trail;
+  `Replay_OnAnotherThreadCountThanTheRecordings_MatchesEveryCheckpoint` records at 1 and plays back at 8 and
+  the other way round; `Replay_OfAReplayWithOneCommandChanged_SaysTheFirstTickThatDiffers` (and its `--json`
+  twin) exits 1 naming the tick and both hashes; `…WhoseSystemThrowsWhilePlayedBack_NamesTheTickAndTheSystem`
+  exits 3; the four exit-2 tests cover a bad command line, a path that is no file, a folder, bytes that are
+  no replay, and a module this binary has not.
+- **Looked at by hand** (visibility rule): the turn-order scenario run with `econ run … --json`, then its
+  run folder's replay file played back with `econ replay … --json`:
+
+```
+{"scenario":"engine:turn-order","pass":true,"runId":"20261212-111935-c5e6b6","folder":"…","report":"report.json","replay":"replay.erpl","seed":1,"ticksRun":6,"ticks":6,"systems":1,"assertions":{"total":6,"failed":0,"listed":[]},"errors":{"total":0,"listed":[]},"commands":{"submitted":10,"applied":9,"rejected":1}}
+
+{"pass":true,"formatVersion":1,"simulationVersion":1,"modules":[{"id":"engine:turn-order","version":"1.0.0"}],"seed":1,"ticks":6,"checkpoints":6,"checkpointsCompared":6,"firstDifferingTick":null,"recordedHash":null,"playedHash":null,"finalHash":"db328d2d95c105c5","milliseconds":13}
+```
+
+  The run's report hash trail ends `(5, db328d2d95c105c5)`, the same final hash the playback reports. The
+  same file with `--threads 8` printed `Played the replay back: 6 of 6 checkpoints over 6 ticks. Pass.` and
+  `Final hash db328d2d95c105c5`, exit 0; a replay file that is not there printed
+  `Cannot read 'nope.erpl': Could not find file '…'`, exit 2; `econ help` lists the verb with its two
+  options and all four exit codes.
+
+### Decision: how a caller supplies the modules a replay names (T6, 2026-12-12)
+
+**Question:** Persistence has to make the modules a replay names, but the engine's tier order puts the
+module catalogs above it (`ModuleCatalog` is the CLI's, a game's or a mod's is its own). What does the
+public call take?
+
+**Options:**
+
+- *An interface, `IModuleSource`*: a named seam, but one implementation exists (the CLI's catalog) and the
+  code-quality rule asks for a delegate until there are two real callers. It would also put a Persistence
+  interface in every caller's type list for one method.
+- *A `ReplayModule[]`-to-`IModule[]` array the caller pre-builds*: the caller would have to match the
+  replay's modules itself, which is the version check the playback has to do anyway, in every caller.
+- *Chosen: `Func<NamespacedId, IModule?>`.* One argument, nothing to implement: the CLI passes
+  `catalog.New`, a test passes a lambda over one module, a mod passes its own list's lookup. The version
+  check and its message stay in one place, inside the playback, so every caller refuses the same replays.
+
+**Sources (this repo, this session):** the tier table in `docs/design/2026-12-04-engine-design.md` §4 —
+Persistence sits below Session and the CLI, so it cannot name their types; `.claude/rules/code-quality.md`
+("Prefer concrete `sealed` types; use a delegate for a single seam"); `WorldBuilder.Module` already takes
+modules as instances, so a delegate that makes one fits the existing build path with no adapter.
+
+**To change it later:** an interface could wrap the delegate without touching the playback; the argument
+type is one line at four call sites.
+
+### Decision: what makes `econ replay` exit 1 (T6, 2026-12-12)
+
+**Question:** is a differing hash the only failure, or does an uncompared checkpoint fail too?
+
+**Options:** *a difference alone* — simple, but `Replay.ReadFrom` does not require a replay's checkpoints to
+be at ticks a world of those inputs hashes (`ReplayReadLimits` bounds their count, not their ticks), so a
+replay whose checkpoints sit on ticks the playback never compares would exit 0 having compared nothing.
+*A difference or an uncompared checkpoint* — `pass` is `FirstDifference is null && CheckpointsCompared ==
+replay.Checkpoints.Count`, so every checkpoint the file holds must have been compared and matched.
+
+**Chosen:** the second. A playback that walks past a checkpoint in silence is not a replay that played back,
+and a tampered file is exactly what the verb exists to catch. The text answer names how many checkpoints
+were left uncompared; the JSON carries `checkpoints` and `checkpointsCompared` side by side so a tool can
+tell the two failures apart.
+
+### Decision: who measures how long a playback took (T6, 2026-12-12)
+
+**Question:** acceptance 5 wants the time taken in `econ replay --json`, but Persistence is a simulation-tier
+assembly that may not read a clock.
+
+**Options:** *the playback reports it* — would need a wall clock inside a `<EconomiconSimTier>` assembly,
+which `.claude/rules/determinism.md` bans and `quality/BannedSymbols.Sim.txt` makes a build error. *the CLI
+measures it* — the verb takes `TimeProvider.GetTimestamp()` either side of `PlayToTheEnd()` and reports whole
+milliseconds.
+
+**Chosen:** the CLI measures it, as `long milliseconds`. Whole milliseconds also make the field stable in the
+golden: the tests' `FakeClock` ticks a microsecond per read, so the pinned JSON reads `0` while a real
+playback of the same scenario reads `13`.
+
+**Notes for review added by this change.**
+
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt : changed (the declared public API)`: T6's whole point
+  is a public replay call — `ReplayedRun` with `Of`, `PlayTo`, `PlayToTheEnd`, `World`, `Ticks`,
+  `CheckpointsCompared`, `FirstDifference` and `LastPlayedHash`, plus `ReplayWorldHost` and
+  `ReplayDifference`. `LastPlayedHash` is on it because the hash trail ends at the last checkpoint compared
+  and only the playback knows it: recomputing a final hash in the CLI would use the wrong rule at a tick the
+  checkpoint interval lands on.
+- `tests/Economicon.Cli.Tests/ReplayJson.verified.txt : changed (golden files)`: a new golden, pinning
+  `econ replay --json` field for field over the replay of the shipped `turn-order` scenario (acceptance 5).
+
+**Follow-ups** (not tasks):
+
+- The verb reads the replay with a default `ReplayReadLimits`. Nothing on the command line raises them, so a
+  replay recorded past a default limit cannot be played back without a rebuild; no scenario in the repo
+  comes near one.
+- A playback's own hash trail is not printed, only its last hash and the first difference. `econ hash-trail`
+  reads a run folder's report; a trail straight off a playback is what `m2-diff-bisect` will want.

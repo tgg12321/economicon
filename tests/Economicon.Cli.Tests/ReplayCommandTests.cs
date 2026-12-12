@@ -1,0 +1,431 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text;
+using System.Text.Json;
+using Economicon.Core;
+using Economicon.Persistence;
+using Economicon.Sim;
+using Economicon.Testing;
+using NUnit.Framework;
+
+namespace Economicon.Cli.Tests;
+
+/// <summary>
+/// The verb <c>econ replay &lt;replay&gt;</c>: a recorded run played back from its replay alone and held to
+/// the hash of every checkpoint the recording took (design section 6). What the verb says is what a tool
+/// acts on: exit 0 with every checkpoint equal, the first tick whose hash differs, or the tick and system a
+/// playback threw in.
+/// </summary>
+public class ReplayCommandTests
+{
+    private const int Ok = 0;
+    private const int Differed = 1;
+    private const int UsageError = 2;
+    private const int EngineError = 3;
+
+    private const string OneThread = "1";
+    private const string EightThreads = "8";
+
+    private const string ReplayFile = "replay.erpl";
+
+    // The tick the throwing module breaks on while the replay plays back, and the one that never breaks,
+    // which is what records the replay: a whole recording played back by a module that has started throwing.
+    private const int FailsAt = 3;
+    private const int NeverFails = -1;
+
+    // The turn-order scenario's first order is a mark of 1 applied in its tick 1, so a replay whose first
+    // order carries another mark writes another trail from that tick on, and the hash of that checkpoint is
+    // the first that differs.
+    private const byte AnotherMark = 2;
+    private const int TheFirstMarkedTick = 1;
+
+    private static readonly DateTimeOffset Now = new(2026, 12, 12, 9, 0, 0, TimeSpan.Zero);
+
+    private RunsFolder _runs = null!;
+    private ScenarioFolder _files = null!;
+
+    [SetUp]
+    public void MakeTheFolders()
+    {
+        _runs = RunsFolder.Create();
+        _files = ScenarioFolder.Create();
+    }
+
+    [TearDown]
+    public void RemoveTheFolders()
+    {
+        _runs.Dispose();
+        _files.Dispose();
+    }
+
+    /// <summary>
+    /// Every scenario the engine ships plays back from its replay alone: the world rebuilt from what the
+    /// replay records, the orders it logged applied again, every checkpoint the run took equal, and the
+    /// playback ending on the hash the run ended on.
+    /// </summary>
+    [TestCase("diag-load.json")]
+    [TestCase("turn-order.json")]
+    [TestCase("autosave-load.json", Category = "Slow")]
+    [TestCase("core-load.json", Category = "Slow")]
+    public void Replay_OfTheReplayOfAScenarioTheEngineShips_MatchesEveryCheckpointAndEndsOnTheRunsFinalHash(
+        string file)
+    {
+        var folder = TheRunOf(Shipped(file));
+        var trail = TheHashTrailIn(folder);
+
+        var exitCode = ReplayOf(folder, out var output, out var error, "--json");
+
+        var summary = JsonDocument.Parse(output).RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, error), Is.EqualTo((Ok, string.Empty)));
+            Assert.That(summary.GetProperty("pass").GetBoolean(), Is.True);
+            Assert.That(summary.GetProperty("checkpoints").GetInt32(), Is.EqualTo(trail.Length));
+            Assert.That(summary.GetProperty("checkpointsCompared").GetInt32(), Is.EqualTo(trail.Length));
+            Assert.That(summary.GetProperty("finalHash").GetString(), Is.EqualTo(trail[^1]));
+            Assert.That(summary.GetProperty("firstDifferingTick").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        });
+    }
+
+    /// <summary>
+    /// A replay plays back the same however many threads it is played on, whichever count recorded it: the
+    /// thread count is the host's and not the world's, so it is not in the replay at all
+    /// (.claude/rules/determinism.md, thread counts 1 and 8).
+    /// </summary>
+    [TestCase(OneThread, EightThreads)]
+    [TestCase(EightThreads, OneThread)]
+    public void Replay_OnAnotherThreadCountThanTheRecordings_MatchesEveryCheckpoint(
+        string recording, string playback)
+    {
+        var folder = TheRunOn(Shipped("turn-order.json"), recording);
+        var trail = TheHashTrailIn(folder);
+
+        var exitCode = ReplayOn(folder, playback, out var output, out var error, "--json");
+
+        var summary = JsonDocument.Parse(output).RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, error), Is.EqualTo((Ok, string.Empty)));
+            Assert.That(summary.GetProperty("checkpointsCompared").GetInt32(), Is.EqualTo(trail.Length));
+            Assert.That(summary.GetProperty("finalHash").GetString(), Is.EqualTo(trail[^1]));
+        });
+    }
+
+    /// <summary>
+    /// A replay with one order changed is another run: the verb says which checkpoint tick first differs and
+    /// both of its hashes, and exits 1, so a tool comparing two runs has the tick to look at.
+    /// </summary>
+    [Test]
+    public void Replay_OfAReplayWithOneOrderChanged_NamesTheFirstTickThatDiffersWithBothHashes()
+    {
+        var folder = TheRunOf(Shipped("turn-order.json"));
+        var recorded = TheHashTrailIn(folder)[TheFirstMarkedTick];
+        var path = _files.WriteBytes("changed.erpl", WithAnotherFirstMark(TheReplayIn(folder)));
+
+        var exitCode = ReplayThe(path, out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, error), Is.EqualTo((Differed, string.Empty)));
+            Assert.That(output, Does.Contain($"tick {TheFirstMarkedTick}"));
+            Assert.That(output, Does.Contain(recorded));
+            Assert.That(TheHashesIn(output), Has.Length.EqualTo(2));
+        });
+    }
+
+    // The same difference as JSON: which tick, and both hashes beside it, for the tool that reads it.
+    [Test]
+    public void Replay_OfAReplayWithOneOrderChanged_WithJson_GivesTheTickAndBothHashes()
+    {
+        var folder = TheRunOf(Shipped("turn-order.json"));
+        var recorded = TheHashTrailIn(folder)[TheFirstMarkedTick];
+        var path = _files.WriteBytes("changed.erpl", WithAnotherFirstMark(TheReplayIn(folder)));
+
+        var exitCode = ReplayThe(path, out var output, out _, "--json");
+
+        var summary = JsonDocument.Parse(output).RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(Differed));
+            Assert.That(summary.GetProperty("pass").GetBoolean(), Is.False);
+            Assert.That(summary.GetProperty("firstDifferingTick").GetInt64(), Is.EqualTo(TheFirstMarkedTick));
+            Assert.That(summary.GetProperty("recordedHash").GetString(), Is.EqualTo(recorded));
+            Assert.That(summary.GetProperty("playedHash").GetString(), Is.Not.EqualTo(recorded));
+        });
+    }
+
+    /// <summary>
+    /// A system that throws while the replay plays back is an engine error, not a difference: the verb names
+    /// the tick, the system and the module, and exits 3.
+    /// </summary>
+    [Test]
+    public void Replay_OfAReplayWhoseSystemThrowsWhilePlayedBack_NamesTheTickAndTheSystem()
+    {
+        var folder = TheRunOf(_files.Write(ThrowingScenario), new ModuleCatalog(() => new ThrowingModule(NeverFails)));
+
+        var exitCode = ReplayOf(
+            folder, new ModuleCatalog(() => new ThrowingModule(FailsAt)), out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(EngineError));
+            Assert.That(error, Does.Contain($"tick {FailsAt}"));
+            Assert.That(error, Does.Contain(ThrowingModule.SystemId));
+            Assert.That(error, Does.Contain(ThrowingModule.Named));
+            Assert.That(error, Does.Contain(ThrowingModule.Said));
+            Assert.That(output, Is.Empty);
+        });
+    }
+
+    // A command line the verb cannot take says what it takes: no replay at all, or an option it has not.
+    [TestCase("")]
+    [TestCase("--nonsense")]
+    public void Replay_WithACommandLineItCannotTake_SaysWhatItTakes(string option)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            option.Length == 0 ? ["replay"] : ["replay", option],
+            output,
+            error,
+            new FakeClock(Now),
+            ModuleCatalog.OfTheEngine);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+            Assert.That(error.ToString(), Does.Contain(Verbs.Replay.Usage));
+            Assert.That(output.ToString(), Is.Empty);
+        });
+    }
+
+    // A replay this host cannot read is a usage error naming the path: a file that is not there, a folder,
+    // and bytes that are no replay at all.
+    [Test]
+    public void Replay_OfAFileThatIsNotThere_SaysSoWithThePath()
+    {
+        var path = _files.PathOf("no-such-run.erpl");
+
+        var exitCode = ReplayThe(path, out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+            Assert.That(error, Does.Contain(path));
+            Assert.That(output, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void Replay_OfAFolder_SaysSoWithThePath()
+    {
+        var exitCode = ReplayThe(_files.Path, out _, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+            Assert.That(error, Does.Contain(_files.Path));
+        });
+    }
+
+    [Test]
+    public void Replay_OfBytesThatAreNoReplay_SaysSoWithThePath()
+    {
+        var path = _files.WriteBytes("not-a-replay.erpl", Encoding.UTF8.GetBytes("this is not a replay"));
+
+        var exitCode = ReplayThe(path, out _, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+            Assert.That(error, Does.Contain(path));
+        });
+    }
+
+    /// <summary>
+    /// A replay recorded by a module this binary has not cannot be played back: the verb says which module
+    /// the replay names and which ones it has, and exits 2.
+    /// </summary>
+    [Test]
+    public void Replay_OfAReplayRecordedByAModuleThisBinaryHasNot_SaysWhichModuleAndWhatItHas()
+    {
+        var folder = TheRunOf(_files.Write(ThrowingScenario), new ModuleCatalog(() => new ThrowingModule(NeverFails)));
+
+        var exitCode = ReplayOf(folder, out _, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+            Assert.That(error, Does.Contain(ThrowingModule.Named));
+            Assert.That(error, Does.Contain("diag:load"));
+        });
+    }
+
+    /// <summary>
+    /// What <c>econ replay --json</c> says, field for field, over the replay of a scenario the engine ships:
+    /// the engine behaviour it was recorded on, its modules, its seed, how many ticks and checkpoints it
+    /// holds, how many were compared, which tick differed and what the playback cost.
+    /// </summary>
+    [Test]
+    public void Replay_WithJson_SaysWhatThePlaybackFoundFieldForField()
+    {
+        var folder = TheRunOf(Shipped("turn-order.json"));
+
+        ReplayOf(folder, out var output, out _, "--json");
+
+        Golden.Verify(output, "ReplayJson");
+    }
+
+    private static string Shipped(string file) => Path.Combine(AppContext.BaseDirectory, "scenarios", file);
+
+    private static Replay TheReplayIn(string folder)
+    {
+        using var file = File.OpenRead(Path.Combine(folder, ReplayFile));
+        return Replay.ReadFrom(file, new ReplayReadLimits());
+    }
+
+    // The hash of every checkpoint of the run, as its report wrote them, in the order the run took them.
+    private static string[] TheHashTrailIn(string folder)
+    {
+        var report = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, "report.json"))).RootElement;
+        return
+        [
+            .. report.GetProperty("hashTrail").EnumerateArray()
+                .Select(checkpoint => checkpoint.GetProperty("hash").GetString()!),
+        ];
+    }
+
+    // Every word of what was said that is a hash as the engine writes one, so a message is held to naming
+    // both of them and no more.
+    private static string[] TheHashesIn(string said) =>
+        [
+            .. said.Split(' ', '\n', '\r', ',', '.')
+                .Where(word => word.Length == ReportJson.HexDigitsOfAHash && word.All(char.IsAsciiHexDigitLower)),
+        ];
+
+    /// <summary>
+    /// The replay again with its first order carrying another mark: every order of the recording recorded
+    /// afresh and every checkpoint it took written as it was, so the one byte is the only difference.
+    /// </summary>
+    private static byte[] WithAnotherFirstMark(Replay replay)
+    {
+        var orders = TheOrdersOf(replay);
+        orders[0].Payload[0] = AnotherMark;
+
+        using var changed = new MemoryStream();
+        using (var writer = new ReplayWriter(
+            changed, replay.WorldInputs, replay.Modules, TheCommandTypesOf(replay), commandLogCopy: null))
+        {
+            foreach (var order in orders)
+            {
+                writer.CommandLog.Record(
+                    new Command(order.Type, order.PlayerSlot, order.TargetTick, order.Sequence, order.Payload));
+            }
+
+            writer.Flush();
+            foreach (var checkpoint in replay.Checkpoints)
+            {
+                writer.Checkpoint(checkpoint.Tick, checkpoint.Hash);
+            }
+        }
+
+        return changed.ToArray();
+    }
+
+    private static RecordedOrder[] TheOrdersOf(Replay replay)
+    {
+        var reader = new CommandLogReader(replay.CommandLog.Span);
+        var orders = new List<RecordedOrder>();
+        while (reader.TryReadNext(out var command))
+        {
+            orders.Add(new RecordedOrder(
+                command.Type,
+                command.PlayerSlot,
+                command.TargetTick,
+                command.Sequence,
+                command.Payload.ToArray()));
+        }
+
+        return [.. orders];
+    }
+
+    private static NamespacedId[] TheCommandTypesOf(Replay replay) =>
+        [.. new CommandLogReader(replay.CommandLog.Span).CommandTypes];
+
+    // A scenario of the module that throws on one tick, with a checkpoint every tick, so a playback of it
+    // compares the ticks before the one that throws.
+    private static string ThrowingScenario =>
+        $$"""
+        {
+          "formatVersion": 2,
+          "name": "test:replay-back",
+          "modules": [{ "id": "{{ThrowingModule.Named}}", "version": "1.0.0" }],
+          "seed": 7,
+          "ticks": 6,
+          "settings": { "checkpointInterval": 1 },
+          "assertions": []
+        }
+        """;
+
+    private string TheRunOf(string path) => TheRunOf(path, ModuleCatalog.OfTheEngine, OneThread);
+
+    private string TheRunOn(string path, string threads) => TheRunOf(path, ModuleCatalog.OfTheEngine, threads);
+
+    private string TheRunOf(string path, ModuleCatalog catalog) => TheRunOf(path, catalog, OneThread);
+
+    private string TheRunOf(string path, ModuleCatalog catalog, string threads)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var exitCode = Program.Run(
+            ["run", path, "--runs", _runs.Path, "--threads", threads],
+            output,
+            error,
+            new FakeClock(Now),
+            catalog);
+        Assert.That(
+            (exitCode, error.ToString()),
+            Is.EqualTo((Ok, string.Empty)),
+            "the recording a playback is held to has to be a run that happened");
+        return _runs.Runs()[0];
+    }
+
+    private static int ReplayOf(string folder, out string output, out string error, params string[] options) =>
+        ReplayThe(Path.Combine(folder, ReplayFile), ModuleCatalog.OfTheEngine, OneThread, out output, out error, options);
+
+    private static int ReplayOn(
+        string folder, string threads, out string output, out string error, params string[] options) =>
+        ReplayThe(Path.Combine(folder, ReplayFile), ModuleCatalog.OfTheEngine, threads, out output, out error, options);
+
+    private static int ReplayOf(
+        string folder, ModuleCatalog catalog, out string output, out string error, params string[] options) =>
+        ReplayThe(Path.Combine(folder, ReplayFile), catalog, OneThread, out output, out error, options);
+
+    private static int ReplayThe(string path, out string output, out string error, params string[] options) =>
+        ReplayThe(path, ModuleCatalog.OfTheEngine, OneThread, out output, out error, options);
+
+    private static int ReplayThe(
+        string path,
+        ModuleCatalog catalog,
+        string threads,
+        out string output,
+        out string error,
+        params string[] options)
+    {
+        using var written = new StringWriter();
+        using var problems = new StringWriter();
+        var exitCode = Program.Run(
+            ["replay", path, "--threads", threads, .. options],
+            written,
+            problems,
+            new FakeClock(Now),
+            catalog);
+        output = written.ToString();
+        error = problems.ToString();
+        return exitCode;
+    }
+
+    private readonly record struct RecordedOrder(
+        NamespacedId Type, int PlayerSlot, long TargetTick, long Sequence, byte[] Payload);
+}

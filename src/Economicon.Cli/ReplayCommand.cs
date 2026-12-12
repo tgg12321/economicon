@@ -1,0 +1,208 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json;
+using Economicon.Core;
+using Economicon.Core.Jobs;
+using Economicon.Persistence;
+using Economicon.Sim;
+using Microsoft.Extensions.Logging;
+
+namespace Economicon.Cli;
+
+/// <summary>
+/// The verb <c>econ replay &lt;replay&gt;</c>: rebuilds the world from a replay file alone, hands it the
+/// commands the recording logged, and holds the playback to the state hash of every checkpoint the
+/// recording took (design section 6). It leaves no run folder: a playback produces an answer, not a
+/// recording of its own. <see cref="Program"/> dispatches to it.
+/// </summary>
+internal static class ReplayCommand
+{
+    // A playback keeps the latest tick's zones and metric samples alone, as a scenario run does: nothing
+    // reads an earlier tick's, and a playback of a million ticks holds no more than one of ten.
+    private const int TheLatestTickAlone = 1;
+
+    internal static int Run(
+        string[] options, TextWriter output, TextWriter error, TimeProvider time, ModuleCatalog catalog)
+    {
+        if (!TheCommandLine(options, out var line))
+        {
+            error.WriteLine($"Usage: {Verbs.Replay.Usage}. Got: econ replay {string.Join(' ', options)}");
+            return ExitCode.UsageError;
+        }
+
+        if (!TheReplayIn(line.ReplayFile, error, out var replay))
+        {
+            return ExitCode.UsageError;
+        }
+
+        return PlayItBack(replay, line, output, error, time, catalog);
+    }
+
+    // A replay comes off a disk, out of a bug report or from another player: a path that is no file, a
+    // folder, and bytes that are no replay this build reads are all wrong with what the command line named,
+    // and every message says which path it was.
+    private static bool TheReplayIn(string path, TextWriter error, out Replay replay)
+    {
+        try
+        {
+            using var file = File.OpenRead(path);
+            replay = Replay.ReadFrom(file, new ReplayReadLimits());
+            return true;
+        }
+        catch (IOException cannotRead)
+        {
+            error.WriteLine($"Cannot read '{path}': {cannotRead.Message}");
+        }
+        catch (UnauthorizedAccessException cannotRead)
+        {
+            error.WriteLine($"Cannot read '{path}': {cannotRead.Message}");
+        }
+        catch (ByteFormatException notAReplay)
+        {
+            error.WriteLine($"Cannot read '{path}': {notAReplay.Message}");
+        }
+
+        replay = null!;
+        return false;
+    }
+
+    private static int PlayItBack(
+        Replay replay, ReplayOptions line, TextWriter output, TextWriter error, TimeProvider time,
+        ModuleCatalog catalog)
+    {
+        using var jobs = new JobScheduler(line.JobThreads ?? JobThreads.Default);
+        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        using var metrics = new MetricSampler(TheLatestTickAlone);
+        var host = new ReplayWorldHost
+        {
+            Time = time,
+            Log = log,
+            Metrics = metrics,
+            Profiler = new Profiler(time, TheLatestTickAlone, jobs.ThreadCount),
+            Jobs = jobs,
+        };
+
+        ReplayedRun played;
+        try
+        {
+            played = ReplayedRun.Of(replay, catalog.New, host);
+        }
+        catch (InvalidOperationException refused)
+        {
+            error.WriteLine(
+                $"Cannot play '{line.ReplayFile}' back: {refused.Message} It has: {catalog.NamesWithVersions}.");
+            return ExitCode.UsageError;
+        }
+        catch (WorldLoadException cannotLoad)
+        {
+            error.WriteLine($"Cannot play '{line.ReplayFile}' back: {cannotLoad.Message}");
+            return ExitCode.UsageError;
+        }
+
+        // The time the playback took is read here and nowhere in the engine: a simulation assembly reads no
+        // clock (.claude/rules/determinism.md), so what a playback costs is the host's measurement.
+        var started = time.GetTimestamp();
+        try
+        {
+            played.PlayToTheEnd();
+        }
+        catch (Exception failure)
+        {
+            // The load boundary a host has around a module's code, as a scenario run has around a tick: what
+            // a system of the engine or of a mod threw while the replay played back is named with the tick,
+            // the system and that system's module, and never a stack trace a shell has to read.
+            error.WriteLine(TheErrorOf(played.World, log.System, failure));
+            return ExitCode.EngineError;
+        }
+
+        var milliseconds = (long)time.GetElapsedTime(started, time.GetTimestamp()).TotalMilliseconds;
+        return Answer(replay, played, line, output, milliseconds);
+    }
+
+    private static int Answer(
+        Replay replay, ReplayedRun played, ReplayOptions line, TextWriter output, long milliseconds)
+    {
+        // Every checkpoint the recording holds has to have been compared, not only every one the playback
+        // reached: a replay whose checkpoints are not the ticks a world of those inputs hashes is one the
+        // playback could walk past in silence, and that is not a replay that played back.
+        var pass = played.FirstDifference is null && played.CheckpointsCompared == replay.Checkpoints.Count;
+        if (line.AnswersInJson)
+        {
+            JsonAnswer.Write(
+                output,
+                JsonSerializer.Serialize(
+                    ReplaySummary.Of(replay, played, pass, milliseconds),
+                    EconJsonContext.Default.ReplaySummary));
+        }
+        else
+        {
+            Say(replay, played, pass, output);
+        }
+
+        return pass ? ExitCode.Ok : ExitCode.ScenarioFailed;
+    }
+
+    // The same facts the JSON summary holds, for a person to read. A difference is a result, not an error:
+    // it goes to the output, where the hashes a tool was asked for are.
+    private static void Say(Replay replay, ReplayedRun played, bool pass, TextWriter output)
+    {
+        var compared = FormattableString.Invariant(
+            $"{played.CheckpointsCompared} of {replay.Checkpoints.Count} checkpoints over {played.Ticks} ticks");
+        output.WriteLine($"Played the replay back: {compared}. {(pass ? "Pass" : "Fail")}.");
+        if (played.FirstDifference is { } first)
+        {
+            output.WriteLine(FormattableString.Invariant(
+                $"First difference at tick {first.Tick}: recorded {TrailRow.Hex(first.Recorded)}, played {TrailRow.Hex(first.Played)}"));
+        }
+        else if (!pass)
+        {
+            output.WriteLine(FormattableString.Invariant(
+                $"{replay.Checkpoints.Count - played.CheckpointsCompared} of the recording's checkpoints are at no tick this world hashes."));
+        }
+        else
+        {
+            output.WriteLine($"Final hash {TrailRow.Hex(played.LastPlayedHash)}");
+        }
+    }
+
+    // Which system was running: the one whose ID the world set on the log when it started it, which it
+    // leaves there when the system throws, and the module that registered that system.
+    private static string TheErrorOf(World world, string system, Exception failure)
+    {
+        var where = FormattableString.Invariant(
+            $"tick {world.Tick} in system '{system}' of module '{ModuleOf(world, system)}'");
+        return $"Engine error while playing back at {where}: {failure.Message}";
+    }
+
+    private static string ModuleOf(World world, string system)
+    {
+        for (var order = 0; order < world.SystemCount; order++)
+        {
+            if (string.Equals(world.GetSystem(order).ToString(), system, StringComparison.Ordinal))
+            {
+                return world.GetModule(order).ToString();
+            }
+        }
+
+        // A line written between two ticks belongs to no system, so neither does what failed there.
+        return "";
+    }
+
+    private static bool TheCommandLine(string[] options, out ReplayOptions line)
+    {
+        line = new ReplayOptions();
+        var rest = options.AsSpan();
+        while (rest.Length > 0)
+        {
+            var took = line.Take(rest);
+            if (took == 0)
+            {
+                return false;
+            }
+
+            rest = rest[took..];
+        }
+
+        return line.ReplayFile.Length > 0;
+    }
+}

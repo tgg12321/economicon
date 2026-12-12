@@ -197,6 +197,7 @@ Economicon.Persistence.ReplayWorldHost.Time.init -> void
 Economicon.Persistence.ReplayedRun
 Economicon.Persistence.ReplayedRun.CheckpointsCompared.get -> int
 Economicon.Persistence.ReplayedRun.FirstDifference.get -> Economicon.Persistence.ReplayDifference?
+Economicon.Persistence.ReplayedRun.LastPlayedHash.get -> ulong
 Economicon.Persistence.ReplayedRun.PlayTo(long tick) -> void
 Economicon.Persistence.ReplayedRun.PlayToTheEnd() -> void
 Economicon.Persistence.ReplayedRun.Ticks.get -> long

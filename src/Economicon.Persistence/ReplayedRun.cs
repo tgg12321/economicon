@@ -65,6 +65,12 @@ public sealed class ReplayedRun
     public ReplayDifference? FirstDifference { get; private set; }
 
     /// <summary>
+    /// The hash the playback made at the last checkpoint it compared, which is where its hash trail ends;
+    /// 0 before it has compared one.
+    /// </summary>
+    public ulong LastPlayedHash { get; private set; }
+
+    /// <summary>
     /// Rebuilds the world the replay recorded, ready at tick 0. The modules are asked for by id, so a caller
     /// supplies them however it holds them - a catalog, a mod's own list - without this assembly knowing of it.
     /// </summary>
@@ -214,6 +220,7 @@ public sealed class ReplayedRun
         var recorded = _checkpoints[_nextCheckpoint++];
         var played = tick % _checkpointInterval == 0 ? World.FinalStateHash() : World.StateHashNow();
         CheckpointsCompared++;
+        LastPlayedHash = played;
         if (played != recorded.Hash)
         {
             FirstDifference = new ReplayDifference(tick, recorded.Hash, played);
