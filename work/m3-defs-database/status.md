@@ -1,3 +1,3 @@
-**Now:** Every loaded item has a number you can look up both ways; all 8 steps done
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-12T00:12:00Z
+**Updated:** 2026-12-12T00:20:00Z
