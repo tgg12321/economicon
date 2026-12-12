@@ -19,7 +19,7 @@ public class EconProcessTests
     private const int UsageError = 2;
 
     /// <summary>A run takes about 0.1 s; half a minute means something is stuck.</summary>
-    private static readonly TimeSpan RunTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
 
     [Test]
     public async Task InfoJson_ExitsZero_WithTheOneJsonLineOnStandardOutput_AndNothingOnStandardError()

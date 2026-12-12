@@ -228,12 +228,12 @@ internal static class BenchCommand
                 // The files were checked before the first tick, so only something that happened since can
                 // bring us here. What the scenario measured is printed before the error all the same: it cost
                 // the whole pass and nothing is left of it otherwise.
-                WhatThePassLeft(scenario, judgement, recorded: null, time)
+                PassLeft.Of(scenario, judgement, recorded: null, time)
                     .WriteTo(text, recording: false);
                 return AnEngineError(error, cannotWrite.Message);
             }
 
-            var reported = WhatThePassLeft(scenario, judgement, recorded, time);
+            var reported = PassLeft.Of(scenario, judgement, recorded, time);
             scenarios.Add(reported);
             reported.WriteTo(text, recording is not null);
         }
@@ -261,30 +261,6 @@ internal static class BenchCommand
         return judgement;
     }
 
-    // What the scenario says about its own pass goes beside what the verb made of it. All read after the
-    // pass, so nothing a scenario does to say what it produced, what it counted, what its systems took or
-    // what its world's state came to is measured. A scenario that ran a world hands over its systems' raw
-    // times; the numbers a report carries are taken from them here, by the rule a tick's are taken by.
-    private static ScenarioReport WhatThePassLeft(
-        BenchmarkScenario scenario, ScenarioJudgement judgement, RecordedRun? recorded, TimeProvider time) =>
-        ScenarioReport.Of(
-            judgement,
-            recorded,
-            scenario.Produced?.Invoke(),
-            scenario.Counts?.Invoke(),
-            SystemsOf(scenario, time),
-            scenario.StateHashes?.Invoke()) with
-        {
-            ParallelWork = scenario.ParallelWork,
-            Saves = SavesOf(scenario, time),
-            Publications = PublicationsOf(scenario),
-        };
-
-    // What the publications of the world a scenario ran cost it, or none when its world has none. The times
-    // come in nanoseconds already, as the world's own metric records them.
-    private static PublicationReport? PublicationsOf(BenchmarkScenario scenario) =>
-        scenario.Publications?.Invoke() is { } publications ? PublicationReport.Of(publications) : null;
-
     // One scenario's pass, or none when it threw: a scenario is a mod's code or a game's and may throw
     // anything, so anything is caught here and nowhere deeper - this pass is the verb's own boundary
     // (.claude/rules/code-quality.md).
@@ -300,20 +276,6 @@ internal static class BenchCommand
             return null;
         }
     }
-
-    // Every save a scenario took while it ran, or none when it saved nothing. The times come in the units of
-    // the clock the scenario was handed, which is this one.
-    private static List<SaveReport>? SavesOf(BenchmarkScenario scenario, TimeProvider time) =>
-        scenario.Saves?.Invoke() is { Count: > 0 } saves
-            ? SaveReport.Of(saves, time.TimestampFrequency)
-            : null;
-
-    // What each system of the world a scenario ran took, or none when it ran no world or its world has no
-    // systems. The times come in the units of the clock the scenario was handed, which is this one.
-    private static List<SystemReport>? SystemsOf(BenchmarkScenario scenario, TimeProvider time) =>
-        scenario.Systems?.Invoke() is { Count: > 0 } systems
-            ? SystemReport.Of(systems, time.TimestampFrequency)
-            : null;
 
     // The last lines of a pass that got all the way through: how many of the suite's scenarios passed, and
     // with --json the one object that is then the whole of standard output.

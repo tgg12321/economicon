@@ -10,12 +10,12 @@ public class CompiledShaderTests
 {
     // Each form is told by how it begins: a DXIL container, SPIR-V's magic number (bytes 03 02 23 07) and
     // Metal's source text. A form filed under another backend's name cannot pass.
-    [TestCase("TexturedQuad.vert", "direct3d12", "DXBC")]
-    [TestCase("TexturedQuad.frag", "direct3d12", "DXBC")]
-    [TestCase("TexturedQuad.vert", "vulkan", "\u0003\u0002#\u0007")]
-    [TestCase("TexturedQuad.frag", "vulkan", "\u0003\u0002#\u0007")]
-    [TestCase("TexturedQuad.vert", "metal", "#include <metal_stdlib>")]
-    [TestCase("TexturedQuad.frag", "metal", "#include <metal_stdlib>")]
+    [TestCase("Sprite.vert", "direct3d12", "DXBC")]
+    [TestCase("Sprite.frag", "direct3d12", "DXBC")]
+    [TestCase("Sprite.vert", "vulkan", "\u0003\u0002#\u0007")]
+    [TestCase("Sprite.frag", "vulkan", "\u0003\u0002#\u0007")]
+    [TestCase("Sprite.vert", "metal", "#include <metal_stdlib>")]
+    [TestCase("Sprite.frag", "metal", "#include <metal_stdlib>")]
     public void Load_OfAShaderForABackend_GivesTheFormThatBackendTakes(string shader, string gpuBackend, string start)
     {
         var code = CompiledShader.Load(shader, gpuBackend);
@@ -24,7 +24,7 @@ public class CompiledShaderTests
         Assert.That(Encoding.Latin1.GetString(code, 0, start.Length), Is.EqualTo(start));
     }
 
-    [TestCase("TexturedQuad.vert", "opengl")]
+    [TestCase("Sprite.vert", "opengl")]
     [TestCase("NoSuchShader.frag", "vulkan")]
     public void Load_WhereNoCompiledFormExists_ThrowsNamingTheBackendAndTheShader(string shader, string gpuBackend)
     {
