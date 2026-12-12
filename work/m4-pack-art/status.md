@@ -1,3 +1,3 @@
-**Now:** Any drawn frame now saves as a picture you can open, written off the drawing thread
+**Now:** Pictures now load by name away from the drawing thread; frames keep running until one arrives
 **Health:** on-track
-**Updated:** 2026-12-12T19:56:21Z
+**Updated:** 2026-12-12T20:42:14Z

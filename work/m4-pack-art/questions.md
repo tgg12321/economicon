@@ -118,3 +118,31 @@ name of each picture says which scenario it came from. The full path of each goe
 `picture`, so a reader never has to work out where it went.
 **To change it later:** The option's name is one case in `BenchOptions.Of`, one line of usage text and the
 tests that quote it; the naming rule is one line in `PictureFiles`.
+
+## A8 (T6, 2026-12-12): A picture still loading draws nothing, and its sprites are counted as skipped
+**Question:** What should a sprite drawn through a texture whose file is still being read, or that failed
+to load, do?
+**Options:** (a) Skip it and count it, as the renderer already does for a texture whose pixels have not
+reached the GPU: one rule for "not drawable yet", and the frame's own counts say how many were missed.
+(b) Draw a stand-in texture (a checkerboard, a flat colour) so something is visible. That is a look, which
+is the owner's to decide, and it would hide a failure behind something that renders. (c) Throw, which would
+take a frame down for a file that a modder mistyped.
+**Chosen:** (a). `m4-render-core` already decided that a sprite whose texture is not ready is skipped and
+counted in the frame report's `spritesSkipped`, so a loading or failed art texture follows the same rule,
+and the three new counts (pending, loaded, failed) say which case it was. A stand-in texture would be a
+creative decision and is left for the owner to ask for.
+**To change it later:** one branch in `Renderer.DrawSprite` for an art texture, plus whatever decides what
+the stand-in looks like and where its pixels come from.
+
+## A9 (T6, 2026-12-12): The renderer owns the textures it loaded and releases them with itself
+**Question:** Who disposes a texture loaded by its ID, given the same ID asked for twice gives the same
+handle?
+**Options:** (a) The renderer. `ArtTexture` is not disposable, and the renderer releases every loaded
+texture after its uploader has stopped, so two callers sharing one handle cannot release it under each
+other. (b) Make `ArtTexture` disposable and count references. Textures could be freed mid-run, at the cost
+of a count every caller has to get right, and no caller in this goal frees one.
+**Chosen:** (a). `Texture.Dispose` refuses a texture whose pixels are still being carried to the GPU, which
+is right for a texture the caller made and wrong for a shutdown, so the renderer uses a new internal
+`Release` after the uploader has stopped and every submitted frame has finished.
+**To change it later:** reference counting on `ArtTexture` and a way to take an entry out of the loader's
+table of IDs; the release path itself stays.

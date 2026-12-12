@@ -12,10 +12,10 @@ namespace Economicon.Render;
 /// premultiplies its alpha and hands the pixels to the uploader, so no frame waits for a file or a decode.
 /// </summary>
 /// <remarks>
-/// One load at a time, in the order they were asked for. The decode of a 1024 by 1024 picture takes about 3 ms
-/// (the measurements in work/m4-pack-art/progress.md, T1 and T6) while the uploader carries 2 MiB a frame, so
-/// one thread decodes several times faster than the GPU can be fed, and a second would only hold more decoded
-/// pixels in memory at once and take another core from the game.
+/// One load at a time, in the order they were asked for. A 1024 by 1024 picture decodes in 3.7 ms, 4 MiB of
+/// pixels (the measurements in work/m4-pack-art/progress.md, T1), where the uploader carries 2 MiB a frame, so
+/// one thread decodes close to four times faster than the GPU can be fed, and a second would only hold more
+/// decoded pixels in memory at once and take another core from the game.
 /// </remarks>
 internal sealed partial class TextureLoads : IDisposable
 {

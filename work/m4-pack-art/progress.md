@@ -866,3 +866,162 @@ smallest addition that makes the round trip exact. `Save_ATargetDrawnWithTranspa
   run after, including the green check above. Nothing in this task touches publications; the test waits on
   another thread getting a turn, which a busy build can deny it. Worth a wait with a deadline rather than a
   hope, in whatever goal next touches that file.
+
+## T6 (2026-12-12): a texture asked for by its pack:name ID, read and decoded off the frame thread
+
+A renderer handed an art source answers `LoadTexture(NamespacedId)` with a handle whose file a loading thread
+reads, decodes and premultiplies before handing the pixels to the staging uploader. Frames never wait: the
+sprites of a texture that is still loading, or that failed, are skipped and counted, and the frame report
+carries how many textures are pending, loaded and failed.
+
+**What changed**
+
+- `ArtFile` and `ArtSource` (`src/Economicon.Render/`): the seam. An `ArtSource` is a delegate from a
+  `NamespacedId` to an `ArtFile` (the name the pack calls the file, and a stream read once, forward only,
+  which the loader disposes). Called on the loading thread alone.
+- `ArtTexture` (`src/Economicon.Render/ArtTexture.cs`): the handle, which exists from the moment the ID is
+  asked for. `Loaded`, `Failure` and `IsReady` are published with `Volatile`, written by the loading thread
+  and read by the frame thread. Not disposable: the renderer owns the textures it loaded and releases them.
+- `TextureLoads` (`src/Economicon.Render/TextureLoads.cs`): one background thread,
+  `economicon:texture-loads`, one load at a time in the order asked for, over the same gate-and-pulse
+  handover `PictureWrites` uses. It reads the file, decodes it through `PngDecoder` with
+  `MaxDimension = MaxTargetSize`, premultiplies the alpha in the decoder's own buffer, makes the `Texture`
+  and adds it to the uploader. An ID asked for twice gives back the same handle, so its file is read once.
+- `Renderer` (`src/Economicon.Render/Renderer.cs`, `Renderer.Textures.cs`): a fourth constructor argument,
+  `ArtSource? art = null`; with none, `LoadTexture` throws naming the ID. `DrawSprite(pass, ArtTexture, ...)`
+  skips and counts a sprite whose handle has no texture yet (still checking the frame and the pass, so a draw
+  outside a frame still throws). `WaitForEveryTexture` is for a loading screen, a benchmark or a test, never
+  a frame. The texture surface moved into `Renderer.Textures.cs` to stay under the guard's file-length limit.
+- `FrameReport`: `TexturesPending`, `TexturesLoaded`, `TexturesFailed`, in its JSON as
+  `texturesPending`/`texturesLoaded`/`texturesFailed`.
+- `TextureUploads.ThreadThatStagedTheLastTexture` and `Texture.Release`: the first so a test can see the copy
+  into staging happen off the frame thread, the second so the renderer can release a texture it loaded after
+  the uploader has stopped, which `Dispose` refuses for a texture still carrying pixels.
+- `PngImage.Pixels` widened from `ReadOnlyMemory<byte>` to `Memory<byte>` so the loader can premultiply in
+  the buffer the decoder already filled instead of copying every picture again.
+
+**Evidence**
+
+- `GREEN in 63.1s` - `[ok] build 37.6s`, `[ok] tests (fast) 22.3s`, `[ok] guard scan 3.2s`.
+- Acceptance 1 (read and decoded off the frame thread, through the art source):
+  `TextureLoadTests.LoadTexture_ReadsAndDecodesTheArtFile_OnAThreadThatIsNotTheOneRunningFrames` - the test's
+  stream records the thread of every `Read`, and the test compares it, the loader's own thread id and the
+  uploader's staging thread id with the thread that ran the frames.
+- Acceptance 2 (the blending record's alpha, uploaded through staging):
+  `LoadTexture_WithAHalfTransparentTexel_PremultipliesItSoItBlendsBySourcePlusDestinationTimesOneMinusSourceAlpha`
+  draws white at alpha 128 over an opaque clear colour and reads back what
+  `source.rgb + destination.rgb * (1 - source.a)` predicts, within 1 a channel.
+- Acceptance 3 (frames keep running while a file is read, and the pixels arrive exactly):
+  `LoadTexture_WhileItsArtFileIsStillBeingRead_RunsFramesAndSkipsItsSpritesUntilThePixelsArrive` and
+  `LoadTexture_OnceItsPixelsHaveReachedTheGpu_DrawsTheArtFilesOwnPixels`.
+- Acceptance 4 (one read per ID; a failure the caller and the log can read):
+  `LoadTexture_AskedForTheSameIdTwice_ReadsTheArtFileOnceAndGivesBackTheSameTexture` (a counting source),
+  `LoadTexture_WithAnArtFileThatIsNotAPicture_LeavesItFailedNamingTheIdAndTheFileAndGoesOnDrawing`,
+  `LoadTexture_WithAPictureWiderThanTheLargestTextureTheRendererHolds_LeavesItFailedSayingTheLimit` and
+  `LoadTexture_OnARendererGivenNoArtSource_ThrowsNamingTheId`.
+- Acceptance 5 (the counts, and nothing allocated a frame):
+  `Frames_DrawingSpritesWhileATextureLoads_AllocateNothingOnTheFrameThread` - 3 warm-up and 12 measured
+  frames, each drawing a ready sprite and a loading one, `Allocation.Measure` returning 0 bytes on the frame
+  thread while a load was in flight.
+
+**What I looked at, not only the tests**
+
+`dotnet run -c Release --project src/Economicon.Cli -- bench engine-render --json` on the owner's PC: the
+scenario's `lastTick` now reads `"spritesSkipped":0,"uploadedBytes":0,"texturesPending":0,
+"texturesLoaded":0,"texturesFailed":0`, so the three new counts reach `econ bench --json` for any drawing
+scenario with no work per scene. They are all zero because `sprites-load` still makes its textures from
+pixels it holds itself; the scene that loads art by ID is T7's.
+
+That pass exited 1 on the budget: median 5.053 ms against the 4 ms budget, 99th percentile 7.122 ms against
+6.9 ms, +34.9 % and +45.7 % on the baseline, 0 hitches, 0 bytes. The PC was not quiet - Steam, Discord, a
+game and MSI Afterburner were all running, and T11 of `m4-render-core` already recorded that this scene's
+median has no headroom on a shared PC (medians 3.5 to 6.69 ms under concurrent load, 1 of 5 misses in a
+*quiet* window). Nothing in this task runs per frame for a renderer with no art source: the frame report
+reads three counts through a null handle, the allocation test still measures 0 bytes, and `spritesDrawn`
+is still the scene's full 100,000 over 1,061 frames. T7 measures its own scene in a quiet window.
+
+### Decision: the shape of the art source (T6, 2026-12-12)
+**Options:** (a) A delegate, `ArtSource(NamespacedId) -> ArtFile`. One method, one implementation today (the
+tests'), and the pack loader of T8 is the second. (b) An interface, `IArtSource`, with the same one method.
+Room for a second member later, at the cost of a type a mod author has to implement instead of a lambda.
+**Sources:** `.claude/rules/code-quality.md`: "No interface, abstract base, factory or wrapper unless there
+are already two real implementations or callers that need it... use a delegate for a single seam".
+`src/Economicon.Render/IRenderer.cs` is the one interface here, and it exists because the renderer is the
+engine's drawing API, not a seam.
+**Chosen:** (a). The loader needs exactly one question answered - "give me the bytes for this ID" - and a
+delegate makes both a test source and a pack source one expression. If a second question appears (a list of
+what a pack holds, say), that is a type of its own and this delegate can be a member of it.
+
+### Decision: a handle of its own, or the Texture the pixels end up in (T6, 2026-12-12)
+**Options:** (a) `ArtTexture`, a handle that exists before the texture does and carries the ID, the texture
+once it is decoded and the failure if it could not be. (b) Give back a `Texture` straight away, made empty
+and filled in when the file is decoded: no second type, but a texture whose width and height are unknown
+until the file is read, so `DrawSprite`'s check of the sprite's rectangle against the texture would have
+nothing to check against and `Texture.IsReady` would mean two different things.
+**Sources:** `src/Economicon.Render/Texture.cs` (`Width`, `Height` and the rectangle check they feed,
+`IsReady` meaning the pixels have reached the GPU); `src/Economicon.Render/TextureUploads.cs` (the uploader
+takes a texture whose pixel buffer it already holds).
+**Chosen:** (a). A texture that does not know its own size yet would weaken a check every sprite goes
+through. The handle keeps `Texture` what it is - pixels on the way to the GPU, of a known size - and gives
+the ID, the pending state and the failure somewhere honest to live.
+
+### Decision: how many loads run at once (T6, 2026-12-12)
+**Options:** (a) One thread, one load at a time, in the order asked for. (b) A pool, several files decoding
+at once. Faster for a hundred-file loading screen, at the cost of cores the game wants and of several
+decoded pictures held in memory at once.
+**Sources:** the decode measurements in this file's T1 entry (a 1024 by 1024 RGBA picture through the
+streaming reader: 3.68 ms a texture over 100 textures, 4.36 ms median for a single decode on this PC)
+against `RendererSettings.DefaultUploadBytesPerFrame` in `src/Economicon.Render/RendererSettings.cs`
+(2 MiB of rows a frame, half a 1024 by 1024 RGBA texture): the decoder produces 4 MiB of pixels every
+3.7 ms, about 1.1 MiB a ms, where the uploader carries 2 MiB every 6.9 ms frame, about 0.3 MiB a ms, so one
+decoding thread already runs close to four times faster than the GPU can be fed.
+**Chosen:** (a), and `TextureLoads`'s remarks say why. The uploader, not the decoder, is the narrow part;
+a pool would only make the queue of decoded-but-not-uploaded pixels longer and take cores from the game.
+Changing it later is confined to `LoadTextures`.
+
+### Decision: where a picture's alpha is premultiplied (T6, 2026-12-12)
+**Options:** (a) In the buffer the decoder filled, widening `PngImage.Pixels` to `Memory<byte>`. No second
+copy of the picture, and the decoder stays a decoder: it answers with what the file says, and the renderer
+premultiplies because that is what *it* needs. (b) A premultiplying option on `PngDecoder`. One pass over
+the pixels instead of two, but a decoder with a rendering concern in it, which the field images and the
+fuzz target would carry too. (c) Premultiply into a second buffer the loader owns: another 4 MiB per
+1024 by 1024 picture for the collector, for nothing.
+**Sources:** `work/m4-render-core/progress.md`, T3's blending record, quoted in `TextureLoads`:
+"result.rgb = source.rgb + destination.rgb * (1 - source.a)"; `src/Economicon.Core/PngDecoder.cs` (it owns
+the buffer it answers with and nothing else reads it); `src/Economicon.Core/PngImage.cs`.
+**Chosen:** (a). Rounded to nearest - `(channel * alpha + 127) / 255` - so white at half alpha becomes the
+128 the blending record's own numbers are written with, and texels already opaque are skipped.
+
+### Decision: how a picture too large for the GPU is refused (T6, 2026-12-12)
+**Options:** (a) Give the loader's decoder `MaxDimension = MaxTargetSize`, so the refusal comes from the
+header before a byte of pixel data is inflated. (b) Decode first and let `new Texture(...)` refuse, which
+inflates up to 64 MiB of pixels (`PngEncoder.MaxPixels`, 16,777,216 four-byte pixels, which `PngLimits`
+takes as its own ceiling) to learn what the header already said.
+**Sources:** `src/Economicon.Core/PngLimits.cs` and `PngDecoder.cs` (the dimension is checked against the
+limit while the header is read, and its message names the limit); `src/Economicon.Render/Renderer.cs`
+(`MaxTargetSize`, 4096 here, which is the largest texture this renderer makes).
+**Chosen:** (a). `LoadTexture_WithAPictureWiderThanTheLargestTextureTheRendererHolds_LeavesItFailedSayingTheLimit`
+asserts the failure message carries the renderer's own `MaxTargetSize`, so the two limits cannot drift apart
+without a test failing.
+
+### Notes for review this task added
+
+- `src/Economicon.Core/PublicAPI.Unshipped.txt` changed: `PngImage.Pixels` is now `Memory<byte>` instead of
+  `ReadOnlyMemory<byte>` (three lines: the property, the `Deconstruct` and the constructor), so the texture
+  loader can premultiply in the decoder's buffer. Nothing was removed.
+- `src/Economicon.Render/PublicAPI.Unshipped.txt` changed: it declares `ArtFile`, `ArtSource`, `ArtTexture`,
+  the renderer's `LoadTexture`, its `DrawSprite` overload for an art texture, `WaitForEveryTexture`, the two
+  thread-id properties and the frame report's three counts. The one line removed is the renderer's old
+  three-argument constructor, replaced by the four-argument one whose art source defaults to none, which the
+  analyzer reports as a declared symbol that no longer exists.
+- The renamed bench test is T5's, already reasoned in that entry; this task did not touch it.
+
+### Follow-ups noticed (not this goal)
+
+- **An ID asked for after the renderer is disposed never loads.** `TextureLoads.Load` would queue a handle
+  the stopped thread will not take, leaving it pending forever. Nothing reaches it - a renderer's textures
+  are asked for while it is alive - and the goal's uses do not, so it is not a task; worth a refusal with a
+  clear message in whatever goal gives the renderer a lifetime beyond a scene.
+- **`Dispose` drops textures still queued.** The load in flight finishes, the rest are dropped, which is
+  what a shutdown wants; `TexturesPending` is left non-zero on a renderer that no longer exists. Harmless
+  today because the report dies with the renderer.
