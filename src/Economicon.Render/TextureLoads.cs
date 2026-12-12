@@ -216,7 +216,7 @@ internal sealed partial class TextureLoads : IDisposable
             var decoded = Stopwatch.GetElapsedTime(started);
 
             var texture = new Texture(_app, picture.Width, picture.Height, picture.Pixels);
-            art.FinishedLoading(texture);
+            art.FinishedLoading(texture, decoded);
             _uploads.Add(texture);
             TextureLoaded(
                 _logger,

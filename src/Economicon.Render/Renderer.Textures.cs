@@ -30,6 +30,12 @@ public sealed unsafe partial class Renderer
     /// </summary>
     public int ThreadThatStagedTheLastTexture => _uploads.ThreadThatStagedTheLastTexture;
 
+    /// <summary>
+    /// The times a frame had to wait for the thread carrying textures to the GPU: the frame path never waits
+    /// on a load, so this stays 0, and a benchmark scene that loads while it draws reports it.
+    /// </summary>
+    public long TimesAFrameWaitedForATexture => _uploads.TimesAFrameWaited;
+
     /// <inheritdoc/>
     public Texture CreateTexture(int width, int height, ReadOnlyMemory<byte> pixels)
     {

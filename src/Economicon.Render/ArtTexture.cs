@@ -18,6 +18,7 @@ public sealed class ArtTexture
     // Written by the loading thread, read by the thread running frames, each on its own and once only.
     private Texture? _texture;
     private Exception? _failure;
+    private long _decodeTicks;
 
     internal ArtTexture(NamespacedId id) => Id = id;
 
@@ -38,7 +39,17 @@ public sealed class ArtTexture
     /// <summary>Whether a sprite drawn through this reaches the target: loaded, and its pixels on the GPU.</summary>
     public bool IsReady => Loaded is { IsReady: true };
 
-    internal void FinishedLoading(Texture texture) => Volatile.Write(ref _texture, texture);
+    /// <summary>
+    /// How long reading and decoding its file took, or zero while it has not finished loading. What a
+    /// benchmark scene reports for each texture it loaded.
+    /// </summary>
+    public TimeSpan DecodeTime => new(Volatile.Read(ref _decodeTicks));
+
+    internal void FinishedLoading(Texture texture, TimeSpan decode)
+    {
+        Volatile.Write(ref _decodeTicks, decode.Ticks);
+        Volatile.Write(ref _texture, texture);
+    }
 
     internal void CouldNotLoad(Exception failure) => Volatile.Write(ref _failure, failure);
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using Economicon.Platform;
 using SDL;
 using static SDL.SDL3;
@@ -26,6 +27,11 @@ public sealed unsafe class Texture : IDisposable
     private int _rowsStaged;
     private int _rowsUploaded;
     private bool _ready;
+
+    // When it joined the upload thread's queue, and how long it took from there to be ready: one timestamp
+    // and one elapsed time a texture, so a frame that finishes an upload pays no measurable cost for them.
+    private long _queuedToUpload;
+    private long _uploadTicks;
 
     /// <summary>
     /// Creates the texture on the App's GPU device, its pixels still to be carried there. The renderer has
@@ -77,6 +83,12 @@ public sealed unsafe class Texture : IDisposable
     /// </summary>
     public bool IsReady => Volatile.Read(ref _ready);
 
+    /// <summary>
+    /// How long its pixels took to reach the GPU, from joining the upload queue to being ready, or zero
+    /// while it is not ready. What a benchmark scene reports for each texture it loaded.
+    /// </summary>
+    public TimeSpan UploadTime => new(Volatile.Read(ref _uploadTicks));
+
     /// <summary>Releases the texture's GPU memory.</summary>
     /// <exception cref="InvalidOperationException">Its pixels are still being carried to the GPU.</exception>
     public void Dispose()
@@ -114,6 +126,9 @@ public sealed unsafe class Texture : IDisposable
     internal SDL_GPUTexture* Handle => _texture;
 
     internal int BytesPerRow => Width * OffscreenTarget.BytesPerPixel;
+
+    /// <summary>Starts the clock on its upload, as it joins the upload thread's queue.</summary>
+    internal void QueuedToUpload() => Volatile.Write(ref _queuedToUpload, Stopwatch.GetTimestamp());
 
     /// <summary>Rows whose pixels the upload thread has still to copy into staging memory.</summary>
     internal int RowsLeftToStage => Height - _rowsStaged;
@@ -164,6 +179,7 @@ public sealed unsafe class Texture : IDisposable
         }
 
         _pixels = default;
+        Volatile.Write(ref _uploadTicks, Stopwatch.GetElapsedTime(Volatile.Read(ref _queuedToUpload)).Ticks);
         Volatile.Write(ref _ready, true);
     }
 }

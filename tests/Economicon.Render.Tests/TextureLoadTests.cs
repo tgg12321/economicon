@@ -309,6 +309,42 @@ public class TextureLoadTests
         });
     }
 
+    // The bench scene that loads while drawing reports what each texture cost (goal.md, "Load while
+    // drawing"), so the loader keeps the time its decode took and the uploader the time its pixels took to
+    // reach the GPU.
+    [Test]
+    public void LoadTexture_OnceItsPixelsHaveReachedTheGpu_SaysHowLongItsDecodeAndItsUploadTook()
+    {
+        using var renderer = Reading(FileOf(PictureOf(FileWidth, FileHeight, Numbered())));
+        using var target = renderer.CreateOffscreenTarget(FileWidth, FileHeight);
+
+        var art = renderer.LoadTexture(Stone);
+        renderer.WaitForEveryTexture();
+        Uploads.Finish(renderer, target, art.Loaded!);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(art.DecodeTime, Is.GreaterThan(TimeSpan.Zero));
+            Assert.That(art.Loaded!.UploadTime, Is.GreaterThan(TimeSpan.Zero));
+        });
+    }
+
+    // The scene's budget is that the frame thread waits on a load 0 times, so the renderer counts the times a
+    // frame had to wait for the upload thread to let go of its queue. Frames that carry a texture to the GPU
+    // take that queue every frame, and a count that rose with them would report a wait that never happened.
+    [Test]
+    public void TimesAFrameWaitedForATexture_AfterFramesCarriedATextureToTheGpu_CountsNoWait()
+    {
+        using var renderer = Reading(FileOf(PictureOf(FileWidth, FileHeight, Numbered())));
+        using var target = renderer.CreateOffscreenTarget(FileWidth, FileHeight);
+
+        var art = renderer.LoadTexture(Stone);
+        renderer.WaitForEveryTexture();
+        Uploads.Finish(renderer, target, art.Loaded!);
+
+        Assert.That(renderer.TimesAFrameWaitedForATexture, Is.Zero);
+    }
+
     private Renderer Reading(ArtSource source) => new(_app, Settings, _log, source);
 
     private static ArtSource FileOf(byte[] file) =>

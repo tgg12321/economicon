@@ -10,6 +10,7 @@ Economicon.Render.ArtFile.Name.get -> string!
 Economicon.Render.ArtFile.Name.init -> void
 Economicon.Render.ArtSource
 Economicon.Render.ArtTexture
+Economicon.Render.ArtTexture.DecodeTime.get -> System.TimeSpan
 Economicon.Render.ArtTexture.Failure.get -> System.Exception?
 Economicon.Render.ArtTexture.Id.get -> Economicon.Core.NamespacedId
 Economicon.Render.ArtTexture.IsReady.get -> bool
@@ -106,6 +107,7 @@ Economicon.Render.Renderer.MaxTargetSize.get -> int
 Economicon.Render.Renderer.Renderer(Economicon.Platform.App! app, Economicon.Render.RendererSettings settings, Economicon.Core.JsonLinesLog! log, Economicon.Render.ArtSource? art = null) -> void
 Economicon.Render.Renderer.ThreadThatLoadedTheLastTexture.get -> int
 Economicon.Render.Renderer.ThreadThatStagedTheLastTexture.get -> int
+Economicon.Render.Renderer.TimesAFrameWaitedForATexture.get -> long
 Economicon.Render.Renderer.UseCamera(Economicon.Render.RenderPass pass, in Economicon.Render.OrthographicCamera camera) -> void
 Economicon.Render.Renderer.WaitForEveryTexture() -> void
 Economicon.Render.RendererSettings
@@ -164,6 +166,7 @@ Economicon.Render.Texture
 Economicon.Render.Texture.Dispose() -> void
 Economicon.Render.Texture.Height.get -> int
 Economicon.Render.Texture.IsReady.get -> bool
+Economicon.Render.Texture.UploadTime.get -> System.TimeSpan
 Economicon.Render.Texture.Width.get -> int
 Economicon.Render.TextureFilter
 Economicon.Render.TextureFilter.Linear = 1 -> Economicon.Render.TextureFilter
