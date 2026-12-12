@@ -15,8 +15,10 @@ Economicon.Render.FrameReport.ToJson() -> string!
 Economicon.Render.FrameReport.UploadedBytes.get -> int
 Economicon.Render.IRenderer
 Economicon.Render.IRenderer.BeginFrame(Economicon.Render.OffscreenTarget! target, Economicon.Render.Rgba clearColour, int clears) -> void
+Economicon.Render.IRenderer.BeginFrame(Economicon.Render.WindowTarget! target, Economicon.Render.Rgba clearColour, int clears) -> void
 Economicon.Render.IRenderer.CreateOffscreenTarget(int width, int height) -> Economicon.Render.OffscreenTarget!
 Economicon.Render.IRenderer.CreateTexture(int width, int height, System.ReadOnlyMemory<byte> pixels) -> Economicon.Render.Texture!
+Economicon.Render.IRenderer.CreateWindowTarget(Economicon.Platform.Window! window) -> Economicon.Render.WindowTarget!
 Economicon.Render.IRenderer.DrawSprite(Economicon.Render.RenderPass pass, Economicon.Render.Texture! texture, Economicon.Render.Material material, in Economicon.Render.Sprite sprite) -> void
 Economicon.Render.IRenderer.EndFrame() -> Economicon.Render.FrameReport!
 Economicon.Render.IRenderer.MaxTargetSize.get -> int
@@ -62,9 +64,11 @@ Economicon.Render.RenderPass.Shadows = 0 -> Economicon.Render.RenderPass
 Economicon.Render.RenderPass.Ui = 3 -> Economicon.Render.RenderPass
 Economicon.Render.Renderer
 Economicon.Render.Renderer.BeginFrame(Economicon.Render.OffscreenTarget! target, Economicon.Render.Rgba clearColour, int clears) -> void
-Economicon.Render.Renderer.CreateOffscreenTarget(int width, int height) -> Economicon.Render.OffscreenTarget!
+Economicon.Render.Renderer.BeginFrame(Economicon.Render.WindowTarget! target, Economicon.Render.Rgba clearColour, int clears) -> void
 Economicon.Render.Renderer.BytesTheUploadThreadAllocated.get -> long
+Economicon.Render.Renderer.CreateOffscreenTarget(int width, int height) -> Economicon.Render.OffscreenTarget!
 Economicon.Render.Renderer.CreateTexture(int width, int height, System.ReadOnlyMemory<byte> pixels) -> Economicon.Render.Texture!
+Economicon.Render.Renderer.CreateWindowTarget(Economicon.Platform.Window! window) -> Economicon.Render.WindowTarget!
 Economicon.Render.Renderer.Dispose() -> void
 Economicon.Render.Renderer.DrawSprite(Economicon.Render.RenderPass pass, Economicon.Render.Texture! texture, Economicon.Render.Material material, in Economicon.Render.Sprite sprite) -> void
 Economicon.Render.Renderer.EndFrame() -> Economicon.Render.FrameReport!
@@ -131,6 +135,11 @@ Economicon.Render.Texture.Width.get -> int
 Economicon.Render.TextureFilter
 Economicon.Render.TextureFilter.Linear = 1 -> Economicon.Render.TextureFilter
 Economicon.Render.TextureFilter.Nearest = 0 -> Economicon.Render.TextureFilter
+Economicon.Render.WindowTarget
+Economicon.Render.WindowTarget.Dispose() -> void
+Economicon.Render.WindowTarget.Height.get -> int
+Economicon.Render.WindowTarget.ReadPixels(System.Span<byte> pixels) -> void
+Economicon.Render.WindowTarget.Width.get -> int
 const Economicon.Render.OffscreenTarget.BytesPerPixel = 4 -> int
 const Economicon.Render.RendererSettings.DefaultFramesInFlight = 2 -> int
 const Economicon.Render.RendererSettings.DefaultSpritesPerFrame = 100000 -> int

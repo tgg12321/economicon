@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Numerics;
+using Economicon.Core;
+using Economicon.Platform;
+using Microsoft.Extensions.Logging;
+using NUnit.Framework;
+
+namespace Economicon.Render.Tests;
+
+// One App at a time in a process, and a presented frame waits on the display, so these never run beside
+// another fixture and never in the fast tier.
+[NonParallelizable]
+[Category("Slow")]
+public class WindowTargetTests
+{
+    private const string Title = "Economicon window target test";
+
+    // A window small enough that a frame on a software GPU is quick, and whose pixel size stays divisible by
+    // four at any display scale the owner's PC reports, so the sprite below covers whole pixels.
+    private const int WindowWidth = 64;
+    private const int WindowHeight = 32;
+
+    // Frames enough that the swapchain cycles through every one of its images many times over.
+    private const int FramesPresented = 100;
+
+    private App _app;
+    private JsonLinesLog _log;
+    private Renderer _renderer;
+    private OffscreenTarget _offscreen;
+    private Texture _white;
+
+    [OneTimeSetUp]
+    public void CreateTheAppTheRendererAndTheTexture()
+    {
+        // A window shown on screen must not take the keyboard from whatever the owner is doing.
+        SDL.SDL3.SDL_SetHint(SDL.SDL3.SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0"u8);
+
+        // A swapchain needs the display's own window, which SDL's offscreen driver has none of: measured on
+        // the owner's PC, claiming a window there fails on both the Direct3D 12 and the Vulkan backend
+        // (progress.md, T10). So this fixture asks for the system's own driver, which SDL lists first.
+        _app = new App(videoDriver: SDL.SDL3.SDL_GetVideoDriver(0));
+        _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+        _renderer = new Renderer(_app, Settings, _log);
+
+        // The frames that carry the texture's pixels to the GPU run against a target of their own, so no test
+        // below has its first frames spent waiting for an upload.
+        _offscreen = _renderer.CreateOffscreenTarget(WindowWidth, WindowHeight);
+        _white = _renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
+        Uploads.Finish(_renderer, _offscreen, _white);
+    }
+
+    [OneTimeTearDown]
+    public void DisposeTheTextureTheRendererAndTheApp()
+    {
+        _white.Dispose();
+        _offscreen.Dispose();
+        _renderer.Dispose();
+        _log.Dispose();
+        _app.Dispose();
+    }
+
+    private static RendererSettings Settings =>
+        new(
+            RendererSettings.DefaultFramesInFlight,
+            RendererSettings.DefaultSpritesPerFrame,
+            RendererSettings.DefaultUploadBytesPerFrame);
+
+    private static Rgba ClearColour => new(32, 64, 128, 255);
+
+    private static Rgba SpriteColour => new(200, 100, 50, 255);
+
+    private static Material PointSampled => new(TextureFilter.Nearest);
+
+    // A window keeps presenting after it is resized, and the frame report says the size the window's pixels
+    // now are, not the size it was created at.
+    [Test]
+    public void PresentFrames_ToAWindowThatIsThenResized_ReportsTheWindowsNewPixelSize()
+    {
+        using var window = new Window(_app, Title, WindowWidth, WindowHeight);
+        using var target = _renderer.CreateWindowTarget(window);
+        TestContext.Out.WriteLine(
+            $"video driver: {SDL.SDL3.SDL_GetCurrentVideoDriver()}, GPU backend: {_app.GpuBackend}");
+
+        var before = PresentSprites(target, FramesPresented);
+        var sizeBefore = (before.TargetWidth, before.TargetHeight);
+        window.Resize(WindowWidth * 2, WindowHeight * 2);
+        var after = PresentSprites(target, FramesPresented);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sizeBefore, Is.EqualTo((window.WidthInPixels / 2, window.HeightInPixels / 2)));
+            Assert.That((after.TargetWidth, after.TargetHeight), Is.Not.EqualTo(sizeBefore));
+            Assert.That(
+                (after.TargetWidth, after.TargetHeight),
+                Is.EqualTo((window.WidthInPixels, window.HeightInPixels)));
+        });
+    }
+
+    // The frame the window last presented, read back from the picture the swapchain was given (the decision
+    // record, T10): the sprite's pixels where the sprite was drawn and the clear colour everywhere else. On a
+    // PC with a display, name the system's driver in SDL's own SDL_VIDEO_DRIVER environment variable and this
+    // very test puts a window on screen: that is the run the owner makes.
+    [Test]
+    public void ReadPixels_AfterPresentingASpriteToAWindow_GivesThePixelsThatWereDrawn()
+    {
+        using var window = new Window(_app, Title, WindowWidth, WindowHeight, visible: true, focusable: false);
+        using var target = _renderer.CreateWindowTarget(window);
+        TestContext.Out.WriteLine(
+            $"video driver: {SDL.SDL3.SDL_GetCurrentVideoDriver()}, GPU backend: {_app.GpuBackend}, "
+                + $"window: {target.Width} by {target.Height} pixels");
+
+        PresentSprites(target, FramesPresented);
+
+        var pixels = new byte[target.Width * target.Height * OffscreenTarget.BytesPerPixel];
+        target.ReadPixels(pixels);
+        var drawn = SpriteBlock(target);
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                Pixels.CountOtherThan(
+                    pixels,
+                    target.Width,
+                    drawn,
+                    SpriteColour.Red,
+                    SpriteColour.Green,
+                    SpriteColour.Blue,
+                    SpriteColour.Alpha),
+                Is.Zero,
+                "pixels under the sprite");
+            Assert.That(
+                Pixels.CountNeitherOf(
+                    pixels,
+                    target.Width,
+                    new PixelBlock(0, 0, target.Width, target.Height),
+                    SpriteColour,
+                    ClearColour),
+                Is.Zero,
+                "pixels that are neither the sprite nor the clear colour");
+        });
+    }
+
+    // The sprite covers the middle half of the window in both directions, so a frame presented at the wrong
+    // size, flipped or scaled shows up in the pixels read back.
+    private static PixelBlock SpriteBlock(WindowTarget target) =>
+        new(target.Width / 4, target.Height / 4, target.Width / 2, target.Height / 2);
+
+    private FrameReport PresentSprites(WindowTarget target, int frames)
+    {
+        FrameReport report = null!;
+        for (var frame = 0; frame < frames; frame++)
+        {
+            _renderer.BeginFrame(target, ClearColour, clears: 1);
+            _renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(target.Width, target.Height));
+            var block = SpriteBlock(target);
+            _renderer.DrawSprite(
+                RenderPass.Scene,
+                _white,
+                PointSampled,
+                new Sprite(
+                    new Vector2(block.Left, block.Top),
+                    new Vector2(block.Width, block.Height),
+                    new TexelRect(0, 0, 1, 1),
+                    SpriteColour));
+            report = _renderer.EndFrame();
+        }
+
+        return report;
+    }
+}

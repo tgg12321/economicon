@@ -25,7 +25,7 @@ public sealed class FrameReport
     public TimeSpan FrameTime { get; private set; }
 
     /// <summary>
-    /// The CPU's part of this frame: from the start of <see cref="IRenderer.BeginFrame"/> until its commands
+    /// The CPU's part of this frame: from the start of <see cref="IRenderer.BeginFrame(OffscreenTarget, Rgba, int)"/> until its commands
     /// had been handed to the GPU. Always a part of <see cref="FrameTime"/>.
     /// </summary>
     public TimeSpan CpuTimeToSubmit { get; private set; }

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
-using System.Numerics;
 using Economicon.Core;
 using Economicon.Platform;
 using Microsoft.Extensions.Logging;
@@ -35,11 +34,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     private readonly SpriteQueue _sprites;
     private readonly TextureUploads _uploads;
 
-    // The camera each pass draws through, as the transform from world units to clip space the sprite shader
-    // takes, and which of the passes this frame has given one. Both are made once, so a frame allocates
-    // nothing.
-    private readonly Vector4[] _worldToClip = new Vector4[SpriteQueue.PassCount];
-    private readonly bool[] _hasCamera = new bool[SpriteQueue.PassCount];
+    private readonly PassCameras _cameras = new();
 
     // The one report every frame of this renderer fills, so a frame allocates nothing, and when the GPU
     // reported the frame before this one finished, which is where a frame time is measured from.
@@ -51,6 +46,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     // started. No command buffer means no frame is running.
     private SDL_GPUCommandBuffer* _commands;
     private OffscreenTarget? _target;
+    private WindowTarget? _presentTo;
     private long _started;
     private int _spritesSkipped;
 
@@ -125,7 +121,15 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     public OffscreenTarget CreateOffscreenTarget(int width, int height)
     {
         ThrowIfOverTheLimit("render target", width, height);
-        return new OffscreenTarget(_app, width, height);
+        return new OffscreenTarget(_app, width, height, copiedOn: false);
+    }
+
+    /// <inheritdoc/>
+    public WindowTarget CreateWindowTarget(Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        ThrowIfOverTheLimit("window", window.WidthInPixels, window.HeightInPixels);
+        return new WindowTarget(_app, window);
     }
 
     /// <inheritdoc/>
@@ -144,6 +148,18 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         var texture = new Texture(_app, width, height, pixels);
         _uploads.Add(texture);
         return texture;
+    }
+
+    /// <inheritdoc/>
+    public void BeginFrame(WindowTarget target, Rgba clearColour, int clears)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+
+        // The window's pixel size is read once a frame, here, so the frame's picture, the frame report and
+        // what is shown all speak of the size the window is now (progress.md, T10).
+        ThrowIfOverTheLimit("window", target.Width, target.Height);
+        BeginFrame(target.PictureOfTheWindow(), clearColour, clears);
+        _presentTo = target;
     }
 
     /// <inheritdoc/>
@@ -177,11 +193,12 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
 
         _commands = commands;
         _target = target;
+        _presentTo = null;
         _started = started;
         _spritesSkipped = 0;
 
         // A camera belongs to the frame that gave it, so every frame says again where each pass looks.
-        _hasCamera.AsSpan().Clear();
+        _cameras.Forget();
     }
 
     /// <inheritdoc/>
@@ -189,34 +206,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     {
         var target = ThrowIfNoFrameIsRunning();
         ThrowIfThePassDrawsNothing(pass);
-        if (camera.Zoom <= 0 || !float.IsFinite(camera.Zoom))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(camera),
-                camera.Zoom,
-                "A camera's zoom is how many pixels one world unit covers, which is a finite number above 0.");
-        }
-
-        if (!float.IsFinite(camera.Position.X) || !float.IsFinite(camera.Position.Y))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(camera), camera.Position, "A camera's position is a world point of two finite numbers.");
-        }
-
-        if (_hasCamera[(int)pass])
-        {
-            throw new InvalidOperationException(
-                $"The {pass} pass was already given this frame's camera: a pass draws with one camera a frame.");
-        }
-
-        // World units to clip space, where the target spans -1 to 1 with up positive. The camera's position
-        // lands at the middle of the target and its zoom scales both axes, under the convention x to the
-        // right and y down (work/m4-render-core/progress.md, T1 and T4).
-        var across = camera.Zoom * 2f / target.Width;
-        var down = -camera.Zoom * 2f / target.Height;
-        _worldToClip[(int)pass] = new Vector4(
-            across, down, -camera.Position.X * across, -camera.Position.Y * down);
-        _hasCamera[(int)pass] = true;
+        _cameras.Give(pass, camera, target.Width, target.Height);
     }
 
     /// <inheritdoc/>
@@ -239,7 +229,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
                 $"A sprite's part of its texture, {sprite.Source.Left}, {sprite.Source.Top}, {sprite.Source.Width} by {sprite.Source.Height} texels, is not inside a texture of {texture.Width} by {texture.Height}.");
         }
 
-        if (!_hasCamera[(int)pass])
+        if (!_cameras.Has(pass))
         {
             throw new InvalidOperationException(
                 $"The {pass} pass was given no camera this frame: a pass is given its camera before the first sprite drawn into it.");
@@ -261,8 +251,10 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     {
         var target = ThrowIfNoFrameIsRunning();
         var commands = _commands;
+        var presentTo = _presentTo;
         _commands = null;
         _target = null;
+        _presentTo = null;
 
         // On the stack, so the frame's own numbers cost no allocation on the way to the report.
         Span<PassReport> passes = stackalloc PassReport[SpriteQueue.PassCount];
@@ -280,29 +272,39 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         }
 
         _sprites.Reset();
-        var fence = GpuCommands.SubmitWithFence(commands, "a frame");
-        var submitted = Stopwatch.GetTimestamp();
 
-        // The wait returns where the GPU has reported the frame finished, so the clock read right after it is
-        // that frame's end and the interval between two such reads is the frame time (progress.md, T5).
-        GpuCommands.WaitForAndRelease(_app.Device, fence, "a frame");
-        var finished = Stopwatch.GetTimestamp();
-        var frameTime = Stopwatch.GetElapsedTime(_hasFinishedAFrame ? _previousFinished : _started, finished);
-        _previousFinished = finished;
-        _hasFinishedAFrame = true;
+        // After the window's image is acquired the command buffer can no longer be cancelled, so the frame
+        // is shown last of all, once everything that could fail has run.
+        presentTo?.Present(commands);
+        var (frameTime, cpuTimeToSubmit) = SubmitAndWaitFor(commands);
 
         // The GPU has run the frame, so the rows it copied in are the textures' own from here on.
         _uploads.FrameFinished();
 
         _report.Fill(
             frameTime,
-            Stopwatch.GetElapsedTime(_started, submitted),
+            cpuTimeToSubmit,
             target.Width,
             target.Height,
             _spritesSkipped,
             uploadedBytes,
             passes);
         return _report;
+    }
+
+    // Hands the frame to the GPU and waits for the GPU to report it finished. The wait returns where the GPU
+    // has reported the frame finished, so the clock read right after it is that frame's end and the interval
+    // between two such reads is the frame time (progress.md, T5).
+    private (TimeSpan FrameTime, TimeSpan CpuTimeToSubmit) SubmitAndWaitFor(SDL_GPUCommandBuffer* commands)
+    {
+        var fence = GpuCommands.SubmitWithFence(commands, "a frame");
+        var submitted = Stopwatch.GetTimestamp();
+        GpuCommands.WaitForAndRelease(_app.Device, fence, "a frame");
+        var finished = Stopwatch.GetTimestamp();
+        var frameTime = Stopwatch.GetElapsedTime(_hasFinishedAFrame ? _previousFinished : _started, finished);
+        _previousFinished = finished;
+        _hasFinishedAFrame = true;
+        return (frameTime, Stopwatch.GetElapsedTime(_started, submitted));
     }
 
     // Everything the frame tells the GPU to do, in the order it must be told: the textures' pixels and the
@@ -315,7 +317,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         for (var pass = 0; pass < SpriteQueue.PassCount; pass++)
         {
             var drawing = target.BeginLoadedPass(commands);
-            passes[pass] = _sprites.Draw(drawing, commands, (RenderPass)pass, _worldToClip[pass]);
+            passes[pass] = _sprites.Draw(drawing, commands, (RenderPass)pass, _cameras.WorldToClip((RenderPass)pass));
             SDL_EndGPURenderPass(drawing);
         }
 

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Platform;
+
 namespace Economicon.Render;
 
 /// <summary>
 /// Draws the engine's frames on one GPU device: it makes the targets a frame draws into and the textures
-/// sprites are drawn from, and runs one frame at a time between <see cref="BeginFrame"/> and
+/// sprites are drawn from, and runs one frame at a time between <see cref="BeginFrame(OffscreenTarget, Rgba, int)"/> and
 /// <see cref="EndFrame"/>. A game or a mod draws through this and nothing else (design section 10).
 /// </summary>
 public interface IRenderer
@@ -24,6 +26,16 @@ public interface IRenderer
     /// A side is 0 or below, or over <see cref="MaxTargetSize"/>.
     /// </exception>
     public OffscreenTarget CreateOffscreenTarget(int width, int height);
+
+    /// <summary>
+    /// A target that draws on a window and shows what was drawn, in step with the display's refresh. The
+    /// caller disposes it, before the window and the <c>App</c> the renderer was created from.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The window is larger than <see cref="MaxTargetSize"/> pixels on a side.
+    /// </exception>
+    /// <exception cref="PlatformException">SDL could not give the window a swapchain.</exception>
+    public WindowTarget CreateWindowTarget(Window window);
 
     /// <summary>
     /// A texture from RGBA pixels, top row first, which sprites draw parts of. A colour that is not opaque is
@@ -50,6 +62,16 @@ public interface IRenderer
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="clears"/> is 0 or below.</exception>
     /// <exception cref="InvalidOperationException">A frame is already running.</exception>
     public void BeginFrame(OffscreenTarget target, Rgba clearColour, int clears);
+
+    /// <summary>
+    /// Starts a frame that draws on <paramref name="target"/>'s window and is shown there when the frame
+    /// ends, at the size the window's pixels are now: a window resized since the last frame is drawn at its
+    /// new size, which <see cref="FrameReport.TargetWidth"/> and <see cref="FrameReport.TargetHeight"/> give.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="clears"/> is 0 or below.</exception>
+    /// <exception cref="InvalidOperationException">A frame is already running.</exception>
+    /// <exception cref="PlatformException">SDL could not make the window's new picture.</exception>
+    public void BeginFrame(WindowTarget target, Rgba clearColour, int clears);
 
     /// <summary>
     /// Gives one of the frame's passes the camera it draws through. A pass takes one camera a frame, before

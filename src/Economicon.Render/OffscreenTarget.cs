@@ -29,21 +29,29 @@ public sealed unsafe class OffscreenTarget : IDisposable
 
     /// <summary>
     /// Creates the target on the App's GPU device, its pixels undefined until a frame clears it. The
-    /// renderer has already judged the size against its limit.
+    /// renderer has already judged the size against its limit. A target that is <paramref name="copiedOn"/>
+    /// can also be the source of a blit, which a window target needs to put the frame on its swapchain.
     /// </summary>
     /// <exception cref="PlatformException">SDL could not create the target on the GPU.</exception>
-    internal OffscreenTarget(App app, int width, int height)
+    internal OffscreenTarget(App app, int width, int height, bool copiedOn)
     {
         _app = app;
         Width = width;
         Height = height;
         _byteCount = checked(width * height * BytesPerPixel);
 
+        // A blit is a draw that samples its source, so the source needs the sampler usage as well.
+        var usage = SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+        if (copiedOn)
+        {
+            usage |= SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        }
+
         var texture = new SDL_GPUTextureCreateInfo
         {
             type = SDL_GPUTextureType.SDL_GPU_TEXTURETYPE_2D,
             format = Format,
-            usage = SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET,
+            usage = usage,
             width = (uint)width,
             height = (uint)height,
             layer_count_or_depth = 1,
@@ -135,6 +143,34 @@ public sealed unsafe class OffscreenTarget : IDisposable
     /// <summary>A pass that draws over what the target already holds.</summary>
     internal SDL_GPURenderPass* BeginLoadedPass(SDL_GPUCommandBuffer* commands) =>
         BeginPass(commands, SDL_GPULoadOp.SDL_GPU_LOADOP_LOAD, default);
+
+    /// <summary>
+    /// Copies the whole target onto another texture of the given size, scaling it if the sizes differ. Must
+    /// not be called inside a pass.
+    /// </summary>
+    internal void BlitOnto(SDL_GPUCommandBuffer* commands, SDL_GPUTexture* destination, int width, int height)
+    {
+        var blit = new SDL_GPUBlitInfo
+        {
+            source = new SDL_GPUBlitRegion
+            {
+                texture = _texture,
+                w = (uint)Width,
+                h = (uint)Height,
+            },
+            destination = new SDL_GPUBlitRegion
+            {
+                texture = destination,
+                w = (uint)width,
+                h = (uint)height,
+            },
+
+            // The blit covers the whole destination, so what it held before does not have to be loaded.
+            load_op = SDL_GPULoadOp.SDL_GPU_LOADOP_DONT_CARE,
+            filter = SDL_GPUFilter.SDL_GPU_FILTER_NEAREST,
+        };
+        SDL_BlitGPUTexture(commands, &blit);
+    }
 
     private SDL_GPURenderPass* BeginPass(SDL_GPUCommandBuffer* commands, SDL_GPULoadOp load, Rgba colour)
     {
