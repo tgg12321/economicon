@@ -5,6 +5,7 @@ using Economicon.Core;
 using Economicon.Platform;
 using Economicon.Render;
 using Economicon.Render.Tests;
+using Economicon.Testing;
 using Economicon.UI.Tests;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
@@ -33,6 +34,16 @@ public class TextDrawerTests
 
     private const int PixelBudget = 64 * 1024;
 
+    // Enough glyphs that one draw call per glyph would be plain in the frame report, and few enough that a
+    // frame of them on a software GPU stays well inside a fast test's 1 s.
+    private const int ManyGlyphs = 1_000;
+
+    // Two lines of the box font, broken where the text itself says.
+    private const string TwoLines = """
+        AB
+        C
+        """;
+
     // Three frames are enough for one page (the first finds the atlas empty, the second carries the page,
     // the third draws from it); the rest of the bound is for a page a per-frame upload limit splits.
     private const int MostFramesWaitingForTheGlyphs = 64;
@@ -46,6 +57,7 @@ public class TextDrawerTests
     private GlyphAtlas _atlas;
     private GlyphSupply _supply;
     private TextDrawer _drawer;
+    private Texture _block;
 
     [OneTimeSetUp]
     public void CreateTheApp()
@@ -77,6 +89,11 @@ public class TextDrawerTests
             PixelBudget,
             _log.CreateLogger("engine:text"));
         _drawer = new TextDrawer(_renderer, _supply);
+
+        // One opaque texel, for the sprite the sort-key tests draw under and over the text.
+        _block = _renderer.CreateTexture(
+            1, 1, new byte[] { SpriteColour.Red, SpriteColour.Green, SpriteColour.Blue, SpriteColour.Alpha });
+        Uploads.Finish(_renderer, _target, _block);
     }
 
     [TearDown]
@@ -84,6 +101,7 @@ public class TextDrawerTests
     {
         FinishThePageUploads();
         _drawer.Dispose();
+        _block.Dispose();
         _target.Dispose();
         _renderer.Dispose();
     }
@@ -101,6 +119,12 @@ public class TextDrawerTests
     // A tint of its own in every channel, so a pixel in it cannot be mistaken for the coverage, the clear
     // colour or white.
     private static Rgba Tint => new(200, 100, 50, 255);
+
+    // A colour of its own in every channel, so a pixel of the sprite cannot be mistaken for a pixel of a
+    // glyph, the tint or the clear colour.
+    private static Rgba SpriteColour => new(0, 200, 100, 255);
+
+    private static Material PointSampled => new(TextureFilter.Nearest);
 
     private static Vector2 Origin => new(3, 4);
 
@@ -124,7 +148,7 @@ public class TextDrawerTests
         var glyphs = new LaidOutGlyph[1];
         var text = TextLayout.Of("A", _face, Size, TargetWidth, glyphs);
 
-        var report = DrawUntilThePagesHaveTheGlyphs(glyphs, White);
+        var report = DrawUntilThePagesHaveTheGlyphs(glyphs.Length, () => DrawOneFrame(glyphs, White));
 
         Assert.Multiple(() =>
         {
@@ -156,14 +180,10 @@ public class TextDrawerTests
     [Test]
     public void Draw_TextOverTwoLines_PutsEveryBoxWhereTheLayoutPutItInTheTint()
     {
-        const string twoLines = """
-            AB
-            C
-            """;
         var glyphs = new LaidOutGlyph[3];
-        var text = TextLayout.Of(twoLines, _face, Size, TargetWidth, glyphs);
+        var text = TextLayout.Of(TwoLines, _face, Size, TargetWidth, glyphs);
 
-        var report = DrawUntilThePagesHaveTheGlyphs(glyphs, Tint);
+        var report = DrawUntilThePagesHaveTheGlyphs(glyphs.Length, () => DrawOneFrame(glyphs, Tint));
 
         Assert.Multiple(() =>
         {
@@ -199,7 +219,8 @@ public class TextDrawerTests
 
         DrawOneFrame(glyphs, White);
         RasterizeAndSendOnAThreadOfItsOwn();
-        var report = DrawOneFrame(glyphs, White);
+        DrawOneFrame(glyphs, White);
+        var report = _drawer.Report;
         _target.ReadPixels(_pixels);
 
         Assert.Multiple(() =>
@@ -213,7 +234,114 @@ public class TextDrawerTests
         });
     }
 
+    // The glyph's sort key is above the sprite's, so the sprite is drawn first and the glyph's fully
+    // covered pixels are white over it, whatever order the two were given in.
+    [Test]
+    public void Draw_TextOnAHigherSortKeyThanASprite_LeavesTheGlyphOverTheSprite()
+    {
+        var glyphs = new LaidOutGlyph[1];
+        TextLayout.Of("A", _face, Size, TargetWidth, glyphs);
+
+        DrawUntilThePagesHaveTheGlyphs(
+            glyphs.Length, () => DrawOneFrameOfTextAndASprite(glyphs, textKey: 1, spriteKey: 0));
+
+        Assert.That(
+            Pixels.CountOtherThan(
+                _pixels,
+                TargetWidth,
+                new PixelBlock(GlyphBox.Left, GlyphBox.Top, GlyphBox.Width, 1),
+                255,
+                255,
+                255,
+                255),
+            Is.Zero,
+            "the top row of the box");
+    }
+
+    [Test]
+    public void Draw_TextOnALowerSortKeyThanASprite_LeavesTheSpriteOverTheGlyph()
+    {
+        var glyphs = new LaidOutGlyph[1];
+        TextLayout.Of("A", _face, Size, TargetWidth, glyphs);
+
+        DrawUntilThePagesHaveTheGlyphs(
+            glyphs.Length, () => DrawOneFrameOfTextAndASprite(glyphs, textKey: 0, spriteKey: 1));
+
+        Assert.Multiple(() =>
+        {
+            // The sprite is opaque and covers the box exactly, so no pixel of the glyph is left.
+            Assert.That(
+                Pixels.CountOtherThan(
+                    _pixels,
+                    TargetWidth,
+                    GlyphBox,
+                    SpriteColour.Red,
+                    SpriteColour.Green,
+                    SpriteColour.Blue,
+                    SpriteColour.Alpha),
+                Is.Zero,
+                "the box");
+            Assert.That(
+                Pixels.CountOtherThan(_pixels, ClearColour.Red, ClearColour.Green, ClearColour.Blue, ClearColour.Alpha),
+                Is.EqualTo(Area(GlyphBox)),
+                "the pixels the sprite and the glyph changed");
+        });
+    }
+
+    // Every glyph of one page is one quad of one texture with one material, so a thousand of them cost the
+    // frame a single draw call.
+    [Test]
+    public void Draw_ManyGlyphsFromOnePage_IsOneDrawCallInTheFrame()
+    {
+        var glyphs = OneLetterLaidOutManyTimes(ManyGlyphs);
+
+        var text = DrawUntilThePagesHaveTheGlyphs(glyphs.Length, () => DrawOneFrame(glyphs, White));
+        var frame = DrawOneFrame(glyphs, White);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(text.GlyphsDrawn, Is.EqualTo(ManyGlyphs));
+            Assert.That(frame.SpritesDrawn, Is.EqualTo(ManyGlyphs));
+            Assert.That(frame.Batches, Is.EqualTo(1));
+            Assert.That(frame.DrawCalls, Is.EqualTo(1));
+        });
+    }
+
+    // Laying a frame's text into sprites runs on the frame thread every frame, so it must take no memory
+    // at all.
+    [Test]
+    public void Draw_FrameAfterFrame_AllocatesNothing()
+    {
+        // As few frames as the other frame loops in this project, for the same reason: a frame is slow where
+        // the GPU is software, and only the very first frame was ever seen to allocate.
+        const int WarmUpFrames = 4;
+        const int MeasuredFrames = 16;
+        var glyphs = new LaidOutGlyph[3];
+        TextLayout.Of(TwoLines, _face, Size, TargetWidth, glyphs);
+        DrawUntilThePagesHaveTheGlyphs(glyphs.Length, () => DrawOneFrame(glyphs, Tint));
+
+        // A sort key the frame's own number turns around, so no frame draws exactly what the one before did.
+        var allocated = Allocation.Measure(
+            WarmUpFrames, MeasuredFrames, frame => DrawOneFrame(glyphs, Tint, frame % 2));
+
+        Assert.That(allocated, Is.Zero);
+    }
+
     private static int Area(PixelBlock box) => box.Width * box.Height;
+
+    // One letter over and over, spread over the target so the glyphs are real quads rather than a stack of
+    // one: every one of them is on the page that letter was rasterized into.
+    private LaidOutGlyph[] OneLetterLaidOutManyTimes(int count)
+    {
+        var letter = _face.GlyphFor('A');
+        var glyphs = new LaidOutGlyph[count];
+        for (var index = 0; index < count; index++)
+        {
+            glyphs[index] = new LaidOutGlyph(letter, index % 20, 12 + (index % 8));
+        }
+
+        return glyphs;
+    }
 
     private int TopRowFurthestFromTheTint(PixelBlock box) =>
         Pixels.FurthestChannelFrom(
@@ -223,12 +351,13 @@ public class TextDrawerTests
         Pixels.CountOtherThan(
             _pixels, TargetWidth, box, ClearColour.Red, ClearColour.Green, ClearColour.Blue, ClearColour.Alpha);
 
-    private TextFrameReport DrawUntilThePagesHaveTheGlyphs(LaidOutGlyph[] glyphs, Rgba tint)
+    private TextFrameReport DrawUntilThePagesHaveTheGlyphs(int glyphs, Action drawFrame)
     {
         for (var frame = 0; frame < MostFramesWaitingForTheGlyphs; frame++)
         {
-            var report = DrawOneFrame(glyphs, tint);
-            if (report.GlyphsDrawn == glyphs.Length && report.PagesWaitingForTheGpu == 0)
+            drawFrame();
+            var report = _drawer.Report;
+            if (report.GlyphsDrawn == glyphs && report.PagesWaitingForTheGpu == 0)
             {
                 _target.ReadPixels(_pixels);
                 return report;
@@ -238,18 +367,38 @@ public class TextDrawerTests
         }
 
         Assert.Fail(FormattableString.Invariant(
-            $"{MostFramesWaitingForTheGlyphs} frames drew fewer than {glyphs.Length} glyphs from pages the GPU has."));
+            $"{MostFramesWaitingForTheGlyphs} frames drew fewer than {glyphs} glyphs from pages the GPU has."));
         return default;
     }
 
-    private TextFrameReport DrawOneFrame(LaidOutGlyph[] glyphs, Rgba tint)
+    private FrameReport DrawOneFrame(LaidOutGlyph[] glyphs, Rgba tint, int sortKey = 0)
     {
         _drawer.StartFrame();
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
         _renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(TargetWidth, TargetHeight));
-        _drawer.Draw(RenderPass.Ui, glyphs, Font, Size, Origin, tint);
+        _drawer.Draw(RenderPass.Ui, glyphs, Font, Size, Origin, tint, sortKey);
+        return _renderer.EndFrame();
+    }
+
+    // The same frame with the one-texel sprite over the first glyph's box, so the pixels of that box say
+    // which of the two the renderer drew last.
+    private void DrawOneFrameOfTextAndASprite(LaidOutGlyph[] glyphs, int textKey, int spriteKey)
+    {
+        _drawer.StartFrame();
+        _renderer.BeginFrame(_target, ClearColour, clears: 1);
+        _renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(TargetWidth, TargetHeight));
+        _renderer.DrawSprite(
+            RenderPass.Ui,
+            _block,
+            PointSampled,
+            new Sprite(
+                new Vector2(GlyphBox.Left, GlyphBox.Top),
+                new Vector2(GlyphBox.Width, GlyphBox.Height),
+                new TexelRect(0, 0, 1, 1),
+                White,
+                spriteKey));
+        _drawer.Draw(RenderPass.Ui, glyphs, Font, Size, Origin, White, textKey);
         _renderer.EndFrame();
-        return _drawer.Report;
     }
 
     // Rasterizing a glyph and sending a page are heavy one-off work the engine refuses on the thread that
