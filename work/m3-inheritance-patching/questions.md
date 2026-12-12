@@ -211,3 +211,26 @@ tries to change or inherit from a def that is gone and nothing brought back.
 
 **To change it later:** One lookup in the applier and its test. A pack that relied on bringing a def back
 would stop loading, so it is the harder direction to take.
+
+## A13 (T8, 2026-12-12): Broken references are reported after the earlier faults, not beside them
+
+**Question:** Should a reference to a removed def be reported in the same run as a fault of the parents and
+operations stage, so one run lists every stage-(c) kind at once?
+
+**Options:** Report them together, by letting the reference check run over whatever the earlier stage managed
+to resolve; or keep the design's staging, where a stage runs only once every earlier stage found nothing
+(`docs/design/2026-12-04-engine-design.md`, section 7), so the broken reference is reported in the next run.
+
+**Chosen:** Keep the staging. A def whose parent is missing or whose operation hit nothing has no resolved
+form, so its fields' references would be read off a tree the load never built: every "reference" fault it
+produced would be a follow-on of the earlier fault, which the design forbids. The one pack set that holds
+every stage-(c) kind is therefore tested as one set over two runs
+(`ContentValidateResolvingTests.ContentValidate_EveryResolvingFaultBesideAReferenceToARemovedDef_...` and
+`...TheSameFilesWithOnlyTheReferenceBroken_...`): with the parent and operation faults seeded it reports
+exactly those five kinds, and with them fixed and the same remove still breaking a reference it reports that
+one, naming the pack that removed the def. Every fault of each stage is still reported in one run, which is
+what the no-follow-ons rule promises.
+
+**To change it later:** `ContentLoad.Of` would stop gating on `DefSet`'s faults and `DefReferences` would
+need a way to skip a def that never resolved; the five resolving faults and the reference fault would then
+arrive together, ordered pack by pack.

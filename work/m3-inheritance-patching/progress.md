@@ -1050,3 +1050,77 @@ Fixed forward after the merge commit, from the gate:
   to `DefSet.Entries.cs`, which already reads an entry's other reserved fields.
 - The gate's notes for the three tests T1 and T3 rewrote and for `PublicAPI.Unshipped.txt` are the same as
   before the merge, with their reasons above (T1, T3); the file now also declares the renumbered kinds.
+
+## 2026-12-12 - T8: references to removed defs, the data mod in the database, the printed def's provenance
+
+Stage (c)'s last half, over three green steps, each pushed:
+
+- **A reference to a def a later pack removed names that pack** (`5807d7b`). `DefOperations` already recorded
+  where each removed def was removed, for the message a missing parent gets; the single-ID accessor
+  (`RemovedAt`) became the whole map (`DefOperations.Removed`), `DefSet` carries it out of its local `Resolve`
+  as an internal property, and `ContentLoad` hands it to `DefReferences`. A broken reference whose target was
+  removed now says which pack removed it and carries that remove's file and line as the fault's second place
+  (`Also`), at the referring value's own line; one whose target nobody ever declared says so and has one place,
+  as before. No new fault kind: it is still `missing-reference` at the references stage, which is what goal.md
+  describes. The map holds an entry whether or not a later pack brought the def back (A12), so it is read only
+  once `TryGetSlot` has said the def is missing; that invariant is on the property.
+- **One pack set, both stage-(c) lanes** (`608b9f3`). `ContentValidateResolvingTests` seeds a third pack whose
+  remove either breaks another def's reference or takes away the def that holds it, so the same files cover
+  both "removing a def another def refers to fails" and "removing one nothing refers to does not" at the CLI.
+  Why two runs rather than one: questions.md, A13.
+- **The data mod in the database and in the print** (`d697409`, `409055a`). `SampleDataModDatabaseTests` reads
+  the mod's defs back out of `DefDatabase` by `pack:name` and by dense ID: eight defs with a dense slot apiece,
+  the removed def with no slot at all (and the slot a failed lookup leaves refusing a read), the added,
+  replaced and patched defs with the fields the mod gave them, both children of the patched parent, and the
+  added def's reference followed by its dense ID. `SampleDataModDefPrintTests` prints the patched parent and
+  its heir through `econ content def --id ... --json`.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` -> `GREEN in 31.8s` (build 18.1s, fast tests 11.6s,
+guard scan 2.1s), with the same four pre-existing notes and no new one. By filter:
+`DefReferenceTests` 18/18, `ContentValidateResolvingTests` 28/28, `SampleDataMod*` (content) 16/16,
+`SampleDataModDefPrintTests` 10/10. Key tests:
+`Load_AReferenceToADefALaterPackRemoved_NamesThatPackAndTheLineOfItsRemove`,
+`Load_APackRemovingADefNoLoadedDefRefersTo_LoadsWithNoFault`,
+`ContentValidate_TheSameFilesWithOnlyTheReferenceBroken_ReportsThatReferenceAlone`,
+`Of_TheDefTheModRemoves_HasNoSlotAtAll`,
+`Of_TheReferenceTheModsOwnDefHolds_ReadsBackThePatchedDefByItsDenseId`,
+`ContentDef_TheChildOfTheDefTheDataModPatched_PrintsEachFieldWhereItsValueCameFrom`.
+
+**What was looked at.** The print itself, on the two defs the task names. The def types reach the verb
+in-process (no mod loader until M6), so the run is the test's, with its command line and output written out:
+
+`econ content def --id sample:thing-parent <sample pack> <sample data mod> --json` -> 0
+
+```json
+{"ok":true,"defsChecked":true,"def":{"type":"sample:thing","id":"sample:thing-parent","slot":5,
+"pack":"sample","file":"defs/variants.json","line":6,"fields":{"total":12,"skipped":0,"limit":50,"shown":[
+{"path":"count","kind":"whole","value":"4","pack":"sample","file":"defs/variants.json","line":9},
+{"path":"rate","kind":"step","value":"3.5000000000","pack":"sample.mod","file":"defs/changes.json","line":52},
+{"path":"label","kind":"text","value":"the def the two below build on","pack":"sample","file":"defs/variants.json","line":12},
+{"path":"needs","kind":"reference","value":"sample:thing-001","pack":"sample","file":"defs/variants.json","line":13,"denseId":1},
+{"path":"measure.limit","kind":"whole","value":"6","pack":"sample","file":"defs/variants.json","line":15}]}},
+"errors":{"total":0,"skipped":0,"limit":50,"shown":[]}}
+```
+
+`econ content def --id sample:thing-heir <sample pack> <sample data mod> --json` -> 0
+
+```json
+{"ok":true,"defsChecked":true,"def":{"type":"sample:thing","id":"sample:thing-heir","slot":3,
+"pack":"sample","file":"defs/variants.json","line":18,"fields":{"total":12,"skipped":0,"limit":50,"shown":[
+{"path":"count","kind":"whole","value":"4","pack":"sample","file":"defs/variants.json","line":9},
+{"path":"rate","kind":"step","value":"3.5000000000","pack":"sample.mod","file":"defs/changes.json","line":52},
+{"path":"label","kind":"text","value":"a def that takes its parent's rate","pack":"sample","file":"defs/variants.json","line":23},
+{"path":"needs","kind":"reference","value":"sample:thing-001","pack":"sample","file":"defs/variants.json","line":13,"denseId":1},
+{"path":"measure.limit","kind":"whole","value":"6","pack":"sample","file":"defs/variants.json","line":15}]}}}
+```
+
+Three places in one def, which is the point: the patched field comes from the mod's file and line, the field
+the heir writes itself from its own line, and everything else from the file of the def it inherits from.
+Twelve fields, one page, with the total and the limit beside them.
+
+**Notes for review.** None added by this task; the four the gate lists are the merge's and T1's and T3's, with
+their reasons above.
+
+**Follow-ups.** None found in this task. The `Also` place of a fault is still absent from
+`ContentValidateReferencesTests.WhatAFaultSays`, which is right for that test's scenario (nothing is removed
+in it) and already covered for the removal case by the new validate test.

@@ -154,7 +154,7 @@
         "T5",
         "T6"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 9 and 10. Merge origin/main first and order the two halves of stage (c): parents and operations first, then references on the resolved defs. m3-defs-database has a goal.md only and a branch in flight, so this task stays blocked until it is on main; the orchestrating session restarts the autopilot when it lands."
     },
