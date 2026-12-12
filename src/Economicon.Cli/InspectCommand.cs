@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Globalization;
 using System.Text.Json;
+using Economicon.Core;
 using Economicon.Persistence;
 
 namespace Economicon.Cli;
@@ -31,7 +31,7 @@ internal static class InspectCommand
     /// other limit: the engine's largest scenario world saves 32 MB of state, so this leaves a game's room
     /// to be several times larger and still refuses a file claiming more than a PC would hold.
     /// </summary>
-    private const int MostUncompressedBytes = 256 << 20;
+    public const int MostUncompressedBytes = 256 << 20;
 
     public static int Run(string[] options, TextWriter output, TextWriter error)
     {
@@ -39,39 +39,36 @@ internal static class InspectCommand
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
 
-        // An option where the file should be is a command line that named no file, not a file of that name.
-        if (options is not [var path, ..] || path.StartsWith("--", StringComparison.Ordinal))
+        var asked = InspectOptions.Parse(options);
+        if (asked is null)
         {
-            return Usage(error, options);
+            error.WriteLine(
+                $"Usage: {Verbs.Inspect.Usage}. Got: econ inspect {string.Join(' ', options)}");
+            return ExitCode.UsageError;
         }
 
-        var json = false;
-        var limit = DefaultLimit;
-        var from = 0;
-        var rest = options.AsSpan(1);
-        while (rest.Length > 0)
+        SnapshotReport report;
+        try
         {
-            switch (rest)
-            {
-                case ["--json", ..]:
-                    json = true;
-                    rest = rest[1..];
-                    break;
-                case ["--limit", var count, ..] when IsACount(count, out limit) && limit >= 1:
-                    rest = rest[2..];
-                    break;
-                case ["--from", var index, ..] when IsACount(index, out from):
-                    rest = rest[2..];
-                    break;
-                default:
-                    return Usage(error, options);
-            }
+            using var file = File.OpenRead(asked.Path);
+            report = SnapshotReport.Of(
+                SavedWorld.ReadFrom(file, LargestChunkBytes, asked.MostBytes).Summary(),
+                asked.From,
+                asked.Limit);
+        }
+        catch (ByteFormatException refusal)
+        {
+            // The reader's own message says at which byte of which part it stopped; nothing here says it better.
+            error.WriteLine(refusal.Message);
+            return ExitCode.EngineError;
+        }
+        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+        {
+            error.WriteLine($"Cannot read the snapshot '{asked.Path}': {problem.Message}");
+            return ExitCode.EngineError;
         }
 
-        using var file = File.OpenRead(path);
-        var report = SnapshotReport.Of(
-            SavedWorld.ReadFrom(file, LargestChunkBytes, MostUncompressedBytes).Summary(), from, limit);
-        if (json)
+        if (asked.Json)
         {
             JsonAnswer.Write(output, JsonSerializer.Serialize(report, EconJsonContext.Default.SnapshotReport));
         }
@@ -114,14 +111,5 @@ internal static class InspectCommand
             output.WriteLine(FormattableString.Invariant(
                 $"  {listing.Skipped + at} {lineOf(listing.Listed[at])}"));
         }
-    }
-
-    private static bool IsACount(string text, out int count) =>
-        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out count);
-
-    private static int Usage(TextWriter error, string[] options)
-    {
-        error.WriteLine($"Usage: {Verbs.Inspect.Usage}. Got: econ inspect {string.Join(' ', options)}");
-        return ExitCode.UsageError;
     }
 }

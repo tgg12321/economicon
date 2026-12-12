@@ -6,4 +6,4 @@ namespace Economicon.Cli;
 /// One section of a snapshot's ID table as its summary reports it: the section's <c>pack:name</c> and how
 /// many names it maps back to dense IDs.
 /// </summary>
-internal sealed record SnapshotIdSection(string Section, int Names);
+internal sealed record SummarizedIdSection(string Section, int Names);

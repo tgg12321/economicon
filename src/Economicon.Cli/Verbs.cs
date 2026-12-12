@@ -123,10 +123,12 @@ internal static class Verbs
                 VerbOption.Alone("--json", "Print the summary or the answer as JSON instead of as text."),
                 new("--limit", "count", "How many entries of a list to print before the total."),
                 new("--from", "index", "Which entry a list starts at, which an answer's next says."),
+                new("--max-bytes", "count", "The most bytes of state to read out of the snapshot."),
             ],
             [
                 VerbExit.Ok(NothingWasWrong),
                 VerbExit.UsageError(TheCommandLineWasWrong),
+                VerbExit.EngineError("the snapshot could not be read; the message says where reading stopped"),
             ],
             (options, host) => InspectCommand.Run(options, host.Output, host.Error)),
         new(
