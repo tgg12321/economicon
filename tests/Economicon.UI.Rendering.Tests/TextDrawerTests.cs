@@ -19,10 +19,10 @@ namespace Economicon.UI.Rendering.Tests;
 [NonParallelizable]
 public class TextDrawerTests
 {
-    // Big enough for a line of the box font at 16 pixels, small enough that a frame on a software GPU stays
-    // well inside a fast test's 1 s.
+    // Big enough for two lines of the box font at 16 pixels, small enough that a frame on a software GPU
+    // stays well inside a fast test's 1 s.
     private const int TargetWidth = 32;
-    private const int TargetHeight = 24;
+    private const int TargetHeight = 40;
 
     private const int PageSize = 64;
     private const int Pages = 2;
@@ -30,8 +30,6 @@ public class TextDrawerTests
 
     private const int Size = 16;
     private const int Font = 0;
-
-    // 'A' in the box font: an 8 by 8 box, 1 pixel right of the pen and 8 pixels above the baseline.
 
     private const int PixelBudget = 64 * 1024;
 
@@ -100,11 +98,25 @@ public class TextDrawerTests
 
     private static Rgba White => new(255, 255, 255, 255);
 
+    // A tint of its own in every channel, so a pixel in it cannot be mistaken for the coverage, the clear
+    // colour or white.
+    private static Rgba Tint => new(200, 100, 50, 255);
+
     private static Vector2 Origin => new(3, 4);
 
     // Where the pen (0), the glyph's left bearing (1) and the origin's x (3) put the box, and where the
     // baseline (12), the glyph's top (-8) and the origin's y (4) put it.
     private static PixelBlock GlyphBox => new(4, 8, 8, 8);
+
+    // 'A' of "AB" on the first line: the same box as above, since the pen starts a line at 0.
+    private static PixelBlock FirstBox => GlyphBox;
+
+    // 'B' after 'A''s advance of 10 (its 8 pixels, its bearing and the 1 pixel to its right), no kerning
+    // between them, and 10 pixels tall above the first baseline (12) from the origin's y (4).
+    private static PixelBlock SecondBox => new(14, 6, 10, 10);
+
+    // 'C' at the pen of the second line, whose baseline is a line height (12 + 4 + 2) below the first.
+    private static PixelBlock ThirdBox => new(4, 26, 5, 8);
 
     [Test]
     public void Draw_AGlyphOnAPageTheGpuHas_PutsItsCoverageWhereTheLayoutPutIt()
@@ -112,7 +124,7 @@ public class TextDrawerTests
         var glyphs = new LaidOutGlyph[1];
         var text = TextLayout.Of("A", _face, Size, TargetWidth, glyphs);
 
-        var report = DrawUntilThePagesHaveTheGlyphs(glyphs);
+        var report = DrawUntilThePagesHaveTheGlyphs(glyphs, White);
 
         Assert.Multiple(() =>
         {
@@ -141,11 +153,81 @@ public class TextDrawerTests
         });
     }
 
-    private TextFrameReport DrawUntilThePagesHaveTheGlyphs(LaidOutGlyph[] glyphs)
+    [Test]
+    public void Draw_TextOverTwoLines_PutsEveryBoxWhereTheLayoutPutItInTheTint()
+    {
+        const string twoLines = """
+            AB
+            C
+            """;
+        var glyphs = new LaidOutGlyph[3];
+        var text = TextLayout.Of(twoLines, _face, Size, TargetWidth, glyphs);
+
+        var report = DrawUntilThePagesHaveTheGlyphs(glyphs, Tint);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(text.Lines, Is.EqualTo(2));
+            Assert.That(text.GlyphCount, Is.EqualTo(3));
+            Assert.That(report.GlyphsDrawn, Is.EqualTo(3));
+            Assert.That(report.GlyphsPending, Is.Zero);
+
+            // A fully covered pixel takes the tint itself; a channel may be 1 out, as the GPU rounds in its
+            // own fixed-point maths (Economicon.Render.Tests, T3).
+            Assert.That(TopRowFurthestFromTheTint(FirstBox), Is.LessThanOrEqualTo(1), "the top row of 'A'");
+            Assert.That(TopRowFurthestFromTheTint(SecondBox), Is.LessThanOrEqualTo(1), "the top row of 'B'");
+            Assert.That(TopRowFurthestFromTheTint(ThirdBox), Is.LessThanOrEqualTo(1), "the top row of 'C'");
+
+            // Every pixel of every box is drawn over, and no pixel outside them is: the three boxes hold as
+            // many changed pixels as the whole target does.
+            Assert.That(PixelsChangedIn(FirstBox), Is.EqualTo(Area(FirstBox)), "the pixels 'A' changed");
+            Assert.That(PixelsChangedIn(SecondBox), Is.EqualTo(Area(SecondBox)), "the pixels 'B' changed");
+            Assert.That(PixelsChangedIn(ThirdBox), Is.EqualTo(Area(ThirdBox)), "the pixels 'C' changed");
+            Assert.That(
+                Pixels.CountOtherThan(_pixels, ClearColour.Red, ClearColour.Green, ClearColour.Blue, ClearColour.Alpha),
+                Is.EqualTo(Area(FirstBox) + Area(SecondBox) + Area(ThirdBox)),
+                "the pixels the text changed");
+        });
+    }
+
+    [Test]
+    public void Draw_AGlyphWithNoCoverage_DrawsNothingAndWaitsForNothing()
+    {
+        // Layout leaves a space out of the glyphs it writes, so only a caller that lays out glyphs itself
+        // hands one to the drawer.
+        var glyphs = new[] { new LaidOutGlyph(_face.GlyphFor(' '), 0, 12) };
+
+        DrawOneFrame(glyphs, White);
+        RasterizeAndSendOnAThreadOfItsOwn();
+        var report = DrawOneFrame(glyphs, White);
+        _target.ReadPixels(_pixels);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.GlyphsDrawn, Is.Zero);
+            Assert.That(report.GlyphsPending, Is.Zero, "a glyph on no page is not pending");
+            Assert.That(
+                Pixels.CountOtherThan(_pixels, ClearColour.Red, ClearColour.Green, ClearColour.Blue, ClearColour.Alpha),
+                Is.Zero,
+                "the pixels the space changed");
+        });
+    }
+
+    private static int Area(PixelBlock box) => box.Width * box.Height;
+
+    private int TopRowFurthestFromTheTint(PixelBlock box) =>
+        Pixels.FurthestChannelFrom(
+            _pixels, TargetWidth, new PixelBlock(box.Left, box.Top, box.Width, 1), Tint);
+
+    private int PixelsChangedIn(PixelBlock box) =>
+        Pixels.CountOtherThan(
+            _pixels, TargetWidth, box, ClearColour.Red, ClearColour.Green, ClearColour.Blue, ClearColour.Alpha);
+
+    private TextFrameReport DrawUntilThePagesHaveTheGlyphs(LaidOutGlyph[] glyphs, Rgba tint)
     {
         for (var frame = 0; frame < MostFramesWaitingForTheGlyphs; frame++)
         {
-            var report = DrawOneFrame(glyphs);
+            var report = DrawOneFrame(glyphs, tint);
             if (report.GlyphsDrawn == glyphs.Length && report.PagesWaitingForTheGpu == 0)
             {
                 _target.ReadPixels(_pixels);
@@ -160,12 +242,12 @@ public class TextDrawerTests
         return default;
     }
 
-    private TextFrameReport DrawOneFrame(LaidOutGlyph[] glyphs)
+    private TextFrameReport DrawOneFrame(LaidOutGlyph[] glyphs, Rgba tint)
     {
         _drawer.StartFrame();
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
         _renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(TargetWidth, TargetHeight));
-        _drawer.Draw(RenderPass.Ui, glyphs, Font, Size, Origin, White);
+        _drawer.Draw(RenderPass.Ui, glyphs, Font, Size, Origin, tint);
         _renderer.EndFrame();
         return _drawer.Report;
     }
