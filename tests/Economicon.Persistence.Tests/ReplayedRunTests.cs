@@ -14,6 +14,7 @@ public class ReplayedRunTests
     private const int Ticks = 6;
     private const long TheChangedTick = 2;
     private const long TheTickPlayedTo = 3;
+    private const long TheRefusedTick = 2;
 
     [Test]
     public void PlayToTheEnd_OfTheReplayOfARun_MatchesEveryCheckpointOfTheRecording()
@@ -108,6 +109,32 @@ public class ReplayedRunTests
             Assert.That(played.FirstDifference, Is.Null, "the first checkpoint that differs");
             Assert.That(played.CheckpointsCompared, Is.EqualTo(replay.Checkpoints.Count), "checkpoints compared");
             Assert.That(played.World.StateHashNow(), Is.EqualTo(replay.Checkpoints[^1].Hash), "the final hash");
+        });
+    }
+
+    /// <summary>
+    /// A run one of whose commands its own validation refused: the playback refuses it again, at the tick
+    /// and from the slot the run did and for the reason the action gave, and still matches every
+    /// checkpoint. A refusal is part of what a run was, so a tool comparing a run with its playback has the
+    /// refusals of both.
+    /// </summary>
+    [Test]
+    public void PlayToTheEnd_OfTheReplayOfARunThatRefusedACommand_RefusesItAgainAtTheSameTick()
+    {
+        var replay = RecordedRuns.ReplayOf(Ticks, refusedAt: TheRefusedTick);
+        using var host = new SnapshotHost();
+
+        var played = ReplayedRun.Of(replay, RecordedRuns.TheTradeModule, RecordedRuns.HostOf(host));
+        played.PlayToTheEnd();
+
+        Assert.That(played.Rejected, Is.EqualTo(1), "the commands the playback's world refused");
+        var refused = played.Rejections[0];
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused.Tick, Is.EqualTo(TheRefusedTick), "the tick it was refused in");
+            Assert.That(refused.Type, Is.EqualTo(TradeModule.PostId), "the command type");
+            Assert.That(refused.Reason.ToString(), Is.EqualTo(PostingAction.NoSuchRow), "why it was refused");
+            Assert.That(played.FirstDifference, Is.Null, "a refusal the recording holds too is no difference");
         });
     }
 

@@ -7,8 +7,8 @@ namespace Economicon.Cli;
 /// <summary>
 /// What <c>econ replay --json</c> prints: which engine behaviour and which modules recorded the replay, what
 /// its world was built from, how many of its checkpoints were compared, the first one whose hash differs
-/// with both hashes, and what the playback took. It names no path, so two hosts that played the same replay
-/// back print the same line.
+/// with both hashes, the orders the playback's world refused, and what the playback took. It names no path,
+/// so two hosts that played the same replay back print the same line.
 /// </summary>
 internal sealed record ReplaySummary(
     bool Pass,
@@ -23,6 +23,9 @@ internal sealed record ReplaySummary(
     string? RecordedHash,
     string? PlayedHash,
     string FinalHash,
+    int Rejected,
+    int RejectedLimit,
+    IReadOnlyList<ReplayRejection> RejectedCommands,
     long Milliseconds)
 {
     /// <summary>The playback as it stands once it has run to its end or stopped at a difference.</summary>
@@ -36,6 +39,18 @@ internal sealed record ReplaySummary(
         {
             modules[order] = new ReplayedModule(
                 replay.Modules[order].Id.ToString(), replay.Modules[order].Version.ToString());
+        }
+
+        var refused = played.Rejections;
+        var rejected = new ReplayRejection[refused.Length];
+        for (var order = 0; order < rejected.Length; order++)
+        {
+            rejected[order] = new ReplayRejection(
+                refused[order].Tick,
+                refused[order].PlayerSlot,
+                refused[order].Sequence,
+                refused[order].Type.ToString(),
+                refused[order].Reason.ToString());
         }
 
         var difference = played.FirstDifference;
@@ -52,6 +67,9 @@ internal sealed record ReplaySummary(
             difference is { } first ? TrailRow.Hex(first.Recorded) : null,
             difference is { } differed ? TrailRow.Hex(differed.Played) : null,
             TrailRow.Hex(played.LastPlayedHash),
+            played.Rejected,
+            ReplayedRun.RejectionsKept,
+            rejected,
             milliseconds);
     }
 }

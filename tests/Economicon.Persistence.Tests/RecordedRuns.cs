@@ -18,6 +18,9 @@ internal static class RecordedRuns
     /// <summary>Every command is recorded as it was played, so a playback reaches every recorded hash.</summary>
     internal const long NoCommandChanged = -1;
 
+    /// <summary>Every command of the run is one its action accepts.</summary>
+    internal const long NoCommandRefused = -1;
+
     /// <summary>The module these runs are played by, which a playback must be given under this id.</summary>
     internal static readonly NamespacedId TradeId = new("a:trade");
 
@@ -47,16 +50,20 @@ internal static class RecordedRuns
 
     /// <summary>
     /// Records <paramref name="ticks"/> ticks of a run on <paramref name="threads"/> tick workers, logging
-    /// the command of tick <paramref name="changedAt"/> with another amount than the world was given.
+    /// the command of tick <paramref name="changedAt"/> with another amount than the world was given, and
+    /// posting the command of tick <paramref name="refusedAt"/> to a row the ledger has not, which the
+    /// module's own validation refuses.
     /// </summary>
-    internal static Replay ReplayOf(int ticks, int threads = 1, long changedAt = NoCommandChanged) =>
-        Replays.ReadFrom(BytesOf(ticks, threads, changedAt));
+    internal static Replay ReplayOf(
+        int ticks, int threads = 1, long changedAt = NoCommandChanged, long refusedAt = NoCommandRefused) =>
+        Replays.ReadFrom(BytesOf(ticks, threads, changedAt, refusedAt));
 
     /// <summary>
     /// The same recording as its bytes, for a test that changes what the replay says of itself - the engine
     /// version, say - before reading it back.
     /// </summary>
-    internal static byte[] BytesOf(int ticks, int threads = 1, long changedAt = NoCommandChanged)
+    internal static byte[] BytesOf(
+        int ticks, int threads = 1, long changedAt = NoCommandChanged, long refusedAt = NoCommandRefused)
     {
         using var host = new SnapshotHost(threads, CheckpointInterval);
         var builder = host.Builder(new TradeModule(leavesTheLedgerToCommands: true));
@@ -67,7 +74,8 @@ internal static class RecordedRuns
         {
             for (var tick = 0; tick < ticks; tick++)
             {
-                world.Submit(TradeModule.PostId, Slot, tick, tick, new Posting(Row, tick + 1), Posting.Write);
+                var row = tick == refusedAt ? TradeModule.LedgerRows : Row;
+                world.Submit(TradeModule.PostId, Slot, tick, tick, new Posting(row, tick + 1), Posting.Write);
                 replay.CommandLog.Record(
                     tick == changedAt
                         ? PostingOf(tick, sequence: tick, amount: tick + 1 + AChangedAmount)

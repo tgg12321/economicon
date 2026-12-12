@@ -42,6 +42,8 @@ public sealed class ReplayedRun
     private readonly byte[] _payloads;
     private readonly IReadOnlyList<ReplayCheckpoint> _checkpoints;
     private readonly long _checkpointInterval;
+    private readonly RejectedCommand[] _rejections = new RejectedCommand[RejectionsKept];
+    private int _rejectionsKept;
     private int _nextCommand;
     private int _nextCheckpoint;
 
@@ -57,6 +59,12 @@ public sealed class ReplayedRun
         Ticks = _checkpoints.Count == 0 ? 0 : _checkpoints[^1].Tick + 1;
     }
 
+    /// <summary>
+    /// How many of the recording's commands a playback keeps for its caller to read
+    /// (<see cref="Rejections"/>), however many it refused (<see cref="Rejected"/>).
+    /// </summary>
+    public const int RejectionsKept = 64;
+
     /// <summary>The world the replay is being played back in, to read at the tick it stands at.</summary>
     public World World { get; }
 
@@ -65,6 +73,19 @@ public sealed class ReplayedRun
 
     /// <summary>How many of the recording's checkpoints this playback has compared so far.</summary>
     public int CheckpointsCompared { get; private set; }
+
+    /// <summary>
+    /// How many of the recording's commands the world refused over the ticks played so far. A run refuses
+    /// its own commands by its own validation, so a playback that reached the recording's hashes refuses
+    /// the same ones.
+    /// </summary>
+    public int Rejected { get; private set; }
+
+    /// <summary>
+    /// The refused commands the playback kept, in the order the ticks refused them, up to
+    /// <see cref="RejectionsKept"/> of the <see cref="Rejected"/> there were.
+    /// </summary>
+    public ReadOnlySpan<RejectedCommand> Rejections => _rejections.AsSpan(0, _rejectionsKept);
 
     /// <summary>The first checkpoint whose hashes differ, or null while the playback matches.</summary>
     public ReplayDifference? FirstDifference { get; private set; }
@@ -290,7 +311,21 @@ public sealed class ReplayedRun
         }
 
         World.Advance();
+        KeepWhatTheWorldRefused();
         Compare(tick);
+    }
+
+    // What the world refused in the tick that has just closed, read before the next tick forgets it: a
+    // refusal is part of what a run was, and the recording's report holds the run's own, so a tool compares
+    // the two. Past the first RejectionsKept the count goes on growing, as a run's report does.
+    private void KeepWhatTheWorldRefused()
+    {
+        var refused = World.RejectedCommandCount;
+        Rejected += refused;
+        for (var index = 0; index < refused && _rejectionsKept < RejectionsKept; index++)
+        {
+            _rejections[_rejectionsKept++] = World.GetRejectedCommand(index);
+        }
     }
 
     private void Submit(in LoggedCommand logged) =>

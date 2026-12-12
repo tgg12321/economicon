@@ -202,12 +202,15 @@ Economicon.Persistence.ReplayRecordedElsewhereException.Recorded.init -> void
 Economicon.Persistence.ReplayRecordedElsewhereException.ReplayRecordedElsewhereException(string! message, System.Exception? innerException = null) -> void
 Economicon.Persistence.ReplayRecordedElsewhereException.What.get -> string!
 Economicon.Persistence.ReplayRecordedElsewhereException.What.init -> void
+const Economicon.Persistence.ReplayedRun.RejectionsKept = 64 -> int
 Economicon.Persistence.ReplayedRun
 Economicon.Persistence.ReplayedRun.CheckpointsCompared.get -> int
 Economicon.Persistence.ReplayedRun.FirstDifference.get -> Economicon.Persistence.ReplayDifference?
 Economicon.Persistence.ReplayedRun.LastPlayedHash.get -> ulong
 Economicon.Persistence.ReplayedRun.PlayTo(long tick) -> void
 Economicon.Persistence.ReplayedRun.PlayToTheEnd() -> void
+Economicon.Persistence.ReplayedRun.Rejected.get -> int
+Economicon.Persistence.ReplayedRun.Rejections.get -> System.ReadOnlySpan<Economicon.Sim.RejectedCommand>
 Economicon.Persistence.ReplayedRun.Ticks.get -> long
 Economicon.Persistence.ReplayedRun.World.get -> Economicon.Sim.World!
 override Economicon.Persistence.ReplayDifference.GetHashCode() -> int
