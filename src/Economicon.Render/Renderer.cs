@@ -157,7 +157,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
 
         // The window's pixel size is read once a frame, here, so the frame's picture, the frame report and
         // what is shown all speak of the size the window is now (progress.md, T10).
-        ThrowIfOverTheLimit("window", target.Width, target.Height);
+        ThrowIfOverTheLimit("window", target.WidthInPixels, target.HeightInPixels);
         BeginFrame(target.PictureOfTheWindow(), clearColour, clears);
         _presentTo = target;
     }

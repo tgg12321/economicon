@@ -44,6 +44,13 @@ public sealed unsafe class WindowTarget : IDisposable
     /// <summary>The height in pixels of the window's drawing area, as of the last frame begun.</summary>
     public int Height => Picture.Height;
 
+    // The window's own pixel size right now, which a frame reads to judge against the renderer's limit and
+    // to make this frame's picture. The public size above is the picture's, so it keeps agreeing with the
+    // buffer ReadPixels asks for.
+    internal int WidthInPixels => _window.WidthInPixels;
+
+    internal int HeightInPixels => _window.HeightInPixels;
+
     /// <summary>
     /// Copies the pixels of the frame the window last showed, top row first, into a buffer of exactly
     /// <see cref="Width"/> by <see cref="Height"/> by <see cref="OffscreenTarget.BytesPerPixel"/> bytes.

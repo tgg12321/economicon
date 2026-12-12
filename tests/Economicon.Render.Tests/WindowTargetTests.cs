@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Numerics;
 using Economicon.Core;
 using Economicon.Platform;
@@ -142,6 +143,28 @@ public class WindowTargetTests
                 Is.Zero,
                 "pixels that are neither the sprite nor the clear colour");
         });
+    }
+
+    // A window resized past what the renderer allows is caught where the frame reads the window's new size,
+    // not left to SDL as a failure to make a picture that big.
+    [Test]
+    public void BeginFrame_ForAWindowResizedPastTheSizeLimit_ThrowsNamingTheSizeAndTheLimit()
+    {
+        using var window = new Window(_app, Title, WindowWidth, WindowHeight);
+        using var target = _renderer.CreateWindowTarget(window);
+        var tooWide = _renderer.MaxTargetSize + 1;
+
+        window.Resize(tooWide, WindowHeight);
+        TestContext.Out.WriteLine(
+            $"asked for {tooWide} by {WindowHeight} logical, got "
+                + $"{window.WidthInPixels} by {window.HeightInPixels} pixels");
+
+        var thrown = Assert.Throws<ArgumentOutOfRangeException>(
+            () => _renderer.BeginFrame(target, ClearColour, clears: 1));
+        Assert.That(
+            thrown.Message,
+            Does.Contain(window.WidthInPixels.ToString(CultureInfo.InvariantCulture))
+                .And.Contain(_renderer.MaxTargetSize.ToString(CultureInfo.InvariantCulture)));
     }
 
     // The sprite covers the middle half of the window in both directions, so a frame presented at the wrong
