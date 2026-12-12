@@ -392,3 +392,130 @@ refuses the other two naming which it is, so the two refusals share their reason
 - A component field declared `ulong` above `long.MaxValue` prints as a negative whole number: a component
   keeps its fields as raw `long`s and `StoredFields.KindOf` maps anything unnamed to `WholeNumber`. Nothing in
   the repo declares such a field, and tier L state is `long`, `Fixed64`, `ContentRef` or `EntityId`.
+
+## 2026-12-12 - T4: a watch on an entity, a row or a field, logging what each system changed
+
+`World.Watch(StateQuery)` sets a watch on an entity, an entity's field, a row or a row's field, named with the
+same query form a state answer uses; `World.WatchedChangeCount`, `World.WatchedChangesLogged` and
+`World.GetWatchedChange(int)` read the changes back, and `WorldBuilder.WatchedChangeCapacity` (default 256)
+sizes the ring they are kept in. Each `WatchedChange` carries the tick, the system that made it and its
+module, the query of the value that moved, the old value and the new one, and prints through the one printer:
+`tick 0 b:aging (b:keeper): a:age/0#1/0 10 -> 11`, or `... {entity} gone` for a removal. The mechanism is
+`src/Economicon.Sim/Watches.cs` (the watches of one world, one per world, never static), hooked into the tick
+in two lines of `World.Tick.cs`. `StateQuery.OfAField` is new in `Economicon.Core` so a caller can name a
+field without building the text, and `SystemStoreAccess.Writes(order, store)` answers which systems a watch
+must compare after.
+
+**Evidence:** fast gate GREEN in 50.1s (build 30.0s, tests (fast) 18.1s, guard scan 2.0s). `WatchTests` 9
+tests (two systems moving one field on different ticks, each naming its own system; a write of the same value
+logging nothing; the refusals for a whole store, an unknown store, a row the store has not got, and a watch
+asked for with the debug checks off), `WatchedEntityTests` 7 (a field of an entity, a field of every component
+an entity holds, a removal logged once and then silence, an entity the world has not got, the ring past its
+capacity, a capacity of zero refused at build, and no watch code reached with the checks off),
+`WatchAllocationTests` 2 (a watched tick allocates zero bytes over 10,000 ticks, with a field watch and with a
+row watch).
+
+**The off path, in full:** `_watches?.AfterSystem(order, tick);` in `src/Economicon.Sim/World.Tick.cs`
+(`RunSystems`, after the system's access grant is taken back and its time closed), plus
+`_watches?.AfterStructuralChanges(tick);` once per tick in `RunTick`. `_watches` stays null unless `Watch` was
+called, and `Watch` refuses while `ChecksStoreAccess` is off, so a release run pays one field test per system
+and one per tick and reaches nothing else.
+
+**Looked at:** the watch output itself, through the public calls `econ run` will log at T7: a two-system herd
+world, one watch on a whole entity and one on another entity's age field, two ticks, printed with
+`WatchedChange.ToString()`:
+
+```
+[0] watching 0#1 | tick 0 b:aging (b:keeper): a:age/0#1/0 10 -> 11
+[1] watching a:age/1#1/0 | tick 0 b:aging (b:keeper): a:age/1#1/0 20 -> 21
+[2] watching 0#1 | tick 0 b:herding (b:keeper): a:place/0#1/0 0 -> 2
+[3] watching 0#1 | tick 0 b:herding (b:keeper): a:place/0#1/1 0 -> 7
+[4] watching 0#1 | tick 1 b:aging (b:keeper): a:age/0#1/0 11 -> 12
+[5] watching 0#1 | tick 1 b:herding (b:keeper): a:place/0#1/0 2 -> 4
+logged 7 kept 7
+```
+
+Each change names the system that made it, the whole-entity watch reports both fields of the place component
+separately, and the second tick logs only the field that moved (the place's Y stayed 7). `econ run --watch`
+and `log.jsonl` are T7; nothing in the CLI can set a watch yet, because every bench and run world the CLI
+builds has the debug checks on only where a scenario turns them on.
+
+**Notes for review (reasons):**
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares `StateQuery.OfAField` (the row form and the entity
+  form), which the task adds so a caller can name a field to watch.
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: declares `WatchedChange` and the world's and builder's watch
+  members, the task's public calls.
+
+### Decision: how a watch detects a change (T4, 2026-12-12)
+
+**Question:** a watch must log every change of a chosen entity, row or field with the tick and the system that
+made it. How is a change detected, and how is it attributed to a system?
+
+**Options:** (a) compare the watched values after each system that declared the store to write. The engine
+already resolves which systems declared which stores (`SystemStoreAccess`) and grants and revokes those stores
+around every system (`World.Tick.cs` `RunSystems`), so attribution is exact, no store's write path changes,
+and a write of the same value logs nothing because the values are compared, not the writes. The cost is one
+comparison per watched value per writing system, and the off path is one field test per system.
+(b) A write hook on the store's own path, as Bevy's change detection does: a component is flagged whenever it
+is dereferenced mutably (`Mut<T>`/`ResMut<T>` through `DerefMut`), and a writer that must not flag has to call
+`bypass_change_detection`. Every writer pays whether anything is watched or not, a write of the same value
+counts as a change, and what the hook records is "this changed", not the old and new value, so the watch would
+still have to read the value twice to print them. It also means the store's write path (spans handed to
+systems, `Component.Write(rows)`) would have to stop handing out raw spans, which is the engine's fastest path.
+(c) A version per store or per chunk, as Unity Entities does: cheapest of the three, but Unity's own docs say
+the change version "is updated even when another job or system that has declared write access to a component
+does not actually change the component value", and the version is per chunk, not per entity, so it reports
+changes that did not happen and cannot say which value moved or what it was before - which is exactly what the
+goal asks a watch to log.
+
+**Sources:** read this session -
+- https://docs.rs/bevy/0.13.0/bevy/ecs/component/struct.ComponentTicks.html and
+  https://docs.rs/crate/bevy_ecs/latest/source/src/change_detection.rs (ticks per component, set on mutable
+  deref, `bypass_change_detection` for writers that must not flag).
+- https://docs.unity3d.com/Packages/com.unity.entities@1.3/api/Unity.Entities.ArchetypeChunk.DidChange.html and
+  https://docs.unity3d.com/Packages/com.unity.entities@1.2/api/Unity.Entities.ArchetypeChunk.GetChangeVersion.html
+  (per-chunk change version, bumped by declared write access alone).
+- `src/Economicon.Sim/SystemStoreAccess.cs` and `World.Tick.cs` in this repo (the seam option (a) uses).
+- the experiment below, run this session on the owner's PC.
+
+**Measurements** (Release, AMD Ryzen 9 9950X3D, the owner's PC in normal use and the agent job on its
+restricted cores; 16 table stores of 256 rows, 16 systems writing every row every tick, every store hashed
+every tick; one process, 15 passes of 2,000 ticks per case, the cases interleaved pass by pass so the
+machine's drift falls on all of them alike, median pass):
+
+| case | median |
+|------|--------|
+| debug checks off, no watch (the release shape) | 3,429 ns/tick |
+| debug checks on, no watch | 3,497 ns/tick |
+| debug checks on, one field watch | 3,577 ns/tick |
+| debug checks on, one row watch (2 columns) | 3,588 ns/tick |
+
+Over four such runs the field watch cost 80 to 110 ns per tick above the same world with no watch, on a tick
+of 16 systems: about 5 to 7 ns per system plus the one change it logged. Against `core-load`'s recorded median
+tick (2,056,900 ns, `benchmarks/baselines.jsonl`) one watch is **0.005 % of a tick**, far inside the 5 %
+budget; T9 proves it on `core-load` itself, with its own baseline, as the goal's *Performance* section asks.
+
+The off path was measured the same way from a temporary worktree of the commit before the watch code
+(`8fc324a`, three runs): 3,314 / 3,349 / 3,331 ns with the checks off, against 3,362 to 3,452 ns on this
+branch. The difference is about 2 % of a 3.4 us tick, which is **inside the spread between processes** on this
+machine (the same pre-watch case measured 3,314 to 5,377 ns across runs), so at this tick size the two lines
+cost less than the measurement can resolve; what is certain is the code, quoted above, and `econ bench engine
+--against main` on `core-load` at T9 is what holds it there.
+
+**Chosen:** (a). It is the only option that gives the old and the new value and the system that moved it,
+which is what a watch is for; it leaves every store's write path untouched, so no cost falls on a run with no
+watch beyond one field test per system; and the comparison is a loop over arrays the watch already holds, so a
+watched tick allocates nothing (`WatchAllocationTests`).
+
+**To change it later:** Moderate and contained. The watch's own file (`Watches.cs`) decides where it compares;
+the hooks are two lines in `World.Tick.cs`. Moving to a write hook would change the stores' write paths and
+every system's span handling - expensive - but adding a comparison point (a restore, a command apply) is one
+call with a name, and nothing in the logged change's shape would move.
+
+### Follow-ups (not tasks)
+
+- A watch takes the components an entity holds at the moment it is set (questions.md A13): an entity that
+  gains a component later is not watched for it. Nothing in the repo adds a component to a live entity.
+- A value moved outside a system (a snapshot restored between ticks, a host writing a store directly) is
+  reported against whichever system next writes that store (questions.md A14). T5's snapshot work does not
+  restore into a watched world.

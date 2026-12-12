@@ -169,3 +169,33 @@ scenario that wants to pin content needs a different kind of claim, which no goa
 **To change it later:** Moderate: the claim pipeline gains a kind for it, the run report prints it, and the
 engine would have to expose how a component's raw field bits become a content reference.
 
+
+## A13 (T4, 2026-12-12): A watch on a whole entity follows the components it holds when the watch is set
+**Question:** a watch may name a bare entity. An entity can gain or lose a component later in the run. Which
+fields does such a watch compare?
+**Options:** (a) resolve the entity's components once, when the watch is set, and compare those: the watch
+holds a fixed array of values and which systems write them, so a tick costs nothing but the comparisons, and
+a component the entity gains later is not reported. (b) Re-resolve every component of the entity after every
+writing system, so a component gained later is picked up: that walks every store of the world per system per
+tick (the world's store count times its system count), which the tick budget does not have room for, and
+nothing in the repo adds a component to a live entity today (`EntityTables` stages whole archetypes).
+**Chosen:** (a). The watch takes a field of every component the entity holds at the moment it is set, in the
+world's store order, plus the entity's removal, which it always reports. A removal is reported because the
+engine's own step applies it and the watch has something to compare against; a gained component is not.
+**To change it later:** Cheap for the caller (set the watch again), moderate in the engine: the watch would
+need the entity's archetype version to know when to re-resolve, which no store exposes yet.
+
+## A14 (T4, 2026-12-12): Only a system's change is logged, and the engine names its own removal step
+**Question:** a watch compares after each system that declared the store to write. What about a value that
+moves outside a system - a snapshot restored, a command applied, an entity removed by the tick's own
+structural-change step?
+**Options:** (a) compare only where a change can be attributed: after each writing system, and once per tick
+after the structural-change step, which the engine names `engine:apply-structural-changes` in the module
+`engine:entities` the way the command step names itself. Anything else (a snapshot restored between ticks, a
+host writing a store directly) is folded silently into the next comparison, which then reports the move
+against whatever system next writes that store. (b) Compare at every engine boundary as well (restore,
+publish, command apply), each with a name of its own: more comparisons per tick for moments no goal item
+asks about, and a watch set before a restore would report the whole world as changed.
+**Chosen:** (a). A watch answers "which system moved this value", which is what the goal asks for, and the
+removal a tick applies is reported as the engine's own step rather than blamed on a game's system.
+**To change it later:** Cheap: each boundary that wants its own name calls the same comparison with that name.

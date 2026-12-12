@@ -67,7 +67,7 @@
         "Asking for a watch while the world's debug checks are off is refused with a message saying why, never ignored; with the checks off no watch code runs at all, proved by a test, and progress.md cites the one line per system that is the whole off path."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "goal.md *Approach* 3, *Agents decide* (how changes are detected, what a whole-entity watch reports) and the risk about attributing a change to a system. Debug runs means WorldBuilder.ChecksStoreAccess (on by default, off in the bench suite: EngineSuite.cs, AutosaveLoad.cs, CoreLoadTrail.cs, CoreLoadWorlds.cs), read back as World.ChecksStoreAccess. SystemStoreAccess already resolves which systems declared which stores to write and grants and revokes them around each system in World.Tick.cs RunSystems, which is the seam a per-system comparison would use. Economicon.Sim is a sim-tier project: nothing allocates on the tick path, no unordered iteration, culture-invariant formatting."
     },
