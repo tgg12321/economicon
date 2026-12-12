@@ -856,3 +856,70 @@ changing what `--snapshot` means today, because an option that took no value can
   snapshots). A metric is already in the report's `metrics` with its least, greatest and last value.
 - The `econ` binary cannot run the test mod's scenarios until the mod loader exists (M6), so the hand checks
   above had to use an engine scenario. T10's hand checks will meet the same wall.
+
+## 2026-12-12 - T8: Draw a grid store's column from a snapshot with `econ inspect --image`
+
+`econ inspect <snapshot> <store> --image <file.png> [--column <index>]` restores the snapshot into a world of
+the modules that registered its stores (the T5 path) and draws one column of one grid store through
+`GridStoreImage.Of`, writing the PNG where the command line asked and printing the engine's own description of
+the picture: store, column, width, height, element type, value range, colour mapping and its stops. With
+`--json` that description is the answer; without it the first line is `image <file>` and the rest is the same
+description as `field value` lines. `--column` defaults to 0, the one column every grid store has.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 53.6 s (guard scan 3.6 s), with the four
+notes for review T1 to T7 already explain and none added by this task.
+`dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~InspectImageTests"` 15 of 15 passed in
+147 ms; `--filter "FullyQualifiedName~HelpCommandTests"` 31 of 31 passed.
+
+Each criterion against the test that proves it:
+
+1. `Inspect_WithAnImageOfAGridStore_WritesThePngWhereAsked` (exit 0, the file is there, and `PngFile.Read`
+   gives `FloorModule.Width` by `FloorModule.Height`).
+2. `Inspect_WithAnImageAndJson_GivesTheDescriptionThePublicCallGives`: the bytes equal
+   `FieldImageJson.Write(GridStoreImage.Of(...).Description)`, so the verb adds nothing of its own to the
+   description. `Inspect_WithAnImageOfAFixed64Column_SaysWhatItDrew` covers the second element type and the
+   value range (`"minimum":1.0000000000`, `"maximum":6.0000000000`).
+3. `Inspect_WithAnImageOfAGridStore_DrawsTheStoresOwnValues` reads the PNG back and compares every pixel with
+   `FieldRamp.ColourOf(value, least, greatest)`, the public per-value mapping, over the store's own cells.
+4. Five refusals, one test each, all exit 1 with the store or column named and nothing on stdout and no file
+   written: a store the snapshot has not, a store that is not a table store, a table store with no grid
+   shape, a column of a kind nothing draws (a content reference) and a column the store has not. Four more
+   tests cover the usage errors (exit 2): `--image` with a row query, with a field query, with no query, and
+   `--column` without `--image`. One more covers an unwritable path (exit 3, the path in the message).
+5. `Help_WithJson_GivesTheInspectVerbThePictureOptionsAndWhatARefusalExitsWith`. `econ help --json` has no
+   golden file in this repo (the only `.verified.*` files under the CLI tests are `InspectSummary` and
+   `WidgetSale`), so the criterion's "golden updated" is that test instead: it reads the inspect verb out of
+   the JSON and asserts both options with their arguments and that exit 1's meaning now covers a picture.
+
+**How a snapshot store's grid shape is learned (criterion 5).** A `GridShape` is given to
+`ModuleBuilder.AddTableStore` at registration and is carried in no snapshot byte: a snapshot holds the rows'
+values, not the store's registration. It does not have to be. `econ inspect` answers a query by building a
+world from the catalog's modules and restoring the saved state into it (T5, A15), so the `TableStore` the
+picture is drawn from is the module's own store, with the module's own `GridShape`, holding the saved values.
+A store whose module gives it no grid shape is refused by name, which is the third refusal above. The
+consequence worth knowing: a snapshot written by a module list this binary does not have is already refused
+by the restore, so a picture can never be drawn of a shape nobody declared.
+
+**Looked at by hand.** `econ run scenarios/autosave-load.json --snapshot --runs artifacts/t8/runs` passed 200
+of 200 ticks and kept a 7.7 MB `world.snapshot`. `econ inspect <that file> engine:autosave-grid --image
+grid.png` exited 0 and printed `store engine:autosave-grid`, `column 0`, `width 1000`, `height 1000`,
+`elementType long`, `minimum 0`, `maximum 6999993`, `mapping viridis-9` and the nine stops; `--json` gave
+`{"store":"engine:autosave-grid","column":0,"width":1000,"height":1000,"elementType":"long","minimum":0,"maximum":6999993,"mapping":"viridis-9","stops":[...]}`.
+The PNG is 9,614 bytes for a million cells, and reading it shows what the scenario's grid is: the value of a
+cell is its row-major index times seven plus the column, so the picture is a smooth dark-to-light gradient
+from the top row to the bottom, with no horizontal variation. `--column 3` gave the same picture shifted
+(`"minimum":3,"maximum":6999996`), `--column 99` was refused with "has no column 99: it has 4" (exit 1),
+`engine:nope` with "The world has no store 'engine:nope'" (exit 1), and `engine:autosave-grid/0 --image` was
+refused as a usage error naming what a picture is of (exit 2). No file was left behind by any refusal.
+
+**Notes for review added by this task:** none. The four `check.ps1` lists are T1 to T6's.
+
+### Follow-ups (not tasks)
+
+- The picture's "no such store" refusal does not list the stores the snapshot does hold, while the query
+  path's does ("It has: engine:autosave-grid, ..."). Both come from the engine call's own message; the query
+  path's is `SavedWorldStateJson`'s, the picture's is `World.GetStore`'s. Worth one message, not a task.
+- `--column` is bounded only by `int.MaxValue` at parse time; a column past the store's is refused by the
+  store itself, which is where the count lives.
+- A picture of a store with more cells than a PNG row can hold is untested: the largest grid in the repo is
+  the autosave scenario's 1000 by 1000, which the hand check above drew.

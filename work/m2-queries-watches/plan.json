@@ -127,7 +127,7 @@
         "`econ help --json` lists `--image` with its argument and the exit codes it adds, with the golden updated, and progress.md records how a snapshot store's grid shape is learned."
       ],
       "depends": ["T5", "T6"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "goal.md *Approach* 6. GridStoreImage.Of(FieldRasterizer, World, NamespacedId store, int column) is public and returns a FieldImage with its description; FieldImageJson writes that description, FieldRamp is the public per-value mapping the pixel test checks against, and PngEncoder writes the file. A GridShape is given at store registration and is not in the snapshot's bytes, so this leans on T5's decision; work/m2-field-images/progress.md has the test-side PNG reader this test needs."
     },

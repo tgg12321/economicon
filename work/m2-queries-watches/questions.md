@@ -292,3 +292,31 @@ option the goal does not name, for the sake of reaching an error message.
 the engine's message, `Run_WithAWatchTheWorldDoesNotHave_RefusesTheRunAndSaysWhy`). If a later goal gives
 `econ run` a way to turn the debug checks off, that refusal reaches the verb through the same catch, with no
 new code.
+
+## A22 (T8, 2026-12-12): A picture names its store on the command line and picks its column with an option
+
+**Question:** criterion 1 says the command line gives "a grid store and column". The query grammar has no
+shape for a column of a store (`StateQueryShape` is store, row, field, entity or series), so how do the two
+reach the verb?
+
+**Options:**
+- (a) the positional query is the store (`engine:autosave-grid`) and a new `--column <index>` option picks the
+  column, 0 where it is not given. Uses the grammar as it stands; `--image`'s argument is the file, which is
+  the one thing nothing else on the command line can be. goal.md's own hand check (*How the owner will check
+  it*) passes the store alone, so the default has to be a column, and the first is the only one every grid
+  store has.
+- (b) a new `store/column` shape in the grammar, e.g. `engine:autosave-grid#0`. A column index is not a name,
+  so it would be the first part of a query that is not one; the shape would then have to be refused by every
+  other reader of a query (live answers, snapshot answers, watches, scenario claims), each with its own
+  message, for one verb's sake.
+- (c) `--image <file> <column>`, two arguments to one option. No other option in this CLI takes two, and a
+  missing second argument reads as the next option.
+
+**Chosen:** (a). A row query with `--image`, `--image` with no query at all, and `--column` without `--image`
+are all usage errors (exit 2) saying what a picture is of; the four refusals of a picture the snapshot cannot
+give (no such store, not a table store, no grid shape, a column that is missing or of a kind nothing draws)
+exit 1, the code a query naming nothing the snapshot holds already uses (A16).
+
+**To change it later:** the two option entries in `Verbs.cs`, the `--image`/`--column` cases and
+`WhyItIsNoPicture` in `InspectOptions`, and the usage-error tests in `InspectImageTests`. The grammar itself
+is untouched, so (b) stays open.
