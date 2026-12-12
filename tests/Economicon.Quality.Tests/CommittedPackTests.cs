@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Content;
 using NUnit.Framework;
@@ -30,7 +30,8 @@ public class CommittedPackTests
     /// <summary>
     /// Where each committed pack that means to load sits in the load order, and the reason it sits there:
     /// the order `main` gives for the packs it has, with the two packs this repo gained when a dependency
-    /// could first name versions in their places (work/m3-pack-dependency-versions/progress.md, T6). A pack
+    /// could first name versions in their places (work/m3-pack-dependency-versions/progress.md, T6), and the
+    /// pair that showed a data mod changing input bindings (work/m4-platform-input/progress.md, T8). A pack
     /// committed later belongs in this list, unless it is a sample data mod
     /// (<see cref="TheOrderWithTheSamplesDataMods"/>).
     /// </summary>
@@ -41,6 +42,8 @@ public class CommittedPackTests
         "testpack.a-mod FollowsDependency testpack.base",
         "testpack.asks-for-any-version IdTieBreak -",
         "testpack.asks-for-versions IdTieBreak -",
+        "testpack.bindings IdTieBreak -",
+        "testpack.rebind FollowsDependency testpack.bindings",
         "testpack.z-mod IdTieBreak -",
     ];
 

@@ -33,7 +33,7 @@ public class EconProcessTests
         // the processors this one may, so it reads the count this test reads (work/m1-jobs/goal.md, *Done
         // when*, "Visible").
         var assemblies = $$"""
-            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"econ","tier":null}],"jobThreads":{{Cli.JobThreads.Default}}}
+            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"Economicon.Platform","tier":null,"presentation":true},{"name":"econ","tier":null}],"jobThreads":{{Cli.JobThreads.Default}}}
             """;
         // A line feed and not this machine's newline: the one JSON line of a real process, as CI compares it
         // between the JIT and the native build.

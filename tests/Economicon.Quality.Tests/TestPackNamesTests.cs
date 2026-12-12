@@ -16,16 +16,20 @@ public class TestPackNamesTests
     private static readonly string[] WhatTheTestPacksAreCalled =
     [
         "testpack-base-game",
+        "testpack-bindings-base",
         "testpack-mod-sorting-first",
         "testpack-mod-sorting-last",
         "testpack-mod-with-a-range-that-fits",
         "testpack-mod-with-a-range-that-misses",
         "testpack-mod-with-no-range",
+        "testpack-rebinding-mod",
         "testpack.a-mod",
         "testpack.asks-for-a-later-base",
         "testpack.asks-for-any-version",
         "testpack.asks-for-versions",
         "testpack.base",
+        "testpack.bindings",
+        "testpack.rebind",
         "testpack.z-mod",
     ];
 

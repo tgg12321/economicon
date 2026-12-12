@@ -43,7 +43,7 @@ internal static class Verbs
             ],
             (options, host) => host.Machine is { } machine
                 ? BenchCommand.Run(options, host.Output, host.Error, host.Time, machine, host.BenchScenarios)
-                : BenchCommand.OfTheEnginesSuite(options, host.Output, host.Error, host.Time)),
+                : BenchSuites.Bench(options, host.Output, host.Error, host.Time, BenchmarkHost.OfThisProcess)),
         new(
             "content",
             "Loads a set of content packs through the API a game uses and shows what it found: the load "

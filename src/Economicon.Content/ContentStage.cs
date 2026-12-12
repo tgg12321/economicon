@@ -50,4 +50,12 @@ public enum ContentStage
     /// every rule compiled, because a def that did not bind is a reference nobody could resolve anyway.
     /// </summary>
     References = 5,
+
+    /// <summary>
+    /// The checks the caller attached to the load, which run after the references: the checks across defs,
+    /// and what a feature of the engine's own makes of the defs it owns - the input bindings a pack declared,
+    /// for one. Each runs only when every stage before it found nothing. Numbered after the stages that were
+    /// there before it, so no stage already published changes its number.
+    /// </summary>
+    Checks = 7,
 }

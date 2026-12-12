@@ -190,6 +190,7 @@ Economicon.Content.ContentRef.Equals(Economicon.Content.ContentRef other) -> boo
 Economicon.Content.ContentRef.HasContent.get -> bool
 Economicon.Content.ContentStage
 Economicon.Content.ContentStage.Binding = 3 -> Economicon.Content.ContentStage
+Economicon.Content.ContentStage.Checks = 7 -> Economicon.Content.ContentStage
 Economicon.Content.ContentStage.None = 0 -> Economicon.Content.ContentStage
 Economicon.Content.ContentStage.Ordering = 2 -> Economicon.Content.ContentStage
 Economicon.Content.ContentStage.Reading = 1 -> Economicon.Content.ContentStage
