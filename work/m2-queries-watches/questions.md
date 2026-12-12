@@ -386,7 +386,7 @@ to fit the owner's PC would still not fit CI.
   other scenario's failure in a run; the nightly A/B job is unaffected, because budgets do not fail there
   (`src/Economicon.Cli/ComparisonReport.cs:141`).
 
-**Answer:** _(owner)_
+**Answer:** (a), decided by the orchestrator on 2026-12-12 under the owner's standing order to take the recommended option on technical questions. Build the chunk-wise read as part of T9: read only the chunks the requested page needs (one store's chunks via the existing index in `SnapshotChunks`/`SnapshotChunkReader`), test-first, so `engine:snapshot-query` and `SnapshotQueryCostTests` meet the goal's unchanged 100 ms budget on this PC and on CI. No budget, tolerance or baseline is loosened; if the measured result after the chunk-wise read still misses 100 ms, park it again as a new question with the numbers.
 
 ## A24 (T9, 2026-12-12): A query scenario is allowed the bytes it was measured at, not the zero a tick gets
 
