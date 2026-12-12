@@ -23,6 +23,13 @@ public sealed class FloorModule : IModule
     /// <summary>The cells down the floor, which is the height of any picture of it.</summary>
     public const int Height = 5;
 
+    /// <summary>
+    /// How often the mod asks for its floor to be hashed between a world's checkpoints. Every cell is
+    /// written at every tick and the floor is the mod's largest state, so hashing it at every tick costs
+    /// more than it tells a run watching for a divergence; the checkpoints hold it whatever this says.
+    /// </summary>
+    public const int HashedEvery = 4;
+
     // The stove stands in one cell of the floor and warms the cells around it most, so a picture of the floor
     // is brightest there and darkest in the far corners.
     private const int StoveX = 5;
@@ -87,6 +94,7 @@ public sealed class FloorModule : IModule
         ArgumentNullException.ThrowIfNull(builder);
 
         var floor = builder.AddTableStore(Floor, Width * Height, Shape, typeof(long));
+        builder.HashEvery(floor, HashedEvery);
         builder.AddSystem(new SystemDeclaration(System, SystemPhase.Update, new Heating(floor))
         {
             Writes = [Floor],
