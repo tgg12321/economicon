@@ -167,6 +167,117 @@ public class CanonicalRoundTripTests
         Assert.That(FormOfTheRulePack(atOtherLines), Is.EqualTo(TheRulePacksCanonicalForm));
     }
 
+    // The whole of what was loaded, against the whole of what the written files load back as: the same
+    // number of defs, the same def at every slot and every field of every def equal. The field round trips
+    // above compare the values by def ID, which a def written at another slot, a def that went missing or a
+    // def that arrived twice would pass; the fingerprint is taken over the slots, so it would not.
+    [Test]
+    [Category("Slow")]
+    public void WriteTo_TheSampleBasePackLoadedAgain_HoldsEveryDefAtTheSameSlotWithTheSameFields() =>
+        Assert.That(ReasonTheWrittenPackDiffers(text => text), Is.Null);
+
+    // A break years from now shows up as a line of CI output and nothing else, so the difference has to name
+    // the def and the field path by itself.
+    [Test]
+    [Category("Slow")]
+    public void ReasonTheWrittenContentDiffers_AFieldValueAlteredInTheWrittenFiles_NamesThatDefAndField()
+    {
+        var reason = ReasonTheWrittenPackDiffers(
+            text => text.Replace("\"count\": 2,", "\"count\": 7,", StringComparison.Ordinal));
+
+        Assert.That(
+            reason,
+            Is.EqualTo(
+                "def 'sample:thing-002' field 'count' is whole '2' in the content"
+                + " and whole '7' in the written files."));
+    }
+
+    [Test]
+    [Category("Slow")]
+    public void ReasonTheWrittenContentDiffers_ADefMissingFromTheWrittenFiles_NamesBothDefCounts()
+    {
+        var reason = ReasonTheWrittenPackDiffers(WithoutTheDefNothingElseRefersTo);
+
+        Assert.That(reason, Is.EqualTo("the content holds 8 defs and the written files 7."));
+    }
+
+    // Slots are handed out by def ID inside a pack, so a def written under another name takes another slot
+    // and moves every slot after it: the first slot that holds another def is what the difference names.
+    [Test]
+    [Category("Slow")]
+    public void ReasonTheWrittenContentDiffers_ADefIdAlteredInTheWrittenFiles_NamesTheSlotAndBothIds()
+    {
+        var reason = ReasonTheWrittenPackDiffers(
+            text => text.Replace("sample:thing-spare", "sample:aaa-spare", StringComparison.Ordinal));
+
+        Assert.That(
+            reason,
+            Is.EqualTo(
+                "slot 0 holds 'sample:group-001' in the content"
+                + " and 'sample:aaa-spare' in the written files."));
+    }
+
+    // A field the writer left out of a def it wrote is the loss the round trip exists to catch, and the
+    // values of the fields that are there would all still match.
+    [Test]
+    [Category("Slow")]
+    public void ReasonTheWrittenContentDiffers_AFieldMissingFromTheWrittenFiles_NamesThatDefAndField()
+    {
+        var reason = ReasonTheWrittenPackDiffers(
+            text => text.Replace(
+                ",\n    \"note\": \"a thing that leaves nothing out\"", "", StringComparison.Ordinal));
+
+        Assert.That(
+            reason,
+            Is.EqualTo("def 'sample:thing-001' holds field 'note' and the written files do not."));
+    }
+
+    // The other way round: a field only the written files hold - a default the writer wrote where the def
+    // held nothing - is content the load never had, and the fingerprints would differ.
+    [Test]
+    [Category("Slow")]
+    public void ReasonTheWrittenContentDiffers_AFieldOnlyTheWrittenFilesHold_NamesThatDefAndField()
+    {
+        var reason = ReasonTheWrittenPackDiffers(
+            text => text.Replace(
+                "\"count\": 2,", "\"count\": 2,\n    \"note\": \"written by nobody\",", StringComparison.Ordinal));
+
+        Assert.That(
+            reason,
+            Is.EqualTo("the written files hold field 'note' of def 'sample:thing-002' and the content does not."));
+    }
+
+    /// <summary>
+    /// Writes the sample base pack, alters the def file it wrote, loads the folder again and compares the
+    /// two loads. <c>text => text</c> alters nothing and is the round trip itself.
+    /// </summary>
+    private static string? ReasonTheWrittenPackDiffers(Func<string, string> alter)
+    {
+        var registry = new DefTypeRegistry();
+        BasePack.Register(registry);
+        using var folder = TestFolder.Create();
+        using var packs = PackSet.Open([BasePack.Folder]);
+        var content = Loaded(packs, registry);
+        CanonicalContent.Of(content, packs, registry).WriteTo(folder.Path);
+        var defs = Path.Combine(folder.PathOf("sample"), "defs", "defs.json");
+        File.WriteAllText(defs, alter(File.ReadAllText(defs)));
+
+        using var written = PackSet.Open([folder.PathOf("sample")]);
+        return RoundTrip.ReasonTheWrittenContentDiffers(content, Loaded(written, registry), registry);
+    }
+
+    /// <summary>
+    /// The written def file with one whole def taken out of it, which only a def nothing refers to can be:
+    /// taking out a def something needs would be refused at load and never reach the comparison.
+    /// </summary>
+    private static string WithoutTheDefNothingElseRefersTo(string defs)
+    {
+        var at = defs.IndexOf("\"sample:thing-spare\"", StringComparison.Ordinal);
+        var from = defs.LastIndexOf("  {", at, StringComparison.Ordinal);
+        var to = defs.IndexOf("  },", at, StringComparison.Ordinal) + "  },\n".Length;
+        return defs.Remove(from, to - from);
+    }
+
     private static string FormOfTheRulePack(string defs)
     {
         var registry = Rules.Registered();
