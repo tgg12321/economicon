@@ -528,3 +528,117 @@ not needed.
 - A chunk of a known kind whose own bytes are malformed (a checkpoint chunk of 3 bytes) is refused by
   `CheckpointIn` in the second pass, not the counting one, so the arrays are allocated before that refusal.
   Harmless at these sizes.
+
+## 2026-12-12 — T5: every run leaves a replay, a failed run's included, at 0 bytes a tick
+
+`econ run` now writes `replay.erpl` into every run folder, beside `commands.ecmd`. The one call every world
+of a run goes through is `PlayedWorld.Of`: it opens both files, builds the `ReplayWriter` over the replay
+file with the command-log file as the writer's copy stream, and hands the session the replay's own
+`CommandLogWriter`, so the session records once and both files get the same bytes. `ScenarioRun` keeps the
+`WorldBuilder` it builds the world from (`TheWorldBuilderOf`, then `builder.Build()`), because
+`ReplayWorldInputs.Of` reads the inputs off the builder, and names the run's modules from the `IModule[]` the
+catalog loaded, in the order the scenario named them. `ScenarioRun.Hashes`' `TrailedTheHashOf` writes each
+hash into the replay as well as the report, so the checkpoints of the two files are the same list, the run's
+last tick included — which is the tick a failed run stopped on.
+
+`report.json`'s `run` object and `econ run --json` both name the file now (`"replay": "replay.erpl"`), and
+`docs/formats/report-file.md` lists it in the folder's table and its example. The report's `formatVersion`
+stays 1: a new string in `run` that an old reader ignores is the kind of addition the format says does not
+raise the version.
+
+**Evidence.** `scripts/check.ps1` GREEN in 24.4s (build 6.6s, fast tests 15.4s, guard scan 2.3s). New fixture
+`RunReplayTests`, 9 tests, all passing, the two `Slow` cases run by filter as well:
+`Run_OnAScenarioTheEngineShips_LeavesAReplayOfTheWorldItBuiltAndTheTicksItPlayed` over `diag-load`,
+`turn-order`, `autosave-load` and `core-load` (modules and versions, seed, checkpoint interval, last
+checkpoint tick, and the replay's command log equal to `commands.ecmd` byte for byte),
+`Run_OnTheShippedTurnOrderScenario_HoldsTheOrdersItAppliedInTheReplaysCommandLog` (acceptance 5: the replay
+read back through `Replay.ReadFrom` and its log through `CommandLogReader`),
+`Run_WithJson_NamesTheReplayItLeft_AsTheReportDoes`,
+`Run_OfAScenarioWhoseClaimDoesNotHold_StillLeavesTheReplayOfEveryTickItPlayed` (exit 1),
+`Run_OfAModuleWhoseSystemThrows_StillLeavesTheReplayUpToTheFailedTick` (exit 3, last checkpoint the tick
+before the failing one) and `Sweep_OfAWorldPerSeed_LeavesAReplayInEveryWorldsFolder`.
+
+Acceptance 3 is proved in `TurnOrderAllocationTests`, which already measures a tick of the multi-slot
+scenario on the calling thread and every worker (`Allocation.MeasureEveryThread` with `WorkerBytes`): its
+scenario hashes every tick, so every measured tick records a command from all four slots *and* a checkpoint
+into the replay. Still 0 bytes on the calling thread and 0 on the others, and the test now reads the replay
+back and asserts a checkpoint for every tick the run ran (250), so the recording cannot have been skipped. A
+near-duplicate fixture would have measured the same path, so the existing one was extended instead.
+
+**What I looked at** (`econ run scenarios/turn-order.json --runs tmp/t5-look --json`):
+
+```json
+{"scenario":"engine:turn-order","pass":true,"runId":"20261212-101340-a68a1f","folder":"...\\tmp\\t5-look\\20261212-101340-a68a1f","report":"report.json","replay":"replay.erpl","seed":1,"ticksRun":6,"ticks":6,"systems":1,"assertions":{"total":6,"failed":0,"listed":[]},"errors":{"total":0,"listed":[]},"commands":{"submitted":10,"applied":9,"rejected":1}}
+```
+
+The folder held `commands.ecmd` 421 bytes, `log.jsonl`, `replay.erpl` 647 bytes and `report.json`. Reading
+`replay.erpl` by the documented byte form: format 1, simulation version 1, modules `engine:turn-order
+1.0.0`, seed 1, inputs `(1024, 1, 1, 1, 1, 4096, 65536, 1024, 8192)`, six checkpoints
+`(0, 3af03805abae5359) … (5, db328d2d95c105c5)` — the same six entries, in the same order, as the report's
+`hashTrail` — and the command-log chunks joined equal to all 421 bytes of `commands.ecmd`.
+
+### Decision: how one command log reaches both the replay and `commands.ecmd` (T5, 2026-12-12)
+
+**Question:** a `PlaySession` records into exactly one `CommandLogWriter`, but the run needs the same log
+bytes in `commands.ecmd` and inside `replay.erpl`. Which writer does the session get?
+
+**Options:**
+
+- *The CLI records into both*: give the session the log file's writer and call `ReplayWriter.Record` beside
+  it from the CLI's own command loop. Two code paths that must stay in step for the files to agree; the
+  determinism rule's record-then-replay equality would rest on a duplicated loop. Rejected.
+- *A second log inside `PlaySession`*: an extension point nothing else needs, and the code-quality rule's
+  "no speculative extension points". Rejected.
+- *A fan-out `Stream` in the CLI*: expose the replay's chunk stream and wrap it with the log file in a
+  `Stream` that writes to both. Byte-identical, but ~40 lines of `Stream` boilerplate in the CLI, and the
+  replay would no longer count what it recorded.
+- *Chosen: the replay keeps owning the one log and mirrors its bytes.* `ReplayWriter` takes a
+  `Stream? commandLogCopy`, exposes its `CommandLogWriter` as `CommandLog` for the session to record
+  through, and its `CommandChunks` stream writes each buffer the log flushes to the replay (framed as a
+  chunk) and the same bytes unframed to the copy.
+
+**Sources (this repo, this session):** `CommandLogWriter` flushes its 64 KiB buffer as one `Write`, so one
+buffer is one chunk and one unframed write — `tests/Economicon.Persistence.Tests/ReplayTests.cs` already
+proved the replay's chunks joined equal a standalone log's bytes, and `RunReplayTests` now proves it for the
+files `econ run` leaves (421 bytes, equal). Measured: `TurnOrderAllocationTests` still reports 0 bytes on
+every thread with the mirror in place, so the extra `Write` allocates nothing.
+
+**Chosen because** it is ~5 lines of new logic, byte identity is true by construction rather than by two
+loops agreeing, and the frozen golden byte form of a replay does not change. `ReplayWriter.Record` became
+redundant and was deleted.
+
+**To change it later:** the parameter is one argument at the call site; a host that wants the log in the
+replay alone passes null, which is what every Persistence test does.
+
+### Decision: `econ sweep` keeps a replay per world (T5, 2026-12-12)
+
+**Question:** acceptance 4 — does a sweep leave one replay per world, or one for the sweep?
+
+**Options:** *one per world* — a sweep already gives each seed its own `RunFolder` (`SweepRun.cs:128`) and
+calls the same `ScenarioRun.Start`, so each world's replay lands in its own folder with that world's
+`commands.ecmd` and `report.json`; a sweep of 100 seeds leaves 100 replays, each the size of its run. *one
+for the sweep* — would need a replay that holds many worlds, which the file format does not have (one head,
+one seed) and which design section 6 does not describe; a replay is one run.
+
+**Chosen:** one per world, which is what the shared path already does: no sweep-specific code at all. The
+behaviour is pinned by `Sweep_OfAWorldPerSeed_LeavesAReplayInEveryWorldsFolder`, which runs three seeds and
+reads each folder's replay back through the public reader. The cost is a file per world, which is the same
+cost the sweep already pays for its command log and its report.
+
+**Notes for review added by this change.**
+
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt : changed (the declared public API)`: the decision
+  above gives `ReplayWriter` its `commandLogCopy` parameter and its `CommandLog` property and drops the now
+  redundant `Record(in Command)`.
+
+Acceptance 1 says "with their goldens updated": neither `econ run --json` nor `report.json` has a
+`.verified.*` golden — the CLI tests assert their fields and the run folder's file list in source, so the
+lists in `RunsFolder`, `RunReportTests` and `HitchCaptureTests` gained `replay.erpl` instead.
+
+**Follow-ups** (not tasks):
+
+- `PlayedWorld.Of` opens the log file before the replay, so a folder that somehow holds a `replay.erpl`
+  already leaves the `commands.ecmd` it had just created behind. Only reachable if something outside the run
+  wrote into its folder between the two calls; run IDs are never reused.
+- A run whose world cannot be built leaves neither file, as before. Nothing names the replay in `log.jsonl`;
+  `report.json` is the only place a reader learns the name.
