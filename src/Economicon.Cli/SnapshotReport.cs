@@ -14,9 +14,9 @@ namespace Economicon.Cli;
 internal sealed record SnapshotReport(
     long Tick,
     int UncompressedBytes,
-    SnapshotListing<SummarizedStore> Stores,
-    SnapshotListing<int> Chunks,
-    SnapshotListing<SummarizedIdSection> IdSections)
+    StateListing<SummarizedStore> Stores,
+    StateListing<int> Chunks,
+    StateListing<SummarizedIdSection> IdSections)
 {
     /// <summary>
     /// The summary as a report, with each of its lists cut to the <paramref name="limit"/> entries that

@@ -169,7 +169,7 @@ internal static class InspectCommand
     /// number that would page to it.
     /// </summary>
     private static void WriteLines<T>(
-        SnapshotListing<T> listing, string thing, Func<T, string> lineOf, TextWriter output)
+        StateListing<T> listing, string thing, Func<T, string> lineOf, TextWriter output)
     {
         output.WriteLine(Counted.Line(listing.Total, thing, listing.Skipped, listing.Listed.Count));
         for (var at = 0; at < listing.Listed.Count; at++)

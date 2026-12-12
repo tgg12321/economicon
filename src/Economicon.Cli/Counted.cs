@@ -8,7 +8,7 @@ namespace Economicon.Cli;
 /// </summary>
 internal static class Counted
 {
-    public static string Line(int total, string thing, int skipped, int shown)
+    public static string Line(long total, string thing, long skipped, int shown)
     {
         var counted = FormattableString.Invariant($"{total} {thing}{(total == 1 ? string.Empty : "s")}");
         if (shown == total)

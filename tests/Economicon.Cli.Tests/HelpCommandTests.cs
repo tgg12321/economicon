@@ -18,7 +18,10 @@ public class HelpCommandTests
     private const int UsageError = 2;
 
     // Every option econ run takes, in the order its usage line writes them.
-    private static readonly string[] TheRunVerbsOptions = ["--hitches", "--json", "--no-hitches", "--runs", "--snapshot", "--threads", "--trace"];
+    private static readonly string[] TheRunVerbsOptions = [
+        "--from", "--hitches", "--json", "--no-hitches", "--runs", "--snapshot", "--threads", "--trace",
+        "--watch",
+    ];
 
     // What the binary answers a word that is no verb of its own with.
     private const string UnknownCommand = "Unknown command";

@@ -5,9 +5,9 @@ namespace Economicon.Cli;
 /// <summary>
 /// What <c>econ run --json</c> prints: a short summary of the run and not its report. Whether it passed,
 /// where its folder is, how far it got, and its two lists - the claims that did not hold and the engine
-/// errors - each a page at most with the total beside it. The world it kept is named where it kept one and
-/// null where it did not, as the report names it. Everything in full, in each field's own type, is in
-/// <c>report.json</c> in the folder this names.
+/// errors, and the watches it was asked for - each a page at most with the total beside it. The world it
+/// kept is named where it kept one and null where it did not, as the report names it. Everything in full,
+/// in each field's own type, is in <c>report.json</c> in the folder this names.
 /// </summary>
 internal sealed record RunSummary(
     string Scenario,
@@ -22,7 +22,8 @@ internal sealed record RunSummary(
     int Systems,
     RunClaims Assertions,
     RunErrors Errors,
-    CommandCounts Commands)
+    CommandCounts Commands,
+    RunWatchSummary? Watches)
 {
     /// <summary>The run as it stands once it has finished, with its lists cut to the scenario's page size.</summary>
     public static RunSummary Of(ScenarioRun run, ScenarioFile scenario)
@@ -44,6 +45,7 @@ internal sealed record RunSummary(
             run.SystemCount,
             RunClaims.Of(run.Claims, pageSize),
             RunErrors.Of(run.Errors, pageSize),
-            CommandCounts.Of(run.Commands));
+            CommandCounts.Of(run.Commands),
+            RunWatchSummary.Of(run.Watches));
     }
 }

@@ -51,22 +51,23 @@ internal sealed partial class ScenarioRun : IDisposable
     private readonly RunReport _report;
     private readonly HitchCapture? _hitches;
     private readonly ScenarioAssertions _claims;
+    private readonly RunWatches? _watches;
 
     private readonly PlayedWorld _played;
 
     private readonly TickTimes _tickTimes = new();
     private readonly TickTimes[] _systemTimes;
     private readonly RunMetrics _metricsOfTheRun;
-    private readonly List<RunError> _errors = [];
 
     private ScenarioRun(
         ScenarioFile scenario, RunFolder folder, TimeProvider time, bool writesTrace, bool capturesHitches,
         bool keepsSnapshot, int workerThreads, FileStream logFile, JsonLinesLog log, MetricSampler metrics,
-        Profiler profiler, World world, ScenarioAssertions claims, PlayedWorld played,
-        ScriptedCommands scripted)
+        Profiler profiler, World world, ScenarioAssertions claims, RunWatches? watches,
+        PlayedWorld played, ScriptedCommands scripted)
     {
         _scenario = scenario;
         _claims = claims;
+        _watches = watches;
         _scripted = scripted;
         _commands = new CommandTally(scenario.Slots, CommandTally.DefaultRejectedLimit);
         _time = time;
@@ -107,6 +108,11 @@ internal sealed partial class ScenarioRun : IDisposable
     /// The file the run leaves the world it ended with in, or null where it was not asked to keep one.
     /// </summary>
     public string? KeptSnapshot => _keepsSnapshot ? RunFiles.Snapshot : null;
+
+    /// <summary>
+    /// The watches the run was asked for and what they have seen, or null where it was asked for none.
+    /// </summary>
+    public RunWatches? Watches => _watches;
 
     /// <summary>How many ticks the run has advanced, which is every one of them unless a tick failed.</summary>
     public long TicksRun => _world.Tick;
@@ -167,7 +173,9 @@ internal sealed partial class ScenarioRun : IDisposable
     /// <summary>
     /// Builds the world the scenario names and opens the run's files. Nothing has ticked when it returns.
     /// A run that <paramref name="keepsSnapshot"/> asks for writes the world it ends with into its folder
-    /// when it finishes, which the report says it will from its first line.
+    /// when it finishes, which the report says it will from its first line. Each query in
+    /// <paramref name="watches"/> is watched from the values the built world holds, and every change
+    /// goes into the run's log as the tick that made it closes.
     /// </summary>
     /// <exception cref="WorldLoadException">
     /// The world cannot be built from the modules the scenario named: a dependency one of them names is not
@@ -178,10 +186,14 @@ internal sealed partial class ScenarioRun : IDisposable
     /// or an order it scripts names a command type the world has not or carries bytes that are not that
     /// type's input (<see cref="ScriptedCommands.Over"/>).
     /// </exception>
+    /// <exception cref="ArgumentException">
+    /// One of the watches names state this world cannot watch (<see cref="RunWatches.Over"/>).
+    /// </exception>
     /// <exception cref="IOException">The run folder already holds a file of one of the run's names.</exception>
     public static ScenarioRun Start(
         ScenarioFile scenario, IModule[] modules, RunFolder folder, TimeProvider time, JobScheduler jobs,
-        bool writesTrace, bool capturesHitches, bool keepsSnapshot = false)
+        bool writesTrace, bool capturesHitches, bool keepsSnapshot = false,
+        IReadOnlyList<StateQuery>? watches = null, long watchesFrom = 0)
     {
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(modules);
@@ -196,16 +208,14 @@ internal sealed partial class ScenarioRun : IDisposable
         var profiler = TheProfilerOf(time, jobs, writesTrace, capturesHitches);
         try
         {
-            // The world before the report: a scenario whose modules cannot build a world never had a report
-            // to write, and the folder it leaves holds its log alone.
+            // Everything that can refuse the run comes before the report: modules that cannot build a
+            // world, a claim or a watch on state the world has not, an order the world cannot take.
+            // Such a run never had a report to write, and the folder it leaves holds its log alone.
+            // The watches are set here, so the first tick is compared against the world as it was built.
             var world = BuildTheWorld(scenario, modules, time, jobs, log, metrics, profiler);
-
-            // Before the report: a scenario claiming state the world has not is a scenario that cannot run,
-            // and its folder holds its log alone, as one whose modules cannot build a world does.
             var claims = ScenarioAssertions.Over(scenario, world);
-
-            // Before the report, as the claims are: an order the world cannot take is wrong with the
-            // scenario file, and the folder it leaves holds its log alone.
+            var watching = RunWatches.Over(
+                world, log, watches ?? [], watchesFrom, scenario.Settings.PageSize);
             var scripted = ScriptedCommands.Over(scenario, world);
 
             // After the world, because the log's header names the command types the world's modules
@@ -215,7 +225,7 @@ internal sealed partial class ScenarioRun : IDisposable
             {
                 return new ScenarioRun(
                     scenario, folder, time, writesTrace, capturesHitches, keepsSnapshot, jobs.ThreadCount,
-                    logFile, log, metrics, profiler, world, claims, played, scripted);
+                    logFile, log, metrics, profiler, world, claims, watching, played, scripted);
             }
             catch
             {
@@ -259,12 +269,21 @@ internal sealed partial class ScenarioRun : IDisposable
             // happened, and never a stack trace a shell has to read. The log is put on its file here, so
             // every line the failed tick wrote is in it.
             _errors.Add(TheErrorOf(tick, failure));
+
+            // After the error, which reads the system the log carries, and before the flush: the
+            // changes the failed tick made are in the log with every line it wrote.
+            _watches?.TickClosed();
             _log.Flush();
             return false;
         }
 
         var closed = _time.GetTimestamp();
         var nanoseconds = ScenarioMeasurement.Nanoseconds(closed - started, _timestampFrequency);
+
+        // Outside the time the tick is measured over: what a watch costs to write is the run's own
+        // work, not the tick's, and a scenario is timed as one nobody watched.
+        _watches?.TickClosed();
+
         _tickTimes.Add(nanoseconds);
         _hitches?.TickClosed(tick, started, nanoseconds);
         for (var order = 0; order < _systemTimes.Length; order++)
@@ -292,6 +311,7 @@ internal sealed partial class ScenarioRun : IDisposable
         _report.EndTheHashTrail();
         _report.Pass(Passed);
         _report.Assertions(_claims);
+        _report.Watches(_watches);
         _report.Commands(_commands);
         _report.TickTimes(_tickTimes);
         _report.Systems(_world, _systemTimes);
@@ -319,9 +339,6 @@ internal sealed partial class ScenarioRun : IDisposable
             ? ExitCode.EngineError
             : _claims.Held ? ExitCode.Ok : ExitCode.ScenarioFailed;
     }
-
-    /// <summary>The engine errors the run met, each naming its tick, its system and that system's module.</summary>
-    public IReadOnlyList<RunError> Errors => _errors;
 
     // The log before the stream it writes: its own thread ends once every line is in the stream.
     public void Dispose()
@@ -374,27 +391,5 @@ internal sealed partial class ScenarioRun : IDisposable
 
         _hitches.Dispose();
         File.Delete(Folder.PathOf(RunFiles.Hitches));
-    }
-
-    // Which system was running: the one whose ID the world set on the log when it started it, which it
-    // leaves there when the system throws.
-    private RunError TheErrorOf(long tick, Exception failure)
-    {
-        var system = _log.System;
-        return new RunError(tick, system, ModuleOf(system), failure.Message);
-    }
-
-    private string ModuleOf(string system)
-    {
-        for (var order = 0; order < _world.SystemCount; order++)
-        {
-            if (string.Equals(_world.GetSystem(order).ToString(), system, StringComparison.Ordinal))
-            {
-                return _world.GetModule(order).ToString();
-            }
-        }
-
-        // A line written between two ticks belongs to no system, so neither does what failed there.
-        return "";
     }
 }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Text.Json;
+using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Sim;
 
@@ -46,26 +48,9 @@ internal static class RunCommand
         using var jobs = new JobScheduler(
             shared.JobThreads ?? scenario.Settings.WorkerThreads ?? JobThreads.Default);
         var folder = RunFolder.New(shared.RunsFolder, time);
-        ScenarioRun run;
-
-        // A world that cannot be built from the modules the scenario named is a scenario that cannot run: the
-        // modules are its own, so what is wrong with them is wrong with the file.
-        try
+        var run = TheRunStarted(scenario, modules, folder, time, jobs, line, error);
+        if (run is null)
         {
-            run = ScenarioRun.Start(
-                scenario, modules, folder, time, jobs, shared.WritesTrace, shared.CapturesHitches,
-                line.KeepsSnapshot);
-        }
-        catch (WorldLoadException cannotLoad)
-        {
-            error.WriteLine($"Cannot run '{scenario.Path}': {cannotLoad.Message}");
-            return ExitCode.UsageError;
-        }
-        catch (InvalidOperationException claimsWhatIsNotThere)
-        {
-            // A claim about state the world has not is wrong with the scenario file, as a module it does not
-            // have is: the message already names the file, the query and the part that is wrong.
-            error.WriteLine(claimsWhatIsNotThere.Message);
             return ExitCode.UsageError;
         }
 
@@ -93,6 +78,35 @@ internal static class RunCommand
         }
     }
 
+    // What a run cannot start on is wrong with what it was asked for, not with the engine: the scenario's
+    // own modules, a claim or a watch on state the world has not, an order the world cannot take. Each
+    // message already names the file or the query and the part of it that is wrong.
+    private static ScenarioRun? TheRunStarted(
+        ScenarioFile scenario, IModule[] modules, RunFolder folder, TimeProvider time, JobScheduler jobs,
+        RunCommandLine line, TextWriter error)
+    {
+        try
+        {
+            return ScenarioRun.Start(
+                scenario, modules, folder, time, jobs, line.Options.WritesTrace,
+                line.Options.CapturesHitches, line.KeepsSnapshot, line.Watches, line.From);
+        }
+        catch (WorldLoadException cannotLoad)
+        {
+            error.WriteLine($"Cannot run '{scenario.Path}': {cannotLoad.Message}");
+        }
+        catch (InvalidOperationException claimsWhatIsNotThere)
+        {
+            error.WriteLine(claimsWhatIsNotThere.Message);
+        }
+        catch (ArgumentException cannotBeWatched)
+        {
+            error.WriteLine(cannotBeWatched.Message);
+        }
+
+        return null;
+    }
+
     // The same facts the JSON summary holds, for a person to read, and bounded the same way.
     private static void Say(
         ScenarioRun run, ScenarioFile scenario, bool keptASnapshot, TextWriter output)
@@ -106,6 +120,7 @@ internal static class RunCommand
             output.WriteLine($"World kept as {RunFiles.Snapshot}, which econ inspect answers queries on");
         }
 
+        SayWhatTheWatchesSaw(run.Watches, output);
         SayWhatDidNotHold(run, scenario.Settings.PageSize, output);
         foreach (var error in run.Errors)
         {
@@ -113,6 +128,31 @@ internal static class RunCommand
                 $"tick {error.Tick} in system '{error.System}' of module '{error.Module}'");
             output.WriteLine($"Engine error at {where}: {error.Message}");
         }
+    }
+
+    // Bounded the same way as the claims: a page of the changes the watches saw and then how many there
+    // were in all, so a watch on state that changes every tick does not fill a shell. Every change is
+    // in log.jsonl whatever is printed.
+    private static void SayWhatTheWatchesSaw(RunWatches? watches, TextWriter output)
+    {
+        if (watches is null)
+        {
+            return;
+        }
+
+        var page = watches.Page;
+        for (var at = 0; at < page.Listed.Count; at++)
+        {
+            var change = page.Listed[at];
+            var values = change.Was is null
+                ? FormattableString.Invariant($"{change.Changed} is gone")
+                : FormattableString.Invariant($"{change.Changed} {change.Was} -> {change.Now}");
+            output.WriteLine(FormattableString.Invariant(
+                $"Watch {change.Watched} at tick {change.Tick} in '{change.System}': {values}"));
+        }
+
+        output.WriteLine(
+            Counted.Line(page.Total, "watch change", page.Skipped, page.Listed.Count));
     }
 
     // Bounded (.claude/rules/visibility.md): a page of the claims that did not hold and then how many there
@@ -162,6 +202,8 @@ internal static class RunCommand
     {
         var shared = new RunOptions();
         var keepsSnapshot = false;
+        var watches = new List<StateQuery>();
+        var from = 0L;
         var rest = options.AsSpan();
         while (rest.Length > 0)
         {
@@ -172,6 +214,17 @@ internal static class RunCommand
                     keepsSnapshot = true;
                     took = 1;
                     break;
+
+                // A watch that is not a query falls through to the usage line, as every other option
+                // whose value is not what it takes does (questions.md, A6).
+                case ["--watch", var watched, ..]
+                    when StateQuery.ReasonItIsNotAQuery(watched, out var query) is null:
+                    watches.Add(query);
+                    took = 2;
+                    break;
+                case ["--from", var index, ..] when IsACount(index, out from):
+                    took = 2;
+                    break;
                 default:
                     took = shared.Take(rest);
                     break;
@@ -179,16 +232,20 @@ internal static class RunCommand
 
             if (took == 0)
             {
-                line = new RunCommandLine(shared, keepsSnapshot);
+                line = new RunCommandLine(shared, keepsSnapshot, watches, from);
                 return false;
             }
 
             rest = rest[took..];
         }
 
-        line = new RunCommandLine(shared, keepsSnapshot);
+        line = new RunCommandLine(shared, keepsSnapshot, watches, from);
         return shared.Scenario.Length > 0;
     }
 
-    private sealed record RunCommandLine(RunOptions Options, bool KeepsSnapshot);
+    private static bool IsACount(string text, out long count) =>
+        long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out count);
+
+    private sealed record RunCommandLine(
+        RunOptions Options, bool KeepsSnapshot, IReadOnlyList<StateQuery> Watches, long From);
 }

@@ -152,6 +152,7 @@ internal static class Verbs
                 + "asked for.",
             "<scenario>",
             [
+                new("--from", "index", "Which watch change the printed page of them starts at."),
                 VerbOption.Alone(
                     "--hitches",
                     "Record every tick over the scenario's hitch budget with its zones, as a run does by default."),
@@ -163,6 +164,10 @@ internal static class Verbs
                     "Keep the world the run ends with as world.snapshot, for econ inspect to answer on."),
                 new("--threads", "count", "How many threads the systems may split their work across."),
                 VerbOption.Alone("--trace", "Write trace.json as well, holding every zone of every tick."),
+                new(
+                    "--watch",
+                    "query",
+                    "Log every change a system makes to this state, once per query watched."),
             ],
             [
                 VerbExit.Ok("every claim the scenario made held"),

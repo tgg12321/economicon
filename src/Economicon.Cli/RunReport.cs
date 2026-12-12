@@ -12,7 +12,7 @@ namespace Economicon.Cli;
 /// tick, the hash trail tick by tick, the rest when the run ends - and it puts its bytes on the stream as
 /// it goes, so neither the report nor the writer grows with the length of the run (progress.md, T2).
 /// </summary>
-internal sealed class RunReport : IDisposable
+internal sealed partial class RunReport : IDisposable
 {
     /// <summary>
     /// The format this engine writes, carried by the file as the scenario file carries its own, so a reader
@@ -80,39 +80,6 @@ internal sealed class RunReport : IDisposable
 
     /// <summary>Whether every assertion of the run held and no engine error stopped it.</summary>
     public void Pass(bool passed) => _writer.WriteBoolean("pass", passed);
-
-    /// <summary>
-    /// Every claim the scenario made, in the order it made them: what it was about, the tick it was about,
-    /// the value it expected, the value the world held there and whether it held. A claim about a tick the
-    /// run never reached holds no value at all.
-    /// </summary>
-    public void Assertions(ScenarioAssertions assertions)
-    {
-        ArgumentNullException.ThrowIfNull(assertions);
-
-        _writer.WriteStartArray("assertions");
-        foreach (var claim in assertions.All)
-        {
-            _writer.WriteStartObject();
-            _writer.WriteString("select", claim.Query);
-            _writer.WriteNumber("tick", claim.Tick);
-            WriteTheValue("expected", claim.Kind, claim.Expected);
-            if (claim.Judged)
-            {
-                WriteTheValue("actual", claim.Kind, claim.Actual);
-            }
-            else
-            {
-                _writer.WriteNull("actual");
-            }
-
-            _writer.WriteBoolean("pass", claim.Held);
-            _writer.WriteEndObject();
-            FlushWhenTheBufferIsFull();
-        }
-
-        _writer.WriteEndArray();
-    }
 
     /// <summary>
     /// What the run's orders came to: the counts over the whole run and slot by slot, and the orders its
@@ -344,19 +311,6 @@ internal sealed class RunReport : IDisposable
         _writer.WriteStartArray("hashTrail");
         _trailIsOpen = true;
         Flush();
-    }
-
-    // A value as its own kind writes it: a hash as the digits the trail writes, and anything else through
-    // the engine's own printer, so the report says a value exactly as a state query does.
-    private void WriteTheValue(string field, AssertedKind kind, long raw)
-    {
-        if (kind == AssertedKind.Hash)
-        {
-            ReportJson.Hash(_writer, field, unchecked((ulong)raw));
-            return;
-        }
-
-        AssertedValue.Stored(kind, raw).WriteTo(_writer, field);
     }
 
     private void FlushWhenTheBufferIsFull()
