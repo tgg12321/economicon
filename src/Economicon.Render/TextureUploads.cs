@@ -44,8 +44,10 @@ internal sealed unsafe class TextureUploads : IDisposable
     private int _takenCount;
     private bool _stopping;
 
-    // The upload thread's own numbers: the bytes it has allocated as of the last chunk it finished, and what
-    // SDL said when a failure stopped it, which the next frame throws.
+    // The upload thread's own numbers: whether it has counted what starting it cost, the bytes it has
+    // allocated as of its start or the last chunk it finished, and what SDL said when a failure stopped it,
+    // which the next frame throws.
+    private bool _started;
     private long _allocated;
     private string? _failure;
 
@@ -79,11 +81,23 @@ internal sealed unsafe class TextureUploads : IDisposable
             Name = "economicon:texture-uploads",
         };
         _thread.Start();
+
+        // Starting a thread allocates on it, once (200 bytes on Windows). Until the thread has
+        // counted that, its count reads 0, and an allocation test whose frames began before the thread got
+        // round to it would charge the start to the frames it measured (CI, after adversary round 2). Waiting
+        // here costs the renderer's creation a thread start, and no frame anything.
+        lock (_gate)
+        {
+            while (!_started)
+            {
+                Monitor.Wait(_gate);
+            }
+        }
     }
 
     /// <summary>
-    /// The bytes the upload thread had allocated when it last finished copying a texture's rows, so an
-    /// allocation test counts its bytes beside the frame thread's
+    /// The bytes the upload thread had allocated when it started, or later when it last finished copying a
+    /// texture's rows, so an allocation test counts its bytes beside the frame thread's
     /// (<c>Economicon.Testing.Allocation.MeasureEveryThread</c>). It only ever rises, so a reading taken
     /// between two frames can never be too high.
     /// </summary>
@@ -258,6 +272,13 @@ internal sealed unsafe class TextureUploads : IDisposable
     // The upload thread: one texture's rows into one free block at a time, until the renderer is disposed.
     private void Stage()
     {
+        lock (_gate)
+        {
+            CountWhatThisThreadAllocated();
+            _started = true;
+            Monitor.PulseAll(_gate);
+        }
+
         while (true)
         {
             Texture texture;
@@ -284,11 +305,14 @@ internal sealed unsafe class TextureUploads : IDisposable
                 return;
             }
 
-            // Read where no chunk is in flight on this thread, so an allocation test's two readings differ by
-            // what the chunks between them allocated and by nothing else.
-            Volatile.Write(ref _allocated, GC.GetAllocatedBytesForCurrentThread());
+            CountWhatThisThreadAllocated();
         }
     }
+
+    // Read where no chunk is in flight on this thread, so an allocation test's two readings differ by what the
+    // chunks between them allocated and by nothing else.
+    private void CountWhatThisThreadAllocated() =>
+        Volatile.Write(ref _allocated, GC.GetAllocatedBytesForCurrentThread());
 
     private bool TryStage(Texture texture, int block)
     {

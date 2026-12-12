@@ -7,8 +7,8 @@
 - Each frame reports its time and what it drew; mods draw the same way
 
 **Before you merge:**
-- One of the three systems' checks fails: a memory test counts a one-off startup cost
-- Decide whether that is fixed here or in its own piece of work before this is merged
+- A memory test failed on one of the three systems by counting a one-off startup cost
+- That is now fixed here, and the test still catches real memory use; see the build server's result
 - Your goal text says under half a frame; the measured time is a touch over it
 
 ## Details
@@ -81,7 +81,11 @@ land inside the measured window. CI run 48995622826 at `f59b1f9`: `native-aot`, 
 `check (ubuntu-latest)` red with `Expected: 0 But was: 192`, and `compare-trails` red as a consequence. Round
 1's head had ubuntu green and the only change since is T14. The adversary reproduced the failure shape locally
 by delaying only when the counter first becomes visible, changing nothing about per-frame allocation.
-**Unresolved:** 192 bytes over 12 measured frames is 16 bytes a frame, so the number is equally consistent
+**Fixed after round 2** (orchestrator's decision, recorded in progress.md): the upload thread now counts its
+own start (200 B on Windows) before it waits for work, and creating the renderer waits until it has, so the
+count is live before any measured frame. Red-then-green under a deterministic late-start repro, still red on
+a planted per-chunk allocation; CI on the fix's head is what settles the Linux question below.
+**Was unresolved:** 192 bytes over 12 measured frames is 16 bytes a frame, so the number is equally consistent
 with a genuine per-frame allocation on that thread that the old shared fixture had been masking. The test
 cannot tell the two apart. The fix is the same either way (start the measured window only once the counter is
 live, or publish once when the upload thread starts); what differs is what CI says afterwards, and a real

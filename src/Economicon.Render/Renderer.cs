@@ -110,10 +110,11 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     public int MaxTargetSize => SizeEveryBackendGuarantees;
 
     /// <summary>
-    /// The bytes the renderer's upload thread had allocated when it last finished copying a texture's rows,
-    /// so a measurement of a frame counts its bytes beside the frame thread's
-    /// (<c>Economicon.Testing.Allocation.MeasureEveryThread</c>). It only ever rises, and a reading taken
-    /// between two frames holds whatever the chunks before it allocated.
+    /// The bytes the renderer's upload thread had allocated when it started, or later when it last finished
+    /// copying a texture's rows, so a measurement of a frame counts its bytes beside the frame thread's
+    /// (<c>Economicon.Testing.Allocation.MeasureEveryThread</c>). It holds the thread's start from the moment
+    /// the renderer exists, only ever rises, and a reading taken between two frames holds whatever the
+    /// chunks before it allocated.
     /// </summary>
     public long BytesTheUploadThreadAllocated => _uploads.AllocatedOnTheUploadThread;
 

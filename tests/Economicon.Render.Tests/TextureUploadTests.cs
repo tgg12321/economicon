@@ -256,6 +256,15 @@ public class TextureUploadTests
         });
     }
 
+    // Starting a thread allocates on it (200 bytes on Windows), so a count still at 0 is one
+    // that has not yet taken the start in: an allocation test whose frames begin before it does would charge
+    // that one-off cost to the frames it measures.
+    [Test]
+    public void BytesTheUploadThreadAllocated_OfARendererJustCreated_AlreadyHoldWhatStartingTheThreadCost()
+    {
+        Assert.That(_renderer.BytesTheUploadThreadAllocated, Is.Positive);
+    }
+
     [Test]
     public void Frames_WhileTheLargestTextureIsStillUploading_AllocateNothingOnEitherThread()
     {

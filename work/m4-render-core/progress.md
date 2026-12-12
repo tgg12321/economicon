@@ -2776,3 +2776,47 @@ goes to the owner with the status **needs owner** and this finding in the summar
 - The GPU numbers in both rounds come from one RTX 3090 on direct3d12. Only CI exercises the ubuntu (Mesa
   software Vulkan) and macOS (Metal) backends, so whether T14's "64 frames carrying nothing" stall bound has
   enough headroom on a software backend is known only from CI - where it has passed on both.
+
+## 2026-12-12 - Fix for adversary round 2's finding: the upload thread's count holds its start from creation
+
+Orchestrator's decision (technical, logged): fix the finding in this goal by making the upload thread's
+allocation count live, with its one-time start already in it, before any measured window can open; no
+tolerance, warm-up, skip or platform exclusion.
+
+**Cause, confirmed.** Temporary readings of `GC.GetAllocatedBytesForCurrentThread()` at fixed points on the
+upload thread (kept in a preallocated array, written out at `Dispose`, reverted) gave, on Windows, for every
+renderer of the fixture: **200 B already allocated on entry to `Stage`** (the thread's own start), **0 B per
+chunk** after that, and **64 B once per process** on the first chunk anyone stages (32 B each for the first
+calls of `SDL_MapGPUTransferBuffer` and `SDL_UnmapGPUTransferBuffer`), which earlier tests always pay. The
+count only published after a chunk, so the 200 B start became visible whenever the first chunk finished. A
+deterministic repro (the thread made to reach its loop only once the frame thread had begun its fifth frame,
+i.e. inside the measured window; reverted) turned the test red 3 runs of 3 with `Expected: 0 But was: 200` -
+the same shape as CI's ubuntu `But was: 192`, which fits a thread start 8 B smaller on Linux. That cannot be
+measured here; CI after the fix is what settles whether Linux also has a per-frame cost on that thread.
+
+**Fix.** `src/Economicon.Render/TextureUploads.cs`: `Stage` counts what the thread has allocated, under the
+gate, as its very first act (`CountWhatThisThreadAllocated`, also the existing after-chunk publish), and the
+constructor waits on the gate until it has. So `Renderer.BytesTheUploadThreadAllocated` holds the thread's
+start from the moment the renderer exists. Renderer creation is setup, so the wait (one thread start) costs no
+frame anything. The `BytesTheUploadThreadAllocated` doc comments say so.
+
+**Test first.** `BytesTheUploadThreadAllocated_OfARendererJustCreated_AlreadyHoldWhatStartingTheThreadCost`:
+red before (`Expected: greater than 0 But was: 0`), green after. The bug it catches: a count that is not live
+when the renderer exists, which lets a late thread start fall inside an allocation test's frames.
+
+**Evidence.**
+- Under the same late-start repro (moved to just after the new start count, where "the thread is late to its
+  work" still applies), the fixture is green 3 runs of 3, 12 of 12.
+- The check stays honest: allocating `new byte[1]` per chunk on the upload thread (reverted) fails the test
+  with `Expected: 0 But was: 64` (2 chunks in the window at 32 B).
+- With the repro removed: the fixture 25 runs of 25 green, and the test alone in its own process 25 of 25.
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 22.9s (build 2.9s, tests (fast) 17.2s, guard scan
+  2.8s), with the Notes-for-review list unchanged (the new test is an addition).
+- The same late start also tripped T14's stall bound in other tests of this fixture (`65 frames in a row
+  carried none of ...` with the thread held back 5 ms, since a frame on the 8 by 4 target is well under 0.1
+  ms); the constructor's wait removes that case too, because no frame runs before the thread is running.
+
+### Follow-ups
+- The 64 B once-per-process cost of the first staging P/Invokes is still published only after the first
+  chunk. It matters only to an allocation test that is the first code in its process to stage a texture
+  *and* whose upload thread is late to that chunk; run alone 25 times the test was green.
