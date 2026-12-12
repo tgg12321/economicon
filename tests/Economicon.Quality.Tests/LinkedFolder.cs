@@ -9,7 +9,7 @@ namespace Economicon.Quality.Tests;
 /// </summary>
 internal static class LinkedFolder
 {
-    private static readonly TimeSpan LinkTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan LinkTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
 
     /// <summary>
     /// Makes a link beside <paramref name="folder"/> that leads to it, and answers the link's path. Delete it
