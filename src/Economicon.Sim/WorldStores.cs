@@ -23,10 +23,13 @@ internal sealed class WorldStores
     /// <summary>Every store of the world, in ordinal ID order.</summary>
     internal ReadOnlySpan<IWorldStore> All => _stores;
 
+    /// <summary>The place the store with <paramref name="id"/> is held at, negative when no store has it.</summary>
+    internal int OrderOf(NamespacedId id) => Array.BinarySearch(_ids, id);
+
     /// <summary>The store registered under <paramref name="id"/>, or null when there is none.</summary>
     internal IWorldStore? Find(NamespacedId id)
     {
-        var at = Array.BinarySearch(_ids, id);
+        var at = OrderOf(id);
         return at < 0 ? null : _stores[at];
     }
 

@@ -35,7 +35,7 @@ public sealed partial class EngineSuite
     /// started. Every tick: the scenario hands its world the interval, and the goal's shape is every store
     /// hashed every tick (goal.md, *Done when*).
     /// </summary>
-    public int? CoreLoadHashInterval => _coreLoadWorld?.HashInterval;
+    public int? CoreLoadCheckpointInterval => _coreLoadWorld?.CheckpointInterval;
 
     // The scenario as the suite hands it over, as entity-load's is. The report carries what each of its
     // twelve systems took, the state its last tick left - the world's final state hash and every store's -
@@ -109,7 +109,7 @@ public sealed partial class EngineSuite
             // Every store hashed every tick, which is the goal's shape (goal.md, *Done when*). The trail is
             // read once after the pass, through the world's state hashes, so it keeps the last hash tick
             // alone, as the eight worlds' trails do (CoreLoadWorlds).
-            HashInterval = CoreLoadHashesEveryTick,
+            CheckpointInterval = CoreLoadHashesEveryTick,
             HashTickCapacity = 1,
             ChecksStoreAccess = ChecksStoreAccess,
         }.Build();

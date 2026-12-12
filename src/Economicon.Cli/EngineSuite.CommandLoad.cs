@@ -123,7 +123,7 @@ public sealed partial class EngineSuite
             StartingEntityRows = load.EntitiesPerArchetype,
             StartingEntityCommands = load.ChurnPerTick,
             TimedTickCapacity = CoreLoadMeasuredTicks,
-            HashInterval = CoreLoadHashesEveryTick,
+            CheckpointInterval = CoreLoadHashesEveryTick,
             HashTickCapacity = 1,
             ChecksStoreAccess = ChecksStoreAccess,
             CommandCapacity = CommandLoadModule.OrdersPerTick,

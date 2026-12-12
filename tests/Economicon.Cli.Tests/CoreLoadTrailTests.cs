@@ -111,7 +111,7 @@ public class CoreLoadTrailTests
             StartingEntityRows = load.EntitiesPerArchetype,
             StartingEntityCommands = load.ChurnPerTick,
             TimedTickCapacity = 1,
-            HashInterval = 1,
+            CheckpointInterval = 1,
 
             // Every tick the lines cover kept at once, so the hashes are read from the world's own trail in
             // its own order rather than one tick at a time.

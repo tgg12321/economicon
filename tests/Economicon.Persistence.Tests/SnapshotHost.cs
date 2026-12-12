@@ -19,21 +19,27 @@ internal sealed class SnapshotHost : IDisposable
 
     private readonly MemoryStream _written = new();
     private readonly JobScheduler _jobs;
-    private readonly int _hashInterval;
+    private readonly int _checkpointInterval;
+    private readonly int _storeHashInterval;
+    private readonly bool _hashesEveryStoreEveryTick;
     private readonly ulong _seed;
     private readonly int _hashTickCapacity;
     private readonly int _eventCapacity;
 
     internal SnapshotHost(
         int threads = 1,
-        int hashInterval = 1,
+        int checkpointInterval = 1,
+        int storeHashInterval = 1,
+        bool hashesEveryStoreEveryTick = true,
         ulong seed = 20_261_210,
         int hashTickCapacity = 64,
         int eventCapacity = 64)
     {
         _jobs = new JobScheduler(threads);
         Workers = new WorkerBytes(_jobs, threads);
-        _hashInterval = hashInterval;
+        _checkpointInterval = checkpointInterval;
+        _storeHashInterval = storeHashInterval;
+        _hashesEveryStoreEveryTick = hashesEveryStoreEveryTick;
         _seed = seed;
         _hashTickCapacity = hashTickCapacity;
         _eventCapacity = eventCapacity;
@@ -66,7 +72,9 @@ internal sealed class SnapshotHost : IDisposable
             ChunkSize = 16,
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = 8,
-            HashInterval = _hashInterval,
+            CheckpointInterval = _checkpointInterval,
+            StoreHashInterval = _storeHashInterval,
+            HashesEveryStoreEveryTick = _hashesEveryStoreEveryTick,
             HashTickCapacity = _hashTickCapacity,
             EventCapacity = _eventCapacity,
             CommandCapacity = 32,

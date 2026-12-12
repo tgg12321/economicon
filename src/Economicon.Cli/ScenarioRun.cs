@@ -335,7 +335,7 @@ internal sealed partial class ScenarioRun : IDisposable
 
             // The world hashes its stores at the scenario's checkpoints and nowhere else, which is what the
             // interval is for; the run's last tick is hashed by World.StateHashNow when it is not one.
-            HashInterval = scenario.Settings.CheckpointInterval,
+            CheckpointInterval = scenario.Settings.CheckpointInterval,
             HashTickCapacity = TheLatestHashTickAlone,
         }.Build();
 

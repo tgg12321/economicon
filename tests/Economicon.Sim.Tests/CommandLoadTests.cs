@@ -149,7 +149,7 @@ public class CommandLoadTests
                 ChunkSize = 1_024,
                 MaximumLiveEntityIds = 1,
                 TimedTickCapacity = 1,
-                HashInterval = 1,
+                CheckpointInterval = 1,
 
                 // Several ticks of the trail, so the proof of two equal runs compares more than one tick;
                 // the scenario's own world keeps the one tick its report reads.

@@ -21,7 +21,9 @@ internal sealed class WorldHost : IDisposable
     private readonly MemoryStream _written = new();
     private readonly int _timedTicks;
     private readonly bool _checksStoreAccess;
-    private readonly int _hashInterval;
+    private readonly int _checkpointInterval;
+    private readonly int _storeHashInterval;
+    private readonly bool _hashesEveryStoreEveryTick;
     private readonly int _hashTicks;
     private readonly int _chunkSize;
     private readonly int _startingEntityRows;
@@ -41,7 +43,8 @@ internal sealed class WorldHost : IDisposable
 
     internal WorldHost(
         ulong seed = 20_261_209, int timedTicks = 8, long clockStep = 0, bool checksStoreAccess = true,
-        int hashInterval = 1, int hashTicks = 128, int threads = 1, int chunkSize = 16, int ticksPerSample = 1,
+        int checkpointInterval = 1, int storeHashInterval = 1, bool hashesEveryStoreEveryTick = true,
+        int hashTicks = 128, int threads = 1, int chunkSize = 16, int ticksPerSample = 1,
         JobScheduler? sharedJobs = null, int? logLinesPerTick = null, int startingEntityRows = 16,
         int startingEntityCommands = 16, int commands = 64, int commandPayloadBytes = 1024,
         int commandPayloadByteLimit = 64, int eventCapacity = 64, bool realClock = false)
@@ -62,7 +65,9 @@ internal sealed class WorldHost : IDisposable
         Profiler = new Profiler(Time, capacity: 64) { Capturing = true };
         _timedTicks = timedTicks;
         _checksStoreAccess = checksStoreAccess;
-        _hashInterval = hashInterval;
+        _checkpointInterval = checkpointInterval;
+        _storeHashInterval = storeHashInterval;
+        _hashesEveryStoreEveryTick = hashesEveryStoreEveryTick;
         _hashTicks = hashTicks;
         _chunkSize = chunkSize;
         _startingEntityRows = startingEntityRows;
@@ -98,7 +103,9 @@ internal sealed class WorldHost : IDisposable
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = _timedTicks,
             ChecksStoreAccess = _checksStoreAccess,
-            HashInterval = _hashInterval,
+            CheckpointInterval = _checkpointInterval,
+            StoreHashInterval = _storeHashInterval,
+            HashesEveryStoreEveryTick = _hashesEveryStoreEveryTick,
             HashTickCapacity = _hashTicks,
             StartingEntityRows = _startingEntityRows,
             StartingEntityCommands = _startingEntityCommands,
@@ -109,6 +116,24 @@ internal sealed class WorldHost : IDisposable
         };
 
     internal World Build(IReadOnlyList<IModule> modules) => Builder(modules).Build();
+
+    /// <summary>
+    /// A builder the host named no hash settings to, for a test of what a world hashes when its host leaves
+    /// that to the engine.
+    /// </summary>
+    internal WorldBuilder BuilderNamingNoHashSettings(IReadOnlyList<IModule> modules) =>
+        new(modules)
+        {
+            Seed = Seed,
+            Time = Time,
+            Log = Log,
+            Metrics = Metrics,
+            Profiler = Profiler,
+            Jobs = Jobs,
+            ChunkSize = 1,
+            MaximumLiveEntityIds = MaximumLiveEntityIds,
+            TimedTickCapacity = 1,
+        };
 
     /// <summary>The log lines written so far, one JSON string per line.</summary>
     internal string[] Lines()

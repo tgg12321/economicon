@@ -133,7 +133,8 @@ public class WorldSnapshotTests
     [Test]
     public void GetStore_OfEverySnapshottedStore_HoldsTheWrittenMarkTheWorldsStoreHas()
     {
-        using var host = new SnapshotHost(hashInterval: 2);
+        using var host = new SnapshotHost(
+            checkpointInterval: 2, storeHashInterval: 2, hashesEveryStoreEveryTick: false);
         var world = Advanced(host, FewTicks);
         var snapshot = WorldSnapshot.Of(world);
 

@@ -145,15 +145,17 @@ public class WorldHashTrailTests
     }
 
     /// <summary>
-    /// With an interval of four, ticks 0, 4 and 8 are hash ticks. The ledger is written at every tick, so
-    /// the hash recorded at tick 4 is of what ticks 1 to 4 left there, not the hash tick 0 took; and the
-    /// ticks in between hash nothing, which is what the interval is for.
+    /// With a checkpoint interval of four, ticks 0, 4 and 8 are the checkpoints. The ledger is written at
+    /// every tick, so the hash recorded at tick 4 is of what ticks 1 to 4 left there, not the hash tick 0
+    /// took; and the ticks in between hash nothing, which is what the interval is for. The run hashes its
+    /// stores at their intervals rather than at every tick, so what the ledger is hashed at is the trail.
     /// </summary>
     [Test]
-    public void Advance_WithAHashIntervalOfFour_RecordsOnlyEveryFourthTickAndHashesWhatWasWrittenInBetween()
+    public void Advance_WithACheckpointIntervalOfFour_RecordsOnlyEveryFourthTickAndHashesWhatWasWrittenInBetween()
     {
         const int Ticks = 9;
-        using var host = new WorldHost(hashInterval: 4);
+        using var host = new WorldHost(
+            checkpointInterval: 4, storeHashInterval: 4, hashesEveryStoreEveryTick: false);
         var world = host.Build([Bank([Ledger])]);
 
         Trail.AdvanceTicks(world, Ticks);
@@ -210,7 +212,7 @@ public class WorldHashTrailTests
     public void StateHashNow_AtATickTheIntervalDoesNotHash_GivesWhatThatTickWouldHaveRecorded()
     {
         using var everyTickHost = new WorldHost();
-        using var everyFourthHost = new WorldHost(hashInterval: 4);
+        using var everyFourthHost = new WorldHost(checkpointInterval: 4);
         var everyTick = everyTickHost.Build([Bank([Ledger, Vault])]);
         var everyFourth = everyFourthHost.Build([Bank([Ledger, Vault])]);
 
@@ -235,7 +237,7 @@ public class WorldHashTrailTests
     [Test]
     public void StateHashNow_Called_LeavesTheTrailAsItWas()
     {
-        using var host = new WorldHost(hashInterval: 4);
+        using var host = new WorldHost(checkpointInterval: 4);
         var world = host.Build([Bank([Ledger, Vault])]);
         Trail.AdvanceTicks(world, 3);
         var recorded = Trail.EntriesOf(world);
@@ -250,7 +252,7 @@ public class WorldHashTrailTests
     [Test]
     public void StateHashNow_AfterWarmUp_AllocatesNothing()
     {
-        using var host = new WorldHost(hashInterval: 4);
+        using var host = new WorldHost(checkpointInterval: 4);
         var world = host.Build([Bank([Ledger, Vault])]);
         world.Advance();
 
@@ -271,13 +273,13 @@ public class WorldHashTrailTests
     }
 
     [Test]
-    public void Build_ByAHostThatNamedNoHashInterval_GivesAWorldThatHashesEveryTick()
+    public void Build_ByAHostThatNamedNoCheckpointInterval_GivesAWorldThatRecordsEveryTick()
     {
         using var host = new WorldHost();
 
-        var world = NamingNoHashSettings(host).Build();
+        var world = host.BuilderNamingNoHashSettings([]).Build();
 
-        Assert.That(world.HashInterval, Is.EqualTo(1));
+        Assert.That(world.CheckpointInterval, Is.EqualTo(1));
     }
 
     [Test]
@@ -285,27 +287,27 @@ public class WorldHashTrailTests
     {
         using var host = new WorldHost();
 
-        var world = NamingNoHashSettings(host).Build();
+        var world = host.BuilderNamingNoHashSettings([]).Build();
 
         Assert.That(world.HashTrail.TickCapacity, Is.EqualTo(256));
     }
 
     [Test]
-    public void Build_WithAHashIntervalAndCapacity_GivesAWorldThatSaysBoth()
+    public void Build_WithACheckpointIntervalAndCapacity_GivesAWorldThatSaysBoth()
     {
-        using var host = new WorldHost(hashInterval: 6, hashTicks: 30);
+        using var host = new WorldHost(checkpointInterval: 6, hashTicks: 30);
 
         var world = host.Build([]);
 
-        Assert.That(world.HashInterval, Is.EqualTo(6));
+        Assert.That(world.CheckpointInterval, Is.EqualTo(6));
         Assert.That(world.HashTrail.TickCapacity, Is.EqualTo(30));
     }
 
     [TestCase(0)]
     [TestCase(-3)]
-    public void Build_WithAHashIntervalUnderOne_FailsNamingTheInterval(int interval)
+    public void Build_WithACheckpointIntervalUnderOne_FailsNamingTheInterval(int interval)
     {
-        using var host = new WorldHost(hashInterval: interval);
+        using var host = new WorldHost(checkpointInterval: interval);
 
         var failure = Assert.Throws<WorldLoadException>(() => host.Build([]));
 
@@ -380,20 +382,6 @@ public class WorldHashTrailTests
 
 
     // A builder with everything a world must be given and neither of the two hash settings.
-    private static WorldBuilder NamingNoHashSettings(WorldHost host) =>
-        new([])
-        {
-            Seed = host.Seed,
-            Time = host.Time,
-            Log = host.Log,
-            Metrics = host.Metrics,
-            Profiler = host.Profiler,
-            Jobs = host.Jobs,
-            ChunkSize = 1,
-            MaximumLiveEntityIds = WorldHost.MaximumLiveEntityIds,
-            TimedTickCapacity = 1,
-        };
-
     private sealed class MintingSystem(TableStore minted) : ISystem
     {
         public void Run(in SystemContext context)

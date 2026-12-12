@@ -105,7 +105,7 @@ public class WorldSnapshotReadsTests
     [Test]
     public void WrittenSinceItsLastHash_AfterATickThatIsNoHashTick_IsTrueForTheStoreThatWasWrittenOnly()
     {
-        using var host = new WorldHost(hashInterval: 2);
+        using var host = new WorldHost(checkpointInterval: 2, storeHashInterval: 2, hashesEveryStoreEveryTick: false);
         var world = host.Build([new StoresModule("a:bank", [Ledger, Vault], stores =>
             [StoresModule.System(Audit, tick => stores[0].Write<long>(StoresModule.Column)[0] = tick, writes: [Ledger])])]);
 

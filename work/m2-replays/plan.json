@@ -24,7 +24,7 @@
         "A hash interval under 1, the world's or a store's, is refused at build naming the store, one test each; the members added to `Economicon.Sim` are declared in `src/Economicon.Sim/PublicAPI.Unshipped.txt`, and every committed hash trail or golden the split moves is listed in progress.md with its reason (none expected)."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

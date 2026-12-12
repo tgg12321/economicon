@@ -49,7 +49,7 @@ internal sealed class FullSizeCommandLoadHost : IDisposable
             StartingEntityRows = load.EntitiesPerArchetype,
             StartingEntityCommands = load.ChurnPerTick,
             TimedTickCapacity = 8,
-            HashInterval = 1,
+            CheckpointInterval = 1,
             HashTickCapacity = _hashTickCapacity,
             CommandCapacity = CommandLoadModule.OrdersPerTick,
             CommandPayloadByteCapacity = CommandLoadModule.OrdersPerTick * CommandLoadOrder.ByteCount,

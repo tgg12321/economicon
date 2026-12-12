@@ -1,3 +1,3 @@
-**Now:** Planned in 10 steps; starting with how often the world's parts are checked
+**Now:** Each part of the world is now checked as often as it needs to be; 1 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-12T20:40:00Z
+**Updated:** 2026-12-12T08:49:41Z

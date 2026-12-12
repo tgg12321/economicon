@@ -123,7 +123,7 @@ public static class CoreLoadTrail
 
             // Every store hashed every tick, which is the load's own shape, and one hash tick held: each tick
             // is written out as it closes, so the world never carries the ticks already written.
-            HashInterval = 1,
+            CheckpointInterval = 1,
             HashTickCapacity = 1,
 
             // The tick a comparison judges is the tick a game runs, which is the one the suite's own world

@@ -98,7 +98,7 @@ public class WorldFinalStateHashTests
     [Test]
     public void FinalStateHash_AfterATickThatIsNoHashTick_IsStillTheLatestHashTicks()
     {
-        using var host = new WorldHost(hashInterval: 4);
+        using var host = new WorldHost(checkpointInterval: 4);
         var world = host.Build([Bank()]);
         AdvanceTicks(world, 5);
         var afterTickFour = world.FinalStateHash();

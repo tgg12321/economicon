@@ -135,7 +135,7 @@ public sealed class NightShiftBenchmark : IDisposable
 
             // Every store hashed every tick, and the one hash tick the report's state hash reads: the
             // engine's own core-load world is built the same way (EngineSuite).
-            HashInterval = 1,
+            CheckpointInterval = 1,
             HashTickCapacity = 1,
 
             // A pass measures the tick players get, as every world the engine's suite builds does: the

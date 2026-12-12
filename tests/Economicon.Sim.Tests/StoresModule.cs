@@ -18,16 +18,23 @@ internal sealed class StoresModule : IModule
 
     private readonly string[] _stores;
     private readonly Func<TableStore[], SystemDeclaration[]> _systems;
+    private readonly (string Store, int Ticks)[] _hashesEvery;
 
     /// <summary>A module of the stores and systems named.</summary>
     /// <param name="id">The module's ID.</param>
     /// <param name="stores">The IDs of the stores to register.</param>
     /// <param name="systems">The systems to add, given the stores made, in the order they were named.</param>
-    internal StoresModule(string id, string[] stores, Func<TableStore[], SystemDeclaration[]> systems)
+    /// <param name="hashesEvery">The stores to register a hash interval of their own for, and that interval.</param>
+    internal StoresModule(
+        string id,
+        string[] stores,
+        Func<TableStore[], SystemDeclaration[]> systems,
+        (string Store, int Ticks)[]? hashesEvery = null)
     {
         Id = new NamespacedId(id);
         _stores = stores;
         _systems = systems;
+        _hashesEvery = hashesEvery ?? [];
     }
 
     public NamespacedId Id { get; }
@@ -48,6 +55,11 @@ internal sealed class StoresModule : IModule
         }
 
         Stores = made;
+        foreach (var (store, ticks) in _hashesEvery)
+        {
+            builder.HashEvery(made[Array.IndexOf(_stores, store)], ticks);
+        }
+
         foreach (var system in _systems(made))
         {
             builder.AddSystem(system);

@@ -18,6 +18,7 @@ public sealed class ModuleBuilder
     private readonly List<PartRegistration> _parts;
     private readonly List<StoreRegistration> _stores;
     private readonly List<PublicationRegistration> _publications;
+    private readonly List<HashIntervalRegistration> _hashIntervals;
     private readonly RegisteredCommands _commands;
     private readonly WorldEvents _events;
     private readonly WorldTunables _tunables;
@@ -29,6 +30,7 @@ public sealed class ModuleBuilder
         List<PartRegistration> parts,
         List<StoreRegistration> stores,
         List<PublicationRegistration> publications,
+        List<HashIntervalRegistration> hashIntervals,
         RegisteredCommands commands,
         WorldEvents events,
         WorldTunables tunables,
@@ -42,6 +44,7 @@ public sealed class ModuleBuilder
         _parts = parts;
         _stores = stores;
         _publications = publications;
+        _hashIntervals = hashIntervals;
         _commands = commands;
         _events = events;
         _tunables = tunables;
@@ -115,6 +118,26 @@ public sealed class ModuleBuilder
         var store = new TableStore(id, rowCount, shape, columnTypes);
         _stores.Add(new StoreRegistration(store, Module));
         return store;
+    }
+
+    /// <summary>
+    /// Asks for <paramref name="store"/> to be hashed every <paramref name="ticks"/> ticks between the
+    /// world's checkpoints, instead of at the interval its host gave every store
+    /// (<see cref="WorldBuilder.StoreHashInterval"/>). For a store whose rows are many and whose writes are
+    /// rare: a write to it is in the hash its next hash tick takes, and the checkpoints hold every store
+    /// whatever its interval, so the number two runs are compared by is the same either way. A run that
+    /// hashes every store at every tick
+    /// (<see cref="WorldBuilder.HashesEveryStoreEveryTick"/>) hashes this one at every tick too.
+    /// </summary>
+    /// <exception cref="WorldLoadException">
+    /// <paramref name="ticks"/> is under 1, two intervals were asked for one store, or the store is not one
+    /// the world's modules registered. Refused once every module has registered, naming the store and this
+    /// module.
+    /// </exception>
+    public void HashEvery(IStateStore store, int ticks)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        _hashIntervals.Add(new HashIntervalRegistration(store.Id, ticks, Module));
     }
 
     /// <summary>

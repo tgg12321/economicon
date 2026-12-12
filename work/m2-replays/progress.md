@@ -45,3 +45,119 @@ format listing (T3, T7, T9), `econ run --json` and `report.json` (T5) and `econ 
 
 No question is parked: every choice this goal leaves open is listed under *Agents decide*, and each one is the
 first acceptance criterion of the task that makes it (T1, T2, T4, T5, T6, T9).
+
+## 2026-12-12 — T1 the checkpoint trail, the per-store interval, and the debug switch
+
+`WorldBuilder.HashInterval` was one number doing two jobs: it chose which ticks the hash trail records *and*
+how often a store's hash is taken. T1 splits it into three settings and a per-store override:
+
+- `WorldBuilder.CheckpointInterval` (the old name's job, renamed, default 1): which ticks
+  `World.HashTrail` records. A checkpoint hashes **every** store, whatever its own interval.
+- `WorldBuilder.StoreHashInterval` (new, default 1): how often a store with no interval of its own is hashed
+  *between* checkpoints.
+- `WorldBuilder.HashesEveryStoreEveryTick` (new, default **true**, the `ChecksStoreAccess` pattern): forces
+  every store's effective interval to 1, so every test and development run has every store's hash of every
+  tick. A host turns it off for the runs players get and the runs a budget is measured on.
+- `ModuleBuilder.HashEvery(IStateStore store, int ticks)` (new): a module asks for one store's own interval,
+  for a store whose rows are many and whose writes are rare.
+
+`World.Tick.cs` now records the trail on a checkpoint tick and otherwise calls `HashTheStoresDueAt(tick)`
+(`World.Hashes.cs`), which walks `int[] _storeHashIntervals` — one entry per store, in the world's store
+order, resolved once at build by `WorldBuilder.Refusals.cs:HashIntervalsOf` — and hashes the stores whose
+interval divides the tick. Nothing is looked up and nothing is allocated on that path. New internal
+`HashIntervalRegistration` carries (store, ticks, asking module) so a load error names both; new internal
+`WorldStores.OrderOf(NamespacedId)` gives the place a store is held at (`Find` now uses it).
+
+The old `HashInterval` name was removed rather than kept as an alias, so the compiler surfaced all ~35 call
+sites; `src/Economicon.Cli` (`AutosaveLoad`, `CoreLoadTrail`, `EngineSuite.CommandLoad`,
+`EngineSuite.CoreLoad`, `ScenarioRun`) and every test host were renamed. `EngineSuite.CoreLoadHashInterval`
+became `CoreLoadCheckpointInterval`. No CLI JSON field carried the interval, so no JSON name changed.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` → `GREEN in 22.9s` (build 7.6s, tests (fast) 13.1s,
+guard scan 2.1s). New fixture `tests/Economicon.Sim.Tests/WorldStoreHashesTests.cs`, 16 tests, 84 ms, one per
+criterion:
+
+- criterion 2: `Advance_OfARunThatHashesEveryStoreEveryTick_HashesAStoreAtEveryTickThoughTheCheckpointsAreFarApart`,
+  `Advance_OfARunWithAStoreHashIntervalOfThree_HashesAStoreEveryThirdTick`,
+  `Advance_OfAStoreRegisteredWithAnIntervalOfItsOwn_HashesItAtThatIntervalAndTheRestAtTheWorlds`,
+  `Advance_OfAStoreWrittenBetweenTwoOfItsOwnHashes_CatchesTheWriteAtItsNextHash`,
+  `Advance_OfARunThatHashesEveryStoreEveryTick_HashesAStoreWithAnIntervalOfItsOwnEveryTickToo`;
+- criterion 3: `Advance_WithAStoreNoSystemWritesWhileTheOthersAreWritten_HashesItOnceAndNoMore`;
+- criterion 4: `Advance_OfARunThatHashesEveryStoreEveryTickAndOneThatDoesNot_RecordsTheSameHashesAtEveryCheckpoint`
+  (both worlds built in one process, trails compared with `Trail.FirstDifference`, which gives `-1`);
+- criterion 5: `Build_WithAStoreHashIntervalUnderOne_FailsNamingTheInterval(0,-3)`,
+  `Build_WithAStoreAskedToBeHashedEveryFewerThanOneTicks_FailsNamingTheStore(0,-3)`, plus
+  `Build_WithAnIntervalAskedForAStoreNoModuleRegistered_FailsNamingTheStore` and
+  `Build_WithTwoIntervalsAskedForOneStore_FailsNamingTheStore`;
+- the per-tick budget: `Advance_BetweenTwoCheckpoints_AllocatesNothing` (`Allocation.Measure`, 8 warm-up and
+  64 measured ticks of a world with a store interval of 2 and an own interval of 3) → **0 bytes**.
+
+**No committed golden moved** (criterion 5's "none expected"): `grep -rli hashinterval --include=*.verified.*`
+finds nothing, and none of the 12 `.verified.*` files records a hash trail or a store interval.
+
+**Looked at it through the CLI**, not only the tests. Two scratch copies of `scenarios/core-load.json` in
+`tmp/t1/`, one with `checkpointInterval` 1 and one with 4, both 20 ticks:
+`dotnet run --project src/Economicon.Cli -- run <scenario> --runs tmp/t1/runs --json` → both `"pass": true`,
+20 ticks, 13 systems. Their `report.json` files: the every-tick run's `hashTrail` has 20 entries (ticks 0–19),
+the 4-tick run has 6 at ticks 0, 4, 8, 12, 16, 19 (the last is the run's closing hash), and **the hashes are
+equal at every shared tick** (tick 0 is `a9ab57c90cda3651` in both). That is criterion 4 end to end, with the
+debug default pre-hashing the stores in between. The scratch folder was removed afterwards.
+
+### Decision: how a store's hash interval is set, and how the checkpoint trail stays separate (T1, 2026-12-12)
+**Options:**
+- *One number, as today.* `HashInterval` keeps both jobs and a store's interval multiplies it. Rejected: a
+  store whose interval does not divide the checkpoint interval would have the trail record a hash taken
+  several ticks earlier, so the number two runs are compared by would depend on the cadence — the opposite of
+  what a replay needs. Requiring every store interval to divide the checkpoint interval would fix that but
+  makes a module's registration depend on a setting its host chooses, which a mod cannot see.
+- *Three settings plus a per-store override (chosen).* The checkpoint hashes every store, so what the trail
+  records never depends on an interval; between checkpoints the intervals decide only how much of a tick the
+  rarely written stores cost. A debug switch defaulting to on keeps every test comparing per-tick hashes.
+  Costs three settings on the builder instead of one, and a `int[]` of one entry per store on the world.
+**Sources:** read this session — `src/Economicon.Sim/World.Tick.cs` close-of-tick block (the hash step runs
+after the last system, design section 4.4); `src/Economicon.Core/TableStore.cs:184-213`, where `Hash()`
+returns the hash it has when `_writtenSinceItsLastHash` is false and `HashCount` counts only real rehashes, so
+hashing a store *early* is free and never changes what a later checkpoint records (design section 6);
+`src/Economicon.Sim/SystemStoreAccess.cs:115-119`, where `Revoke` marks every store a system *declared* it
+writes, which is why a store's own interval, not its write pattern, is what saves work; the existing
+`ChecksStoreAccess` setting in `WorldBuilder.cs` as the pattern for a default-on development switch.
+**Chosen:** the three settings plus `ModuleBuilder.HashEvery`. A module (so, a mod) names the interval of the
+store it registered, next to the registration, in ticks and with no knowledge of the host's cadence; the host
+names the two world-wide numbers and the switch. A module's mistake (an interval under 1, two intervals for
+one store, an interval for a store nobody registered) is refused at build on **every** run, debug or not, so a
+development run never hides a fault a player's run would hit.
+
+**Reasons for the five "Notes for review" lines this change adds.**
+
+- `Advance_WithAHashIntervalOfFour_RecordsOnlyEveryFourthTickAndHashesWhatWasWrittenInBetween` →
+  `Advance_WithACheckpointIntervalOfFour_...`: renamed for the setting it now names, same assertions.
+- `Build_ByAHostThatNamedNoHashInterval_GivesAWorldThatHashesEveryTick` →
+  `Build_ByAHostThatNamedNoCheckpointInterval_GivesAWorldThatRecordsEveryTick`: same.
+- `Build_WithAHashIntervalAndCapacity_GivesAWorldThatSaysBoth` → `Build_WithACheckpointIntervalAndCapacity_...`:
+  same.
+- `Build_WithAHashIntervalUnderOne_FailsNamingTheInterval` → `Build_WithACheckpointIntervalUnderOne_...`: same;
+  the sibling refusal for the new setting is a new test in the new fixture.
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt : changed (the declared public API)`: the task adds
+  `ModuleBuilder.HashEvery`, three `WorldBuilder` settings and three `World` properties, and removes
+  `World.HashInterval` and `WorldBuilder.HashInterval`, which the file must declare.
+
+**Three test setup changes, each because the debug default now pre-hashes stores**, not because an expectation
+was weakened. Each of these tests asserts on `HashCount` or on a per-store written mark between checkpoints,
+which is exactly what hashing every store every tick removes; all three now build their world release-style
+(`hashesEveryStoreEveryTick: false`) with the same interval they had, and their expected values are unchanged:
+`WorldHashTrailTests.Advance_WithACheckpointIntervalOfFour_...`,
+`WorldSnapshotReadsTests` (line 108) and `WorldSnapshotTests.GetStore_OfEverySnapshottedStore_HoldsTheWrittenMarkTheWorldsStoreHas`
+(via `SnapshotHost`, which gained the two new parameters).
+
+**Follow-ups** (not tasks; nothing in this goal's *Done when* needs them):
+
+- A snapshot carries each store's written-since-its-last-hash mark, so the hashing cadence changes a snapshot's
+  bytes. Harmless today (a snapshot is compared with one from the same cadence), but T9's snapshot-start
+  replay should write its cadence down beside the snapshot, or the mark should be left out of the bytes.
+- `SystemStoreAccess.Revoke` marks every *declared* write, so a store a system declares but rarely writes is
+  marked written every tick it runs in. A store's own interval is therefore the only lever on its hashing
+  cost; marking only real writes would let the engine skip more, and is a change to the access checks, not to
+  hashing.
+- `HashTheStoresDueAt` walks every store to test one modulus each. At a few dozen stores that is nothing (the
+  allocation test's 64 ticks show no cost), but a world with thousands of stores would want the stores grouped
+  by interval at build.

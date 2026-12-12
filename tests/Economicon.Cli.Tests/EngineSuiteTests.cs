@@ -1825,7 +1825,7 @@ public class EngineSuiteTests
                 CoreLoadModule.TotalId.ToString(), NoEntities.StoreId.ToString(),
             }));
         Assert.That(scenario.GetProperty("finalStateHash").GetString(), Is.Not.Empty);
-        Assert.That(engine.CoreLoadHashInterval, Is.EqualTo(1));
+        Assert.That(engine.CoreLoadCheckpointInterval, Is.EqualTo(1));
 
         // Every tick removed as many entities as it spawned, so the pass ends at the size it churns at: a
         // lost spawn or removal shows here.

@@ -159,7 +159,7 @@ public class RunSessionTests
             new Profiler(TimeProvider.System, capacity: 1, threadCount: 1),
             metrics,
             log,
-            hashInterval: 1);
+            checkpointInterval: 1);
 
         var fold = TrailFingerprint.OffsetBasis;
         var hash = 0UL;
