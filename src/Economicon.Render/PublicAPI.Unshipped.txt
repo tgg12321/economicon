@@ -23,6 +23,7 @@ Economicon.Render.IRenderer.DrawSprite(Economicon.Render.RenderPass pass, Econom
 Economicon.Render.IRenderer.EndFrame() -> Economicon.Render.FrameReport!
 Economicon.Render.IRenderer.MaxTargetSize.get -> int
 Economicon.Render.IRenderer.UseCamera(Economicon.Render.RenderPass pass, in Economicon.Render.OrthographicCamera camera) -> void
+Economicon.Render.IRenderer.WriteTexture(Economicon.Render.Texture! texture, int firstRow, int rows, System.ReadOnlyMemory<byte> pixels) -> void
 Economicon.Render.Material
 Economicon.Render.Material.Deconstruct(out Economicon.Render.TextureFilter Filter) -> void
 Economicon.Render.Material.Equals(Economicon.Render.Material other) -> bool
@@ -75,6 +76,7 @@ Economicon.Render.Renderer.EndFrame() -> Economicon.Render.FrameReport!
 Economicon.Render.Renderer.MaxTargetSize.get -> int
 Economicon.Render.Renderer.Renderer(Economicon.Platform.App! app, Economicon.Render.RendererSettings settings, Economicon.Core.JsonLinesLog! log) -> void
 Economicon.Render.Renderer.UseCamera(Economicon.Render.RenderPass pass, in Economicon.Render.OrthographicCamera camera) -> void
+Economicon.Render.Renderer.WriteTexture(Economicon.Render.Texture! texture, int firstRow, int rows, System.ReadOnlyMemory<byte> pixels) -> void
 Economicon.Render.RendererSettings
 Economicon.Render.RendererSettings.Deconstruct(out int FramesInFlight, out int SpritesPerFrame, out int UploadBytesPerFrame) -> void
 Economicon.Render.RendererSettings.Equals(Economicon.Render.RendererSettings other) -> bool
@@ -130,8 +132,10 @@ Economicon.Render.TexelRect.Width.init -> void
 Economicon.Render.Texture
 Economicon.Render.Texture.Dispose() -> void
 Economicon.Render.Texture.Height.get -> int
+Economicon.Render.Texture.IsCarryingAWrite.get -> bool
 Economicon.Render.Texture.IsReady.get -> bool
 Economicon.Render.Texture.Width.get -> int
+Economicon.Render.Texture.WritesFinished.get -> long
 Economicon.Render.TextureFilter
 Economicon.Render.TextureFilter.Linear = 1 -> Economicon.Render.TextureFilter
 Economicon.Render.TextureFilter.Nearest = 0 -> Economicon.Render.TextureFilter

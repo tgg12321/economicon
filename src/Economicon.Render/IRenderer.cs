@@ -55,6 +55,28 @@ public interface IRenderer
     public Texture CreateTexture(int width, int height, ReadOnlyMemory<byte> pixels);
 
     /// <summary>
+    /// Writes <paramref name="rows"/> rows of a texture that is already on the GPU, from
+    /// <paramref name="firstRow"/> down, from RGBA pixels of those rows alone, top row first. This is how a
+    /// picture a program fills in as it runs - a glyph atlas gaining glyphs - reaches the GPU without sending
+    /// the whole of it again.
+    /// </summary>
+    /// <remarks>
+    /// The pixels go the same way as a new texture's, on the renderer's own thread and over the frames that
+    /// follow, bounded by the same per-frame limit: leave <paramref name="pixels"/> unchanged until
+    /// <see cref="Texture.IsCarryingAWrite"/> is false. The texture goes on being drawn throughout, from the
+    /// pixels it held before the write, so nothing it draws blinks out; what the write puts there appears a
+    /// frame or two later. One write at a time, so a caller with more rows to send waits for the one in
+    /// flight (<see cref="Texture.WritesFinished"/> counts those that have landed).
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The rows are not inside the texture.</exception>
+    /// <exception cref="ArgumentException">The pixels are not those rows' size.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The texture's own pixels have not reached the GPU yet (<see cref="Texture.IsReady"/>), or a write of it
+    /// is still being carried there (<see cref="Texture.IsCarryingAWrite"/>).
+    /// </exception>
+    public void WriteTexture(Texture texture, int firstRow, int rows, ReadOnlyMemory<byte> pixels);
+
+    /// <summary>
     /// Starts a frame that draws into <paramref name="target"/>, clearing it to
     /// <paramref name="clearColour"/>. Each clear past the first is work for the GPU and next to none for the
     /// CPU, which is how a timing test makes a frame GPU-bound.

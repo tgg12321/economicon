@@ -134,24 +134,6 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     }
 
     /// <inheritdoc/>
-    public Texture CreateTexture(int width, int height, ReadOnlyMemory<byte> pixels)
-    {
-        ThrowIfOverTheLimit("texture", width, height);
-        var byteCount = checked(width * height * OffscreenTarget.BytesPerPixel);
-        if (pixels.Length != byteCount)
-        {
-            throw new ArgumentException(
-                $"A {width} by {height} texture is made from {byteCount} bytes, not {pixels.Length}.",
-                nameof(pixels));
-        }
-
-        // The pixels are read on the upload thread alone, so nothing here touches them.
-        var texture = new Texture(_app, width, height, pixels);
-        _uploads.Add(texture);
-        return texture;
-    }
-
-    /// <inheritdoc/>
     public void BeginFrame(WindowTarget target, Rgba clearColour, int clears)
     {
         ArgumentNullException.ThrowIfNull(target);
