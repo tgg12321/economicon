@@ -1,0 +1,94 @@
+# Questions for the owner
+
+## A1 (planning, 2026-12-12): The way a value is named grows out of the one the scenario files already use
+**Question:** Should the query form be a new grammar of its own, or the existing scenario assertion selector
+(`pack:name/row/field`, with the entity form `pack:name/entity/field`) widened to the shapes this goal needs?
+**Options:** A new grammar could be shaped freely (a path with filters, a small expression language), but it
+would leave two ways to name state in the repo until every committed scenario was rewritten, against the
+epic's *Decisions* ("one way to name state"), and goal.md's *Done when* requires every committed scenario file
+to keep reporting the same thing. Widening the selector follows the growth path `m2-run-reports` wrote down
+when it chose that form (`work/m2-run-reports/progress.md`: "a row becomes a range or a star, a field becomes
+a list ... without the scenarios written against this form having to change"), keeps one parser and one set of
+refusal messages, and is the smaller change; it constrains the form to segments separated by `/` rather than
+anything richer.
+**Chosen:** Widen the selector into the query form, with JSONPath-style segments as the growth path already
+recorded. T1's first criterion is the full decision record with the sources and the two options priced; this
+assumption is the plan's starting point, not the record.
+**To change it later:** T1's parser and its refusal tests, the scenario file's selector texts and the form's
+documentation. Everything downstream (T2 to T10) takes a parsed query, so a different surface syntax would not
+reach them.
+
+## A2 (planning, 2026-12-12): The naming form sits in the shared basics so live and saved worlds both read it
+**Question:** Which project hosts the query form, the live query and the snapshot query? goal.md leaves it to
+the agents.
+**Options:** The dependency rule is Core, then Content, then Sim, then Persistence (design doc, section 3). A
+form that `Economicon.Sim` (live) and `Economicon.Persistence` (snapshot) must both parse can only live in
+`Economicon.Core`, beside `NamespacedId`, `EntityId`, `Fixed64` and the metric series names it has to name;
+putting it in `Economicon.Sim` would force the snapshot query to depend on the live world for the parser
+alone, and putting it in `Economicon.Cli` would keep it out of the public API a mod uses. The answering call
+has to live where the data is: the live answer in `Economicon.Sim`, over `World` and `TableStore`; the
+snapshot answer in `Economicon.Persistence`, over `SavedWorld`.
+**Chosen:** The form in `Economicon.Core`, the live answer in `Economicon.Sim`, the snapshot answer in
+`Economicon.Persistence`, and the value printer in `Economicon.Core` so both print identically (the byte-equal
+test depends on there being one printer). `Economicon.Cli` only dispatches.
+**To change it later:** Moving a public type between assemblies is a break in the declared public API files and
+in every game and mod that names it, so this is cheapest to settle now and dear afterwards.
+
+## A3 (planning, 2026-12-12): A listing answers one page at a time, in row order, with a marker for the next page
+**Question:** What is a listing's default page size, what does a next-page marker look like, and in what order
+do rows come back? goal.md leaves all three to the agents and requires only that the default size is passed in
+by the host and that walking the pages gives each row once in a documented order.
+**Options:** For order, a store's own row order (0 upward, and for a grid store the row index the grid shape
+maps) is the only order that is free, stable across machines and already how a store is read; sorting by a
+value would need a comparison the store does not define and would differ with ties. For the marker, an opaque
+token and a plain next-row index are the two usual shapes; the index is readable in JSON and in a CLI argument,
+checkable, and cannot drift from the order, while an opaque token hides its meaning but allows the order to
+change later without breaking callers.
+**Chosen:** Row order, 0 upward; the next-page marker is the next row index (absent when the page ended the
+store); the default page size and the read limit come from whoever builds the world or the host, as goal.md
+requires, with the scenario setting that already carries a page size (`ScenarioSettings.PageSize`) as the run's
+source. T2's criteria pin the order and the marker in the public XML docs.
+**To change it later:** The marker is in the public JSON and in `econ inspect`'s arguments, so changing its
+shape changes a documented format and the goldens that pin it; the order is harder still, because the
+byte-equal live-and-snapshot test reads both in it.
+
+## A4 (planning, 2026-12-12): A watch spots a change by comparing the watched values after each step that may write
+**Question:** How does a watch notice that a value changed, and how does it name the system that changed it?
+**Options:** A write hook inside the store's own write path would catch every write exactly, but it puts a
+check on the hottest path in the engine, where nothing may allocate and the 5 % tick budget is measured, and
+`TableStore.Write<T>` returns a span the caller writes through, so there is no single write to hook. Comparing
+the watched values after each system that declared the store to write needs no change to the write path at
+all: `SystemStoreAccess` already knows which systems declared which stores to write and is granted and revoked
+around each system in `World.Tick.cs`, which is also where the system's ID and module are already in hand for
+the log, and the cost scales with the watches set, not with the writes made.
+**Chosen:** Compare after each writing system, at the point the access grant is revoked. T4's first criterion
+is the decision record with the measurements that either confirm this or overturn it before the code is
+written.
+**To change it later:** T4's detection code and its tests; the watch's public surface, its log shape and
+everything in T7 take a change as given and would not move.
+
+## A5 (planning, 2026-12-12): A kept world state is the one at the end of the run; no earlier moment can be asked for
+**Question:** goal.md leaves it to the agents whether the run option that keeps a snapshot can be told to keep
+one at a tick other than the end of the run.
+**Options:** Keeping only the end needs one option with no argument and one snapshot per run, which is what the
+*Done when* item asks for ("writes a snapshot of the world at the end of the run"). Allowing a tick would mean
+an argument, a refusal for a tick the run never reaches, a second file name in the run folder and a decision
+about keeping several - all for a case nothing in the repo reaches today, since a scenario's own autosave
+already writes snapshots during a run when that is what is wanted.
+**Chosen:** The end of the run only. T7 records it, and the option takes no tick.
+**To change it later:** Cheap: the option would gain an optional argument and `report.json` a field, both
+additions to a documented format rather than changes to one.
+
+## A6 (planning, 2026-12-12): Asking for something a saved world does not hold counts as a failed check
+**Question:** Which exit code does `econ inspect` give when a query names a store, row, entity or field the
+snapshot does not have? goal.md leaves the code to the agents; the design doc fixes the four it may choose
+from (0 ok, 1 an assertion or check failure, 2 a usage error, 3 an engine error).
+**Options:** 2 (usage) would say the command line was wrong, but the command line was well formed and the
+snapshot's contents are not something the caller can know in advance. 3 (engine error) would say the engine
+failed, which it did not. 1 (a check that failed) is what an agent asking "is this store in this snapshot?"
+means, and matches how a scenario's own failed claim exits today, so a script can tell "not there" (1) from
+"you typed it wrong" (2) from "it broke" (3).
+**Chosen:** 1, with 2 kept for a malformed query or an unknown option and 3 for a snapshot that cannot be
+read. T6 records it and tests every code.
+**To change it later:** Cheap but visible: the verb's documented exit codes, its help entry and the tests that
+pin them.

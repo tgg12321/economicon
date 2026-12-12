@@ -1,0 +1,165 @@
+{
+  "goal": "m2-queries-watches",
+  "outcomes": [
+    "**The query form.** One public form names what to read, extending the scenario assertion selector so there is one way to name state (epic *Decisions*): a store (its rows, paged), one row, one field of a row, an entity (its components and their fields), one field of an entity, and a metric series. Every store is named by `pack:name`. - Scenario assertions keep working unchanged: every committed scenario file runs with the same results. The selector's fixed three parts (`m2-run-reports` follow-up) give way to the query form's grammar. - A malformed query is refused with a message naming the part that is wrong and the form expected, one test per kind of mistake; a query naming a store, row, entity or field the world lacks is refused naming it. - The form is documented beside the scenario file format and listed by `econ help --json`.",
+    "**Bounded live queries.** A public call answers a query on a live world, between ticks, as JSON. - **Every listing is bounded.** It has a default page size passed in by whoever builds the world or host, a limit the caller may set, the total, and a way to ask for the next page. A test queries a 1,000,000-row store and gets exactly one default page plus the total (epic **Visibility**). - **Paging is complete and stable.** Walking every page of a store gives each row once, in a documented order, with a test. - **Values read as they are stored.** Each column's values are printed exactly (fixed-point numbers included), in the same way the scenario report prints them, documented; the JSON is the same on every machine and under the culture-neutral, `en-US` and `tr-TR` cultures. - **Metric series** are queried live (a snapshot does not hold them); a series is bounded the same way.",
+    "**Queries on a snapshot and `econ inspect`.** The same queries answer on a snapshot read back from a file. - **The same JSON.** A test takes a snapshot of a world at a tick, queries the live world at that tick, then queries the snapshot, and gets byte-equal JSON for a table store, an entity and a grid store (the query half of the epic's **Claude at the controls** item). - **`econ inspect <snapshot> [<query>]`.** With no query it prints the snapshot's summary: tick, every store by `pack:name` with its size and hash, the ID table's sections and the chunks (promised by `m2-snapshots`). With a query it prints the bounded answer. `--json`, its exit codes and a test for every code it can give; listed in `econ help --json`. A snapshot that cannot be read is refused with `m2-snapshots`' bounded reader's error, naming where. - **The run option that keeps a snapshot.** `econ run` with that option writes a snapshot of the world at the end of the run into its run folder, named in `report.json` and `econ run --json`. A test runs a sample scenario with it and inspects the snapshot. Whether a tick other than the end can be chosen is the agents' call.",
+    "**`econ inspect --image`.** `econ inspect <snapshot> <grid store and column> --image <file.png>` writes the grid store's column as a PNG through `m2-field-images`' rasterizer, and `--json` gives the image's description (store by `pack:name`, column, size, colour mapping and value range). A test reads the PNG back and checks its pixels against the store's values under the documented colour mapping. Asking for an image of a store that is not a grid, or a column that cannot be drawn, is refused naming why.",
+    "**Watches.** In debug runs (the epic's meaning: on in Debug builds and in every test run, off in `econ bench`'s Release runs), a public call sets a watch on an entity, an entity's field, a row or a row's field, named with the query form. - **Each change is logged** with the tick, the system that made it (by its ID and module), the old value and the new one. A test makes two systems change one watched field on different ticks and reads both changes, each with its system. A field written with its own value is not a change. - **Visible from a run.** `econ run` can be given watches; their changes go to `log.jsonl` in the run folder, bounded and paged like any listing, and their count is in `report.json`. - **Off is cheap and loud.** With debug checks off, the tick reaches watches through one flag check per system, and progress.md cites the line. Asking for a watch while debug checks are off is refused with a message saying why, never ignored. - A watch on an entity that is removed logs the removal and then stays silent, with a test.",
+    "**The query and watch budgets.** `econ bench` has the scenarios in *Performance*. On the owner's PC in Release each exits 0 within budget, with a newly committed baseline for that PC; the numbers are in progress.md. The scenarios join the nightly CI benchmark job.",
+    "**A mod can use it.** Tests run in-process with TestMod in the module catalog, through the public API alone, and show: - TestMod's table store and entity components are queried live and from a snapshot by `pack:name`; - TestMod's grid store comes out of `econ inspect --image` as a PNG whose pixels match its values; - a watch on a TestMod field logs a change made by a TestMod system, naming that system. No engine file names TestMod (`git grep` in the summary).",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs, the NativeAOT job and the hash comparison job."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Grow the selector into the query form, with its refusals, docs and help entry",
+      "acceptance": [
+        "progress.md holds the decision record for the query form's grammar: the question, at least two real options with the sources opened in this session (how established engines, databases and debuggers name and page state), what each costs this project (one way to name state, the same result on every machine, a mod naming its own store, growing into ranges later), the choice and why, and what it would cost to change later.",
+        "One public form parses a query naming each thing goal.md lists - a store's rows, one row, one field of a row, an entity, one field of an entity, and a metric series - every store by `pack:name`, with a test per shape that reads the parsed query back as the text it was written in.",
+        "A malformed query is refused with a message naming the part that is wrong and the form expected, with one test per kind of mistake: a part that is no shape of the form, a store that is not a `pack:name` ID, a row that is not a whole number from 0, an entity that cannot be alive, a field that is not a whole number from 0, an empty or trailing part, and a query that is empty.",
+        "Every committed scenario file runs with the same report as before the change, proved by a test over all of them, and the scenario assertion selector texts parse through the query form to the same state; the fixed three-part check is gone, not left beside the new form.",
+        "The form is documented beside the scenario file format in docs/formats and listed by `econ help --json`, with the golden for that listing updated; the public form is declared in the hosting project's PublicAPI.Unshipped.txt with the reason in progress.md."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "goal.md *Approach* 1 and *Agents decide* (the grammar; which project hosts the form). src/Economicon.Cli/StateSelector.cs is today's three-part selector, with ScenarioFile.cs and ScenarioAssertions.cs its readers; work/m2-run-reports/progress.md holds the decision that chose it and the growth path it left (a row becomes a range or a star, a field becomes a list), plus the friction note that ReasonItIsNotASelector hard-codes three parts. NamespacedId and EntityId live in Economicon.Core, which is where a form both Economicon.Sim and Economicon.Persistence must read can live within the dependency rule (design section 3); record the placement. Metric series are named by string in Economicon.Core/MetricSampler.cs. Core is a sim-tier project: culture-invariant parsing only."
+    },
+    {
+      "id": "T2",
+      "title": "Answer a query on a live table store as bounded JSON, and measure the million-row page",
+      "acceptance": [
+        "A public call answers a query on a live world between ticks as JSON: a page of a table store's rows, one row, and one field of a row.",
+        "Every listing carries the total, what the page holds and a way to ask for the next page; the default page size and the read limit are passed in by whoever builds the world or the host, never constants, a caller's own limit is honoured and bounded by the host's, and a limit or page token the call cannot take is refused naming it.",
+        "A query of a 1,000,000-row by 4-column store gives exactly one default page plus the total, with a test (in the slow tier if it does not fit the fast gate's 3 s, said in progress.md).",
+        "Walking every page of a store gives each row exactly once in a documented order, with a test over a store of more rows than one page, and the order and the paging token are documented in the public API's XML docs.",
+        "Each column's values print exactly as the scenario report prints them, fixed-point included, through one printer shared by both, and the JSON of the same query is byte-equal under the culture-neutral, `en-US` and `tr-TR` cultures; progress.md carries the measured time for the 1,000,000-row default page on the owner's PC in Release against the 100 ms budget."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "goal.md *Approach* 2, the epic Visibility item and the live half of the query budget, measured as soon as it works. World.StoreCount, World.GetStore(int), TableStore.RowCount, ColumnCount, ColumnTypeAt and Read<T> are already public; src/Economicon.Cli/AssertedValue.cs is how a value is written today (hash, whole number, Fixed64.ToString) and is the printer to share. Economicon.Core writes JSON with Utf8JsonWriter and no reflection (MetricJson.cs, FieldImageJson.cs): follow that. A query runs between ticks, so the per-tick allocation rule does not apply; say so rather than adding an allocation test."
+    },
+    {
+      "id": "T3",
+      "title": "Answer an entity and a metric series, and refuse what a world does not have",
+      "acceptance": [
+        "A query answers an entity: its components by `pack:name` with their fields, bounded like any other listing with a total and paging, and one field of an entity; what a whole-entity answer holds and in which order is documented and recorded in progress.md as the choice it is.",
+        "A metric series query answers its samples with their ticks, bounded the same way with a total and paging, and progress.md says why a series is live-only and which ticks a series can still answer for.",
+        "A query naming a store, row, entity, field or series the world does not have is refused naming it, with one test per kind, and the refusal lists a bounded page of what the world does have where that helps.",
+        "A query naming a shape the store cannot answer is refused saying which kind of store it is - a row of an entity component, an entity of a table store, a row or an entity of the world's own store of entity IDs, an entity whose reuse counter can never be alive - with a test each.",
+        "Entity and series answers print their values through the same printer a table store's do, including a field that holds an entity ID, and are byte-equal under the culture-neutral, `en-US` and `tr-TR` cultures."
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "goal.md *Approach* 2 (the rest of it). Component.FieldCount and FieldTypeAt are public, and the refusal wording already exists in src/Economicon.Cli/ScenarioAssertions.cs (OfAComponent, TheStore, StoresOf, NeitherKindOfStore): move those messages behind the query rather than writing a second set. A component field may hold an EntityId, which the scenario claim refuses outright; a query prints it, so decide and record how. MetricSampler holds a ring buffer that downsamples, so a series answer says which ticks it has."
+    },
+    {
+      "id": "T4",
+      "title": "Watch an entity, a row or a field, logging each change with its tick and system",
+      "acceptance": [
+        "progress.md holds the decision record for how a watch detects a change: at least two real options (comparing the watched values after each system that declared the store to write, a write hook on the store's own path, or another way), the sources opened in this session, measurements from the owner's PC for the 5 per cent tick budget and for what the off path costs, the choice and what it would cost to change later.",
+        "A public call sets a watch on an entity, an entity's field, a row or a row's field, named with the query form, and each change is logged with the tick, the system that made it by its ID and its module, the old value and the new one, printed by the query's own printer.",
+        "A test makes two systems change one watched field on different ticks and reads both changes, each naming its own system; a field written with its own value logs no change, with a test.",
+        "A watch on an entity that is removed logs the removal and then stays silent, with a test.",
+        "Asking for a watch while the world's debug checks are off is refused with a message saying why, never ignored; with the checks off no watch code runs at all, proved by a test, and progress.md cites the one line per system that is the whole off path."
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "goal.md *Approach* 3, *Agents decide* (how changes are detected, what a whole-entity watch reports) and the risk about attributing a change to a system. Debug runs means WorldBuilder.ChecksStoreAccess (on by default, off in the bench suite: EngineSuite.cs, AutosaveLoad.cs, CoreLoadTrail.cs, CoreLoadWorlds.cs), read back as World.ChecksStoreAccess. SystemStoreAccess already resolves which systems declared which stores to write and grants and revokes them around each system in World.Tick.cs RunSystems, which is the seam a per-system comparison would use. Economicon.Sim is a sim-tier project: nothing allocates on the tick path, no unordered iteration, culture-invariant formatting."
+    },
+    {
+      "id": "T5",
+      "title": "Answer the same queries on a snapshot, byte-equal with the live world",
+      "acceptance": [
+        "progress.md holds the decision record for how a snapshot query learns each store's columns and grid shape (from the snapshot's own bytes, by building the world from the module catalog and restoring it, or another way), with at least two options, the sources opened in this session, the measured cost of each against the 100 ms snapshot-query budget, the choice and what it would cost to change later.",
+        "The same query form answers on a snapshot read back through the bounded snapshot reader under limits passed in: a page of a table store, one row, one field, an entity and one of its fields, bounded with a default page, a caller's limit, the total and paging.",
+        "A test takes a snapshot of a world at a tick, queries the live world at that tick, then queries the snapshot, and gets byte-equal JSON for a table store, an entity and a grid store.",
+        "A query naming a store, row, entity or field the snapshot does not have is refused naming it, and bytes that are not a snapshot of this form are refused with the bounded reader's own error naming where, with a test each.",
+        "progress.md carries the measured time on the owner's PC in Release from the autosave-load scenario's snapshot file on disk to the finished JSON of the default page of its large store, against the 100 ms budget, and how much of the file the query read."
+      ],
+      "depends": ["T2", "T3"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "goal.md *Approach* 4, *Agents decide* (how a snapshot query learns each store's columns) and the risks about the snapshot query budget and equal JSON live and from a snapshot. SavedWorld.ReadFrom(Stream, maxChunkBytes, maxUncompressedBytes) reads every chunk into one array today (src/Economicon.Persistence/SavedWorld.cs, SnapshotChunkReader), so reading only the chunks a page needs is new work the record must price; SavedStore carries a store's ID, offset and length but no column types, and a grid shape lives only in the TableStore registration, which points at the catalog option. TableStore.ReadBack already parses a store's byte form. Economicon.Persistence is the project the dependency rule allows to read both Economicon.Sim and the snapshot."
+    },
+    {
+      "id": "T6",
+      "title": "Add econ inspect: a snapshot's summary, a query's answer, and every exit code",
+      "acceptance": [
+        "`econ inspect <snapshot>` with no query prints the snapshot's summary - the tick, every store by `pack:name` with its size and hash, the ID table's sections and the chunks - bounded with a limit, a total and paging, as text and with `--json`, and a golden pins the JSON.",
+        "`econ inspect <snapshot> <query>` prints the bounded answer, as text and with `--json`, byte-equal with `--json` to the public call's JSON.",
+        "Every exit code the verb can give has a test: 0, the code a query naming something the snapshot lacks gives (chosen from the design's four, with the choice recorded in progress.md), 2 for a usage error (an unknown option, a missing file argument, a malformed query) and 3 for an engine error.",
+        "A snapshot file that cannot be read - missing, truncated, corrupt in a chunk, or over the limits passed in - is refused with the bounded reader's error naming where, and exits with the documented code, with a test each.",
+        "`econ help --json` lists `inspect` with its options and exit codes from the dispatch table, with the help golden updated, and the snapshot summary's JSON is listed under the formats where that fits."
+      ],
+      "depends": ["T5"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "goal.md *Approach* 5 and *Agents decide* (the exit code for a query naming something the snapshot lacks; option and field names). src/Economicon.Cli/Verbs.cs is the one dispatch table help prints from, so a verb added there is in `econ help --json` by construction; CommandVerb, VerbOption, VerbExit and ExitCode are its parts. No verb reads a snapshot today. SnapshotSummary (Tick, StoreIdAt, StoreByteCountAt, StoreHashAt, Ids, ChunkByteCountAt, UncompressedByteCount) is exactly what the summary prints, and its hashes cost a hash of every store, so say that in the verb's help."
+    },
+    {
+      "id": "T7",
+      "title": "Keep a snapshot from econ run, and give a run its watches in log.jsonl",
+      "acceptance": [
+        "`econ run` with the option that keeps a snapshot writes a snapshot of the world at the end of the run into its run folder; `report.json` and `econ run --json` name the file, and whether a tick other than the end can be chosen is decided and recorded in progress.md.",
+        "A test runs a sample scenario with that option and then runs `econ inspect` on the snapshot it left, which exits 0 and names the run's stores.",
+        "`econ run` can be given watches named with the query form; each change goes to `log.jsonl` in the run folder with its tick, its system and the old and new values, and `report.json` carries the count of them.",
+        "The watch changes in `econ run --json` are bounded and paged like any other listing, with a limit, a total and a way to ask for the next page, and a watch the scenario's world refuses (a query it does not have, or a run whose debug checks are off) fails the run with the documented exit code and the refusal's message.",
+        "`econ help --json` lists both options with their arguments, the help golden is updated, and the report file format doc covers the kept snapshot's field and the watch count."
+      ],
+      "depends": ["T4", "T6"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "goal.md *Approach* 5 (the run option) and the epic Visibility item. RunOptions.Take is where a run option is taken, RunFiles names what a run folder holds, RunReport writes report.json and RunFolder with ScenarioRun run the world; `econ run` writes no snapshot today. WorldSnapshot.WriteTo(Stream, int) is the writer and scenarios/autosave-load.json the sample scenario with a large store. A scenario's own settings already carry a page size (ScenarioSettings.PageSize), which is the host number a run's listings are bounded by."
+    },
+    {
+      "id": "T8",
+      "title": "Draw a grid store's column from a snapshot with econ inspect --image",
+      "acceptance": [
+        "`econ inspect <snapshot> <grid store and column> --image <file.png>` writes that column as a PNG through the field-image rasterizer, exits 0, and writes the file where the command line asked.",
+        "`--image --json` gives the image's description: the store by `pack:name`, the column, the size, the colour mapping and the value range.",
+        "A test reads the written PNG back and checks its pixels against the store's own values under the documented colour mapping, through the public per-value mapping and not a copy of it.",
+        "Asking for an image of a store that is not a grid table store, of a column that cannot be drawn, of a column the store does not have, or of a store the snapshot does not hold is refused naming why, each with the documented exit code and a test.",
+        "`econ help --json` lists `--image` with its argument and the exit codes it adds, with the golden updated, and progress.md records how a snapshot store's grid shape is learned."
+      ],
+      "depends": ["T5", "T6"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "goal.md *Approach* 6. GridStoreImage.Of(FieldRasterizer, World, NamespacedId store, int column) is public and returns a FieldImage with its description; FieldImageJson writes that description, FieldRamp is the public per-value mapping the pixel test checks against, and PngEncoder writes the file. A GridShape is given at store registration and is not in the snapshot's bytes, so this leans on T5's decision; work/m2-field-images/progress.md has the test-side PNG reader this test needs."
+    },
+    {
+      "id": "T9",
+      "title": "Put the query and watch budgets in econ bench with their first baselines",
+      "acceptance": [
+        "The engine suite gains the live-query scenario (the default page of a 1,000,000-row by 4-column store, from the call to the finished JSON) and the snapshot-query scenario (the autosave-load snapshot file on disk to the finished JSON of the default page of its large store, with reading, checking and decompressing counted and the process start not), each judged against the 100 ms budget, and each reports what it produced.",
+        "The watch scenario runs the core-load scenario with the debug-run checks on, once with one watch on a field that changes and once with none, in the same bench run, and fails when the watched median is more than 5 per cent above the other.",
+        "On the owner's PC in Release each scenario exits 0 within its budget with a newly committed baseline for that PC in benchmarks/baselines.jsonl and no existing baseline re-recorded, and the numbers - median, 99th percentile, maximum, and how much of the snapshot file the query read - are in progress.md.",
+        "`econ bench engine --against <main's commit>` exits 0 on the owner's PC, which is the core-load scenario with watches built in and off staying inside the 10 per cent median and 25 per cent 99th percentile tolerances, with the numbers in progress.md.",
+        "The scenarios are in the nightly CI benchmark job, with progress.md stating the evidence (the job's own command line) and the nightly workflow changed only if the evidence shows a change is needed, with its reason; `econ bench engine --json` reports the query times and the watch overhead."
+      ],
+      "depends": ["T2", "T4", "T5"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "goal.md *Approach* 7 and *Performance*. Scenarios are built in src/Economicon.Cli/EngineSuite*.cs and listed in EngineSuite.Scenarios(); EngineSuite.FieldImage.cs is the pattern for a scenario whose tick is one operation rather than a world tick, and EngineSuite.AutosaveLoad.cs for one that owns a file. Scenarios() is near the length the build allows, so expect to split it. The nightly job runs bench engine --against over the whole suite, so a new scenario may join it with no file changed - prove that rather than assuming it. Loosening a budget or re-recording an existing baseline is the owner's (goal.md *Owner decides*): park it with the measurements and work on something else."
+    },
+    {
+      "id": "T10",
+      "title": "Prove a mod reaches queries, images and watches, and look at it all by hand",
+      "acceptance": [
+        "A test running in-process with TestMod in the module catalog, through the public API alone, queries TestMod's table store and its entity components live and from a snapshot by `pack:name`, and gets byte-equal JSON from the two.",
+        "A test writes a snapshot holding TestMod's grid store and runs `econ inspect --image` on it, then reads the PNG back and checks its pixels against the store's values.",
+        "A test sets a watch on a TestMod field and reads the change a TestMod system made, naming that system by its ID and its module.",
+        "`git grep` shows no engine file names TestMod, with the output in progress.md, and `pwsh scripts/check.ps1 -Full` is green in `../tradegame-game` built against this worktree with no file in that repo changed.",
+        "The owner's own check steps are run by hand and quoted in progress.md: `econ run` with the option that keeps a snapshot on the autosave-load scenario, `econ inspect` on the snapshot it left with a query and with `--image`, the PNG described, and `econ bench engine --json`'s query and watch lines."
+      ],
+      "depends": ["T7", "T8", "T9"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "goal.md *Done when* items for a mod and *How the owner will check it*, plus the visibility rule (look at the result through these tools and say what you looked at). testmods/TestMod already has a table store, entity components, systems and a grid store (FloorModule.cs, StockroomModule.cs, InspectionModule.cs); work/m2-field-images/plan.json T9 and work/m2-snapshots/plan.json T9 are the pattern for this task. The game-repo gate is goal.md's *Gates* item; check.ps1 -Full here and CI on the branch are finish-goal's."
+    }
+  ]
+}
