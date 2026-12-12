@@ -86,6 +86,10 @@ public class WindowTargetTests
         var sizeBefore = (before.TargetWidth, before.TargetHeight);
         window.Resize(WindowWidth * 2, WindowHeight * 2);
         var after = PresentSprites(target, FramesPresented);
+        TestContext.Out.WriteLine(
+            $"{FramesPresented} frames at {sizeBefore.TargetWidth} by {sizeBefore.TargetHeight} pixels, then "
+                + $"{FramesPresented} at {after.TargetWidth} by {after.TargetHeight}; the window asked for "
+                + $"{window.Width} by {window.Height} logical, display scale {window.DisplayScale}");
 
         Assert.Multiple(() =>
         {

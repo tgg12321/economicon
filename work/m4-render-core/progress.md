@@ -2024,3 +2024,71 @@ ok      engine-render:sprites-load: median 3759100 ns, 99th percentile 4869400 n
 under `src/Economicon.Platform` and no window type, so the swapchain has nothing to attach to. No task is
 workable here and nothing waits on the owner: status.md is `stuck` on that dependency, and the orchestrating
 session restarts the autopilot when the window work lands.
+
+## 2026-12-12 - T10: the window as a swapchain target
+
+`Economicon.Render` gained `WindowTarget`: a window claimed on the App's GPU device, which a frame draws into
+and which shows what was drawn. `Renderer` gained `CreateWindowTarget(Window)` and a `BeginFrame(WindowTarget,
+...)` overload; `OffscreenTarget` gained the sampler usage and a `BlitOnto` a window target needs;
+`Economicon.Platform.Window` gained an `internal` accessor for its `SDL_Window*`, visible to
+`Economicon.Render` alone (no SDL type belongs in the engine's public API, design section 11).
+
+### Decision: how the window's last presented frame is read back (T10, 2026-12-12)
+**Options:** (a) **Draw into a picture of the window's pixel size and blit that picture onto the window's
+image at the end of the frame.** The picture is an `OffscreenTarget`, so the frame's passes, clears, camera
+and batches are the offscreen ones already tested by T1 to T9, and `ReadPixels` already reads a picture back
+through a download transfer buffer and a fence. The blit costs one full-target copy a frame on the GPU; SDL
+documents `SDL_BlitGPUTexture` as "a draw" that "must not be called inside of any pass", and the copy is
+`SDL_GPU_LOADOP_DONT_CARE` with a nearest filter because it covers the whole destination at the same size.
+(b) **Draw straight into the window's image and download from it.** The SDL wiki for
+`SDL_WaitAndAcquireGPUSwapchainTexture` says the acquired texture "is write-only and cannot be used as a
+sampler or for another reading operation", so there is nothing to download; a copy pass out of it would also
+need the engine's `R8G8B8A8_UNORM` to equal the swapchain's format, which `SDL_GetGPUSwapchainTextureFormat`
+documents "can change if the swapchain parameters change". Option (b) cannot be built at all.
+**Sources:** https://wiki.libsdl.org/SDL3/SDL_WaitAndAcquireGPUSwapchainTexture,
+https://wiki.libsdl.org/SDL3/SDL_AcquireGPUSwapchainTexture, https://wiki.libsdl.org/SDL3/SDL_BlitGPUTexture,
+https://wiki.libsdl.org/SDL3/SDL_GetGPUSwapchainTextureFormat,
+https://wiki.libsdl.org/SDL3/SDL_ClaimWindowForGPUDevice (all opened in this session).
+**Chosen:** (a). It is the only one the API allows, and it comes with the side the goal wants: what a test
+reads back is exactly the pixels the window was given, and every frame mechanism already proven offscreen is
+the same code on screen.
+
+### Decision: the present mode and vsync (T10, 2026-12-12)
+**Options:** (a) **Leave SDL's own default and offer no knob.** `SDL_ClaimWindowForGPUDevice` documents that
+"the swapchain will be created with SDL_GPU_SWAPCHAINCOMPOSITION_SDR and SDL_GPU_PRESENTMODE_VSYNC", and
+`SDL_SetGPUSwapchainParameters` documents that "VSYNC mode will always be supported" while "IMMEDIATE and
+MAILBOX modes may not be supported on certain systems". Vsync is also the mode a game wants: it is the one
+that does not tear, and the frame budget in design section 9 is a refresh interval. (b) **Take a present mode
+from the caller**, validated with `SDL_WindowSupportsGPUPresentMode`. That is a public enum and a failure path
+for a mode a machine refuses, for no caller that exists; goal.md *Moddability* names only numbers (frames in
+flight, the upload limit, buffer sizes) as what whoever creates the renderer passes in, and says "no hooks,
+callbacks or options for modders".
+**Sources:** https://wiki.libsdl.org/SDL3/SDL_ClaimWindowForGPUDevice,
+https://wiki.libsdl.org/SDL3/SDL_SetGPUSwapchainParameters, https://wiki.libsdl.org/SDL3/SDL_GPUPresentMode,
+https://wiki.libsdl.org/SDL3/SDL_WindowSupportsGPUPresentMode (all opened in this session).
+**Chosen:** (a). Vsync is the only mode guaranteed everywhere and the only one a game at 144 fps wants; an
+uncapped mode is a measuring tool's want, and the measuring tool draws offscreen, where no swapchain is
+involved. A present mode on `RendererSettings` is a follow-up with a one-line cost.
+
+### Decision: how the swapchain target's pixel size follows a resize (T10, 2026-12-12)
+**Options:** (a) **Read the window's pixel size at `BeginFrame` and rebuild the frame's picture when it
+differs.** `Window.WidthInPixels` and `HeightInPixels` (the surface `m4-platform-input` shipped) are
+`SDL_GetWindowSizeInPixels`, which SDL answers from the window itself, so the first frame after a resize
+already draws at the new size and `FrameReport.TargetWidth` and `TargetHeight` say it. SDL rebuilds the
+window's own images without being asked: in `SDL_gpu_d3d12.c`, `D3D12_INTERNAL_AcquireSwapchainTexture` begins
+`if (windowData->needsSwapchainRecreate)` and calls `D3D12_INTERNAL_ResizeSwapchain`, which waits, reads
+`SDL_GetWindowSizeInPixels` and calls `IDXGISwapChain_ResizeBuffers`; the flag is set by
+`D3D12_INTERNAL_OnWindowResize` on `SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED`, and the Vulkan backend mirrors it.
+So nothing here has to recreate anything of SDL's. (b) **Take the size the acquire hands back** in
+`SDL_WaitAndAcquireGPUSwapchainTexture`'s out parameters. That size is SDL's, which is right, but it arrives
+after the frame's passes would have to be sized, needs the host to have pumped the resize event first, and is
+nothing at all when the window is minimized, where the wiki says the handle comes back NULL and "this is not
+an error".
+**Sources:** https://wiki.libsdl.org/SDL3/SDL_WaitAndAcquireGPUSwapchainTexture,
+https://raw.githubusercontent.com/libsdl-org/SDL/main/src/gpu/d3d12/SDL_gpu_d3d12.c,
+https://raw.githubusercontent.com/libsdl-org/SDL/main/src/gpu/vulkan/SDL_gpu_vulkan.c (opened in this
+session).
+**Chosen:** (a). The frame is sized before it draws, from the one number the window itself answers, so the
+report, the picture and what is shown are one size with no event pumped and no host loop assumed; and because
+the picture is the engine's own, a minimized window still runs a whole frame and simply shows nothing, which
+is what the NULL image case asks for.
