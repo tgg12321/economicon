@@ -1,4 +1,4 @@
-{
+﻿{
   "goal": "m4-platform-input",
   "outcomes": [
     "**Window.** Through the `App` instance, a public API in `Economicon.Platform` creates a window (title, size, hidden or shown), resizes it, reports its size in pixels and its display scale, reports a close request, and closes it. Tests on Windows x64, Linux x64 and macOS ARM64 in CI (hidden window, run the way the agents choose in *Agents decide*) show: create, resize to a new size and read it back, the pixel size equals the logical size times the display scale within one pixel, an injected close request is reported, close frees the window and a new window can be made afterwards. On the owner's PC a test opens a visible window that does not take focus from another application (he may be playing), resizes it and closes it within a few seconds; progress.md records the run and the display scale it read.",
@@ -144,7 +144,7 @@
       "depends": [
         "T7"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 9, and goal.md *Moddability* ('Proof: the Done when item A mod can rebind'). Merge `origin/main` first and clear `blocked_by` when the work is there, as T7's note says. Adding, patching and removing a def across packs in load order is the M3 epic's fourth child, `m3-inheritance-patching` (`work/m3-content-data-mods/goal.md`, *Breakdown*), not `m3-defs-binding`: that is why this task waits on a different child than T7. No mod loader until M6, so a C# mod would be handed in in-process; this task needs only data. Nothing creative: the test actions and keys are test data, not a game's bindings."
     },

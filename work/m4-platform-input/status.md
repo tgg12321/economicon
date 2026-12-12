@@ -1,3 +1,3 @@
-**Now:** A pressed key now reaches the world; the last step waits on mods changing bindings
-**Health:** slowed
-**Updated:** 2026-12-11T18:38:00Z
+**Now:** A player's add-on can change which key does what; every step of this goal is done
+**Health:** on-track
+**Updated:** 2026-12-12T07:28:00Z

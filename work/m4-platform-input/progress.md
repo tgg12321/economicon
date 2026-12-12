@@ -1772,3 +1772,89 @@ glue can give the session a command and nothing else.
 - **No log line per command submitted.** An agent sees the action in the frame's JSON and the command in the
   session's log, which is both ends of the path; a line naming the key, the action and the command type in
   one place would save joining them by eye.
+
+## 2026-12-12, T8: a data mod rebinds a key, adds a pad button and takes a binding away
+
+The last *Done when* item of this goal, now that `m3-inheritance-patching` is on `main`. Two packs are
+committed under `testmods/packs`, both plain test data with test action IDs and no code:
+`testmods/packs/testpack-bindings-base` (pack ID `testpack.bindings`) stands in for a game's own bindings,
+and `testmods/packs/testpack-rebinding-mod` (pack ID `testpack.rebind`) stands in for a player's rebinding
+mod. The mod's manifest depends on `testpack.bindings`, so it loads after it whatever order the folders are
+handed in. Both load through the one path any pack goes through (`PackSet.Open`, then `ContentLoad.Of` with
+`InputBindings.Load` as its check stage), which is also the path the engine's own content will take: no
+second entry point for the pack standing in for the game.
+
+Each change in the mod's `defs/bindings.json` uses one of M3's operations on the engine's
+`engine:input-binding` def type:
+
+| What the mod does | Operation | The def entry |
+|---|---|---|
+| Moves walking from `W` to `K` | `patch` | `testpack.bindings:walk-on-a-key`, with `input` the only field written |
+| Binds its own crouching to pad `South` | `add` | `testpack.rebind:crouch-on-a-pad-button`, a new ID in the mod's own pack |
+| Unbinds selecting | `remove` | `testpack.bindings:select-on-a-mouse-button`, with an empty body |
+
+`testpack.bindings:fire-on-a-key` (`Space`) is left untouched, which is what shows a patch is not a whole
+replacement: after the mod, the bound actions are exactly `testpack.bindings:fire`,
+`testpack.bindings:walk` and `testpack.rebind:crouch`, and `testpack.bindings:select` is bound by nothing.
+
+### What else this task settled
+- **The test packs are committed, not written at run time.** `Economicon.Content.Tests` already copies
+  `testmods/packs/**` beside its output and reads it from `AppContext.BaseDirectory`; the platform test
+  project now does the same, so a run reads the same bytes on every machine and a modder can open the files.
+  The copy line names the whole folder, so no project file names a pack.
+- **One load path for both kinds of test pack.** `BindingPack.LoadInto` became a shared static
+  `BindingPack.Load(bindings, params string[] folders)` with a one-line instance wrapper, so the packs written
+  to a temporary folder by T7's tests and the committed packs here go through the same registry and the same
+  `ContentLoad.Of` call, instead of a second copy of that setup.
+- **The committed-pack load order test lists the two new packs.** `CommittedPackTests` asserts the place and
+  the reason of every committed pack that means to load; the two new ones sit there (`testpack.bindings` by
+  the ID tie-break, `testpack.rebind` after the dependency it names). That is the test doing its job, not a
+  loosened expectation: its own doc comment says a pack committed later belongs in the list.
+- **`TestPackNamesTests` covers them.** Both folder names and both pack IDs are in the list it scans for, so
+  the test that no file under `src/` names a test pack now also guards these two.
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 40.7s` (build 20.4s, fast tests 17.9s, guard scan
+  2.4s), with no "Notes for review" line this task added.
+- `ModRebindingTests` (new, 6 tests, 124 ms):
+  `Action_FromThePackStandingInForAGameAlone_FollowsTheBindingsThatPackDeclares` (the base pack alone: `W`
+  walks, the left button selects, crouching is unknown),
+  `Action_WithTheModLoadedAfterIt_IsOffOnTheKeyTheGamesPackBoundAndOnOnTheModsKey` (`W` does nothing, `K`
+  walks and reads pressed in the first frame after the event),
+  `Action_TheModBoundToAGamepadButton_IsOnWhileThatButtonIsDownAndOffOtherwise` (the injected pad's `South`),
+  `Action_TheModTookItsOnlyBindingAway_ReadsOffWhateverIsPressed` (the left button is held in that frame and
+  selecting still reads off, at value 0),
+  `Load_TheModAfterThePackStandingInForAGame_LeavesTheBindingsTheModDidNotName` (`Space` still fires, and the
+  bound actions are exactly the three above), and
+  `Json_OfAFrameWithTheModLoaded_NamesTheActionsTheModBoundAndNotTheOneItTookAway`.
+- `TestPackNamesTests` 2 passed; `CommittedPackTests` passes with the two new packs in the load order.
+- **No engine file names either pack**: `NoFileTheEngineShips_NamesATestPack` passes, and a search of `src/`
+  for both folder names and both pack IDs (case-insensitive, outside `bin/` and `obj/`) returns nothing.
+- **What this task looked at, not only the tests:** the frame's own JSON, the surface this goal's
+  *Visibility* section names, read out of the run of the test above with the mod's key, the removed binding's
+  mouse button and the added pad button all down:
+  `{"frame":19,...,"keys":{"held":["K"],"pressed":["K"],"released":[]},"mouse":{...,"held":["Left"],"pressed":["Left"],...},"gamepads":[...,{"id":4,"name":"Economicon rebinding test pad","connected":true,...,"buttons":{"held":["South"],"pressed":["South"],"released":[]},...}],"actions":[{"id":"testpack.bindings:walk","held":true,"pressed":true,"released":false,"value":1},{"id":"testpack.rebind:crouch","held":true,"pressed":true,"released":false,"value":1}]}`.
+  Walking is on the mod's key, the mod's own crouching is on the pad button, and selecting is absent although
+  the mouse button it used to be on is held - the three changes, visible in one line with no window.
+- `econ content ids`/`econ content def` over the two packs exits 0 and reports `defsChecked: false`: the
+  `econ` binary hands in no def types until the mod loader exists (M6), so the verb cannot name the layered
+  binding defs yet. Logged as a follow-up below rather than changed here, because handing the engine's own
+  def types to every verb would change what three committed CLI tests specify.
+
+### Reasons for the lines this task added under "Notes for review"
+- None. The scan's lines are all T2's to T7's, with their reasons in those entries. The `Content Include`
+  line this task added to `tests/Economicon.Platform.WindowAndInput.Tests` and the two list entries in
+  `tests/Economicon.Quality.Tests` draw no line: they are test-project files, and no project under `src/`
+  changed.
+
+### Follow-ups noticed
+- **`econ content` cannot check the engine's own def types.** `Program.Main` hands in no `DefTypeRegistry`,
+  so `econ content validate|ids|def` over a pack of binding defs reports `defsChecked: false` and `econ
+  content def --id` exits 4. The engine's binary knows `engine:input-binding` at compile time and could
+  declare it, which would let an agent read a player's rebinding straight from the CLI; three CLI tests
+  specify today's "nothing said what fields a def has" answer, so it is a small task of its own (likely
+  M6's, where the mod loader brings the registry anyway).
+- **Two pads stay plugged in across the fixture.** `InjectedDevice` lives until the `App` is disposed, so a
+  later test in the fixture sees the earlier test's pad as well as its own. Harmless (the buttons are
+  released and the actions read from whichever pad has the button down), but a fixture that unplugs its pad
+  would read more plainly.

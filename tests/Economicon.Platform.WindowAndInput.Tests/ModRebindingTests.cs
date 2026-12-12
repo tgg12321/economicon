@@ -1,5 +1,7 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text;
+using System.Text.Json;
 using Economicon.Core;
 using NUnit.Framework;
 
@@ -36,6 +38,10 @@ public class ModRebindingTests
     private const Key TheModsKey = Key.K;
 
     private static readonly NamespacedId[] WhatIsBoundAfterTheMod = [Fire, Walk, Crouch];
+
+    // What a frame's JSON names as active when the mod's key, the removed binding's mouse button and the
+    // pad button it added are all down: walking on its new key and crouching, in the order IDs sort.
+    private static readonly string[] WhatTheModLeftActive = [$"{GamesOwn}:walk", $"{Rebinding}:crouch"];
 
     private App _app;
     private Window _window;
@@ -188,6 +194,32 @@ public class ModRebindingTests
         });
     }
 
+    [Test]
+    public void Json_OfAFrameWithTheModLoaded_NamesTheActionsTheModBoundAndNotTheOneItTookAway()
+    {
+        var bindings = Loaded(RebindingPacks.TheGamesOwn, RebindingPacks.TheMod);
+        var pad = PluggedIn();
+
+        _injected.PressKey(TheModsKey);
+        _injected.PressMouseButton(MouseButton.Left, x: 32, y: 16);
+        pad.PressButton(GamepadButton.South);
+        _pump.NextFrame();
+        bindings.Resolve(_pump.Input);
+
+        var line = Json(bindings);
+
+        // The line is what an agent with no window reads, so the run prints the one it asserted on.
+        TestContext.Out.WriteLine(line);
+        using var state = JsonDocument.Parse(line);
+        Assert.That(IdsOfTheActionsIn(state), Is.EqualTo(WhatTheModLeftActive));
+    }
+
+    private static string[] IdsOfTheActionsIn(JsonDocument state) =>
+    [
+        .. state.RootElement.GetProperty("actions").EnumerateArray()
+            .Select(action => action.GetProperty("id").GetString() ?? "")
+    ];
+
     // The actions the load left bound, in the order the table holds them.
     private static NamespacedId[] TheBoundActions(InputBindings bindings) =>
         [.. Enumerable.Range(0, bindings.ActionCount).Select(bindings.ActionAt)];
@@ -198,6 +230,13 @@ public class ModRebindingTests
         var load = BindingPack.Load(bindings, packs);
         Assert.That(load.Errors, Is.Empty, string.Join("; ", load.Errors.Select(fault => fault.ToString())));
         return bindings;
+    }
+
+    private string Json(InputBindings bindings)
+    {
+        using var output = new MemoryStream();
+        InputStateJson.Write(_pump.Input, bindings, output);
+        return Encoding.UTF8.GetString(output.ToArray());
     }
 
     // A pad the engine opens on the next frame, which is the frame its name is read in. The fixture's own
