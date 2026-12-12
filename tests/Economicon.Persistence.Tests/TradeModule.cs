@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 using Economicon.Sim;
@@ -33,16 +33,22 @@ internal sealed class TradeModule : IModule
 
     private readonly int _ledgerRows;
     private readonly Type _ledgerRate;
+    private readonly bool _leavesTheLedgerToCommands;
 
     /// <summary>
     /// The module as a world of it is normally built. <paramref name="ledgerRows"/> and
     /// <paramref name="ledgerRate"/> are the ledger's shape, which a restore test varies to build a world
     /// whose store of that ID has another size or another byte form.
+    /// <paramref name="leavesTheLedgerToCommands"/> keeps the module's system off the ledger, so what a
+    /// command posted is still there at the end of the tick and so in the tick's state hash: how a replay
+    /// test sees a changed command.
     /// </summary>
-    internal TradeModule(int ledgerRows = LedgerRows, Type? ledgerRate = null)
+    internal TradeModule(
+        int ledgerRows = LedgerRows, Type? ledgerRate = null, bool leavesTheLedgerToCommands = false)
     {
         _ledgerRows = ledgerRows;
         _ledgerRate = ledgerRate ?? typeof(Fixed64);
+        _leavesTheLedgerToCommands = leavesTheLedgerToCommands;
     }
 
     public NamespacedId Id { get; } = new("a:trade");
@@ -85,7 +91,7 @@ internal sealed class TradeModule : IModule
             new ActionDeclaration<Posting>(PostId, new PostingAction(Ledger)) { Writes = [LedgerId] });
         builder.AddCommandType(PostId, posting, Posting.Read);
 
-        var ledger = Ledger;
+        var ledger = _leavesTheLedgerToCommands ? null : Ledger;
         var heights = Heights;
         var tons = Tons;
         var cart = Cart;
@@ -94,7 +100,7 @@ internal sealed class TradeModule : IModule
             SystemPhase.Update,
             new TradingSystem(ledger, heights, tons, cart, Carts))
         {
-            Writes = [LedgerId, HeightsId, TonsId],
+            Writes = ledger is null ? [HeightsId, TonsId] : [LedgerId, HeightsId, TonsId],
         });
     }
 }

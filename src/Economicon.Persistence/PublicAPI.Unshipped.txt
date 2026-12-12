@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 Economicon.Persistence.SnapshotStore
 Economicon.Persistence.SnapshotStore.Bytes.get -> System.ReadOnlySpan<byte>
 Economicon.Persistence.SnapshotStore.Id.get -> Economicon.Core.NamespacedId
@@ -169,3 +169,46 @@ override Economicon.Persistence.ReplayReadLimits.ToString() -> string!
 static Economicon.Persistence.ReplayReadLimits.operator !=(Economicon.Persistence.ReplayReadLimits? left, Economicon.Persistence.ReplayReadLimits? right) -> bool
 static Economicon.Persistence.ReplayReadLimits.operator ==(Economicon.Persistence.ReplayReadLimits? left, Economicon.Persistence.ReplayReadLimits? right) -> bool
 const Economicon.Persistence.CommandLogWriter.Format = 1 -> int
+Economicon.Persistence.ReplayDifference
+Economicon.Persistence.ReplayDifference.Deconstruct(out long Tick, out ulong Recorded, out ulong Played) -> void
+Economicon.Persistence.ReplayDifference.Equals(Economicon.Persistence.ReplayDifference other) -> bool
+Economicon.Persistence.ReplayDifference.Played.get -> ulong
+Economicon.Persistence.ReplayDifference.Played.init -> void
+Economicon.Persistence.ReplayDifference.Recorded.get -> ulong
+Economicon.Persistence.ReplayDifference.Recorded.init -> void
+Economicon.Persistence.ReplayDifference.ReplayDifference() -> void
+Economicon.Persistence.ReplayDifference.ReplayDifference(long Tick, ulong Recorded, ulong Played) -> void
+Economicon.Persistence.ReplayDifference.Tick.get -> long
+Economicon.Persistence.ReplayDifference.Tick.init -> void
+Economicon.Persistence.ReplayWorldHost
+Economicon.Persistence.ReplayWorldHost.<Clone>$() -> Economicon.Persistence.ReplayWorldHost!
+Economicon.Persistence.ReplayWorldHost.Equals(Economicon.Persistence.ReplayWorldHost? other) -> bool
+Economicon.Persistence.ReplayWorldHost.Jobs.get -> Economicon.Core.Jobs.JobScheduler!
+Economicon.Persistence.ReplayWorldHost.Jobs.init -> void
+Economicon.Persistence.ReplayWorldHost.Log.get -> Economicon.Core.JsonLinesLog!
+Economicon.Persistence.ReplayWorldHost.Log.init -> void
+Economicon.Persistence.ReplayWorldHost.Metrics.get -> Economicon.Core.MetricSampler!
+Economicon.Persistence.ReplayWorldHost.Metrics.init -> void
+Economicon.Persistence.ReplayWorldHost.Profiler.get -> Economicon.Core.Profiler!
+Economicon.Persistence.ReplayWorldHost.Profiler.init -> void
+Economicon.Persistence.ReplayWorldHost.ReplayWorldHost() -> void
+Economicon.Persistence.ReplayWorldHost.Time.get -> System.TimeProvider!
+Economicon.Persistence.ReplayWorldHost.Time.init -> void
+Economicon.Persistence.ReplayedRun
+Economicon.Persistence.ReplayedRun.CheckpointsCompared.get -> int
+Economicon.Persistence.ReplayedRun.FirstDifference.get -> Economicon.Persistence.ReplayDifference?
+Economicon.Persistence.ReplayedRun.PlayTo(long tick) -> void
+Economicon.Persistence.ReplayedRun.PlayToTheEnd() -> void
+Economicon.Persistence.ReplayedRun.Ticks.get -> long
+Economicon.Persistence.ReplayedRun.World.get -> Economicon.Sim.World!
+override Economicon.Persistence.ReplayDifference.GetHashCode() -> int
+override Economicon.Persistence.ReplayWorldHost.Equals(object? obj) -> bool
+override Economicon.Persistence.ReplayWorldHost.GetHashCode() -> int
+override Economicon.Persistence.ReplayWorldHost.ToString() -> string!
+static Economicon.Persistence.ReplayDifference.operator !=(Economicon.Persistence.ReplayDifference left, Economicon.Persistence.ReplayDifference right) -> bool
+static Economicon.Persistence.ReplayDifference.operator ==(Economicon.Persistence.ReplayDifference left, Economicon.Persistence.ReplayDifference right) -> bool
+static Economicon.Persistence.ReplayWorldHost.operator !=(Economicon.Persistence.ReplayWorldHost? left, Economicon.Persistence.ReplayWorldHost? right) -> bool
+static Economicon.Persistence.ReplayWorldHost.operator ==(Economicon.Persistence.ReplayWorldHost? left, Economicon.Persistence.ReplayWorldHost? right) -> bool
+static Economicon.Persistence.ReplayedRun.Of(Economicon.Persistence.Replay! replay, System.Func<Economicon.Core.NamespacedId, Economicon.Sim.IModule?>! modules, Economicon.Persistence.ReplayWorldHost! host) -> Economicon.Persistence.ReplayedRun!
+~override Economicon.Persistence.ReplayDifference.Equals(object obj) -> bool
+~override Economicon.Persistence.ReplayDifference.ToString() -> string

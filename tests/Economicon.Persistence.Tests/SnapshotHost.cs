@@ -63,6 +63,9 @@ internal sealed class SnapshotHost : IDisposable
 
     internal Profiler Profiler { get; }
 
+    /// <summary>The thread pool a test hands a playback of a replay, which brings its own host services.</summary>
+    internal JobScheduler Jobs => _jobs;
+
     internal World Build(params IReadOnlyList<IModule> modules) => Builder(modules).Build();
 
     /// <summary>

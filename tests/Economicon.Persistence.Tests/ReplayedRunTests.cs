@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+using NUnit.Framework;
+
+namespace Economicon.Persistence.Tests;
+
+/// <summary>
+/// A recorded run played back (design section 6): the world rebuilt from the replay alone, the logged
+/// commands handed to it, and every checkpoint hash of the recording compared with the playback's own.
+/// </summary>
+public class ReplayedRunTests
+{
+    private const int Ticks = 6;
+    private const long TheChangedTick = 2;
+    private const long TheTickPlayedTo = 3;
+
+    [Test]
+    public void PlayToTheEnd_OfTheReplayOfARun_MatchesEveryCheckpointOfTheRecording()
+    {
+        var replay = RecordedRuns.ReplayOf(Ticks);
+        using var host = new SnapshotHost();
+
+        var played = ReplayedRun.Of(replay, RecordedRuns.TheTradeModule, RecordedRuns.HostOf(host));
+        played.PlayToTheEnd();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(played.FirstDifference, Is.Null, "the first checkpoint that differs");
+            Assert.That(played.CheckpointsCompared, Is.EqualTo(replay.Checkpoints.Count), "checkpoints compared");
+            Assert.That(played.Ticks, Is.EqualTo(Ticks), "the ticks the replay recorded");
+            Assert.That(played.World.Tick, Is.EqualTo(Ticks), "the tick the world stands at");
+            Assert.That(played.World.StateHashNow(), Is.EqualTo(replay.Checkpoints[^1].Hash), "the final hash");
+        });
+    }
+
+    [Test]
+    public void PlayToTheEnd_OfAReplayWithOneCommandChanged_NamesTheFirstCheckpointThatDiffers()
+    {
+        var replay = RecordedRuns.ReplayOf(Ticks, changedAt: TheChangedTick);
+        using var host = new SnapshotHost();
+
+        var played = ReplayedRun.Of(replay, RecordedRuns.TheTradeModule, RecordedRuns.HostOf(host));
+        played.PlayToTheEnd();
+
+        Assert.That(played.FirstDifference, Is.Not.Null);
+        var difference = played.FirstDifference!.Value;
+        Assert.Multiple(() =>
+        {
+            Assert.That(difference.Tick, Is.EqualTo(TheChangedTick), "the first tick that differs");
+            Assert.That(difference.Recorded, Is.EqualTo(replay.Checkpoints[1].Hash), "the recorded hash");
+            Assert.That(difference.Played, Is.Not.EqualTo(difference.Recorded), "the hash the playback reached");
+            Assert.That(played.World.Tick, Is.EqualTo(TheChangedTick + 1), "a diverged playback stops there");
+        });
+    }
+
+    [Test]
+    public void PlayTo_ATickOfTheReplay_StopsAfterThatTickAndHandsBackTheWorld()
+    {
+        var replay = RecordedRuns.ReplayOf(Ticks);
+        using var host = new SnapshotHost();
+
+        var played = ReplayedRun.Of(replay, RecordedRuns.TheTradeModule, RecordedRuns.HostOf(host));
+        played.PlayTo(TheTickPlayedTo);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(played.World.Tick, Is.EqualTo(TheTickPlayedTo + 1), "the tick the world stands at");
+            Assert.That(played.CheckpointsCompared, Is.EqualTo(2), "the checkpoints of ticks 0 and 2");
+            Assert.That(played.FirstDifference, Is.Null, "the first checkpoint that differs");
+            Assert.That(played.World.StateHashNow(), Is.Not.Zero, "the world the caller reads");
+        });
+    }
+
+    // What a bisecting comparison does: play both runs to a tick, look, then play on from there.
+    [Test]
+    public void PlayToTheEnd_AfterPlayingToATick_GoesOnFromThereAndMatchesEveryCheckpoint()
+    {
+        var replay = RecordedRuns.ReplayOf(Ticks);
+        using var host = new SnapshotHost();
+
+        var played = ReplayedRun.Of(replay, RecordedRuns.TheTradeModule, RecordedRuns.HostOf(host));
+        played.PlayTo(TheTickPlayedTo);
+        played.PlayToTheEnd();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(played.FirstDifference, Is.Null, "the first checkpoint that differs");
+            Assert.That(played.CheckpointsCompared, Is.EqualTo(replay.Checkpoints.Count), "checkpoints compared");
+            Assert.That(played.World.Tick, Is.EqualTo(Ticks), "the tick the world stands at");
+        });
+    }
+
+    // The thread count is the host's, not the replay's: a run recorded on one plays back on another.
+    [TestCase(1, 8)]
+    [TestCase(8, 1)]
+    public void PlayToTheEnd_OnAnotherThreadCountThanTheRecording_MatchesEveryCheckpoint(
+        int recordedOn, int playedOn)
+    {
+        var replay = RecordedRuns.ReplayOf(Ticks, threads: recordedOn);
+        using var host = new SnapshotHost(playedOn);
+
+        var played = ReplayedRun.Of(replay, RecordedRuns.TheTradeModule, RecordedRuns.HostOf(host));
+        played.PlayToTheEnd();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(played.FirstDifference, Is.Null, "the first checkpoint that differs");
+            Assert.That(played.CheckpointsCompared, Is.EqualTo(replay.Checkpoints.Count), "checkpoints compared");
+            Assert.That(played.World.StateHashNow(), Is.EqualTo(replay.Checkpoints[^1].Hash), "the final hash");
+        });
+    }
+
+    [Test]
+    public void Of_AReplayNamingAModuleTheCallerHasNot_RefusesNamingTheModule()
+    {
+        var replay = RecordedRuns.ReplayOf(Ticks);
+        using var host = new SnapshotHost();
+
+        var refused = Assert.Throws<InvalidOperationException>(
+            () => ReplayedRun.Of(replay, static _ => null, RecordedRuns.HostOf(host)));
+
+        Assert.That(refused!.Message, Does.Contain(RecordedRuns.TradeId.ToString()));
+    }
+
+    [Test]
+    public void PlayTo_ATickTheReplayDoesNotReach_RefusesNamingTheTicksItRecorded()
+    {
+        var replay = RecordedRuns.ReplayOf(Ticks);
+        using var host = new SnapshotHost();
+        var played = ReplayedRun.Of(replay, RecordedRuns.TheTradeModule, RecordedRuns.HostOf(host));
+
+        var refused = Assert.Throws<ArgumentOutOfRangeException>(() => played.PlayTo(Ticks));
+
+        Assert.That(refused!.Message, Does.Contain(Ticks.ToString(CultureInfo.InvariantCulture)));
+    }
+}

@@ -1,22 +1,27 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Sim;
 
 namespace Economicon.Persistence.Tests;
 
 /// <summary>
-/// Writes both of the module's tables every tick and spawns one cart in each of the world's first
+/// Writes the module's tables every tick and spawns one cart in each of the world's first
 /// <paramref name="carts"/> ticks, so no store of the world holds what a world that has run no tick holds.
+/// A null <paramref name="ledger"/> is left to the module's command alone, so a test can see what a command
+/// did in the world's state hash.
 /// </summary>
 internal sealed class TradingSystem(
-    TableStore ledger, TableStore heights, Component<long> tons, Archetype cart, int carts) : ISystem
+    TableStore? ledger, TableStore heights, Component<long> tons, Archetype cart, int carts) : ISystem
 {
     public void Run(in SystemContext context)
     {
-        var posted = ledger.Write<long>(TradeModule.Column);
-        for (var row = 0; row < posted.Length; row++)
+        if (ledger is not null)
         {
-            posted[row] = ((context.Tick + 1) * 100) + row;
+            var posted = ledger.Write<long>(TradeModule.Column);
+            for (var row = 0; row < posted.Length; row++)
+            {
+                posted[row] = ((context.Tick + 1) * 100) + row;
+            }
         }
 
         var cells = heights.Write<long>(TradeModule.Column);
