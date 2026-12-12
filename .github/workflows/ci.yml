@@ -8,6 +8,9 @@ on:
 # look at. The comparing job holds no list of sections and no list of files.
 env:
   TRAIL: engine
+  # The trail that writes the content fingerprint of the engine's generated pack, with and without a mod pack
+  # over it: the second file the comparing job puts four machines' bytes side by side (goal.md, *Done when*).
+  FINGERPRINT_TRAIL: content
   # The entities the whole-world equality proofs over core-load build their worlds with here. The hosted
   # runners have four logical CPUs, where the thread sweep's 32-thread run and eight such worlds on one pool
   # take far longer than the ten minutes those two proofs are allowed (work/m1-acceptance/progress.md, T3).
@@ -101,6 +104,21 @@ jobs:
           name: trail-${{ matrix.trail }}
           path: ${{ runner.temp }}/trail-${{ matrix.trail }}.txt
           # The default only warns, which would let the comparing job see three files and nobody ask why.
+          if-no-files-found: error
+      # The content fingerprint of the same build: two lines, the engine's generated pack and that pack with a
+      # mod pack over it, each carrying the number and the three parts it is made of. The verb is the
+      # documented one anybody can run by hand (econ hash-trail content --out <file>), so a machine that is
+      # not in CI can be compared with CI. No pipe after the command: the step fails on its own exit code.
+      - name: Write the content fingerprints
+        shell: pwsh
+        run: |
+          dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll hash-trail $env:FINGERPRINT_TRAIL --out "$env:RUNNER_TEMP/fingerprint-${{ matrix.trail }}.txt"
+          Get-Content -LiteralPath "$env:RUNNER_TEMP/fingerprint-${{ matrix.trail }}.txt"
+      - name: Upload the content fingerprints
+        uses: actions/upload-artifact@v7
+        with:
+          name: fingerprint-${{ matrix.trail }}
+          path: ${{ runner.temp }}/fingerprint-${{ matrix.trail }}.txt
           if-no-files-found: error
 
   # The engine must stay AOT-compatible (design section 12). This job publishes econ with NativeAOT, where
@@ -236,6 +254,18 @@ jobs:
           name: trail-linux-x64-aot
           path: ${{ runner.temp }}/trail-linux-x64-aot.txt
           if-no-files-found: error
+      # The fourth fingerprint file: the same two lines, written by the build games ship as. No pipe after the
+      # binary, so the step fails on its own exit code.
+      - name: Write the content fingerprints from the native binary
+        run: |
+          "$RUNNER_TEMP/econ-aot/econ" hash-trail "$FINGERPRINT_TRAIL" --out "$RUNNER_TEMP/fingerprint-linux-x64-aot.txt"
+          cat "$RUNNER_TEMP/fingerprint-linux-x64-aot.txt"
+      - name: Upload the content fingerprints
+        uses: actions/upload-artifact@v7
+        with:
+          name: fingerprint-linux-x64-aot
+          path: ${{ runner.temp }}/fingerprint-linux-x64-aot.txt
+          if-no-files-found: error
 
   # Design section 12's cross-platform hash comparison: the one job that puts four machines' bytes side by
   # side. Windows, Linux, macOS ARM64 and the native build must have written the same trail to the byte.
@@ -261,3 +291,19 @@ jobs:
         run: >
           ./.github/compare-trails.ps1
           -Folder "$env:RUNNER_TEMP/trails" -Expected 4 -Reference "trail-linux-x64.txt"
+      # The content fingerprints, the same way and by the same script: four files of two lines, and the
+      # content a run is made of differs between two machines unless all four agree to the byte. These two
+      # steps run even when a step before them failed, so neither comparison can hide the other.
+      - name: Download every content fingerprint
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/fingerprints
+          pattern: fingerprint-*
+          merge-multiple: true
+      - name: The four content fingerprints are the same bytes
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: >
+          ./.github/compare-trails.ps1
+          -Folder "$env:RUNNER_TEMP/fingerprints" -Expected 4 -Reference "fingerprint-linux-x64.txt"
