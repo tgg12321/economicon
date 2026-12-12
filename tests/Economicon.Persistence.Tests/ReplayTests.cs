@@ -75,9 +75,9 @@ public class ReplayTests
     public void ReadFrom_OfAReplayOfALaterFormatVersion_IsRefusedNamingBothVersions()
     {
         var bytes = BytesOfAShortRun();
-        bytes[ReplayFormatVersionAt] = ReplayWriter.Format + 1;
+        bytes[Replays.VersionAt] = ReplayWriter.Format + 1;
 
-        var refusal = Assert.Throws<ByteFormatException>(() => ReadFrom(bytes))!;
+        var refusal = Assert.Throws<ByteFormatException>(() => Replays.ReadFrom(bytes))!;
 
         Assert.Multiple(() =>
         {
@@ -99,13 +99,13 @@ public class ReplayTests
         var inputs = ReplayWorldInputs.Of(builder);
         var bytes = Recorded(world, inputs, ticks: 3);
 
-        var read = ReadFrom(WithAnUnknownChunkBeforeTheCommandLog(bytes));
+        var read = Replays.ReadFrom(WithAnUnknownChunkBeforeTheCommandLog(bytes));
 
         Assert.Multiple(() =>
         {
             Assert.That(read.WorldInputs, Is.EqualTo(inputs));
             Assert.That(CommandsIn(read), Is.EqualTo(CommandsOfThreeTicks));
-            Assert.That(read.Checkpoints, Is.EqualTo(ReadFrom(bytes).Checkpoints));
+            Assert.That(read.Checkpoints, Is.EqualTo(Replays.ReadFrom(bytes).Checkpoints));
         });
     }
 
@@ -116,17 +116,11 @@ public class ReplayTests
     public void Record_OfARun_WritesTheBytesOfTheGoldenFile() =>
         Golden.Verify(Described(BytesOfAShortRun()), "Replay.Bytes");
 
-    /// <summary>Which byte of a replay says what version of the layout it is written in.</summary>
-    private static int ReplayFormatVersionAt => 4;
-
-    /// <summary>What a chunk spends on its kind and its length before its own bytes.</summary>
-    private static int ChunkHeaderBytes => 5;
-
     // The head ends where the first chunk begins, and the first chunk a run writes is the command log's
     // header, which is the only place a replay holds a command log's opening bytes.
     private static byte[] WithAnUnknownChunkBeforeTheCommandLog(byte[] replay)
     {
-        var at = replay.AsSpan().IndexOf("ECMD"u8) - ChunkHeaderBytes;
+        var at = replay.AsSpan().IndexOf("ECMD"u8) - Replays.ChunkHeaderBytes;
         var unknown = new ByteWriter(limit: 64);
         unknown.WriteByte(200);
         unknown.WriteBlock([1, 2, 3]);
@@ -142,13 +136,7 @@ public class ReplayTests
     }
 
     private static Replay Replayed(World world, ReplayWorldInputs inputs, int ticks) =>
-        ReadFrom(Recorded(world, inputs, ticks));
-
-    private static Replay ReadFrom(byte[] bytes)
-    {
-        using var read = new MemoryStream(bytes);
-        return Replay.ReadFrom(read);
-    }
+        Replays.ReadFrom(Recorded(world, inputs, ticks));
 
     // A run as a host plays it: a command into the world and the replay alike, a tick, then the state hash of
     // every checkpoint tick.

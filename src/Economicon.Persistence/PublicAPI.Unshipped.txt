@@ -152,5 +152,20 @@ Economicon.Persistence.Replay.Modules.get -> System.Collections.Generic.IReadOnl
 Economicon.Persistence.Replay.SimulationVersion.get -> int
 Economicon.Persistence.Replay.Version.get -> int
 Economicon.Persistence.Replay.WorldInputs.get -> Economicon.Persistence.ReplayWorldInputs!
-static Economicon.Persistence.Replay.ReadFrom(System.IO.Stream! input) -> Economicon.Persistence.Replay!
+static Economicon.Persistence.Replay.ReadFrom(System.IO.Stream! input, Economicon.Persistence.ReplayReadLimits! limits) -> Economicon.Persistence.Replay!
+Economicon.Persistence.ReplayReadLimits
+Economicon.Persistence.ReplayReadLimits.<Clone>$() -> Economicon.Persistence.ReplayReadLimits!
+Economicon.Persistence.ReplayReadLimits.Equals(Economicon.Persistence.ReplayReadLimits? other) -> bool
+Economicon.Persistence.ReplayReadLimits.MaxChunkBytes.get -> int
+Economicon.Persistence.ReplayReadLimits.MaxChunkBytes.init -> void
+Economicon.Persistence.ReplayReadLimits.MaxModules.get -> int
+Economicon.Persistence.ReplayReadLimits.MaxModules.init -> void
+Economicon.Persistence.ReplayReadLimits.MaxReplayBytes.get -> int
+Economicon.Persistence.ReplayReadLimits.MaxReplayBytes.init -> void
+Economicon.Persistence.ReplayReadLimits.ReplayReadLimits() -> void
+override Economicon.Persistence.ReplayReadLimits.Equals(object? obj) -> bool
+override Economicon.Persistence.ReplayReadLimits.GetHashCode() -> int
+override Economicon.Persistence.ReplayReadLimits.ToString() -> string!
+static Economicon.Persistence.ReplayReadLimits.operator !=(Economicon.Persistence.ReplayReadLimits? left, Economicon.Persistence.ReplayReadLimits? right) -> bool
+static Economicon.Persistence.ReplayReadLimits.operator ==(Economicon.Persistence.ReplayReadLimits? left, Economicon.Persistence.ReplayReadLimits? right) -> bool
 const Economicon.Persistence.CommandLogWriter.Format = 1 -> int

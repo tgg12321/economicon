@@ -75,8 +75,23 @@ build reads.
 the command log as one span for `CommandLogReader`, and the checkpoints. A replay is a file, so it is
 untrusted input however it was made. Every number is read with `Economicon.Core`'s bounds-checked
 `ByteReader`, and anything else - the wrong four opening bytes, a version this build does not read, a
-module list or a chunk longer than the file, a chunk cut short - is a `ByteFormatException` naming the byte
-it was refused at, never another exception and never a crash.
+module list or a chunk longer than the file, a chunk cut short, bytes after the last chunk that cannot open
+a chunk of their own - is a `ByteFormatException` naming the byte it was refused at, never another exception
+and never a crash.
+
+The sizes it accepts are the caller's, in a `ReplayReadLimits` it passes in, never constants of this build: a
+host reading a replay from somewhere it trusts less hands over tighter numbers. There are three, with the
+defaults a game gets:
+
+| Limit | Default | What it bounds |
+|-------|---------|----------------|
+| `MaxReplayBytes` | 64 MiB | The whole file, counted as the bytes arrive, so a stream that reports its length wrongly gets no byte past it |
+| `MaxModules` | 256 | How many modules the head may name |
+| `MaxChunkBytes` | 4 MiB | How many bytes one chunk may carry |
+
+Nothing else needs a number: the command log and the checkpoints are read out of the file's own bytes, so
+neither can come to more than the file was allowed to be. Both arrays are sized by a counting pass over the
+chunks before either is made, so reading a replay holds the file and one copy of its command log.
 
 ## What it promises
 
