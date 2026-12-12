@@ -29,6 +29,10 @@ internal sealed class SystemStoreAccess
     // The run order of the system now running.
     private int _running = NoSystem;
 
+    // The publication whose copy is running inside the publish step, which reads the stores it declared and
+    // nothing else; none the rest of the time.
+    private RegisteredPublication? _publication;
+
     private SystemStoreAccess(
         Schedule schedule,
         IWorldStore[][] reads,
@@ -53,7 +57,11 @@ internal sealed class SystemStoreAccess
     /// </summary>
     /// <exception cref="WorldLoadException">A system or an action declared a store no module registered.</exception>
     internal static SystemStoreAccess Of(
-        Schedule schedule, WorldStores stores, RegisteredCommands commands, bool checks)
+        Schedule schedule,
+        WorldStores stores,
+        WorldPublications publications,
+        RegisteredCommands commands,
+        bool checks)
     {
         // The actions first: the command step declares what they declared, so an ID no module registered is
         // named with the action that declared it rather than with the step that runs it.
@@ -75,6 +83,8 @@ internal sealed class SystemStoreAccess
             {
                 store.CheckedBy(access);
             }
+
+            publications.CheckedBy(access);
         }
 
         return access;
@@ -116,6 +126,23 @@ internal sealed class SystemStoreAccess
 
         Declare(_reads[order], DeclaredAccess.None);
         Declare(_writes[order], DeclaredAccess.None);
+    }
+
+    /// <summary>
+    /// Before a publication's copy runs inside the publish step: the stores it declared are its to read.
+    /// The step itself declares none, so a column of any other store is refused.
+    /// </summary>
+    internal void EnterPublication(RegisteredPublication publication)
+    {
+        _publication = publication;
+        Declare(publication.Reads, DeclaredAccess.Read);
+    }
+
+    /// <summary>After the copy ran, whatever it did: the stores it declared are nobody's again.</summary>
+    internal void LeavePublication(RegisteredPublication publication)
+    {
+        Declare(publication.Reads, DeclaredAccess.None);
+        _publication = null;
     }
 
     /// <summary>
@@ -196,6 +223,14 @@ internal sealed class SystemStoreAccess
             return;
         }
 
+        if (_publication is { } publication)
+        {
+            throw new StoreAccessException(
+                $"Publication '{publication.Id}' of module '{publication.Module}' reads store '{store}' "
+                + "without declaring it: a publication names every store it copies a column of among the "
+                + "stores it reads.");
+        }
+
         throw new StoreAccessException(
             _actions.Running
                 ? _actions.ReadRefusal(store)
@@ -203,15 +238,42 @@ internal sealed class SystemStoreAccess
                     + "names every store it reads or writes when it is declared.");
     }
 
+    /// <summary>
+    /// A store's bytes are being read back into it, which replaces every value it holds. A host does it
+    /// between two ticks; no system may, whatever it declared, because the rows and values it is holding
+    /// would move under it.
+    /// </summary>
+    /// <exception cref="StoreAccessException">A system is running.</exception>
+    internal void Restoring(NamespacedId store)
+    {
+        if (_running == NoSystem)
+        {
+            return;
+        }
+
+        throw new StoreAccessException(
+            $"Something reads bytes back into store '{store}' while system '{_schedule.IdAt(_running)}' is "
+            + "running: a store is restored between two ticks, never during one.");
+    }
+
     /// <summary>A store is being written, which only the run of a system that declared the write may do.</summary>
     /// <exception cref="StoreAccessException">
-    /// No system is running, or the system or action that is did not declare the store to write.
+    /// No system is running, a publication's copy is running (a publication only reads), or the system or
+    /// action that is running did not declare the store to write.
     /// </exception>
     internal void Writing(NamespacedId store, DeclaredAccess declared)
     {
         if (declared == DeclaredAccess.Write)
         {
             return;
+        }
+
+        if (_publication is { } publication)
+        {
+            throw new StoreAccessException(
+                $"Publication '{publication.Id}' of module '{publication.Module}' writes store '{store}': a "
+                + "publication only reads the columns it copies, and the frame it is copied for never writes "
+                + "back to the world.");
         }
 
         if (_actions.Running)

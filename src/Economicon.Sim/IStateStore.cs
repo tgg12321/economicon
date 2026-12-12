@@ -27,6 +27,13 @@ public interface IStateStore
     public ulong Hash();
 
     /// <summary>
+    /// Whether something wrote the store since its last hash, so its next hash hashes it again rather than
+    /// giving the hash it has (design section 6). It is state of the world in its own right: a snapshot
+    /// keeps every store's mark, so a loaded world hashes exactly what the saved world would have.
+    /// </summary>
+    public bool WrittenSinceItsLastHash { get; }
+
+    /// <summary>
     /// How many times the store was really hashed. It stays still while <see cref="Hash"/> is answered with
     /// the hash the store already has, which is how a test or a report sees that unchanged state costs nothing.
     /// </summary>

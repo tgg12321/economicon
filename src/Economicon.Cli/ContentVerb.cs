@@ -14,6 +14,12 @@ internal enum ContentVerb
     /// <summary>List the rules the set's defs carry, compiled, each beside where it was written.</summary>
     Rules,
 
+    /// <summary>Print one def by its ID: its slot and every field beside where its value was written.</summary>
+    Def,
+
+    /// <summary>Print the table mapping each loaded def's dense ID back to its <c>pack:name</c>.</summary>
+    Ids,
+
     /// <summary>
     /// Write the JSON Schema of every registered def type into a folder, for a modder's editor. Reads no
     /// pack: what a def file may hold comes from the def types alone.

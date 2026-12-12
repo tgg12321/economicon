@@ -62,6 +62,20 @@
       ],
       "additionalProperties": false
     },
+    "source": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$"
+        }
+      },
+      "required": [
+        "from"
+      ],
+      "additionalProperties": false
+    },
     "output": {
       "type": "string",
       "maxLength": 8192

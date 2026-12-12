@@ -19,7 +19,7 @@ internal sealed record ValueDef
 
     public required string Label { get; init; }
 
-    public required NamespacedId Needs { get; init; }
+    public required ContentRef Needs { get; init; }
 
     /// <summary>A rule, which a def file writes as one text value whatever the rule says.</summary>
     public required StepFormula Output { get; init; }

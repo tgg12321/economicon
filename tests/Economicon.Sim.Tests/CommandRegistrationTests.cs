@@ -58,6 +58,40 @@ public class CommandRegistrationTests
         Assert.That(world.SystemCount, Is.EqualTo(1));
     }
 
+    // What a host hands a session, a command log's header or a scripted command to resolve a pack:name by:
+    // the types the world's modules registered, the engine's own set-tunable among them, in the order they
+    // registered. A module's registration order is the modules' dependency order, so the list reads the
+    // same in every process.
+    [Test]
+    public void CommandTypes_OfAWorld_AreTheOnesItsModulesRegisteredAndTheEnginesOwn()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new PostingsModule()]);
+
+        var types = new NamespacedId[world.CommandTypeCount];
+        for (var order = 0; order < types.Length; order++)
+        {
+            types[order] = world.GetCommandType(order);
+        }
+
+        Assert.That(types, Is.EqualTo(new[]
+        {
+            new NamespacedId(PostingsModule.Post),
+            new NamespacedId(PostingsModule.PostToAnEmptyRow),
+            new NamespacedId(PostingsModule.PostToAnAccount),
+            new NamespacedId(Tunables.CommandType),
+        }));
+    }
+
+    [Test]
+    public void GetCommandType_OfAnOrderTheWorldHasNot_IsRefused()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new PostingsModule()]);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => world.GetCommandType(world.CommandTypeCount));
+    }
+
     private static WorldAction<Posting> AddPosting(ModuleBuilder builder, string ledger, string action)
     {
         var store = builder.AddTableStore(new NamespacedId(ledger), PostingsModule.Rows, typeof(long));

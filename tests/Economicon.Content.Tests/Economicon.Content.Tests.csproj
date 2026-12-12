@@ -9,7 +9,17 @@
     <!-- While a background collection runs, an allocation test can read bytes nobody allocated
          (ContentPackAllocationTests, CompiledRuleAllocationTests; Allocation.Measure refuses to measure in such a host). -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- The culture tests of the database and of the operations need a culture object named tr-TR;
+         invariant globalization refuses to make one unless this is off (WhileTheCultureIs,
+         work/m1-rng-ids/questions.md A6). -->
+    <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- The two test helpers these tests share with Economicon.Core.Tests, rather than a copy of each: a
+         culture held for the length of a test, and several threads reading one thing at once. -->
+    <Compile Include="../Economicon.Core.Tests/WhileTheCultureIs.cs" Link="WhileTheCultureIs.cs" />
+    <Compile Include="../Economicon.Core.Tests/Jobs/CallerThreads.cs" Link="CallerThreads.cs" />
+  </ItemGroup>
   <ItemGroup>
     <!-- The fuzz target for the reader (design section 11; the version line is already in quality/Packages.props). -->
     <PackageReference Include="CsCheck" />
@@ -32,5 +42,13 @@
       machine and from a path no checkout layout decides, as TestMod.dll is copied for the benchmark tests.
     -->
     <Content Include="../../testmods/packs/**/*" LinkBase="testpacks" CopyToOutputDirectory="PreserveNewest" />
+    <!--
+      Every sample pack that brings no def types of its own - a data mod is files alone - copied the same way
+      and for the same reason. The base pack is excluded because it arrives through its project reference,
+      which is how its def types get here; this line names no mod, so nothing in the build says which mod's
+      files it carries.
+    -->
+    <Content Include="../../samples/*/pack/**/*.json" Exclude="../../samples/SampleBasePack/pack/**/*.json"
+             LinkBase="samplepacks" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

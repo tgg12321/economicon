@@ -130,14 +130,19 @@ public static class CoreLoadTrail
             // leaves the store-access check out of (EngineSuite.cs).
             ChecksStoreAccess = false,
         }.Build();
+        // Played and not stepped, as every world of this binary but a benchmark scenario's is: one player
+        // slot over a loopback transport (principle 6). The section's lines are the world's own store
+        // hashes, which playing a world rather than stepping it does not move - and that is what the
+        // comparison between machines would show if it ever did.
+        var session = OnePlayerSession.Over(world, commandLog: null);
         for (var fill = 0; fill < load.FillTicks; fill++)
         {
-            world.Advance();
+            OnePlayerSession.PlayOneTick(session);
         }
 
         for (var tick = 0; tick < ticks; tick++)
         {
-            world.Advance();
+            OnePlayerSession.PlayOneTick(session);
             WriteTheTicksHashes(trail, world.HashTrail);
         }
     }

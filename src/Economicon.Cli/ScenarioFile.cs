@@ -14,20 +14,23 @@ namespace Economicon.Cli;
 /// refused whole, naming the file and the field or position, and nothing is built or run
 /// (docs/formats/scenario-file.md).
 /// </summary>
-internal sealed record ScenarioFile(
+internal sealed partial record ScenarioFile(
     string Path,
     NamespacedId Name,
     IReadOnlyList<ScenarioModule> Modules,
     WorldSeed Seed,
     int Ticks,
+    int Slots,
     ScenarioSettings Settings,
+    IReadOnlyList<ScenarioCommand> Commands,
     IReadOnlyList<ScenarioAssertion> Assertions)
 {
     /// <summary>
     /// The format this engine reads. A file says which format it is in before anything else is read, so a
     /// file written for a later one is refused as a later format and not as a file with strange fields.
+    /// Format 2 added the player slots a scenario has and the commands it scripts.
     /// </summary>
-    public const int Format = 1;
+    public const int Format = 2;
 
     // A world hash is 64 bits, which is sixteen hexadecimal digits, as report.json and econ hash-trail write it.
     private const int HexDigitsOfAHash = 16;
@@ -137,52 +140,12 @@ internal sealed record ScenarioFile(
         var modules = ModulesOf(path, read.Modules);
         var seed = new WorldSeed(read.Seed ?? throw Missing(path, "seed"));
         var ticks = AtLeast(path, "ticks", read.Ticks, least: 1);
+        var slots = AtLeast(path, "slots", read.Slots, least: 1, whenAbsent: OnePlayerSession.SlotCount);
         return new ScenarioFile(
-            path, name, modules, seed, ticks, SettingsOf(path, read.Settings),
+            path, name, modules, seed, ticks, slots, SettingsOf(path, read.Settings),
+            CommandsOf(path, read.Commands, ticks, slots),
             AssertionsOf(path, read.Assertions, ticks));
     }
-
-    private static ScenarioModule[] ModulesOf(string path, ScenarioModuleJson[]? read)
-    {
-        if (read is null)
-        {
-            throw Missing(path, "modules");
-        }
-
-        if (read.Length == 0)
-        {
-            throw CannotRead(path, "'modules' is empty: a world is built from the modules its scenario names.");
-        }
-
-        var modules = new ScenarioModule[read.Length];
-        for (var i = 0; i < read.Length; i++)
-        {
-            modules[i] = new ScenarioModule(
-                AnId(path, FormattableString.Invariant($"modules[{i}].id"), read[i].Id),
-                AVersion(path, FormattableString.Invariant($"modules[{i}].version"), read[i].Version));
-        }
-
-        return modules;
-    }
-
-    private static ScenarioSettings SettingsOf(string path, ScenarioSettingsJson? read) =>
-        read is null
-            ? ScenarioSettings.Default
-            : new ScenarioSettings(
-                AtLeast(
-                    path, "settings.checkpointInterval", read.CheckpointInterval, 1,
-                    ScenarioSettings.DefaultCheckpointInterval),
-                AtLeast(
-                    path, "settings.hitchBudgetMicroseconds", read.HitchBudgetMicroseconds, 1,
-                    ScenarioSettings.DefaultHitchBudgetMicroseconds),
-                AtLeast(path, "settings.hitchLimit", read.HitchLimit, 0, ScenarioSettings.DefaultHitchLimit),
-                AtLeast(path, "settings.pageSize", read.PageSize, 1, ScenarioSettings.DefaultPageSize),
-                AtLeast(
-                    path, "settings.maximumEntities", read.MaximumEntities, 1,
-                    ScenarioSettings.DefaultMaximumEntities),
-                read.WorkerThreads is null
-                    ? ScenarioSettings.DefaultWorkerThreads
-                    : AtLeast(path, "settings.workerThreads", read.WorkerThreads, least: 1));
 
     private static ScenarioAssertion[] AssertionsOf(string path, ScenarioAssertionJson[]? read, int ticks)
     {

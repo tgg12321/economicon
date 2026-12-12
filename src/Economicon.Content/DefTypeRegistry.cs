@@ -65,7 +65,7 @@ public sealed class DefTypeRegistry
     /// A binder over the def types registered so far. Registration happens before a load, so a def type added
     /// after this call belongs to the next load's binder and not to this one.
     /// </summary>
-    internal DefBinder Binder() => new(ReadWith(JsonTypeInfoResolver.Combine([.. _metadata])), _inOrder);
+    internal DefBinder Binder() => new(JsonTypeInfoResolver.Combine([.. _metadata]), _inOrder);
 
     /// <summary>
     /// How every def file of this load is read, for the stage after binding that reads the rules a def
@@ -183,10 +183,20 @@ public sealed class DefTypeRegistry
     }
 
     /// <summary>
-    /// How every def file is read: the camel-case names a def file writes, matched case-sensitively, and the
-    /// engine's own converters for the two value types a def type is made of, so a def type declares neither.
+    /// How a def file is read where no def is built from it: what checks a def type, what checks a def's
+    /// written fields, and what prints one. A reference read through these resolves to no def at all, which
+    /// is right where nothing reads one.
     /// </summary>
-    internal static JsonSerializerOptions ReadWith(IJsonTypeInfoResolver metadata)
+    internal static JsonSerializerOptions ReadWith(IJsonTypeInfoResolver metadata) =>
+        ReadWith(metadata, DefSlots.Of([]));
+
+    /// <summary>
+    /// How every def file is read: the camel-case names a def file writes, matched case-sensitively, and the
+    /// engine's own converters for the value types a def type is made of, so a def type declares none of
+    /// them. A reference field reads as the dense ID <paramref name="slots"/> gives the def it names, which
+    /// is why one set of options belongs to one load.
+    /// </summary>
+    internal static JsonSerializerOptions ReadWith(IJsonTypeInfoResolver metadata, DefSlots slots)
     {
         var options = new JsonSerializerOptions
         {
@@ -195,7 +205,7 @@ public sealed class DefTypeRegistry
             Converters =
             {
                 new Fixed64JsonConverter(),
-                new NamespacedIdJsonConverter(),
+                new ContentRefJsonConverter(slots),
                 new StepFormulaJsonConverter(),
                 new WholeFormulaJsonConverter(),
                 new RuleConditionJsonConverter(),

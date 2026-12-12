@@ -23,11 +23,21 @@ internal sealed partial class DefBinding(JsonSerializerOptions options, Utf8Json
     private readonly List<ContentError> _faults = [];
     private readonly List<BoundField> _positions = [];
 
+    // The pack:name every reference field named. The record itself holds the target's dense ID alone, and
+    // no dense ID is known while a def file is still being read, so the names are kept here for the stage
+    // that reports an unresolved one and for a printed def (progress.md, T7).
+    private readonly List<BoundReference> _references = [];
+
     // A value's text as characters, for the two things that read one: a number's digits and a reference's
     // ID. One buffer for the whole load rather than a stack buffer per value, because a stack buffer is
     // cleared before it is used - 576 bytes a number, which a load of 200,000 numbers pays for twice over
     // in memory the processor has to write (progress.md, T10).
     private readonly char[] _text = new char[LongestNumberText];
+
+    // One ID per distinct target over the whole load, found by the characters of the file's own bytes. A
+    // pack holds tens of thousands of references and they name a few hundred defs between them, so an ID
+    // per reference is tens of thousands of strings a load pays a collection for (progress.md, T7).
+    private readonly Dictionary<string, NamespacedId> _targets = new(StringComparer.Ordinal);
 
     // The fields of one record type, read off the generated metadata, which never changes, so they are
     // worked out once for a load rather than once per def (progress.md, T9).
@@ -35,6 +45,12 @@ internal sealed partial class DefBinding(JsonSerializerOptions options, Utf8Json
 
     private NamespacedId _typeId;
     private NamespacedId _id;
+    private ContentStage _stage;
+
+    // Whether a required field the def never wrote is a fault here. False for the own fields of a def that
+    // names a parent: what it leaves out may come from its parent, so its resolved form is where that is
+    // judged (DefParents).
+    private bool _requiredFields;
 
     // Which of a record type's fields were written, record by record: a record's own run starts where it was
     // entered, so judging a required field's presence costs integer comparisons rather than reading each
@@ -48,17 +64,22 @@ internal sealed partial class DefBinding(JsonSerializerOptions options, Utf8Json
     /// allocates one of each rather than 20,000; what a finished def took away - its positions and its
     /// faults - was copied out of them before this is called (<see cref="DefBinder"/>).
     /// </summary>
-    public void StartOver(NamespacedId typeId, NamespacedId id)
+    public void StartOver(NamespacedId typeId, NamespacedId id, ContentStage stage, bool requiredFields)
     {
         _typeId = typeId;
         _id = id;
+        _stage = stage;
+        _requiredFields = requiredFields;
         _faults.Clear();
         _positions.Clear();
+        _references.Clear();
         _written.Clear();
         IsClean = true;
     }
 
     public ImmutableArray<BoundField> Positions => [.. _positions];
+
+    public ImmutableArray<BoundReference> References => [.. _references];
 
     /// <summary>
     /// What is wrong with the def, in the one order the whole load reports in: the line each fault is at, and
@@ -99,9 +120,10 @@ internal sealed partial class DefBinding(JsonSerializerOptions options, Utf8Json
         }
     }
 
-    /// <summary>One field as a def or a nested record of it wrote it.</summary>
-    private void CheckField(DefField[] fields, ContentValue member, FieldPath at)
+    /// <summary>One field as a def or a nested record of it stands, from one file or from a merge.</summary>
+    private void CheckField(DefField[] fields, MergedField written, FieldPath at)
     {
+        var member = written.Member;
         var value = member.Child(0);
 
         // By the file's own bytes, so the name of a field costs no string: a pack of 20,000 defs writes
@@ -126,39 +148,26 @@ internal sealed partial class DefBinding(JsonSerializerOptions options, Utf8Json
             writer.WritePropertyName(field.Written);
         }
 
-        WriteValue(field.Holds, fieldAt, value);
+        WriteValue(field.Holds, fieldAt, value, written.Nested);
     }
 
-    // A name no field of the def type carries: one of the two the loader itself read, one kept for a feature
-    // still to come, or a mistake. Off the walk's own path, because it is the one place a field's name has to
-    // become a string and nothing in a pack that loads ever reaches it.
+    // A name no field of the def type carries: one the loader itself reads off the entry, or a mistake. Off
+    // the walk's own path, because it is the one place a field's name has to become a string and nothing in
+    // a pack that loads ever reaches it.
     private void CheckUnknownField(ContentValue member, ContentValue value, FieldPath at)
     {
-        // Only on the def itself: inside a nested record these are fields like any other, so a
-        // stray one is reported rather than quietly passed over. By the file's bytes, because every def
-        // writes both of them and nothing else here is reached by a def that loads.
-        if (at.Text.Length == 0 && IsTheLoaders(member.RawText))
+        // Only on the def itself: inside a nested record a reserved name is a field like any other, so a
+        // stray one there is reported rather than quietly passed over. A def type may declare none of these
+        // names (DefTypeRegistry), so a name found here is never one of the def type's own.
+        if (at.Text.Length == 0 && ReservedFieldNames.AreTheLoaders(member.RawText))
         {
-            return;
-        }
-
-        var name = member.Text;
-
-        // Also only on the def itself: inheritance and patching read these off a def, so a def type may
-        // declare none of them (DefTypeRegistry) and a pack that writes one is told now rather than
-        // having its value quietly read as a field (questions.md, A5).
-        if (at.Text.Length == 0 && ReservedFieldNames.Includes(name))
-        {
-            Fault(ContentErrorKind.ReservedFieldName, value.Where, name,
-                $"'{name}' is one of the field names kept for features still to come " +
-                $"({string.Join(", ", ReservedFieldNames.All)}), so a def may not have a field of its own under it");
             return;
         }
 
         // The def type as the file names it, not the name of the record it binds to: a modder has
         // read the one and never the other. The field path says which record of the def it is in.
-        Fault(ContentErrorKind.UnknownField, value.Where, Join(at.Text, name),
-            $"'{name}' is not a field of '{_typeId}'");
+        Fault(ContentErrorKind.UnknownField, value.Where, Join(at.Text, member.Text),
+            $"'{member.Text}' is not a field of '{_typeId}'");
     }
 
     // A field that is there but wrong is never also reported missing: presence is the name being written,
@@ -167,7 +176,7 @@ internal sealed partial class DefBinding(JsonSerializerOptions options, Utf8Json
     {
         for (var field = 0; field < fields.Length; field++)
         {
-            if (fields[field].Required && !WasWritten(field, mark))
+            if (_requiredFields && fields[field].Required && !WasWritten(field, mark))
             {
                 var path = at.Field(field, fields[field].Name).Text;
                 Fault(ContentErrorKind.MissingField, written.Where, path,
@@ -192,7 +201,7 @@ internal sealed partial class DefBinding(JsonSerializerOptions options, Utf8Json
     private void Fault(ContentErrorKind kind, ContentLocation where, string fieldPath, string message)
     {
         IsClean = false;
-        _faults.Add(new ContentError(kind, ContentStage.Binding, where, message)
+        _faults.Add(new ContentError(kind, _stage, where, message)
         {
             Ids = [_typeId.ToString(), _id.ToString(), fieldPath],
         });
@@ -200,12 +209,6 @@ internal sealed partial class DefBinding(JsonSerializerOptions options, Utf8Json
 
     // The def type, the def's ID and then the field path: what every fault of a bound field is about.
     private static string FieldPathOf(ContentError fault) => fault.Ids[^1];
-
-    // The loader has read these two off the def before it knows which def type this is, so they are not
-    // the def type's to have and not unknown fields either (progress.md, T3: the def file layout).
-    private static bool IsTheLoaders(ReadOnlySpan<byte> name)
-        => name.SequenceEqual(ReservedFieldNames.TypeInBytes)
-        || name.SequenceEqual(ReservedFieldNames.IdInBytes);
 
     // Where in the record type the field with these bytes is, or -1. A dozen span comparisons cost nothing
     // beside the string a name would otherwise become, and a mismatch is settled by the length or the first

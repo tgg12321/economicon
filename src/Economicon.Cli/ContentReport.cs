@@ -42,6 +42,20 @@ internal sealed record ContentReport
     public RuleListing? Rules { get; init; }
 
     /// <summary>
+    /// The one def that was asked about. Left out where no def was asked about, and where the set holds no
+    /// def of that name.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DefPrinted? Def { get; init; }
+
+    /// <summary>
+    /// The dense ID of every loaded def beside its <c>pack:name</c>, in dense-ID order. Left out where the
+    /// table was not asked about.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IdListing? Ids { get; init; }
+
+    /// <summary>
     /// The schemas written, each def type with its file. Left out where no schemas were asked for.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

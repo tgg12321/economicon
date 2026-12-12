@@ -29,9 +29,25 @@ public enum ContentStage
     Binding = 3,
 
     /// <summary>
+    /// Resolving what each def inherits from its parent and what a later pack's operations changed, and
+    /// binding every def that no single file holds whole. It runs only when every def's own fields bound,
+    /// because a def whose own fields are wrong has nothing sound for another def to inherit. Listed in the
+    /// order the stages run, but numbered after the stages that were there before it, so no stage already
+    /// published changes its number.
+    /// </summary>
+    Resolving = 6,
+
+    /// <summary>
     /// Reading the rules the bound defs carry: parsing each one, checking its types against the def that
     /// carries it and the values the caller registered, and compiling it. It runs only when every def of
     /// every pack bound, because a rule reads the fields of its own def and a def that did not bind has none.
     /// </summary>
     Rules = 4,
+
+    /// <summary>
+    /// Looking up what every def refers to among the defs the load has: a reference at the top level of a
+    /// def, inside a list or inside a nested record. It runs only when every def of every pack bound and
+    /// every rule compiled, because a def that did not bind is a reference nobody could resolve anyway.
+    /// </summary>
+    References = 5,
 }

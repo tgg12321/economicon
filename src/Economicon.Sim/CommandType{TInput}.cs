@@ -56,6 +56,8 @@ internal sealed class CommandType<TInput> : CommandType
             : _action.Run(in context, in input);
     }
 
+    internal override bool PayloadReads(ReadOnlySpan<byte> payload) => TryRead(payload, out _);
+
     // The one place a payload's bytes are turned into an input. The format refuses by throwing, which is
     // caught here and nowhere else: this is the boundary untrusted bytes cross, and past it an input is a
     // value of its type like any other.
