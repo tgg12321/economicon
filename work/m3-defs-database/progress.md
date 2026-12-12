@@ -1387,3 +1387,47 @@ touched; `grep -rni "testmod\|samplebasepack" src/` is empty; no protected or pr
 `engine:defs-lookup` median 0.9204 ms / p99 0.9411 ms / max 0.9425 ms at 0 bytes (budget 2 ms, 29.5 % under
 baseline), `engine:content-load` median 193.8 ms / p99 and max 233.3 ms (budget 400 ms, 44.7 % under), two
 baseline lines added and none re-recorded.
+
+## 2026-12-12 - T9: the `content-read` bench shape guard brought up to `ContentRef`
+
+**What changed.** `tests/Economicon.Cli.Tests/ContentReadLoadTests.cs` only. T7 moved the four bench records'
+reference fields from `NamespacedId` to `ContentRef` and left the two tests that guard that pack's shape
+behind, which is what adversary round 1 found (both `[Category("Slow")]`, so the fast gate stayed green while
+the full gate and CI went red).
+
+- `DefTypes_EachOfTheLoadsFourRecords_HasTenFieldsOfWhichTwoAreReferences` counts fields of type
+  `ContentRef`, so each of the four records still has 10 fields of which exactly
+  `ContentReadLoad.ReferencesPerDef` (2) are references: a record that loses a field or a reference fails
+  here again instead of quietly measuring less work than the 400 ms budget was set for.
+- `Load_TheLoadsPack_BindsAValueOfEverySupportedFieldKind` no longer asserts the reference's *text* starts
+  with `contentread:` (a `ContentRef` prints `content 15001`). It now proves the reference really resolves:
+  the database's content section names the def the dense ID points to (a name starting with
+  `contentread:thing-`, so a def of the pack and of the referring def's own type, which is what
+  `ContentReadPack.Next` writes), and `Get<ContentReadThing>(thing.Needs)` returns a def whose own reference
+  also carries content. The old assertion could not fail on an unresolved reference; this one cannot pass on
+  one.
+- `using Economicon.Core;` went with `NamespacedId`: the file's remaining types come from
+  `Economicon.Content` and the compiler (IDE0005) is an error here.
+
+**Evidence.** Red first: `dotnet test tests/Economicon.Cli.Tests -c Release --filter
+"FullyQualifiedName~ContentReadLoadTests"` failed 5 of 17 (the four `TestCase`s expecting 2 references and
+finding 0, and the text assertion reading `content 15001`). Green after: 17 of 17 passed, 2 s.
+`pwsh -NoProfile -File scripts/check.ps1` GREEN in 20.5 s. `pwsh -NoProfile -File scripts/check.ps1 -Full`
+GREEN in 428.7 s on the owner's PC (build 31.1 s, tests (all) 395.4 s, guard scan 2.1 s) - the run adversary
+round 1 found red is green here now.
+
+**What I looked at.** The resolved reference itself, through the public path a game uses: the failing run
+printed the bound value as `content 15001` and the green run reads dense ID 15001 back out of the database's
+content section as a `contentread:thing-` def, so the benchmark's 40,000 references resolve to real defs of
+its own pack rather than being measured as text. `econ content def` cannot print these defs from the engine
+CLI by design: def types reach the verb through `Program.Run`'s registry, which a game supplies and the
+engine has none of (`tests/Economicon.Cli.Tests/TestModDefsTests.cs:330`).
+
+**Notes for review.** This task added none. The one note the check still lists
+(`src/Economicon.Content/PublicAPI.Unshipped.txt : changed`) is T2's, T6's, T7's and T8's declared public API,
+with its reason in each of those entries.
+
+**No decision record.** Nothing was chosen here: the task restores a guard to the type T7 already decided on
+(A11).
+
+**Follow-ups.** None new. Round 1's four notes stand as written.
