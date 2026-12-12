@@ -17,6 +17,7 @@ Economicon.Content.BoundField.Where.get -> Economicon.Content.ContentLocation
 Economicon.Content.BoundField.Where.init -> void
 Economicon.Content.CanonicalContent
 Economicon.Content.CanonicalContent.Files.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.CanonicalFile>
+Economicon.Content.CanonicalContent.Packs.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.CanonicalPack>
 Economicon.Content.CanonicalContent.WriteTo(string! folder) -> void
 Economicon.Content.CanonicalFile
 Economicon.Content.CanonicalFile.CanonicalFile() -> void
@@ -27,6 +28,15 @@ Economicon.Content.CanonicalFile.Path.get -> string!
 Economicon.Content.CanonicalFile.Path.init -> void
 Economicon.Content.CanonicalFile.Text.get -> string!
 Economicon.Content.CanonicalFile.Text.init -> void
+Economicon.Content.CanonicalPack
+Economicon.Content.CanonicalPack.CanonicalPack() -> void
+Economicon.Content.CanonicalPack.CanonicalPack(string! Id, int Defs) -> void
+Economicon.Content.CanonicalPack.Deconstruct(out string! Id, out int Defs) -> void
+Economicon.Content.CanonicalPack.Defs.get -> int
+Economicon.Content.CanonicalPack.Defs.init -> void
+Economicon.Content.CanonicalPack.Equals(Economicon.Content.CanonicalPack other) -> bool
+Economicon.Content.CanonicalPack.Id.get -> string!
+Economicon.Content.CanonicalPack.Id.init -> void
 Economicon.Content.CheckedEffect
 Economicon.Content.CheckedEffect.Kind.get -> Economicon.Content.RuleEffectKind
 Economicon.Content.CheckedEffect.Target.get -> Economicon.Content.RuleValue!
@@ -627,6 +637,7 @@ const Economicon.Content.RuleParser.MaxDepth = 32 -> int
 const Economicon.Content.RuleParser.MaxLength = 1024 -> int
 override Economicon.Content.BoundField.GetHashCode() -> int
 override Economicon.Content.CanonicalFile.GetHashCode() -> int
+override Economicon.Content.CanonicalPack.GetHashCode() -> int
 override Economicon.Content.ContentError.Equals(object? obj) -> bool
 override Economicon.Content.ContentError.GetHashCode() -> int
 override Economicon.Content.ContentError.ToString() -> string!
@@ -684,6 +695,8 @@ static Economicon.Content.BoundField.operator ==(Economicon.Content.BoundField l
 static Economicon.Content.CanonicalContent.Of(Economicon.Content.ContentLoad! load, Economicon.Content.PackSet! packs, Economicon.Content.DefTypeRegistry! defTypes) -> Economicon.Content.CanonicalContent!
 static Economicon.Content.CanonicalFile.operator !=(Economicon.Content.CanonicalFile left, Economicon.Content.CanonicalFile right) -> bool
 static Economicon.Content.CanonicalFile.operator ==(Economicon.Content.CanonicalFile left, Economicon.Content.CanonicalFile right) -> bool
+static Economicon.Content.CanonicalPack.operator !=(Economicon.Content.CanonicalPack left, Economicon.Content.CanonicalPack right) -> bool
+static Economicon.Content.CanonicalPack.operator ==(Economicon.Content.CanonicalPack left, Economicon.Content.CanonicalPack right) -> bool
 static Economicon.Content.ContentError.NameOf(Economicon.Content.ContentErrorKind kind) -> string!
 static Economicon.Content.ContentError.NameOf(Economicon.Content.ContentStage stage) -> string!
 static Economicon.Content.ContentError.operator !=(Economicon.Content.ContentError? left, Economicon.Content.ContentError? right) -> bool
@@ -776,6 +789,8 @@ virtual Economicon.Content.ContentCheck.Invoke(System.Collections.Immutable.Immu
 ~override Economicon.Content.BoundField.ToString() -> string
 ~override Economicon.Content.CanonicalFile.Equals(object obj) -> bool
 ~override Economicon.Content.CanonicalFile.ToString() -> string
+~override Economicon.Content.CanonicalPack.Equals(object obj) -> bool
+~override Economicon.Content.CanonicalPack.ToString() -> string
 ~override Economicon.Content.ContentLocation.Equals(object obj) -> bool
 ~override Economicon.Content.ContentReadResult.Equals(object obj) -> bool
 ~override Economicon.Content.ContentReadResult.ToString() -> string

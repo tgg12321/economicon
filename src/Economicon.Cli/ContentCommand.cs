@@ -61,12 +61,17 @@ internal static partial class ContentCommand
                 ? ContentLoad.Of(packs, defTypes, new RuleValueCatalogue([]))
                 : null;
 
-            return Written(asked, Reported(asked, packs, load, defTypes), output, error);
+            if (ReasonItCouldNotWrite(asked, packs, load, defTypes, out var wrote) is { } why)
+            {
+                return AnEngineError(error, why);
+            }
+
+            return Reported(asked, Report(asked, packs, load, defTypes, wrote), output, error);
         }
     }
 
     /// <summary>Writes what the run found, as JSON or as text, and says how the run ended.</summary>
-    private static int Written(
+    private static int Reported(
         ContentOptions asked, ContentReport report, TextWriter output, TextWriter error)
     {
         if (asked.Json)
@@ -86,8 +91,12 @@ internal static partial class ContentCommand
         return report.Ok ? ExitCode.Ok : ExitCode.ContentFaults;
     }
 
-    private static ContentReport Reported(
-        ContentOptions asked, PackSet packs, ContentLoad? load, DefTypeRegistry? defTypes) => new()
+    private static ContentReport Report(
+        ContentOptions asked,
+        PackSet packs,
+        ContentLoad? load,
+        DefTypeRegistry? defTypes,
+        ContentWritten? wrote) => new()
         {
             Ok = load?.Ok ?? packs.Ok,
             GameVersion = asked.Game?.ToString(),
@@ -103,6 +112,7 @@ internal static partial class ContentCommand
             // verb's own code for a name it could not find.
             Def = asked.Verb == ContentVerb.Def ? Printed(asked, load, defTypes, asked.Id!.Value) : null,
             Ids = IdsOf(asked, load),
+            Written = wrote,
             Errors = Reported(load?.Errors ?? packs.Errors, asked),
         };
 
@@ -250,6 +260,11 @@ internal static partial class ContentCommand
             WriteIds(ids, report.DefsChecked, output);
         }
 
+        if (report.Written is { } wrote)
+        {
+            WriteWritten(wrote, output);
+        }
+
         WriteFaults(report.Errors, output);
     }
 
@@ -331,6 +346,7 @@ internal static partial class ContentCommand
         error.WriteLine("       econ content rules <pack>... [the same options]");
         error.WriteLine("       econ content def --id <pack:name> <pack>... [the same options]");
         error.WriteLine("       econ content ids <pack>... [the same options]");
+        error.WriteLine("       econ content write --out <folder> <pack>... [the same options]");
         error.WriteLine($"Got: econ content {string.Join(' ', options)}");
 
         // A pack's own kind and the game's version are things only the caller knows: the engine has no game
@@ -341,6 +357,9 @@ internal static partial class ContentCommand
             + "--player-order must name every pack exactly once and replaces the pack ID tie-break.");
         error.WriteLine(FormattableString.Invariant(
             $"--limit is at least 1 and {ContentOptions.DefaultLimit} by default; --skip pages through whichever list the verb prints."));
+        error.WriteLine(
+            "--out <folder> is where write puts the packs it writes, one folder per pack of the load; it is "
+            + "made if it does not exist, and a file already there under a pack's name is overwritten.");
         error.WriteLine(
             "Exit codes: 0 no faults, 1 content faults, 2 usage error, 3 engine error, 4 no def of that name.");
         return ExitCode.UsageError;

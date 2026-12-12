@@ -55,6 +55,13 @@ internal sealed record ContentReport
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IdListing? Ids { get; init; }
 
+    /// <summary>
+    /// The folder the loaded content was written to and the packs written there. Left out where no write was
+    /// asked for, and where the content has faults and so has no canonical form.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ContentWritten? Written { get; init; }
+
     /// <summary>Every fault of the pack set.</summary>
     public required FaultListing Errors { get; init; }
 }

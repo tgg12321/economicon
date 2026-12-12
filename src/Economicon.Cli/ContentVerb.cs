@@ -19,4 +19,7 @@ internal enum ContentVerb
 
     /// <summary>Print the table mapping each loaded def's dense ID back to its <c>pack:name</c>.</summary>
     Ids,
+
+    /// <summary>Write the loaded content back out as packs in the canonical form.</summary>
+    Write,
 }

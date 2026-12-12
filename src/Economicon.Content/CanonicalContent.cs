@@ -21,13 +21,23 @@ public sealed class CanonicalContent
     /// <summary>The one def file a pack is written as, holding that pack's defs in slot order.</summary>
     private const string DefsFile = "defs/defs.json";
 
-    private CanonicalContent(ImmutableArray<CanonicalFile> files) => Files = files;
+    private CanonicalContent(ImmutableArray<CanonicalFile> files, ImmutableArray<CanonicalPack> packs)
+    {
+        Files = files;
+        Packs = packs;
+    }
 
     /// <summary>
     /// The written files in canonical order: each pack of the load in load order, its manifest first and its
     /// defs after it.
     /// </summary>
     public ImmutableArray<CanonicalFile> Files { get; }
+
+    /// <summary>
+    /// The packs written, in load order, each with how many defs its folder holds. This is what a tool
+    /// reports about a write without reading the files back.
+    /// </summary>
+    public ImmutableArray<CanonicalPack> Packs { get; }
 
     /// <summary>
     /// The canonical form of content that has loaded without faults. The packs are needed beside the load
@@ -56,16 +66,17 @@ public sealed class CanonicalContent
         var bySlot = BySlot(load, database);
         var byPack = ByPack(bySlot);
         var files = ImmutableArray.CreateBuilder<CanonicalFile>(packs.Packs.Length * 2);
+        var written = ImmutableArray.CreateBuilder<CanonicalPack>(packs.Packs.Length);
         foreach (var pack in packs.Packs)
         {
             var id = pack.Manifest.Id;
+            var defs = byPack.TryGetValue(id, out var held) ? held : [];
             files.Add(new CanonicalFile($"{id}/{PackManifest.FileName}", ManifestText(pack.Manifest)));
-            files.Add(new CanonicalFile(
-                $"{id}/{DefsFile}",
-                DefsText(byPack.TryGetValue(id, out var defs) ? defs : [], bySlot, defTypes, options)));
+            files.Add(new CanonicalFile($"{id}/{DefsFile}", DefsText(defs, bySlot, defTypes, options)));
+            written.Add(new CanonicalPack(id, defs.Count));
         }
 
-        return new CanonicalContent(files.DrainToImmutable());
+        return new CanonicalContent(files.DrainToImmutable(), written.DrainToImmutable());
     }
 
     /// <summary>
