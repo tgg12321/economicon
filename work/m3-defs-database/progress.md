@@ -1494,3 +1494,25 @@ The build really used this worktree's engine, not the main checkout's: the game 
 `$(EngineRoot)src/Economicon.Core/Economicon.Core.csproj`, and the `Economicon.Core.dll` beside the Release
 game is byte-identical to this worktree's (`sha256 600fe6b0...`) and differs from `../economicon`'s
 (`92339053...`).
+
+### The full gate's "before" time (not measured, at finish)
+
+goal.md asks the summary to state the full gate's time before and after. The after is measured
+(GREEN in 486.4s in this worktree, and the adversary's independent run GREEN in 404.7s). The before, at the
+branch's merge base with `main` (`6eca925`), was **abandoned**: every way to get it is closed off.
+
+- A second checkout inside the repo (`.claude/worktrees/gate-before`) puts a duplicate copy of the committed
+  sample pack in the tree, so `tests/Economicon.Quality.Tests/CommittedPackTests.cs` fails with
+  `pack/pack.json:4:9: duplicate-pack-id: two packs both call themselves 'sample'`, and the second test there
+  faults on `DuplicatePackId` instead of `DependencyVersionMismatch`. Tried, red, worktree removed.
+- A checkout outside the repo is a blocked write.
+- Detaching this worktree to the merge base needs the gate to run in the background for ~8 minutes. The stop
+  hook runs its own gate in the same worktree at the end of every turn, and the two builds fight over
+  `artifacts/Economicon.Analyzers.dll` (MSB3021/MSB3027, "locked by csc"), which reads as RED. Tried, stopped,
+  worktree returned to the branch and re-checked GREEN in 43.2s.
+
+Cost of not having it: the summary cannot show how much slower this goal made the full gate. What it shows
+instead: the local full gate after (486.4s, with an independent 404.7s run), the fast gate after (43.2s), and
+CI's full gate on every push. Follow-up: give `check.ps1` a way to time an arbitrary commit without a second
+copy of the pack in the tree (for example by pointing the committed-pack test at the repo root rather than
+scanning the whole tree), so the before-and-after comparison goal.md asks for is cheap to produce.
