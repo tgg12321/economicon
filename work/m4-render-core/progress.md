@@ -2582,3 +2582,99 @@ still allocate 0 bytes a frame while an upload is in flight.
 
 ### Follow-ups
 - None new.
+
+## 2026-12-12 - T14: the upload tests hold on a busy PC
+
+**What changed.** Two test-only changes; no `src/` file was touched.
+
+`tests/Economicon.Render.Tests/Uploads.cs` now holds one drain for every fixture, bounded by the work the
+upload has to do instead of by a count of frames. `Uploads.Carry(renderer, target, textures)` runs frames
+until every texture is ready and returns how many frames it took, the most any one of them carried and what
+they carried in all; `Uploads.Finish` is that call with the numbers ignored, so the seven fixtures that only
+want their textures ready are unchanged. Two bounds replace the old `MostFrames = 200`:
+
+- **The work bound.** The bytes the given textures hold are all these frames can have to carry, so a total
+  past that means a texture another test left half-uploaded is being charged to this one, and the test fails
+  saying so. This is the leftover detector adversary finding 4 asks for, and it now covers every fixture that
+  drains, not only this one.
+- **The stall bound.** More than 64 frames in a row carrying nothing fails the test. Every one of those
+  frames is submitted and waited on with `SDL_WaitForGPUFences`, so the upload thread has had a whole GPU
+  round trip to stage into one of the renderer's two staging blocks. A busy PC makes each of those frames
+  longer, never more numerous, which is exactly what a frame count could not say.
+
+`TextureUploadTests` gives every test a renderer, an offscreen target and a readback buffer of its own
+(`[SetUp]`/`[TearDown]`); the App, the log and the 64 MB array of pixels stay fixture-wide in
+`[OneTimeSetUp]`. Four tests deliberately leave a texture half-uploaded (the not-ready, skipped-sprite,
+throwing-dispose and zero-allocation ones); they no longer drain it to be able to dispose it, and no test
+disposes a texture that is not ready. Its upload queue dies with the test's own renderer, and the texture
+itself with the App's device at the end of the fixture. The fixture's private `FramesUntilReady` and its
+`4 * FramesForTheLargestTexture` cap are gone, replaced by `Uploads.Carry`.
+
+The new test `Upload_AtTheSmallestPerFrameShare_IsCarriedOverAsManyFramesAsItTakes` is the red step: a
+1024 by 1024 texture at the smallest per-frame limit a renderer takes (16,384 bytes) carries four of its
+4,096-byte rows a frame, so it needs 256 frames - more than any frame-count cap in the repo allowed. Before
+the change it failed at the 128-frame cap having carried 2,097,152 of 4,194,304 bytes; after it, 256 frames,
+at most 16,384 bytes in one of them, 4,194,304 in all. 1024 by 1024 rather than the largest texture keeps it
+at 4 MB of pixels and 35 ms.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 36.8s on a quiet PC (build 10.0s, tests (fast) 23.6s,
+  guard scan 3.3s), and **GREEN in 38.9s with a second process loading the GPU** (build 10.5s, tests (fast)
+  24.9s, guard scan 3.5s). The load was `econ bench engine-render` run back to back in a second process for
+  the whole gate: 100,000 sprites a frame into a 2560 by 1440 target on direct3d12, NVIDIA GeForce RTX 3090,
+  a 3.68 ms median frame, sharing the agent job's 16 processors with the gate. That is how the adversary found
+  the failure (a GPU-heavy run beside the gate), and the fixture's own numbers under that load were exact:
+  `256 frames, at most 16384 bytes in one of them, 4194304 in all` and
+  `93 frames, at most 2097152 bytes in one of them, 67108864 in all`.
+- The fixture runs 11 of 11 in 134 ms, each test under 40 ms, so everything stays in the fast tier. Nothing
+  was skipped, loosened or marked `[Category("Slow")]`, and no test's assertions changed: the copy still
+  happens off the frame thread, no frame carries more than its share, the largest texture is still split
+  across frames, a not-ready texture's draw is still skipped and counted, and both threads still allocate
+  0 bytes a frame while an upload is in flight.
+
+**The failure it was written for.** Adversary finding 4's chain was: an assertion in
+`Frames_WhileTheLargestTextureIsStillUploading_AllocateNothingOnEitherThread` fails under GPU load, so the
+`Assert.Multiple` throws, so the drain after it never runs, so the shared renderer keeps 2,816 half-uploaded
+rows and the next test reads 113,246,208 bytes against an expected 67,108,864. Reproduced here by making
+that test's first assertion fail on purpose: the test failed as before, and
+`Upload_OfTheLargestTexture_IsSplitAcrossFramesByThePerFrameLimit` still read
+`111 frames, at most 2097152 bytes in one of them, 67108864 in all` - exactly its own texture, with the
+failing test's leftovers gone with that test's renderer. The mutation was reverted with
+`git checkout -- tests/Economicon.Render.Tests/TextureUploadTests.cs`.
+
+**What I looked at.** `econ bench engine-render` from the Release build, whose last tick came back as JSON:
+`{"frameTimeMilliseconds":5.7048,"cpuTimeToSubmitMilliseconds":3.3938,"targetWidth":2560,"targetHeight":1440,
+"drawCalls":8,"batches":8,"spritesDrawn":100000,"spritesSkipped":0,"uploadedBytes":0,...}` - 106,100,000
+sprites over 1,061 frames, 0 hitches, 0 bytes allocated, median 3,683,400 ns against a baseline of
+3,745,800 ns. The renderer the tests now build per test is the same one the CLI drives, and it still draws
+and reports through the bench with no upload left in flight.
+
+### Decisions
+- **A work bound plus a stall bound, not a longer frame count.** A longer cap (say 2,000 frames) would have
+  made the reported failure pass, but it is the same kind of bound: it says nothing about whether the upload
+  is progressing, and the adversary's case was a *leftover*, not a slow upload - a frame count cannot tell a
+  queue carrying someone else's rows from one carrying its own. The bytes the textures hold is a bound the
+  work itself sets: it cannot grow on a busy PC, and crossing it is a real finding. The stall bound is there
+  only so a renderer that stages nothing fails rather than hangs. Measured under the GPU load above, the
+  longest run of frames carrying nothing was 4 of 95 for the largest texture and 1 of 257 for the new test,
+  against the bound of 64 - 16 times the worst run seen. (Measured with a temporary line in `Uploads.Carry`,
+  reverted with `git checkout -- tests/Economicon.Render.Tests/Uploads.cs`.)
+- **A renderer per test rather than a drain in setup.** T14 allows either. A drain in `[SetUp]` would still
+  share one upload queue, so it would have to drain whatever the last test left - paying up to 17 frames of
+  the largest texture's upload before an unrelated test, and leaving the queue's staging blocks in whatever
+  state the previous test ended in. A renderer of its own is structural: there is nothing to carry over. It
+  costs 11 renderer creations in the fixture, and the whole fixture still runs in 134 ms.
+- **1024 by 1024 at the smallest limit for the new test.** The texture had to need more frames than any cap
+  in the repo (200 in `Uploads`, 128 in the fixture) while staying inside the fast tier. The largest texture
+  at the smallest limit would need 4,096 frames and 64 MB; 1024 by 1024 needs 256 frames and 4 MB, which runs
+  in 35 ms. Stated here because it is a size chosen to keep a test cheap.
+
+### Notes for review
+- None added by this task: the guard scan's lines are the same set as before it (no test removed, renamed or
+  skipped, no setting, CI, API or golden file touched; the new test is an addition).
+
+### Follow-ups
+- `tests/TestMod.Presentation.Tests/WidgetSignTests.cs:43` still waits on a frame count
+  (`MostUploadFrames = 200`) for its sign's pixels. Left alone: that texture is 2 pixels, so it needs one
+  chunk in one frame, and 200 frames is not a bound a busy PC can make too small - only a renderer that never
+  stages could reach it, which is what the cap is for.

@@ -232,7 +232,7 @@
         "The upload tests still assert what they asserted (the copy happens off the frame thread, the per-frame share never exceeds the limit, the 4096x4096 texture is split across frames, a not-ready texture's draw is skipped and counted), and the fast check is green."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 4. The workflow doc is explicit: \"The owner games on this PC while agents work ... a check that only holds on an idle PC is wrong\". The adversary's `scripts/check.ps1` went RED in 145.4 s while this session's `-Full` run used the GPU, and the same filter passes 9 of 9 in 76 to 92 ms on a quiet machine, under 24 CPU spinners and under a 12-second GPU load, so it takes a second heavy GPU process to appear."
     }
