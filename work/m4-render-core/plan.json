@@ -180,6 +180,61 @@
       "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 9 and 10 (the on-screen half); goal.md *Approach* 7. Waits on another goal, not on the owner: merge `origin/main` first, and if `m4-platform-input` is not on `main`, leave `blocked_by` as it is, write no question, rewrite status.md and stop; the orchestrating session restarts the autopilot when it lands. Clearing this `blocked_by` is that session's job. goal.md *Risks*: SDL's offscreen or dummy video driver may offer no swapchain, and on macOS the window belongs to the main thread."
+    },
+    {
+      "id": "T11",
+      "title": "`econ bench engine-render` actually runs `sprites-load`, with the suite dispatch tested",
+      "acceptance": [
+        "`dotnet run -c Release --project src/Economicon.Cli -- bench engine-render` runs the `engine-render:sprites-load` scenario and exits 0, and `bench engine-render --json` carries the last frame's report; today both print \"Unknown suite 'engine-render'. Suites: engine, presentation\" because `src/Economicon.Cli/BenchSuites.cs:28-42` has no branch for `EngineSuite.RenderSuiteName` (adversary round 1, finding 1). The `UnknownSuite` message names all three suites.",
+        "A test asserts that every distinct suite prefix in `EngineSuite.Scenarios()` and `PresentationSuite.Scenarios()` is reachable through `BenchSuites.Bench`: the test fails on today's code and catches the next suite added without a branch. No test touches the suite dispatch today (`grep -rn \"BenchSuites\" tests/` is empty).",
+        "The engine suite's own pass still excludes the rendering scene: a test shows `bench engine` lists no `engine-render:` scenario, so a pass of the processor-only scenarios still needs no GPU (`EngineSuite.cs:125-127`, questions.md A5), and `SdlStaysUnloadedTests` still passes for the verbs that do not render.",
+        "T8's bench transcripts are re-taken through the CLI at a committed revision and replace the ones in progress.md, which came from an uncommitted edit: on the owner's PC in Release the scene exits 0 within Q2's answered budget (median 4 ms, 99th percentile 6.9 ms, maximum 13.9 ms) at 0 bytes per frame, and the recorded `engine-render:sprites-load` baseline in `benchmarks/baselines.jsonl` is compared against that run (re-recorded only if the owner's Q2 answer needs it, never to get green).",
+        "The fast check is green."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 1. Goal item 7 (\"`econ bench` has the `sprites-load` scene ... exits 0 within its budget ... Its `--json` output carries the last frame's report\") and *Visibility*'s first bullet are not met from the shipped CLI, and the baseline cannot be judged by any command. Keep the 2560x1440 run brief: the GPU is shared with the owner's games."
+    },
+    {
+      "id": "T12",
+      "title": "The material half of the batch predicate is load-bearing, proved by pixels",
+      "acceptance": [
+        "A test draws two sprites of one texture side by side through two materials that differ in their sampling filter, in both parameter orders, and asserts both `report.Batches == 2` and the pixels: the point-sampled block holds only exact source texels while the smoothed block holds colours that are in neither neighbouring texel. It fails when `&& one.Material == other.Material` is deleted from `SharesABatchWith` (`src/Economicon.Render/SpriteQueue.cs:222`); today that deletion leaves all 117 render tests, 12 CLI rendering tests and 4 mod tests green (adversary round 1, finding 2).",
+        "Goal item 4's second-material case asserts the exact count rather than a bound that 8 trivially satisfies: 10,000 sprites over 8 textures and two materials report exactly 16 draw calls and 16 batches, and the one-material case exactly 8.",
+        "The batching path still allocates 0 bytes per frame after warm-up with `Allocation.Measure`, and the fast check is green."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 2. Goal item 4 (\"Sprites are batched by texture and material\") is behavior a mod reaches through the public API, and a `<=` assertion cannot fail on a predicate that ignores the material. The probe the adversary wrote passed on HEAD and failed 2 of 2 on the mutant."
+    },
+    {
+      "id": "T13",
+      "title": "A split upload's rows land where they belong, read back pixel by pixel",
+      "acceptance": [
+        "A test uploads a texture whose pixels encode their own row and column (pixel (x, y) as `(r: y, g: x, b: 255, a: 255)`) under a per-frame limit that forces at least four chunks, pumps frames until the upload finishes, draws it one to one with point sampling into an offscreen target of the same size and asserts every pixel equals its source. It fails when `y = (uint)chunk.FirstRow` in `TextureUploads.Record` is replaced with `y = 0`; today that mutation leaves every suite green (adversary round 1, finding 3).",
+        "Goal item 5's \"once the upload is done the texture reads back exactly\" is therefore proved on the split path, which is the only path the 4096x4096 case takes; the existing byte-count and readiness assertions stay.",
+        "The frame thread and the staging thread still allocate 0 bytes per frame while an upload is in flight (`Allocation.MeasureEveryThread`), and the fast check is green."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 3. The existing upload tests count bytes a frame and check the texture becomes ready, never what the pixels are afterwards, so a wrong row offset in a multi-frame upload is invisible. A small texture (for example 64 by 256 at a 16,384-byte limit) keeps the test in the fast tier; the adversary's probe ran in 291 ms."
+    },
+    {
+      "id": "T14",
+      "title": "The upload tests hold on a busy PC: bound by work done, and each from a clean queue",
+      "acceptance": [
+        "`TextureUploadTests.Frames_WhileTheLargestTextureIsStillUploading_AllocateNothingOnEitherThread` waits on work done rather than on a frame count (`tests/Economicon.Render.Tests/Uploads.cs:35` bounds the wait at 200 frames, which a second heavy GPU process makes too few), and no test disposes a texture that is still not ready.",
+        "Each upload test starts from an empty upload queue (a renderer of its own, or a drain in setup), so one test's half-uploaded texture cannot be charged to the next: today `Upload_OfTheLargestTexture_IsSplitAcrossFramesByThePerFrameLimit` (`tests/Economicon.Render.Tests/TextureUploadTests.cs:174`) read 113,246,208 bytes against an expected 67,108,864, which is 6,912 rows at 16,384 bytes - 4,096 of its own plus 2,816 left by the test before it.",
+        "Evidence in progress.md that the fast check is green while a second process loads the GPU, taken the way the failure was found (a GPU-heavy run in another worktree alongside it), not on an idle PC. Nothing is skipped, loosened or made `[Category(\"Slow\")]` to get there; a per-frame limit or a texture size chosen to make the test cheaper is stated with its reason.",
+        "The upload tests still assert what they asserted (the copy happens off the frame thread, the per-frame share never exceeds the limit, the 4096x4096 texture is split across frames, a not-ready texture's draw is skipped and counted), and the fast check is green."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 4. The workflow doc is explicit: \"The owner games on this PC while agents work ... a check that only holds on an idle PC is wrong\". The adversary's `scripts/check.ps1` went RED in 145.4 s while this session's `-Full` run used the GPU, and the same filter passes 9 of 9 in 76 to 92 ms on a quiet machine, under 24 CPU spinners and under a 12-second GPU load, so it takes a second heavy GPU process to appear."
     }
   ]
 }

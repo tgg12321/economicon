@@ -2274,3 +2274,100 @@ is what the NULL image case asks for.
 - The present mode is SDL's default VSYNC with no way to ask for another (the decision record above). A game
   that wants an uncapped frame rate will need `m4-frame-pacing` to expose one, together with
   `SDL_WindowSupportsGPUPresentMode` so an unsupported mode is refused with a clear message.
+
+## Adversary round 1 (2026-12-12, branch head `b4e48e3`)
+
+**Verdict: FIX FIRST.** Four findings, all four accepted as tasks (T11 to T14). The adversary ran
+`scripts/check.ps1 -Full` in a worktree of its own at `b4e48e3` and got GREEN in 656.5 s, matching this
+session's own GREEN in 685.4 s; it reverted every mutation and removed its worktree, and the goal branch was
+untouched.
+
+What it probed and could not break, which is the evidence the rest of the goal rests on: zero allocation
+(`Allocation.Measure` over 6, 100 and 1,000 frames at both 10,000 sprites on a 160x96 target and 100,000
+sprites at 2560x1440, 0 bytes each with the upload thread's bytes counted and 0 gen0 collections); frame time
+is not CPU time in disguise (replacing the fence-to-fence interval with the CPU time to submit fails 3 of 120
+render tests); the sort order (making the radix sort unstable fails 3 of 120, removing the sort-key sign flip
+fails 3 of 120); the upload skip (deleting the `!texture.IsReady` skip fails 1 of 120); the resize condition
+(weakening it fails 1 of 120); the mod path through the public API alone with the smallest settings
+`(1, 3, 16_384)`, and each of the three tunable numbers refusing an over-limit value with the limit in its
+message; the frame report's own fields and JSON. Its performance run on a quiet machine, 1,001 measured frames
+of 100,000 sprites at 2560x1440: median 3.753 ms, 99th percentile 4.814, maximum 5.221, 0 bytes, 8 draw calls
+over 8 batches, inside Q2's answered budget (median 4, 99th percentile 6.9, maximum 13.9) and matching the
+recorded baseline (3.746 / 4.888 / 5.471). Scaling: 400,000 sprites give a median of 23.28 ms (linear in
+sprite count, batch count unchanged) and 100,000 sprites at 4096x2160 give 4.168 ms (a 2.4x larger target
+costs about 11 %). It read all 22 "test removed or renamed" notes, the two CI changes and the three
+`PublicAPI.Unshipped.txt` changes against their reasons here and found no guardrail finding.
+
+**The four findings, each a task:**
+
+1. **`econ bench` cannot run `sprites-load` at all** (T11). `BenchSuites.Bench`
+   (`src/Economicon.Cli/BenchSuites.cs:28-42`) dispatches only `PresentationSuite.Name` and `EngineSuite.Name`;
+   there is no branch for `EngineSuite.RenderSuiteName` ("engine-render"), and because `BenchCommand` filters
+   scenarios by the text before the `:` with `StringComparison.Ordinal`
+   (`src/Economicon.Cli/BenchCommand.cs:320-336`), `engine-render:sprites-load` is excluded from the `engine`
+   suite's pass too. Confirmed in this session at HEAD: `dotnet
+   src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine-render` prints `Unknown suite 'engine-render'.
+   Suites: engine, presentation`. Goal item 7 and the first *Visibility* bullet are therefore not met from the
+   shipped CLI, and the `engine-render:sprites-load` baseline in `benchmarks/baselines.jsonl` cannot be judged
+   by any command. `git log -S "RenderSuiteName" -- src/Economicon.Cli/` shows no commit on this branch
+   touching `BenchSuites.cs`, so T8's recorded `econ bench engine-render` transcripts came from an uncommitted
+   edit. No test covers the suite dispatch (`grep -rn "BenchSuites" tests/` is empty), which is why it was
+   never caught. **Accepted in full.** This is a goal item not met, and the transcripts above it in T8 must be
+   re-taken through the CLI before the baseline is trusted.
+2. **The material half of the batch predicate is unprotected** (T12). Deleting `&& one.Material ==
+   other.Material` from `SharesABatchWith` (`src/Economicon.Render/SpriteQueue.cs:222`) - so sprites of one
+   texture through different materials batch into one draw call and half are sampled with the wrong filter -
+   leaves the whole suite green (117 render tests, 12 CLI rendering tests, 4 mod tests all pass on the
+   mutant). Goal item 4's second-material case is asserted as `DrawCalls <= 16`, which 8 trivially satisfies.
+   **Accepted:** goal item 4's promise is real behavior a mod reaches, and a test that cannot fail does not
+   prove it.
+3. **A split upload's row offset is unprotected** (T13). Replacing `y = (uint)chunk.FirstRow` with `y = 0` in
+   `TextureUploads.Record` - so every chunk of a multi-frame upload lands on the texture's first rows and all
+   but the last chunk's worth of the image is wrong - leaves every suite green. Goal item 5's "once the upload
+   is done the texture reads back exactly" is unverified for the split path, which is the only path the
+   4096x4096 case takes: the existing tests count bytes a frame and check the texture becomes ready, never
+   what the pixels are afterwards. **Accepted** for the same reason as T12.
+4. **Two upload tests are bounded by another process's wall-clock progress and share fixture state** (T14).
+   `pwsh -NoProfile -File scripts/check.ps1` in the adversary's worktree, while this session's `-Full` run was
+   also using the GPU, went RED in 145.4 s on
+   `TextureUploadTests.Frames_WhileTheLargestTextureIsStillUploading_AllocateNothingOnEitherThread` ("1
+   textures were still not ready after 200 frames", `tests/Economicon.Render.Tests/Uploads.cs:35`, and then a
+   second failure as the `using` disposed a not-ready texture) and on
+   `Upload_OfTheLargestTexture_IsSplitAcrossFramesByThePerFrameLimit` ("Expected: 67108864 But was:
+   113246208", `tests/Economicon.Render.Tests/TextureUploadTests.cs:174`) - 113,246,208 / 16,384 B a row is
+   6,912 rows, which is 4,096 + 2,816, the previous test's half-uploaded texture still at the head of the
+   shared queue with its bytes charged to this test. The same filter passes 9 of 9 in 76 to 92 ms on a quiet
+   machine, under 24 CPU spinners, and under a 12-second GPU load; it takes a second heavy *GPU* process.
+   **Accepted:** the workflow doc is explicit that "a check that only holds on an idle PC is wrong", and the
+   owner games on this PC while agents work.
+
+**Non-blocking notes from the round, as follow-ups:**
+- `FramesInFlight` is effectively 1: `EndFrame` always waits on the fence, so the number a game or mod is told
+  to tune has no effect today beyond how many buffers are allocated. `m4-frame-pacing` is where a frame really
+  stays in flight.
+- `OffscreenTarget.ReadPixels` omits the null check on `SDL_BeginGPUCopyPass` that every other call site in
+  `Economicon.Render` has.
+- `PassCameras.Forget()` leaves a stale `_worldToClip`; nothing in the repo draws after forgetting.
+- After `Renderer.Dispose()`, disposing a still-not-ready `Texture` throws; no path in the repo reaches it.
+- `Renderer.BytesTheUploadThreadAllocated` is shipped public API only because the allocation tests read it.
+- `RendererSettings` has no defaults factory, so a mod spells out all three `Default*` constants to get the
+  engine's own numbers; `TextureFilter` is a closed enum, so a mod cannot add a sampler (which the
+  moddability rule's "no closed sets" would want once mod-supplied shaders exist, out of scope here).
+- A second material axis (blend mode, shader) means touching `Material`, the batch predicate, the pipeline
+  cache and the 32-bit sort key together; a new pass means editing the fixed pass array and `FrameReport`'s
+  pass list. Agreed, and left: the fixed pass sequence is design section 10's own model.
+- The 99th percentile and maximum have no headroom against a busy machine: a repeat run during a 41-process
+  `dotnet` load gave the same median (3.72 ms) with a 99th percentile of 19.5 ms and a maximum of 54.2 ms.
+  Not a budget breach (the PC is not meant to be that loaded), but `econ bench` cannot report that it ran
+  under load, which `m4-frame-bench` will want.
+- goal.md's owner line "typically in under half a frame" (3.472 ms) is below both the measured median
+  (3.72 to 3.75 ms) and the owner's own Q2 answer of 4 ms. goal.md is the owner's file, so it is not changed
+  here; it goes to him in the summary.
+
+**CI at `b4e48e3`:** [48980959681](https://github.com/tgg12321/economicon/actions/runs/48980959681).
+`check (ubuntu-latest)`, `check (macos-latest)` and `native-aot` green; `check (windows-latest)` red on the
+same four `Economicon.Quality.Tests` watchdog timeouts `main` itself is red on at the merge-base
+(`Build_OfAProjectWithAnUnknownSimTier_...`, `Build_OfAProjectWithNoTierAndTheSameSource_Succeeds`,
+`Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_...`, `Build_OfATypedLogCallWith...`, each a nested
+`dotnet build` stopped after 1 minute or a nested `check.ps1` after 5), with `compare-trails` red as a
+consequence. Every render test passed on that runner. Q3's answer places that work on a side branch, not here.
