@@ -40,10 +40,10 @@ public readonly record struct StoredValue
     /// </summary>
     public static StoredValue OfAContentReference(int denseId) => new(StoredValueKind.ContentReference, denseId);
 
-    /// <summary>
-    /// The value as text: the digits of a whole number or of a dense content ID, and the ten decimal places
-    /// of <see cref="Fixed64.ToString"/> for an exact fraction.
-    /// </summary>
+    /// <summary>A value held as the ID of an entity, which prints as the <c>slot#reuse</c> that names it.</summary>
+    public static StoredValue OfAnEntity(EntityId value) =>
+        new(StoredValueKind.EntityReference, (long)value.Bits);
+
     /// <summary>
     /// The kind as the name of the C# type a store of it holds, which is the name the engine already refuses
     /// a column by and the word a field image writes for its element type.
@@ -56,31 +56,44 @@ public readonly record struct StoredValue
         StoredValueKind.WholeNumber => "long",
         StoredValueKind.ExactFraction => "Fixed64",
         StoredValueKind.ContentReference => "ContentRef",
+        StoredValueKind.EntityReference => "EntityId",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "No value held in a world is of that kind."),
     };
 
-    public override string ToString() => Kind == StoredValueKind.ExactFraction
-        ? Fixed64.FromRaw(_raw).ToString()
-        : _raw.ToString(CultureInfo.InvariantCulture);
+    public override string ToString() => Kind switch
+    {
+        StoredValueKind.ExactFraction => Fixed64.FromRaw(_raw).ToString(),
+        StoredValueKind.EntityReference => EntityId.FromBits((ulong)_raw).ToString(),
+        _ => _raw.ToString(CultureInfo.InvariantCulture),
+    };
 
-    /// <summary>Writes the value as a JSON number, with no property name before it.</summary>
+    /// <summary>
+    /// Writes the value as a JSON number, or as JSON text for an entity ID, with no property name before it.
+    /// </summary>
     /// <param name="writer">The writer, positioned where a value may go.</param>
     /// <exception cref="ArgumentNullException"><paramref name="writer"/> is null.</exception>
     public void WriteTo(Utf8JsonWriter writer)
     {
         ArgumentNullException.ThrowIfNull(writer);
-        if (Kind == StoredValueKind.ExactFraction)
+        switch (Kind)
         {
-            // The digits of ToString as number text, not a double: a Fixed64 holds fractions no double can
-            // round-trip, and ten decimal places are valid JSON number text (FieldImageJson does the same).
-            writer.WriteRawValue(Fixed64.FromRaw(_raw).ToString(), skipInputValidation: true);
-            return;
+            case StoredValueKind.ExactFraction:
+                // The digits of ToString as number text, not a double: a Fixed64 holds fractions no double can
+                // round-trip, and ten decimal places are valid JSON number text (FieldImageJson does the same).
+                writer.WriteRawValue(Fixed64.FromRaw(_raw).ToString(), skipInputValidation: true);
+                break;
+            case StoredValueKind.EntityReference:
+                // Two numbers in one, and the reuse counter is what tells the ID from the dead one before it:
+                // the slot#reuse text is what a reader can compare and look an entity up by.
+                writer.WriteStringValue(ToString());
+                break;
+            default:
+                writer.WriteNumberValue(_raw);
+                break;
         }
-
-        writer.WriteNumberValue(_raw);
     }
 
-    /// <summary>Writes the value as a JSON number under the property <paramref name="name"/>.</summary>
+    /// <summary>Writes the value under the property <paramref name="name"/>, as <see cref="WriteTo(Utf8JsonWriter)"/> does.</summary>
     /// <param name="writer">The writer, positioned inside an object.</param>
     /// <param name="name">The property name to write the value under.</param>
     /// <exception cref="ArgumentNullException"><paramref name="writer"/> is null.</exception>

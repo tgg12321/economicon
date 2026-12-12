@@ -37,6 +37,10 @@ public readonly struct EntityId : IEquatable<EntityId>, IComparable<EntityId>
     // an allocator, never from bits a caller chose, and what a caller may read is the slot and the counter.
     internal ulong Bits => _bits;
 
+    // The way back from Bits, so the slot and counter packing lives in this one file. Not public for the same
+    // reason Bits is not: the bits of an ID come from an allocator, never from a caller.
+    internal static EntityId FromBits(ulong bits) => new((int)(uint)bits, (uint)(bits >> 32));
+
     /// <summary>
     /// Reads an ID from the text <see cref="ToString"/> gives, <c>slot#reuse</c>.
     /// </summary>

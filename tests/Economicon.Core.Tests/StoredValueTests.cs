@@ -35,6 +35,10 @@ public class StoredValueTests
         Assert.That(StoredValue.OfAContentReference(NoContent).ToString(), Is.EqualTo("-1"));
 
     [Test]
+    public void ToString_AnEntityReference_WritesTheSlotAndReuseCounterItNames() =>
+        Assert.That(StoredValue.OfAnEntity(new EntityId(7, 1)).ToString(), Is.EqualTo("7#1"));
+
+    [Test]
     public void Kind_EachWayOfReadingEightBytes_SaysWhichItWas() =>
         Assert.That(
             new[]
@@ -42,9 +46,16 @@ public class StoredValueTests
                 StoredValue.OfAWholeNumber(1).Kind,
                 StoredValue.OfAnExactFraction(Fixed64.One).Kind,
                 StoredValue.OfAContentReference(1).Kind,
+                StoredValue.OfAnEntity(new EntityId(1, 1)).Kind,
             },
             Is.EqualTo(
-                new[] { StoredValueKind.WholeNumber, StoredValueKind.ExactFraction, StoredValueKind.ContentReference }));
+                new[]
+                {
+                    StoredValueKind.WholeNumber,
+                    StoredValueKind.ExactFraction,
+                    StoredValueKind.ContentReference,
+                    StoredValueKind.EntityReference,
+                }));
 
     [TestCase(WhileTheCultureIs.Invariant)]
     [TestCase("en-US")]
@@ -60,6 +71,18 @@ public class StoredValueTests
             StoredValue.OfAContentReference(NoContent));
 
         Assert.That(json, Is.EqualTo("[-7,2.5000000000,3,-1]"));
+    }
+
+    // An entity ID is a slot and the reuse counter that tells a live ID from the dead one that held the slot
+    // before it, so it goes out whole as text instead of as the one number its eight bytes pack it into.
+    [TestCase(WhileTheCultureIs.Invariant)]
+    [TestCase("en-US")]
+    [TestCase("tr-TR")]
+    public void WriteTo_AnEntityReference_WritesItsSlotAndReuseCounterAsText(string culture)
+    {
+        using var _ = new WhileTheCultureIs(culture);
+
+        Assert.That(JsonOf(StoredValue.OfAnEntity(new EntityId(7, 1))), Is.EqualTo("[\"7#1\"]"));
     }
 
     // A Fixed64 written through the thread's culture would come out with that culture's decimal separator and
@@ -99,6 +122,7 @@ public class StoredValueTests
     [TestCase(StoredValueKind.WholeNumber, "long")]
     [TestCase(StoredValueKind.ExactFraction, "Fixed64")]
     [TestCase(StoredValueKind.ContentReference, "ContentRef")]
+    [TestCase(StoredValueKind.EntityReference, "EntityId")]
     public void TextOf_EachKind_NamesTheTypeAColumnOfThatKindHolds(StoredValueKind kind, string expected) =>
         Assert.That(StoredValue.TextOf(kind), Is.EqualTo(expected));
 

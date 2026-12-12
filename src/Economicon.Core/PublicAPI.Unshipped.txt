@@ -577,6 +577,7 @@ Economicon.Core.StoredValue.WriteTo(System.Text.Json.Utf8JsonWriter! writer) -> 
 Economicon.Core.StoredValue.WriteTo(System.Text.Json.Utf8JsonWriter! writer, string! name) -> void
 Economicon.Core.StoredValueKind
 Economicon.Core.StoredValueKind.ContentReference = 2 -> Economicon.Core.StoredValueKind
+Economicon.Core.StoredValueKind.EntityReference = 3 -> Economicon.Core.StoredValueKind
 Economicon.Core.StoredValueKind.ExactFraction = 1 -> Economicon.Core.StoredValueKind
 Economicon.Core.StoredValueKind.WholeNumber = 0 -> Economicon.Core.StoredValueKind
 const Economicon.Core.StateQuery.EntityForm = "pack:name/slot#reuse/field" -> string!
@@ -593,6 +594,7 @@ override Economicon.Core.StoredValue.GetHashCode() -> int
 override Economicon.Core.StoredValue.ToString() -> string!
 static Economicon.Core.StoredValue.OfAContentReference(int denseId) -> Economicon.Core.StoredValue
 static Economicon.Core.StoredValue.OfAWholeNumber(long value) -> Economicon.Core.StoredValue
+static Economicon.Core.StoredValue.OfAnEntity(Economicon.Core.EntityId value) -> Economicon.Core.StoredValue
 static Economicon.Core.StoredValue.TextOf(Economicon.Core.StoredValueKind kind) -> string!
 static Economicon.Core.StoredValue.OfAnExactFraction(Economicon.Core.Fixed64 value) -> Economicon.Core.StoredValue
 static Economicon.Core.StoredValue.operator !=(Economicon.Core.StoredValue left, Economicon.Core.StoredValue right) -> bool

@@ -4,7 +4,7 @@ namespace Economicon.Core;
 
 /// <summary>
 /// What the eight bytes of a value held in a world's state mean, which is what tells a reader how to print
-/// them. Every column of a table store, and every field of a component, is one of these three.
+/// them. Every column of a table store, and every field of a component, is one of these.
 /// </summary>
 public enum StoredValueKind
 {
@@ -23,4 +23,11 @@ public enum StoredValueKind
     /// <c>pack:name</c> is the ID table a snapshot carries.
     /// </summary>
     ContentReference,
+
+    /// <summary>
+    /// The ID of an entity, held as the slot and reuse counter <see cref="EntityId"/> packs into eight bytes.
+    /// Like a dense content ID it means nothing outside its run: a slot is only an entity while the counter
+    /// that came with it is the one the allocator still holds.
+    /// </summary>
+    EntityReference,
 }
