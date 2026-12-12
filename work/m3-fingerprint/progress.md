@@ -355,3 +355,120 @@ of the fingerprint and belongs to T4/T5. The written modded form itself was read
   failed once on a busy PC (`reader.Takes` was 0: the reader thread never got scheduled) and passed on its own
   and in the next full fast run. It is nothing this goal touches; the test waits on another thread making
   progress, which is not something an idle-PC assumption should decide.
+
+## 2026-12-12 - T4: the content fingerprint
+
+**What changed.** `ContentFingerprint` in `Economicon.Sim` turns a loaded content set into three comparable
+parts and one 64-bit value: `Packs` (`FingerprintedPack(string Id, PackVersion Version)` in load order),
+`Modules` (`FingerprintedModule(NamespacedId Id, ModuleVersion Version)` sorted by id) and `ContentHash` (the
+canonical form of every def, hashed). `Of(ContentLoad, PackSet, DefTypeRegistry, IReadOnlyList<Module...>)`
+builds it; `Value` is the one number that stands for the whole; `ToString()` prints `0x` and 16 uppercase hex
+digits; `ReasonItDiffersFrom(other)` returns null when two are equal and otherwise names the first part that
+differs, with what each side holds.
+
+- `src/Economicon.Sim/ContentFingerprint.cs`, `FingerprintedPack.cs`, `FingerprintedModule.cs` (new).
+- `tests/Economicon.Cli.Tests/ContentFingerprintTests.cs` (12 fast tests: the parts, what changes the value,
+  what does not, the three difference messages), `ContentFingerprintRoundTripTests.cs` (2 fast),
+  `SampleDataModFingerprintTests.cs` (2 fast), `ContentFingerprintScaleTests.cs` (1 slow, the timing).
+- `src/Economicon.Content/CanonicalFields.cs`, `CanonicalField.cs` (new) and `CanonicalContent.cs`: the writer
+  works a def type's fields out once per write instead of once per def. Behavior is unchanged; see the
+  decision record below for why and the numbers.
+- `tests/Economicon.Content.Tests/CanonicalContentTests.cs`: one test that a text value far longer than any
+  other still writes the same escapes as a short one, found while measuring the writer.
+- `tests/Economicon.Cli.Tests/PackFolder.cs`: `Manifest` takes an optional `version` so a test can make two
+  packs that differ only in version. Existing callers are untouched.
+
+**How the three parts combine (criterion 1).** The fingerprint is built in `Economicon.Sim`, which already
+holds `StateHash` and the module versions; `Economicon.Content` sits below it and gains no reference and no
+package. The value is `StateHash` over a small canonical text: one `pack <id> <version>` line per pack in load
+order, one `module <id> <version>` line per module sorted by id, then `content 0x<HASH:X16>`. The content hash
+is itself a little-endian fold of the per-file `(path, text)` hashes of `CanonicalContent.Of`, so a def moving
+between files changes it. Packs stay in load order because load order is what decides patch results; modules
+are sorted because a host may register them in any order and that order changes nothing in the sim. There is
+no form-version stamp in the text: the canonical form is pinned by golden files, and a change to it is meant to
+change every fingerprint.
+
+What "affects the sim" leaves out: nothing. Every field of every def type is written and hashed - the rule is
+default-to-include, because a field a def type declares is a field some system can read, and a fingerprint
+that quietly skipped one would call two different content sets the same. Rule values, errors and the ID
+numbering are not in it: they are derived from the defs the hash already covers.
+
+Rejected shapes: taking a prebuilt `CanonicalContent` (a caller could pass one built from other content);
+`IReadOnlyList<IModule>` (the sim's module type is not what a host holds at load); adding `Version` to
+`CanonicalPack` (the canonical form is the def form, not the pack list); a `record struct` for the fingerprint
+itself - record equality over `ImmutableArray` compares array references, so two equal fingerprints would
+have compared unequal. It is a `sealed class` with equality through `Value`.
+
+### Decision: how to close the gap between the fingerprint's 66 ms and its 50 ms budget (T4, 2026-12-12)
+
+**Options:** (a) leave it and park the budget - the measurement is the honest number, and nothing in the frame
+waits on it; (b) cut allocation in the writer - 12.4 MB of text through a `StringBuilder` looked like GC
+pressure; (c) encode escapes into a stack buffer instead of the allocating `JavaScriptEncoder.Encode(string)`;
+(d) work each def type's fields out once per write instead of per def, so `JsonSerializerOptions.GetTypeInfo`
+and `DefFieldType.Of` run once per type rather than 1.5 million times; (e) rewrite the writer to UTF-8 bytes
+in pooled buffers, or generate per-def-type writers.
+
+**Sources:** a scratch timing harness run in Release on the owner's PC over the patched `content-load` fixture
+(24,500 defs, 8,500 mod changes, 12.4 MB of canonical text), measuring each stage separately:
+- the split: `form median 64.3 ms, encode 2.1 ms, hash 0.3 ms` - the hash and the UTF-8 encoding are noise;
+  the canonical form is the whole cost.
+- allocation and a floor: `form median 67.8 ms, allocated 67 MB, gen0 1, builder floor 7.4 ms`. One gen0
+  collection for 67 MB, so (b) was wrong: allocation is not the cost. Appending the same 12.4 M characters to a
+  `StringBuilder` and nothing else takes 7.4 ms, so about 60 ms is the per-value walk - boxed reflection
+  getters, `GetTypeInfo` and `DefFieldType.Of`.
+- (c) measured worse, twice: fingerprint 69.9 ms against a 66.6 ms baseline, form 59.5 ms where the reverted
+  code gave 56.3 ms. `JavaScriptEncoder.Encode(string)` returns the same string when nothing needs escaping,
+  which is almost every value here; the span overload always copies. Reverted with `git checkout --`.
+- (d) measured better: form 67.8 -> 56.3 ms (17%), fingerprint median 66.6 -> 59.7 ms, with the same output
+  (the golden files and all 1225 Content tests unchanged).
+
+**Chosen:** (d), committed as `perf: work out a def type's fields once per write`, and (a) for the rest. (e) is
+a different writer - the remaining cost is per-value reflection and appends, not allocation - and it would
+touch the form that T1 to T3 pinned with golden files, so it is not T4's work. goal.md says a budget miss is
+parked with the numbers and that loosening any budget is the owner's, so the 59.7 ms against 50 ms is Q11.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` -> `GREEN in 42.4s` (`[ok] build 28.4s`,
+`[ok] tests (fast) 12.2s`, `[ok] guard scan 1.8s`). Fast tests: `ContentFingerprintTests` 12 passed in 227 ms,
+`ContentFingerprintRoundTripTests` 2 passed in 151 ms, `SampleDataModFingerprintTests` 2 passed in 159 ms,
+`Of_ATextValueFarLongerThanAnyOther_WritesTheSameEscapesAsAShortOne` 1 passed in 90 ms. After the writer
+change: `dotnet test tests/Economicon.Content.Tests` -> 1225 passed, 40 s; its slow tier 26 passed, 40 s;
+`tests/Economicon.Cli.Tests --filter "TestCategory=Slow&FullyQualifiedName~Content"` -> 44 passed, 36 s.
+
+Criterion by criterion: the three parts and the single value are `ContentFingerprintTests`
+(`Of_TwoPacks_ListsThemInLoadOrder`, `Of_TheSamePackAtAnotherVersion_ChangesThePackListAndTheValue`,
+`Of_AModuleListInAnotherOrder_IsTheSame`, `Of_ADefsFieldChanged_ChangesTheContentHashAndTheValue`,
+`Of_TheSameContentTwice_IsTheSame`). The difference message is `ReasonItDiffersFrom_...` for packs, modules and
+the content hash. The round trip of all three T3 cases keeping the value is
+`ContentFingerprint_TheSampleBasePackWrittenBackOutAndLoadedAgain_IsTheSame`,
+`ContentFingerprint_AModsDefTypeWrittenBackOutAndLoadedAgain_IsTheSame` and
+`ContentFingerprint_TheBasePackUnderTheDataModWrittenBackOutAndLoadedAgain_IsTheSame`.
+
+**Timing, criterion 5.** `ContentFingerprintScaleTests.Of_ThePatchedContentLoad_FingerprintsItAndReportsWhatItTook`,
+Release, owner's PC (the agent job, below normal priority, cores shared with whatever else runs), the patched
+`content-load` fixture, content loaded once outside the timed region, 5 warm-ups and 11 measured passes:
+**median 59.7 ms, fastest 57.9 ms, slowest 64.8 ms, against the provisional 50 ms budget** - 19% over. The test
+asserts nothing about time (only that the value is not zero), so no gate turns red on a busy PC; the budget is
+held by T7's bench scenario, which is why T7 is now blocked on Q11.
+
+**What was looked at.** `econ content validate samples/SampleBasePack/pack samples/SampleDataMod/pack --json`
+prints the pack-list part's own inputs: `"packs":{"total":2,"shown":[{"id":"sample","version":"1.0.0",
+"reason":"id-tie-break"...},{"id":"sample.mod","version":"1.0.0","dependencies":[{"id":"sample"...}],
+"reason":"follows-dependency","follows":"sample"...}]}` - ids and versions in load order, with why each sits
+where it does. `econ content write --out tmp/t4-look ... --json` exits 1 with `nothing to write, no def types
+reached this run`: the standalone CLI still has no def-type registry until the mod loader (M6), the same limit
+T3 recorded, so the content-hash part is only visible in-process today. The values themselves, printed by the
+round-trip tests: the base pack alone `0x86914C4C0B23BFFA`, base plus the data mod `0xD49F64CFF48933F2`, base
+plus TestMod `0xE8B95FF09C8747A0`, each identical before and after the writer's round trip.
+
+**Notes for review.** `src/Economicon.Sim/PublicAPI.Unshipped.txt : changed` - the new public fingerprint value
+and its two part types, which criterion 2 asks for as public API. The other three notes are T2's and keep their
+reasons there.
+
+**Follow-ups.**
+- The content-hash part cannot be printed from the command line until def types reach the CLI. T5 prints what
+  it can and says `defsChecked:false` for the rest; the full fingerprint from a terminal waits on M6.
+- A byte-level writer (UTF-8 into pooled buffers, or generated per-def-type writers, or hashing while writing
+  instead of materialising 12.4 MB of text) is where the next 20 ms would come from, if Q11 says the budget
+  must hold. It changes `Economicon.Content` only, not the form.
+- `CanonicalFields` caches per `JsonSerializerOptions` instance, which is one per write. Caching across writes
+  would save the first def of each type and would be static mutable state, which the determinism rule bans.

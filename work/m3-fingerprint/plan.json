@@ -64,7 +64,7 @@
         "The round trip of all three cases of T3 keeps the fingerprint, and the fingerprint of the patched `content-load` content is timed on the owner's PC in Release with the median written in progress.md beside the 50 ms budget."
       ],
       "depends": ["T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
@@ -107,7 +107,7 @@
       ],
       "depends": ["T6"],
       "passes": false,
-      "blocked_by": null
+      "blocked_by": "Q11"
     },
     {
       "id": "T8",

@@ -173,3 +173,73 @@ message being the NUnit failure text, which is what CI prints.
 **To change it later:** moving the rule into `Economicon.Content` would be an added public method plus its
 `PublicAPI.Unshipped.txt` line; the comparison itself is written against public content API only, so nothing
 in it would change.
+
+## A10 (T4, 2026-12-12): The fingerprint's tests live with the host's tests, in the CLI test project
+
+**Question:** `ContentFingerprint` is in `Economicon.Sim`, over content from `Economicon.Content`, with a
+module list from the host. Where do its tests go: `tests/Economicon.Sim.Tests`, `tests/Economicon.Content.Tests`
+or `tests/Economicon.Cli.Tests`?
+
+**Options:** `Economicon.Sim.Tests` is where the type's own project's tests live, but it has no content
+fixtures: a fingerprint test needs a pack on disk, a loaded `PackSet`, a `DefTypeRegistry` and the sample
+packs, none of which that project can reach without a new reference and a copy of the fixtures.
+`Economicon.Content.Tests` has the pack fixtures but cannot see `Economicon.Sim`, which sits above it, and the
+module list part would have nothing to fill it with. `Economicon.Cli.Tests` already holds every fixture this
+goal names - `PackFolder`, the sample packs copied beside the binary, TestMod's modules and def type, and the
+patched `content-load` bench fixture - because the CLI is the host the goal's other tasks go through.
+
+**Chosen:** `tests/Economicon.Cli.Tests`: `ContentFingerprintTests` (the parts, what changes it and what does
+not), `ContentFingerprintRoundTripTests` (the base pack and TestMod's def type through the writer),
+`SampleDataModFingerprintTests` (the data mod, in a file whose name the sample-pack-name guard allows) and
+`ContentFingerprintScaleTests` (the timing). A fingerprint is a value a host computes, so the host's test
+project is where its tests belong.
+
+**To change it later:** moving them would need the fixtures moved or duplicated; the tests themselves are
+written against public API only, so nothing in them would change.
+
+## Q11 (T4, 2026-12-12): Is 60 milliseconds all right for the content check a game does at load?
+
+**Decision:** The content check takes 60 milliseconds where the plan guessed 50. Keep the guess or take the
+measured number?
+**Why it matters:** It happens once when a game loads its content, never while you play, so no frame waits on
+it. Holding the guess would cost a task spent making it faster.
+**Choices:**
+- **Take the measured number** (recommended): the check stays as it is, and a big modded game spends about six
+  hundredths of a second on it at load.
+- **Hold the guess at 50**: a task goes into making the check faster before this goal ends, and it may not get
+  there without rewriting how content is written out.
+- **Hold the guess and measure less content**: time a smaller pile of content instead; cheapest, but the number
+  then says little about a big modded game.
+**Recommendation:** The 50 was written down before anything was measured, and what it covers happens at load
+and never in a frame. The measured number is the honest one to hold the work to.
+
+**Question:** The fingerprint of the patched `content-load` content (24,500 defs with a mod's 8,500 changes
+over them) has a median of 59.7 ms in Release on the owner's PC, against goal.md's provisional "median <= 50
+ms (the epic, provisional)". Does the budget stay at 50 ms, or is it set from this measurement (for example 70
+ms, which leaves the 17% headroom the other budgets in this repo carry)?
+
+**Context:** The number comes from `ContentFingerprintScaleTests` (`tests/Economicon.Cli.Tests`,
+`[Category("Slow")]`): 5 warm-ups and 11 measured passes of `ContentFingerprint.Of` over the already-loaded
+`engine:patched-content-load` fixture, median 59.7 ms, fastest 57.9 ms, slowest 64.8 ms. Nothing in the test
+asserts a time, so the gate is not red; goal.md's *Performance* section says a miss is parked with the numbers,
+which is this. The cost is not the hash: a split run measured the canonical form at 56.3 ms of it, the UTF-8
+encoding at 2.1 ms and the xxHash3 at 0.3 ms, over 12.4 MB of canonical text. The form is 1.5 million values
+read through `System.Text.Json` metadata getters (one boxed `object` per value) and appended to a
+`StringBuilder`; appending the same 12.4 MB with nothing else takes 4.4 ms, so about 50 ms is the walk itself.
+T4 already took the cheap 11 ms out of it (`CanonicalFields`, below). Getting under 50 ms would mean a
+different writer: UTF-8 bytes into pooled buffers, generated per-def-type writers, or hashing while writing
+instead of materialising the text - a task of its own, in `Economicon.Content`, touching the form every other
+part of this goal is pinned to by golden files.
+
+**Options:**
+- **Set the budget from the measurement (recommended).** T7 commits its first baseline for the owner's PC at
+  the measured median with the usual headroom; nothing in the engine changes. The fingerprint is computed when
+  content loads - once per session, per save and per join - and never per tick or per frame, so 60 ms at load
+  buys nothing back by being 50. A met budget is then tightened and never loosened, as goal.md says.
+- **Keep 50 ms and add a task to reach it.** Honest to the plan, but the plan's 50 was a guess with no
+  measurement behind it, and the work is a writer rewrite whose own risk is the golden files T1 to T3 pinned.
+  T7 cannot commit a baseline until it lands.
+- **Keep 50 ms and measure a smaller fixture.** Cheapest, and the worst of the three: it would make the budget
+  pass by asking it a smaller question, which is the kind of weakening this repo does not do.
+
+**Answer:** _(owner)_
