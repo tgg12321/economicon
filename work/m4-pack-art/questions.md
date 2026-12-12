@@ -85,3 +85,36 @@ reader is handed a source it may not rewind.
 damaged, export it again - which is the reasoning of A3 above. Both shapes have a test.
 **To change it later:** The look-ahead would sit in the pixel-data path and could only improve the message,
 not the verdict; the wedged-chunk test's expected sentence would change with it.
+
+## A6 (T5, 2026-12-12): A target too large for the encoder cannot be made, so no third refusal was added
+**Question:** goal.md asks that a target larger than the encoder's limit give an error naming its size and
+the limit. Where should that refusal live - in the picture writer, or is it already there?
+**Options:** (a) No refusal in the writer. `Renderer.MaxTargetSize` is 4,096 and 4,096 x 4,096 is 16,777,216
+pixels, exactly `PngEncoder.MaxPixels`, and `OffscreenTarget`'s constructor is internal with no
+`InternalsVisibleTo` for `Economicon.Render`, so no caller can hold a target over the limit. The two
+refusals that can be reached are already tested - the renderer's, which names the size and the limit when a
+target is asked for too large, and the encoder's own, which names the pixel count and the limit - and a
+third test ties them together by asserting the largest target the renderer will make is within the
+encoder's limit. (b) Add a size check to `PictureWrites.Save` anyway. It would name the same two numbers,
+but no test could reach it through a real target: only a fake one could, and the writer takes a real
+`OffscreenTarget`. Unreachable code with an unreachable test is what the code-quality rule calls
+speculative.
+**Chosen:** (a). Every path a caller can take is refused and tested; the chain test fails the day the
+renderer's limit is raised past the encoder's, which is the only way the gap could open.
+**To change it later:** A check in `Save` is three lines, and it becomes necessary the moment either limit
+moves or `OffscreenTarget` gains a public constructor.
+
+## A7 (T5, 2026-12-12): Pictures are asked for with a folder, and each is named after its scenario
+**Question:** goal.md leaves the option's name and where it writes to this task. What are they?
+**Options:** (a) `econ bench <suite> --pictures <folder>`, one picture a scenario, named after the scenario
+with its ':' turned into '-' (`engine-render:sprites-load` becomes `engine-render-sprites-load.png`, since
+':' cannot be in a Windows file name). The folder is made if it is not there yet, before the first tick, so
+a pass that cannot keep its pictures is not spent first; a relative folder reaches the report as its full
+path, as the baseline file already does. (b) `--picture <file>`, one file for the whole pass. It reads
+simply for a suite of one drawing scenario, but the rendering suite is meant to grow and the second scene
+would overwrite the first. (c) A new top-level verb, which goal.md rules out.
+**Chosen:** (a). A run names a place, not a file, so a suite of any size writes without collisions, and the
+name of each picture says which scenario it came from. The full path of each goes into the report, under
+`picture`, so a reader never has to work out where it went.
+**To change it later:** The option's name is one case in `BenchOptions.Of`, one line of usage text and the
+tests that quote it; the naming rule is one line in `PictureFiles`.

@@ -766,3 +766,103 @@ workable now.** T5 to T8 each wait on `m4-render-core` reaching main, and on mai
 `work/m4-render-core/` still holds only its `goal.md`, so that goal has not been merged: T5 needs its
 offscreen targets, T6 its staging and blending record, T7 and T8 build on T6. Nothing in this goal is red and
 nothing here needs changing; the next session can pick T5 the moment the drawing work lands.
+
+## T5 (2026-12-12): any offscreen target reads back to a PNG, encoded off the frame thread
+
+`econ bench <suite> --pictures <folder>` now saves what a drawing scenario's last frame drew, as a PNG
+written by the one encoder the field images use, encoded on a thread of its own.
+
+**What changed**
+
+- `PngEncoder.WriteRgba` (`src/Economicon.Core/PngEncoder.cs`): the same encoder, writing colour type 6
+  instead of 2. `Write`'s bytes and its refusal messages are unchanged byte for byte; both public methods
+  are one line over a shared `WriteImage`. No second encoder exists under `src/`.
+- `PictureWrites` (`src/Economicon.Render/PictureWrites.cs`): one slot, one background thread named
+  `economicon:picture-writes`. `Save` reads the target's pixels on the calling thread (the readback needs
+  the device) into a buffer it reuses, hands them over and returns; the encoding and the file write happen
+  on the writer's thread. A failure is sticky and names the path; `Dispose` finishes the picture in flight.
+- `SpritesLoad.SavePicture` (`src/Economicon.Cli/SpritesLoad.cs`) makes the writer on first use and waits
+  for the picture before answering, so the path it returns is a file that is there.
+- `BenchmarkScenario.SavePicture` (`src/Economicon.Core/`), `BenchOptions.Pictures`, `PictureFiles` and
+  `ScenarioReport.Picture` carry the option through `econ bench`: the folder is made before the first tick,
+  the picture is saved after the pass as the pass's other results are read, and its full path is reported.
+
+**Evidence**
+
+- `GREEN in 61.6s` - `[ok] build 23.0s`, `[ok] tests (fast) 34.0s`, `[ok] guard scan 4.5s`.
+- Acceptance 1: `PngEncoderTests.WriteRgba_AnImage_RoundTripsEveryPixel`,
+  `WriteRgba_PixelsWithEveryKindOfAlpha_RoundTripsTheAlphaChannel`; the field images' fingerprint and golden
+  tests were not touched and pass.
+- Acceptance 2: `PictureWriteTests.Save_ATargetJustDrawn_WritesAPngWhoseEveryPixelIsTheTargets` and
+  `Save_ATargetDrawnWithTransparency_WritesThatAlphaAndNotAnOpaqueOne`; the size limit by
+  `Save_TheLargestTargetTheRendererWillMake_IsWithinThePngEncodersLimit` with
+  `PngEncoderErrorTests.WriteRgba_MorePixelsThanTheLimit_ThrowsNamingTheCountAndTheLimit` and the renderer's
+  own refusal (questions.md, A6).
+- Acceptance 3: `Save_APicture_EncodesItOnAThreadThatIsNotTheOneRunningFrames` and
+  `Frames_WhileAPictureIsStillBeingWritten_AllocateNothingOnTheFrameThread`.
+- Acceptance 4: the six tests of `BenchPictureTests`, plus
+  `SpritesLoadTests.SavePicture_AfterAFrame_WritesAPngOfTheSceneOurReaderDecodesToItsSize`.
+
+**What I looked at (acceptance 5)**
+
+`dotnet run -c Release --project src/Economicon.Cli -- bench engine-render --json --pictures <temp folder>`
+wrote `engine-render-sprites-load.png`, 474,287 bytes, and reported
+`"picture":"...\\engine-render-sprites-load.png"` beside `"produced":"106100000 sprites over 1061 frames on
+direct3d12, NVIDIA GeForce RTX 3090"`. I opened that file with my image viewer: a 2,560 by 1,440 picture
+filled edge to edge with 32-pixel squares in the eight texture tints - greens, teals, blues, oranges and
+yellows - at even density with no banding, no torn or black rows, and a thin dark rim at the very edges
+where the scene's clear colour shows through. It is the scene the scenario describes, not a blank or a
+half-written frame.
+
+That same pass reported a median of 5.03 ms against the 4 ms budget and no baseline for this machine. The
+machine was running two builds and a test run at the time and the pass is the owner's to record on a quiet
+machine (T8's note), so nothing here was changed for it; it is said here because the run is the evidence
+above.
+
+### Decision: where the encoding runs, and what carries the pixels to it (T5, 2026-12-12)
+**Options:** (a) A writer of its own with one background thread, one slot and a reused buffer, modelled on
+`TextureUploads`, which is how this repo already moves bulk work off a hot thread. The readback stays on
+the calling thread because it needs the GPU device; only the deflate and the file write move. (b) The frame
+thread encodes. Measured below: 9.5 ms for a 512-pixel side, 44.3 ms for 1,024, 92.4 ms for 2,048 - six to
+sixty times a 1.4 ms frame, which is a visible hitch and breaks the goal's own item.
+**Sources:** An experiment in this worktree: a temporary fixture drew a frame, saved it, and timed the
+handover and the frames that ran beside it (owner's PC, under the agent job, with other work running):
+`side 512: encode after handover 9.5 ms, 15 frames 1.8 ms`; `side 1024: 44.3 ms, 1.5 ms`;
+`side 2048: 92.4 ms, 1.7 ms`. `src/Economicon.Render/TextureUploads.cs` for the thread and handshake shape.
+**Chosen:** (a). The frame thread pays only the readback it cannot avoid, and
+`Frames_WhileAPictureIsStillBeingWritten_AllocateNothingOnTheFrameThread` proves it still allocates nothing
+while a picture is being written. The overlap test uses a 1,024 side: 44 ms of encoding against 1.5 ms of
+frames is a 29-fold margin, and it stays far under the 3 s fast-test ceiling even at the eight-fold slower
+deflate this repo has measured on CI.
+
+### Decision: whether readbacks keep alpha (T5, 2026-12-12)
+**Options:** (a) Keep alpha and give the encoder RGBA input. The targets are `R8G8B8A8_UNORM` at four bytes
+a pixel and `PngDecoder` always answers in four-byte RGBA, so "the decode equals the target's pixels
+exactly" is only true if the fourth channel survives. (b) Drop alpha and write three channels. Smaller
+files, but a target drawn with transparency would read back as something the target never held, and the
+goal's own wording could not be met.
+**Sources:** `src/Economicon.Render/OffscreenTarget.cs` (`BytesPerPixel = 4`, the format it creates);
+`src/Economicon.Core/PngDecoder.cs` (always four channels out); W3C PNG 3 section 6.1 on colour type 6, as
+already cited by T1's record.
+**Chosen:** (a). `WriteRgba` is one new public method over the same chunk writer, filter and limits: the
+smallest addition that makes the round trip exact. `Save_ATargetDrawnWithTransparency_...` fails under (b).
+
+### Notes for review this task added
+
+- `src/Economicon.Core/PublicAPI.Unshipped.txt` changed: it declares `PngEncoder.WriteRgba`, the RGBA input
+  the goal asks for, and `BenchmarkScenario.SavePicture`, the hook `econ bench --pictures` calls. Nothing
+  already declared was changed or removed.
+- `src/Economicon.Render/PublicAPI.Unshipped.txt` changed: it declares `PictureWrites` and its members.
+  `Economicon.Render` grants no `InternalsVisibleTo`, so a writer the CLI can use has to be public.
+- Test renamed: `Bench_AgainstACommitTogetherWithAnOptionAboutAStoredBaseline_ExitsTwo_AndMeasuresNothing`
+  is now `...TogetherWithAnOptionThatSaysNothingInThatMode_...`. The guard it tests now also covers
+  `--pictures`, which is not about a stored baseline, and the old name would have been a lie; the cases it
+  had are all still there with one added.
+
+### Follow-ups noticed (not this goal)
+
+- **`PublicationAllocationTests.Advance_WithPublicationsSubscribedAndAReaderOnAnotherThread_...` is flaky
+  under load.** It failed once during this task (`reader.Takes` was 0) and passed on its own and in every
+  run after, including the green check above. Nothing in this task touches publications; the test waits on
+  another thread getting a turn, which a busy build can deny it. Worth a wait with a deadline rather than a
+  hope, in whatever goal next touches that file.
