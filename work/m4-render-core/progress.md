@@ -2678,3 +2678,101 @@ and reports through the bench with no upload left in flight.
   (`MostUploadFrames = 200`) for its sign's pixels. Left alone: that texture is 2 pixels, so it needs one
   chunk in one frame, and 200 frames is not a bound a busy PC can make too small - only a renderer that never
   stages could reach it, which is what the cap is for.
+
+## Adversary round 2 (2026-12-12, branch head `f59b1f9`)
+
+**Verdict: FIX FIRST.** Round 2 re-checked round 1's four findings only, as the finish-goal skill asks. Three
+of the four are genuinely closed, each proved by re-running round 1's own mutation; the fourth (T14) is closed
+for the case round 1 reported *and* introduced a new failure, which is this round's single finding. The
+adversary worked in a worktree of its own, reverted every mutation (`git status --short --untracked-files=no`
+clean after each) and left the goal branch untouched.
+
+**This session's gate:** `pwsh -NoProfile -File scripts/check.ps1 -Full` on `f59b1f9`, **GREEN in 570.2s**,
+with the Notes-for-review list unchanged from round 1 apart from T11's one removed test. The adversary's own
+fast `check.ps1` was green 8 times in its worktree (32.0 to 47.5 s), six of them under heavy GPU load.
+
+### Finding (round 2, tied to round 1 finding 4 / T14): the upload thread's allocation test is a race, and CI is red
+
+`tests/Economicon.Render.Tests/TextureUploadTests.cs`,
+`Frames_WhileTheLargestTextureIsStillUploading_AllocateNothingOnEitherThread` (`WarmUpFrames = 3`), with
+`TextureUploads.Stage`'s closing `Volatile.Write(ref _allocated, GC.GetAllocatedBytesForCurrentThread())`
+and `src/Economicon.Testing/Allocation.cs:57`, where `MeasureEveryThread` reads its other-thread baseline
+**after** the warm-up runs.
+
+`Renderer.BytesTheUploadThreadAllocated` stays 0 until the upload thread publishes after its *first* staged
+chunk. Before T14 the fixture shared one renderer, so some earlier test had always already published the
+thread's one-time startup cost; with a renderer per test, nothing has. If the first publish lands after the
+three warm-up frames, the one-time cost falls inside the measured window and the test reads it as a per-frame
+allocation. Nothing about the renderer's actual per-frame behaviour changed.
+
+**Evidence.** CI run [48995622826](https://github.com/tgg12321/economicon/actions/runs/48995622826) at
+`f59b1f9`, confirmed in this session with `gh run view`: `native-aot`, `check (macos-latest)` and
+`check (windows-latest)` green, **`check (ubuntu-latest)` red** on "Check (full), with main's gate" with
+`Frames_WhileTheLargestTextureIsStillUploading_AllocateNothingOnEitherThread: the upload thread
+Assert.That(bytes.OnOtherThreads, Is.Zero) Expected: 0 But was: 192`, and `compare-trails` red as a
+consequence (3 of 4 trails arrived). Round 1's head `b4e48e3` had ubuntu **green** (run 48980959681, 15m9s);
+the only change to this test or its fixture since is T14 (`b2d430d`), and every push between was cancelled, so
+`f59b1f9` is the first completed CI run after T14. The adversary reproduced the exact failure shape locally by
+delaying only *when* the counter first becomes visible (`if (++_probeChunks > 6)` around the publish),
+changing nothing about per-frame allocation: `Expected: 0 But was: 264`. Its temporary instrumentation showed
+this PC publishes 264 B before frame 0 and never again, i.e. 264 B of one-time startup and 0 B a frame, which
+is why Windows is green.
+
+**What is not yet known, and why it matters.** 192 / 12 measured frames is 16 B, so the Linux number is also
+consistent with a real ~16 B a frame on that thread that the old warm fixture had been masking all along. The
+test as written cannot tell the two apart. The fix is the same either way (wait on a real condition - the
+counter becoming non-zero, or a frame reporting uploaded bytes - before the baseline is taken, or publish once
+when the upload thread starts, so the baseline is never the pre-publish 0); what differs is what CI says
+afterwards. If ubuntu still reports non-zero with a steady-state window, there is a genuine per-frame
+allocation on the upload thread on that backend, which is a larger piece of work than a test fix and breaks
+the zero-allocation promise on one of the three operating systems.
+
+**Not made a task, and why.** The finish-goal skill allows two adversary rounds at most and adds no tasks
+after a second round that still found a real problem; CI failing on the head takes the same path. Goal.md's
+last *Done when* item (CI green on the three OS jobs and NativeAOT) is therefore **not met**, and the goal
+goes to the owner with the status **needs owner** and this finding in the summary.
+
+### Round 1's other three findings: closed, each proved by re-running its mutation
+
+- **T11** (`econ bench` could not run `sprites-load`). Fixed, and verified from the *committed* CLI, which is
+  what round 1 doubted: `econ.dll bench engine-render` exits 0 with
+  `ok engine-render:sprites-load: median 3526200 ns, 99th 4592900 ns, maximum 4966400 ns, hitches 0, bytes 0`
+  (median 3.53 ms, inside Q2's answered 4 ms), baseline deltas -5.9 % and -6.0 %, `100,000 sprites over 1061
+  frames on direct3d12`; `--json` exits 0 with `scenarios[0].passes: true`, `allocatedBytes: 0`, the stored
+  baseline and a full `lastTick` frame report (8 draw calls, 8 batches, 4 passes in order). Removing the new
+  `engine-render` branch in `BenchSuites.cs` makes `BenchSuitesTests` go `Failed: 1, Passed: 3`, so the new
+  test can fail for the real defect. `bench engine` still cannot pull in `engine-render:sprites-load`, and
+  `SdlStaysUnloaded` still passes with one shared `EngineSuite` object.
+- **T12** (the material half of the batch predicate). Deleting `&& one.Material == other.Material` from
+  `SpriteQueue.SharesABatchWith` now gives `Failed: 2, Passed: 119`, both cases of
+  `Frame_WithTwoMaterialsOverOneTexture_CutsTwoBatchesAndFiltersEachBlockItsOwnWay`.
+- **T13** (a split upload's row offset). Replacing `y = (uint)chunk.FirstRow` with `y = 0` in
+  `TextureUploads.Record` now gives `Failed: 1, Passed: 120` on
+  `Frames_AfterASplitUploadFinishes_DrawEveryTexelFromTheRowItWasGivenIn`
+  (`the four chunks' first rows drew as rows 192, 32, 32, 32`).
+- **T14's own bounds** both still catch a real defect: a renderer that stages nothing fails 5 of 11 fixture
+  tests fast with `65 frames in a row carried none of the N bytes still to reach the GPU` rather than hanging,
+  and `return bytes * 2` in `UploadedBytesOf` fails 5 of 11 with `a texture left half-uploaded elsewhere was
+  charged to this test`. Isolation holds: every `Uploads.Finish|Carry` call site and every `CreateTexture`
+  outside the fixture drains its texture immediately, `TextureUploadTests` has a renderer per test, and
+  `TextureUploads.Dispose()` joins the staging thread before releasing transfer buffers. Under up to four
+  concurrent `econ bench engine-render` loops (medians degraded 3.5 to 6.69 ms, i.e. budget-failing load) the
+  render suite passed 121/121 six times with exact carry numbers - round 1's reported break did not recur.
+- Round 1's cleared behaviours (zero allocation, frame time from the fence, sort order, the upload skip, the
+  resize condition, the mod path, the frame report) all still pass.
+
+### Non-blocking notes from round 2, as follow-ups
+
+- `econ help` lists the bench options but not the suite names; the three suites are discoverable only from the
+  unknown-suite message (`Unknown suite 'nosuchsuite'. Suites: engine, engine-render, presentation`).
+- `PresentFrames_ToAWindowThatIsThenResized_ReportsTheWindowsNewPixelSize` is the fast tier's slowest test at
+  1.68 to 1.72 s under heavy GPU load, against `check.ps1`'s 3.0 s limit: the least headroom in the tier.
+- `Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted` failed once in
+  `Economicon.Quality.Tests` under four concurrent bench loads (2m21s). Pre-existing, slow tier, and the same
+  nested-gate watchdog family `main` is red on at the merge-base (Q3's answer puts that on a side branch).
+- One early fast `check.ps1` in the adversary's worktree printed `RED in 61.9s` with its failure text lost to
+  a `tail -25`; eight later runs under equal or heavier load were green and it could not be reproduced.
+  Recorded as an unexplained observation, not a finding.
+- The GPU numbers in both rounds come from one RTX 3090 on direct3d12. Only CI exercises the ubuntu (Mesa
+  software Vulkan) and macOS (Metal) backends, so whether T14's "64 frames carrying nothing" stall bound has
+  enough headroom on a software backend is known only from CI - where it has passed on both.
