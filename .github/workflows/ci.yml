@@ -81,9 +81,16 @@ jobs:
         shell: pwsh
         # Tests that spawn `dotnet build` can starve the next test host on a two-core hosted runner past
         # vstest's default 90 s connection limit (four of six Windows runs on m1-determinism-analyzers).
+        # The same runners ran the programs tests start (fixture builds, the gate on a repo copy, git, econ)
+        # past the timeouts sized for the owner's PC, stopping healthy ones: the 5-minute gate run and the
+        # 1-minute fixture builds on Windows, a 30-second econ run on Linux. Three times over gives the gate run
+        # 15 minutes, about half of what a whole Windows job takes (some 1,550 s), and a fixture build 3 minutes,
+        # while a program that really hangs still fails the job long before GitHub's 6-hour limit (owner,
+        # 2026-12-12). Unset off CI, where every timeout stays as its test names it.
         env:
           ECONOMICON_GATE_SOLUTION: ${{ matrix.gate-solution }}
           VSTEST_CONNECTION_TIMEOUT: 300
+          ECONOMICON_CI_TIMEOUT_SCALE: 3
         run: |
           git worktree add --detach "$env:RUNNER_TEMP/gate" origin/main
           $gate = @{ Full = $true }

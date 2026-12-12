@@ -14,7 +14,7 @@ namespace Economicon.Quality.Tests;
 /// </summary>
 internal sealed class GitHistory : IDisposable
 {
-    private static readonly TimeSpan GitTimeout = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan GitTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(1));
 
     private readonly string _root;
 

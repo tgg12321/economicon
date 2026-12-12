@@ -17,7 +17,7 @@ public class CompareTrailsTests
     private const int Differs = 1;
 
     /// <summary>Starting pwsh takes about a second; half a minute means something is stuck.</summary>
-    private static readonly TimeSpan RunTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
 
     private const string Reference = "trail-linux-x64.txt";
 

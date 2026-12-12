@@ -135,7 +135,7 @@ About 8 tasks.
 ## Performance
 | Scenario | Budget | Where the number comes from |
 |----------|--------|-----------------------------|
-| the fingerprint of the patched `content-load` (`engine:patched-content-load` loaded) | median ≤ 50 ms | the epic, provisional |
+| the fingerprint of the patched `content-load` (`engine:patched-content-load` loaded) | median ≤ 70 ms | the owner, 2026-12-12, from the measured 59.7 ms |
 
 The fingerprint is computed when content loads, never per tick, so it adds no per-tick work and no per-tick
 allocation. The budget is measured early (with task 4); a met budget stands and is tightened, never loosened;
@@ -209,6 +209,6 @@ one-line reason in progress.md.
    with the fingerprint and its three parts; run it again with `samples/SampleDataMod/pack` added: exit code 0,
    a different fingerprint.
 3. `dotnet run -c Release --project src/Economicon.Cli -- bench <the suite named in the summary> --json`: exit
-   code 0, with the fingerprint scenario listed with its median (50 ms or under) and its baseline.
+   code 0, with the fingerprint scenario listed with its median (70 ms or under) and its baseline.
 4. GitHub Actions on the goal branch: the three OS jobs, the NativeAOT job and the hash comparison with the
    fingerprint check, all green.
