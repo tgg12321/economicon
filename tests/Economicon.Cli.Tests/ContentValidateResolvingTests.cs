@@ -56,8 +56,19 @@ public class ContentValidateResolvingTests
     ];
 
     /// <summary>
-    /// The one kind the references stage reports (<c>m3-defs-database</c>), which the same pack set holds:
-    /// it is told once the stage before it is clean, never beside a resolving fault (design section 7).
+    /// Every kind both lanes of stage (c) report: the five above and the one the references stage reports
+    /// (<c>m3-defs-database</c>), which one run tells a modder about together (goal.md, "Precise errors,
+    /// stage (c)").
+    /// </summary>
+    private static readonly string[] EveryStageCFault = [.. EveryResolvingFault, "missing-reference"];
+
+    /// <summary>The stage of each of those: the resolving lane's five and the reference lane's one.</summary>
+    private static readonly string[] FiveResolvingAndOneReference =
+        ["resolving", "resolving", "resolving", "resolving", "resolving", "references"];
+
+    /// <summary>
+    /// The one kind the references stage reports, which the same pack set holds with its resolving faults
+    /// fixed: the lane runs whether or not the other found anything.
     /// </summary>
     private static readonly string[] JustTheBrokenReference = ["missing-reference"];
 
@@ -69,6 +80,15 @@ public class ContentValidateResolvingTests
     private static readonly string[] TheBasePacksParentThenTheModsOperation = ["base", "mod"];
 
     private static readonly string[] JustTheDefFault = ["malformed-number"];
+
+    private static readonly string[] JustTheMissingParent = ["missing-parent"];
+
+    /// <summary>The two faults of the adversary's probe, in the order one file writes the two defs.</summary>
+    private static readonly string[] TheBrokenReferenceThenTheMissingParent =
+        ["missing-reference", "missing-parent"];
+
+    /// <summary>The lines those two are written on: the referring def first, the orphan two lines below.</summary>
+    private static readonly int[] TheLineOfEachOfThem = [2, 4];
 
     private static readonly string[] TheParentFileThenTheOperationFile =
         ["defs/a-parent.json", "defs/z-operation.json"];
@@ -245,10 +265,11 @@ public class ContentValidateResolvingTests
     }
 
     // The one pack set holds every kind of both stage-(c) lanes: this goal's resolving faults and the broken
-    // reference m3-defs-database reports. What one run says is what the stage order promises - every
-    // resolving fault at once, and nothing of the stage after it (design section 7, no follow-on faults).
+    // reference m3-defs-database reports. One run tells a modder all of them, because the reference lane
+    // looks up the references of the defs that did resolve even though the other lane found faults
+    // (goal.md, "Precise errors, stage (c)"; questions.md, A13).
     [Test]
-    public void ContentValidate_EveryResolvingFaultBesideAReferenceToARemovedDef_ReportsTheResolvingFaults()
+    public void ContentValidate_EveryResolvingFaultBesideAReferenceToARemovedDef_ReportsEveryStageCKind()
     {
         using var folder = PackFolder.Create();
         var packs = EveryFaultSeeded(folder, sound: false, breakAReference: true);
@@ -258,8 +279,70 @@ public class ContentValidateResolvingTests
         Assert.Multiple(() =>
         {
             Assert.That(run.ExitCode, Is.EqualTo(ContentFaults), run.Error);
-            Assert.That(KindsReported(run.Output), Is.EquivalentTo(EveryResolvingFault));
+            Assert.That(KindsReported(run.Output), Is.EquivalentTo(EveryStageCFault), run.Output);
+            Assert.That(StagesReported(run.Output), Is.EquivalentTo(FiveResolvingAndOneReference));
+            Assert.That(PacksReported(run.Output), Is.All.Not.Empty);
+            Assert.That(PathsReported(run.Output), Is.All.Not.Empty);
+            Assert.That(LinesReported(run.Output), Is.All.GreaterThan(1));
+            Assert.That(IdsReported(run.Output), Is.All.Not.Empty);
         });
+    }
+
+    // The probe the adversary wrote for this (progress.md, T10): a set whose only faults are one def's
+    // missing parent and one reference a mod's remove broke, each reported at the line it is written on.
+    [Test]
+    public void ContentValidate_AMissingParentBesideAReferenceAModRemoved_ReportsBothAtTheirOwnLines()
+    {
+        using var folder = PackFolder.Create();
+        var packs = new[]
+        {
+            Pack(folder, "base", FileOf(
+                Referring(Referrer, Spare),
+                Whole(Spare),
+                Whole(Thing, Parent("sample:nobody")))),
+            Pack(folder, "mod", FileOf(Operation("remove", Spare)), dependsOn: "base"),
+        };
+
+        var run = Validate(packs);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(ContentFaults), run.Error);
+            Assert.That(KindsReported(run.Output), Is.EqualTo(TheBrokenReferenceThenTheMissingParent),
+                run.Output);
+            Assert.That(LinesReported(run.Output), Is.EqualTo(TheLineOfEachOfThem));
+        });
+    }
+
+    // The no-follow-on rule is per def: a def the resolving lane refused is not bound at all, so neither
+    // its own references nor the reference another def makes to it is a fault of its own (design section 7).
+    [Test]
+    public void ContentValidate_ADefWhoseParentAndReferenceAreBothMissing_ReportsOnlyTheMissingParent()
+    {
+        using var folder = PackFolder.Create();
+        var packs = new[]
+        {
+            Pack(folder, "base", FileOf(Referring(Thing, "sample:nowhere", Parent("sample:nobody")))),
+        };
+
+        var run = Validate(packs);
+
+        Assert.That(KindsReported(run.Output), Is.EqualTo(JustTheMissingParent), run.Output);
+    }
+
+    [Test]
+    public void ContentValidate_AReferenceToADefThatNeverResolved_ReportsOnlyThatDefsResolvingFault()
+    {
+        using var folder = PackFolder.Create();
+        var pack = folder.Pack(
+            "base",
+            PackFolder.Manifest("base"),
+            ("defs/orphan.json", FileOf(Whole(Thing, Parent("sample:nobody")))),
+            ("defs/refers.json", FileOf(Referring(Referrer, Thing))));
+
+        var run = Validate([pack]);
+
+        Assert.That(KindsReported(run.Output), Is.EqualTo(JustTheMissingParent), run.Output);
     }
 
     // The same pack set with its resolving faults fixed: now the stage after them runs, and the reference the
@@ -316,6 +399,24 @@ public class ContentValidateResolvingTests
         var run = Validate([pack]);
 
         Assert.That(KindsReported(run.Output), Is.EqualTo(JustTheDefFault));
+    }
+
+    // Stage (b) gates the whole of stage (c), the reference lane as well: a def whose own fields are wrong
+    // may be the one a reference names, so nothing is looked up until every def's fields are sound.
+    [Test]
+    public void ContentValidate_ADefFaultBesideABrokenReference_ReportsOnlyTheDefFault()
+    {
+        using var folder = PackFolder.Create();
+        var pack = folder.Pack(
+            "base",
+            PackFolder.Manifest("base"),
+            ("defs/number.json", FileOf(Whole(Other).Replace("\"count\": 1", "\"count\": 1.5",
+                StringComparison.Ordinal))),
+            ("defs/refers.json", FileOf(Referring(Referrer, "sample:nobody"))));
+
+        var run = Validate([pack]);
+
+        Assert.That(KindsReported(run.Output), Is.EqualTo(JustTheDefFault), run.Output);
     }
 
     // Pack by pack in load order and file by file down a pack, as every other stage reports: the stage finds
@@ -507,12 +608,16 @@ public class ContentValidateResolvingTests
         "[\n" + string.Join(",\n", entries.Select(entry => "  " + entry)) + "\n]";
 
     /// <summary>A whole def of the sample thing type whose one reference names the def given.</summary>
-    private static string Referring(string id, string to) =>
-        $"{{ \"type\": \"sample:thing\", \"id\": \"{id}\", \"needs\": \"{to}\", {TheFieldsBesideTheReference} }}";
+    private static string Referring(string id, string to, string extra = "") =>
+        $"{{ \"type\": \"sample:thing\", \"id\": \"{id}\", \"needs\": \"{to}\", "
+        + $"{TheFieldsBesideTheReference}{extra} }}";
 
-    /// <summary>A whole def of the sample thing type, on one line.</summary>
-    private static string Whole(string id, string extra = "") =>
-        $"{{ \"type\": \"sample:thing\", \"id\": \"{id}\", {TheFields}{extra} }}";
+    /// <summary>
+    /// A whole def of the sample thing type, on one line. Its one reference names the def itself, so a
+    /// whole def brings no reference to another def with it and a test is told only the fault it seeded;
+    /// a def that refers to another is written with <see cref="Referring"/>.
+    /// </summary>
+    private static string Whole(string id, string extra = "") => Referring(id, id, extra);
 
     /// <summary>A whole def of the second sample def type, whose fields are lists.</summary>
     private static string Group(string id) =>
@@ -584,6 +689,22 @@ public class ContentValidateResolvingTests
     private static string[] PacksReported(string output) => Reported(output, "pack");
 
     private static string[] PathsReported(string output) => Reported(output, "path");
+
+    private static string[] StagesReported(string output) => Reported(output, "stage");
+
+    private static int[] LinesReported(string output)
+    {
+        using var report = JsonDocument.Parse(output);
+        return [.. report.RootElement.GetProperty("errors").GetProperty("shown")
+            .EnumerateArray().Select(fault => fault.GetProperty("line").GetInt32())];
+    }
+
+    private static string[][] IdsReported(string output)
+    {
+        using var report = JsonDocument.Parse(output);
+        return [.. report.RootElement.GetProperty("errors").GetProperty("shown")
+            .EnumerateArray().Select(Ids)];
+    }
 
     private static string[] Reported(string output, string field)
     {

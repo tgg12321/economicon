@@ -8,8 +8,10 @@ namespace Economicon.Content;
 /// <summary>
 /// The stage that reports what no def answers: every <c>pack:name</c> a def wrote in a reference field looked
 /// up among the defs the load really has. It runs once over the whole load, so a reference reaches a def of
-/// any pack whichever of the two loads first (work/m3-defs-database/questions.md, A7), and only when every
-/// stage before it found nothing, so no fault here is ever a follow-on of another (design section 7).
+/// any pack whichever of the two loads first (work/m3-defs-database/questions.md, A7), and beside the lane
+/// that resolves what the packs did: the two are the halves of one stage, so a load reports every kind of
+/// stage-(c) fault in one run (design section 7). No fault here is a follow-on of another, which is per def:
+/// a def that did not resolve is reported once, by the lane that refused it, and never again here.
 /// </summary>
 /// <remarks>
 /// The names come from the check that read each def file, which saw every reference with the field path it
@@ -33,12 +35,18 @@ internal static class DefReferences
     /// Where the pack that removed each def that is gone removed it, so a reference to a def a mod took away
     /// is told what that remove did rather than only that the name answers nothing (<see cref="DefSet"/>).
     /// </param>
+    /// <param name="unresolved">
+    /// The IDs of the defs that were declared and did not resolve. The load holds no def of these, so a
+    /// reference to one is left alone: the name answers nothing only because of the fault the other lane
+    /// already reported against that def (<see cref="DefSet.Unresolved"/>).
+    /// </param>
     /// <param name="faults">Where the stage reports what it finds.</param>
     /// <returns>How many references the stage looked up and found.</returns>
     public static int Of(
         ImmutableArray<BoundDef> defs,
         DefDatabase database,
         IReadOnlyDictionary<NamespacedId, ContentLocation> removed,
+        IReadOnlySet<NamespacedId> unresolved,
         ICollection<ContentError> faults)
     {
         var resolved = 0;
@@ -54,6 +62,11 @@ internal static class DefReferences
                 if (database.TryGetSlot(target, out _))
                 {
                     resolved++;
+                    continue;
+                }
+
+                if (unresolved.Contains(target))
+                {
                     continue;
                 }
 
