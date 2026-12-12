@@ -1,3 +1,3 @@
-**Now:** Playback is measured against the run it came from and is as fast; all 10 steps done
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-12T14:26:06Z
+**Updated:** 2026-12-12T14:40:00Z
