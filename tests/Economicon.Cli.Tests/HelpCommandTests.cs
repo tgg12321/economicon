@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using Economicon.Core;
+using Economicon.Persistence;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -116,6 +117,8 @@ public class HelpCommandTests
             .ToArray();
         Assert.That(formats, Is.EqualTo(new[]
         {
+            ("commands.ecmd", CommandLogWriter.Format, "docs/formats/command-log-file.md"),
+            ("replay.erpl", ReplayWriter.Format, "docs/formats/replay-file.md"),
             ("report.json", RunReport.Format, "docs/formats/report-file.md"),
             ("scenario file", ScenarioFile.Format, "docs/formats/scenario-file.md"),
             ("sweep report.json", SweepReport.Format, "docs/formats/sweep-report-file.md"),

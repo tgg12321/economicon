@@ -153,3 +153,4 @@ Economicon.Persistence.Replay.SimulationVersion.get -> int
 Economicon.Persistence.Replay.Version.get -> int
 Economicon.Persistence.Replay.WorldInputs.get -> Economicon.Persistence.ReplayWorldInputs!
 static Economicon.Persistence.Replay.ReadFrom(System.IO.Stream! input) -> Economicon.Persistence.Replay!
+const Economicon.Persistence.CommandLogWriter.Format = 1 -> int

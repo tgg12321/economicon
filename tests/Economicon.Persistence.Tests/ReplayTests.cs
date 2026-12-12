@@ -32,6 +32,8 @@ public class ReplayTests
 
     private static readonly long[] CheckpointTicksOfFourTicks = [0, 2];
 
+    private static readonly string[] CommandsOfThreeTicks = CommandsOfFourTicks[..3];
+
     [Test]
     public void ReadFrom_OfTheReplayOfARun_GivesBackEveryPartAsItWasRecorded()
     {
@@ -86,6 +88,27 @@ public class ReplayTests
         });
     }
 
+    // How a later section is added without breaking this build: a chunk of a kind it does not know is
+    // stepped over by its length, so only a breaking change has to raise the format version.
+    [Test]
+    public void ReadFrom_OfAReplayWithASectionThisBuildDoesNotKnow_ReadsEveryPartItDoesKnow()
+    {
+        using var host = new SnapshotHost(checkpointInterval: 2);
+        var builder = host.Builder(new TradeModule());
+        var world = builder.Build();
+        var inputs = ReplayWorldInputs.Of(builder);
+        var bytes = Recorded(world, inputs, ticks: 3);
+
+        var read = ReadFrom(WithAnUnknownChunkBeforeTheCommandLog(bytes));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(read.WorldInputs, Is.EqualTo(inputs));
+            Assert.That(CommandsIn(read), Is.EqualTo(CommandsOfThreeTicks));
+            Assert.That(read.Checkpoints, Is.EqualTo(ReadFrom(bytes).Checkpoints));
+        });
+    }
+
     // The bytes of a recorded run frozen in a committed file: the format a bundle, a hash comparison and
     // every tool that reads a replay is written against. CI holds Windows x64, Linux x64 and macOS ARM64 to
     // them.
@@ -95,6 +118,20 @@ public class ReplayTests
 
     /// <summary>Which byte of a replay says what version of the layout it is written in.</summary>
     private static int ReplayFormatVersionAt => 4;
+
+    /// <summary>What a chunk spends on its kind and its length before its own bytes.</summary>
+    private static int ChunkHeaderBytes => 5;
+
+    // The head ends where the first chunk begins, and the first chunk a run writes is the command log's
+    // header, which is the only place a replay holds a command log's opening bytes.
+    private static byte[] WithAnUnknownChunkBeforeTheCommandLog(byte[] replay)
+    {
+        var at = replay.AsSpan().IndexOf("ECMD"u8) - ChunkHeaderBytes;
+        var unknown = new ByteWriter(limit: 64);
+        unknown.WriteByte(200);
+        unknown.WriteBlock([1, 2, 3]);
+        return [.. replay[..at], .. unknown.Written, .. replay[at..]];
+    }
 
     private static byte[] BytesOfAShortRun()
     {

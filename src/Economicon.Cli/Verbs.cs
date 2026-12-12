@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Persistence;
+
 namespace Economicon.Cli;
 
 /// <summary>
@@ -175,6 +177,8 @@ internal static class Verbs
     /// <summary>The file formats this binary reads and writes, in ordinal order of their names.</summary>
     public static IReadOnlyList<FileFormat> Formats { get; } =
     [
+        new("commands.ecmd", CommandLogWriter.Format, "docs/formats/command-log-file.md"),
+        new("replay.erpl", ReplayWriter.Format, "docs/formats/replay-file.md"),
         new("report.json", RunReport.Format, "docs/formats/report-file.md"),
         new("scenario file", ScenarioFile.Format, "docs/formats/scenario-file.md"),
         new("sweep report.json", SweepReport.Format, "docs/formats/sweep-report-file.md"),

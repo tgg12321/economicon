@@ -27,6 +27,9 @@ public sealed class CommandLogWriter : IDisposable
     /// </summary>
     public const int DefaultBufferByteCapacity = 64 * 1024;
 
+    /// <summary>The version of the layout this build writes a command log in.</summary>
+    public const int Format = CommandLogFormat.Version;
+
     private readonly Stream _output;
     private readonly ByteWriter _buffered;
 

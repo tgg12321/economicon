@@ -1,0 +1,88 @@
+# The replay file
+
+A replay is what a run has to be played again: the seed and the world inputs the run was built from, the
+engine behaviour and the modules it ran on, every command of every tick, and the state hash of every
+checkpoint tick (design section 6). `econ run` leaves `replay.erpl` in its run folder, beside the
+`commands.ecmd` of the same run and the `report.json` that reports it.
+
+One file, not a folder: a replay is passed around, kept and compared, and a file that points at its command
+log beside it is half a replay. So `replay.erpl` carries the command log's own bytes inside it, exactly as
+`commands.ecmd` holds them (see `command-log-file.md`), and a replay with a snapshot start will carry the
+snapshot the same way.
+
+A replay is valid only on the engine behaviour and the module list it names. The simulation version in its
+head is raised by hand whenever a change moves a result, so a build reading a replay says which engine ran
+it rather than guessing from a result that does not match.
+
+## The bytes
+
+Little-endian throughout, as every byte form of this engine is. `u32 + bytes` is a count of bytes and then
+that many, which is how the byte format writes a string.
+
+```
+head, once, identity first so a refusal needs only the opening bytes
+  bytes  "ERPL", the four bytes a replay starts with
+  u8     format version, 1
+  u32    simulation version, the engine behaviour the run was recorded on
+  u32    how many modules the run loaded, then that many in registration order
+    u32 + bytes  the module as pack:name
+    i32          version major
+    i32          version minor
+    i32          version patch
+  u64    seed, then the world inputs the run was built from, in this fixed order
+  i32    chunk size
+  i32    maximum live entity IDs
+  i32    starting entity rows
+  i32    starting entity commands
+  i32    checkpoint interval
+  i32    command capacity
+  i32    command payload byte capacity
+  i32    command payload byte limit
+  i32    event capacity
+then chunks to the end of the file, each
+  u8     kind: 1 a stretch of the command log, 2 one checkpoint
+  u32 + bytes  the chunk's bytes
+```
+
+A command-log chunk carries a stretch of the command log's own bytes, and the command-log chunks of a
+replay, joined in the order they appear, are the bytes of that run's `commands.ecmd`, byte for byte: one
+reader reads both, and the log's header is simply the first chunk. A checkpoint chunk carries an `i64` tick
+and the `u64` state hash of that tick, one chunk a checkpoint.
+
+The two kinds interleave as the command log's buffer happens to fill, and chunks of one kind are in the
+order the run produced them. A replay does not say how many ticks it holds: that is its last checkpoint's
+tick plus one, which is why a run records a checkpoint at the tick it stops on, including the tick it failed
+on.
+
+The world inputs are the settings a result depends on. What a host wires in (the clock, the log, the metric
+sampler, the profiler, the job scheduler) is not in a replay because a run gives the same result whatever
+they are, and neither is what is only observed (the hash-trail capacities, the store-hash cadence, the tick
+timing capacity) or the development-time store-access check. The sizing bounds are in it: a world's entity
+slots grow only up to its maximum and the slot arrays are hashed, and the command and event capacities
+decide whether a command is taken at all.
+
+## A later section
+
+A chunk says its kind and its length before its own bytes, so a reader steps over a kind it does not know.
+A later build may add a kind - a snapshot start, a tick's events, a run's metrics - and a build of this
+version reads such a file and gets every part it does know. Only a change that breaks a reader of this
+version raises the format version, and then this build refuses the file, naming its version and the one the
+build reads.
+
+## Reading one
+
+`Economicon.Persistence.Replay.ReadFrom` reads a replay back: its versions, its modules, the world inputs,
+the command log as one span for `CommandLogReader`, and the checkpoints. A replay is a file, so it is
+untrusted input however it was made. Every number is read with `Economicon.Core`'s bounds-checked
+`ByteReader`, and anything else - the wrong four opening bytes, a version this build does not read, a
+module list or a chunk longer than the file, a chunk cut short - is a `ByteFormatException` naming the byte
+it was refused at, never another exception and never a crash.
+
+## What it promises
+
+- **Two runs of one scenario give byte-identical replays.** Nothing about timing, the machine or the thread
+  count reaches the bytes.
+- **A crashed run leaves the replay it got to.** Every length is written as its chunk is produced and nothing
+  is written at close, so the file is whole up to the failure.
+- **A tick costs it nothing.** Recording a tick's commands and its checkpoint allocates no bytes, and the
+  command log's bounded buffer is the only buffer between a command and the file.
