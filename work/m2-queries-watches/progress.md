@@ -45,3 +45,131 @@ none reaches the *Stop for the owner* bar, so no task starts blocked.
 
 - `EngineSuite.Scenarios()` is already near the length the build's complexity rule allows; T9 will likely have
   to split it, which is inside T9 rather than a task of its own.
+
+## 2026-12-12 - T1: the query form replaces the selector
+
+`Economicon.Core` now holds `StateQuery`, one public form that names a store, a row, a field of a row, an
+entity, a field of an entity's component, and a metric series. `src/Economicon.Cli/StateSelector.cs` is
+deleted and the CLI reads every scenario claim through the new form; the form is documented in
+`docs/formats/state-query.md` and listed by `econ help` and `econ help --json`.
+
+**What changed**
+
+- `src/Economicon.Core/StateQuery.cs`, `StateQueryShape.cs`: the parser, the five shapes, seven form
+  templates in `StateQuery.Forms`, and the refusal messages. Parsing is the only way to make one (private
+  constructor), so a `StateQuery` that exists is well formed, and `ToString()` rebuilds its source text.
+- `src/Economicon.Cli/`: `ScenarioFile`, `ScenarioAssertion`, `ScenarioAssertions`, `JudgedAssertion`,
+  `FailedClaim`, `RunCommand`, `RunReport` moved from `StateSelector` to `StateQuery`. A claim must still name
+  one field, so `ScenarioFile.AQuery` refuses the wider shapes when the file is read. `report.json` keeps its
+  `select` key, so the reports are byte-identical.
+- The even-reuse refusal in `ScenarioAssertions.OfAComponent` is gone because the parser refuses `0#0` before
+  a claim is built; its wording and its test moved to the form.
+- `src/Economicon.Cli/StateQueryForms.cs` + `HelpReport`: a `stateQuery` entry with the seven forms and where
+  they are documented.
+- Docs: `docs/formats/state-query.md` (new), and `docs/formats/scenario-file.md`'s selector section now points
+  at it.
+
+**Evidence**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: green in 38.9s (build 18.7s, fast tests 18.5s, guard scan 1.7s).
+- `StateQueryTests` (41 tests): a shape test and a `ToString` round-trip per shape, the round-trip under the
+  culture-neutral, `en-US` and `tr-TR` cultures, a 19-case refusal table (criterion 3's seven kinds of mistake
+  among them), and `Forms_AreTheShapesTheFormHas`.
+- `CommittedScenarioTests` (criterion 4's test over all of them): every committed scenario file's claims parse
+  to the `Field` shape and read back as the exact text committed in the file, so no report's `select` can
+  change; `TheCommittedScenarios_AreTheOnesTheEngineAndTheTestModShip` fails if a scenario is added without
+  joining the sweep. The six existing per-scenario run tests still pin each report.
+- `RunCommandTests`: three new refusal cases (`diag:widgets`, `0#1`, `metric/engine:tick-count`) exit 2 naming
+  `assertions[0].select` and "more than one value".
+- `HelpCommandTests`: `Help_WithJson_ListsEveryFormAStateQueryTakesAndWhereTheyAreDocumented` and
+  `Help_WithoutJson_PrintsEveryFormAStateQueryTakes` (red first, then green).
+
+**Looked at through the CLI** (criterion 5 and the visibility rule):
+
+- `econ help` prints the seven forms under "State query forms, described in docs/formats/state-query.md"; and
+  `econ help --json` ends with
+  `"stateQuery":{"forms":["pack:name","pack:name/row","pack:name/row/field","slot#reuse","pack:name/slot#reuse","pack:name/slot#reuse/field","metric/pack:name"],"documented":"docs/formats/state-query.md"}`.
+- `econ run scenarios/turn-order.json`: `Ran 'engine:turn-order': 6 of 6 ticks of 1 systems, seed 1. Pass.`,
+  and its `report.json` claims still carry `engine:turn-order-trail/0/0` and the same expected and actual
+  values as before.
+- Two scratch scenario files, to read the refusals as a user sees them:
+  `metric/engine:tick-count` gives "which names more than one value, and a claim names one field of one row,
+  'pack:name/row/field', or of one entity's component, 'pack:name/slot#reuse/field'"; `diag:widgets/0#0/0`
+  gives "its entity '0#0' can never be alive in any world: a live entity's reuse counter is odd, and 0 is
+  even".
+
+**Notes for review**
+
+- `src/Economicon.Core/PublicAPI.Unshipped.txt` changed: the goal's public query form (`StateQuery`,
+  `StateQueryShape` and their members) is engine API, which goal.md lists as a file this goal may change.
+
+### Decision: how a query names a piece of state (T1, 2026-12-12)
+
+**Question:** The selector was a fixed three parts, `pack:name/row/field`. The form now has to name six things
+(a store, a row, a field of a row, an entity, a field of an entity, a metric series), stay readable in a
+committed scenario file, keep every committed selector text meaning what it means today, and have room for
+ranges and lists later. What grammar?
+
+**Options:**
+
+- *A path of `/`-separated segments, with the kind read from the shape of each segment* (chosen). RFC 9535
+  describes JSONPath the same way: a query is "a root identifier (`$`), which stands for a nodelist that
+  contains the root node of the query argument, followed by a possibly empty sequence of segments" (§2.1.1),
+  with "two kinds of segments: child segments and descendant segments" (§2.5), and a child segment is
+  `bracketed-selection / ("." (wildcard-selector / member-name-shorthand))` (§2.5.1.1). The costly parts of
+  JSONPath for this project are the parts this form does not need yet: its `selector` alternative is
+  `name-selector / wildcard-selector / slice-selector / index-selector / filter-selector` (§2.3), and a filter
+  needs an expression language. Two of its properties are worth copying: "There is precisely one Normalized
+  Path identifying any particular node in a value" (§2.7), which is what lets a query be read back as the text
+  it was written in; and "A JSONPath implementation MUST raise an error for any query that is not well-formed
+  and valid" (§2.1), which is the opposite of its own out-of-range rule, where "Nothing is selected, and it is
+  not an error, if the index lies outside the range of the array" (§2.3.3.2). This project wants the error:
+  a scenario claim naming a row the store does not have is a bug in the file, not an empty result.
+- *An opaque handle a caller asks for and then reads, as a debugger does.* The Debug Adapter Protocol names
+  state this way: "An object reference is an integer in the open interval (0, 2³¹) assigned to objects by the
+  debug adapter"; "To simplify the management of object references in debug adapters, their lifetime is
+  limited to the current suspended state"; "Once execution resumes, object references become invalid and DAP
+  clients must not use them"; "When execution is paused again, object references no longer refer to the same
+  objects." That is a good fit for a live debugger, and it is why DAP can page a variable list cheaply
+  (`supportsVariablePaging`, "Client supports the paging of variables"). It cannot work here: a scenario file
+  is committed to git and must name the same state in every later run, on every machine, and `econ inspect`
+  must name state in a snapshot read from disk months later. A handle has no meaning outside the session that
+  issued it.
+- *A typed prefix per kind, `store:`, `metric:`, `entity:`.* Rejected on a hard constraint of the existing
+  IDs: a metric series is named `pack:name` exactly as a store is (`MetricSampler.CreateSeries` enforces
+  `NamespacedId`), so a second colon-separated kind word would make `metric:engine:tick-count` ambiguous
+  against a pack named `metric`. JSONPath has no typed prefix either; it has one root identifier and reads the
+  kind from the segment.
+
+**Sources:** RFC 9535, JSONPath: Query Expressions for JSON, https://www.rfc-editor.org/rfc/rfc9535.html
+(§2.1, §2.1.1, §2.3, §2.3.3.2, §2.5, §2.5.1.1, §2.7); Debug Adapter Protocol specification,
+https://microsoft.github.io/debug-adapter-protocol/ (object references and their lifetime, `variables` request
+paging). In the repo: `NamespacedId` (one colon, lowercase letters, digits, `_`, `-`, `.`, so neither `/` nor
+`#` can appear in an ID), `EntityId.Form` (`slot#reuse`), `MetricSampler.CreateSeries`, and the six committed
+scenario files, every one of whose `select` texts is `pack:name/row/field`.
+
+**Chosen:** `/`-separated segments, at most three, the kind read from the shape of the segments:
+`pack:name`, `pack:name/row`, `pack:name/row/field`, `slot#reuse`, `pack:name/slot#reuse`,
+`pack:name/slot#reuse/field`, `metric/pack:name`. It fits this project because the grammar is unambiguous by
+construction (`/` and `#` can never appear inside a `pack:name`, and `#` appears only inside an entity ID), it
+keeps every committed selector text meaning exactly what it meant (a bare first `pack:name` segment is still a
+store, as the committed files need), a mod names its own store with no engine change, parsing is
+culture-invariant integer and ID parsing with no allocation beyond the refusal message, and every shape has
+exactly one text, so a query read back is the text it was written in. `metric` is a colon-free kind word
+rather than a `metric:` prefix because a colon would collide with `pack:name`. Ranges and lists grow inside a
+segment later (`pack:name/0-9/field`), which is where JSONPath puts them too.
+
+**To change it later:** the parser, `docs/formats/state-query.md`, the help entry and the parser's tests are
+one file each; what is expensive is any change that alters what an existing text means, because the committed
+scenario files and every scenario a game repo has written would have to be rewritten. Adding a shape is cheap;
+redefining one is not.
+
+### Follow-up (not a task)
+
+- `Run_WithAGpuDriverSdlDoesNotHave_ExitsThree_SayingSoAndNamingTheDriver` (from `m4-platform-input`) took
+  3.2 s once under load and failed the fast gate's 3 s rule, then passed on the next run with nothing changed.
+  It is a fast test whose time depends on how busy the PC is, which the owner's own machine always is. Worth
+  moving to the slow tier or making it not start a real SDL subsystem.
+- `econ help` has no `.verified.*` golden; `HelpCommandTests` is the committed expectation for both the plain
+  and the JSON listing, so criterion 5's "golden for that listing updated" is met by those two tests rather
+  than by a golden file.

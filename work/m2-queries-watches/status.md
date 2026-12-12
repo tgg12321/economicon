@@ -1,3 +1,3 @@
-**Now:** Planned in 10 steps; starting with how a value is named
+**Now:** The way to name any piece of state is in and documented; 1 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-12T12:08:30Z
+**Updated:** 2026-12-12T12:46:00Z

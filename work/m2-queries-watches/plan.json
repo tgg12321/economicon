@@ -22,7 +22,7 @@
         "The form is documented beside the scenario file format in docs/formats and listed by `econ help --json`, with the golden for that listing updated; the public form is declared in the hosting project's PublicAPI.Unshipped.txt with the reason in progress.md."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "goal.md *Approach* 1 and *Agents decide* (the grammar; which project hosts the form). src/Economicon.Cli/StateSelector.cs is today's three-part selector, with ScenarioFile.cs and ScenarioAssertions.cs its readers; work/m2-run-reports/progress.md holds the decision that chose it and the growth path it left (a row becomes a range or a star, a field becomes a list), plus the friction note that ReasonItIsNotASelector hard-codes three parts. NamespacedId and EntityId live in Economicon.Core, which is where a form both Economicon.Sim and Economicon.Persistence must read can live within the dependency rule (design section 3); record the placement. Metric series are named by string in Economicon.Core/MetricSampler.cs. Core is a sim-tier project: culture-invariant parsing only."
     },

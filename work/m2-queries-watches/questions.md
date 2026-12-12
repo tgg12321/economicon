@@ -92,3 +92,38 @@ means, and matches how a scenario's own failed claim exits today, so a script ca
 read. T6 records it and tests every code.
 **To change it later:** Cheap but visible: the verb's documented exit codes, its help entry and the tests that
 pin them.
+
+## A7 (T1, 2026-12-12): A scenario claim still names exactly one field, and wider queries are refused
+**Question:** The query form now names six things, but a scenario claim compares one value with one number.
+Should a claim accept a wider query (a whole store, a row, an entity, a metric series) and read some first
+value, or be refused?
+**Options:** Accepting one would need a rule for which value a wider query compares, which is an invention
+nothing in goal.md asks for, and it would make a typo (`diag:widgets` for `diag:widgets/0/0`) pass quietly.
+Refusing it when the file is read keeps the claim exactly as narrow as it is today, and the refusal names the
+field, the text and the two forms a claim may use. The wider shapes still exist; they are for inspecting
+state (T2, T6), where a bounded listing is the answer.
+**Chosen:** Refused when the scenario file is read, with the file name and `assertions[n].select` in the
+message, and three tests, one per wider shape.
+**To change it later:** Cheap and additive: `ScenarioFile.AQuery` is where the shape is checked, and a claim
+over a listing would need a comparison rule first.
+
+## A8 (T1, 2026-12-12): The same reports are proved by the texts and shapes, not by running every file again
+**Question:** Criterion 4 asks for a test over all the committed scenario files showing each still reports
+what it did before. Should that test run every file, or check that every claim means the same state?
+**Options:** Running all six in one test is not possible as one fast test: the two test-mod scenarios need a
+mod-specific module catalog and `autosave-load.json` builds a 32 MB world in the slow tier. Checking meaning
+is exact and fast: every claim parses, lands in the one-field shape, and reads back as the byte-identical text
+committed in the file, which is also the text `report.json` prints, so no report can differ. The six existing
+per-scenario tests already run each file and pin its report.
+**Chosen:** `CommittedScenarioTests` sweeps every committed file for text and shape; the six existing run
+tests keep proving the reports. A scenario added without joining the sweep fails a test.
+**To change it later:** Cheap: one test gains a run, if a shared catalog for the test mod's scenarios appears.
+
+## A9 (T1, 2026-12-12): The forms are listed in help on their own, not as a file format
+**Question:** `econ help --json` lists verbs and file formats. Where does the query form go?
+**Options:** A file format entry carries a format version, which a query form does not have; a query is not a
+file. A separate `stateQuery` entry carries what an agent needs - every form it may write and where they are
+described - and nothing it does not.
+**Chosen:** A `stateQuery` object with `forms` and `documented`, built from `StateQuery.Forms`, so the listing
+cannot drift from the parser. The plain help prints the same list.
+**To change it later:** Cheap: one record and one test; the listing is already generated from the parser.
