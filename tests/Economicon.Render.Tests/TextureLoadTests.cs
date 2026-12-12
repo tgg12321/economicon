@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Numerics;
+using System.Text;
+using System.Text.Json;
 using Economicon.Core;
 using Economicon.Platform;
 using Microsoft.Extensions.Logging;
@@ -18,6 +21,10 @@ public class TextureLoadTests
     private const int FileHeight = 2;
 
     private const int SpritesPerFrame = 2;
+
+    // Long enough that a release right after one frame is never missed, short enough that a test which fails
+    // before releasing still ends.
+    private static readonly TimeSpan LongestBlockedRead = TimeSpan.FromSeconds(2);
 
     private static readonly NamespacedId Stone = new("base:stone");
 
@@ -91,7 +98,7 @@ public class TextureLoadTests
         var art = renderer.LoadTexture(Stone);
         renderer.WaitForEveryTexture();
         Uploads.Finish(renderer, target, art.Loaded!);
-        var drawn = DrawTheWholeTexture(renderer, target, art);
+        var drawn = DrawTheWholeTexture(renderer, target, art).Pixels;
 
         Assert.That(drawn, Is.EqualTo(pixels));
     }
@@ -108,7 +115,7 @@ public class TextureLoadTests
         var art = renderer.LoadTexture(Stone);
         renderer.WaitForEveryTexture();
         Uploads.Finish(renderer, target, art.Loaded!);
-        var drawn = DrawTheWholeTexture(renderer, target, art);
+        var drawn = DrawTheWholeTexture(renderer, target, art).Pixels;
 
         Assert.That(
             Pixels.FurthestChannelFrom(
@@ -133,6 +140,119 @@ public class TextureLoadTests
             Throws.InstanceOf<InvalidOperationException>().With.Message.Contains(Stone.ToString()));
     }
 
+    [Test]
+    public void LoadTexture_AskedForTheSameIdTwice_ReadsTheArtFileOnceAndGivesBackTheSameTexture()
+    {
+        var file = PictureOf(FileWidth, FileHeight, Numbered());
+        var reads = 0;
+        using var renderer = Reading(_ =>
+        {
+            Interlocked.Increment(ref reads);
+            return new ArtFile("stone.png", new MemoryStream(file, writable: false));
+        });
+
+        var first = renderer.LoadTexture(Stone);
+        var again = renderer.LoadTexture(Stone);
+        renderer.WaitForEveryTexture();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(again, Is.SameAs(first));
+            Assert.That(reads, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void LoadTexture_WhileItsArtFileIsStillBeingRead_RunsFramesAndSkipsItsSpritesUntilThePixelsArrive()
+    {
+        var pixels = Numbered();
+        var file = PictureOf(FileWidth, FileHeight, pixels);
+        using var opened = new ManualResetEventSlim(initialState: false);
+        using var renderer = Reading(_ =>
+        {
+            // Bounded so a failed assertion below cannot leave the loading thread waiting for a release that
+            // never comes, which would hang the renderer's disposal instead of failing the test.
+            opened.Wait(LongestBlockedRead);
+            return new ArtFile("stone.png", new MemoryStream(file, writable: false));
+        });
+        using var target = renderer.CreateOffscreenTarget(FileWidth, FileHeight);
+
+        var art = renderer.LoadTexture(Stone);
+        var blocked = DrawTheWholeTexture(renderer, target, art);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(blocked.Report.TexturesPending, Is.EqualTo(1));
+            Assert.That(blocked.Report.TexturesLoaded, Is.Zero);
+            Assert.That(blocked.Report.SpritesDrawn, Is.Zero);
+            Assert.That(blocked.Report.SpritesSkipped, Is.EqualTo(1));
+            Assert.That(art.IsReady, Is.False);
+            Assert.That(
+                Pixels.CountOtherThan(blocked.Pixels, ClearColour.Red, ClearColour.Green, ClearColour.Blue, ClearColour.Alpha),
+                Is.Zero,
+                "the frame drew something while the texture was still being read");
+        });
+
+        opened.Set();
+        renderer.WaitForEveryTexture();
+        Uploads.Finish(renderer, target, art.Loaded!);
+        var arrived = DrawTheWholeTexture(renderer, target, art);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(arrived.Pixels, Is.EqualTo(pixels));
+            Assert.That(arrived.Report.TexturesLoaded, Is.EqualTo(1));
+            Assert.That(arrived.Report.TexturesPending, Is.Zero);
+            Assert.That(arrived.Report.SpritesDrawn, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void LoadTexture_WithAnArtFileThatIsNotAPicture_LeavesItFailedNamingTheIdAndTheFileAndGoesOnDrawing()
+    {
+        using var renderer = Reading(_ => new ArtFile("stone.png", new MemoryStream([1, 2, 3, 4], writable: false)));
+        using var target = renderer.CreateOffscreenTarget(FileWidth, FileHeight);
+
+        var art = renderer.LoadTexture(Stone);
+        renderer.WaitForEveryTexture();
+        var frame = DrawTheWholeTexture(renderer, target, art);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(art.Failure, Is.InstanceOf<InvalidOperationException>());
+            Assert.That(art.Failure!.Message, Does.Contain(Stone.ToString()).And.Contain("stone.png"));
+            Assert.That(art.IsReady, Is.False);
+            Assert.That(ErrorLogged(), Does.Contain(Stone.ToString()).And.Contain("stone.png"));
+            Assert.That(frame.Report.TexturesFailed, Is.EqualTo(1));
+            Assert.That(frame.Report.TexturesPending, Is.Zero);
+            Assert.That(frame.Report.SpritesSkipped, Is.EqualTo(1));
+        });
+    }
+
+    // The loader reads a picture at most as wide and tall as the largest texture the renderer can hold, so an
+    // oversized file is refused from its header instead of inflating pixels no GPU here would take.
+    [Test]
+    public void LoadTexture_WithAPictureWiderThanTheLargestTextureTheRendererHolds_LeavesItFailedSayingTheLimit()
+    {
+        const int TooWide = 4097;
+        using var renderer = Reading(_ => new ArtFile(
+            "wide.png",
+            new MemoryStream(
+                PictureOf(TooWide, 1, new byte[TooWide * OffscreenTarget.BytesPerPixel]), writable: false)));
+
+        var art = renderer.LoadTexture(Stone);
+        renderer.WaitForEveryTexture();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(renderer.MaxTargetSize, Is.LessThan(TooWide), "the file has to be over the limit");
+            Assert.That(art.Failure, Is.InstanceOf<InvalidOperationException>());
+            Assert.That(
+                art.Failure!.Message,
+                Does.Contain(renderer.MaxTargetSize.ToString(CultureInfo.InvariantCulture)));
+        });
+    }
+
     private Renderer Reading(ArtSource source) => new(_app, Settings, _log, source);
 
     private static ArtSource FileOf(byte[] file) =>
@@ -142,6 +262,22 @@ public class TextureLoadTests
     // the target held (work/m4-render-core/progress.md, T3).
     private static byte Blended(byte source, byte sourceAlpha, byte destination) =>
         (byte)Math.Round(source + (destination * (255 - sourceAlpha) / 255.0));
+
+    // The message of the first line the log holds at the error level, as an agent reads it.
+    private string? ErrorLogged()
+    {
+        _log.Flush();
+        foreach (var line in Encoding.UTF8.GetString(_logLines.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            using var parsed = JsonDocument.Parse(line);
+            if (string.Equals(parsed.RootElement.GetProperty("level").GetString(), "error", StringComparison.Ordinal))
+            {
+                return parsed.RootElement.GetProperty("message").GetString();
+            }
+        }
+
+        return null;
+    }
 
     // A PNG file of these pixels, as a pack holds one: colour type 6, straight alpha.
     private static byte[] PictureOf(int width, int height, byte[] pixels)
@@ -168,8 +304,10 @@ public class TextureLoadTests
         return pixels;
     }
 
-    // One frame drawing the whole texture 1 pixel to 1 texel over a cleared target, and the pixels it left.
-    private static byte[] DrawTheWholeTexture(Renderer renderer, OffscreenTarget target, ArtTexture art)
+    // One frame drawing the whole texture 1 pixel to 1 texel over a cleared target: what the frame reported
+    // and the pixels it left in the target.
+    private static (FrameReport Report, byte[] Pixels) DrawTheWholeTexture(
+        Renderer renderer, OffscreenTarget target, ArtTexture art)
     {
         var pixels = new byte[target.Width * target.Height * OffscreenTarget.BytesPerPixel];
         renderer.BeginFrame(target, ClearColour, clears: 1);
@@ -183,9 +321,9 @@ public class TextureLoadTests
                 new Vector2(target.Width, target.Height),
                 new TexelRect(0, 0, target.Width, target.Height),
                 White));
-        renderer.EndFrame();
+        var report = renderer.EndFrame();
         target.ReadPixels(pixels);
-        return pixels;
+        return (report, pixels);
     }
 
     // An art file whose reads record the thread that made them, so a test can tell whether the decode ran on
