@@ -1020,3 +1020,189 @@ debug switch, on by default) means no existing world or golden changes.
   project's start-up, which that project's first test carries; the same check was green in 21.7s right after
   (and in 39.0s before). Nothing on this branch touches that project. If it flakes again, the fix is in how
   that project starts, not in the limit.
+
+## T9 - Replay a recording whose start is a snapshot, not a seed (2026-12-12)
+
+A replay can now begin at a world snapshot instead of a seed, and plays back from it to equal checkpoints.
+
+**What changed.** `ReplayWriter` takes an optional `WorldSnapshot start`; when one is given it writes the
+world as chunk kind 3, in 256 KiB stretches, through the same `WorldSnapshot.WriteTo` a save uses, so one byte
+form serves a save and a replay. `Replay.ReadFrom` joins those stretches back into a `SavedWorld` and exposes
+it as `Replay.Snapshot` (null for a seed start), under a new read limit `MaxSnapshotBytes` (150 MB
+uncompressed). `ReplayedRun` restores the snapshot into the world it built before it reads a command, so
+playback begins at the snapshot's tick. A file whose first checkpoint is before its snapshot's tick is refused
+at read time, naming both ticks - without that a playback would compare nothing and read as a pass. The format
+version stays 1: a reader built before this goal steps over kind 3 and plays the ticks it holds.
+`econ replay` now says which tick a replay starts from, in the text line and as `startsAtTick` in `--json`,
+and counts the ticks it compared from there.
+**Evidence.** Fast check `GREEN in 40.2s` (build 18.9s, fast tests 18.5s, guard scan 2.7s).
+
+- `tests/Economicon.Persistence.Tests/ReplayedRunTests.cs` - 14 of 14 passed, 185 ms. Acceptance 2:
+  `PlayToTheEnd_OfAReplayThatStartsFromASnapshot_RestoresItAndMatchesEveryCheckpoint`, a world snapshotted at
+  tick 300 and recorded to tick 600, recorded on 1 thread and played back on 8 and recorded on 8 and played
+  back on 1, every checkpoint equal and no differing tick. Acceptance 3:
+  `Of_AReplayWhoseSnapshotHasAStoreTheModulesDoNotBuild_IsRefusedNamingTheStore` - the refusal names
+  `World.Stores`, the same refusal `m2-snapshots` gives a save that does not fit the world its modules build.
+  `Of_AReplayStartedFromItsSeed_HasNoSnapshotAndRunsFromTickZero` holds the seed start unchanged.
+- `tests/Economicon.Persistence.Tests/ReplayTests.cs` - 14 of 14 passed, 124 ms. Acceptance 1:
+  `Record_OfARunStartedFromASnapshot_WritesTheSectionsOfTheGoldenFile` pins the sections in
+  `Replay.SnapshotBytes.verified.txt` - an 80-byte head, the snapshot section (form version 1, one 425-byte
+  world chunk with its hash, the end marker with its hash), then the run's command log stretches and
+  checkpoints in the order they were written.
+  `ReadFrom_OfAReplayWhoseCheckpointIsBeforeItsSnapshot_IsRefusedNamingBothTicks` is the new read-time
+  refusal; red before it, the file was accepted and the playback reported a pass having compared nothing.
+- `tests/Economicon.Persistence.Tests` whole project - 119 of 119 passed, 18 s.
+- `tests/Economicon.Cli.Tests/ReplayCommandTests.cs` -
+  `Replay_WithJsonOfAReplayStartedFromASnapshot_SaysWhichTickItStartsFrom` and
+  `Replay_OfAReplayStartedFromASnapshot_CountsTheTicksItRecordedAndNamesTheSnapshotsTick`, 2 of 2 passed,
+  199 ms. Red before the change: the first threw on a missing `startsAtTick`, the second read "over 6 ticks"
+  for a recording that holds 3. The whole project reported 1183 of 1184 at that point, the one failure being
+  `ReplayJson.verified.txt` waiting on the new field; it was re-recorded and the fast check is green.
+
+**Looked at.** The snapshot-start replay the CLI test records (a diagnostic world snapshotted at tick 3,
+recorded to tick 6), written to a scratch file and played back by the built `econ` binary against the real
+module catalog. `econ replay --json` printed
+`"seed":1,"startsAtTick":3,"ticks":6,"checkpoints":3,"checkpointsCompared":3,"firstDifferingTick":null,`
+`"finalHash":"e4f564b215f1ab88"` with `"pass":true`, and the text line read `Played the replay back from a
+snapshot of tick 3: 3 of 3 checkpoints over 3 ticks. Pass.`, exit code 0 both times - the snapshot restored,
+every checkpoint it holds compared, and the tick count is the three ticks the recording actually holds. The
+scratch file was removed afterwards.
+### Decision: how a snapshot start travels in a replay file (T9, 2026-12-12)
+
+**Question:** a replay whose start is a world snapshot has to carry that snapshot. The format is at version 1
+and `econ replay` in the wild reads version 1 files, so where does the snapshot go, and does the version move?
+
+**Options:** *a new chunk kind* - the head keeps its shape and the snapshot arrives as chunk kind 3, a stretch
+at a time, the way the command log already arrives as kind 1; T3's decision record ("an unknown chunk kind is
+stepped over, not refused") means a version-1 reader built before this goal reads such a file and plays the
+ticks it holds, and `docs/formats/replay-file.md` already named a snapshot start as the kind it expected next.
+*a second head field and a bump to version 2* - the snapshot's length beside the seed; it reads in one piece
+with no chunk walk, but every reader and every golden moves, and a file written today would be refused by a
+reader shipped yesterday for a section it could have ignored.
+
+**Sources:** `docs/formats/replay-file.md` and this goal's T3 decision record (both read this session);
+`src/Economicon.Persistence/Replay.cs` `ChunksIn`, which already steps over a kind it does not know.
+
+**Chosen:** chunk kind 3, format version still 1. The format was designed for exactly this and the step-over
+rule is tested, so adding the largest section a replay will ever carry costs no version. To change it later:
+the kind constant and the golden.
+
+### Decision: what size the snapshot's chunks are, and under what limits they are read (T9, 2026-12-12)
+
+**Question:** `WorldSnapshot.WriteTo` takes the chunk size to cut the world into, and a reader needs a bound
+on what it will accept. Who chooses the size, and what are the bounds?
+
+**Options:** *the caller chooses* - a `chunkSize` parameter on `ReplayWriter`; every host can tune it, but the
+golden moves with whatever the host picked and there is no caller that wants a different number. *the format
+fixes it* - `ReplayFormat.SnapshotChunkSizeBytes = 256 KiB`, the size the CLI's autosave already writes a world
+at (`src/Economicon.Cli/EngineSuite.AutosaveLoad.cs`), so a world's bytes in a replay and in a save are cut the
+same way and the golden is stable.
+
+**Sources:** `src/Economicon.Cli/EngineSuite.AutosaveLoad.cs` lines 60-65 (`ChunkSizeBytes: 256 * 1024`,
+`MaxChunkBytes: 256 * 1024`, `MaxUncompressedBytes: 150_000_000`), `src/Economicon.Persistence/SnapshotChunks.cs`
+and `src/Economicon.Persistence/ReplayReadLimits.cs`, read this session; the `m2-snapshots` A3 record's
+measurement of a 36.5 MB world snapshot.
+
+**Chosen:** the format fixes 256 KiB, and the reader gains one limit, `MaxSnapshotBytes` (150 MB uncompressed,
+the autosave's own bound and about four times the largest world this engine has snapshotted). The snapshot's
+inner chunks are read under the existing `MaxChunkBytes` (4 MiB), and the whole file still under
+`MaxReplayBytes` (64 MiB). To change it later: two constants, and the golden's byte counts.
+
+### Decision: where a snapshot start is turned back into a world (T9, 2026-12-12)
+
+**Question:** the snapshot arrives as untrusted bytes. Does `Replay.ReadFrom` parse it, or does the playback
+parse it when it restores?
+
+**Options:** *parse at read* - `Replay.ReadFrom` joins the chunks and hands back `Replay.Snapshot`, a
+`SavedWorld`; every refusal for a malformed file comes out of the one call a host already wraps, and a host can
+read a replay to see what it starts from without building a world. *parse at restore* - keep the raw bytes and
+let `ReplayedRun` read them; nothing is parsed that is not used, but a file's refusals then come out of two
+different calls and `econ replay --json` could not say what tick a replay starts at before playing it.
+
+**Sources:** `src/Economicon.Persistence/Replay.cs`, `src/Economicon.Persistence/SavedWorld.cs` and
+`src/Economicon.Cli/ReplayCommand.cs`, read this session.
+
+**Chosen:** parse at read. All untrusted-byte validation for a replay is in one place, which is what T4's
+bounded reader set out to do, and the summary can report the start tick.
+
+### Decision: a checkpoint before the snapshot's tick is refused (T9, 2026-12-12)
+
+**Question:** a file can hold a snapshot of tick 300 and a checkpoint for tick 10. The playback starts at 300
+and never reaches 10, so nothing is compared, nothing differs, and `FirstDifference` is null - which the CLI
+reads as a pass.
+
+**Options:** *refuse at read* - a file whose first checkpoint is before its snapshot's tick is a
+`ByteFormatException` naming both ticks; one comparison at read time, and a pass always means hashes were
+compared. *let the playback report it* - the playback would end with `CheckpointsCompared` below
+`Checkpoints.Count`, which `econ replay` already fails on; no new refusal, but the file is accepted as
+well-formed when it cannot be.
+
+**Sources:** `src/Economicon.Persistence/ReplayedRun.cs` `Compare`, `src/Economicon.Cli/ReplayCommand.cs`
+`Answer` (the `pass` expression), read this session.
+
+**Chosen:** refuse at read, checking the first checkpoint only. The first checkpoint is the one that makes a
+pass vacuous; a later out-of-order checkpoint still leaves checkpoints uncompared, which the CLI reports as a
+failure. To change it later: one method in `Replay`.
+
+### Decision: what the golden freezes of a snapshot section (T9, 2026-12-12)
+
+**Question:** acceptance 1 wants the snapshot's byte form in the golden, but the section's payload is Brotli
+output, which is the compressor's choice and can move with a runtime update.
+
+**Options:** *the bytes as written* - a hex dump of the whole file; it freezes everything, and a .NET update
+that changes Brotli's output breaks a test that was never about compression. *the sections, described* - the
+head's length, the snapshot form's version, each snapshot chunk's uncompressed byte count and its `StateHash`,
+the end marker's hash, and the run's chunks by kind, tick and hash, stepping over the compressed payloads.
+`m2-snapshots` established that a chunk's hash is taken over the uncompressed bytes, so it is independent of
+the compressor.
+
+**Sources:** `src/Economicon.Persistence/SnapshotChunks.cs` (the hash is `StateHash.Of(uncompressed)`) and the
+`m2-snapshots` A3 record ("The byte form does not move: it carries no compressor or level"), read this session.
+
+**Chosen:** the sections, described, in `Replay.SnapshotBytes.verified.txt`. Every number in it is the
+format's, not the compressor's, so the golden fails when the layout changes and not when a runtime updates.
+
+### Decision: `econ replay` says which tick a replay starts from (T9, 2026-12-12)
+
+**Question:** a playback of a snapshot-start replay ends at tick 600 having compared 300 ticks of hashes. The
+report said "over 600 ticks", and nothing in it distinguished a recording that starts mid-run from one that
+starts at tick 0.
+
+**Options:** *leave the line alone* - the acceptance criteria name only library behaviour; but the tick count
+is then larger than the recording holds and larger than any hash was checked over, and an agent reading
+`--json` cannot tell the two kinds of replay apart, which the visibility rule forbids.
+*count from the start and name it* - `ReplaySummary.StartsAtTick` in the JSON (null for a seed start) and
+"from a snapshot of tick N" in the text, with the tick count taken from the snapshot on.
+
+**Sources:** `.claude/rules/visibility.md` ("New capability is reachable from the CLI or the control API, with
+`--json` output"), `src/Economicon.Cli/ReplayCommand.cs` and `src/Economicon.Cli/ReplaySummary.cs`, read this
+session; the second test below measured the wrong count before the change.
+
+**Chosen:** count from the start and name it. To change it later: one field of the summary, which the golden
+pins, and one line of the report.
+**Acceptance 4, answered.** No `econ run` path records a snapshot start today: the one production recorder,
+`src/Economicon.Cli/PlayedWorld.cs` line 62, builds its `ReplayWriter` without a snapshot, so every replay the
+CLI writes starts from its seed at tick 0. A snapshot section is read under `MaxSnapshotBytes`
+(150,000,000 bytes once uncompressed) for the whole snapshot and `MaxChunkBytes` (4 MiB) for each of its
+stretches, inside `MaxReplayBytes` (64 MiB) for the file; `src/Economicon.Cli/ReplayCommand.cs` line 49 reads
+with the defaults.
+
+**Notes for review added by this change.**
+
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt : changed (the declared public API)`: a snapshot start is
+  public API - the `ReplayWriter` constructor's optional `start`, `Replay.Snapshot` and
+  `ReplayReadLimits.MaxSnapshotBytes`.
+- `tests/Economicon.Persistence.Tests/Replay.SnapshotBytes.verified.txt : added (golden files)`: the new
+  golden for acceptance 1, the sections of a snapshot-start file.
+- `tests/Economicon.Cli.Tests/ReplayJson.verified.txt : changed (golden files)`: re-recorded because the
+  `econ replay --json` summary gained `startsAtTick`, which is null for the seed-start replay it pins.
+
+**Follow-ups** (not tasks):
+
+- Nothing in the engine writes a snapshot-start replay yet. The capability is public API and the tests record
+  one through it, but no `econ` verb does; a verb that starts a recording from a save would be its own goal.
+- `Replay.Snapshot` holds the whole world's bytes in memory for as long as the replay object lives. A playback
+  restores it once and never needs it again; a reader that wanted to stream it would need the raw bytes kept
+  instead, which this goal's reader deliberately does not do.
+- The fast check flaked once in T8 on a loaded machine (a 4.2s start-up against the 3s limit in
+  `Economicon.Session.Tests`). It did not recur in this task.
