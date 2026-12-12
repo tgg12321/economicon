@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
-using Economicon.Sim;
 
 namespace Economicon.Persistence;
 
@@ -12,9 +11,11 @@ namespace Economicon.Persistence;
 /// nothing is written at close that a reader needs.
 /// </summary>
 /// <remarks>
-/// The command log a replay carries is written by <see cref="CommandLogWriter"/> itself, into chunks of this
-/// file rather than a file of its own, so the bytes a replay holds are the bytes of the run's own
-/// <c>commands.ecmd</c> and one reader reads both. A command and a checkpoint cost no allocation.
+/// The command log a replay carries is written by <see cref="CommandLogWriter"/> itself
+/// (<see cref="CommandLog"/>), into chunks of this file rather than a file of its own, and a host that keeps
+/// the log as a file as well is handed those same bytes as they are written: the log a replay holds is the
+/// host's own log, byte for byte, and not a second copy that could drift from it. A command and a checkpoint
+/// cost no allocation.
 /// </remarks>
 public sealed class ReplayWriter : IDisposable
 {
@@ -37,12 +38,17 @@ public sealed class ReplayWriter : IDisposable
     /// <param name="inputs">What the world was built from.</param>
     /// <param name="modules">The world's modules with their versions, in registration order.</param>
     /// <param name="commandTypes">The command types the run carries, as the command log names them.</param>
+    /// <param name="commandLogCopy">
+    /// Where the command log's own bytes go as well as into the replay, for a host that keeps the log as a
+    /// file of its own; null to keep the log in the replay alone. It stays open.
+    /// </param>
     /// <exception cref="ByteFormatException">The modules take more bytes to name than a head holds.</exception>
     public ReplayWriter(
         Stream output,
         ReplayWorldInputs inputs,
         IReadOnlyList<ReplayModule> modules,
-        IReadOnlyList<NamespacedId> commandTypes)
+        IReadOnlyList<NamespacedId> commandTypes,
+        Stream? commandLogCopy)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(inputs);
@@ -50,7 +56,7 @@ public sealed class ReplayWriter : IDisposable
 
         _output = output;
         WriteTheHead(inputs, modules);
-        _chunks = new CommandChunks(output);
+        _chunks = new CommandChunks(output, commandLogCopy);
         _commands = new CommandLogWriter(
             _chunks,
             commandTypes,
@@ -58,19 +64,18 @@ public sealed class ReplayWriter : IDisposable
             CommandLogWriter.DefaultBufferByteCapacity);
     }
 
+    /// <summary>
+    /// The log the run records its commands into, which the session that plays the world is given: every
+    /// record it takes becomes a chunk of this replay, and a copy of the host's log file where it asked for
+    /// one.
+    /// </summary>
+    public CommandLogWriter CommandLog => _commands;
+
     /// <summary>How many commands the replay has recorded.</summary>
     public long RecordedCommandCount => _commands.RecordedCommandCount;
 
     /// <summary>How many checkpoints the replay has recorded.</summary>
     public long CheckpointCount { get; private set; }
-
-    /// <summary>
-    /// Records a command the run applied, in the order its ticks applied them.
-    /// </summary>
-    /// <exception cref="ByteFormatException">
-    /// The payload is over the limit the replay's head and command log name.
-    /// </exception>
-    public void Record(in Command command) => _commands.Record(in command);
 
     /// <summary>Records the state hash the run was at after <paramref name="tick"/>.</summary>
     public void Checkpoint(long tick, ulong hash)
@@ -88,6 +93,7 @@ public sealed class ReplayWriter : IDisposable
     public void Flush()
     {
         _commands.Flush();
+        _chunks.Flush();
         _output.Flush();
     }
 
@@ -123,10 +129,11 @@ public sealed class ReplayWriter : IDisposable
     }
 
     /// <summary>
-    /// The command log's stream: every write the log makes becomes one chunk of the replay, so the log's own
-    /// buffer is the only one in the way and its bytes reach the file unchanged.
+    /// The command log's stream: every write the log makes becomes one chunk of the replay, and the same
+    /// bytes unframed in the copy where the host asked for one, so the log's own buffer is the only one in
+    /// the way and its bytes reach both files unchanged.
     /// </summary>
-    private sealed class CommandChunks(Stream output) : Stream
+    private sealed class CommandChunks(Stream output, Stream? copy) : Stream
     {
         private readonly ByteWriter _header =
             new(ReplayFormat.ChunkHeaderBytes, ReplayFormat.ChunkHeaderBytes);
@@ -157,12 +164,17 @@ public sealed class ReplayWriter : IDisposable
             _header.WriteUInt32((uint)buffer.Length);
             output.Write(_header.Written);
             output.Write(buffer);
+            copy?.Write(buffer);
         }
 
         public override void Write(byte[] buffer, int offset, int count) =>
             Write(buffer.AsSpan(offset, count));
 
-        public override void Flush() => output.Flush();
+        public override void Flush()
+        {
+            output.Flush();
+            copy?.Flush();
+        }
 
         public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 

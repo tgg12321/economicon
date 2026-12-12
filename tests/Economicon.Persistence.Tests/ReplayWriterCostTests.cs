@@ -30,7 +30,7 @@ public class ReplayWriterCostTests
     public void Record_OfATicksCommandsAndItsCheckpointAfterWarmUp_AllocatesNothing()
     {
         var stream = new CountedBytes();
-        using var writer = new ReplayWriter(stream, Inputs, Modules, Logs.Types);
+        using var writer = new ReplayWriter(stream, Inputs, Modules, Logs.Types, commandLogCopy: null);
 
         var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, run => RecordATick(writer, tick: run));
 
@@ -66,7 +66,8 @@ public class ReplayWriterCostTests
     {
         for (var slot = 0; slot < CommandsPerTick; slot++)
         {
-            writer.Record(new Command(Logs.Types[0], slot, tick, sequence: tick, Logs.Payload));
+            writer.CommandLog.Record(
+                new Command(Logs.Types[0], slot, tick, sequence: tick, Logs.Payload));
         }
 
         writer.Checkpoint(tick, hash: (ulong)tick);

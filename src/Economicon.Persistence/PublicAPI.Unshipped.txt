@@ -138,12 +138,12 @@ static Economicon.Persistence.ReplayWorldInputs.operator !=(Economicon.Persisten
 static Economicon.Persistence.ReplayWorldInputs.operator ==(Economicon.Persistence.ReplayWorldInputs? left, Economicon.Persistence.ReplayWorldInputs? right) -> bool
 Economicon.Persistence.ReplayWriter
 Economicon.Persistence.ReplayWriter.Checkpoint(long tick, ulong hash) -> void
+Economicon.Persistence.ReplayWriter.CommandLog.get -> Economicon.Persistence.CommandLogWriter!
 Economicon.Persistence.ReplayWriter.CheckpointCount.get -> long
 Economicon.Persistence.ReplayWriter.Dispose() -> void
 Economicon.Persistence.ReplayWriter.Flush() -> void
-Economicon.Persistence.ReplayWriter.Record(in Economicon.Sim.Command command) -> void
 Economicon.Persistence.ReplayWriter.RecordedCommandCount.get -> long
-Economicon.Persistence.ReplayWriter.ReplayWriter(System.IO.Stream! output, Economicon.Persistence.ReplayWorldInputs! inputs, System.Collections.Generic.IReadOnlyList<Economicon.Persistence.ReplayModule>! modules, System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>! commandTypes) -> void
+Economicon.Persistence.ReplayWriter.ReplayWriter(System.IO.Stream! output, Economicon.Persistence.ReplayWorldInputs! inputs, System.Collections.Generic.IReadOnlyList<Economicon.Persistence.ReplayModule>! modules, System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>! commandTypes, System.IO.Stream? commandLogCopy) -> void
 const Economicon.Persistence.ReplayWriter.Format = 1 -> int
 Economicon.Persistence.Replay
 Economicon.Persistence.Replay.Checkpoints.get -> System.Collections.Generic.IReadOnlyList<Economicon.Persistence.ReplayCheckpoint>!

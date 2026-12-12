@@ -55,11 +55,11 @@ public class RunReportTests
     // The files a passing run leaves, in ordinal order of their names. Every world of a run is played
     // inside a session, so every run records its commands, whether any were given or not.
     private static readonly string[] TheReportTheLogAndTheCommands =
-        ["commands.ecmd", "log.jsonl", "report.json"];
+        ["commands.ecmd", "log.jsonl", "replay.erpl", "report.json"];
 
     // The files a run that was asked for a trace leaves, in ordinal order of their names.
     private static readonly string[] TheReportTheLogTheCommandsAndTheTrace =
-        ["commands.ecmd", "log.jsonl", "report.json", "trace.json"];
+        ["commands.ecmd", "log.jsonl", "replay.erpl", "report.json", "trace.json"];
 
     // The engine's diagnostics load: ten systems, each a hundredth of the load (DiagModule).
     private static readonly string[] DiagLoadModule = ["diag:load 1.0.0"];

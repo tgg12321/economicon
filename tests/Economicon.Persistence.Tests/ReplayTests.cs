@@ -143,7 +143,7 @@ public class ReplayTests
     private static byte[] Recorded(World world, ReplayWorldInputs inputs, int ticks)
     {
         using var written = new MemoryStream();
-        using (var replay = new ReplayWriter(written, inputs, Modules, CommandTypes))
+        using (var replay = new ReplayWriter(written, inputs, Modules, CommandTypes, commandLogCopy: null))
         {
             for (var tick = 0; tick < ticks; tick++)
             {
@@ -154,7 +154,7 @@ public class ReplayTests
 
                 var command = PostingOf(tick + 1, sequence: tick);
                 world.Submit(command);
-                replay.Record(command);
+                replay.CommandLog.Record(command);
                 world.Advance();
             }
         }

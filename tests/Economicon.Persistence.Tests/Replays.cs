@@ -79,7 +79,7 @@ internal static class Replays
     internal static byte[] BytesOf(int commands, int checkpoints)
     {
         using var into = new MemoryStream();
-        using (var writer = new ReplayWriter(into, Inputs, Modules, CommandTypes))
+        using (var writer = new ReplayWriter(into, Inputs, Modules, CommandTypes, commandLogCopy: null))
         {
             for (var checkpoint = 0; checkpoint < checkpoints; checkpoint++)
             {
@@ -88,7 +88,8 @@ internal static class Replays
 
             for (var command = 0; command < commands; command++)
             {
-                writer.Record(new Command(CommandTypes[0], playerSlot: 0, command + 1, command, Payload));
+                writer.CommandLog.Record(
+                    new Command(CommandTypes[0], playerSlot: 0, command + 1, command, Payload));
             }
         }
 

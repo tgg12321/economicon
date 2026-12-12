@@ -11,6 +11,7 @@ The folder holds:
 | `report.json` | always, once the run's world was built | What ran, whether it passed, where the ticks went, what the metrics came to, the hash of the state at each checkpoint, and any engine error. |
 | `log.jsonl` | always | One JSON object per line, each carrying the `tick` and the `system` it was written in, and never a time. |
 | `commands.ecmd` | always | Every command of every turn the run's session gathered, in the order the ticks applied them (the command log's format). A run nobody gave an order to leaves its header alone. |
+| `replay.erpl` | always | What the run's world was built from, the commands its ticks applied and the hash of every checkpoint tick (the replay file's format). A run that failed leaves the replay of everything it played up to the failure. |
 | `trace.json` | with `--trace` | The zones the ticks opened, in the Chrome trace event format Perfetto opens. |
 
 Every world of a run is played inside a session, single-player included: a one-player session over a loopback
@@ -38,6 +39,7 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
     "log": "log.jsonl",
     "report": "report.json",
     "commands": "commands.ecmd",
+    "replay": "replay.erpl",
     "trace": null
   },
   "scenario": {

@@ -319,6 +319,10 @@ internal sealed class RunReport : IDisposable
         // Always written: every world of a run is played inside a session, and a run nobody gave an order to
         // leaves the log's header alone (work/m2-play-sessions/goal.md, The command log).
         _writer.WriteString("commands", RunFiles.Commands);
+
+        // Always written too, and written as the run goes, so a run that failed names the replay of
+        // everything it played up to the failure (work/m2-replays/goal.md).
+        _writer.WriteString("replay", RunFiles.Replay);
         if (writesTrace)
         {
             _writer.WriteString("trace", RunFiles.Trace);

@@ -49,7 +49,7 @@ public class HitchCaptureTests
     // The files a run that captured hitches leaves: the file the hitches were written to while it ran is
     // spliced into the report and gone with it, and the run's command log stays.
     private static readonly string[] TheReportTheLogAndTheCommands =
-        ["commands.ecmd", "log.jsonl", "report.json"];
+        ["commands.ecmd", "log.jsonl", "replay.erpl", "report.json"];
 
     private static readonly string[] CaptureNoHitches = ["--no-hitches"];
 
