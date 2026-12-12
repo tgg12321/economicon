@@ -10,6 +10,7 @@ namespace Economicon.Quality.Tests;
 public class DotnetBuildTests
 {
     // Many times what the build needs to reach the script (0.7 s measured), a third of what the script sleeps.
+    // Not scaled on CI (ChildProcessTimeout): three times over it would reach the sleep it must stop short of.
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
     private const string RunsAScriptThatOutlivesTheTimeout = """

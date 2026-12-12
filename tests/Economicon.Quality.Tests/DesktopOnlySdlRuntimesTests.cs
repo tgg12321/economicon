@@ -43,7 +43,7 @@ public class DesktopOnlySdlRuntimesTests
     private static readonly string[] DesktopSystems = ["win", "linux", "osx"];
 
     // A build takes about 15 s warm; two minutes means something is stuck.
-    private static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan BuildTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(2));
 
     private ScratchFolder _output = null!;
     private string[] _files = null!;
