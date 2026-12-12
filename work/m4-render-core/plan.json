@@ -178,7 +178,7 @@
         "T6"
       ],
       "passes": false,
-      "blocked_by": "waits on `m4-platform-input` reaching main",
+      "blocked_by": null,
       "notes": "Outcomes 9 and 10 (the on-screen half); goal.md *Approach* 7. Waits on another goal, not on the owner: merge `origin/main` first, and if `m4-platform-input` is not on `main`, leave `blocked_by` as it is, write no question, rewrite status.md and stop; the orchestrating session restarts the autopilot when it lands. Clearing this `blocked_by` is that session's job. goal.md *Risks*: SDL's offscreen or dummy video driver may offer no swapchain, and on macOS the window belongs to the main thread."
     }
   ]
