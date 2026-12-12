@@ -145,7 +145,7 @@
         "T7"
       ],
       "passes": false,
-      "blocked_by": "waits on `m3-inheritance-patching` reaching main",
+      "blocked_by": null,
       "notes": "Outcome 9, and goal.md *Moddability* ('Proof: the Done when item A mod can rebind'). Merge `origin/main` first and clear `blocked_by` when the work is there, as T7's note says. Adding, patching and removing a def across packs in load order is the M3 epic's fourth child, `m3-inheritance-patching` (`work/m3-content-data-mods/goal.md`, *Breakdown*), not `m3-defs-binding`: that is why this task waits on a different child than T7. No mod loader until M6, so a C# mod would be handed in in-process; this task needs only data. Nothing creative: the test actions and keys are test data, not a game's bindings."
     },
     {
