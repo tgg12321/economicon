@@ -35,6 +35,9 @@ public sealed class TextDrawer : IDisposable
     private int _glyphsDrawn;
     private int _glyphsPending;
 
+    // Written by the thread that writes the pictures, read by the frame thread through the report.
+    private string[] _pageFiles = [];
+
     /// <summary>Draws the glyphs <paramref name="supply"/> holds through <paramref name="renderer"/>.</summary>
     /// <exception cref="ArgumentNullException">Either argument is null.</exception>
     public TextDrawer(IRenderer renderer, GlyphSupply supply)
@@ -63,7 +66,8 @@ public sealed class TextDrawer : IDisposable
                 }
             }
 
-            return new TextFrameReport(_glyphsDrawn, _glyphsPending, waiting, _supply.Statistics);
+            return new TextFrameReport(
+                _glyphsDrawn, _glyphsPending, waiting, _supply.Statistics, Volatile.Read(ref _pageFiles));
         }
     }
 
@@ -164,6 +168,38 @@ public sealed class TextDrawer : IDisposable
         }
 
         return rasterized;
+    }
+
+    /// <summary>
+    /// Writes every atlas page that holds a glyph as a PNG picture in <paramref name="folder"/>, one file
+    /// named <c>atlas-page-&lt;page&gt;.png</c> each, so an agent can open them and see what the atlas is
+    /// holding. Answers the paths it wrote, in page order, which <see cref="Report"/> carries from then on.
+    /// </summary>
+    /// <remarks>
+    /// It reads whole pages, compresses them and writes files, so it runs on a thread of the caller's own
+    /// and never on the frame thread (design section 4.2), and nothing may rasterize while it runs.
+    /// </remarks>
+    /// <param name="folder">The folder the pictures are written in, which must already be there.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="folder"/> is null.</exception>
+    public ReadOnlyMemory<string> WritePages(string folder)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+
+        var pages = _supply.Atlas.Statistics.Pages;
+        var written = new string[pages];
+        for (var page = 0; page < pages; page++)
+        {
+            var path = Path.Combine(folder, FormattableString.Invariant($"atlas-page-{page}.png"));
+            using (var file = File.Create(path))
+            {
+                _supply.Atlas.WritePage(page, file);
+            }
+
+            written[page] = path;
+        }
+
+        Volatile.Write(ref _pageFiles, written);
+        return written;
     }
 
     /// <summary>

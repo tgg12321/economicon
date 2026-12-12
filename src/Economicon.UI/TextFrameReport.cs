@@ -18,6 +18,14 @@ namespace Economicon.UI;
 /// last are not drawn yet, so a frame that shows every glyph has none.
 /// </param>
 /// <param name="Atlas">What the atlas behind the text can say about itself.</param>
+/// <param name="AtlasPages">
+/// The files the atlas's pages have been written to, in page order, the paths
+/// <see cref="TextDrawer.WritePages"/> last answered with. Empty until a caller asks for the pictures.
+/// </param>
 [StructLayout(LayoutKind.Auto)]
 public readonly record struct TextFrameReport(
-    int GlyphsDrawn, int GlyphsPending, int PagesWaitingForTheGpu, AtlasStatistics Atlas);
+    int GlyphsDrawn,
+    int GlyphsPending,
+    int PagesWaitingForTheGpu,
+    AtlasStatistics Atlas,
+    ReadOnlyMemory<string> AtlasPages);

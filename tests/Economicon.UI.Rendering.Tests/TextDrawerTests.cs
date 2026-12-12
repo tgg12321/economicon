@@ -2,6 +2,7 @@
 
 using System.Numerics;
 using Economicon.Core;
+using Economicon.Core.Tests;
 using Economicon.Platform;
 using Economicon.Render;
 using Economicon.Render.Tests;
@@ -327,6 +328,53 @@ public class TextDrawerTests
         Assert.That(allocated, Is.Zero);
     }
 
+    // The pictures are how an agent sees what the atlas holds, so the drawing must say where they went.
+    [Test]
+    public void WritePages_AfterGlyphsLanded_WritesEveryPageInUseAndNamesItInTheReport()
+    {
+        var glyphs = new LaidOutGlyph[3];
+        TextLayout.Of(TwoLines, _face, Size, TargetWidth, glyphs);
+        DrawUntilThePagesHaveTheGlyphs(glyphs.Length, () => DrawOneFrame(glyphs, Tint));
+        using var folder = AtlasPagesFolder.Create();
+
+        var written = WritePagesOnAThreadOfItsOwn(folder.Path);
+
+        var page = PngFile.Read(File.ReadAllBytes(written.Span[0]));
+        Assert.Multiple(() =>
+        {
+            // The three boxes of "AB" and "C" fit one page of 64 by 64, so one page is in use.
+            Assert.That(written.Length, Is.EqualTo(1));
+            Assert.That(
+                written.Span[0],
+                Is.EqualTo(Path.Combine(folder.Path, "atlas-page-0.png")),
+                "the page's path");
+            Assert.That(
+                _drawer.Report.AtlasPages.ToArray(), Is.EqualTo(written.ToArray()), "the report's paths");
+            Assert.That(page.Width, Is.EqualTo(PageSize));
+            Assert.That(page.Height, Is.EqualTo(PageSize));
+            Assert.That(page.Pixels, Has.Some.GreaterThan(0), "the page holds the glyphs' coverage");
+        });
+    }
+
+    [Test]
+    public void WritePages_BeforeAGlyphHasLanded_WritesNoPageAndNamesNone()
+    {
+        using var folder = AtlasPagesFolder.Create();
+
+        var written = WritePagesOnAThreadOfItsOwn(folder.Path);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(written.Length, Is.Zero);
+            Assert.That(_drawer.Report.AtlasPages.Length, Is.Zero);
+            Assert.That(Directory.GetFiles(folder.Path), Is.Empty);
+        });
+    }
+
+    [Test]
+    public void WritePages_ToNoFolder_Throws() =>
+        Assert.That(() => _drawer.WritePages(null!), Throws.ArgumentNullException);
+
     private static int Area(PixelBlock box) => box.Width * box.Height;
 
     // One letter over and over, spread over the target so the glyphs are real quads rather than a stack of
@@ -399,6 +447,16 @@ public class TextDrawerTests
                 spriteKey));
         _drawer.Draw(RenderPass.Ui, glyphs, Font, Size, Origin, White, textKey);
         _renderer.EndFrame();
+    }
+
+    // Reading a whole page and compressing it is far too much work for a frame (design section 4.2), so a
+    // test writes the pictures where a game's loading thread would.
+    private ReadOnlyMemory<string> WritePagesOnAThreadOfItsOwn(string folder)
+    {
+        var written = ReadOnlyMemory<string>.Empty;
+        var work = new ThreadOfItsOwn(() => written = _drawer.WritePages(folder));
+        work.Join();
+        return written;
     }
 
     // Rasterizing a glyph and sending a page are heavy one-off work the engine refuses on the thread that

@@ -162,10 +162,13 @@ Economicon.UI.TextDrawer.Report.get -> Economicon.UI.TextFrameReport
 Economicon.UI.TextDrawer.SendGlyphsToTheGpu() -> int
 Economicon.UI.TextDrawer.StartFrame() -> void
 Economicon.UI.TextDrawer.TextDrawer(Economicon.Render.IRenderer! renderer, Economicon.UI.GlyphSupply! supply) -> void
+Economicon.UI.TextDrawer.WritePages(string! folder) -> System.ReadOnlyMemory<string!>
 Economicon.UI.TextFrameReport
 Economicon.UI.TextFrameReport.Atlas.get -> Economicon.UI.AtlasStatistics
 Economicon.UI.TextFrameReport.Atlas.init -> void
-Economicon.UI.TextFrameReport.Deconstruct(out int GlyphsDrawn, out int GlyphsPending, out int PagesWaitingForTheGpu, out Economicon.UI.AtlasStatistics Atlas) -> void
+Economicon.UI.TextFrameReport.AtlasPages.get -> System.ReadOnlyMemory<string!>
+Economicon.UI.TextFrameReport.AtlasPages.init -> void
+Economicon.UI.TextFrameReport.Deconstruct(out int GlyphsDrawn, out int GlyphsPending, out int PagesWaitingForTheGpu, out Economicon.UI.AtlasStatistics Atlas, out System.ReadOnlyMemory<string!> AtlasPages) -> void
 Economicon.UI.TextFrameReport.Equals(Economicon.UI.TextFrameReport other) -> bool
 Economicon.UI.TextFrameReport.GlyphsDrawn.get -> int
 Economicon.UI.TextFrameReport.GlyphsDrawn.init -> void
@@ -174,7 +177,8 @@ Economicon.UI.TextFrameReport.GlyphsPending.init -> void
 Economicon.UI.TextFrameReport.PagesWaitingForTheGpu.get -> int
 Economicon.UI.TextFrameReport.PagesWaitingForTheGpu.init -> void
 Economicon.UI.TextFrameReport.TextFrameReport() -> void
-Economicon.UI.TextFrameReport.TextFrameReport(int GlyphsDrawn, int GlyphsPending, int PagesWaitingForTheGpu, Economicon.UI.AtlasStatistics Atlas) -> void
+Economicon.UI.TextFrameReport.TextFrameReport(int GlyphsDrawn, int GlyphsPending, int PagesWaitingForTheGpu, Economicon.UI.AtlasStatistics Atlas, System.ReadOnlyMemory<string!> AtlasPages) -> void
+Economicon.UI.TextFrameReportJson
 Economicon.UI.TextLayout
 Economicon.UI.TrueTypeFonts
 const Economicon.UI.FontLibrary.FontFileExtension = ".ttf" -> string!
@@ -213,6 +217,7 @@ static Economicon.UI.RegisteredFont.operator !=(Economicon.UI.RegisteredFont lef
 static Economicon.UI.RegisteredFont.operator ==(Economicon.UI.RegisteredFont left, Economicon.UI.RegisteredFont right) -> bool
 static Economicon.UI.TextFrameReport.operator !=(Economicon.UI.TextFrameReport left, Economicon.UI.TextFrameReport right) -> bool
 static Economicon.UI.TextFrameReport.operator ==(Economicon.UI.TextFrameReport left, Economicon.UI.TextFrameReport right) -> bool
+static Economicon.UI.TextFrameReportJson.Write(Economicon.UI.TextFrameReport report, System.IO.Stream! output) -> void
 static Economicon.UI.TextLayout.Of(System.ReadOnlySpan<char> text, Economicon.UI.IFontFace! face, int pixelSize, int wrapWidth, System.Span<Economicon.UI.LaidOutGlyph> glyphs, int? lineHeight = null) -> Economicon.UI.LaidOutText
 static Economicon.UI.TrueTypeFonts.Read(System.ReadOnlyMemory<byte> file) -> Economicon.UI.IFontFace!
 virtual Economicon.UI.FontFileReader.Invoke(System.ReadOnlyMemory<byte> file) -> Economicon.UI.IFontFace!

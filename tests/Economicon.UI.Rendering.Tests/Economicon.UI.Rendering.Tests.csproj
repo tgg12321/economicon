@@ -24,5 +24,8 @@
     <Compile Include="../Economicon.Render.Tests/Pixels.cs" Link="Pixels.cs" />
     <Compile Include="../Economicon.Render.Tests/PixelBlock.cs" Link="PixelBlock.cs" />
     <Compile Include="../Economicon.Render.Tests/Uploads.cs" Link="Uploads.cs" />
+    <!-- Reads a written atlas page back the way the PNG specification says it is laid out, without trusting
+         the encoder that wrote it. -->
+    <Compile Include="../Economicon.Core.Tests/PngFile.cs" Link="PngFile.cs" />
   </ItemGroup>
 </Project>

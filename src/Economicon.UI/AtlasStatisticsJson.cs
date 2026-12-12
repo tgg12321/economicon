@@ -22,6 +22,15 @@ public static class AtlasStatisticsJson
         ArgumentNullException.ThrowIfNull(output);
 
         using var writer = new Utf8JsonWriter(output);
+        Write(statistics, writer);
+    }
+
+    /// <summary>
+    /// Writes <paramref name="statistics"/> as one JSON object through a writer the caller owns, so a larger
+    /// report can hold the same fields (<see cref="TextFrameReportJson"/>).
+    /// </summary>
+    internal static void Write(AtlasStatistics statistics, Utf8JsonWriter writer)
+    {
         writer.WriteStartObject();
         writer.WriteNumber("pages", statistics.Pages);
         writer.WriteNumber("fractionUsed", statistics.FractionUsed);
