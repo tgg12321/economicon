@@ -1014,3 +1014,9 @@ debug switch, on by default) means no existing world or golden changes.
 - The mod's floor hash interval is exercised through the public `WorldBuilder` in the CLI test project
   because `WorldHost` is internal to `Economicon.Sim.Tests`. A shared test host in `Economicon.Testing`
   would remove the duplicated world setup in `FloorHashIntervalTests` and `FloorPictureTests`.
+- The fast check went red once at the end of this task on a loaded machine:
+  `MeasureEveryThread_InAHostThatCollectsInTheBackground_RefusesNamingTheSettingAndRunsNothing` took 4.2s
+  against the 3s limit. The test only asserts a refusal and runs nothing, so what was measured is its
+  project's start-up, which that project's first test carries; the same check was green in 21.7s right after
+  (and in 39.0s before). Nothing on this branch touches that project. If it flakes again, the fix is in how
+  that project starts, not in the limit.
