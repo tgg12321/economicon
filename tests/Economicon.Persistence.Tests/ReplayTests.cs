@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using Economicon.Core;
@@ -15,6 +16,22 @@ namespace Economicon.Persistence.Tests;
 /// </summary>
 public class ReplayTests
 {
+    /// <summary>
+    /// Where a replay of one module whose id is seven characters long has its first chunk: what the head's
+    /// documented bytes come to, written out by hand so a change to the layout fails a test rather than
+    /// hiding behind it.
+    /// </summary>
+    private const int ChunksOfOneModulesRunAt = 80;
+
+    /// <summary>What a snapshot's own chunk spends on its byte counts and hash before its bytes.</summary>
+    private const int SnapshotChunkHeaderBytes = sizeof(uint) + sizeof(uint) + sizeof(ulong);
+
+    private const byte CommandLogChunk = 1;
+
+    private const byte CheckpointChunk = 2;
+
+    private const byte SnapshotChunk = 3;
+
     private static readonly NamespacedId[] CommandTypes = [TradeModule.PostId];
 
     private static readonly ReplayModule[] Modules =
@@ -133,6 +150,16 @@ public class ReplayTests
     public void Record_OfARun_WritesTheBytesOfTheGoldenFile() =>
         Golden.Verify(Described(BytesOfAShortRun()), "Replay.Bytes");
 
+    // The sections of a run recorded from a snapshot, frozen as far as they are this format's own: the head's
+    // length, the snapshot's own form with every chunk by the bytes it holds and their hash, then the run's
+    // chunks in file order. A chunk's compressed bytes are the compressor's choice and could move with a
+    // runtime, so they are stepped over and not frozen (work/m2-replays/progress.md, T9).
+    [Test]
+    public void Record_OfARunStartedFromASnapshot_WritesTheSectionsOfTheGoldenFile() =>
+        Golden.Verify(
+            DescribedSections(RecordedRuns.SnapshotStartBytesOf(from: 2, to: 4)),
+            "Replay.SnapshotBytes");
+
     // The head ends where the first chunk begins, and the first chunk a run writes is the command log's
     // header, which is the only place a replay holds a command log's opening bytes.
     private static byte[] WithAnUnknownChunkBeforeTheCommandLog(byte[] replay)
@@ -220,6 +247,81 @@ public class ReplayTests
         }
 
         return written.ToArray();
+    }
+
+    private static string DescribedSections(byte[] replay)
+    {
+        var chunks = ChunksIn(replay);
+        var lines = new StringBuilder(
+            string.Create(CultureInfo.InvariantCulture, $"head: {ChunksOfOneModulesRunAt} bytes\n"));
+        var snapshotDescribed = false;
+        foreach (var (kind, bytes) in chunks)
+        {
+            if (kind != SnapshotChunk)
+            {
+                lines.Append(DescribedChunk(kind, bytes));
+            }
+            else if (!snapshotDescribed)
+            {
+                lines.Append(DescribedSnapshot(SnapshotIn(chunks)));
+                snapshotDescribed = true;
+            }
+        }
+
+        return lines.ToString();
+    }
+
+    private static string DescribedChunk(byte kind, byte[] bytes) => kind switch
+    {
+        CommandLogChunk => string.Create(
+            CultureInfo.InvariantCulture, $"command log chunk: {bytes.Length} bytes\n"),
+        CheckpointChunk => string.Create(
+            CultureInfo.InvariantCulture,
+            $"checkpoint chunk: tick {BinaryPrimitives.ReadInt64LittleEndian(bytes)} hash "
+            + $"{BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(sizeof(long))):x16}\n"),
+        _ => string.Create(CultureInfo.InvariantCulture, $"chunk of kind {kind}: {bytes.Length} bytes\n"),
+    };
+
+    // The snapshot section as a saved world's own form reads it: the form's version, then each chunk by its
+    // uncompressed bytes and their hash, which are the parts that are the same on every machine.
+    private static string DescribedSnapshot(byte[] snapshot)
+    {
+        var lines = new StringBuilder(string.Create(
+            CultureInfo.InvariantCulture,
+            $"snapshot section: form version {BinaryPrimitives.ReadUInt32LittleEndian(snapshot)}\n"));
+        var at = sizeof(uint);
+        while (at < snapshot.Length)
+        {
+            var uncompressed = BinaryPrimitives.ReadUInt32LittleEndian(snapshot.AsSpan(at));
+            var compressed = BinaryPrimitives.ReadUInt32LittleEndian(snapshot.AsSpan(at + sizeof(uint)));
+            var hash = BinaryPrimitives.ReadUInt64LittleEndian(snapshot.AsSpan(at + (2 * sizeof(uint))));
+            lines.Append(string.Create(
+                CultureInfo.InvariantCulture,
+                $"  {(uncompressed == 0 ? "end marker" : "world chunk")}: {uncompressed} bytes, "
+                + $"hash {hash:x16}\n"));
+            at += SnapshotChunkHeaderBytes + (int)compressed;
+        }
+
+        return lines.ToString();
+    }
+
+    // The snapshot's own bytes, which are its chunks of this file joined in the order they appear.
+    private static byte[] SnapshotIn(List<(byte Kind, byte[] Bytes)> chunks) =>
+        [.. chunks.Where(static one => one.Kind == SnapshotChunk).SelectMany(static one => one.Bytes)];
+
+    private static List<(byte Kind, byte[] Bytes)> ChunksIn(byte[] replay)
+    {
+        var chunks = new List<(byte, byte[])>();
+        var at = ChunksOfOneModulesRunAt;
+        while (at < replay.Length)
+        {
+            var length = (int)BinaryPrimitives.ReadUInt32LittleEndian(replay.AsSpan(at + sizeof(byte)));
+            var bytes = at + Replays.ChunkHeaderBytes;
+            chunks.Add((replay[at], replay[bytes..(bytes + length)]));
+            at = bytes + length;
+        }
+
+        return chunks;
     }
 
     private static Command PostingOf(long targetTick, long sequence)

@@ -1,0 +1,8 @@
+head: 80 bytes
+snapshot section: form version 1
+  world chunk: 425 bytes, hash 033d288e4008e643
+  end marker: 0 bytes, hash bdf8c7e25448c5a1
+command log chunk: 23 bytes
+checkpoint chunk: tick 2 hash eb78d8b1f1b648f4
+checkpoint chunk: tick 3 hash e078c99c53f3a7b5
+command log chunk: 88 bytes

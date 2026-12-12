@@ -7,8 +7,8 @@ checkpoint tick (design section 6). `econ run` leaves `replay.erpl` in its run f
 
 One file, not a folder: a replay is passed around, kept and compared, and a file that points at its command
 log beside it is half a replay. So `replay.erpl` carries the command log's own bytes inside it, exactly as
-`commands.ecmd` holds them (see `command-log-file.md`), and a replay with a snapshot start will carry the
-snapshot the same way.
+`commands.ecmd` holds them (see `command-log-file.md`), and a replay whose start is a snapshot carries the
+snapshot's own bytes inside it the same way, exactly as a saved world holds them.
 
 A replay is valid only on the engine behaviour and the module list it names. The simulation version in its
 head is raised by hand whenever a change moves a result, so a build reading a replay says which engine ran
@@ -40,7 +40,8 @@ head, once, identity first so a refusal needs only the opening bytes
   i32    command payload byte limit
   i32    event capacity
 then chunks to the end of the file, each
-  u8     kind: 1 a stretch of the command log, 2 one checkpoint
+  u8     kind: 1 a stretch of the command log, 2 one checkpoint,
+         3 a stretch of the snapshot the run started from
   u32 + bytes  the chunk's bytes
 ```
 
@@ -49,10 +50,22 @@ replay, joined in the order they appear, are the bytes of that run's `commands.e
 reader reads both, and the log's header is simply the first chunk. A checkpoint chunk carries an `i64` tick
 and the `u64` state hash of that tick, one chunk a checkpoint.
 
-The two kinds interleave as the command log's buffer happens to fill, and chunks of one kind are in the
-order the run produced them. A replay does not say how many ticks it holds: that is its last checkpoint's
-tick plus one, which is why a run records a checkpoint at the tick it stops on, including the tick it failed
-on.
+A snapshot chunk carries a stretch of the world snapshot the recording started from, and the snapshot
+chunks of a replay, joined in the order they appear, are the bytes a saved world reads from: a version,
+then each of the snapshot's chunks as its uncompressed byte count, its compressed byte count, the hash of
+its uncompressed bytes and that many compressed bytes, then an end marker of no uncompressed bytes whose
+hash is the hash of every chunk hash before it. The writer puts them directly after the head, before any
+other chunk, so a replay cannot say its start is a state the middle of its run reached, and it writes them
+at a chunk size of its own (256 KiB of the snapshot's bytes) so every replay of this version carries a
+snapshot the same way. A replay with no snapshot chunk starts from its seed, at tick 0.
+
+The command-log and checkpoint kinds interleave as the command log's buffer happens to fill, and chunks of
+one kind are in the order the run produced them. A replay does not say how many ticks it holds: it ends at
+its last checkpoint's tick plus one, which is why a run records a checkpoint at the tick it stops on,
+including the tick it failed on, and it begins at tick 0 or, where its start is a snapshot, at that
+snapshot's tick. The ticks before a snapshot start are not in the replay at all, so its first checkpoint is
+of the snapshot's tick or later; a replay whose first checkpoint is of a tick the snapshot has already run
+is refused, because a playback could compare nothing and would read as a pass.
 
 The world inputs are the settings a result depends on. What a host wires in (the clock, the log, the metric
 sampler, the profiler, the job scheduler) is not in a replay because a run gives the same result whatever
@@ -64,10 +77,10 @@ decide whether a command is taken at all.
 ## A later section
 
 A chunk says its kind and its length before its own bytes, so a reader steps over a kind it does not know.
-A later build may add a kind - a snapshot start, a tick's events, a run's metrics - and a build of this
-version reads such a file and gets every part it does know. Only a change that breaks a reader of this
-version raises the format version, and then this build refuses the file, naming its version and the one the
-build reads.
+A later build may add a kind - a tick's events, a run's metrics - the way the snapshot start was added to
+this version, and a build of this version reads such a file and gets every part it does know. Only a change
+that breaks a reader of this version raises the format version, and then this build refuses the file, naming
+its version and the one the build reads.
 
 ## Reading one
 
@@ -80,24 +93,29 @@ a chunk of their own - is a `ByteFormatException` naming the byte it was refused
 and never a crash.
 
 The sizes it accepts are the caller's, in a `ReplayReadLimits` it passes in, never constants of this build: a
-host reading a replay from somewhere it trusts less hands over tighter numbers. There are three, with the
+host reading a replay from somewhere it trusts less hands over tighter numbers. There are four, with the
 defaults a game gets:
 
 | Limit | Default | What it bounds |
 |-------|---------|----------------|
 | `MaxReplayBytes` | 64 MiB | The whole file, counted as the bytes arrive, so a stream that reports its length wrongly gets no byte past it |
 | `MaxModules` | 256 | How many modules the head may name |
-| `MaxChunkBytes` | 4 MiB | How many bytes one chunk may carry |
+| `MaxChunkBytes` | 4 MiB | How many bytes one chunk may carry, and how many uncompressed bytes one chunk of a snapshot start may hold |
+| `MaxSnapshotBytes` | 150 MB | How many bytes a snapshot start may come to once uncompressed |
 
 Nothing else needs a number: the command log and the checkpoints are read out of the file's own bytes, so
-neither can come to more than the file was allowed to be. Both arrays are sized by a counting pass over the
-chunks before either is made, so reading a replay holds the file and one copy of its command log.
+neither can come to more than the file was allowed to be. A snapshot start is the one part that can come to
+more than the bytes that carry it, because it is compressed, which is why it has a number of its own; it is
+the same number a save is read under. Both arrays are sized by a counting pass over the chunks before either
+is made, so reading a replay holds the file and one copy of its command log.
 
 ## Playing one back
 
 `Economicon.Persistence.ReplayedRun.Of` rebuilds the world from the replay and plays it, and `econ replay`
-is that call from a command line. A replay means nothing on a build that is not the one it names, so both
-refuse it before the world is built, and no tick of it ever runs:
+is that call from a command line. Where the replay's start is a snapshot it is restored into that world
+before a tick runs, and a snapshot that does not restore into the world the replay's modules build is
+refused as a saved world is, naming what differs. A replay means nothing on a build that is not the one it
+names, so both refuse it before the world is built, and no tick of it ever runs:
 
 - the replay's simulation version is not this build's, or
 - a module the head names is one the playback has not, or has at another version, or - where the caller
