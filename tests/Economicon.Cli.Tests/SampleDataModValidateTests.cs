@@ -40,7 +40,7 @@ public class SampleDataModValidateTests
     /// Where the mod's files are: copied beside the tests, as the committed test packs are, so a run reads
     /// the same bytes on every machine from a path no checkout layout decides.
     /// </summary>
-    private static string Folder =>
+    internal static string Folder =>
         Path.Combine(AppContext.BaseDirectory, "samplepacks", "SampleDataMod", "pack");
 
     private static (int ExitCode, string Output, string Error) Validate()
