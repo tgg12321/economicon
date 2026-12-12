@@ -2,7 +2,7 @@
   <PropertyGroup>
     <RootNamespace>SampleBasePack</RootNamespace>
     <!-- A content pack's def types are read into a simulation's state, so this assembly is held to the
-         determinism bans as a mod that brings def types is (TestMod). -->
+         determinism bans as any mod that brings def types is. -->
     <EconomiconSimTier>L</EconomiconSimTier>
   </PropertyGroup>
   <ItemGroup>
