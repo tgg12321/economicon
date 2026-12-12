@@ -292,6 +292,85 @@ device.
 fraction of the target drawn, the pixel hash) and the drawn fraction of 0.9969 proving the scene really
 covers the target; the GPU and CPU usage snapshot taken right after the runs.
 
+### Decision: how the on-screen check reaches a display on a build machine (T10, 2026-12-12)
+
+**Options:**
+- *A virtual X server on the Linux runner.* `Xvfb` draws an X display into memory and is already installed on
+  the `ubuntu-latest` image (`xvfb 2:21.1.12-1ubuntu1.9` in the image manifest), so the job starts one, names
+  it in `DISPLAY`, and SDL's `x11` driver then has a display whose windows a swapchain can be claimed for.
+  Nothing is skipped and nothing is loosened: the same three tests run on Linux as on the owner's PC. It adds
+  one step and about 70 MB of memory to the job. Measured: with it, run 48974869698's Linux job got past
+  `App` creation and claimed a swapchain for the window (no `PlatformException`, no claim failure) - the
+  three failures that run were the fixture's own (below).
+- *Leave the window tests out of the Linux gate*, the way `.github/macos-gate.slnf` leaves the render tests
+  out on macOS. Cheapest, but it is exactly the "renders on 3 OS" check this goal exists to make, so it would
+  be an owner question (it weakens a check), and the goal's named risk says to try the runners first.
+- *Park the risk straight away as the owner question goal.md anticipates.* Correct only once a runner is shown
+  unable to take a swapchain; run 48974869698 shows Linux can, so there is nothing to park.
+
+**Sources:**
+- `https://raw.githubusercontent.com/actions/runner-images/main/images/ubuntu/Ubuntu2404-Readme.md` (image
+  version 20261129.29.1) lists `xvfb 2:21.1.12-1ubuntu1.9`, so no install step is needed.
+- Whether Mesa's lavapipe can present to an X11 surface is not documented anywhere I could open:
+  `https://docs.mesa3d.org/drivers/lavapipe.html` and
+  `https://raw.githubusercontent.com/mesa3d/mesa/main/docs/drivers/lavapipe.rst` both return HTTP 404. CI run
+  48974869698 is the experiment that answers it: with Xvfb, the Linux job claimed the window for the GPU
+  device and presented frames, so lavapipe does present to an X11 surface.
+
+**Chosen:** the virtual X server. It is the only option that keeps the check the goal asked for on all three
+runners, it needs nothing installed, and the precedent is already in this workflow: the Linux job installs
+`mesa-vulkan-drivers` to give the runner a Vulkan device (`m4-gpu-spike`, owner's Q3 answer). Adding a
+capability to a runner is not weakening a check.
+
+### Decision: how a test reads a window's size after resizing it (T10, 2026-12-12)
+
+**Options:**
+- *Read the size straight after `Resize`.* What the first version of the test did, and it is wrong off
+  Windows: `SDL_SetWindowSize` only records a wanted size, and the display server answers later with an
+  event. On the Linux runner the window was therefore still 64 pixels wide when the test asked for 4,097, so
+  the frame was accepted and the test's expected refusal never came (run 48974869698).
+- *Call `SDL_SyncWindow`.* SDL's own barrier for this, but it takes the SDL window handle, which the engine
+  deliberately keeps out of its public API (design §11), so a test cannot reach it without opening that up.
+- *Drain events until the window says it is the size it was asked for*, with a 5 second limit after which the
+  test fails saying what size the window stayed. This is what a game's frame loop does with the same events,
+  through the engine's own `EventPump`.
+
+**Sources:** read this session.
+- `https://wiki.libsdl.org/SDL3/SDL_SetWindowSize`: "On some windowing systems, this request is asynchronous
+  and the new window size may not have have been applied immediately upon the return of this function" [sic],
+  and "If an immediate change is required, call SDL_SyncWindow() to block until the changes have taken
+  effect", and "When the window size changes, an SDL_EVENT_WINDOW_RESIZED event will be emitted".
+- `https://raw.githubusercontent.com/libsdl-org/SDL/main/src/video/SDL_video.c`, `SDL_SetWindowSize`: it sets
+  `window->last_size_pending = true; window->pending.w = w; window->pending.h = h;` and never assigns
+  `window->w`, which is what `SDL_GetWindowSize` returns.
+- `https://raw.githubusercontent.com/libsdl-org/SDL/main/src/video/x11/SDL_x11window.c`,
+  `X11_SetWindowSize`: it calls `X11_XResizeWindow` and sends `SDL_EVENT_WINDOW_RESIZED` itself only for an
+  `SDL_WINDOW_EXTERNAL` window, so an ordinary window's new size arrives with the X server's answer. There is
+  no hidden-window branch, so a hidden window resizes the same way. `X11_SyncWindowTimeout` waits for
+  `window->w == data->expected.w`, which event processing is what updates.
+- The same source shows SDL clamps a resize only to an app-set minimum and maximum
+  ("Make sure we don't exceed any window size limits"), never to the display's size - so a window wider than
+  the screen is allowed, and the test's 4,097-pixel window is not a display-size question.
+- `https://wiki.libsdl.org/SDL3/SDL_SyncWindow`: "Block until any pending window state is finalized", and it
+  "will attempt to wait until any pending window state has been applied".
+
+**Chosen:** draining events through `EventPump` until the window reports the size asked for. It needs no new
+public API, it waits the same way a game does, and a resize that never arrives fails the test loudly instead
+of being read as a window that refused to grow. The virtual display on the Linux runner is 5,120 pixels wide
+for the same test, so that a window wider than the renderer's 4,096-pixel limit is possible there as it is on
+the owner's PC.
+
+- **Reason for the CI change** (`.github/workflows/ci.yml`, a note for review): the Linux job starts a
+  virtual X server and names it in `DISPLAY`, because a swapchain needs a window a display server owns and
+  the runner has no display at all (the decision record above). No step was removed, nothing is allowed to
+  fail, and every other test still asks SDL for its offscreen driver by name whatever `DISPLAY` says.
+- **Found on the build machines, and fixed** (`test: wait for a resize the display server answers with an
+  event`): two fixture faults, neither in the engine. The resize was read before the display server had
+  answered it (the decision record above); and the test that expects an oversized window to be refused shared
+  its renderer with the fixture, so on Linux, where the refusal did not come, the frame it began stayed open
+  and the next two tests failed with "a frame is already running". That test now has a renderer of its own,
+  so a frame it leaves behind cannot reach another test.
+
 **Follow-ups noticed:**
 - T3: the sprite shader's corner comes from `SV_VertexID` over a triangle strip, which means one draw call
   per batch and no index buffer; `m4-meshes-materials` will need an index buffer for meshes, and the two can
@@ -2092,3 +2171,64 @@ session).
 report, the picture and what is shown are one size with no event pumped and no host loop assumed; and because
 the picture is the engine's own, a minimized window still runs a whole frame and simply shows nothing, which
 is what the NULL image case asks for.
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `[ok] build 32.6s`, `[ok] tests (all) 561.3s`,
+  `[ok] guard scan 2.7s`, **GREEN**. The fast check before it: `[ok] build 17.3s`, `[ok] tests (fast) 20.0s`,
+  `[ok] guard scan 3.7s`, **GREEN**.
+- `dotnet test tests/Economicon.Render.Tests` (the whole project, 116 tests): `Failed: 0, Passed: 116`.
+- New tests, both `[Category("Slow")]` in `WindowTargetTests`:
+  `PresentFrames_ToAWindowThatIsThenResized_ReportsTheWindowsNewPixelSize` and
+  `ReadPixels_AfterPresentingASpriteToAWindow_GivesThePixelsThatWereDrawn`.
+- **The run on the owner's PC, with a window on screen** (acceptance 4):
+  `dotnet test tests/Economicon.Render.Tests --filter "FullyQualifiedName~WindowTargetTests"` →
+  `Passed! - Failed: 0, Passed: 2, Skipped: 0, Total: 2, Duration: 2 s`. What the two tests printed:
+  - `video driver: windows, GPU backend: direct3d12`
+  - `100 frames at 64 by 32 pixels, then 100 at 128 by 64; the window asked for 128 by 64 logical, display scale 1`
+  - `video driver: windows, GPU backend: direct3d12, window: 64 by 32 pixels`
+
+  The second test's window is `visible: true, focusable: false`, so this run puts a window on the owner's
+  screen for about a second without taking his keyboard, presents 100 frames of a sprite into it and then
+  reads the last one back: every pixel under the sprite is the sprite's colour and no pixel in the window is
+  anything but the sprite's colour or the clear colour.
+- **What the video driver decides** (goal.md *Risks*, measured here before the fixture was changed). With the
+  engine's default driver (`cocoa,offscreen`, so `offscreen`), both tests failed in 29 ms with
+  `Economicon.Platform.PlatformException : SDL could not give the window a swapchain on the GPU device:` and an
+  empty SDL error, from `WindowTarget..ctor` where `SDL_ClaimWindowForGPUDevice` returned false. With
+  `SDL_GPU_DRIVER=vulkan` and the same offscreen video driver they failed the same way in 20 ms, so it is the
+  video driver and not the GPU backend that has no window to give. SDL's offscreen driver does set all five of
+  its `Vulkan_*` device pointers
+  (https://raw.githubusercontent.com/libsdl-org/SDL/main/src/video/offscreen/SDL_offscreenvideo.c, opened in
+  this session), so a Vulkan surface there is not refused by SDL itself; what refused it is this PC's Vulkan
+  driver, and on the Direct3D 12 backend there is no HWND to hand DXGI at all. The fixture therefore asks for
+  the system's own driver, which `App`'s own documentation names as what a window a person looks at needs
+  (questions.md A8).
+- **Looked at, not only tested.** The window target adds no state to a store and no `econ` verb (nothing in
+  T10's acceptance asks for one), so what an agent sees of it is the frame report, which already reaches
+  `econ bench --json` as an object (questions.md A6): both new tests read the on-screen frame's report and
+  print the driver, the GPU backend and the pixel sizes the frames were presented at, which is the output
+  quoted above. A window the engine can put a frame into from the `econ` command line is a follow-up.
+- **Found in the look-over of this change, and fixed** (`fix: judge a resized window's own size against the
+  render limit`): the per-frame size check read the picture made for the *previous* frame, so a window the
+  player drags past the renderer's 4096-pixel limit slipped past it and failed inside SDL with no size named.
+  `WindowTarget` now answers the window's live pixel size to the renderer alone, and the frame judges that.
+  The test that caught it, `BeginFrame_ForAWindowResizedPastTheSizeLimit_ThrowsNamingTheSizeAndTheLimit`,
+  resizes to 4097 pixels (SDL grants it on this display: the test prints the size it got) and asserts the
+  thrown message names both the size and the limit. The public `Width`/`Height` stay the picture's size, so
+  they keep agreeing with the buffer `ReadPixels` asks for.
+- **Note for review this change added:** `src/Economicon.Render/PublicAPI.Unshipped.txt : changed` — the
+  window target and the two renderer entry points that make and draw into one are new public API, which this
+  task's acceptance asks for; nine entries added, nothing removed. (The other notes in the scan, the macOS
+  gate file and the `Economicon.Core` and `TestMod.Presentation` API files, are earlier tasks' and have their
+  reasons in their own entries.)
+
+**Follow-ups noticed:**
+- No `econ` verb puts a frame into a window from the command line. T10's acceptance does not ask for one, and
+  the frame report already reaches `econ bench --json`, but a `econ render --window` verb would let an agent
+  see an on-screen frame without a test fixture.
+- `WindowTarget` rebuilds its picture whenever the window's pixel size changes, which during a drag-resize is
+  once a frame. A pool or a picture rounded up to a size class would stop that; nothing in this goal resizes
+  continuously, so it is not measured yet.
+- The present mode is SDL's default VSYNC with no way to ask for another (the decision record above). A game
+  that wants an uncapped frame rate will need `m4-frame-pacing` to expose one, together with
+  `SDL_WindowSupportsGPUPresentMode` so an unsupported mode is refused with a clear message.

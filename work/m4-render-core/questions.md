@@ -285,12 +285,18 @@ Which driver does the window-target test ask for?
 **Options:** (a) The default. Measured on the owner's PC, `SDL_ClaimWindowForGPUDevice` then fails with an
 empty SDL error on the Direct3D 12 backend and again with `SDL_GPU_DRIVER=vulkan`, so neither test can run at
 all: the video driver is what decides it, not the GPU backend. (b) The system's own driver, which SDL lists
-first and `App`'s own documentation names as what "a window a person is to look at needs":
-`new App(videoDriver: SDL_GetVideoDriver(0))`. On the owner's PC that is `windows` with the `direct3d12`
-backend and both tests pass, with no environment variable set by hand. On a machine with no display at all the
-driver cannot start and the fixture fails loudly, naming the driver it asked for.
+first and `App`'s own documentation names as what "a window a person is to look at needs". Two shapes of it:
+(b) every driver SDL lists for the machine except `offscreen` and `dummy`, handed over as SDL's own
+comma-separated list so SDL starts the first of them that works - `windows` on the owner's PC, `wayland,x11`
+on the Linux build machine. (c) only the first driver SDL lists,
+`new App(videoDriver: SDL_GetVideoDriver(0))`: what this assumption first chose, and wrong on the Linux build
+machine, where the first is `wayland`, no compositor is running, and SDL's video subsystem would not start at
+all (run 48972648050, "SDL could not start its video subsystem: wayland not available").
 **Chosen:** (b). The test is the on-screen check; a driver that puts nothing on a screen cannot be the one it
 asks for, and asking for it by name is how `m4-platform-input`'s visible-window test already describes the
-owner's run. Nothing is skipped or loosened: where a runner has no display the check fails and says so, which
-is what Q4 is about.
-**To change it later:** one line in the fixture, and whatever Q4 is answered with.
+owner's run. On the owner's PC that is `windows` with the `direct3d12` backend and all three tests pass with
+no environment variable set by hand. Leaving `offscreen` and `dummy` out of the list matters: in it, a machine
+with no display would quietly fall through to a window that is nowhere, and the failure would then look like a
+window refused a swapchain instead of a machine with no display. Nothing is skipped or loosened: where a
+runner has no display at all the fixture fails loudly and prints the drivers it asked for.
+**To change it later:** one line in the fixture.
