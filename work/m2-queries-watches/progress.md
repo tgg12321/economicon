@@ -766,3 +766,93 @@ and never restored into.
 - `--from` past the end of a store answers exit 1 with the engine's own message ("has no row 3 to start a page
   at: it has 1"). An empty page with the total would be friendlier for a script walking pages; the engine's
   refusal is the saved world's own answer, so changing it is a change to the public call, not to the verb.
+
+## 2026-12-12 - T7: a run keeps the world it ended with, and logs what its watches saw
+
+`econ run` took two capabilities. `--snapshot` writes the world the run ended with to `world.snapshot` in the
+run folder, which `report.json` and `econ run --json` name beside the trace (`RunFiles.Snapshot`,
+`RunReport.WriteTheHead`, `ScenarioRun.Finish`, `RunSummary.Snapshot`); the file goes out in 256 KiB chunks
+through `WorldSnapshot.Of(world).WriteTo`. `--watch <query>` sets a watch on the run's world before its first
+tick, so the first tick is compared against the world as it was built; `--from <index>` says which change the
+printed page starts at. Each change becomes a line of `log.jsonl` in the category `watch`, at the tick and in
+the system that made it, with the values before and after; `report.json` carries `watches` (`set`, `changes`,
+`logged`) and `econ run --json` carries the same with `logged` as a page (`total`, `skipped`, `limit`,
+`listed`). New: `RunWatches` (sets the watches, drains them at every tick close, logs and keeps the page),
+`RunWatchChange`, `RunWatchSummary`. `SnapshotListing` became `StateListing` because a run's listing is not a
+snapshot's.
+
+**Evidence:** fast check `GREEN in 112.1s`. 16 new tests, all passing: `RunSnapshotTests` (6) and
+`RunWatchTests` (10). The criteria, each against the test that proves it:
+
+1. the file written and named: `Run_WithTheSnapshotOption_LeavesASnapshotOfTheWorldInTheRunFolder`,
+   `..._NamesTheFileItKeptInTheReportAndInTheJsonAnswer`, `..._TellsAPersonWhereTheSnapshotWent`, and
+   `Run_WithoutTheSnapshotOption_LeavesNoSnapshot_AndTheReportNamesNone`. Which tick can be kept is recorded
+   below (the end of the run only; the option takes no tick).
+2. `econ inspect` on what the run left: `Inspect_WithTheSnapshotARunKept_ExitsZero_AndNamesTheRunsStores` and
+   `Inspect_WithTheSnapshotARunKept_AnswersAQueryOnTheStateTheRunEndedWith`.
+3. the log lines and the report count: `Run_WithAWatch_WritesEveryChangeToTheRunsLogWithItsTickAndItsSystem`,
+   `..._WritesTheOldAndTheNewValueOfEachChange`, `..._CountsTheChangesInTheReport`,
+   `Run_WithTwoWatches_WatchesBothAndSaysSoInTheReport`,
+   `Run_WithoutAWatch_NamesNoWatchesInTheReportOrTheJsonAnswer`.
+4. the page and the refusals: `Run_WithAWatchAndJson_BoundsTheChangesWithATotalAndALimit`,
+   `Run_WithAWatchAndFrom_GivesThePageThatStartsThere`,
+   `Run_WithAWatchTheWorldDoesNotHave_RefusesTheRunAndSaysWhy` (exit 2, "cannot be watched"),
+   `Run_WithAWatchThatIsNotAQuery_RefusesTheCommandLine` (exit 2 with the usage line), and the text form in
+   `Run_WithAWatch_TellsAPersonEachChangeAndHowManyThereWere`.
+5. `econ help --json` lists both options from the one dispatch table (`Verbs.cs`), the help golden array in
+   `HelpCommandTests` was updated, and `docs/formats/report-file.md` now documents `run.snapshot`, the
+   `watches` section of the report, the `watch` category on log lines and the `watches` page of the summary.
+
+**Looked at, not only tested:** the `econ` CLI cannot load the test mod until the mod loader exists (M6), so
+the hand checks ran a short `engine:core-load` (4 ticks, written to `tmp/t7/`). `--snapshot --json` named
+`"snapshot":"world.snapshot"` with `"watches":null`; `econ inspect <that file>` printed the run's 6 stores with
+their hashes and 684,728 uncompressed bytes (exit 0); `econ inspect <that file> engine:core-load-total/0/0`
+answered `104231.1711668435`. With `--watch engine:core-load-total/0/0` the summary carried `set`,
+`changes` 4 and a page of 4 changes, each with its tick, system, module and the values before and after - the
+last `now` being the same `104231.1711668435` the snapshot answers, which is the two capabilities agreeing.
+`--from 2` printed `4 watch changes (showing 3 to 4)` as text, with the two changes above it, and
+`grep '"category":"watch"' log.jsonl` showed the four lines with `tick`, `system` and both values. A first run
+with a 2,000-entity cap was refused at tick 2 by the entity allocator (exit 3, `errors.total` 1), and that
+run still kept its snapshot and still said `watches: null` - a refused run writes what it had.
+
+### Decision: which tick a run can keep (T7, 2026-12-12)
+
+**The question:** criterion 1 asks whether a tick other than the end of the run can be chosen.
+
+**Options:**
+- (a) the end of the run only, `--snapshot` taking no value. One snapshot a run, written in `Finish()` where
+  the report is closed; nothing to decide about a tick past the run's last, and the file is the state the
+  report's last hash is of.
+- (b) `--snapshot <tick>`. A snapshot mid-run has to be written from inside the tick loop, so a run's cost
+  depends on which tick was named, and a tick past the run's end or one an engine error stopped short of needs
+  a refusal of its own. Nothing in the goal or the epic asks for a mid-run snapshot: the use is "answer
+  queries on what the run ended with".
+
+**Sources:** the goal's own wording (`goal.md`, *Approach* 5, "a snapshot of the world at the end of the run"),
+and A5 in questions.md, which already settled that a run keeps the end state alone.
+
+**Chosen:** (a). The option takes no tick. A mid-run snapshot would be `--snapshot <tick>` later without
+changing what `--snapshot` means today, because an option that took no value can take an optional one.
+
+### Notes for review added by this task
+
+- `tests/Economicon.Cli.Tests/HelpCommandTests.cs` (test changed): the run verb's option array is the golden
+  the help test walks, and this task adds two options to that verb, so the array had to list them.
+- `tests/Economicon.Cli.Tests/RunsFolder.cs` (test helper changed): its teardown deletes the files a run
+  folder may hold, and `world.snapshot` is a new one.
+- `src/Economicon.Cli/RunReport.Claims.cs` and `src/Economicon.Cli/ScenarioRun.Errors.cs` (new files): both
+  parents crossed the 400-line file limit the guard scan enforces, so each was split by responsibility, as
+  `ScenarioRun.Hashes.cs` and `ContentCommand.Ids.cs` already are. No behavior moved with the code.
+- The three `PublicAPI.Unshipped.txt` files and `InspectSummary.verified.txt` are T1 to T6's and have their
+  reasons in those entries.
+
+### Follow-ups (not tasks)
+
+- A logged watch change allocates: `LogValue` takes `long` and `string` alone, so each line's query, value and
+  system ID are formatted to strings. The drain costs nothing when no watch is set (a null check), so the
+  run's allocation tests stay at zero bytes; a run that watches something allocates per change by design,
+  which is what a debugging option is for. T9 states the budgets.
+- `--watch` cannot be aimed at a metric series, because a watch is over stores (A15 settles the same thing for
+  snapshots). A metric is already in the report's `metrics` with its least, greatest and last value.
+- The `econ` binary cannot run the test mod's scenarios until the mod loader exists (M6), so the hand checks
+  above had to use an engine scenario. T10's hand checks will meet the same wall.

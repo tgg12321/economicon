@@ -260,3 +260,35 @@ the suite's own cost test already uses. (b) The engine's own largest page, whate
 command could print a store of a million rows to a terminal, which the bounded-output rule forbids.
 **Chosen:** (a). A limit over it is a usage error naming the bound.
 **To change it later:** One constant, and the two tests that name 1,000.
+
+## A20 (T7, 2026-12-12): The page of watch changes starts where the saved-world answers start, at "from"
+
+**Question:** which word says where the printed page of a run's watch changes starts, and is there a limit
+option beside it?
+
+**Options:** `econ sweep` pages with `--skip <count>`; `econ inspect` pages with `--from <index>` and
+`--limit <count>` (A17). Both precedents exist in this CLI, so the run verb had to pick one.
+
+**Chosen:** `--from <index>`, the word `econ inspect` uses and the word the printed line uses ("showing 3 to
+4"), because a watch change is state a run saw and reads like an answer, not like a sweep's row. No `--limit`:
+the page is the scenario's own `pageSize`, which is what bounds every other listing of a run (its claims, its
+errors, its refused orders), and a run's options are not the place to override a scenario's setting.
+
+**To change it later:** one case in `RunCommand.TheCommandLine`, the option entry in `Verbs.cs`, the help
+golden array and the format doc.
+
+## A21 (T7, 2026-12-12): A run's world always checks store access, so no run can refuse a watch for that
+
+**Question:** criterion 4 names two refusals a world may give a watch: a query the world has not got, and a
+world whose debug checks are off. Does `econ run` need a way to reach the second?
+
+**Options:** (a) leave it: `ScenarioRun.BuildTheWorld` never sets `ChecksStoreAccess`, which defaults to true,
+so every world a run builds can hold watches and the refusal is unreachable from the verb. (b) add a
+`--no-checks` option so a run can build a world without them, only to be refused a watch. (b) invents a run
+option the goal does not name, for the sake of reaching an error message.
+
+**Chosen:** (a). The refusal is the engine's, tested on the engine's own call in T4
+(`WatchTests`), and the verb's refusal test uses the reachable one, a query the world has not got (exit 2 with
+the engine's message, `Run_WithAWatchTheWorldDoesNotHave_RefusesTheRunAndSaysWhy`). If a later goal gives
+`econ run` a way to turn the debug checks off, that refusal reaches the verb through the same catch, with no
+new code.

@@ -112,7 +112,7 @@
         "`econ help --json` lists both options with their arguments, the help golden is updated, and the report file format doc covers the kept snapshot's field and the watch count."
       ],
       "depends": ["T4", "T6"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "goal.md *Approach* 5 (the run option) and the epic Visibility item. RunOptions.Take is where a run option is taken, RunFiles names what a run folder holds, RunReport writes report.json and RunFolder with ScenarioRun run the world; `econ run` writes no snapshot today. WorldSnapshot.WriteTo(Stream, int) is the writer and scenarios/autosave-load.json the sample scenario with a large store. A scenario's own settings already carry a page size (ScenarioSettings.PageSize), which is the host number a run's listings are bounded by."
     },

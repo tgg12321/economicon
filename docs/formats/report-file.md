@@ -2,7 +2,10 @@
 
 Every run of `econ run` leaves a folder of its own, `runs/<id>/`, under the runs folder the verb was given
 (`--runs <folder>`, `runs` by default). `--threads <count>` says how many threads its systems may split
-their work across (the machine's logical processors less one by default), and `--trace` asks for the trace.
+their work across (the machine's logical processors less one by default), `--trace` asks for the trace and
+`--snapshot` keeps the world the run ended with. `--watch <query>` logs every change a system makes to the
+state a query answers for, once per query watched, and `--from <index>` says which of those changes the
+printed page of them starts at.
 `econ help --json` lists the verb's options and its exit codes; `econ help` prints the same for a person.
 The folder holds:
 
@@ -12,6 +15,7 @@ The folder holds:
 | `log.jsonl` | always | One JSON object per line, each carrying the `tick` and the `system` it was written in, and never a time. |
 | `commands.ecmd` | always | Every command of every turn the run's session gathered, in the order the ticks applied them (the command log's format). A run nobody gave an order to leaves its header alone. |
 | `trace.json` | with `--trace` | The zones the ticks opened, in the Chrome trace event format Perfetto opens. |
+| `world.snapshot` | with `--snapshot` | The world the run ended with, in the snapshot format: `econ inspect <this file> <query>` answers a query on it. |
 
 Every world of a run is played inside a session, single-player included: a one-player session over a loopback
 transport at a turn delay of one tick, so a tick runs only once its turn has been gathered and every run
@@ -38,7 +42,8 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
     "log": "log.jsonl",
     "report": "report.json",
     "commands": "commands.ecmd",
-    "trace": null
+    "trace": null,
+    "snapshot": "world.snapshot"
   },
   "scenario": {
     "name": "engine:diag-load",
@@ -65,6 +70,11 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
     { "select": "testmod:order/0#1/0", "tick": 9, "expected": 1, "actual": 1, "pass": true },
     { "select": "hash", "tick": 9, "expected": "c40b7e2a16f9d835", "actual": "c40b7e2a16f9d835", "pass": true }
   ],
+  "watches": {
+    "set": ["testmod:stock/0/0"],
+    "changes": 4,
+    "logged": 4
+  },
   "commands": {
     "submitted": 3,
     "applied": 2,
@@ -117,11 +127,12 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
 |-------|------------|
 | `formatVersion` | The format the file is written in, read before anything else, as the scenario file's is. This engine writes `1`. |
 | `engine` | The engine's name and the version of the data contract it exposes to games (bumped on breaking changes). |
-| `run` | The run's ID, the folder it wrote into, and the files it holds. `commands` is the run's command log, always written. `trace` is `null` when the run was not asked for one. |
+| `run` | The run's ID, the folder it wrote into, and the files it holds. `commands` is the run's command log, always written. `trace` is `null` when the run was not asked for one, and `snapshot` is `null` unless the run was asked to keep the world it ended with. |
 | `scenario` | The scenario as the run read it: its `pack:name`, the file it came from, the seed, the tick count, its modules with the exact versions the run used, and the settings that were in force (the file's, or the engine's default where the file was silent). `settings.workerThreads` is the count the run really ran on, which is the verb's `--threads` where it was given, so the times beside it say which threads they were measured on. |
 | `hashTrail` | The world's state as one number at every checkpoint tick and at the run's last tick, oldest first. A checkpoint tick is one whose number is a multiple of `checkpointInterval`, tick 0 first. `hash` is the sixteen lower-case hexadecimal digits of a 64-bit xxHash3 of every store's hash, which is what `econ hash-trail` writes too. |
 | `pass` | Whether the run held: no engine error stopped it, and every assertion it made was true. |
 | `assertions` | Every claim the scenario made, in the order it made them (the scenario file's format has the claims themselves). `select` is the claim's selector, or `hash` for a claim about the world hash; `tick` is the tick it was judged at; `expected` and `actual` are written as the field's own type - a whole number, a decimal to ten places, or a hash's sixteen digits. A claim about a tick the run never reached, and one about an entity that was not in the world at its tick, both have `actual` `null` and `pass` `false`. A run with any `pass` `false` here and no error exits 1. |
+| `watches` | What the run's watches saw: `set` is every query watched, in the order the verb was given them; `changes` is how many changes they saw over the whole run and `logged` how many the log holds. `null` for a run that was asked to watch nothing. Each change is also a line in `log.jsonl`, in the category `watch`, carrying the tick it happened on and the system that made it. |
 | `commands` | What the run's orders came to: `submitted` is how many the run gave its session, `applied` how many a tick applied and `rejected` how many a tick's own checks refused, over the whole run and then slot by slot in `slots`, one entry for each player slot the scenario has. `rejectedLimit` is how many refused orders the report holds in full and `rejectedListed` how many it holds. A run nobody gave an order to has zeros and an empty `slots` of one entry a slot. |
 | `rejectedCommands` | The orders the run's world refused, in the order its ticks refused them, the `rejectedLimit` earliest of them: the tick that refused it, the player slot it came from, its sequence number among that slot's orders, its command type and the reason, both as `pack:name`. The reason is the refusing action's own, or one of the engine's (`engine:no-such-command-type`, `engine:unreadable-payload`, `engine:no-such-entity`, `engine:no-such-tunable`, `engine:tunable-wrong-type`, `engine:tunable-out-of-range`). A refused order does not fail a run: it is play, and the run's exit code is what its claims and its errors say. |
 | `tickTimes` | How many ticks ran, and the median, 99th percentile and maximum of a whole tick in nanoseconds. |
@@ -190,6 +201,7 @@ shell; `report.json` in the folder it names holds every claim and every error in
   "runId": "20261210-180405-9a1c7f",
   "folder": "/tmp/runs/20261210-180405-9a1c7f",
   "report": "report.json",
+  "snapshot": null,
   "seed": 7,
   "ticksRun": 6,
   "ticks": 6,
@@ -200,7 +212,27 @@ shell; `report.json` in the folder it names holds every claim and every error in
     "listed": [{ "select": "hash", "tick": 0, "expected": "0000000000000000", "actual": "9f2c1b4e55a07d31" }]
   },
   "errors": { "total": 0, "listed": [] },
-  "commands": { "submitted": 3, "applied": 2, "rejected": 1 }
+  "commands": { "submitted": 3, "applied": 2, "rejected": 1 },
+  "watches": {
+    "set": ["testmod:stock/0/0"],
+    "changes": 4,
+    "logged": {
+      "total": 4,
+      "skipped": 0,
+      "limit": 20,
+      "listed": [
+        {
+          "tick": 0,
+          "system": "testmod:restock",
+          "module": "testmod:stockroom",
+          "watched": "testmod:stock/0/0",
+          "changed": "testmod:stock/0/0",
+          "was": "0",
+          "now": "1"
+        }
+      ]
+    }
+  }
 }
 ```
 
@@ -212,3 +244,9 @@ checks refused; which slot each came from and which were refused are in the repo
 `rejectedCommands`.
 `ticksRun` is how far the run got, which is below `ticks` only when an engine error stopped it. One `econ run`
 meets at most one engine error, because the tick a system threw on is the run's last.
+`snapshot` names the world the run kept, and is `null` for a run that was not asked to keep one.
+`watches` is `null` unless the run was asked to watch something. Its `logged` is a page of the changes the
+watches saw, the `--from` index onwards: `total` is how many the log holds, `skipped` how many the page starts
+past, `limit` the scenario's `pageSize` and `listed` the changes themselves, each with the tick it happened
+on, the system and module that made it, the query watched, the one state that moved and its text before and
+after. A change that removed the watched entity has no `was` and no `now`: both are `null`.
