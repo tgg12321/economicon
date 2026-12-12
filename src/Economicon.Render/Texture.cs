@@ -94,6 +94,19 @@ public sealed unsafe class Texture : IDisposable
                 $"The pixels of this {Width} by {Height} texture are still being carried to the GPU: run frames until it is ready before disposing it.");
         }
 
+        Release();
+    }
+
+    // What Dispose does once it is safe, and what the renderer does to the textures it loaded itself: there
+    // the uploader has already stopped and every frame it submitted has finished, so a texture still carrying
+    // pixels is as safe to release as a ready one.
+    internal void Release()
+    {
+        if (_texture is null)
+        {
+            return;
+        }
+
         SDL_ReleaseGPUTexture(_app.Device, _texture);
         _texture = null;
     }

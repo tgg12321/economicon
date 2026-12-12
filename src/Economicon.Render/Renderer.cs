@@ -34,6 +34,9 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     private readonly SpriteQueue _sprites;
     private readonly TextureUploads _uploads;
 
+    // Null when the renderer was given no art source: then it has no textures by ID to load.
+    private readonly TextureLoads? _loads;
+
     private readonly PassCameras _cameras = new();
 
     // The one report every frame of this renderer fills, so a frame allocates nothing, and when the GPU
@@ -57,10 +60,39 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     /// <see cref="RendererSettings.UploadBytesPerFrame"/> is below one row of the largest texture allowed.
     /// </exception>
     /// <exception cref="PlatformException">SDL would not allow that many frames in flight, or the sprite pipeline could not be created.</exception>
-    public Renderer(App app, RendererSettings settings, JsonLinesLog log)
+    public Renderer(App app, RendererSettings settings, JsonLinesLog log, ArtSource? art = null)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(log);
+        CheckTheSettings(settings);
+
+        _app = app;
+        _logger = log.CreateLogger(LogCategory);
+
+        if (!SDL_SetGPUAllowedFramesInFlight(app.Device, (uint)settings.FramesInFlight))
+        {
+            throw GpuCommands.Failure($"allow {settings.FramesInFlight} frames in flight");
+        }
+
+        _sprites = new SpriteQueue(app, settings.SpritesPerFrame);
+        _uploads = new TextureUploads(app, settings.UploadBytesPerFrame);
+        if (art is not null)
+        {
+            _loads = new TextureLoads(app, art, _uploads, MaxTargetSize, _logger);
+        }
+
+        RendererCreated(
+            _logger,
+            app.DeviceBackend,
+            app.GpuDevice,
+            settings.FramesInFlight,
+            settings.SpritesPerFrame,
+            settings.UploadBytesPerFrame,
+            MaxTargetSize);
+    }
+
+    private static void CheckTheSettings(RendererSettings settings)
+    {
         if (settings.FramesInFlight is < FewestFramesInFlight or > MostFramesInFlight)
         {
             throw new ArgumentOutOfRangeException(
@@ -85,25 +117,6 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
                 settings.UploadBytesPerFrame,
                 $"A frame carries at least one row of the largest texture this renderer allows, which is {bytesOfTheLongestRow} bytes.");
         }
-
-        _app = app;
-        _logger = log.CreateLogger(LogCategory);
-
-        if (!SDL_SetGPUAllowedFramesInFlight(app.Device, (uint)settings.FramesInFlight))
-        {
-            throw GpuCommands.Failure($"allow {settings.FramesInFlight} frames in flight");
-        }
-
-        _sprites = new SpriteQueue(app, settings.SpritesPerFrame);
-        _uploads = new TextureUploads(app, settings.UploadBytesPerFrame);
-        RendererCreated(
-            _logger,
-            app.DeviceBackend,
-            app.GpuDevice,
-            settings.FramesInFlight,
-            settings.SpritesPerFrame,
-            settings.UploadBytesPerFrame,
-            MaxTargetSize);
     }
 
     /// <inheritdoc/>
@@ -117,6 +130,18 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     /// chunks before it allocated.
     /// </summary>
     public long BytesTheUploadThreadAllocated => _uploads.AllocatedOnTheUploadThread;
+
+    /// <summary>
+    /// The managed id of the thread that last read and decoded an art file, or 0 if none has been loaded yet,
+    /// which a test compares with the thread running frames.
+    /// </summary>
+    public int ThreadThatLoadedTheLastTexture => _loads?.ThreadThatLoadedTheLastTexture ?? 0;
+
+    /// <summary>
+    /// The managed id of the thread that last copied a texture's pixels into staging memory, or 0 if no
+    /// texture has been staged yet, which a test compares with the thread running frames.
+    /// </summary>
+    public int ThreadThatStagedTheLastTexture => _uploads.ThreadThatStagedTheLastTexture;
 
     /// <inheritdoc/>
     public OffscreenTarget CreateOffscreenTarget(int width, int height)
@@ -150,6 +175,24 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         _uploads.Add(texture);
         return texture;
     }
+
+    /// <inheritdoc/>
+    public ArtTexture LoadTexture(NamespacedId id)
+    {
+        if (_loads is null)
+        {
+            throw new InvalidOperationException(
+                $"This renderer was given no art source, so it cannot load the texture {id}: hand one to its constructor to load textures by their ID.");
+        }
+
+        return _loads.Load(id);
+    }
+
+    /// <summary>
+    /// Waits until every texture asked for by its ID has loaded or failed. For a loading screen, a benchmark
+    /// or a test: a frame never waits for a load.
+    /// </summary>
+    public void WaitForEveryTexture() => _loads?.WaitForEveryTexture();
 
     /// <inheritdoc/>
     public void BeginFrame(WindowTarget target, Rgba clearColour, int clears)
@@ -208,6 +251,25 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         var target = ThrowIfNoFrameIsRunning();
         ThrowIfThePassDrawsNothing(pass);
         _cameras.Give(pass, camera, target.Width, target.Height);
+    }
+
+    /// <inheritdoc/>
+    public void DrawSprite(RenderPass pass, ArtTexture art, Material material, in Sprite sprite)
+    {
+        ArgumentNullException.ThrowIfNull(art);
+
+        // A texture still being loaded has no size yet, so there is nothing to check the sprite against: it
+        // is skipped like one whose pixels have not reached the GPU, and so is one that failed to load, which
+        // will never have pixels. The frame is still checked, so a draw outside a frame throws either way.
+        if (art.Loaded is not { } texture)
+        {
+            ThrowIfNoFrameIsRunning();
+            ThrowIfThePassDrawsNothing(pass);
+            _spritesSkipped++;
+            return;
+        }
+
+        DrawSprite(pass, texture, material, sprite);
     }
 
     /// <inheritdoc/>
@@ -289,6 +351,9 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
             target.Height,
             _spritesSkipped,
             uploadedBytes,
+            _loads?.TexturesPending ?? 0,
+            _loads?.TexturesLoaded ?? 0,
+            _loads?.TexturesFailed ?? 0,
             passes);
         return _report;
     }
@@ -326,12 +391,17 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     }
 
     /// <summary>
-    /// Stops the upload thread and releases the GPU objects the renderer's frames draw with, before its
-    /// <see cref="App"/>. The textures and targets it made are the caller's to dispose.
+    /// Stops the loading and upload threads and releases the GPU objects the renderer's frames draw with,
+    /// before its <see cref="App"/>. The textures it loaded by ID go with it; the textures and targets it was
+    /// asked to make are the caller's to dispose.
     /// </summary>
     public void Dispose()
     {
+        // In this order: no load may hand the uploader a texture after it has stopped, and no texture is
+        // released while a staging copy or a submitted frame could still be reading its pixels.
+        _loads?.Dispose();
         _uploads.Dispose();
+        _loads?.ReleaseEveryTexture();
         _sprites.Dispose();
     }
 

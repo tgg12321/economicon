@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
 using Economicon.Platform;
 
 namespace Economicon.Render;
@@ -55,6 +56,22 @@ public interface IRenderer
     public Texture CreateTexture(int width, int height, ReadOnlyMemory<byte> pixels);
 
     /// <summary>
+    /// The texture a content pack holds under the <c>pack:name</c> ID <paramref name="id"/>, which the game's
+    /// own content and a mod's reach the same way. The handle comes back at once and the file is read and
+    /// decoded on a thread of the renderer's own, so this never holds up a frame; sprites may be drawn through
+    /// the handle from the moment it exists. The renderer owns the handle and the texture behind it: the same
+    /// ID asked for again gives the same handle, read once.
+    /// </summary>
+    /// <remarks>
+    /// A sprite of a texture still loading, or of one whose file could not be read or decoded
+    /// (<see cref="ArtTexture.Failure"/>), is skipped and counted in
+    /// <see cref="FrameReport.SpritesSkipped"/>; <see cref="FrameReport.TexturesPending"/> and its two
+    /// neighbours say how the loading is going.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The renderer was given no art source to read from.</exception>
+    public ArtTexture LoadTexture(NamespacedId id);
+
+    /// <summary>
     /// Starts a frame that draws into <paramref name="target"/>, clearing it to
     /// <paramref name="clearColour"/>. Each clear past the first is work for the GPU and next to none for the
     /// CPU, which is how a timing test makes a frame GPU-bound.
@@ -105,6 +122,19 @@ public interface IRenderer
     /// as <see cref="RendererSettings.SpritesPerFrame"/> allows.
     /// </exception>
     public void DrawSprite(RenderPass pass, Texture texture, Material material, in Sprite sprite);
+
+    /// <summary>
+    /// Takes one sprite drawn from a texture asked for by its ID (<see cref="LoadTexture"/>), the same as the
+    /// overload above once that texture has loaded.
+    /// </summary>
+    /// <remarks>
+    /// While it is still loading, and if it failed to load, the sprite is skipped and counted in
+    /// <see cref="FrameReport.SpritesSkipped"/>: there is nothing yet to check its part of the texture
+    /// against, so a sprite the loaded texture will not hold is only found once it has loaded.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The pass takes no sprite.</exception>
+    /// <exception cref="InvalidOperationException">No frame is running, or this frame gave that pass no camera.</exception>
+    public void DrawSprite(RenderPass pass, ArtTexture art, Material material, in Sprite sprite);
 
     /// <summary>
     /// Draws the frame's passes, hands the frame to the GPU and waits for the GPU to report it finished, so

@@ -49,6 +49,7 @@ internal sealed unsafe class TextureUploads : IDisposable
     // which the next frame throws.
     private bool _started;
     private long _allocated;
+    private int _threadThatStaged;
     private string? _failure;
 
     /// <summary>Creates the staging blocks and starts the thread that fills them.</summary>
@@ -102,6 +103,12 @@ internal sealed unsafe class TextureUploads : IDisposable
     /// between two frames can never be too high.
     /// </summary>
     internal long AllocatedOnTheUploadThread => Volatile.Read(ref _allocated);
+
+    /// <summary>
+    /// The managed id of the thread that last copied a texture's pixels into staging memory, which a test
+    /// compares with its own to show that no frame paid for the copy.
+    /// </summary>
+    internal int ThreadThatStagedTheLastTexture => Volatile.Read(ref _threadThatStaged);
 
     /// <summary>Takes a texture whose pixels are to be carried to the GPU.</summary>
     internal void Add(Texture texture)
@@ -326,6 +333,7 @@ internal sealed unsafe class TextureUploads : IDisposable
         }
 
         var firstRow = texture.StageNextRows(new Span<byte>((void*)mapped, rows * texture.BytesPerRow), rows);
+        Volatile.Write(ref _threadThatStaged, Environment.CurrentManagedThreadId);
 
         // SDL wants a transfer buffer unmapped before a copy of it is recorded, so this is where the block
         // passes to the frame thread.
