@@ -102,6 +102,13 @@ internal static class ReplayCommand
             error.WriteLine($"Cannot play '{line.ReplayFile}' back: {cannotLoad.Message}");
             return ExitCode.UsageError;
         }
+        catch (ByteFormatException damaged)
+        {
+            // Damage a reader of a replay cannot see: it does not read inside a chunk, so a command log or a
+            // snapshot start that is not what it says is first read where the run is built (T12).
+            error.WriteLine($"Cannot play '{line.ReplayFile}' back: {damaged.Message}");
+            return ExitCode.UsageError;
+        }
 
         return PlayToTheEnd(replay, played, line, output, error, time, log);
     }

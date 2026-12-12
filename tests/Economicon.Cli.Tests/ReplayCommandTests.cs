@@ -50,6 +50,11 @@ public class ReplayCommandTests
     // round 1, finding 1).
     private const int TheLogOnlyHeadBytes = 156;
 
+    // How many numbers a replay's head records a world's inputs as, and one of them no world can be built at.
+    private const int WorldInputCount = 9;
+
+    private const int RoomForNoEntities = -1;
+
     // The turn-order scenario's first order is a mark of 1 applied in its tick 1, so a replay whose first
     // order carries another mark writes another trail from that tick on, and the hash of that checkpoint is
     // the first that differs.
@@ -358,6 +363,64 @@ public class ReplayCommandTests
     }
 
     /// <summary>
+    /// A recording cut off at the end of its head is a whole replay to the reader, holding no command log at
+    /// all, and only the log's own reader can refuse it: the verb refuses it the way it refuses a file it
+    /// cannot read, naming the path and what was wrong, rather than letting the playback throw where nobody
+    /// catches it (adversary round 1, finding 2).
+    /// </summary>
+    [Test]
+    public void Replay_OfARecordingCutOffBeforeItsCommandLog_SaysItCannotBePlayedBackWithThePath()
+    {
+        var whole = File.ReadAllBytes(Path.Combine(TheRunOf(Shipped("turn-order.json")), ReplayFile));
+        var path = _files.WriteBytes("head-only.erpl", whole[..TheHeadBytesOf(whole)]);
+
+        var exitCode = ReplayThe(path, out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+            Assert.That(error, Does.Contain(path).And.Contain("the opening bytes"));
+            Assert.That(output, Is.Empty);
+        });
+    }
+
+    // A flipped byte in the command log is damage the replay reader cannot see, because it does not read
+    // inside a chunk: the playback's refusal is the verb's, naming the path and what was wrong.
+    [Test]
+    public void Replay_OfARecordingWhoseCommandLogIsDamaged_SaysItCannotBePlayedBackWithThePath()
+    {
+        var whole = File.ReadAllBytes(Path.Combine(TheRunOf(Shipped("turn-order.json")), ReplayFile));
+        var path = _files.WriteBytes("damaged-log.erpl", WithADamagedCommandLog(whole));
+
+        var exitCode = ReplayThe(path, out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+            Assert.That(error, Does.Contain(path).And.Contain("command log"));
+            Assert.That(output, Is.Empty);
+        });
+    }
+
+    // Room for no entities at all is a world the playback cannot build, and the reader refuses the number
+    // before a playback is tried, naming the input and the value.
+    [Test]
+    public void Replay_OfARecordingWithRoomForNoEntities_SaysItCannotBeReadWithThePath()
+    {
+        var whole = File.ReadAllBytes(Path.Combine(TheRunOf(Shipped("turn-order.json")), ReplayFile));
+        var path = _files.WriteBytes("no-entities.erpl", WithRoomForNoEntities(whole));
+
+        var exitCode = ReplayThe(path, out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+            Assert.That(error, Does.Contain(path).And.Contain("maximum live entity IDs"));
+            Assert.That(output, Is.Empty);
+        });
+    }
+
+    /// <summary>
     /// A replay recorded by a module this binary has not cannot be played back: the verb says which module
     /// the replay names, at which version, and that the playback has no module of that name, and exits 2.
     /// </summary>
@@ -529,6 +592,34 @@ public class ReplayCommandTests
     }
 
     private static string Shipped(string file) => Path.Combine(AppContext.BaseDirectory, "scenarios", file);
+
+    /// <summary>
+    /// How long a replay's head is: the command log is the first chunk a recording writes, and the kind byte
+    /// and length of a chunk stand before its bytes, which for a command log are its own four opening ones.
+    /// </summary>
+    private static int TheHeadBytesOf(byte[] replay) =>
+        replay.AsSpan().IndexOf("ECMD"u8) - sizeof(byte) - sizeof(uint);
+
+    // The recording with the first of its command log's four opening bytes flipped.
+    private static byte[] WithADamagedCommandLog(byte[] replay)
+    {
+        var damaged = replay.ToArray();
+        damaged[replay.AsSpan().IndexOf("ECMD"u8)] ^= 1;
+        return damaged;
+    }
+
+    /// <summary>
+    /// The recording with the number of entities its world could hold at once overwritten with one no world
+    /// can have. The nine numbers a world is built from are the last of a replay's head, and that one is the
+    /// second of them.
+    /// </summary>
+    private static byte[] WithRoomForNoEntities(byte[] replay)
+    {
+        var damaged = replay.ToArray();
+        BinaryPrimitives.WriteInt32LittleEndian(
+            damaged.AsSpan(TheHeadBytesOf(replay) - ((WorldInputCount - 1) * sizeof(int))), RoomForNoEntities);
+        return damaged;
+    }
 
     private static Replay TheReplayIn(string folder) => TheReplayAt(Path.Combine(folder, ReplayFile));
 
