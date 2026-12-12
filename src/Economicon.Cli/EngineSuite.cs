@@ -126,6 +126,7 @@ public sealed partial class EngineSuite : IDisposable
         .. ScenariosOnTheTickThread(), .. JobsLoadOnOneThreadAndOnEight(), CoreLoadScenario(),
         CommandLoadScenarioOf(), CoreLoadInSessionScenario(), CoreLoadRunReportScenario(),
         .. CoreLoadWorldsVariants(), .. SweepLoadPair(), .. PublishLoadPair(), AutosaveLoadScenario(),
+        .. QueryAndWatchScenarios(),
     ];
 
     // The scenarios whose tick runs on the thread that calls it and no other. Apart from the two that hand
@@ -196,6 +197,7 @@ public sealed partial class EngineSuite : IDisposable
         DisposeJobsLoad();
         DisposeCoreLoadWorlds();
         this.DisposePublishLoad();
+        this.DisposeLiveQuery();
         _worldJobs.Dispose();
 
         // Last: the run folders of every pass that wrote any are in it, and their files are closed above.

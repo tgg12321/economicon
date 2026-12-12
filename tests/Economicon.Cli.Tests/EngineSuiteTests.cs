@@ -45,6 +45,7 @@ public class EngineSuiteTests
     private const string DefsLookup = "engine:defs-lookup";
     private const string ContentLoadName = "engine:content-load";
     private const string PatchedContentLoadName = "engine:patched-content-load";
+    private const string LiveQuery = "engine:live-query";
 
     // content-load's definition: content-read's own pack read, bound, its references resolved and its
     // database built a tick - the whole load a game runs. content-read's tick counts, for content-read's
@@ -284,6 +285,7 @@ public class EngineSuiteTests
                 PatchedContentLoadName, JobsLoadOnOneThread, JobsLoadOnEightThreads, CoreLoad, CommandLoad, CoreLoadInSession,
                 CoreLoadRunReport, WithNoDiagnostics, WithCaptureOff, WithCaptureOn, SweepLoadSolo, SweepLoad,
                 EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad,
+                LiveQuery,
             }));
         Assert.That(Named(scenarios, DiagLoad).WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(Named(scenarios, DiagLoad).MeasuredTicks, Is.EqualTo(MeasuredTicks));
@@ -507,6 +509,7 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, AutosaveLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, EngineSuite.PublishLoadNoViewName, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, EngineSuite.PublishLoadName, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, LiveQuery, new ScenarioBaseline(0, 0, 0));
 
         // One picture of the scenario's own grid, so the pass's whole output can be checked below without a
         // size written down here: a picture's compressed length is not promised between .NET versions or
@@ -961,7 +964,7 @@ public class EngineSuiteTests
         var scenarios = engine.Scenarios();
         BenchmarkScenario[] thatRunNoWorld =
         [
-            .. new[] { FixedMath, DMath, RngDraws, EntityIds, HashLoadScenario, FieldImage }.Select(name => Named(scenarios, name)),
+            .. new[] { FixedMath, DMath, RngDraws, EntityIds, HashLoadScenario, FieldImage, LiveQuery }.Select(name => Named(scenarios, name)),
             Named(scenarios, JobsLoadOnOneThread),
             Named(scenarios, JobsLoadOnEightThreads),
         ];
@@ -1069,21 +1072,97 @@ public class EngineSuiteTests
             Maximum: TimeSpan.FromMilliseconds(500))));
     }
 
-    // The one scenario of the suite the zero-byte rule is relaxed for, and the only one: .NET 10 has no
-    // deflater that can be reused for a second image, so a picture cannot be made without allocating the
-    // compressor's object graph (Q1, work/m2-field-images/questions.md, chosen by the session under the owner's
-    // overnight delegation and waiting on his review).
+    // The two scenarios of the suite the zero-byte rule is relaxed for, and the only two, each with the
+    // allowance it was measured at: .NET 10 has no deflater that can be reused for a second image, so a
+    // picture cannot be made without allocating the compressor's object graph (Q1,
+    // work/m2-field-images/questions.md, chosen by the session under the owner's overnight delegation and
+    // waiting on his review), and a state query allocates the JSON writer it writes through, which the
+    // engine's query API takes no way of reusing (progress.md, T9).
     [Test]
-    public void Scenarios_TheEnginesSuite_AllowFieldImageAloneAnyByteAtAll()
+    public void Scenarios_TheEnginesSuite_AllowTheImageAndTheQueryTheBytesTheyWereMeasuredAt()
     {
         using var engine = new EngineSuite();
 
         var scenarios = engine.Scenarios();
 
         Assert.That(Named(scenarios, FieldImage).BytesAllowedPerTick, Is.EqualTo(512));
+        Assert.That(Named(scenarios, LiveQuery).BytesAllowedPerTick, Is.EqualTo(6 * 1_024));
+
+        // Every other scenario of the suite, by name rather than by where it sits in the list, so a
+        // scenario added anywhere cannot slip past the rule.
         Assert.That(
-            scenarios.Where((_, index) => index != 7).Select(scenario => scenario.BytesAllowedPerTick),
+            scenarios
+                .Where(scenario => scenario.Name is not FieldImage and not LiveQuery)
+                .Select(scenario => scenario.BytesAllowedPerTick),
             Is.All.Zero);
+        Assert.That(scenarios.Count(scenario => scenario.BytesAllowedPerTick != 0), Is.EqualTo(2));
+    }
+
+    // live-query's definition: the default page of a 1,000,000-row by 4-column grid store of a world in
+    // this process, timed from the call to the finished JSON (goal.md, *How it is measured*).
+    // Its tick is one query of tens of microseconds, so the tick counts are fixed-math's and for its
+    // reasons: an odd measured count puts the median on the middle tick, and 101 is the first odd count
+    // whose 99th percentile is not the slowest tick.
+    private const int LiveQueryWarmUpTicks = 5;
+    private const int LiveQueryMeasuredTicks = 101;
+
+    // The goal's budget for a query, in milliseconds (goal.md, *Performance*). A query is one operation
+    // rather than a tick of many, so its median, 99th percentile and maximum are the same number, as
+    // field-image's are.
+    private const double QueryBudgetMilliseconds = 100;
+
+    [Test]
+    public void Scenarios_TheEnginesSuite_HoldLiveQueryAtAMillionRowsAndTheQueryBudget()
+    {
+        using var engine = new EngineSuite();
+
+        var scenarios = engine.Scenarios();
+
+        Assert.That(Named(scenarios, LiveQuery).WarmUpTicks, Is.EqualTo(LiveQueryWarmUpTicks));
+        Assert.That(Named(scenarios, LiveQuery).MeasuredTicks, Is.EqualTo(LiveQueryMeasuredTicks));
+
+        // The store it reads is the shape the goal names, which is hash-load's: a million rows of four
+        // columns of eight bytes.
+        Assert.That(new AutosaveLoadModule().Rows, Is.EqualTo(HashLoad.RowsPerTick));
+        Assert.That(AutosaveLoadModule.Columns, Is.EqualTo(HashLoad.Columns));
+        Assert.That(Named(scenarios, LiveQuery).Budget, Is.EqualTo(new TickBudget(
+            Median: TimeSpan.FromMilliseconds(QueryBudgetMilliseconds),
+            Percentile99: TimeSpan.FromMilliseconds(QueryBudgetMilliseconds),
+            Maximum: TimeSpan.FromMilliseconds(QueryBudgetMilliseconds))));
+    }
+
+    // The verb handed this scenario alone, so the page in the line checked below is of its own queries.
+    [Test]
+    [Category("Slow")]
+    public void Bench_TheEnginesSuite_RunsEveryTickOfLiveQuery_AndReportsThePageItAnswered()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, LiveQuery, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [Named(engine.Scenarios(), LiveQuery)]);
+
+        Assert.That(error.ToString(), Is.Empty);
+
+        // The rows of the page and the rows of the whole store, read out of the JSON the pass's last query
+        // wrote: a pass that answered a page of another size, or whose world held an empty grid, or that
+        // never ran a query at all, reaches another line.
+        Assert.That(
+            output.ToString(),
+            Does.Contain($"produced {ScenarioSettings.DefaultPageSize} rows of {HashLoad.RowsPerTick},"));
+
+        // The whole report as the message, as the pass of the whole suite gives it.
+        Assert.That(exitCode, Is.Zero, output.ToString());
     }
 
     [Test]
