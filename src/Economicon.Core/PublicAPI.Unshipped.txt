@@ -543,6 +543,17 @@ Economicon.Core.ScenarioPublications.ReaderWaits.get -> long
 Economicon.Core.ScenarioPublications.Rows.get -> System.ReadOnlySpan<long>
 Economicon.Core.ScenarioPublications.ScenarioPublications(long[]! copyNanoseconds, long[]! rows, long[]! bytes, int copied, long simWaits, long readerWaits) -> void
 Economicon.Core.ScenarioPublications.SimWaits.get -> long
+Economicon.Core.StateLimits
+Economicon.Core.StateLimits.DefaultPageSize.get -> int
+Economicon.Core.StateLimits.Equals(Economicon.Core.StateLimits other) -> bool
+Economicon.Core.StateLimits.FirstPage.get -> Economicon.Core.StatePage
+Economicon.Core.StateLimits.LargestPageSize.get -> int
+Economicon.Core.StateLimits.StateLimits() -> void
+Economicon.Core.StatePage
+Economicon.Core.StatePage.Equals(Economicon.Core.StatePage other) -> bool
+Economicon.Core.StatePage.From.get -> int
+Economicon.Core.StatePage.Size.get -> int
+Economicon.Core.StatePage.StatePage() -> void
 Economicon.Core.StateQuery
 Economicon.Core.StateQuery.Entity.get -> Economicon.Core.EntityId?
 Economicon.Core.StateQuery.Equals(Economicon.Core.StateQuery other) -> bool
@@ -586,3 +597,15 @@ static Economicon.Core.StoredValue.OfAnExactFraction(Economicon.Core.Fixed64 val
 static Economicon.Core.StoredValue.operator !=(Economicon.Core.StoredValue left, Economicon.Core.StoredValue right) -> bool
 static Economicon.Core.StoredValue.operator ==(Economicon.Core.StoredValue left, Economicon.Core.StoredValue right) -> bool
 ~override Economicon.Core.StoredValue.Equals(object obj) -> bool
+override Economicon.Core.StateLimits.GetHashCode() -> int
+override Economicon.Core.StatePage.GetHashCode() -> int
+static Economicon.Core.StateLimits.Of(int defaultPageSize, int largestPageSize) -> Economicon.Core.StateLimits
+static Economicon.Core.StateLimits.operator !=(Economicon.Core.StateLimits left, Economicon.Core.StateLimits right) -> bool
+static Economicon.Core.StateLimits.operator ==(Economicon.Core.StateLimits left, Economicon.Core.StateLimits right) -> bool
+static Economicon.Core.StatePage.Of(Economicon.Core.StateLimits limits, int from, int? limit) -> Economicon.Core.StatePage
+static Economicon.Core.StatePage.operator !=(Economicon.Core.StatePage left, Economicon.Core.StatePage right) -> bool
+static Economicon.Core.StatePage.operator ==(Economicon.Core.StatePage left, Economicon.Core.StatePage right) -> bool
+~override Economicon.Core.StateLimits.Equals(object obj) -> bool
+~override Economicon.Core.StateLimits.ToString() -> string
+~override Economicon.Core.StatePage.Equals(object obj) -> bool
+~override Economicon.Core.StatePage.ToString() -> string
