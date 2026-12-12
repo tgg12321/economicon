@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 using Economicon.Core.Jobs;
@@ -264,6 +264,13 @@ internal sealed partial class ScenarioRun : IDisposable
         TheOrdersOf(tick);
         return true;
     }
+
+    /// <summary>
+    /// Writes every command and checkpoint the run has recorded out to its replay file, so a reader can play
+    /// the run back while it is still open. <see cref="Finish"/> does this itself; a caller that plays a run
+    /// back before it ends asks for it here, since finishing closes the run's report.
+    /// </summary>
+    public void FlushTheReplay() => _played.FlushTheReplay();
 
     /// <summary>
     /// Writes the rest of the report - whether the run passed, the times, the metrics and the errors - and

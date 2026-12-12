@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 using Economicon.Core;
@@ -115,6 +115,7 @@ public class EngineSuiteTests
     private const string SimEventsRead = "simEventsRead";
 
     private const string CoreLoadRunReport = EngineSuite.CoreLoadRunReportName;
+    private const string CoreLoadReplay = EngineSuite.CoreLoadReplayName;
     private const string SweepLoadSolo = EngineSuite.SweepLoadSoloName;
     private const string SweepLoad = EngineSuite.SweepLoadName;
 
@@ -134,7 +135,7 @@ public class EngineSuiteTests
     private static readonly string[] WorldScenarios =
     [
         DiagLoad, ScheduleLoad, EntityLoad, CoreLoad, CommandLoad, CoreLoadInSession, CoreLoadRunReport,
-        WithNoDiagnostics,
+        CoreLoadReplay, WithNoDiagnostics,
         WithCaptureOff, WithCaptureOn, EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName,
         AutosaveLoad,
     ];
@@ -237,6 +238,21 @@ public class EngineSuiteTests
     private const string TicksRecorded = "ticksRecorded";
     private const string BytesBuffered = "bytesBuffered";
 
+    // The report's names for what a pass of core-load-replay did beside its times: the ticks it played back
+    // out of the recording, the checkpoints it held them against, and - reported beside the ticks because
+    // they are the playback's setup and not in its measured time - the bytes of the recording it read and
+    // the nanoseconds reading it and building its world took (goal.md, *Performance*, "How it is measured").
+    private const string TicksPlayed = "ticksPlayed";
+    private const string CheckpointsCompared = "checkpointsCompared";
+    private const string ReplayBytes = "replayBytes";
+    private const string ReplayReadNanoseconds = "replayReadNanoseconds";
+    private const string WorldBuiltNanoseconds = "worldBuiltNanoseconds";
+
+    // The ticks a core-load world takes to fill to 100,000 entities. They are the world's setup in the
+    // recording, so the playback replays them in its setup too, and only the recording's own warm-up and
+    // measured ticks are the ones a pass of the pair times.
+    private static readonly int CoreLoadFillTicks = new CoreLoadModule().FillTicks;
+
     // Enough for the one entry that reaches the report writer's flush bound of 4,096 bytes, which is the
     // bound the hitch writer holds itself to as well (HitchCaptureTests).
     private const long FlushBoundAndOneEntry = 8 * 1024;
@@ -282,7 +298,8 @@ public class EngineSuiteTests
                 DiagLoad, FixedMath, DMath, RngDraws, EntityIds, ScheduleLoad, HashLoadScenario, FieldImage,
                 SerializeLoad, PackOrder, EntityLoad, ContentRead, RulesLoadName, DefsLookup, ContentLoadName,
                 PatchedContentLoadName, JobsLoadOnOneThread, JobsLoadOnEightThreads, CoreLoad, CommandLoad, CoreLoadInSession,
-                CoreLoadRunReport, WithNoDiagnostics, WithCaptureOff, WithCaptureOn, SweepLoadSolo, SweepLoad,
+                CoreLoadRunReport, CoreLoadReplay, WithNoDiagnostics, WithCaptureOff, WithCaptureOn,
+                SweepLoadSolo, SweepLoad,
                 EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad,
             }));
         Assert.That(Named(scenarios, DiagLoad).WarmUpTicks, Is.EqualTo(WarmUpTicks));
@@ -908,7 +925,7 @@ public class EngineSuiteTests
         var scenarios = engine.Scenarios();
         string[] thatCount =
             [HashLoadScenario, EntityLoad, CoreLoad, CommandLoad, CoreLoadInSession, CoreLoadRunReport,
-                WithNoDiagnostics, WithCaptureOff, WithCaptureOn, SweepLoadSolo, SweepLoad,
+                CoreLoadReplay, WithNoDiagnostics, WithCaptureOff, WithCaptureOn, SweepLoadSolo, SweepLoad,
                 EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad];
 
         var thatCountNothing = scenarios.Where(
@@ -1902,6 +1919,111 @@ public class EngineSuiteTests
         // Its median and 99th percentile are read against plain core-load's of this same pass.
         Assert.That(
             scenario.GetProperty("addedCost").GetProperty("overScenario").GetString(), Is.EqualTo(CoreLoad));
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    // The replay scenario as the suite declares it: the recording core-load-run-report writes earlier in the
+    // same pass, played back over that recording's own ticks on the same pool of eight, and held to a tenth
+    // over the run that recorded it (goal.md, *Performance*, row 9). A pass of the pair runs some 2,800
+    // ticks of a world of 100,000 entities, so its own numbers are measured in Release and recorded in
+    // progress.md; what the pass does is the slow test below.
+    [Test]
+    public void Scenarios_TheReplayScenario_PlaysBackTheRecordedRunsTicksAtATenthOverIt()
+    {
+        using var engine = new EngineSuite();
+
+        var scenarios = engine.Scenarios();
+        var replay = Named(scenarios, CoreLoadReplay);
+
+        Assert.Multiple(() =>
+        {
+            // The recorded run's own tick counts, so the two medians of one pass are over the same ticks of
+            // the same world and differ in the recording and the playback alone.
+            Assert.That(
+                (replay.WarmUpTicks, replay.MeasuredTicks),
+                Is.EqualTo((CoreLoadWarmUpTicks, CoreLoadMeasuredTicks)));
+            Assert.That(replay.Budget, Is.EqualTo(Named(scenarios, CoreLoadRunReport).Budget));
+            Assert.That(replay.MedianLimit, Is.EqualTo(new MedianLimit(CoreLoadRunReport, ATenthOver)));
+
+            // A playback splits its world's work across the same pool of eight the recording ran on, and
+            // allocates nothing on any of them (goal.md, *Performance*, row 9).
+            Assert.That(replay.ParallelWork!.Value.ThreadCount, Is.EqualTo(CoreLoadThreads));
+            Assert.That(replay.BytesAllowedPerTick, Is.Zero);
+            Assert.That(replay.MayAllocate, Is.False);
+        });
+    }
+
+    // The replay scenario's pass: core-load recorded through econ run's own path, then that recording read
+    // back and played in the same process, both on the suite's pool of eight. Every tick the recording holds
+    // is played and compared against its checkpoint, nothing differs, no thread that ran a playback tick
+    // allocates a byte, and the playback's median is reported as a share of the recorded run's of the same
+    // pass (goal.md, *Performance*, row 9).
+    // Slow: the three passes between them run some 4,200 ticks of a world of 100,000 entities.
+    [Test]
+    [Category("Slow")]
+    public void BenchJson_TheReplayScenario_PlaysEveryRecordedTickAtNoAllocationAndReadsAgainstTheRun()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+        var baselines = BaselineFile.ReadFrom(path);
+        baselines.Record(TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, CoreLoadRunReport, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, CoreLoadReplay, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var scenarios = engine.Scenarios();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--json", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [
+                Named(scenarios, CoreLoad), Named(scenarios, CoreLoadRunReport),
+                Named(scenarios, CoreLoadReplay),
+            ]);
+
+        using var report = JsonDocument.Parse(output.ToString());
+        var scenario = report.RootElement.GetProperty("scenarios")[2];
+        var counts = scenario.GetProperty("counts");
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(scenario.GetProperty("scenario").GetString(), Is.EqualTo(CoreLoadReplay));
+
+        // Every tick the recorded run measured was played back out of the recording, warm-up and measured
+        // alike, and every tick of the recording - its fill ticks too - was held against its checkpoint: a
+        // playback that walks past a checkpoint without comparing it has not replayed the run.
+        Assert.That(
+            counts.GetProperty(TicksPlayed).GetInt64(),
+            Is.EqualTo(CoreLoadWarmUpTicks + CoreLoadMeasuredTicks));
+        Assert.That(
+            counts.GetProperty(CheckpointsCompared).GetInt64(),
+            Is.EqualTo(CoreLoadFillTicks + CoreLoadWarmUpTicks + CoreLoadMeasuredTicks));
+
+        // The world the playback ticked is the load's, with the fold its scenario file asks for, and it ends
+        // on a state the pass can read.
+        Assert.That(
+            scenario.GetProperty("systems").EnumerateArray()
+                .Select(system => system.GetProperty("system").GetString()),
+            Does.Contain(CoreLoadModule.FoldSystemId.ToString()));
+        Assert.That(scenario.GetProperty("finalStateHash").GetString(), Is.Not.Empty);
+
+        // The recording was read from the file the run wrote, and the bytes and the nanoseconds it cost to
+        // read it and build its world are reported beside the ticks. The verb's clock stands still in this
+        // pass, so both times read 0 here; their measured numbers are in progress.md.
+        Assert.That(counts.GetProperty(ReplayBytes).GetInt64(), Is.GreaterThan(0));
+        Assert.That(counts.TryGetProperty(ReplayReadNanoseconds, out _), Is.True);
+        Assert.That(counts.TryGetProperty(WorldBuiltNanoseconds, out _), Is.True);
+
+        // The bytes of every thread that ran a playback tick, the tick thread's and the eight pool threads'.
+        Assert.That(scenario.GetProperty("allocatedBytes").GetInt64(), Is.Zero);
+
+        // Its median is read against the recorded run of this same pass, not against a number from another.
+        Assert.That(
+            scenario.GetProperty("medianLimit").GetProperty("ofScenario").GetString(),
+            Is.EqualTo(CoreLoadRunReport));
         Assert.That(exitCode, Is.Zero);
     }
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 using Economicon.Core.Jobs;
@@ -125,6 +125,7 @@ public sealed partial class EngineSuite : IDisposable
     [
         .. ScenariosOnTheTickThread(), .. JobsLoadOnOneThreadAndOnEight(), CoreLoadScenario(),
         CommandLoadScenarioOf(), CoreLoadInSessionScenario(), CoreLoadRunReportScenario(),
+        CoreLoadReplayScenario(),
         .. CoreLoadWorldsVariants(), .. SweepLoadPair(), .. PublishLoadPair(), AutosaveLoadScenario(),
     ];
 
@@ -190,6 +191,7 @@ public sealed partial class EngineSuite : IDisposable
         _commandLoadLog?.Dispose();
         DisposeCoreLoadInSession();
         _fieldImage?.Dispose();
+        DisposeCoreLoadReplay();
         _runReport?.Dispose();
         DisposeSweepLoad();
         _autosaveLoad?.Dispose();
