@@ -112,6 +112,7 @@ public sealed partial class EngineSuite
             CheckpointInterval = CoreLoadHashesEveryTick,
             HashTickCapacity = 1,
             ChecksStoreAccess = ChecksStoreAccess,
+            HashesEveryStoreEveryTick = HashesEveryStoreEveryTick,
         }.Build();
         for (var fill = 0; fill < module.FillTicks; fill++)
         {

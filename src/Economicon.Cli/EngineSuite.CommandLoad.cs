@@ -126,6 +126,7 @@ public sealed partial class EngineSuite
             CheckpointInterval = CoreLoadHashesEveryTick,
             HashTickCapacity = 1,
             ChecksStoreAccess = ChecksStoreAccess,
+            HashesEveryStoreEveryTick = HashesEveryStoreEveryTick,
             CommandCapacity = CommandLoadModule.OrdersPerTick,
             CommandPayloadByteCapacity = CommandLoadModule.OrdersPerTick * CommandLoadOrder.ByteCount,
             EventCapacity = CommandLoadModule.EventsPerTick,

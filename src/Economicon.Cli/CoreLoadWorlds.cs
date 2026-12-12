@@ -217,8 +217,10 @@ internal sealed class CoreLoadWorlds : IDisposable
             TimedTickCapacity = timedTicks,
             HashTickCapacity = 1,
 
-            // A pass measures the tick players get, as every world of the suite does (EngineSuite).
+            // A pass measures the tick players get, as every world of the suite does (EngineSuite). These
+            // worlds checkpoint every tick, so leaving the per-store hash out changes no hash they compare.
             ChecksStoreAccess = false,
+            HashesEveryStoreEveryTick = false,
         }.Build();
     }
 

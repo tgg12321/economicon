@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 using Economicon.Core;
@@ -464,6 +464,25 @@ public class EngineSuiteTests
         Assert.That(nothingStartedYet, Is.EqualTo(((bool?)null, (bool?)null)));
         Assert.That(engine.DiagLoadChecksStoreAccess, Is.False);
         Assert.That(engine.ScheduleLoadChecksStoreAccess, Is.False);
+    }
+
+    // The same promise about the other switch a debug run turns on: hashing every store every tick is work no
+    // release tick does, so a world the verb measures must not do it either (work/m2-replays/goal.md, *Done
+    // when*, item 1, and adversary round 1, finding 5).
+    [Test]
+    public void Scenarios_ThatRunAWorld_BuildItNotToHashEveryStoreEveryTick()
+    {
+        using var engine = new EngineSuite();
+        var scenarios = engine.Scenarios();
+        var nothingStartedYet =
+            (engine.DiagLoadHashesEveryStoreEveryTick, engine.ScheduleLoadHashesEveryStoreEveryTick);
+
+        _ = Named(scenarios, DiagLoad).Start(new StandingClock());
+        _ = Named(scenarios, ScheduleLoad).Start(new StandingClock());
+
+        Assert.That(nothingStartedYet, Is.EqualTo(((bool?)null, (bool?)null)));
+        Assert.That(engine.DiagLoadHashesEveryStoreEveryTick, Is.False);
+        Assert.That(engine.ScheduleLoadHashesEveryStoreEveryTick, Is.False);
     }
 
     [Test]
