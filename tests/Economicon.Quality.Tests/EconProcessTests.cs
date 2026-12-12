@@ -27,7 +27,7 @@ public class EconProcessTests
         var econ = await RunEconAsync("info", "--json");
 
         var engine = $$"""
-            {"engine":"{{EngineInfo.Name}}","contractVersion":{{EngineInfo.ContractVersion}},
+            {"engine":"{{EngineInfo.Name}}","contractVersion":{{EngineInfo.ContractVersion}},"simulationVersion":{{EngineInfo.SimulationVersion}},
             """;
         // The job threads are the one fact about the machine in the line: the process started here may use
         // the processors this one may, so it reads the count this test reads (work/m1-jobs/goal.md, *Done
@@ -79,7 +79,7 @@ public class EconProcessTests
         var econ = await RunEconAsync("frobnicate");
 
         var usage = "Unknown command 'frobnicate'. Commands: bench, content, diag, hash-trail, help, info, "
-            + "rules, run, sweep" + Environment.NewLine;
+            + "replay, rules, run, sweep" + Environment.NewLine;
         Assert.That(econ, Is.EqualTo(new CommandResult(UsageError, "", usage)));
     }
 

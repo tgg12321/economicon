@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core.Jobs;
+using Economicon.Persistence;
 using Economicon.Sim;
 using Economicon.Testing;
 using NUnit.Framework;
@@ -10,9 +11,10 @@ namespace Economicon.Cli.Tests;
 /// <summary>
 /// A tick of the multi-slot scenario with a mark from every player slot: submitting each to the session,
 /// sending it over the loopback, gathering the tick's turn, delivering it, applying it and recording it in the
-/// run's own log, all without allocating a byte. Every tick of every run takes this path (principle 6), so a
-/// byte here is a collection during play - the hitch the performance rule forbids
-/// (work/m2-play-sessions/goal.md, The multi-slot scenario).
+/// run's own log and in its replay, whose checkpoint every one of these ticks is, all without allocating a
+/// byte. Every tick of every run takes this path (principle 6), so a byte here is a collection during play -
+/// the hitch the performance rule forbids (work/m2-play-sessions/goal.md, The multi-slot scenario;
+/// work/m2-replays/goal.md, Recording a replay).
 /// </summary>
 // Allocation.MeasureEveryThread and WorkerBytes each count single threads, so nothing else may run beside
 // this fixture.
@@ -43,14 +45,16 @@ public class TurnOrderAllocationTests
         var scenario = ScenarioFile.ReadFrom(scenarios.Write(MarksFromEverySlotEveryTick()));
         using var jobs = new JobScheduler(Threads);
         var workers = new WorkerBytes(jobs, Threads);
+        var folder = RunFolder.New(runs.Path, TimeProvider.System);
         using var run = ScenarioRun.Start(
-            scenario, ModuleCatalog.OfTheEngine.Build(scenario), RunFolder.New(runs.Path, TimeProvider.System),
-            TimeProvider.System, jobs, writesTrace: false, capturesHitches: false);
+            scenario, ModuleCatalog.OfTheEngine.Build(scenario), folder, TimeProvider.System, jobs,
+            writesTrace: false, capturesHitches: false);
 
         var allocated = Allocation.MeasureEveryThread(
             WarmUpTicks, MeasuredTicks, _ => run.AdvanceTick(), workers.Read);
 
         run.Finish();
+        var replay = TheReplayIn(folder);
         Assert.Multiple(() =>
         {
             Assert.That(allocated.OnTheCallingThread, Is.Zero);
@@ -61,7 +65,21 @@ public class TurnOrderAllocationTests
             Assert.That(run.TicksRun, Is.EqualTo(WarmUpTicks + MeasuredTicks));
             Assert.That(
                 run.Commands.Applied, Is.EqualTo((long)Slots * (WarmUpTicks + MeasuredTicks - 1)));
+
+            // And the replay was being recorded throughout: the scenario hashes every tick, so the measured
+            // ticks are checkpoints of the replay, each written as its tick closed.
+            Assert.That(replay.Checkpoints, Has.Count.EqualTo(run.TicksRun));
+            Assert.That(replay.Checkpoints[^1].Tick, Is.EqualTo(run.TicksRun - 1));
         });
+    }
+
+    // The run has not let go of the file yet, so the reader shares it; every byte the run wrote is on it,
+    // because the run finished.
+    private static Replay TheReplayIn(RunFolder folder)
+    {
+        using var file = new FileStream(
+            folder.PathOf(RunFiles.Replay), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        return Replay.ReadFrom(file, new ReplayReadLimits());
     }
 
     // One mark of each slot after every tick, each slot's its own, so every tick of the measurement applies a

@@ -140,12 +140,19 @@ Economicon.Sim.HashTrailEntry.Store.get -> Economicon.Core.NamespacedId
 Economicon.Sim.HashTrailEntry.Store.init -> void
 Economicon.Sim.HashTrailEntry.Tick.get -> long
 Economicon.Sim.HashTrailEntry.Tick.init -> void
-Economicon.Sim.World.HashInterval.get -> int
+Economicon.Sim.ModuleBuilder.HashEvery(Economicon.Sim.IStateStore! store, int ticks) -> void
+Economicon.Sim.World.CheckpointInterval.get -> int
+Economicon.Sim.World.HashesEveryStoreEveryTick.get -> bool
 Economicon.Sim.World.HashTrail.get -> Economicon.Sim.HashTrail!
-Economicon.Sim.WorldBuilder.HashInterval.get -> int
-Economicon.Sim.WorldBuilder.HashInterval.init -> void
+Economicon.Sim.World.StoreHashInterval.get -> int
+Economicon.Sim.WorldBuilder.CheckpointInterval.get -> int
+Economicon.Sim.WorldBuilder.CheckpointInterval.init -> void
+Economicon.Sim.WorldBuilder.HashesEveryStoreEveryTick.get -> bool
+Economicon.Sim.WorldBuilder.HashesEveryStoreEveryTick.init -> void
 Economicon.Sim.WorldBuilder.HashTickCapacity.get -> int
 Economicon.Sim.WorldBuilder.HashTickCapacity.init -> void
+Economicon.Sim.WorldBuilder.StoreHashInterval.get -> int
+Economicon.Sim.WorldBuilder.StoreHashInterval.init -> void
 override Economicon.Sim.HashTrailEntry.GetHashCode() -> int
 static Economicon.Sim.HashTrailEntry.operator !=(Economicon.Sim.HashTrailEntry left, Economicon.Sim.HashTrailEntry right) -> bool
 static Economicon.Sim.HashTrailEntry.operator ==(Economicon.Sim.HashTrailEntry left, Economicon.Sim.HashTrailEntry right) -> bool
