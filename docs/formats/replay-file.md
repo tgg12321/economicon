@@ -93,6 +93,26 @@ Nothing else needs a number: the command log and the checkpoints are read out of
 neither can come to more than the file was allowed to be. Both arrays are sized by a counting pass over the
 chunks before either is made, so reading a replay holds the file and one copy of its command log.
 
+## Playing one back
+
+`Economicon.Persistence.ReplayedRun.Of` rebuilds the world from the replay and plays it, and `econ replay`
+is that call from a command line. A replay means nothing on a build that is not the one it names, so both
+refuse it before the world is built, and no tick of it ever runs:
+
+- the replay's simulation version is not this build's, or
+- a module the head names is one the playback has not, or has at another version, or - where the caller
+  declares the list it is playing on - the playback has a module the head does not name.
+
+The refusal is a `ReplayRecordedElsewhereException`: its message names what differs and both values, and
+`What`, `Recorded` and `Here` carry the same three apart, so a tool branches on them without reading
+English. From `econ replay` it is **exit code 2**, a usage error: the replay handed to the verb is wrong
+with the build, as an unreadable file is. The message goes to the error output in both modes, and with
+`--json` the three parts and the message go to the output as one line opening with `"pass": false`, the
+field a playback's own summary opens with.
+
+Playing a replay back on the engine version and modules it names is the only case that reaches a tick; a
+difference between a played hash and a recorded one is a result, not a refusal, and leaves exit code 1.
+
 ## What it promises
 
 - **Two runs of one scenario give byte-identical replays.** Nothing about timing, the machine or the thread

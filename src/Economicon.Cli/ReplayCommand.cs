@@ -87,6 +87,10 @@ internal static class ReplayCommand
         {
             played = ReplayedRun.Of(replay, catalog.New, host);
         }
+        catch (ReplayRecordedElsewhereException refused)
+        {
+            return TheRefusalOf(refused, line, output, error);
+        }
         catch (InvalidOperationException refused)
         {
             error.WriteLine(
@@ -99,6 +103,30 @@ internal static class ReplayCommand
             return ExitCode.UsageError;
         }
 
+        return PlayToTheEnd(replay, played, line, output, error, time, log);
+    }
+
+    // A replay recorded on something this build is not: refused before the world was built, so no tick of a
+    // replay that can mean nothing here ever ran. The message names both values; --json holds them apart as
+    // well, so a tool branches on what differs without reading English.
+    private static int TheRefusalOf(
+        ReplayRecordedElsewhereException refused, ReplayOptions line, TextWriter output, TextWriter error)
+    {
+        error.WriteLine($"Cannot play '{line.ReplayFile}' back: {refused.Message}");
+        if (line.AnswersInJson)
+        {
+            JsonAnswer.Write(
+                output,
+                JsonSerializer.Serialize(ReplayRefusal.Of(refused), EconJsonContext.Default.ReplayRefusal));
+        }
+
+        return ExitCode.UsageError;
+    }
+
+    private static int PlayToTheEnd(
+        Replay replay, ReplayedRun played, ReplayOptions line, TextWriter output, TextWriter error,
+        TimeProvider time, JsonLinesLog log)
+    {
         // The time the playback took is read here and nowhere in the engine: a simulation assembly reads no
         // clock (.claude/rules/determinism.md), so what a playback costs is the host's measurement.
         var started = time.GetTimestamp();

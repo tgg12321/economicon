@@ -175,6 +175,23 @@ public class HelpCommandTests
         Assert.That(output, Does.EndWith("}\n").And.Not.Contain("\r"));
     }
 
+    /// <summary>
+    /// What exit 2 of <c>econ replay</c> means names every replay a playback refuses, not only a command
+    /// line it cannot take: one recorded on another engine version or another module list. A tool reads
+    /// why a playback refused out of help, without reading the engine's code.
+    /// </summary>
+    [Test]
+    public void Help_WithJson_SaysReplayExitsTwoOnAReplayRecordedElsewhere()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        var means = TheVerbNamed(output, "replay").GetProperty("exitCodes").EnumerateArray()
+            .Single(code => code.GetProperty("code").GetInt32() == UsageError)
+            .GetProperty("means").GetString();
+
+        Assert.That(means, Does.Contain("engine version").And.Contain("module list"));
+    }
+
     private static JsonElement TheVerbNamed(string json, string verb) => VerbsOf(json)
         .Single(entry => string.Equals(entry.GetProperty("name").GetString(), verb, StringComparison.Ordinal));
 

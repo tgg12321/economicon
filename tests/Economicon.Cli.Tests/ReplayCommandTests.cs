@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json;
 using Economicon.Core;
@@ -27,6 +28,12 @@ public class ReplayCommandTests
     private const string EightThreads = "8";
 
     private const string ReplayFile = "replay.erpl";
+
+    // Which bytes of a replay say which engine version recorded it: the four right after the magic and the
+    // layout version (docs/formats/replay-file.md). The writer only ever writes this build's own, so a
+    // replay of another engine version is made by writing over them.
+    private const int SimulationVersionAt = 5;
+    private const int AnotherEngineVersion = EngineInfo.SimulationVersion + 1;
 
     // The tick the throwing module breaks on while the replay plays back, and the one that never breaks,
     // which is what records the replay: a whole recording played back by a module that has started throwing.
@@ -245,10 +252,10 @@ public class ReplayCommandTests
 
     /// <summary>
     /// A replay recorded by a module this binary has not cannot be played back: the verb says which module
-    /// the replay names and which ones it has, and exits 2.
+    /// the replay names, at which version, and that the playback has no module of that name, and exits 2.
     /// </summary>
     [Test]
-    public void Replay_OfAReplayRecordedByAModuleThisBinaryHasNot_SaysWhichModuleAndWhatItHas()
+    public void Replay_OfAReplayRecordedByAModuleThisBinaryHasNot_SaysWhichModuleAndThatItHasNone()
     {
         var folder = TheRunOf(_files.Write(ThrowingScenario), new ModuleCatalog(() => new ThrowingModule(NeverFails)));
 
@@ -257,9 +264,57 @@ public class ReplayCommandTests
         Assert.Multiple(() =>
         {
             Assert.That(exitCode, Is.EqualTo(UsageError));
-            Assert.That(error, Does.Contain(ThrowingModule.Named));
-            Assert.That(error, Does.Contain("diag:load"));
+            Assert.That(error, Does.Contain($"module '{ThrowingModule.Named}' version 1.0.0"));
+            Assert.That(error, Does.Contain($"no module '{ThrowingModule.Named}'"));
         });
+    }
+
+    /// <summary>
+    /// A replay recorded by another engine version is refused before a tick of it runs: the verb names the
+    /// path, says which version recorded the replay and which one this build is, and exits 2 (design
+    /// section 6).
+    /// </summary>
+    [Test]
+    public void Replay_OfAReplayRecordedByAnotherEngineVersion_SaysBothVersionsAndExitsTwo()
+    {
+        var path = TheReplayOfAnotherEngineVersion(TheRunOf(Shipped("turn-order.json")));
+
+        var exitCode = ReplayThe(path, out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+            Assert.That(error, Does.Contain(path));
+            Assert.That(error, Does.Contain(FormattableString.Invariant(
+                $"it records {AnotherEngineVersion}, and the playback has {EngineInfo.SimulationVersion}")));
+            Assert.That(output, Is.Empty);
+        });
+    }
+
+    /// <summary>
+    /// What <c>econ replay --json</c> says of a replay it refuses, field for field: that the playback did
+    /// not pass, what differs, what the replay records of it, what the playback has instead and the line a
+    /// person reads. A tool reads <c>pass</c> of a refusal as it does of a playback.
+    /// </summary>
+    [Test]
+    public void Replay_WithJsonOfAReplayRecordedByAnotherEngineVersion_SaysWhatDiffersFieldForField()
+    {
+        var path = TheReplayOfAnotherEngineVersion(TheRunOf(Shipped("turn-order.json")));
+
+        var exitCode = ReplayThe(path, out var output, out var error, "--json");
+
+        Assert.That(exitCode, Is.EqualTo(UsageError));
+        Assert.That(error, Does.Contain(path));
+        Golden.Verify(output, "ReplayRefusedJson");
+    }
+
+    // The run's replay with another engine version written over the one that recorded it, as a file of its
+    // own: the run folder keeps the replay the run wrote.
+    private string TheReplayOfAnotherEngineVersion(string folder)
+    {
+        var bytes = File.ReadAllBytes(Path.Combine(folder, ReplayFile));
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(SimulationVersionAt), AnotherEngineVersion);
+        return _files.WriteBytes("recorded-elsewhere.erpl", bytes);
     }
 
     /// <summary>

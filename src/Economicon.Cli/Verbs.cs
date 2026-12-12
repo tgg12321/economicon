@@ -127,7 +127,9 @@ internal static class Verbs
             [
                 VerbExit.Ok("every checkpoint the recording holds was compared and every hash was equal"),
                 new(ExitCode.ScenarioFailed, "a checkpoint's hash differs, or one of them is at no tick this world hashes"),
-                VerbExit.UsageError(TheCommandLineWasWrong),
+                VerbExit.UsageError(
+                    "a usage error: an unknown option, a replay this build cannot read, or one recorded on "
+                        + "another engine version or another module list, which means nothing here"),
                 VerbExit.EngineError("a system threw while the replay played back; the message says where"),
             ],
             (options, host) => ReplayCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
