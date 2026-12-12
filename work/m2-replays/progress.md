@@ -418,3 +418,113 @@ was — T5 records a checkpoint at the end of a run, a failed run's included.
   where the limits come in (a section limit the host passes, 4 MiB being too small for the command log).
 - `ReplayWriter` takes the command type list from its caller. T5 will have the run hand it the same list it
   gives `CommandLogWriter`; nothing yet checks the two agree.
+
+## 2026-12-12 — T4: the replay reader bounded and fuzzed
+
+`Replay.ReadFrom(Stream, ReplayReadLimits)` is now the only way to read a replay: the limits are the
+caller's, never constants of this build. `ReplayReadLimits` carries three, with the defaults a game gets —
+`MaxReplayBytes` 64 MiB, `MaxModules` 256, `MaxChunkBytes` 4 MiB (`ByteLimits.DefaultBlockBytes`). The
+whole-file limit is weighed while the stream is copied in, so a file far over it is never held. Chunks are
+read in two passes (a counting pass over a copy of the `ByteReader`, then a filling pass), so the command-log
+array and the checkpoint array are each made once at the size the file's own bytes come to.
+`docs/formats/replay-file.md` gained the limits table and the bytes-after-the-last-chunk rule.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` → `GREEN in 36.3s` (build 21.7s, fast tests 12.5s,
+guard scan 2.1s). `dotnet test tests/Economicon.Persistence.Tests --filter "FullyQualifiedName~Replay"` →
+`Passed! - Failed: 0, Passed: 15, Skipped: 0, Total: 15, Duration: 621 ms`.
+
+Tests, one per refusal (`BadReplayTests`):
+`ReadFrom_OfAReplayLargerThanTheCallersLimit_IsRefusedNamingTheLimitAndTheFile`,
+`ReadFrom_OfAReplayWithinTheCallersLimit_ReadsIt`,
+`ReadFrom_OfAReplayNamingMoreModulesThanTheCallersLimit_IsRefusedNamingTheLimitAndTheModules`,
+`ReadFrom_OfAReplayWithASectionLargerThanTheCallersLimit_IsRefusedNamingTheLimitAndTheSection`,
+`ReadFrom_OfAReplayCutShort_IsRefusedNamingWhereItStops`,
+`ReadFrom_OfAReplayWhoseSectionSaysItIsLongerThanItIs_IsRefusedNamingThatSection`,
+`ReadFrom_OfAReplayWithBytesAfterItsLastSection_IsRefusedNamingWhereTheyStart`.
+Fuzzing (`ReplayFuzzTests`): `ReadingARandomOrDamagedReplay_RefusesItAsABadReplayAndNothingElse` (2,000 cases,
+fast tier) and `ReadingManyRandomOrDamagedReplays_RefusesEachAsABadReplayAndNothingElse` (100,000 cases,
+`[Category("Slow")]`) → `Passed! - Failed: 0, Passed: 2, Total: 2, Duration: 526 ms`. Each case is counted as
+read or refused and the test asserts the two come to the number of cases, so all 102,000 are accounted for
+and none hung; the generator mixes random byte arrays with `MessageDamage` mutations of six precomputed
+replay shapes, and builds no `World`, so a case costs no writer buffers.
+
+**Looked at it, not only the tests.** `econ replay` arrives in T6, so the reader has no verb yet; instead a
+throwaway fixture wrote a real replay to a file and printed what each damaged copy gives (removed again
+before the commit). A replay of 4 commands and 2 checkpoints is 331 bytes and reads back as `sim version 1,
+2 modules, 170 log bytes, 2 checkpoints`; the refusals it printed:
+
+```
+over the whole-file limit:      at 330 in the replay:   it holds more bytes than this caller's limit of 330 bytes.
+over the module limit:          at 9 in modules (Count): count 2 is over the limit of 1.
+over the chunk limit:           at 110 in chunk (Block): length 26 is over the limit of 4.
+cut short:                      at 183 in chunk (Block): needs 144 bytes after its length, 140 left.
+a section longer than the file:  at 110 in chunk (Block): needs 331 bytes after its length, 217 left.
+bytes after the last section:   at 332 in chunk (Block): needs 4 bytes, 2 left.
+```
+
+Every one names a byte and a section, which is what acceptance asks of them.
+
+### Decision: which read limits a replay needs, and how large (T4, 2026-12-12)
+
+**Options:** *one limit per section a replay has* (whole file, modules, chunk, command log, checkpoints) —
+complete-looking, but the command log and the checkpoint list are both read out of the file's own bytes, so
+each is already bounded by the whole-file limit; the two extra numbers would be knobs with nothing to do, and
+the code-quality rule forbids a parameter no caller needs. *the three a replay could make a reader hold
+beyond its own size* — the file, the module array (a count read before the bytes it names) and one chunk (a
+length read before its bytes). `Economicon.Content.ContentLimits` is the repo's precedent for both the shape
+(a record whose defaults a caller may replace) and this reasoning: it bounds the file, the unpacked bytes and
+the entry count, not every field of an entry.
+
+**Sources (this repo, this session):** `src/Economicon.Content/ContentLimits.cs` and
+`ContentPack.CopyThrough` (a byte limit weighed after every chunk of the copy, which is where
+`Replay.WholeOf` comes from), `src/Economicon.Core/ByteLimits.cs` (4 MiB a block, 64 KiB text, 65,536 a
+count), `src/Economicon.Persistence/CommandLogWriter.cs` (`DefaultBufferByteCapacity` 64 KiB, the largest
+command-log chunk a writer can produce).
+
+**Chosen:** the three. The numbers and what they allow:
+
+- `MaxReplayBytes` 64 MiB, the same as one content file of a pack. A run of 1,000,000 ticks with a command
+  every other tick and a checkpoint every 60 ticks comes to roughly 16.3 MB, so the limit is about four times
+  the longest run this engine plausibly records, and small enough that a replay can never exhaust a PC.
+- `MaxModules` 256. A head is written within its own 64 KiB, which holds 455 modules named at the longest an
+  ID may be; a heavily modded game loads a few hundred.
+- `MaxChunkBytes` 4 MiB. The largest chunk a writer produces is one write of the command log's 64 KiB buffer,
+  two orders of magnitude under the limit.
+
+**To change it later:** the defaults are one line each and break nothing; adding a fourth limit is a new
+property on the record, which is not a breaking change either.
+
+### Decision: how the chunks are read into arrays (T4, 2026-12-12)
+
+**Options:** *a `List<byte>` and a `List<ReplayCheckpoint>` grown as the chunks are read, then copied* (what
+T3 wrote) — one pass, but peak memory is roughly five times the file: the `MemoryStream`, a list doubling as
+it grows and the final copy. *two passes, the first only counting* — a copy of the `ByteReader` steps over
+every chunk under the same limits, which gives the exact byte count and checkpoint count, and then each array
+is allocated once at its final size; peak memory is the file plus one copy of its command log.
+
+**Sources (this repo, this session):** measured on the fixture above — a 331-byte replay of 4 commands and 2
+checkpoints reads back 170 log bytes and 2 checkpoints, which both passes agree on; `ByteReader` is a
+`ref struct` read by value, so the counting pass cannot disturb the reading one.
+
+**Chosen:** two passes. A replay is read once, off a disk, so a second pass over bytes already in memory
+costs nothing worth measuring, and a 64 MiB replay now peaks near 2× rather than 5×.
+
+**Reverses a T3 follow-up.** T3 expected "a section limit the host passes, 4 MiB being too small for the
+command log". There is no command-log limit: the log is assembled from chunks that are each under
+`MaxChunkBytes`, and its total is bounded by `MaxReplayBytes`, so 4 MiB a chunk is right and a log limit is
+not needed.
+
+**Notes for review added by this change.**
+
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt : changed (the declared public API)`: acceptance 1
+  requires limits passed in by the caller, so `ReplayReadLimits` is public and `Replay.ReadFrom` now takes
+  it; the one-argument overload is gone (nothing outside the tests called it).
+
+**Follow-ups** (not tasks):
+
+- `ReplayReadLimits` is not validated: a caller passing a negative or zero `MaxReplayBytes` gets a refusal of
+  every non-empty replay rather than an argument error. Nothing in the engine passes one; worth a guard when
+  a host other than `econ` sets them.
+- A chunk of a known kind whose own bytes are malformed (a checkpoint chunk of 3 bytes) is refused by
+  `CheckpointIn` in the second pass, not the counting one, so the arrays are allocated before that refusal.
+  Harmless at these sizes.
