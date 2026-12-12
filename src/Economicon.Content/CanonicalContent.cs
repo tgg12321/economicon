@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Buffers;
 using System.Collections;
 using System.Collections.Immutable;
 using System.Text;
-using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Economicon.Core;
@@ -23,10 +21,6 @@ public sealed class CanonicalContent
     /// <summary>The one def file a pack is written as, holding that pack's defs in slot order.</summary>
     private const string DefsFile = "defs/defs.json";
 
-    // Indented and one field to a line so a person can read and diff a written pack, with the line end and
-    // the indent said outright: System.Text.Json's own default line end is the machine's (JsonWriterOptions
-    // .NewLine), which would give different bytes on Windows and on Linux. The relaxed encoder escapes only
-    // what JSON must escape, so text reads as itself.
     private CanonicalContent(ImmutableArray<CanonicalFile> files) => Files = files;
 
     /// <summary>
@@ -34,19 +28,6 @@ public sealed class CanonicalContent
     /// defs after it.
     /// </summary>
     public ImmutableArray<CanonicalFile> Files { get; }
-
-    // Indented and one field to a line so a person can read and diff a written pack, with the line end and
-    // the indent said outright: System.Text.Json's own default line end is the machine's
-    // (JsonWriterOptions.NewLine), which would give different bytes on Windows and on Linux. The relaxed
-    // encoder escapes only what JSON must escape, so text reads as itself.
-    private static JsonWriterOptions Layout => new()
-    {
-        Indented = true,
-        IndentCharacter = ' ',
-        IndentSize = 2,
-        NewLine = "\n",
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    };
 
     /// <summary>
     /// The canonical form of content that has loaded without faults. The packs are needed beside the load
@@ -136,90 +117,91 @@ public sealed class CanonicalContent
 
     private static string ManifestText(PackManifest manifest)
     {
-        var bytes = new ArrayBufferWriter<byte>();
-        using (var writer = new Utf8JsonWriter(bytes, Layout))
+        var text = new CanonicalText();
+        text.StartObject();
+        text.Name(PackManifest.IdField);
+        text.Text(manifest.Id);
+        text.Name(PackManifest.VersionField);
+        text.Text(manifest.Version.ToString());
+        text.Name(PackManifest.GameVersionsField);
+        text.Text(manifest.GameVersions.ToString());
+        if (manifest.Dependencies.Length > 0)
         {
-            writer.WriteStartObject();
-            writer.WriteString(PackManifest.IdField, manifest.Id);
-            writer.WriteString(PackManifest.VersionField, manifest.Version.ToString());
-            writer.WriteString(PackManifest.GameVersionsField, manifest.GameVersions.ToString());
-            if (manifest.Dependencies.Length > 0)
-            {
-                WriteDependencies(writer, manifest.Dependencies);
-            }
-
-            // Left out when false, which is what leaving it out means: a pack says only what it is.
-            if (manifest.CarriesCode)
-            {
-                writer.WriteBoolean(PackManifest.CarriesCodeField, true);
-            }
-
-            writer.WriteEndObject();
+            WriteDependencies(text, manifest.Dependencies);
         }
 
-        return TextOf(bytes);
+        // Left out when false, which is what leaving it out means: a pack says only what it is.
+        if (manifest.CarriesCode)
+        {
+            text.Name(PackManifest.CarriesCodeField);
+            text.Truth(true);
+        }
+
+        text.EndObject();
+        return text.Done();
     }
 
-    private static void WriteDependencies(Utf8JsonWriter writer, ImmutableArray<PackDependency> dependencies)
+    private static void WriteDependencies(CanonicalText text, ImmutableArray<PackDependency> dependencies)
     {
-        writer.WriteStartArray(PackManifest.DependenciesField);
+        text.Name(PackManifest.DependenciesField);
+        text.StartArray();
         foreach (var dependency in dependencies)
         {
             // An entry that needs any version of the other pack is its ID alone, which is the form a
             // manifest reads it back as.
             if (dependency.Versions is not { } versions)
             {
-                writer.WriteStringValue(dependency.Id);
+                text.Text(dependency.Id);
                 continue;
             }
 
-            writer.WriteStartObject();
-            writer.WriteString(PackManifest.IdField, dependency.Id);
-            writer.WriteString(PackManifest.VersionsField, versions.ToString());
-            writer.WriteEndObject();
+            text.StartObject();
+            text.Name(PackManifest.IdField);
+            text.Text(dependency.Id);
+            text.Name(PackManifest.VersionsField);
+            text.Text(versions.ToString());
+            text.EndObject();
         }
 
-        writer.WriteEndArray();
+        text.EndArray();
     }
 
     private static string DefsText(
         List<BoundDef> defs, BoundDef[] bySlot, DefTypeRegistry defTypes, JsonSerializerOptions options)
     {
-        var bytes = new ArrayBufferWriter<byte>();
-        using (var writer = new Utf8JsonWriter(bytes, Layout))
+        var text = new CanonicalText();
+        text.StartArray();
+        foreach (var def in defs)
         {
-            writer.WriteStartArray();
-            foreach (var def in defs)
-            {
-                WriteDef(writer, def, bySlot, defTypes, options);
-            }
-
-            writer.WriteEndArray();
+            WriteDef(text, def, bySlot, defTypes, options);
         }
 
-        return TextOf(bytes);
+        text.EndArray();
+        return text.Done();
     }
 
     // One def: what type it is, what it is called, and then its own fields. Its parent is not written -
     // inheritance is resolved by now, so what is written is the def the sim sees.
     private static void WriteDef(
-        Utf8JsonWriter writer,
+        CanonicalText text,
         BoundDef def,
         BoundDef[] bySlot,
         DefTypeRegistry defTypes,
         JsonSerializerOptions options)
     {
-        writer.WriteStartObject();
-        writer.WriteString(ReservedFieldNames.Type, def.TypeId.ToString());
-        writer.WriteString(ReservedFieldNames.Id, def.Id.ToString());
-        WriteFields(writer, options.GetTypeInfo(defTypes.RecordOf(def.TypeId)), def.Value, bySlot, options);
-        writer.WriteEndObject();
+        text.StartObject();
+        text.Name(ReservedFieldNames.Type);
+        text.Text(def.TypeId.ToString());
+        text.Name(ReservedFieldNames.Id);
+        text.Text(def.Id.ToString());
+        WriteFields(text, options.GetTypeInfo(defTypes.RecordOf(def.TypeId)), def.Value, bySlot, options);
+        text.EndObject();
     }
 
     // The fields of a record in the order its type declares them, which is an order no file decides: two
     // defs of one def type write their fields alike however their files were written (DefPrinter).
     private static void WriteFields(
-        Utf8JsonWriter writer, JsonTypeInfo record, object holder, BoundDef[] bySlot, JsonSerializerOptions options)
+        CanonicalText text, JsonTypeInfo record, object holder, BoundDef[] bySlot, JsonSerializerOptions options)
     {
         foreach (var property in record.Properties)
         {
@@ -230,15 +212,15 @@ public sealed class CanonicalContent
                 continue;
             }
 
-            writer.WritePropertyName(property.Name);
+            text.Name(property.Name);
             WriteValue(
-                writer, DefFieldType.Of(property.PropertyType, options), property.PropertyType, value, bySlot,
+                text, DefFieldType.Of(property.PropertyType, options), property.PropertyType, value, bySlot,
                 options);
         }
     }
 
     private static void WriteValue(
-        Utf8JsonWriter writer,
+        CanonicalText text,
         DefFieldType field,
         Type held,
         object value,
@@ -248,30 +230,32 @@ public sealed class CanonicalContent
         switch (field.Kind)
         {
             case DefFieldKind.Whole:
-                writer.WriteNumberValue((long)value);
+                text.Whole((long)value);
                 return;
             case DefFieldKind.Step:
-                writer.WriteRawValue(StepText((Fixed64)value), skipInputValidation: true);
+                text.Step((Fixed64)value);
                 return;
             case DefFieldKind.Truth:
-                writer.WriteBooleanValue((bool)value);
+                text.Truth((bool)value);
                 return;
             case DefFieldKind.Text:
-                writer.WriteStringValue((string)value);
+                text.Text((string)value);
                 return;
             case DefFieldKind.Reference:
-                writer.WriteStringValue(bySlot[((ContentRef)value).DenseId].Id.ToString());
+                // A dense ID means nothing outside the run that assigned it, so a reference is written as the
+                // name of the def it points at, read back out of the slots it was resolved against.
+                text.Text(bySlot[((ContentRef)value).DenseId].Id.ToString());
                 return;
             case DefFieldKind.Rule:
-                writer.WriteStringValue(((WrittenRule)value).Text);
+                text.Text(((WrittenRule)value).Text);
                 return;
             case DefFieldKind.List:
-                WriteList(writer, field.Element!, value, bySlot, options);
+                WriteList(text, field.Element!, value, bySlot, options);
                 return;
             default:
-                writer.WriteStartObject();
-                WriteFields(writer, options.GetTypeInfo(held), value, bySlot, options);
-                writer.WriteEndObject();
+                text.StartObject();
+                WriteFields(text, options.GetTypeInfo(held), value, bySlot, options);
+                text.EndObject();
                 return;
         }
     }
@@ -279,40 +263,22 @@ public sealed class CanonicalContent
     // A list keeps the order its file wrote: the items of a list are content, and nothing about them is
     // unordered, so there is nothing here to put in an order of our own.
     private static void WriteList(
-        Utf8JsonWriter writer, Type element, object written, BoundDef[] bySlot, JsonSerializerOptions options)
+        CanonicalText text, Type element, object written, BoundDef[] bySlot, JsonSerializerOptions options)
     {
         var field = DefFieldType.Of(element, options);
-        writer.WriteStartArray();
+        text.StartArray();
         foreach (var item in (IEnumerable)written)
         {
             if (item is { } held)
             {
-                WriteValue(writer, field, element, held, bySlot, options);
+                WriteValue(text, field, element, held, bySlot, options);
             }
             else
             {
-                writer.WriteNullValue();
+                text.Nothing();
             }
         }
 
-        writer.WriteEndArray();
+        text.EndArray();
     }
-
-    /// <summary>
-    /// A <see cref="Fixed64"/> as the shortest decimal text that reads back as the same value.
-    /// <see cref="Fixed64.ToString()"/> writes ten decimal places, the fewest that give each of its values
-    /// its own text, and <see cref="NumberText"/> reads back exactly what it writes
-    /// (work/m1-fixed-math/questions.md, A30), so dropping the zeros a reader would supply anyway loses
-    /// nothing and writes the number the way a person writes it by hand.
-    /// </summary>
-    private static string StepText(Fixed64 value)
-    {
-        var trimmed = value.ToString().TrimEnd('0');
-        return trimmed[^1] == '.' ? trimmed[..^1] : trimmed;
-    }
-
-    // Every file ends with a line end, so a written pack is a text file like the hand-written one it stands
-    // for, and appending to it never joins two lines.
-    private static string TextOf(ArrayBufferWriter<byte> bytes) =>
-        string.Concat(Encoding.UTF8.GetString(bytes.WrittenSpan), "\n");
 }
