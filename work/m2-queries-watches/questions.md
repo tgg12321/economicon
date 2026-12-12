@@ -320,3 +320,119 @@ exit 1, the code a query naming nothing the snapshot holds already uses (A16).
 **To change it later:** the two option entries in `Verbs.cs`, the `--image`/`--column` cases and
 `WhyItIsNoPicture` in `InspectOptions`, and the usage-error tests in `InspectImageTests`. The grammar itself
 is untouched, so (b) stays open.
+
+## Q23 (T9, 2026-12-12): Answering from a saved game is slower than the limit, so what gives?
+
+**Decision:** Should a question about a saved game fetch only the part it asks for, or should the limit rise?
+**Why it matters:** One question about a saved game takes about an eighth of a second now, and one in twenty
+takes a third of one. Its speed check fails, so every speed run reports a failure until this is settled.
+**Choices:**
+- **Fetch only the part asked for** (recommended): more work to build, and afterwards an answer comes back in
+  a few thousandths of a second, well inside the limit you set, with no stutter.
+- **Raise the limit for saved games only**: nothing more to build, and a question about a saved game stays at
+  about an eighth of a second, with one in twenty taking three times that.
+- **Leave it failing**: nothing to build and no limit moved, but every speed run reports this failure, so a
+  real slowdown here later would be lost among it.
+**Recommendation:** The whole saved game is unpacked to answer one twenty-row question, which is also what
+makes it stutter. Fetching only the part asked for is the way out the goal itself names, and it needs no
+limit moved.
+
+**Question:** `engine:snapshot-query`'s median is over the goal's 100 ms query budget in three of five quiet
+Release runs on the owner's PC, and its slowest query is over it in all five. Does the query get a chunk-wise
+read of the snapshot (a new task), does the budget for a snapshot query rise, or does the scenario stay in
+the suite failing?
+
+**Context:** Five `econ bench engine --record --json` runs on a quiet PC (`AMD Ryzen 9 9950X3D`, x64, Release,
+processors 16-31), 5 warm-up and 21 measured queries each
+(`src/Economicon.Cli/EngineSuite.SnapshotQuery.cs:25`):
+
+| run | median | 99th percentile = maximum | hitches |
+|-----|--------|---------------------------|---------|
+| 1 | 122.6 ms | 318.0 ms | 21 |
+| 2 | 95.5 ms | 105.4 ms | 2 |
+| 3 | 94.8 ms | 111.0 ms | 2 |
+| 4 | 123.9 ms | 173.7 ms | 20 |
+| 5 | 125.4 ms | 342.3 ms | 21 |
+
+Every query reads all 7,458,384 bytes of the snapshot and allocates 134.6 MB (2,827,240,000 bytes over 21
+queries), which is the whole saved state decompressed to answer a page of 20 rows of 1,000,000. The hitches
+are that allocation's collections: the two runs with 2 hitches are the two whose median is under budget. T5
+measured the same query standalone at 71-92 ms (progress.md, T5), so a suite process - whose heap the earlier
+scenarios have already grown - is the slower half of the spread, and the budget is not met either way.
+The budget's shape is not the cause: all three of its numbers are 100 ms
+(`src/Economicon.Cli/EngineSuite.QueriesAndWatches.cs:19`), and a median-only budget would still fail in runs
+1, 4 and 5.
+
+T5's standalone test of the same query,
+`SnapshotQueryCostTests.Write_TheLargeStoresDefaultPageFromTheScenariosSnapshotOnDisk_IsInsideTheQueryBudget`,
+also misses the 100 ms ceiling on every CI runner, by far more than on the owner's PC: 360.4 ms on
+windows-latest, 603.0 ms on macos-latest, 808.2 ms on ubuntu-latest (run 49011170404). So the branch's
+full check is red on this budget on all three platforms, not only in the bench suite, and a budget raised
+to fit the owner's PC would still not fit CI.
+
+**Options:**
+- (a) **A chunk-wise read**, a new task: read the chunks the page needs rather than the whole file. The format
+  is already chunked with an index (`src/Economicon.Persistence/SnapshotChunks.cs`,
+  `SnapshotChunkReader.cs`), and `SavedWorldStateJson.Write` takes a `SavedWorld` the reader has already read
+  whole, so the work is a bounded read of one store's chunks plus the page off it. A page of 20 rows of a
+  four-column grid is some hundreds of bytes of state, so the read would be thousandths of the 7.5 MB and the
+  134.6 MB of allocation would go with it, taking the hitches with it. Keeps the 100 ms budget the goal
+  states, and makes `econ inspect --from` on a save cheap for every later goal.
+- (b) **Raise the snapshot query's budget**, e.g. median 150 ms and 400 ms for the slowest. Nothing to build.
+  The owner's to decide (goal.md, *Owner decides*: "loosening any budget, provisional or not"), and it fixes
+  the ceiling above a cost that is 1,000 times what the page needs, so a later chunk-wise read would have no
+  check holding it to account.
+- (c) **Leave the scenario failing.** `econ bench engine` exits 1 for as long as it stands, which hides any
+  other scenario's failure in a run; the nightly A/B job is unaffected, because budgets do not fail there
+  (`src/Economicon.Cli/ComparisonReport.cs:141`).
+
+**Answer:** _(owner)_
+
+## A24 (T9, 2026-12-12): A query scenario is allowed the bytes it was measured at, not the zero a tick gets
+
+**Question:** the zero-byte rule is for a tick of a world, and a query is not one: `WorldStateJson.Write` makes
+its own `Utf8JsonWriter` per call and the public query API takes no writer, so a query cannot reuse one. Does a
+query scenario fail the zero-byte rule, get an allowance, or get `MayAllocate`?
+
+**Options:**
+- (a) `BytesAllowedPerTick` set to the measured cost rounded up to the next kibibyte, as field-image's
+  allowance already is. The live query measured 5,376 bytes a query in Release and 5,408 in Debug, so the
+  allowance is 6 KiB (`EngineSuite.LiveQuery.cs`): a query that allocated anything else fails here instead of
+  being read as normal, and the number in the file says what the path costs today.
+- (b) `MayAllocate = true`, which turns the check off. Nothing to measure and nothing kept honest: a query that
+  grew ten times its allocation would pass. The snapshot query needs it anyway, because reading a 7.5 MB
+  snapshot whole allocates 134.6 MB a query and no fixed allowance is meaningful for a cost the question Q23
+  is about; its scenario says so in a comment.
+- (c) hold the query to zero bytes. It cannot pass without a public API that takes a caller's writer, which is
+  not in this goal.
+
+**Chosen:** (a) for the live query, (b) for the snapshot query while Q23 is open. The live query's allowance is
+a real check: it caught the query's own 5,376 bytes during the task, which is why the number is measured in
+both configurations rather than guessed.
+
+**To change it later:** one constant in `EngineSuite.LiveQuery.cs` and the test that asserts it
+(`Scenarios_TheEnginesSuite_AllowTheImageAndTheQueryTheBytesTheyWereMeasuredAt`). If Q23's chunk-wise read
+lands, the snapshot query's allocation drops to a page's worth and it can take a measured allowance too.
+
+## A25 (T9, 2026-12-12): The watch overhead is two scenarios in one run, the watched one judged against the other
+
+**Question:** criterion 2 asks for the core load with one watch and with none, in the same run, failing when the
+watched median is more than 5 per cent above the other. One scenario timing both halves itself, or two
+scenarios compared by the suite?
+
+**Options:**
+- (a) two scenarios, `engine:watch-load-no-watch` and `engine:watch-load`, the watched one carrying
+  `AddedCostLimit(WatchLoadNoWatchName, PercentOfItsMedian: 5)`. The suite's added-cost mechanism already does
+  exactly this judging (it is how `engine:publish-load` is held against its own base), reports
+  `addedCost` in `--json` with the allowance beside it, and gives each half its own baseline, so a drift in
+  either half is visible on its own.
+- (b) one scenario that runs 1,001 watched and 1,001 unwatched ticks and compares them inside itself. A new
+  comparison path beside the one the suite has, nothing in `--json` to read, and one baseline covering two
+  different worlds.
+
+**Chosen:** (a). Both halves run the core load's own world builder at the same size with the debug-run checks
+on (`ACoreLoadWorldFilledToSize` gained a `checksStoreAccess` parameter, since a watch is refused without
+them), so the only difference between them is the one watch.
+
+**To change it later:** the pair comes from `WatchLoadPair()` in `EngineSuite.WatchLoad.cs`; the limit is one
+field. The two baselines in `benchmarks/baselines.jsonl` would be replaced by one.

@@ -1,3 +1,3 @@
-**Now:** Pictures of a kept world's map work; next the speed checks for queries and watches
-**Health:** on-track
-**Updated:** 2026-12-12T18:34:15Z
+**Now:** Waiting on your answer about a saved game's speed; the other speed checks pass on your PC
+**Health:** stuck
+**Updated:** 2026-12-12T20:26:30Z

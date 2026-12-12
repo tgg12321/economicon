@@ -929,3 +929,196 @@ refused as a usage error naming what a picture is of (exit 2). No file was left 
   limit. Nothing here is theirs to fix - they are untouched by T8 - but the source-scanning tests
   (`EngineSources_NameTheStandInModNowhere` and the three pack tests) walk the whole tree on every run and
   have the least headroom, so they are the ones to speed up if this recurs.
+
+## 2026-12-12 - T9 (parked on Q23): The query and watch budgets in `econ bench`, with the owner's baselines
+
+Three scenarios joined the engine suite, each in its own file beside the suite's others, with the shared
+query budget and the store-query helper in `EngineSuite.QueriesAndWatches.cs`:
+
+- `engine:live-query` - the default page (20 rows) of the autosave-load module's million-row by four-column
+  store in this process, timed from the call to the finished JSON. 5 warm-up and 101 measured queries; one
+  reused `MemoryStream` so no tick allocates its own; judged against the 100 ms query budget and a measured
+  6 KiB-a-query allowance (A24). It reports what it produced by reading the page back out of its own JSON.
+- `engine:snapshot-query` - the same page of the same store, from the autosave-load scenario's snapshot file
+  on disk: the pass owns the file, and each measured query opens it, reads, checks and decompresses it and
+  writes the page's JSON, with the process start outside the measurement. 5 warm-up and 21 measured queries,
+  the same 100 ms budget. It reports the page and how much of the file it read. **This is what Q23 parks: its
+  median is over budget on the owner's PC and its slowest query is over it in every run.**
+- `engine:watch-load-no-watch` and `engine:watch-load` - the core load's 300 warm-up and 1,001 measured ticks
+  at its own world size with the debug-run checks on, once with no watch and once with one watch on a field a
+  system writes every tick. Both in the same bench run; the watched one carries
+  `AddedCostLimit(WatchLoadNoWatchName, PercentOfItsMedian: 5)`, so the suite fails it when its median is
+  more than 5 per cent above the unwatched median (A25). Its counts report the watch's own numbers.
+
+`ACoreLoadWorldFilledToSize` gained a `checksStoreAccess` parameter (a watch is refused without the checks),
+which is the only change to an existing scenario.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 31.4 s (build 8.5 s, fast tests 19.3 s, guard
+scan 3.5 s). `dotnet test tests/Economicon.Cli.Tests -c Release --filter "FullyQualifiedName~WatchLoad"` 3 of
+3 passed. `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~UnknownVerb"` 1 of 1
+passed in 76 ms (the CI fix below).
+
+Each criterion against the test that proves it:
+
+1. `Scenarios_TheEnginesSuite_HoldLiveQueryAtAMillionRowsAndTheQueryBudget` and
+   `Scenarios_TheEnginesSuite_HoldSnapshotQueryAtAutosaveLoadsWorldAndTheQueryBudget` assert each scenario's
+   world size, tick counts and that all three parts of its budget are the goal's 100 ms;
+   `Bench_TheEnginesSuite_RunsEveryTickOfLiveQuery_AndReportsThePageItAnswered` and
+   `Bench_TheEnginesSuite_RunsEveryTickOfSnapshotQuery_AndReadsTheWholeFileForItsPage` run each scenario
+   through `econ bench --json` and assert what it produced. The snapshot scenario's own
+   `SnapshotQueryFileBytes` and `SnapshotQueryBytesRead` are what the produced line reports, so "how much of
+   the file the query read" is measured, not assumed.
+2. `Scenarios_TheWatchPair_RunCoreLoadsTicksAndHoldTheWatchToFivePerCentOfTheUnwatchedMedian` asserts the
+   pair's shape and the 5 per cent limit against the unwatched scenario by name;
+   `BenchJson_TheWatchPair_LogsOneChangeATickWatchedAndNoneUnwatchedWithTheChecksOn` runs both in one bench
+   run and asserts exit 0, 1,301 changes logged watched and none unwatched, a ring-wrapped change count, the
+   watched scenario's `addedCost.overScenario` naming the unwatched one, the unwatched scenario's `addedCost`
+   being null, the checks being on, the live entity count, and zero bytes allocated by either.
+3. Measured below. **Not met for `engine:snapshot-query`**, which is Q23; met for the other three, whose
+   baselines for this PC are committed in `benchmarks/baselines.jsonl` (commit `48547b0`), nothing
+   re-recorded.
+4. Measured below.
+5. The nightly job needs no change, proved rather than assumed: `.github/workflows/nightly.yml` runs
+   `econ bench engine --against "$AGAINST" --json` over the whole suite and names no scenario, so the three
+   new scenarios are in that job as of this commit. `econ bench engine --json` reports each query's median,
+   99th percentile and maximum beside its budget, and the watch's overhead as the watched scenario's
+   `addedCost` block with the allowance beside it (excerpt below).
+
+**The numbers, on the owner's PC (`AMD Ryzen 9 9950X3D`, x64, Windows, 16 logical processors, Release, the
+suite's processors 16-31), five `econ bench engine --record --json` runs with the machine quiet (3.0 to 4.1
+per cent CPU, `Get-Counter '\Processor(_Total)\% Processor Time'`):**
+
+| scenario | median | 99th percentile | maximum | allocated |
+|---|---|---|---|---|
+| `engine:live-query` | 3.8 to 4.3 us | 5.6 to 10.1 us | 6.9 to 55.1 us | 5,376 B a query, allowance 6,144 B |
+| `engine:snapshot-query` | 94.8 to 125.4 ms | 105.4 to 342.3 ms | same as the 99th | 134.6 MB a query |
+| `engine:watch-load-no-watch` | 1.689 to 2.338 ms | 1.850 to 14.146 ms | 2.105 to 44.317 ms | 0 B |
+| `engine:watch-load` | 1.691 to 2.323 ms | 1.839 to 36.316 ms | 1.940 to 56.165 ms | 0 B |
+
+Both queries answer `20 rows of 1000000, 458 bytes of JSON`; the snapshot query adds `read 7458384 of 7458384
+bytes of the snapshot` - every query reads the whole file, which is Q23's cause.
+
+The watch's own overhead, from the run where the PC was quietest (run 3, in which only `engine:publish-load`,
+a pre-existing miss, and `engine:snapshot-query` failed): unwatched median 1,689,400 ns, watched median
+1,691,100 ns, so the watch adds **1,700 ns a tick against the 84,470 ns the 5 per cent limit allows - 0.1 per
+cent of a tick, 2 per cent of the allowance.** Across the five runs the added median was +377,200 (run 1),
+-3,200, +1,700, -46,800 and -555,900 ns: three of five are negative, i.e. the watch is inside the run-to-run
+noise of the same world. Run 1 is the one failure, and it is a hitch storm, not the watch: that run had 56
+hitches on the watched scenario and an unwatched 99th percentile of 8.5 ms against the core load's 6.9 ms
+budget, so 11 of the suite's 34 scenarios failed in it. goal.md (*Provisional budgets*) says a miss is
+re-measured once the PC is quieter; the four quieter runs are -3,200 to +1,700 ns on the two clean ones. This
+matches T4's standalone experiment (80 to 110 ns a tick, 0.005 per cent of the core load's median): the
+mechanism costs one flag check a system, and the suite cannot resolve it above its own noise.
+
+Baselines written on the fifth stored run of each scenario (`econ bench --record` stores one run an
+invocation and writes the median of five):
+
+| scenario | median | 99th percentile | maximum |
+|---|---|---|---|
+| `engine:live-query` | 4,300 ns | 6,600 ns | 7,700 ns |
+| `engine:watch-load` | 1,903,600 ns | 2,175,700 ns | 2,444,300 ns |
+| `engine:watch-load-no-watch` | 1,892,600 ns | 2,220,800 ns | 2,373,900 ns |
+
+`engine:snapshot-query` has no baseline, and this is by design rather than by omission: `BenchCommand` stores
+a run only when the only thing wrong with it is the missing baseline, so a scenario that fails its budget
+records nothing. The `presentation:input-frame` line in the committed diff moved because the file is re-sorted
+by name; its numbers are byte-identical.
+
+The earlier five runs, taken while the owner was gaming (24 to 26 per cent CPU), are consistent and are why
+the quiet ones were taken: live query 4.2 to 4.4 us, watch pair 1.89 to 2.25 ms, snapshot query 98.1 to 99.7
+ms median with a 118.7 to 134.9 ms slowest query - the budget's maximum was missed in all five even there.
+
+**Criterion 4, `econ bench engine --against 72192b2` (main's head), on the owner's PC in Release:** exit 0,
+`34 scenarios: 34 passed, 0 failed, 4 of them not compared`. 12 pairs, each pair one pass of each build in its
+own process, order drawn from seed 1285136380; the base build was built for the run.
+
+The scenario criterion 4 is about is `engine:core-load`, which is the world the watch pair runs and which now
+builds through the `checksStoreAccess` parameter this task added: **ratio 0.999, interval 0.994 to 1.075, base
+median 1,685,500 ns against this build's 1,683,800 ns.** The suite judges a comparison by the median pair
+ratio against a 5 per cent tolerance, which is stricter than the criterion's 10 per cent, and the watch
+mechanism is not visible in it at all: 0.1 per cent faster, i.e. inside the noise. No other scenario moved
+either; the widest ratio in the whole run is `engine:hash-load` at 1.032, and nothing failed.
+
+The three new scenarios plus `engine:field-image` are the four "not compared": each is reported as `not
+compared, 12 runs of this build measured`, because the base commit does not have them. A scenario only this
+build has is still held to the zero-byte rule and its budget is reported, so `engine:snapshot-query` lists its
+misses there (median over 100 ms in 4 of 12 runs, 99th percentile and maximum over it in all 12, 100.7 to
+259.0 ms) without failing the comparison - which is what `ComparisonReport.cs` says in its own header line:
+"this build's own runs are still held to the zero-byte rule; their times are reported against each scenario's
+budget and do not fail a comparison". That is why the nightly A/B job stays green while Q23 is open, and why
+the nightly job is not what will catch a snapshot-query regression: the recorded baseline will be, once there
+is one.
+
+Eight pre-existing scenarios also report budget misses in their own runs of this comparison
+(`engine:command-load`, `engine:content-load`, `engine:content-read`, `engine:core-load`, `engine:diag-load`,
+`engine:dmath`, `engine:fixed-math`, `engine:hash-load`, `engine:rng-draws` and others), all of them 99th
+percentile and maximum hitches concentrated in runs 3, 4, 7 and 8 of 12 - two builds' child processes
+competing for the same 16 processors is not a quiet machine, which is exactly why this mode reports budgets
+and judges ratios instead.
+
+**Looked at by hand (`econ bench engine --json`, the quietest run).** The report says both query times and the
+watch's overhead without anything added for them, which is criterion 5's second half:
+
+```json
+{"scenario":"engine:live-query","passes":true,"medianNanoseconds":4300,"percentile99Nanoseconds":7700,
+ "maximumNanoseconds":8000,"hitches":0,"allocatedBytes":542976,"bytesAllowed":620544,
+ "produced":"20 rows of 1000000, 458 bytes of JSON","addedCost":null}
+{"scenario":"engine:snapshot-query","passes":false,"medianNanoseconds":94831900,
+ "percentile99Nanoseconds":111002800,"maximumNanoseconds":111002800,"hitches":2,
+ "allocatedBytes":2827249504,
+ "produced":"20 rows of 1000000, 458 bytes of JSON, read 7458384 of 7458384 bytes of the snapshot",
+ "failures":["engine:snapshot-query: the 99th percentile of 111002800 ns is over its budget of 100000000 ns.",
+  "engine:snapshot-query: the maximum of 111002800 ns is over its budget of 100000000 ns.",
+  "engine:snapshot-query: the baseline for this machine is missing, so nothing says whether it got slower.
+   Record it on a quiet machine."]}
+{"scenario":"engine:watch-load-no-watch","passes":true,"medianNanoseconds":1689400,
+ "counts":{"liveEntityCount":100000,"watchedChangeCount":0,"watchedChangesLogged":0},"addedCost":null}
+{"scenario":"engine:watch-load","passes":true,"medianNanoseconds":1691100,"allocatedBytes":0,
+ "counts":{"liveEntityCount":100000,"watchedChangeCount":256,"watchedChangesLogged":1301},
+ "addedCost":{"overScenario":"engine:watch-load-no-watch","medianNanoseconds":1700,
+  "percentile99Nanoseconds":-10800,"maximumNanoseconds":-134300,"allowedMedianNanoseconds":84470}}
+```
+
+Three things worth reading off it by eye. The watched scenario's 99th percentile and maximum are *below* the
+unwatched one's (-10,800 and -134,300 ns), which is what one flag check a system looks like against run-to-run
+noise. `watchedChangeCount` is 256 and `watchedChangesLogged` is 1,301: the log is the 256-entry ring, which
+wrapped five times over the 1,001 measured ticks plus the 300 warm-up ticks' last entries, so the watch sees
+one change a tick and keeps the newest 256 - exactly T4's design, seen from outside. And the unwatched
+scenario's counts are the same three names with zeros, so the pair is comparable number by number.
+
+**The CI fix this session.** `tests/Economicon.Quality.Tests/EconProcessTests.cs` had the usage line for an
+unknown verb written out in full, without the `inspect` verb T7 added, so the branch's full check was red on
+all three runners for a stale expectation (`fix: name the inspect verb in econ's usage test`, `6ab136f`). It
+is a quality-tier test, which runs only in the full check, which is why the fast check never saw it. The test
+still asserts the whole line, exit 2, and nothing on stdout; only the expected verb list changed.
+
+**Notes for review added by this task:** one.
+
+- `tests : test removed or renamed: Scenarios_TheEnginesSuite_AllowFieldImageAloneAnyByteAtAll` - renamed to
+  `Scenarios_TheEnginesSuite_AllowTheImageAndTheQueryTheBytesTheyWereMeasuredAt` and widened, because the
+  "only the field image gets a byte allowance" rule it asserted is now "the field image and the live query do,
+  at the bytes they were measured at" (A24). It asserts both numbers and that no other scenario has an
+  allowance, so it still catches an allowance added to a world tick.
+
+The other four notes (`PublicAPI.Unshipped.txt` for Core, Persistence and Sim, and
+`tests/Economicon.Cli.Tests/InspectSummary.verified.txt`) are T1 to T7's and are explained in their entries.
+
+### Follow-ups (not tasks)
+
+- **The branch's full check stays red until Q23 is answered.** T5's standalone
+  `SnapshotQueryCostTests.Write_TheLargeStoresDefaultPageFromTheScenariosSnapshotOnDisk_IsInsideTheQueryBudget`
+  misses the same 100 ms ceiling on every runner, and by much more than on the owner's PC: 360.4 ms on
+  windows-latest, 603.0 ms on macos-latest, 808.2 ms on ubuntu-latest (run 49011170404). Whatever Q23 decides
+  has to cover that test too, and a budget raised to fit the owner's PC would not fit CI.
+- The `compare-trails` job's `digest-mismatch: error` on this branch is **not this branch's**: `main`'s own
+  runs 49009102880 and 49001025670 fail the same job, along with unrelated render tests from the
+  m4-render-core work. Nothing in T9 touches a hash trail.
+- A Release build cannot run while `econ bench --against` is running: the comparison's child processes hold
+  `src/Economicon.Cli/bin/Release/net10.0/*.dll` and the build fails with MSB3027. Debug builds, and so the
+  fast check, are unaffected. Worth knowing before the next long comparison.
+- The live query's maximum was 55.1 us in one of the five runs against a 6.9 to 8.0 us maximum in the other
+  four. A query is tens of microseconds, so one collection anywhere in the process lands on it; a budget of
+  100 ms absorbs it four thousand times over, which is why it needs no handling.
+- `engine:publish-load` missed its added-cost allowance in all five quiet runs (608 to 647 us against 500 us)
+  and `engine:content-read` in four of five loaded runs (257 to 388 ms against 300 ms). Both are pre-existing
+  and untouched by this goal; they belong to whoever owns those budgets.
