@@ -1467,3 +1467,81 @@ which an `add` of a new ID cannot use. Its one existing call site passes `Thing`
 **Notes for review.** None added by this task.
 
 **Follow-ups.** None new.
+
+## Adversary round 2 (2026-12-12)
+
+**Verdict:** SHIP. Round 2 re-checked round 1's two findings only. Both are genuinely fixed and neither fix
+could be made to misbehave at its edges: no findings.
+
+- Finding 1 (T10) fixed. The round-1 probe verbatim (base pack with `sample:a` needing `sample:b`, `sample:b`,
+  and an orphan `sample:c` whose parent is missing, plus a mod that removes `sample:b`) now reports
+  `missing-reference` and `missing-parent` in one run, each at its own line. Three mutations that restore the
+  bug are all killed by the committed suite: the old `if (!defs.Ok)` gate in `ContentLoad.cs` (2 tests fail),
+  neutralising the `unresolved.Contains(target)` skip in `DefReferences.cs` (1), and replacing
+  `defs.InReadOrder(faults)` with a raw drain (1). Ordering over two packs and five interleaved files is exact
+  and byte-identical on a second run and under `tr-TR`; a 3,000-case fuzz over `ContentLoad.Of` (three
+  dependency-chained packs, each case loaded twice) never threw, was identical on both runs, reached both
+  lanes and never reported a reference fault on a def that failed to resolve. `ContentLoad.Compiled` gating the
+  rules stage drops nothing: `faults.AddRange(defs.Errors)` runs before the references gate, so a `!defs.Ok`
+  load still ends in `Refused`.
+- Finding 2 (T11) fixed. A field beside the operation is refused for all four operations; disabling the
+  `NoFieldBesideTheOperation` call kills 4 committed tests and running the check on declaring defs too kills 65,
+  so the exemption boundary is pinned on both sides. A `parent` beside a `replace` is still no fault, a `parent`
+  beside a `patch` is exactly one, an unknown field inside a body is still one fault at its own level, two
+  operation fields on one entry is one fault, and a stray field in the wrong case is still refused.
+- The `DefSet.cs` -> `DefSet.Reading.cs` split's "no behaviour moved" claim holds (every line added to the new
+  partial appears among those removed, bar the header, usings, namespace and braces), and the `Whole(id)`
+  helper change weakens nothing: the tests that use it still assert the same conditions and still catch the
+  three mutations above.
+- Round 2 did not run the full gate (told not to: this session ran it). It built in its own worktree and ran
+  `Economicon.Content.Tests` (1195 passed) and the `ContentValidate` filter of `Economicon.Cli.Tests` (135
+  passed).
+
+**Round 2 notes, all non-blocking and none turned into tasks (follow-ups).**
+
+- Only the *first* stray field beside an operation is locked down: a `return;` after the fault in
+  `NoFieldBesideTheOperation` survives the whole suite, because every T11 case writes one stray field. The pack
+  is refused either way, so this is coverage rather than a defect. Follow-up: a case with two stray fields.
+- `DefResolvingFuzzTests` drives `DefSet.Of`, not `ContentLoad.Of`, so the combined stage-(c) path (the
+  reference lane over a partly resolved def set) is covered by targeted CLI tests only. Round 2's own
+  `ContentLoad.Of` fuzz found nothing. Follow-up: fuzz `ContentLoad.Of`.
+- Out of round-2 scope and pre-existing: `errors.skipped` reads 0 when 80 faults are cut to the 50 shown,
+  because `ContentOptions` defines `skipped` as "passed over by `--skip`". Not touched by T10 or T11.
+- Round 2 did not re-run `econ bench engine`; round 1's number stands (`engine:patched-content-load` median
+  289.7 ms against its 600 ms budget). T10 adds work on the refusal path only.
+
+**Evidence of the gate at this head.** `scripts/check.ps1 -Full` on the goal branch: `GREEN in 490.7s`
+(build 30.8s, tests (all) 457.4s, guard scan 2.5s), with four notes for review and none added since T9.
+
+**Follow-ups.** None blocking. Added by round 2: the two-stray-fields test case and a `ContentLoad.Of` fuzz.
+
+## CI on the branch head (2026-12-12): one pre-existing Windows timeout, status "needs owner"
+
+`check` run 48941215847 on head `91c721f` is **red**, and not because of this goal. Three of the four gate
+jobs pass (`ubuntu-latest` 23m6s, `macos-latest` 18m0s, `native-aot` 1m55s). `windows-latest` fails in
+`tests (all)` (1,303.2s) on a timeout inside `Economicon.Quality.Tests`:
+
+```
+Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted(a constant added
+to EngineInfo): System.TimeoutException : pwsh -NoProfile -File ...\scripts/check.ps1 was stopped after
+00:05:00.
+```
+
+`compare-trails` then fails downstream ("The four trails are the same bytes"), because the Windows job never
+reached its "Write the hash trail" step.
+
+**Why it is not this goal's.** That test spawns `check.ps1` over a scratch repo of its own and touches nothing
+this goal changed. The same test times out the same way on `main`'s own head (run 48920359056,
+`docs: finish m3-defs-database`, with two `Build_OfAProjectWithTheReferenceItsTierNeeds_Succeeds` timeouts
+beside it), and run 48892920936 on main failed on a sibling (`Build_OfAProjectWithNoTierAndTheSameSource_Succeeds`,
+`dotnet build` stopped after 00:01:00). The pattern is the hosted Windows runner being too slow for the
+quality tests' process timeouts: `tests (all)` takes 1,300s there against 457s on the owner's PC. The whole
+`check.ps1 -Full` is GREEN on this branch locally (490.7s), and the adversary built and ran the suites in a
+worktree of its own.
+
+**What was done about it.** Nothing, because nothing here can: `gh run rerun` is outside the allowed `gh` set
+and needs the owner. It is not a task either - the fix is the quality tests' process timeouts on a hosted
+runner, which no *Done when* item of this goal depends on and which is red on `main` without this branch. It
+goes to the owner as the summary's "needs owner" item and as a follow-up: give
+`Economicon.Quality.Tests`' spawned-process timeouts headroom for the hosted Windows runner (or scale them by
+a CI environment variable the way the entity count already is).
