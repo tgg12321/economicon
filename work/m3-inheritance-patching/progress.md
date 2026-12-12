@@ -1124,3 +1124,137 @@ their reasons above.
 **Follow-ups.** None found in this task. The `Also` place of a fault is still absent from
 `ContentValidateReferencesTests.WhatAFaultSays`, which is right for that test's scenario (nothing is removed
 in it) and already covered for the removal case by the new validate test.
+
+## 2026-12-12 - T9: the patched `content-load` benchmark scenario and its baseline
+
+The *Performance* row of goal.md is now a scenario of the engine suite, `engine:patched-content-load`, and it
+has a baseline on the owner's PC. One green step (`57127cd` for the scenario, this entry's commit for the
+baseline and the record).
+
+- **The mod pack the scenario loads** (`PatchedContentPack`). A second pack, `contentreadmod`, over
+  `ContentReadLoad`'s existing `contentread` pack, with `"dependencies": ["contentread"]` so the order is the
+  manifest's and not the command line's. Its four def files are the shape goal.md names: 2,000 patches,
+  1,000 replaces, 500 removes and 5,000 added defs in 1,250 chains of a root and three heirs. Every number in
+  it is drawn from one seeded generator (`LoadGenerator`), so the bytes are the same on every machine, and the
+  bytes are written (or found already there, byte for byte) before the clock starts, as `ContentReadLoad`
+  does: generation is not measured.
+- **The scenario** (`PatchedContentLoad`, `EngineSuite.PatchedContentLoad.cs`). 5 warm-up and 11 measured
+  ticks, one whole `PackSet.Open` plus `ContentLoad.Of` over both packs per tick, 24,500 defs bound and
+  49,000 references resolved each tick, reported in the run's `produced` line. It throws, naming both folders
+  and the first fault, if its own mod ever stops loading, so a broken fixture cannot be measured as a fast
+  tick.
+- **Shared fixture writing** (`BenchPackFixture`). `ContentReadLoad`'s write-or-leave-alone code moved out
+  whole rather than being copied: the same temp-folder guard (nothing outside the bench's own prefix is ever
+  written to or deleted), the same byte-for-byte comparison.
+- **The baseline**, one line in `benchmarks/baselines.jsonl`.
+
+### The scenario on the owner's PC, beside T1's merge-only numbers
+
+`econ bench engine`, Release, .NET 10, the owner's PC (Ryzen 9 9950X3D, x64, windows, 16 logical processors),
+other lanes possibly running. Budget: median 600 ms, 99th and maximum 1,350 ms.
+
+| Run | Median | 99th | Maximum |
+|-----|--------|------|---------|
+| before the baseline, 1 | 272.7 ms | 310.1 ms | 310.1 ms |
+| before the baseline, 2 | 273.6 ms | 347.3 ms | 347.3 ms |
+| `--record` 1 | 269.6 ms | 307.6 ms | 307.6 ms |
+| `--record` 2 | 275.0 ms | 300.8 ms | 300.8 ms |
+| `--record` 3 | 274.4 ms | 334.7 ms | 334.7 ms |
+| `--record` 4 | 270.7 ms | 318.0 ms | 318.0 ms |
+| `--record` 5 | 276.4 ms | 304.8 ms | 304.8 ms |
+| **baseline (median of the five)** | **274.4 ms** | **307.6 ms** | **307.6 ms** |
+| judged against it | 275.4 ms (+0.4 %) | 331.1 ms (+7.6 %) | 331.1 ms |
+
+Hitches 0 in every run. The median is 46 % of the 600 ms budget and the worst tail 25 % of the 1,350 ms, so
+the budget holds with room; seven runs spread over 1.1 % of median says it is not a quiet-machine number.
+T1 measured the merging alone on this same shape at 3.2 ms median (5,750 merges), about 1.2 % of this
+scenario's median: the cost here is reading, parsing and binding 24,500 defs, not the inheritance and patch
+merging this goal added. Beside it in the same report, `engine:content-load` (the one pack, no mod) ran at
+212.4 ms median, so the mod pack and everything the goal does with it add some 62 ms.
+
+### Decision: how the one new baseline gets written (T9, 2026-12-12)
+
+**Options:** (a) append the line to `benchmarks/baselines.jsonl` by hand from a run I liked, which is one
+file change but a number nothing checks and a baseline of one run; (b) `econ bench engine --record` five
+times, which is how every other baseline in the file was made. **Sources:** the recorder's own code, read
+this session: `BenchCommand.cs:225` records a run only for a scenario where `OnlyTheBaselineIsMissing`, so
+the 29 scenarios that already have a baseline are untouched; `BaselineFile.cs:63` throws rather than write
+over a stored baseline, so `--record` cannot re-record one even if asked; `BaselineRecording.cs:20` and
+`ScenarioBaseline.cs:15` make the baseline the median of five separate processes, each number taken on its
+own. **Chosen:** (b). `git diff benchmarks/` is `1 file changed, 1 insertion(+)`, so the mechanism meant for
+this gives exactly what the task asks for (the new entry the only baseline change) and gives a baseline five
+runs stand behind instead of one. The transient `baselines.recording.jsonl` deleted itself on the fifth run.
+
+**Why the one baseline line:** a new scenario has no baseline, and the gate fails until one is recorded; it
+is this task's deliverable, recorded by `econ bench --record` on the owner's PC, and no existing baseline
+changed.
+
+### Decision: the tail of the scenario's budget (T9, 2026-12-12)
+
+**Options:** goal.md fixes the median at 600 ms and says nothing about the 99th or the maximum, so either
+(a) no tail budget, or (b) a tail at the ratio the suite already uses. **Sources:** the existing load
+scenarios in this repo, read this session: `WholeContentLoad.Budget` is 900 ms over a 400 ms median (2.25x),
+`ContentReadLoad.Budget` the same shape. **Chosen:** 1,350 ms, the same 2.25x over 600 ms, for both the 99th
+and the maximum. The measured tails are 301 to 347 ms, a quarter of it, so it is a hitch budget and not a
+second median budget. A budget may be tightened later and never loosened, so starting at the suite's own
+ratio costs nothing.
+
+### Decision: what the 2,000 patches, 1,000 replaces and 500 removes land on (T9, 2026-12-12)
+
+**Options:** the base pack's defs are a reference ring - def *d* is referred to by *d-1* (`from`/`needs`) and
+*d-3* (`to`/`partOf`), and both fields are required - so (a) 500 removes scattered through the pack would
+leave some 1,000 references pointing at nothing and the load would fault, which measures the error path and
+not the load; (b) 500 removes as one unbroken run, where only the three defs below the run point into it, and
+three patches of the 2,000 redirect those three references at defs that stay. **Sources:** the generator
+itself (`ContentReadPack.Next`), and the measured run: `produced 392000 defs bound, 784000 references
+resolved` is exactly 16 ticks of 24,500 and 49,000, so every tick loaded clean. **Chosen:** (b), with the
+removes on `contentread:span-04000..04499` and the three redirects on the spans just below them. A10 forbids a
+pack operating on its own defs, so the redirects have to be part of the same pack's 2,000 patches, which is
+why the plain patches are 1,997. The added chains are `contentread:thing` defs of the mod's own, and their
+three heir levels are one of each merge rule A3 names: a scalar written over, a nested record merged field by
+field, and a list replaced whole.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1` -> green (below). By filter:
+`PatchedContentLoadTests` 16/16 in 8s; `PatchedContentLoad|ContentReadLoadTests|WholeContentLoadTests|EngineSuiteTests`
+100/100 in 7m14s (Slow included). Key tests:
+`Constructor_TheModOverTheContentPack_IsTheShapeTheBudgetIsSetOn` (the four counts and the three levels),
+`RunTick_OneTick_BindsBothPacksLessTheDefsTheModRemoved`,
+`RunTick_AModWhoseChangesDoNotApply_ThrowsNamingTheFolderAndTheFirstFault`,
+`Constructor_WithAFolderThatIsNotTheBenchsOwn_IsRefused`,
+`Scenarios_TheEnginesSuite_HoldPatchedContentLoadAtTheModOverContentReadsPackAndItsBudget` (the name, the
+tick counts and the budget),
+`Bench_TheEnginesSuite_RunsEveryTickOfPatchedContentLoad_AndReportsWhatItLoaded`,
+`ContentDef_ADefTheModPatched_PrintsEachFieldWhereItsValueCameFrom`,
+`ContentDef_ADefThreeLevelsDownTheModsChain_TakesEachFieldFromTheLevelThatWroteIt`,
+`ContentDef_ADefTheModRemoved_SaysThereIsNoSuchDef`.
+
+### What was looked at
+
+`econ bench engine` in Release, the real CLI, not a test: exit 0, `30 scenarios: 30 passed, 0 failed`, with
+
+```
+ok      engine:patched-content-load: median 275388400 ns, 99th percentile 331098300 ns, maximum 331098300 ns, hitches 0, bytes 2428097520
+        engine:patched-content-load: the median of 275388400 ns is +0.4 % against its baseline of 274377400 ns.
+        engine:patched-content-load: the 99th percentile of 331098300 ns is +7.6 % against its baseline of 307611900 ns.
+        produced 392000 defs bound, 784000 references resolved
+```
+
+and the defs the mod changed looked at one at a time through `econ content def --id ... --json` over the two
+fixture folders (the tests above run that verb and assert on its output): a patched def showing `amount` and
+`span.limit` at the mod's file and line with its other fields still at the base pack's, a replaced def with
+every field at `contentreadmod`'s `defs/replaces.json`, the level-3 heir of a chain taking each field from
+the level that wrote it, and a removed def answered with a non-zero exit and its ID in the error.
+
+### Notes for review this task added
+
+None: the gate's guard scan does not list the baseline file, and the four notes it does list are the merge's
+and T1's and T3's, with their reasons above. The baseline's own one-line reason is under the decision above -
+a new scenario has no baseline and the gate fails until one is recorded, so recording it is the deliverable,
+and no existing entry changed (`1 insertion(+)`).
+
+### Follow-ups noticed
+
+- `engine:jobs-load-1-thread` reported +10.6 % against its baseline in one run of the suite and +1 % in
+  another; it passes its budget either way and is not this goal's code. Worth a look if it keeps drifting.
