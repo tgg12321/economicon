@@ -138,7 +138,7 @@ public class EngineSuiteTests
         DiagLoad, ScheduleLoad, EntityLoad, CoreLoad, CommandLoad, CoreLoadInSession, CoreLoadRunReport,
         WithNoDiagnostics,
         WithCaptureOff, WithCaptureOn, EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName,
-        AutosaveLoad,
+        AutosaveLoad, EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName,
     ];
 
     // Design section 9: 2 a usage error.
@@ -288,6 +288,7 @@ public class EngineSuiteTests
                 EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad,
                 LiveQuery,
                 SnapshotQuery,
+                EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName,
             }));
         Assert.That(Named(scenarios, DiagLoad).WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(Named(scenarios, DiagLoad).MeasuredTicks, Is.EqualTo(MeasuredTicks));
@@ -513,6 +514,8 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, EngineSuite.PublishLoadName, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, LiveQuery, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, SnapshotQuery, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, EngineSuite.WatchLoadNoWatchName, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, EngineSuite.WatchLoadName, new ScenarioBaseline(0, 0, 0));
 
         // One picture of the scenario's own grid, so the pass's whole output can be checked below without a
         // size written down here: a picture's compressed length is not promised between .NET versions or
@@ -916,7 +919,7 @@ public class EngineSuiteTests
             [HashLoadScenario, EntityLoad, CoreLoad, CommandLoad, CoreLoadInSession, CoreLoadRunReport,
                 WithNoDiagnostics, WithCaptureOff, WithCaptureOn, SweepLoadSolo, SweepLoad,
                 EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad,
-                SnapshotQuery];
+                EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName];
 
         var thatCountNothing = scenarios.Where(
             scenario => !thatCount.Contains(scenario.Name, StringComparer.Ordinal));

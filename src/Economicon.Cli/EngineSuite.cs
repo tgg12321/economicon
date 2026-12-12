@@ -199,6 +199,7 @@ public sealed partial class EngineSuite : IDisposable
         this.DisposePublishLoad();
         this.DisposeLiveQuery();
         this.DisposeSnapshotQuery();
+        this.DisposeWatchLoad();
         _worldJobs.Dispose();
 
         // Last: the run folders of every pass that wrote any are in it, and their files are closed above.

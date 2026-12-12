@@ -21,8 +21,11 @@ public sealed partial class EngineSuite
         Percentile99: TimeSpan.FromMilliseconds(100),
         Maximum: TimeSpan.FromMilliseconds(100));
 
-    // The queries and the watches, in the order one pass of the suite runs them.
-    private BenchmarkScenario[] QueryAndWatchScenarios() => [LiveQueryScenario(), SnapshotQueryScenario()];
+    // The queries and the watches, in the order one pass of the suite runs them. The watch pair comes
+    // last and stays a pair: what the watched pass's median may add is read against the unwatched one
+    // measured before it in the same run (ScenarioJudgement).
+    private BenchmarkScenario[] QueryAndWatchScenarios() =>
+        [LiveQueryScenario(), SnapshotQueryScenario(), .. this.WatchLoadPair()];
 
     // The whole of a store as a query: that shape has no constructor of its own, so it is written as a host
     // writes it on the command line and read back (StateQuery.Forms). The reason is thrown rather than

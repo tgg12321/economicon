@@ -67,7 +67,7 @@ public sealed partial class EngineSuite
         var module = new CoreLoadModule();
         var metrics = new MetricSampler(RingCapacity);
         var log = new JsonLinesLog(Stream.Null, WorldId, LogLevel.Information);
-        var world = ACoreLoadWorldFilledToSize(time, module, metrics, log);
+        var world = ACoreLoadWorldFilledToSize(time, module, metrics, log, ChecksStoreAccess);
 
         // A pass of its own for every start, as diag-load has: the sampler holds its meters and the log its
         // thread until they are disposed, so the pass before this one goes now and the last one on dispose.
@@ -90,7 +90,7 @@ public sealed partial class EngineSuite
     // entities, through the same command buffer a measured tick records into, and those ticks are the
     // world's setup and not ticks the pass measures.
     private World ACoreLoadWorldFilledToSize(
-        TimeProvider time, CoreLoadModule module, MetricSampler metrics, JsonLinesLog log)
+        TimeProvider time, CoreLoadModule module, MetricSampler metrics, JsonLinesLog log, bool checksStoreAccess)
     {
         var world = new WorldBuilder([module])
         {
@@ -111,7 +111,7 @@ public sealed partial class EngineSuite
             // alone, as the eight worlds' trails do (CoreLoadWorlds).
             HashInterval = CoreLoadHashesEveryTick,
             HashTickCapacity = 1,
-            ChecksStoreAccess = ChecksStoreAccess,
+            ChecksStoreAccess = checksStoreAccess,
         }.Build();
         for (var fill = 0; fill < module.FillTicks; fill++)
         {
