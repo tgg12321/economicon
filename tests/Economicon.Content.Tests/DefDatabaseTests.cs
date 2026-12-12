@@ -57,10 +57,14 @@ public class DefDatabaseTests
     /// <summary>
     /// Every public member the database has: all of them read it, none of them changes it. Get is there
     /// twice because a def is read either by its slot or by the reference a field of another def holds,
-    /// which carries that same slot (goal.md, T7).
+    /// which carries that same slot (goal.md, T7). Filling an ID table writes into the table the caller
+    /// hands in and changes no def of the database (T8).
     /// </summary>
     private static readonly string[] WhatTheDatabaseOffers =
-        [nameof(DefDatabase.Count), "Get", "Get", "TryGetSlot"];
+        [nameof(DefDatabase.Count), "Get", "Get", "TryGetSlot", nameof(DefDatabase.FillContentSection)];
+
+    /// <summary>A store of a world, standing in for the entries of the table that are not content.</summary>
+    private static readonly NamespacedId AStore = new("engine:core-load-level");
 
     [Test]
     public void Database_ALoadOfTwoPacks_GivesEverySlotToADefAndFindsEachOneByItsName()
@@ -386,6 +390,144 @@ public class DefDatabaseTests
             Assert.That(Loads(assembly, metadata, database, nameof(DefDatabase.TryGetSlot)), Is.True,
                 "the control: looking a def up by its name does");
         });
+    }
+
+    // The table a snapshot carries maps the dense integers a world's bytes use back to pack:name (design
+    // sections 4.3 and 6). Content's own entries are the database's slots: this is the one place the slot a
+    // def got is written down as a name, so a save made with one pack list can be read with another.
+    [Test]
+    public void FillContentSection_ALoadOfTwoPacks_MapsEveryDefsSlotToItsNameAndBack()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = TwoPacks(folder);
+        var database = ContentLoad.Of(packs, Things.Registered(), NoValues).Database!;
+
+        var content = ContentSectionOf(database);
+
+        TestContext.Out.WriteLine(string.Join(", ", NamesByDenseId(content)));
+        Assert.Multiple(() =>
+        {
+            Assert.That(content.Count, Is.EqualTo(database.Count), "exactly the loaded defs and no other content");
+            Assert.That(NamesByDenseId(content), Is.EqualTo(TheBasePacksDefsThenTheMods),
+                "in dense-ID order, which is slot order");
+            Assert.That(DenseIdsOf(content), Is.EqualTo(TheFirstThreeSlots));
+            Assert.That(RoundTripped(content), Is.EqualTo(TheFirstThreeSlots),
+                "dense ID to pack:name to dense ID gives back the same ID");
+        });
+    }
+
+    // The store entries of a snapshot's table are written by the snapshot itself (Economicon.Persistence,
+    // WorldSnapshot), and the content entries by the database into that same builder. Filling content must
+    // leave every entry that is not content exactly as the caller added it.
+    [Test]
+    public void FillContentSection_ABuilderThatAlreadyHoldsAStore_LeavesTheEntriesThatAreNotContentAsTheyWere()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = TwoPacks(folder);
+        var database = ContentLoad.Of(packs, Things.Registered(), NoValues).Database!;
+        var ids = new IdTableBuilder().Add(IdTable.StoreSection, 0, AStore);
+
+        database.FillContentSection(ids);
+
+        var table = ids.Build();
+        Assert.Multiple(() =>
+        {
+            Assert.That(table.SectionCount, Is.EqualTo(2), "the store section the caller filled, and content");
+            Assert.That(table.TryGetSection(IdTable.StoreSection, out var stores), Is.True);
+            Assert.That(stores!.Count, Is.EqualTo(1));
+            Assert.That(stores.NameAt(0), Is.EqualTo(AStore));
+            Assert.That(NamesByDenseId(SectionOf(table)), Is.EqualTo(TheBasePacksDefsThenTheMods));
+        });
+    }
+
+    // The database hands its entries to a builder and keeps nothing of the table: a table that was built
+    // cannot change afterwards, whatever the builder it came from is filled with next.
+    [Test]
+    public void FillContentSection_ABuilderFilledFurtherAfterItsTableWasBuilt_LeavesTheBuiltTableAsItWas()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = TwoPacks(folder);
+        var database = ContentLoad.Of(packs, Things.Registered(), NoValues).Database!;
+        var ids = new IdTableBuilder();
+        database.FillContentSection(ids);
+        var table = ids.Build();
+
+        ids.Add(IdTable.StoreSection, 0, AStore);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(table.SectionCount, Is.EqualTo(1), "content alone, as it was built");
+            Assert.That(NamesByDenseId(SectionOf(table)), Is.EqualTo(TheBasePacksDefsThenTheMods));
+            Assert.That(ids.Build().SectionCount, Is.EqualTo(2), "the control: the builder itself did take it");
+        });
+    }
+
+    // Ordinal comparisons throughout, so the table holds the same entries under a culture whose own letter
+    // order differs - and the same packs loaded twice give an equal table, as a save read on another machine
+    // needs them to.
+    [Test]
+    public void FillContentSection_TheSamePacksLoadedTwiceAndUnderATurkishCulture_GivesAnEqualTable()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = TwoPacks(folder);
+        var folded = FoldedIds(ContentLoad.Of(packs, Things.Registered(), NoValues).Database!);
+
+        var again = FoldedIds(ContentLoad.Of(packs, Things.Registered(), NoValues).Database!);
+        using var turkish = new WhileTheCultureIs(new CultureInfo("tr-TR"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(again, Is.EqualTo(folded), "the same packs, a second run");
+            Assert.That(FoldedIds(ContentLoad.Of(packs, Things.Registered(), NoValues).Database!),
+                Is.EqualTo(folded), "and under a Turkish culture");
+        });
+    }
+
+    /// <summary>The content section of a table filled by this database alone.</summary>
+    private static IdTableSection ContentSectionOf(DefDatabase database)
+    {
+        var ids = new IdTableBuilder();
+        database.FillContentSection(ids);
+        return SectionOf(ids.Build());
+    }
+
+    private static IdTableSection SectionOf(IdTable table)
+    {
+        Assert.That(table.TryGetSection(IdTable.ContentSection, out var content), Is.True, "no content section");
+        return content!;
+    }
+
+    private static string[] NamesByDenseId(IdTableSection content) =>
+        [.. Enumerable.Range(0, content.Count).Select(entry => content.NameAt(entry).ToString())];
+
+    private static int[] DenseIdsOf(IdTableSection content) =>
+        [.. Enumerable.Range(0, content.Count).Select(content.DenseIdAt)];
+
+    /// <summary>Each entry's dense ID looked up again by the name that entry maps it to.</summary>
+    private static int[] RoundTripped(IdTableSection content) =>
+        [.. Enumerable.Range(0, content.Count).Select(entry => DenseIdOf(content, content.NameAt(entry)))];
+
+    private static int DenseIdOf(IdTableSection content, NamespacedId name)
+    {
+        Assert.That(content.TryGetDenseId(name, out var denseId), Is.True, name.ToString());
+        return denseId;
+    }
+
+    /// <summary>
+    /// The whole content section folded into one number, so two runs are compared as a table and not entry
+    /// by entry: each entry's dense ID with the name it maps to.
+    /// </summary>
+    private static long FoldedIds(DefDatabase database)
+    {
+        var content = ContentSectionOf(database);
+        var folded = (long)content.Count;
+        for (var entry = 0; entry < content.Count; entry++)
+        {
+            folded = Mixed(folded, content.DenseIdAt(entry));
+            folded = Mixed(folded, (long)content.NameAt(entry).Key);
+        }
+
+        return folded;
     }
 
     private static TypeDefinition TheDatabasesType(MetadataReader metadata) => metadata.TypeDefinitions

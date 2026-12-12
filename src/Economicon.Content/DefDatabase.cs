@@ -35,10 +35,16 @@ public sealed class DefDatabase
     // Never enumerated: every ordered view of the database comes from the slot array instead.
     private readonly FrozenDictionary<NamespacedId, int> _slotOf;
 
-    private DefDatabase(object[] bySlot, FrozenDictionary<NamespacedId, int> slotOf)
+    // The pack:name of the def at each slot, in slot order: what the ID table maps a dense ID back to. The
+    // index above is the other direction and cannot be read in order - a frozen dictionary is enumerated in
+    // no order the content decides (.claude/rules/determinism.md) - so the names are kept here as well.
+    private readonly NamespacedId[] _idBySlot;
+
+    private DefDatabase(object[] bySlot, FrozenDictionary<NamespacedId, int> slotOf, NamespacedId[] idBySlot)
     {
         _bySlot = bySlot;
         _slotOf = slotOf;
+        _idBySlot = idBySlot;
     }
 
     /// <summary>How many defs the load left: the slots are 0 to this less one.</summary>
@@ -98,6 +104,28 @@ public sealed class DefDatabase
         where TDef : class => Get<TDef>(reference.DenseId);
 
     /// <summary>
+    /// Adds every def of this database to <paramref name="ids"/> under
+    /// <see cref="IdTable.ContentSection"/>: its slot, which is the dense ID state refers to it by, under
+    /// its own <c>pack:name</c>. Entries arrive in slot order and nothing outside that section is touched,
+    /// so a caller building one table for a snapshot adds its own sections before or after this
+    /// (design section 6). The table the caller builds cannot be changed afterwards, by this or by anything
+    /// else.
+    /// </summary>
+    /// <param name="ids">The table being collected, which the caller builds.</param>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="ids"/> already holds a content entry, which no other filler of the content section
+    /// may; the message names the entry that clashed.
+    /// </exception>
+    public void FillContentSection(IdTableBuilder ids)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        for (var slot = 0; slot < _idBySlot.Length; slot++)
+        {
+            ids.Add(IdTable.ContentSection, slot, _idBySlot[slot]);
+        }
+    }
+
+    /// <summary>
     /// The database of a load whose every stage found nothing, built from the defs of all of its packs.
     /// </summary>
     /// <param name="defs">Every def the load bound, in load order.</param>
@@ -108,12 +136,15 @@ public sealed class DefDatabase
     internal static DefDatabase Of(ImmutableArray<BoundDef> defs, DefSlots slots)
     {
         var bySlot = new object[slots.Count];
+        var idBySlot = new NamespacedId[slots.Count];
         for (var slot = 0; slot < bySlot.Length; slot++)
         {
-            bySlot[slot] = defs[slots.AtInLoadOrder(slot)].Value;
+            var def = defs[slots.AtInLoadOrder(slot)];
+            bySlot[slot] = def.Value;
+            idBySlot[slot] = def.Id;
         }
 
-        return new DefDatabase(bySlot, slots.ByName);
+        return new DefDatabase(bySlot, slots.ByName, idBySlot);
     }
 
     // Both messages are built in methods of their own, never in Get itself: a read is a bounds check, an

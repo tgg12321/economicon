@@ -213,6 +213,7 @@ Economicon.Content.ContentValueKind.Text = 4 -> Economicon.Content.ContentValueK
 Economicon.Content.ContentValueKind.True = 6 -> Economicon.Content.ContentValueKind
 Economicon.Content.DefDatabase
 Economicon.Content.DefDatabase.Count.get -> int
+Economicon.Content.DefDatabase.FillContentSection(Economicon.Content.IdTableBuilder! ids) -> void
 Economicon.Content.DefDatabase.Get<TDef>(Economicon.Content.ContentRef reference) -> TDef!
 Economicon.Content.DefDatabase.Get<TDef>(int slot) -> TDef!
 Economicon.Content.DefDatabase.TryGetSlot(Economicon.Core.NamespacedId id, out int slot) -> bool
