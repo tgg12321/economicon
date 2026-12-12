@@ -2072,3 +2072,98 @@ check, so it is Q1 for the owner rather than an assumption.
   fails on while the build before it succeeds cannot be created portably (the window is a few characters wide
   and machine-dependent). What is tested is that paths stay short and that a failed cleanup no longer hides
   the failure that mattered.
+
+## Adversary round 2 (2026-12-12, branch head 08561f2)
+
+**Verdict: SHIP.** Round 2 re-checked round 1's two findings only, as the skill's "one round per session, two
+rounds at most" rule asks. Both are closed; no new finding. Nine notes, all non-blocking, below.
+
+### Gates, measured here at 08561f2
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` in this worktree: **`GREEN in 687.0s`** (build 35.4s, tests
+  648.6s, guard scan 2.9s), with nine notes for review. Down from 821.6s at round 1's head, which is T10's
+  80 MB of phone SDL no longer being copied into every build. The full gate before this goal was
+  `GREEN in 368.4s` (T6).
+- The adversary did not re-run the gate (a second simultaneous gate is what flaked round 1's own run); it
+  re-checked the notes and ran targeted builds, publishes and filtered test runs instead, all green.
+
+### Round 1 finding 1 (the bug that became T10): closed
+Re-measured in the adversary's own worktree: `dotnet build src/Economicon.Cli -c Release` is 35 MB (from 84 MB)
+with the nine desktop `runtimes/` folders and no `android-*`, `ios` or `tvos`; the longest path from the repo
+root is 104 characters (from 128), against the test's 120 cap. `dotnet publish` with no runtime identifier is
+the same 35 MB and `econ.deps.json` names no phone runtime, so publish and the deps file inherit the filter -
+the claim T10's decision record makes. `dotnet publish -r win-x64 --self-contained false` still ships
+`SDL3.dll`, so a build that names a runtime identifier is untouched. A project other than the CLI
+(`tests/Economicon.Platform.Tests`) gets the filter too, and `../tradegame-game`'s `Directory.Build.props`
+imports the same props file, so a game repo's own build gets it without naming a setting.
+
+Both halves were mutation-tested. Deleting the `EconomiconDesktopOnlyNativeAssets` target fails
+`EconsReleaseBuild_CarriesNoNativeBuildForAPhoneOrATablet` (naming all five phone folders) and
+`EconsReleaseBuild_HasNoPathThatWouldCrowdTheWindowsLimit` (128 against the 120 cap). Dropping the failure-path
+cleanup from `BaseBuildCache.Remove`'s `catch` fails
+`Of_ACommitWhoseKeptBuildHasNoEcon_ThrowsNamingThatAndLeavesNoWorktree` on both leftover-worktree asserts. The
+old throw-from-`finally` shape can no longer be written at all: re-creating it does not compile (MA0054,
+MA0072, CA2219). `BaseBuildCacheTests` - the suite that turned round 1's gate red - passes all 8 in 4m48s,
+building real throwaway worktrees at a 139-character prefix (139 + 104 = 243 of Windows' 260).
+
+Nothing round 1 held is broken: 175 window-and-input tests and 14 platform tests pass;
+`econ bench presentation --json` from the repo root is `passed:1 failed:0` with `presentation:input-frame` at
+2,500 ns median, 4,200 ns p99, 6,900 ns max and `allocatedBytes: 0`, 43.2 % under the committed 4,400 ns
+baseline, so SDL loads from the one desktop runtime that is left; `econ info --json` still lists
+`Economicon.Platform` with no tier and `presentation: true`.
+
+### Round 1 finding 2 (the CI timeouts): closed as correctly parked, and Q1's evidence widened
+The adversary agrees Q1 is the owner's call, not an agent decision and not a task: raising
+`FixtureProject.BuildTimeout` or `RepoCopy.CheckTimeout` is loosening a check, which goal.md *Owner decides*
+and the workflow doc both reserve for him. It re-read the evidence at HEAD and found it accurate: at 08561f2
+(run 48957727046) `check (windows-latest)` is `RED in 1,015.4s` and every failure is a
+`System.TimeoutException` in an `Economicon.Quality.Tests` fixture that shells out; no window, input or bench
+test failed and none was skipped; `native-aot` is green. `main`'s runs 48952030135 (1 timeout) and 48920359056
+(3 timeouts) die the same way, so the branch's 2 to 4 sit inside `main`'s own range.
+
+**New at 08561f2, after the adversary's report: `check (ubuntu-latest)` timed out too**, once, in the same
+class: `HashTrail_WrittenByTwoProcesses_IsTheSameBytes: System.TimeoutException : dotnet ... econ.dll
+hash-trail engine --out ... was stopped after 00:00:30`, `RED in 1,395.7s`. That is a third shell-out clock
+(`Command.RunAsync`'s own 30-second default, `tests/Economicon.Quality.Tests/Command.cs`), not the two Q1
+names. Evidence that it is the same clock and not a defect this goal introduced: ubuntu is green on `main`
+(runs 48952030135, 48945247634, 48920359056) **and** green at the two previous heads of this branch
+(48954372212 at 606c973, 48947328182 at 91e5ab3), and 08561f2 differs from 1bc7bdf only in `status.md`'s three
+lines of text - no code, no test, no setting. The same suite is green locally in the full gate above.
+Q1's *Context* is updated with it, because the owner's answer should cover the third constant, not only the
+two. `gh run rerun` is outside what an agent may run, so the finish commit's run is the re-check; its result
+is in the summary.
+
+### Round 2's notes (follow-ups, not tasks)
+- **The masking half of `BaseBuildCache.Remove` has no test that forces it.** With the mask written as
+  `throw new InvalidOperationException(why, problem)` all 8 cache tests still pass: the suite only reaches the
+  mask when git's own removal fails, which no test forces. The analyzers (MA0054) and the `core.longpaths`
+  fix make the shape that caused the bug unwritable and a recurrence unlikely; a test that makes git's removal
+  fail would close it, and cannot be written portably (round 1's note on the 260-character window).
+- **On the failure path the removal's own reason is now discarded silently.** A worktree that really cannot be
+  removed stays registered in the shared git dir with nothing said anywhere - no log line, no aggregate. The
+  original failure is what the caller needs and now gets; a line naming the leftover would help an agent.
+- **`CheckedOut`'s `git worktree add` does not pass `-c core.longpaths=true`**, only the removal does. A
+  long-path checkout would fail with git's own message rather than a clear one.
+- **`DesktopOnlySdlRuntimesTests` adds a `dotnet build` of econ (2-minute timeout) to the slow tier**, on the
+  hosted runners where 1-minute fixture builds already time out. It passed in both runs since T10, but it is
+  new flake surface on the Windows job - worth knowing when the owner answers Q1.
+- **This goal added two test projects to the fast tier**, so the margin those shell-out constants have on a
+  hosted runner is smaller than before, even though the failures predate the goal.
+- **`econ bench`'s baseline path is resolved against the current folder.** Running `econ.exe bench
+  presentation --json` from inside `bin/Release/net10.0` reports the baseline missing and `failed:1`; the
+  owner's documented command, from the repo root, passes. Pre-existing, not this goal's.
+- **The base-build cache's leftovers accumulate across sessions.** The shared git dir holds four `building-*`
+  registrations from runs at other shas under `%TEMP%`; the adversary pruned the one its own mutation run
+  left. Nothing for this goal to fix.
+- Round 1's four follow-ups still read as follow-ups after round 2: `InputBindings.Resolve` is documented as a
+  once-a-frame call and nothing in the repo calls it twice; the gamepad press-and-release-inside-one-frame
+  limit is SDL's virtual device, not ours; the per-host `[JsonSerializable(typeof(InputBindingDef))]` context
+  bites only a game repo copying a binding pack; `econ content`'s `defsChecked: false` leaves binding defs
+  visible through `econ bench presentation --json`.
+- All nine guard-scan notes have a reason here (lines ~546, ~727, ~929, ~1371-1382, ~1635 and T10's record);
+  `^quality/` is `open` in `quality/protected-paths.txt`; `benchmarks/baselines.jsonl` is one added line, not
+  a re-record; the goal's diff touches no process file.
+
+### Disagreements with the adversary
+None. Both rounds' findings are accepted as recorded: finding 1 became T10, finding 2 is Q1, and every note
+above is a follow-up by the workflow doc's rule (*Keep the goal the size it was approved at*) - none of them
+is a *Done when* item that is unmet, and none is reached by the goal's own use.

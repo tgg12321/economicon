@@ -3,20 +3,20 @@
 One question is waiting on you: Q1, below. Under it are the technical assumptions agents made and carried on
 with; you may reverse any of them.
 
-## Q1 (T10, 2026-12-12): What should we do about the Windows automated run timing out?
-**Decision:** The Windows automated run times out on a few checks that build small test projects - give them
+## Q1 (T10, 2026-12-12): What should we do about the automated runs timing out?
+**Decision:** The shared machines run out of time on a few checks that build small test projects - give them
 more time?
 **Why it matters:** It has been failing on your main line since before this work, so the automated runs can
 never go green and a real break would hide among the timeouts.
 **Choices:**
-- **Give those checks more time** (recommended): They only run out of time on the slow shared Windows
-  machines; waiting longer there costs a few minutes of run time and changes nothing else.
-- **Leave it as it is**: The Windows run stays red for every change, yours and ours, and nothing can tell you
-  when something is truly broken.
-- **Run the slowest of them only on this PC**: The automated run goes green, but a mistake in those checks is
+- **Give those checks more time** (recommended): They only run out of time on the slow shared machines;
+  waiting longer there costs a few minutes of run time and changes nothing else.
+- **Leave it as it is**: The runs stay red for most changes, yours and ours, and nothing can tell you when
+  something is truly broken.
+- **Run the slowest of them only on this PC**: The automated runs go green, but a mistake in those checks is
   caught only when someone runs the checks here.
-**Recommendation:** Nothing is wrong with the engine: the same checks pass on this PC and on the other two
-systems. Only the time they are given is too short for the shared Windows machines.
+**Recommendation:** Nothing is wrong with the engine: the same checks pass on this PC every time. Only the
+time they are given is too short for machines shared with everybody else.
 **Question:** Should the quality tests that shell out to a build or to the gate get a longer timeout on CI
 (and if so, by time or by a CI-aware multiplier), or should they be narrowed to run outside the hosted
 Windows job?
@@ -46,6 +46,19 @@ Exclude the shell-out quality tests from the hosted Windows job (a filter in the
 green immediately, but Windows is the system the owner ships on, and the tests that check the gate itself
 would then never run on it. Raising a timeout is loosening a check, which is the owner's call, so this is
 parked rather than assumed.
+**Added after adversary round 2 (2026-12-12):** the Linux job joined in, once, at the branch head the review
+ran on (08561f2, run 48957727046): `RED in 1,395.7s` with one
+`HashTrail_WrittenByTwoProcesses_IsTheSameBytes: System.TimeoutException : dotnet ... econ.dll hash-trail
+engine --out ... was stopped after 00:00:30`. That is a **third** constant, `Command.RunAsync`'s own
+30-second default (`tests/Economicon.Quality.Tests/Command.cs:29`), not `FixtureProject.BuildTimeout` or
+`RepoCopy.CheckTimeout`. It is the same clock and not something this goal broke: ubuntu is green on `main`
+(runs 48952030135, 48945247634, 48920359056) and green at the two previous heads of this branch (48954372212
+at 606c973, 48947328182 at 91e5ab3), and 08561f2 differs from 1bc7bdf only in `status.md`'s three lines of
+prose - no code, no test and no setting changed between them. So whichever option is chosen should cover all
+three constants (the shell-out default included) and hold for the Linux and macOS jobs as well as Windows.
+Also worth weighing: this goal added two test projects to the fast tier and one 2-minute `dotnet build` of
+econ to the slow tier (`DesktopOnlySdlRuntimesTests`), so the margin those constants have on a hosted runner
+is thinner than before even though the failures predate the goal.
 **Answer:** _(owner)_
 
 ## A1 (planning, 2026-12-09): Most steps are marked as waiting until the graphics groundwork lands
