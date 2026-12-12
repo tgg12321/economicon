@@ -63,6 +63,43 @@ public class ScenarioMeasurementTests
         Assert.That(measurement.MaximumNanoseconds, Is.EqualTo(10 * NanosecondsPerMicrosecond));
     }
 
+    // What a scenario whose tick needs events, input or a buffer put in place first asks of the bench: the
+    // preparing is not the work the budget is about (work/m4-platform-input/goal.md, *Performance*, on the
+    // input-frame scenario's burst being injected outside the timed span).
+    [Test]
+    public void Of_AScenarioWithWorkBeforeEachTick_RunsItBeforeEveryTickAndTimesNoneOfIt()
+    {
+        // The work before a tick takes a thousand microseconds and the tick ten: a pass that timed the work
+        // would read every tick as 1,010 microseconds.
+        var clock = new FakeClock(default);
+        var order = new List<string>();
+        var scenario = new BenchmarkScenario(
+            "test:ticks",
+            warmUpTicks: 1,
+            measuredTicks: 2,
+            Budget,
+            _ => tick =>
+            {
+                order.Add($"tick {tick}");
+                clock.Advance(10 - 1);
+            })
+        {
+            BeforeEachTick = tick =>
+            {
+                order.Add($"before {tick}");
+                clock.Advance(1_000);
+            },
+        };
+
+        var measurement = ScenarioMeasurement.Of(scenario, clock);
+
+        // Twice over: the list the ticks add to allocates, and a byte count above zero is only reported once
+        // a second pass of the same ticks has read it too.
+        string[] onePass = ["before 0", "tick 0", "before 1", "tick 1", "before 2", "tick 2"];
+        Assert.That(order, Is.EqualTo(onePass.Concat(onePass)));
+        Assert.That(measurement.MaximumNanoseconds, Is.EqualTo(10 * NanosecondsPerMicrosecond));
+    }
+
     [Test]
     public void Of_AScenario_StartsItOnceWithTheClockItWasGiven()
     {

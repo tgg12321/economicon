@@ -26,6 +26,6 @@ internal static class Rules
 
     /// <summary>The first def of a file, bound as the rule-bearing def type.</summary>
     public static BoundDef? Bind(string text, ICollection<ContentError> faults) =>
-        Registered().Binder().Bind(
+        Registered().Binder().BindOne(
             Type, Id, new WrittenFields(ContentFiles.ReadWithoutFault(text).Root.Child(0)), faults);
 }

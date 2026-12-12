@@ -13,7 +13,7 @@ namespace Economicon.Quality.Tests;
 internal static class FixtureGame
 {
     /// <summary>A fixture game build takes a few seconds; a minute means something is stuck.</summary>
-    public static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan BuildTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(1));
 
     /// <summary>
     /// The determinism rules as the file the gate's own build already made, given to every project of a game
@@ -29,7 +29,7 @@ internal static class FixtureGame
     public static string BuiltRules => $"-p:EconomiconAnalyzersAssembly={FixtureProject.RulesAssembly}";
 
     /// <summary>The game prints two lines and exits; half a minute means something is stuck.</summary>
-    public static readonly TimeSpan RunTimeout = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
 
     /// <summary>
     /// What the game prints when the engine it shipped was compiled with the JIT's optimizer on. A game that

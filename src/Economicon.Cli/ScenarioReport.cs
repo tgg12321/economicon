@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.ObjectModel;
+using System.Text.Json;
 using Economicon.Core;
 
 namespace Economicon.Cli;
@@ -52,6 +53,26 @@ internal sealed record ScenarioReport(
     /// another scenario, or that scenario did not run before it in this pass.
     /// </summary>
     public AddedCost? AddedCost { get; init; }
+
+    /// <summary>
+    /// What the pass's last measured tick reported about itself, as the scenario's own object: for a
+    /// rendering scenario the frame report (<see cref="BenchmarkScenario.LastTickJson"/>). None when the
+    /// scenario reports nothing about its last tick.
+    /// </summary>
+    public JsonElement? LastTick { get; init; }
+
+    /// <summary>
+    /// The snapshots the scenario took while it ran, in the order it took them. None for a scenario that
+    /// saves nothing.
+    /// </summary>
+    public IReadOnlyList<SaveReport>? Saves { get; init; }
+
+    /// <summary>
+    /// What the publications of the world the scenario ran cost it: what the copy took, what it handed over
+    /// and how many times each side of the hand-over waited. None when the scenario's world has no
+    /// publication, which is every scenario but <c>publish-load</c>.
+    /// </summary>
+    public PublicationReport? Publications { get; init; }
 
     /// <summary>
     /// As wide as the verdict a scenario's line starts with, so the reasons it failed sit under its name.
@@ -128,20 +149,31 @@ internal sealed record ScenarioReport(
             output.WriteLine(ReasonIndent + added.LineFor(Scenario));
         }
 
-        // What the pass made, where the scenario says: it is about this run rather than about a baseline, and
-        // a reader of the text report sees exactly what the JSON carries.
+        WriteWhatThePassItselfSaid(output);
+        WriteWhatItsWorldDid(output);
+        WriteWhatRecordingDid(output, recording);
+    }
+
+    // What the pass said about itself rather than about a baseline, so a reader of the text report sees
+    // exactly what the JSON carries: what it produced, what its last tick reported and what it counted.
+    private void WriteWhatThePassItselfSaid(TextWriter output)
+    {
         if (Produced is { } made)
         {
             output.WriteLine($"{ReasonIndent}produced {made}");
+        }
+
+        // One line, as every line here is: a tick's report holds the fields the scenario declared and no
+        // more, however long the pass or how large the world (.claude/rules/visibility.md, bounded output).
+        if (LastTick is { } tick)
+        {
+            output.WriteLine($"{ReasonIndent}last tick {tick.GetRawText()}");
         }
 
         foreach (var (name, count) in Counts ?? ReadOnlyDictionary<string, long>.Empty)
         {
             output.WriteLine($"{ReasonIndent}counted {name} {count}");
         }
-
-        WriteWhatItsWorldDid(output);
-        WriteWhatRecordingDid(output, recording);
     }
 
     // The scenario's own line: its verdict, its times and its bytes.
@@ -165,9 +197,21 @@ internal sealed record ScenarioReport(
             output.WriteLine(ReasonIndent + SystemReport.TheLineOf(systems));
         }
 
+        // Beside the systems, because the copy is one of them and its own numbers are what the frame's
+        // budget is stated in (design section 4.2).
+        if (Publications is { } publications)
+        {
+            output.WriteLine(ReasonIndent + publications.TheLine());
+        }
+
         if (FinalStateHash is { } final)
         {
             output.WriteLine($"{ReasonIndent}final state hash {final}, stores {StoreHashes?.Count ?? 0}");
+        }
+
+        if (Saves is { Count: > 0 } saves)
+        {
+            output.WriteLine(ReasonIndent + SaveReport.TheLineOf(saves));
         }
     }
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Economicon.Core;
 
@@ -8,10 +9,11 @@ namespace Economicon.Content;
 /// <summary>
 /// Every def of a pack set, read and bound to the record types the def types were registered with: the one
 /// call a game makes after its packs are open, and the one a mod's defs go through as well (design principle
-/// 3). A fault in one def or one file stops neither the rest of the file nor the pack's other files, so one
-/// run tells a modder everything that is wrong (design section 7).
+/// 3). A def that names a parent is bound from its resolved form, once every def's own fields have been
+/// checked (<see cref="DefParents"/>). A fault in one def or one file stops neither the rest of the file nor
+/// the pack's other files, so one run tells a modder everything that is wrong (design section 7).
 /// </summary>
-public sealed class DefSet
+public sealed partial class DefSet
 {
     /// <summary>
     /// The folder a pack's def files live in. A pack's other files - text, layouts, art - are read by
@@ -39,10 +41,33 @@ public sealed class DefSet
 
     private const string FileSuffix = ".json";
 
-    private DefSet(ImmutableArray<BoundDef> defs, ImmutableArray<ContentError> errors)
+    /// <summary>What a set no stage got as far as the operations of took no def away with.</summary>
+    private static readonly FrozenDictionary<NamespacedId, ContentLocation> NothingRemoved =
+        FrozenDictionary<NamespacedId, ContentLocation>.Empty;
+
+    /// <summary>What a set no stage got as far as resolving holds no unresolved def of.</summary>
+    private static readonly FrozenSet<NamespacedId> NothingUnresolved = FrozenSet<NamespacedId>.Empty;
+
+    // Which pack was read first, second and so on, so the faults of the stages after the binding one are
+    // reported in the order the packs were read as every other stage's are. By lookup only.
+    private readonly IReadOnlyDictionary<string, int> _readAt;
+
+    private DefSet(
+        ImmutableArray<BoundDef> defs,
+        ImmutableArray<ContentError> errors,
+        DefSlots slots,
+        IReadOnlyDictionary<NamespacedId, ContentLocation> removed,
+        IReadOnlySet<NamespacedId> unresolved,
+        IReadOnlyDictionary<string, int> readAt,
+        bool resolved)
     {
         Defs = defs;
         Errors = errors;
+        Slots = slots;
+        Removed = removed;
+        Unresolved = unresolved;
+        Resolved = resolved;
+        _readAt = readAt;
     }
 
     /// <summary>
@@ -57,8 +82,44 @@ public sealed class DefSet
     /// </summary>
     public ImmutableArray<ContentError> Errors { get; }
 
+    /// <summary>
+    /// The dense ID every def of the load got, worked out between the two passes because a reference field
+    /// holds the dense ID of its target. The database of the load is filled from these.
+    /// </summary>
+    internal DefSlots Slots { get; }
+
+    /// <summary>
+    /// Where the pack that removed each def that is gone removed it, by the def's ID: the stages after the
+    /// load read it to tell a def that was taken away from one nobody ever declared (<see cref="DefReferences"/>).
+    /// </summary>
+    internal IReadOnlyDictionary<NamespacedId, ContentLocation> Removed { get; }
+
+    /// <summary>
+    /// The ID of every def that was declared and could not be resolved - its parent is missing or in a
+    /// circle, its chain is too long, or an operation of its own failed - so it is in no slot and in
+    /// <see cref="Defs"/> nowhere. The stage after the load skips a reference that names one of these: the
+    /// only reason the name answers nothing is a fault already reported against the def itself
+    /// (<see cref="DefReferences"/>). Read by lookup only.
+    /// </summary>
+    internal IReadOnlySet<NamespacedId> Unresolved { get; }
+
+    /// <summary>
+    /// Whether the stage that works out what each pack did and what each def inherits ran at all, which
+    /// needs every def's own fields sound: without that nothing of stage (c) is worked out, the references
+    /// of these defs included (<see cref="ContentLoad"/>).
+    /// </summary>
+    internal bool Resolved { get; }
+
     /// <summary>Whether every def of every pack could be read and bound.</summary>
     public bool Ok => Errors.IsEmpty;
+
+    /// <summary>
+    /// <paramref name="faults"/> in the order every stage reports in over these packs: pack by pack in load
+    /// order, file by file, and down each file. Both lanes of stage (c) report into one builder, so their
+    /// faults are put in that order once, over the two together (<see cref="ContentLoad"/>).
+    /// </summary>
+    internal ImmutableArray<ContentError> InReadOrder(ImmutableArray<ContentError>.Builder faults) =>
+        InReadOrder(faults, _readAt);
 
     /// <summary>
     /// Reads and binds the defs of a pack set.
@@ -85,238 +146,112 @@ public sealed class DefSet
         ArgumentNullException.ThrowIfNull(defTypes);
 
         using var binder = defTypes.Binder();
-        var defs = ImmutableArray.CreateBuilder<BoundDef>();
         var faults = ImmutableArray.CreateBuilder<ContentError>();
 
-        // Where each pack's defs were declared. By pack and not by set: a def of a later pack overriding one
-        // of the same name is how a mod changes the base game, and resolving that is m3-defs-database's.
-        var declared = new Dictionary<(string Pack, NamespacedId Id), ContentLocation>();
+        // One place per def declared, filled when the def is checked as its file wrote it or once what a
+        // later pack changed and its parent chain were resolved, so the result keeps the order the packs
+        // were read in. The records are built in a second pass, once the slots are known (DefBinder).
+        var found = new List<CheckedDef?>();
+
+        // Every entry as its pack wrote it, kept until the last pack has been read: an operation acts on
+        // the defs the packs before it left (DefOperations), and a def names its parent by ID alone, which
+        // a pack read after its own may be the one to declare (DefParents).
+        var entries = new List<DefEntry>();
+
+        // Which IDs each pack has mentioned. By pack and not by set: a def or an operation of a later pack
+        // acting on one of the same name is how a mod changes the base game, while one pack mentioning one
+        // ID twice is a fault.
+        var claimed = new Dictionary<(string Pack, NamespacedId Id), ContentLocation>();
+
+        var readAt = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var file in files.Files)
         {
-            if (!IsADefFile(file.Path))
+            readAt.TryAdd(file.Pack.Pack, readAt.Count);
+            if (IsADefFile(file.Path) && Parsed(file, readTheFile, faults) is { } read)
             {
-                continue;
+                Read(read, binder, claimed, entries, found, faults);
             }
-
-            var (bytes, cannotRead) = readTheFile(file);
-            if (cannotRead is not null)
-            {
-                faults.Add(FoundHere(cannotRead));
-                continue;
-            }
-
-            var (read, broken) = ContentReader.Read(file.Pack.Pack, file.Path, bytes);
-            if (broken is not null)
-            {
-                // The one fault that stopped the read, and nothing after it: a file nobody can parse has no
-                // defs to report anything else about, and the pack's other files are still read.
-                faults.Add(FoundHere(broken));
-                continue;
-            }
-
-            Read(read!, binder, declared, defs, faults);
         }
 
-        return new DefSet(defs.DrainToImmutable(), faults.DrainToImmutable());
+        // A def whose own fields are wrong has nothing sound for another def to inherit or for a patch to
+        // change, so what every pack did and what every def inherits are resolved only once every def's and
+        // every patch body's own fields have been checked.
+        if (faults.Count != 0)
+        {
+            return Bound(
+                binder, found, faults.DrainToImmutable(), NothingRemoved, NothingUnresolved, readAt,
+                resolved: false);
+        }
+
+        var removed = Resolve(entries, binder, found, faults, out var unresolved);
+
+        // The stage finds its faults in two passes, so they are put back into the order every stage reports
+        // in: pack by pack in load order, file by file, and down each file.
+        return Bound(binder, found, InReadOrder(faults, readAt), removed, unresolved, readAt, resolved: true);
     }
 
-    private static bool IsADefFile(string path)
-        => path.StartsWith(Folder, StringComparison.Ordinal)
-        && path.EndsWith(FileSuffix, StringComparison.Ordinal);
+    private static ImmutableArray<ContentError> InReadOrder(
+        ImmutableArray<ContentError>.Builder faults, IReadOnlyDictionary<string, int> readAt) =>
+        ContentError.InReadOrder(faults, pack => readAt.GetValueOrDefault(pack, int.MaxValue));
 
-    /// <summary>The defs of one file: a list of records, each naming its def type and its own ID.</summary>
-    private static void Read(
-        ContentFile file,
+    /// <summary>
+    /// The defs that were checked, in the order they were read with the places of those that were not left
+    /// out, numbered (<see cref="DefSlots"/>) and then built as records against those numbers.
+    /// </summary>
+    private static DefSet Bound(
         DefBinder binder,
-        Dictionary<(string Pack, NamespacedId Id), ContentLocation> declared,
-        ImmutableArray<BoundDef>.Builder defs,
-        ImmutableArray<ContentError>.Builder faults)
+        List<CheckedDef?> found,
+        ImmutableArray<ContentError> errors,
+        IReadOnlyDictionary<NamespacedId, ContentLocation> removed,
+        IReadOnlySet<NamespacedId> unresolved,
+        IReadOnlyDictionary<string, int> readAt,
+        bool resolved)
     {
-        var all = file.Root;
-        if (all.Kind != ContentValueKind.Array)
+        var sound = new List<CheckedDef>(found.Count);
+        foreach (var def in found)
         {
-            faults.Add(Fault(ContentErrorKind.WrongFieldType, all.Where,
-                "a def file holds a list of defs, in square brackets", []));
-            return;
-        }
-
-        for (var at = 0; at < all.ChildCount; at++)
-        {
-            var written = all.Child(at);
-            if (written.Kind != ContentValueKind.Record)
+            if (def is { } checkedDef)
             {
-                faults.Add(Fault(ContentErrorKind.WrongFieldType, written.Where,
-                    "a def is a record of fields, in braces", []));
-                continue;
+                sound.Add(checkedDef);
             }
-
-            Bind(written, binder, declared, defs, faults);
         }
+
+        var slots = DefSlots.Of(sound);
+        return new DefSet(binder.Bind(sound, slots), errors, slots, removed, unresolved, readAt, resolved);
     }
 
-    private static void Bind(
-        ContentValue written,
+    // Every def that one file holds whole checked as it was read, so a faulted set still tells a modder
+    // which of its defs are sound. On a sound set the operations and the parent chains decide which of them
+    // are still there at all and which have something merged over them, so the result is emptied and filled
+    // again from what they leave; what a def was already checked to stands (DefParents).
+    private static IReadOnlyDictionary<NamespacedId, ContentLocation> Resolve(
+        List<DefEntry> entries,
         DefBinder binder,
-        Dictionary<(string Pack, NamespacedId Id), ContentLocation> declared,
-        ImmutableArray<BoundDef>.Builder defs,
-        ImmutableArray<ContentError>.Builder faults)
+        List<CheckedDef?> found,
+        ImmutableArray<ContentError>.Builder faults,
+        out IReadOnlySet<NamespacedId> unresolved)
     {
-        // Without a def type nothing about the def can be checked, so neither its ID nor its fields are
-        // reported as well: an error of one of these is never the cause of another.
-        if (TypeOf(written, binder, faults) is not { } typeId)
+        for (var slot = 0; slot < found.Count; slot++)
         {
-            return;
+            found[slot] = null;
         }
 
-        if (NamedBy(written, ReservedFieldNames.IdInBytes, ReservedFieldNames.Id, [typeId.ToString()], faults)
-            is not { } id)
+        var operations = DefOperations.Of(entries, faults);
+        DefParents.Resolve(operations, binder, found, faults);
+
+        // A def that did not resolve has nothing in its place, so it is bound nowhere and the load holds no
+        // def of that ID. Which ones those are is what keeps the reference stage from reporting a name that
+        // answers nothing only because of a fault already told (DefReferences).
+        var left = new HashSet<NamespacedId>();
+        foreach (var def in operations.Defs)
         {
-            return;
-        }
-
-        // Reported at the line the def opens on, before its fields are checked, so a def that is both a
-        // repeat and faulty reports the repeat first and the whole load still comes out in line order.
-        var taken = TakenAlready(written, typeId, id, declared, faults);
-
-        var bound = binder.Bind(typeId, id, new WrittenFields(written), faults);
-        if (bound is not null && !taken)
-        {
-            defs.Add(bound);
-        }
-    }
-
-    /// <summary>
-    /// Whether a def of this pack has already claimed this ID, reporting both places it was claimed when it
-    /// has. The repeat is not bound: which of two things of one name was meant is not knowable (questions.md,
-    /// A6 of work/m3-defs-binding), so guessing at one is how a pack behaves differently from what its
-    /// author saw. The first of the two stays bound, which costs nothing - a faulted set loads no defs at all
-    /// (<see cref="ContentLoad"/>) - and spares a second pass over the pack. The def type is no part of the
-    /// claim: one name means one thing in a pack, whatever kind of thing it is, which is what lets everything
-    /// else refer to a def by its ID alone.
-    /// </summary>
-    private static bool TakenAlready(
-        ContentValue written,
-        NamespacedId typeId,
-        NamespacedId id,
-        Dictionary<(string Pack, NamespacedId Id), ContentLocation> declared,
-        ImmutableArray<ContentError>.Builder faults)
-    {
-        var where = written.Where;
-        if (!declared.TryGetValue((where.Pack, id), out var first))
-        {
-            declared.Add((where.Pack, id), where);
-            return false;
-        }
-
-        var repeat = Fault(
-            ContentErrorKind.DefIdTwiceInPack,
-            where,
-            $"this pack already has a def called '{id}', so which of the two was meant is not knowable",
-            [typeId.ToString(), id.ToString()]);
-        faults.Add(repeat with { Also = first });
-        return true;
-    }
-
-    /// <summary>
-    /// The def type a def names, or null when it has none the load can bind a def to. The bytes the file
-    /// wrote are matched against the registered type IDs first, so a def of a def type the load knows costs
-    /// neither a string nor an ID of its own (progress.md, T10); anything else goes the long way, where a
-    /// name that is not an ID at all and an ID nobody registered are told apart.
-    /// </summary>
-    private static NamespacedId? TypeOf(
-        ContentValue written, DefBinder binder, ImmutableArray<ContentError>.Builder faults)
-    {
-        var named = Named(written, ReservedFieldNames.TypeInBytes);
-        if (named.Kind == ContentValueKind.Member
-            && named.Child(0) is { Kind: ContentValueKind.Text } text
-            && binder.TryTypeNamed(text.RawText, out var known))
-        {
-            return known;
-        }
-
-        // Not a type this load can bind a def to. NamedBy says what is wrong with the field itself, and
-        // what it accepts is a well-formed ID, so what is left here is an ID nobody registered.
-        if (NamedBy(written, ReservedFieldNames.TypeInBytes, ReservedFieldNames.Type, [], faults)
-            is not { } typeId)
-        {
-            return null;
-        }
-
-        if (binder.Knows(typeId))
-        {
-            return typeId;
-        }
-
-        faults.Add(Fault(
-            ContentErrorKind.UnknownDefType,
-            named.Child(0).Where,
-            $"no def type '{typeId}' is registered, so nothing says what fields a def of it has",
-            [typeId.ToString()]));
-        return null;
-    }
-
-    /// <summary>
-    /// The ID a def writes in one of the two fields the loader reads off every def, or null when it is not
-    /// there or is not an ID.
-    /// </summary>
-    private static NamespacedId? NamedBy(
-        ContentValue written,
-        ReadOnlySpan<byte> fieldInBytes,
-        string field,
-        ImmutableArray<string> ids,
-        ImmutableArray<ContentError>.Builder faults)
-    {
-        var member = Named(written, fieldInBytes);
-        if (member.Kind != ContentValueKind.Member)
-        {
-            faults.Add(Fault(ContentErrorKind.MissingField, written.Where,
-                $"every def says what it is in a '{field}' field, and this one has none", [.. ids, field]));
-            return null;
-        }
-
-        var value = member.Child(0);
-        if (value.Kind != ContentValueKind.Text)
-        {
-            faults.Add(Fault(ContentErrorKind.WrongFieldType, value.Where,
-                $"the '{field}' of a def is text of the form 'pack:name'", [.. ids, field]));
-            return null;
-        }
-
-        var text = value.Text;
-        if (NamespacedId.ReasonItIsNotAnId(text) is { } reason)
-        {
-            faults.Add(Fault(ContentErrorKind.WrongFieldType, value.Where,
-                $"'{text}' is not a name of the form 'pack:name': {reason}", [.. ids, field]));
-            return null;
-        }
-
-        return new NamespacedId(text);
-    }
-
-    // By the file's own bytes: every def is scanned for both of the loader's fields, so a string per
-    // member name scanned is tens of thousands of strings a load (progress.md, T10).
-    private static ContentValue Named(ContentValue written, ReadOnlySpan<byte> field)
-    {
-        for (var at = 0; at < written.ChildCount; at++)
-        {
-            var member = written.Child(at);
-            if (member.RawText.SequenceEqual(field))
+            if (found[def.Slot] is null)
             {
-                return member;
+                left.Add(def.Id);
             }
         }
 
-        return default;
+        unresolved = left;
+        return operations.Removed;
     }
-
-    private static ContentError Fault(
-        ContentErrorKind kind, ContentLocation where, string message, ImmutableArray<string> ids) =>
-        new(kind, ContentStage.Binding, where, message) { Ids = ids };
-
-    /// <summary>
-    /// A fault the file reader found, told as this stage's: a def file's bytes and its JSON are read here,
-    /// on behalf of the defs, and not when the pack was opened, so a run reports one stage's faults and not
-    /// two stages' at once.
-    /// </summary>
-    private static ContentError FoundHere(ContentError fault) => fault with { Stage = ContentStage.Binding };
 }

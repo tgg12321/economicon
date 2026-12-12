@@ -12,4 +12,10 @@ internal static class ExitCode
     public const int ContentFaults = 1;
     public const int UsageError = 2;
     public const int EngineError = 3;
+
+    /// <summary>
+    /// Nothing of the name asked for is loaded: a sound pack set may still hold no def of that name, so
+    /// this is neither a fault of a pack nor a mistake in the command line.
+    /// </summary>
+    public const int NothingOfThatName = 4;
 }

@@ -55,30 +55,7 @@ public sealed class ContentReadLoad
     /// </param>
     public ContentReadLoad(string folder)
     {
-        ArgumentNullException.ThrowIfNull(folder);
-
-        // A recursive delete cannot be undone, so the path is checked here, before anything is written or
-        // removed: the machine's temporary folder and this class's own prefix (CLAUDE.md, on deleting files).
-        // Resolved first, so a path that climbs back out of that folder is refused rather than spelled past
-        // the check.
-        var mine = Path.Combine(Path.GetTempPath(), FolderPrefix);
-        var full = Path.GetFullPath(folder);
-        if (!full.StartsWith(mine, StringComparison.Ordinal))
-        {
-            throw new ArgumentException(
-                $"The load writes and removes its pack, so '{folder}' must be a folder of its own, under "
-                    + $"'{mine}'.",
-                nameof(folder));
-        }
-
-        Folder = full;
-        var files = ContentReadPack.Files();
-        WrotePack = !AlreadyWritten(files);
-        if (WrotePack)
-        {
-            WritePack(files);
-        }
-
+        (Folder, WrotePack) = BenchPackFixture.Written(folder, FolderPrefix, ContentReadPack.Files());
         Sources = [Folder];
 
         // The def types are registered once, in the start, as the other loads build their world there: a
@@ -144,54 +121,4 @@ public sealed class ContentReadLoad
 
         DefsBound += load.Defs.Length;
     }
-
-    private string PathOf(int file) =>
-        file == 0
-            ? Path.Combine(Folder, PackManifest.FileName)
-            : Path.Combine(Folder, "defs", ContentReadPack.TypeIds[file - 1] + ".json");
-
-    // Whether the folder already holds this very pack: the manifest, a folder of def files and nothing else
-    // beside them, the same bytes. Reading 6 MB that is already there is milliseconds and happens in the
-    // start, which is not timed; anything else, and the pack is written again, so a pass never measures a
-    // fixture that is not the pack the scenario is defined as.
-    private bool AlreadyWritten(ImmutableArray<byte[]> files)
-    {
-        var defs = Path.Combine(Folder, "defs");
-        if (!Directory.Exists(Folder)
-            || Directory.GetFiles(Folder).Length != 1
-            || Directory.GetDirectories(Folder).Length != 1
-            || !Directory.Exists(defs)
-            || Directory.GetFileSystemEntries(defs).Length != DefTypes)
-        {
-            return false;
-        }
-
-        for (var file = 0; file < files.Length; file++)
-        {
-            var path = PathOf(file);
-            if (!File.Exists(path) || !File.ReadAllBytes(path).AsSpan().SequenceEqual(files[file]))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private void WritePack(ImmutableArray<byte[]> files)
-    {
-        // Whatever is at the path goes, so a fixture that is not this pack cannot leave a file behind for the
-        // next pass to read. The path was checked in the constructor.
-        if (Directory.Exists(Folder))
-        {
-            Directory.Delete(Folder, recursive: true);
-        }
-
-        Directory.CreateDirectory(Path.Combine(Folder, "defs"));
-        for (var file = 0; file < files.Length; file++)
-        {
-            File.WriteAllBytes(PathOf(file), files[file]);
-        }
-    }
-
 }

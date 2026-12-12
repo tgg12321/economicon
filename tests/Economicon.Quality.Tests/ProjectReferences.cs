@@ -18,15 +18,22 @@ internal static class ProjectReferences
         return [.. reached.Select(path => Path.GetFileNameWithoutExtension(path)).Order(StringComparer.Ordinal)];
     }
 
+    /// <summary>The names of the projects <paramref name="project"/> references itself, nothing further.</summary>
+    public static IReadOnlyCollection<string> DirectlyFrom(string project) =>
+        [.. ReferencesOf(project).Select(path => Path.GetFileNameWithoutExtension(path)).Order(StringComparer.Ordinal)];
+
     private static void Follow(string project, HashSet<string> reached)
     {
-        var folder = Path.GetDirectoryName(project)!;
-        var references = XDocument.Load(project).Descendants("ProjectReference")
-            .Select(reference => Path.GetFullPath(Path.Combine(folder, reference.Attribute("Include")!.Value)));
-
-        foreach (var reference in references.Where(reached.Add))
+        foreach (var reference in ReferencesOf(project).Where(reached.Add))
         {
             Follow(reference, reached);
         }
+    }
+
+    private static IEnumerable<string> ReferencesOf(string project)
+    {
+        var folder = Path.GetDirectoryName(project)!;
+        return XDocument.Load(project).Descendants("ProjectReference")
+            .Select(reference => Path.GetFullPath(Path.Combine(folder, reference.Attribute("Include")!.Value)));
     }
 }

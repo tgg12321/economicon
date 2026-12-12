@@ -1,0 +1,154 @@
+{
+  "goal": "m4-publication",
+  "outcomes": [
+    "**1. The hand-over never waits.** A public type in `Economicon.Sim` hands each finished publication from the sim thread to a reader on another thread, through buffers that belong to the reader's side. Whoever builds it passes in the number of buffers. That number must be at least what the chosen scheme needs, and a smaller one throws an exception naming the minimum, with a test. progress.md has a decision record (workflow doc, *Decide with evidence*). It compares at least two real schemes, for example a triple buffer swapped with one atomic exchange, and a sequence lock. It cites sources opened in this goal, gives measurements at `publish-load`'s size, and names the memory-ordering guarantees the chosen scheme relies on. A scheme whose reader or writer retries or spins counts those as waits, so it cannot meet this item. Tests run the writer and a reader on two threads over at least 100,000 hand-overs and show: - the reader never sees a half-written publication: every row of each test publication carries its tick, and every take checks all rows; - the ticks a reader takes never go backwards; - after the writer stops, the next take returns the last publication written; - while a reader holds one publication for 1,000 ticks, the writer publishes every tick without blocking, and the reader's next take returns the newest; - a reader that takes before anything is published gets a clear \"nothing yet\", never stale or empty data that looks like a tick. The public API gives a sim-side wait count and a reader-side wait count. Any block, spin or retry counts as a wait, and both counts stay 0 in every test. After warm-up, writing, taking and releasing allocate exactly 0 bytes (`Allocation.Measure` from `Economicon.Testing`). The stress test is a fast test, small enough for the gate, and runs in CI on Windows x64, Linux x64 and macOS ARM64 (ARM64's weaker memory ordering is the case that matters). A larger run is a slow test.",
+    "**2. Floats only at the boundary, under the rule as it is on `main`.** The `Fixed64` and `long` values a publication copies are converted to floating point during `Publish`, on the sim thread, as part of the copy. Converting after the hand-over, on the reader's thread, does not count. The code may not add floating point to any tier L assembly beyond what ECON0100 already admits on `main`, which is an explicit conversion operator's own declaration. ECON0100 refuses a floating-point cast, field, array, local or parameter anywhere else in a tier L assembly. So the buffers and the code that writes converted values into them sit on the reader's side, in an assembly with no sim tier, and `Economicon.Sim` reaches that code without referencing a presentation assembly. In this goal the reader's side is the test project and `testmods/TestMod.Presentation`. The decision record covers: - the shape, with at least two options compared; - the floating-point form (`float` or `double`); - where `m4-game-host` will take the engine's own writer from. If `float` is chosen, the smallest explicit `Fixed64` conversion to it is added to `Economicon.Core`; `double` already has one. Every tier L assembly builds clean with no suppression, no change to any analyzer and no line in `quality/approved-exceptions.txt`. A test compiles a tier L snippet that does arithmetic on a converted value and shows ECON0100 refuses it. Fixed-input tests pin the converted values for 0, negative values, the largest and smallest values, the smallest step, and values that round. The decision record states the rounding. If no shape fits these limits without a new project, park the question (see *Owner decides*). Items 1 and 3 to 7 go on, publishing `Fixed64` and `long` values unconverted until it is answered.",
+    "**3. Publications and subscriptions by ID** *(needs `m1-table-stores-hashing` on main)*. **Registering.** A module registers a publication under a `NamespacedId` through `ModuleBuilder`, the same call for engine and mod code. The publication names the table store columns it copies and declares them as reads, through the declared-access check `m1-table-stores-hashing` shipped. The built `World` owns its publications; two worlds in one process share none, and nothing here is static. Tests show that: - registering two publications under one ID fails the world build with an error naming the ID and both modules; - a publication that reads a store it did not declare fails the way a system does; - subscribing to an ID no module registered fails with an error naming the ID. **Subscribing.** A view subscribes and unsubscribes by ID through the public API, from a thread other than the sim's, while the world advances. The change takes effect at the next `Publish`, and a two-thread test shows it. **The copy.** In `Publish`, the world copies each subscribed publication and nothing else. The public API gives a count per publication, and a test shows an unsubscribed publication copied 0 times over 100 ticks and a subscribed one copied every tick.",
+    "**4. Opt-in previous values, and publishing never changes the world** *(needs `m1-table-stores-hashing` on main)*. **Previous values.** A publication opts into interpolation when it is registered. It then also delivers each row's value from the previous tick, aligned row for row with the current value, and the tick of each. Tests show that: - a row that changed shows its old and new values; - a reader that skips ticks (takes tick 10 after tick 7) gets tick 9's values as the previous ones, never tick 7's; - the first publication after subscribing has previous equal to current; - a publication without the opt-in copies no previous values (a byte count shows it). The blend between previous and current at frame time is presentation code and is not built here (see *Scope*). The decision record states the format a blend reads. **No change to the world.** Over 100 ticks of a test world, the hash trail is identical with no subscriber, with every publication subscribed, and with a reader holding one buffer for 50 ticks. A publication has no way to write a store: either its API makes it impossible or the access check catches it. The decision record says which, and a test shows it. After warm-up, a tick with subscribed publications, previous values and a reader on another thread allocates exactly 0 bytes on the sim thread.",
+    "**5. A mod can use it** *(needs `m1-table-stores-hashing` on main)*. `testmods/TestMod` (tier L) registers a publication of its own table store (`testmod:...`), with previous values, through the public API alone. `testmods/TestMod.Presentation` (no tier) subscribes to it by ID and reads it through the public API alone. A test shows it reading, on another thread, the values TestMod's system wrote. If `TestMod.Presentation` is not on `main` when the task runs, this goal creates it with only that reader: no render reference, declared public API files, no `EconomiconSimTier`, `IsAotCompatible`. progress.md says so, and `m4-render-core` adds its drawing to it later. No engine file names either mod.",
+    "**6. Entity publication** *(needs `m1-entities` on main)*. A publication can copy components of the entities that have a given set of components. Each row carries its `EntityId`. Rows are in ascending `EntityId` order within each archetype, and archetypes are in `m1-entities`' recorded order. With previous values opted in, tests show that: - an entity that moved has its old and new values on one row; - an entity spawned this tick has previous equal to current; - an entity removed this tick is absent; - a reader that skips ticks gets the last tick's previous values for every entity it sees. A decision record says what happens when the entity count outgrows the reader's buffers: either they grow off the sim thread, or the copy fails with an error naming the publication and the counts. A test covers the chosen behaviour. In `publish-load`, the sim thread never allocates per tick after warm-up.",
+    "**7. `publish-load` and its budget** *(needs `m1-entities` on main)*. `EngineSuite` has `engine:publish-load` from *Performance*, with a reader thread standing in for the frame and taking the newest publication continuously. On the owner's PC in Release, `econ bench engine` runs it within budget against a committed baseline for that PC: exactly 0 bytes per tick on the sim thread, and both wait counts 0 over the whole run. The numbers are in progress.md. `econ bench engine --json` reports, in report fields of its own: - the copy's median, 99th percentile and maximum time; - rows and bytes copied per tick; - the publications copied; - both wait counts. The per-tick copy time, rows and bytes copied, and the sim-side wait count are also world metrics (`MetricSampler`), so any world with publications shows them. Each existing scenario still meets its budget against its stored baseline, which is not re-recorded.",
+    "**8. Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is also green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs, the NativeAOT job and the hash comparison. `Economicon.Sim` and every other headless project still reference no presentation assembly. The architecture test `m4-render-core` adds covers this if it is on `main`; otherwise this goal adds one, and whichever lands second merges the two. progress.md has a decision record showing where an outbound event channel (§4.7) would later sit beside the data without changing the publication's public API. No event channel is built."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Hand over a publication from the sim thread to a reader without waiting",
+      "acceptance": [
+        "progress.md has a decision record for the hand-over: at least two real schemes compared (for example a triple buffer swapped with one atomic exchange, and a sequence lock), sources opened in this goal cited, measurements at `publish-load`'s size, and the memory-ordering guarantees the chosen scheme relies on named; a scheme whose reader or writer retries or spins is rejected, because a retry is a wait.",
+        "A public type in `Economicon.Sim` hands each finished publication from the sim thread to a reader on another thread through buffers the reader's side owns; whoever builds it passes in the number of buffers, and a number under what the scheme needs throws an exception naming the minimum.",
+        "A two-thread test over at least 100,000 hand-overs shows: every row of each taken publication carries the same tick (checked on every row of every take); the ticks a reader takes never go backwards; after the writer stops, the next take returns the last publication written; while a reader holds one publication for 1,000 ticks the writer publishes every tick without blocking and the reader's next take returns the newest; a take before anything is published reports \"nothing yet\" rather than stale or empty data that looks like a tick.",
+        "The public API gives a sim-side wait count and a reader-side wait count, counting any block, spin or retry, and both stay 0 in every test; after warm-up, writing, taking and releasing allocate exactly 0 bytes under `Allocation.Measure`.",
+        "The 100,000 hand-over stress test is a fast test inside the gate's 1 s and runs in the Windows x64, Linux x64 and macOS ARM64 CI jobs; a larger run is a `[Category(\"Slow\")]` test."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Convert Fixed64 and long to floating point inside Publish, outside tier L",
+      "acceptance": [
+        "progress.md has a decision record for the float boundary: at least two shapes compared, the floating-point form (`float` or `double`) with its rounding stated, and where `m4-game-host` will take the engine's own writer from.",
+        "The `Fixed64` and `long` values a publication copies are converted during `Publish` on the sim thread as part of the copy, by reader-side code in an assembly with no sim tier that `Economicon.Sim` reaches without referencing a presentation assembly; in this goal that code is in the test project and `testmods/TestMod.Presentation`.",
+        "Every tier L assembly builds clean with no suppression, no change to any analyzer and no new line in `quality/approved-exceptions.txt`, and a test compiles a tier L snippet that does arithmetic on a converted value and shows ECON0100 refuses it.",
+        "Fixed-input tests pin the converted values for 0, negative values, the largest and smallest values, the smallest step, and values that round.",
+        "If `float` is chosen, `Economicon.Core` gains the smallest explicit `Fixed64` conversion to it, with its `PublicAPI.Unshipped.txt` updated and a one-line reason in progress.md; if no shape fits ECON0100 as it is on `main` without a new project, the question is parked for the owner with the analyzer's message and the three options, and the later tasks go on publishing unconverted values."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Register publications by ID and copy only the subscribed ones in Publish",
+      "acceptance": [
+        "A module registers a publication under a `NamespacedId` through `ModuleBuilder`, the same call for engine and mod code, naming the table store columns it copies and declaring them as reads through the declared-access check; the built `World` owns its publications, two worlds in one process share none, and nothing here is static.",
+        "Registering two publications under one ID fails the world build with an error naming the ID and both modules.",
+        "A publication that reads a store it did not declare fails the way a system does, and subscribing to an ID no module registered fails with an error naming the ID.",
+        "In `Publish` the world copies each subscribed publication and nothing else; a per-publication copy count is on the public API, and a test shows an unsubscribed publication copied 0 times over 100 ticks and a subscribed one copied every tick.",
+        "progress.md records where the copy sits in `Publish` relative to hashing and metrics, and why."
+      ],
+      "depends": [
+        "T1",
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Subscribe across threads and publish opt-in previous values",
+      "acceptance": [
+        "A view subscribes and unsubscribes by ID through the public API from a thread other than the sim's while the world advances; the change takes effect at the next `Publish`, and a two-thread test shows it.",
+        "A publication opts into interpolation when it is registered and then delivers each row's value from the previous tick aligned row for row with the current value, and the tick of each.",
+        "Tests show that a row that changed shows its old and new values; that a reader that takes tick 10 after tick 7 gets tick 9's values as the previous ones and never tick 7's; that the first publication after subscribing has previous equal to current; and that a publication without the opt-in copies no previous values, shown by a byte count.",
+        "progress.md records the interpolation format a blend at frame time reads, and how subscription requests cross threads."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Prove publishing changes neither the world nor the sim thread's allocation",
+      "acceptance": [
+        "Over 100 ticks of a test world the hash trail is identical with no subscriber, with every publication subscribed, and with a reader holding one buffer for 50 ticks.",
+        "A publication has no way to write a store: progress.md says whether its API makes it impossible or the access check catches it, and a test shows it.",
+        "After warm-up, a tick with subscribed publications, previous values and a reader on another thread allocates exactly 0 bytes on the sim thread.",
+        "progress.md records the measured copy cost of a 100,000-row table store with previous values on the owner's PC, with the machine and the scenario, as evidence and not a budget."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Let a mod publish its own store and read it from its own presentation assembly",
+      "acceptance": [
+        "`testmods/TestMod` (tier L) registers a publication of its own table store under a `testmod:` ID, with previous values, through the public API alone.",
+        "`testmods/TestMod.Presentation` subscribes to it by ID and reads it through the public API alone; if the project is not on `main` when the task runs, this goal creates it with only that reader, with no render reference, declared public API files, no `EconomiconSimTier` and `IsAotCompatible`, adds it to `Economicon.slnx`, and progress.md says the project was created here.",
+        "A test shows `TestMod.Presentation` reading, on another thread, the values TestMod's system wrote.",
+        "No engine file names either mod, `TestMod` references nothing in `TestMod.Presentation`, and the presentation architecture test in `Economicon.Quality.Tests` covers both mods alongside the engine's headless projects."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Publish the components of the entities a query matches, with previous values",
+      "acceptance": [
+        "A publication can copy components of the entities that have a given set of components; each row carries its `EntityId`, rows are in ascending `EntityId` order within each archetype, and archetypes are in `m1-entities`' recorded order.",
+        "With previous values opted in, tests show that an entity that moved has its old and new values on one row; that an entity spawned this tick has previous equal to current; that an entity removed this tick is absent; and that a reader that skips ticks gets the last tick's previous values for every entity it sees.",
+        "progress.md has a decision record for what happens when the entity count outgrows the reader's buffers - either they grow off the sim thread, or the copy fails with an error naming the publication and the counts - and a test covers the chosen behaviour.",
+        "In a world of `core-load`'s entity shape with an entity publication subscribed, the sim thread allocates exactly 0 bytes per tick after warm-up."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Measure publish-load against its budget and report it from the CLI and the metrics",
+      "acceptance": [
+        "`EngineSuite` has `engine:publish-load` at the shape *Performance* names, with a reader thread standing in for the frame and taking the newest publication continuously; on the owner's PC in Release, `econ bench engine` runs it within budget against a committed baseline for that PC, with exactly 0 bytes per tick on the sim thread and both wait counts 0 over the whole run, and progress.md records the numbers with the machine.",
+        "`econ bench engine --json` reports, in report fields of its own, the copy's median, 99th percentile and maximum time; the rows and bytes copied per tick; the publications copied; and both wait counts.",
+        "The per-tick copy time, the rows and bytes copied, and the sim-side wait count are world metrics on `MetricSampler`, so any world with publications shows them.",
+        "Each existing scenario still meets its budget against its stored baseline, which is not re-recorded, and `pwsh scripts/check.ps1 -Full` is green here and in `../tradegame-game` built against this worktree with no file in that repo changed.",
+        "progress.md has a decision record showing where an outbound sim event channel (design section 4.7) would later sit beside the published data without changing a publication's public API; no event channel is built."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Start every publication's copy from a clean slate, so a tick that failed does not poison it",
+      "acceptance": [
+        "A publication whose reader's writer throws during one tick publishes normally on the next tick: a two-tick test with a writer that refuses the first call and writes on every later one shows the first Advance throwing and the second one handing over the tick's rows, with the taken rows and tick correct (the adversary's probe, Advance_AfterATickWhoseWriterThrew_StillPublishesTheNextTick).",
+        "The per-tick state a copy builds up (the rows each column covers, the column count and the entity ids) is reset at the start of the copy rather than after a successful Publish, so World.Advance's contract that a failed tick leaves the world's per-tick state empty holds for publications too.",
+        "The misleading capacity error is gone: after a failed tick, a later tick that does not fit the reader's buffers still fails with the real counts, and a later tick that does fit does not fail at all.",
+        "progress.md records the fix and corrects T2's follow-up, which claimed no writer in the repo throws (PublishLoadPlaceWriter's count overload and FloorView's two refusals do).",
+        "The fast check is green, and the publication allocation tests still show 0 bytes per tick on the sim thread."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

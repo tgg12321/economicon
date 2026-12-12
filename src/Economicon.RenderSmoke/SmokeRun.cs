@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Diagnostics;
+using System.Numerics;
+using Economicon.Core;
 using Economicon.Platform;
 using Economicon.Render;
+using Microsoft.Extensions.Logging;
 
 namespace Economicon.RenderSmoke;
 
 /// <summary>
-/// The smoke run: clears an offscreen target, reads it back and checks every pixel, then runs the same as a
-/// frame loop, times each frame where the GPU finishes it and counts what a frame allocates.
+/// The smoke run: clears an offscreen target through the engine's renderer, reads it back and checks every
+/// pixel, then runs the same as a frame loop, times each frame where the GPU finishes it and counts what a
+/// frame allocates.
 /// </summary>
 public static class SmokeRun
 {
@@ -22,8 +25,6 @@ public static class SmokeRun
     // read when the wait on that fence returns, which is when the GPU has finished the frame.
     private const string FenceWait = "fence-wait";
 
-    private const double MillisecondsPerSecond = 1000;
-
     // What every frame of the loop clears to, but for its blue.
     private const byte FrameRed = 32;
     private const byte FrameGreen = 64;
@@ -32,6 +33,9 @@ public static class SmokeRun
 
     private const int TextureWidth = 4;
     private const int TextureHeight = 2;
+
+    // One sprite a frame.
+    private const int SpritesPerFrame = 1;
 
     /// <summary>
     /// Runs on an App of its own, on the GPU driver named or the one SDL picks. Where SDL cannot start, create
@@ -64,23 +68,26 @@ public static class SmokeRun
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(clearsPerFrame);
-        using var target = new OffscreenTarget(app, width, height);
+        using var log = TheRenderersLog();
+        using var renderer = RendererOn(app, log);
+        using var target = renderer.CreateOffscreenTarget(width, height);
         var pixels = new byte[width * height * OffscreenTarget.BytesPerPixel];
 
         // Two colours, each with four different channel values: a buffer left over from the other clear, a
         // zeroed one, or channels in another order cannot pass.
-        var first = ClearAndCheck(target, pixels, red: 32, green: 64, blue: 128, alpha: 255);
-        var second = ClearAndCheck(target, pixels, red: 200, green: 100, blue: 50, alpha: 25);
+        var first = ClearAndCheck(renderer, target, pixels, new Rgba(32, 64, 128, 255));
+        var second = ClearAndCheck(renderer, target, pixels, new Rgba(200, 100, 50, 25));
 
         // Made before the loop, which only writes numbers into them: a frame allocates nothing.
-        var submitTicks = new long[MeasuredFrames];
-        var frameTicks = new long[MeasuredFrames];
-        var allocated = BytesAllocatedByTheFrameLoop(target, quad: null, pixels, clearsPerFrame, submitTicks, frameTicks);
+        var submitMilliseconds = new double[MeasuredFrames];
+        var frameMilliseconds = new double[MeasuredFrames];
+        var allocated = BytesAllocatedByTheFrameLoop(
+            renderer, target, texture: null, pixels, clearsPerFrame, submitMilliseconds, frameMilliseconds);
         var last = PixelCheck.OfOneColour(
             $"last frame of the loop, cleared to {FrameRed}, {FrameGreen}, {LastFrame}, {FrameAlpha}",
             pixels, FrameRed, FrameGreen, LastFrame, FrameAlpha);
 
-        var timing = new FrameTiming(FenceWait, clearsPerFrame, InMilliseconds(submitTicks), InMilliseconds(frameTicks));
+        var timing = new FrameTiming(FenceWait, clearsPerFrame, submitMilliseconds, frameMilliseconds);
         return new(
             App.SdlVersion, app.GpuBackend, app.GpuDevice, width, height, [first, second, last], WarmUpFrames,
             MeasuredFrames, (double)allocated / MeasuredFrames, timing, Quad: null, Error: null);
@@ -88,68 +95,122 @@ public static class SmokeRun
 
     /// <summary>
     /// The quad's part of the run, on an App the caller holds: the same frame loop, each frame a clear and one
-    /// textured quad drawn by the engine's first shader pair, then every pixel of the last frame checked.
+    /// sprite of the engine's sprite shader, filling the middle of the target a quarter in from each edge,
+    /// then every pixel of the last frame checked.
     /// </summary>
-    /// <exception cref="PlatformException">SDL could not create the target or the quad, draw or read back.</exception>
+    /// <exception cref="PlatformException">SDL could not create the target or the texture, draw or read back.</exception>
     public static QuadReport QuadOn(App app, int width, int height)
     {
         ArgumentNullException.ThrowIfNull(app);
-        var texture = Checkerboard();
-        using var target = new OffscreenTarget(app, width, height);
-        using var quad = new TexturedQuad(app, TextureWidth, TextureHeight, texture);
+        var checkerboard = Checkerboard();
+        using var log = TheRenderersLog();
+        using var renderer = RendererOn(app, log);
+        using var target = renderer.CreateOffscreenTarget(width, height);
+        using var texture = renderer.CreateTexture(TextureWidth, TextureHeight, checkerboard);
         var pixels = new byte[width * height * OffscreenTarget.BytesPerPixel];
 
-        var submitTicks = new long[MeasuredFrames];
-        var frameTicks = new long[MeasuredFrames];
-        var allocated = BytesAllocatedByTheFrameLoop(target, quad, pixels, clearsPerFrame: 1, submitTicks, frameTicks);
+        var submitMilliseconds = new double[MeasuredFrames];
+        var frameMilliseconds = new double[MeasuredFrames];
+        UntilTheTextureIsReady(renderer, target, texture);
+        var allocated = BytesAllocatedByTheFrameLoop(
+            renderer, target, texture, pixels, clearsPerFrame: 1, submitMilliseconds, frameMilliseconds);
         var (under, around) = PixelCheck.OfAQuad(
-            pixels, width, texture, TextureWidth, [FrameRed, FrameGreen, LastFrame, FrameAlpha]);
+            pixels, width, checkerboard, TextureWidth, [FrameRed, FrameGreen, LastFrame, FrameAlpha]);
 
-        var timing = new FrameTiming(FenceWait, ClearsPerFrame: 1, InMilliseconds(submitTicks), InMilliseconds(frameTicks));
+        var timing = new FrameTiming(FenceWait, ClearsPerFrame: 1, submitMilliseconds, frameMilliseconds);
         return new(TextureWidth, TextureHeight, [under, around], (double)allocated / MeasuredFrames, timing);
     }
 
-    private static PixelCheck ClearAndCheck(
-        OffscreenTarget target, byte[] pixels, byte red, byte green, byte blue, byte alpha)
+    // The run's findings are its report, which already names the backend and the GPU, so the renderer's own
+    // lines are dropped rather than mixed into the report on standard output.
+    private static JsonLinesLog TheRenderersLog() => new(Stream.Null, world: 0, LogLevel.Information);
+
+    // A tint that leaves the texture's own colours: white, opaque, and so premultiplied already.
+    private static Rgba Opaque => new(byte.MaxValue, byte.MaxValue, byte.MaxValue, byte.MaxValue);
+
+    // One sprite a frame is all this program draws, so the frame's sprite buffers stay small.
+    private static Renderer RendererOn(App app, JsonLinesLog log) =>
+        new Renderer(app, new RendererSettings(RendererSettings.DefaultFramesInFlight, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), log);
+
+    private static PixelCheck ClearAndCheck(Renderer renderer, OffscreenTarget target, byte[] pixels, Rgba colour)
     {
-        target.Clear(red, green, blue, alpha);
+        renderer.BeginFrame(target, colour, clears: 1);
+        renderer.EndFrame();
         target.ReadPixels(pixels);
-        return PixelCheck.OfOneColour($"clear to {red}, {green}, {blue}, {alpha}", pixels, red, green, blue, alpha);
+        return PixelCheck.OfOneColour(
+            $"clear to {colour.Red}, {colour.Green}, {colour.Blue}, {colour.Alpha}",
+            pixels, colour.Red, colour.Green, colour.Blue, colour.Alpha);
+    }
+
+    // A texture's pixels reach the GPU over the frames after it was made (work/m4-render-core/progress.md,
+    // T7), so these frames run first: a frame given a texture still on its way skips the sprite, and the
+    // pixel check below would find the clear colour where the quad should be.
+    private static void UntilTheTextureIsReady(Renderer renderer, OffscreenTarget target, Texture texture)
+    {
+        while (!texture.IsReady)
+        {
+            renderer.BeginFrame(target, new Rgba(FrameRed, FrameGreen, 0, FrameAlpha), clears: 1);
+            renderer.EndFrame();
+        }
     }
 
     // Read from the thread's own count, as Economicon.Testing's Allocation.Measure does. That helper is not
     // used here because it brings NUnit into a program that is published with NativeAOT.
     //
-    // Each measured frame also leaves its two times: its submit time, and the time from the GPU finishing the
-    // frame before it to the GPU finishing it. A frame starts only after the one before it has finished, so
-    // the second is never the shorter (work/m4-gpu-spike/progress.md, T6).
+    // Each measured frame also leaves the two times its report carries: the CPU's part, up to the submit, and
+    // the whole frame, from the GPU finishing the frame before it to the GPU finishing it. A frame starts only
+    // after the one before it has finished, so the second is never the shorter (work/m4-gpu-spike/progress.md, T6).
     private static long BytesAllocatedByTheFrameLoop(
-        OffscreenTarget target, TexturedQuad? quad, byte[] pixels, int clearsPerFrame, long[] submitTicks, long[] frameTicks)
+        Renderer renderer,
+        OffscreenTarget target,
+        Texture? texture,
+        byte[] pixels,
+        int clearsPerFrame,
+        double[] submitMilliseconds,
+        double[] frameMilliseconds)
     {
-        var previousFinished = 0L;
         for (var frame = 0; frame < WarmUpFrames; frame++)
         {
-            previousFinished = Frame(target, quad, pixels, clearsPerFrame, frame).Finished;
+            Frame(renderer, target, texture, pixels, clearsPerFrame, frame);
         }
 
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var measured = 0; measured < MeasuredFrames; measured++)
         {
-            var stamps = Frame(target, quad, pixels, clearsPerFrame, WarmUpFrames + measured);
-            submitTicks[measured] = stamps.Submitted - stamps.Started;
-            frameTicks[measured] = stamps.Finished - previousFinished;
-            previousFinished = stamps.Finished;
+            var report = Frame(renderer, target, texture, pixels, clearsPerFrame, WarmUpFrames + measured);
+            submitMilliseconds[measured] = report.CpuTimeToSubmit.TotalMilliseconds;
+            frameMilliseconds[measured] = report.FrameTime.TotalMilliseconds;
         }
 
         return GC.GetAllocatedBytesForCurrentThread() - before;
     }
 
-    // The frame's number is its blue, so every frame's pixels differ from the frame before. With a quad the
-    // frame is one clear and the quad drawn over it.
-    private static FrameStamps Frame(OffscreenTarget target, TexturedQuad? quad, byte[] pixels, int clearsPerFrame, int frame) =>
-        quad is null
-            ? target.ClearAndReadFrame(FrameRed, FrameGreen, (byte)frame, FrameAlpha, clearsPerFrame, pixels)
-            : target.DrawQuadAndReadFrame(FrameRed, FrameGreen, (byte)frame, FrameAlpha, quad, pixels);
+    // The frame's number is its blue, so every frame's pixels differ from the frame before. With a texture the
+    // frame is one clear and one sprite drawn over it, filling the middle of the target a quarter in from each
+    // edge. The pixels are read back after the frame, so the frame's own CPU time covers the drawing alone.
+    private static FrameReport Frame(
+        Renderer renderer, OffscreenTarget target, Texture? texture, byte[] pixels, int clearsPerFrame, int frame)
+    {
+        renderer.BeginFrame(target, new Rgba(FrameRed, FrameGreen, (byte)frame, FrameAlpha), clearsPerFrame);
+        if (texture is not null)
+        {
+            // This program draws on the target's own pixels, which is what a camera over them gives (T4).
+            renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(target.Width, target.Height));
+            renderer.DrawSprite(
+                RenderPass.Scene,
+                texture,
+                new Material(TextureFilter.Nearest),
+                new Sprite(
+                    new Vector2(target.Width / 4f, target.Height / 4f),
+                    new Vector2(target.Width / 2f, target.Height / 2f),
+                    new TexelRect(0, 0, TextureWidth, TextureHeight),
+                    Opaque));
+        }
+
+        var report = renderer.EndFrame();
+        target.ReadPixels(pixels);
+        return report;
+    }
 
     // Generated test art: a checkerboard in blue, with each texel's column in its red and its row in its
     // green, so every texel has a colour of its own and a texture drawn mirrored or turned cannot pass.
@@ -170,7 +231,4 @@ public static class SmokeRun
 
         return texels;
     }
-
-    private static double[] InMilliseconds(long[] stopwatchTicks) =>
-        Array.ConvertAll(stopwatchTicks, ticks => ticks * MillisecondsPerSecond / Stopwatch.Frequency);
 }

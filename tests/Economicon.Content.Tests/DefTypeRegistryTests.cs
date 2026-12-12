@@ -35,7 +35,7 @@ public class DefTypeRegistryTests
         var registry = Things.Registered();
         var faults = new List<ContentError>();
 
-        var bound = registry.Binder().Bind(ThingType, Things.Id, TheThing(), faults);
+        var bound = registry.Binder().BindOne(ThingType, Things.Id, TheThing(), faults);
 
         Assert.That(faults, Is.Empty);
         Assert.That(((ThingDef)bound!.Value).Count, Is.EqualTo(7));
@@ -55,7 +55,7 @@ public class DefTypeRegistryTests
     {
         var binder = new DefTypeRegistry().Binder();
 
-        Assert.That(() => binder.Bind(ThingType, Things.Id, TheThing(), []),
+        Assert.That(() => binder.BindOne(ThingType, Things.Id, TheThing(), []),
             Throws.ArgumentException.With.Message.Contains("sample:thing"));
     }
 

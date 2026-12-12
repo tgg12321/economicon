@@ -66,6 +66,9 @@ internal sealed class EntityCommands
         _spawnedIds = new EntityId[commands];
     }
 
+    /// <summary>Whether no spawn and no removal is waiting to be applied: true at every tick boundary.</summary>
+    internal bool NoneRecorded => _count == 0;
+
     /// <summary>Records the spawn of an entity of <paramref name="archetype"/>, every component zero.</summary>
     /// <exception cref="ArgumentException"><paramref name="archetype"/> was registered for another world.</exception>
     /// <exception cref="InvalidOperationException">

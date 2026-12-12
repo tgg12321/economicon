@@ -26,6 +26,12 @@ public sealed class EntityQuery
     /// <summary>The components an entity has to have to be visited.</summary>
     internal Component[] Components { get; }
 
+    /// <summary>
+    /// How many archetype tables the query matches, empty ones included: what a caller that keeps something
+    /// per table of a query needs before it visits any of them.
+    /// </summary>
+    internal int TableCount => _matched.Length;
+
     internal void Bind(ArchetypeTable[] matched) => _matched = matched;
 
     public Enumerator GetEnumerator() => new(this);

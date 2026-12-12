@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Content;
-using Economicon.Core;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -67,7 +66,7 @@ public class ContentReadLoadTests
 
         Assert.That(fields, Has.Exactly(ContentReadLoad.FieldsPerDef).Items);
         Assert.That(
-            fields.Count(field => field.PropertyType == typeof(NamespacedId)),
+            fields.Count(field => field.PropertyType == typeof(ContentRef)),
             Is.EqualTo(ContentReadLoad.ReferencesPerDef));
     }
 
@@ -94,9 +93,19 @@ public class ContentReadLoadTests
 
         var thing = (ContentReadThing)load.Defs.First(def => def.Value is ContentReadThing).Value;
         var group = (ContentReadGroup)load.Defs.First(def => def.Value is ContentReadGroup).Value;
+        var database = load.Database!;
+        var ids = new IdTableBuilder();
+        database.FillContentSection(ids);
+        ids.Build().TryGetSection(IdTable.ContentSection, out var content);
+        var named = content!.TryGetName(thing.Needs.DenseId, out var target);
 
         Assert.That(thing.Count, Is.Not.Zero);
-        Assert.That(thing.Needs.ToString(), Does.StartWith("contentread:"));
+
+        // A reference is bound to the target's dense ID, so the kind is only measured if that ID really
+        // names a def of the pack: the scenario's own records refer to a def of their own type.
+        Assert.That(named, Is.True);
+        Assert.That(target.ToString(), Does.StartWith("contentread:thing-"));
+        Assert.That(database.Get<ContentReadThing>(thing.Needs).Needs.HasContent, Is.True);
         Assert.That(thing.Steps, Is.Not.Empty);
         Assert.That(thing.Labels, Is.Not.Empty);
         Assert.That(thing.Measure.Limit, Is.Not.Zero);
