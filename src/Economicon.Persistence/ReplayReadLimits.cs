@@ -15,8 +15,9 @@ namespace Economicon.Persistence;
 /// Only what a replay could make a reader hold needs a number here. The checkpoints and the command log are
 /// bounded by <see cref="MaxReplayBytes"/> already: both are read out of the file's own bytes, so neither
 /// can come to more than the file was allowed to be. A snapshot start is the one part that can come to more
-/// than the bytes that carry it, because it is compressed, so it has a number of its own. The numbers, and
-/// the run length they allow, are in work/m2-replays/progress.md (T4 and T9).
+/// than the bytes that carry it, because it is compressed, so it has a number of its own, and the world
+/// inputs have one because they are not bytes a reader holds at all but the sizes a playback builds its
+/// world at. The numbers, and the run length they allow, are in work/m2-replays/progress.md (T4, T9, T12).
 /// </remarks>
 public sealed record ReplayReadLimits
 {
@@ -52,4 +53,13 @@ public sealed record ReplayReadLimits
     /// autosave under, which is four times the largest world this engine has snapshotted.
     /// </summary>
     public int MaxSnapshotBytes { get; init; } = 150_000_000;
+
+    /// <summary>
+    /// The largest a number a replay records a world's inputs as may be. These are not bytes a reader holds
+    /// but the sizes a playback builds its world at, and a damaged replay must not be able to ask for a
+    /// world no machine can make room for: 16,777,216 is, at the four bytes an entity row or a queue slot
+    /// costs, 64 MiB of arrays, the same order as the bytes a replay itself may hold, and 167 times the
+    /// 100,000 entities of the largest scenario the engine ships (scenarios/core-load.json).
+    /// </summary>
+    public int MaxWorldInput { get; init; } = 16 * 1024 * 1024;
 }

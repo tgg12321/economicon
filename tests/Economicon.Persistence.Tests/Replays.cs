@@ -29,6 +29,9 @@ internal static class Replays
     /// <summary>What a chunk spends on its kind and its length before its own bytes.</summary>
     internal const int ChunkHeaderBytes = sizeof(byte) + sizeof(uint);
 
+    /// <summary>How many numbers after the seed a replay records a world's inputs as.</summary>
+    private const int WorldInputCount = 9;
+
     /// <summary>The most payload bytes a command of these replays carries.</summary>
     private const int PayloadByteLimit = 1024;
 
@@ -126,4 +129,19 @@ internal static class Replays
     /// <summary>Writes <paramref name="length"/> as the length of the replay's first chunk.</summary>
     internal static void SetFirstChunkLength(byte[] replay, uint length) =>
         BinaryPrimitives.WriteUInt32LittleEndian(replay.AsSpan(FirstChunkLengthAt(replay)), length);
+
+    /// <summary>
+    /// Where <paramref name="which"/> sits in <paramref name="replay"/>. The world inputs are the last of
+    /// the head, so they end where the first chunk's kind byte begins, and the nine numbers follow the seed.
+    /// </summary>
+    internal static int WorldInputAt(byte[] replay, WorldInput which) =>
+        FirstChunkLengthAt(replay) - sizeof(byte) - (WorldInputCount * sizeof(int))
+        + ((int)which * sizeof(int));
+
+    /// <summary>
+    /// Writes <paramref name="value"/> over <paramref name="which"/> of the world a replay records, which is
+    /// how a test makes a file a reader accepts and a playback cannot build a world from.
+    /// </summary>
+    internal static void SetWorldInput(byte[] replay, WorldInput which, int value) =>
+        BinaryPrimitives.WriteInt32LittleEndian(replay.AsSpan(WorldInputAt(replay, which)), value);
 }

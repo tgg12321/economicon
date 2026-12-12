@@ -131,4 +131,68 @@ public class BadReplayTests
             Assert.That(refusal.Offset, Is.EqualTo(whole.Length + sizeof(byte)));
         });
     }
+
+    /// <summary>
+    /// A world input no world can have is refused by the reader, naming the input and the value, rather than
+    /// read back for a playback to hand a constructor that rejects it: the world builder answers such a
+    /// number with a load error and the ID allocator with a bad argument, and a reader of untrusted bytes
+    /// raises neither (adversary round 1, finding 2). The floors are the builder's own
+    /// (<c>Economicon.Sim.WorldBuilder.Build</c>).
+    /// </summary>
+    [TestCase(WorldInput.ChunkSize, 0, "chunk size")]
+    [TestCase(WorldInput.MaximumLiveEntityIds, 0, "maximum live entity IDs")]
+    [TestCase(WorldInput.StartingEntityRows, -1, "starting entity rows")]
+    [TestCase(WorldInput.StartingEntityCommands, -1, "starting entity commands")]
+    [TestCase(WorldInput.CheckpointInterval, 0, "checkpoint interval")]
+    [TestCase(WorldInput.CommandCapacity, -1, "command capacity")]
+    [TestCase(WorldInput.CommandPayloadByteCapacity, -1, "command payload byte capacity")]
+    [TestCase(WorldInput.CommandPayloadByteLimit, -1, "command payload byte limit")]
+    [TestCase(WorldInput.EventCapacity, -1, "event capacity")]
+    public void ReadFrom_OfAReplayWhoseWorldInputNoWorldCanHave_IsRefusedNamingTheInputAndTheValue(
+        WorldInput which, int value, string named)
+    {
+        byte[] bytes = [.. Replays.Shapes[4]];
+        Replays.SetWorldInput(bytes, which, value);
+
+        var refusal = Assert.Throws<ByteFormatException>(() => Replays.ReadFrom(bytes))!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal.What, Is.EqualTo(named));
+            Assert.That(refusal.Offset, Is.EqualTo(Replays.WorldInputAt(bytes, which)));
+            Assert.That(
+                refusal.Message,
+                Does.Contain(string.Create(CultureInfo.InvariantCulture, $"found {value}")));
+        });
+    }
+
+    // A flipped byte high in a world input makes a number no machine could hold a world of. The default
+    // limits refuse it, so a playback never tries to make room for it.
+    [Test]
+    public void ReadFrom_OfAReplayWhoseWorldInputIsLargerThanAnyWorld_IsRefusedNamingTheInput()
+    {
+        byte[] bytes = [.. Replays.Shapes[4]];
+        Replays.SetWorldInput(bytes, WorldInput.CommandCapacity, int.MaxValue);
+
+        var refusal = Assert.Throws<ByteFormatException>(() => Replays.ReadFrom(bytes))!;
+
+        Assert.That(refusal.What, Is.EqualTo("command capacity"));
+    }
+
+    [Test]
+    public void ReadFrom_OfAReplayWhoseWorldInputIsOverTheCallersLimit_IsRefusedNamingTheLimit()
+    {
+        var limit = Replays.Inputs.ChunkSize - 1;
+
+        var refusal = Assert.Throws<ByteFormatException>(
+            () => Replays.ReadFrom(Replays.Shapes[4], new ReplayReadLimits { MaxWorldInput = limit }))!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal.What, Is.EqualTo("chunk size"));
+            Assert.That(
+                refusal.Message,
+                Does.Contain(string.Create(CultureInfo.InvariantCulture, $"to {limit}")));
+        });
+    }
 }

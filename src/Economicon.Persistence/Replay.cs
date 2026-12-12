@@ -28,6 +28,12 @@ public sealed class Replay
     // default (System.IO.Stream.CopyTo).
     private const int CopyChunkBytes = 81920;
 
+    // What a world input a world cannot be built without is at least, and what one it can do without is:
+    // the floors Economicon.Sim.WorldBuilder.Build refuses a world for.
+    private const int OneAtLeast = 1;
+
+    private const int NoneAtLeast = 0;
+
     private readonly byte[] _commandLog;
     private readonly ReplayModule[] _modules;
     private readonly ReplayCheckpoint[] _checkpoints;
@@ -153,7 +159,7 @@ public sealed class Replay
 
         var simulationVersion = (int)reader.ReadUInt32("simulation version");
         var modules = ModulesIn(ref reader, limits.MaxModules);
-        var inputs = InputsIn(ref reader);
+        var inputs = InputsIn(ref reader, replay.Length, limits.MaxWorldInput);
         var chunksAt = replay.Length - reader.Remaining;
         var (commandLog, checkpoints, snapshot) = ChunksIn(ref reader, limits);
         RefuseCheckpointsTheSnapshotHasPassed(snapshot, checkpoints, chunksAt);
@@ -191,20 +197,52 @@ public sealed class Replay
         return modules;
     }
 
-    private static ReplayWorldInputs InputsIn(ref ByteReader reader) =>
+    // Read in the order the head holds them, each within the bounds a world can be built at: a value outside
+    // them is the replay's fault, and a reader of untrusted bytes answers for it here rather than letting a
+    // playback hand it to a constructor that throws something else.
+    private static ReplayWorldInputs InputsIn(ref ByteReader reader, int replayBytes, int mostOfAnInput) =>
         new()
         {
             Seed = new WorldSeed(reader.ReadUInt64("seed")),
-            ChunkSize = reader.ReadInt32("chunk size"),
-            MaximumLiveEntityIds = reader.ReadInt32("maximum live entity IDs"),
-            StartingEntityRows = reader.ReadInt32("starting entity rows"),
-            StartingEntityCommands = reader.ReadInt32("starting entity commands"),
-            CheckpointInterval = reader.ReadInt32("checkpoint interval"),
-            CommandCapacity = reader.ReadInt32("command capacity"),
-            CommandPayloadByteCapacity = reader.ReadInt32("command payload byte capacity"),
-            CommandPayloadByteLimit = reader.ReadInt32("command payload byte limit"),
-            EventCapacity = reader.ReadInt32("event capacity"),
+            ChunkSize = WorldInputIn(ref reader, replayBytes, "chunk size", OneAtLeast, mostOfAnInput),
+            MaximumLiveEntityIds = WorldInputIn(
+                ref reader, replayBytes, "maximum live entity IDs", OneAtLeast, mostOfAnInput),
+            StartingEntityRows = WorldInputIn(
+                ref reader, replayBytes, "starting entity rows", NoneAtLeast, mostOfAnInput),
+            StartingEntityCommands = WorldInputIn(
+                ref reader, replayBytes, "starting entity commands", NoneAtLeast, mostOfAnInput),
+            CheckpointInterval = WorldInputIn(
+                ref reader, replayBytes, "checkpoint interval", OneAtLeast, mostOfAnInput),
+            CommandCapacity = WorldInputIn(
+                ref reader, replayBytes, "command capacity", NoneAtLeast, mostOfAnInput),
+            CommandPayloadByteCapacity = WorldInputIn(
+                ref reader, replayBytes, "command payload byte capacity", NoneAtLeast, mostOfAnInput),
+            CommandPayloadByteLimit = WorldInputIn(
+                ref reader, replayBytes, "command payload byte limit", NoneAtLeast, mostOfAnInput),
+            EventCapacity = WorldInputIn(
+                ref reader, replayBytes, "event capacity", NoneAtLeast, mostOfAnInput),
         };
+
+    private static int WorldInputIn(
+        ref ByteReader reader, int replayBytes, string what, int least, int most)
+    {
+        // ByteReader counts what is left rather than where it is, and the refusal names the byte the value
+        // starts at, which is where the reader stood before it was read.
+        var at = replayBytes - reader.Remaining;
+        var value = reader.ReadInt32(what);
+        if (value < least || value > most)
+        {
+            throw new ByteFormatException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"At byte {at}, reading the replay's {what}: a world is built with a {what} of {least} "
+                    + $"to {most}, found {value}."),
+                at,
+                what);
+        }
+
+        return value;
+    }
 
     private static (byte[] CommandLog, ReplayCheckpoint[] Checkpoints, SavedWorld? Snapshot) ChunksIn(
         ref ByteReader reader, ReplayReadLimits limits)

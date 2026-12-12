@@ -165,6 +165,8 @@ Economicon.Persistence.ReplayReadLimits.MaxReplayBytes.get -> int
 Economicon.Persistence.ReplayReadLimits.MaxReplayBytes.init -> void
 Economicon.Persistence.ReplayReadLimits.MaxSnapshotBytes.get -> int
 Economicon.Persistence.ReplayReadLimits.MaxSnapshotBytes.init -> void
+Economicon.Persistence.ReplayReadLimits.MaxWorldInput.get -> int
+Economicon.Persistence.ReplayReadLimits.MaxWorldInput.init -> void
 Economicon.Persistence.ReplayReadLimits.ReplayReadLimits() -> void
 override Economicon.Persistence.ReplayReadLimits.Equals(object? obj) -> bool
 override Economicon.Persistence.ReplayReadLimits.GetHashCode() -> int
