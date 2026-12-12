@@ -1482,3 +1482,95 @@ is what a tool needs to see why, and it keeps one JSON shape for everything a pl
 `ReplayedRun` reports `FirstDifference` and `CheckpointsCompared` and leaves the verdict to its caller, so the
 next caller (a diff or bisect verb, a game) has to repeat the rule. Worth moving onto `ReplayedRun` as a
 single `Passed` when there is a second caller; today adding it would be public surface with one user.
+
+## T12 — Refuse a damaged replay that gets past the reader (2026-12-12)
+
+The adversary's round-1 finding 2: three damaged files left `econ replay` with exit 127 and a stack trace
+instead of the documented refusal. All three now exit 2 with a message naming what was wrong, and the fuzz
+reaches the run, not only the reader. Three cycles:
+
+**1. The reader validates the nine world inputs** (`e65530a`). `Replay.InputsIn` read the nine numbers a world
+is built from and handed them to `WorldBuilder`, so a flipped byte reached a constructor: `MaximumLiveEntityIds`
+of -1 came out of `EntityIdAllocator..ctor` as `ArgumentOutOfRangeException`. Each input now goes through
+`WorldInputIn`, which refuses it with `ByteFormatException` naming the input, its allowed range and the value
+found, at the byte it was read at. Floors mirror `WorldBuilder`'s own rules (chunk size, maximum live entity
+IDs and checkpoint interval at least 1, the other six at least 0). Tests: eleven cases in `BadReplayTests`
+(`ReadFrom_OfAReplayWhoseWorldInputIsTooSmall_RefusesIt` over all nine inputs, one for a value larger than any
+world, one for a caller's own lower limit), with `Replays.SetWorldInput` patching the bytes.
+
+**2. The verb catches what the reader cannot see** (`e95afed`). A replay reader does not read inside a chunk,
+so a command log or snapshot start that is not what it says is first read where the run is built.
+`ReplayCommand.PlayItBack` caught three exception types and not `ByteFormatException`; it now does, printing
+the same `Cannot play '<path>' back: <what was wrong>` line and exit 2. Tests:
+`Replay_OfARecordingCutOffBeforeItsCommandLog_...`, `Replay_OfARecordingWhoseCommandLogIsDamaged_...` and
+`Replay_OfARecordingWithRoomForNoEntities_...` in `ReplayCommandTests`. The first two failed with the
+adversary's unhandled exception before the catch arm existed (2 failed of 6, from
+`CommandLogReader..ctor` through `ReplayedRun.TheCommandsOf`); the third passed from cycle 1 on, since the
+reader now refuses that number.
+
+**3. The fuzz goes through the run, not only the reader** (`6b8875d`).
+`PlayingBackADamagedRecording_RefusesItWithAMessageAndNothingElse` (fast, 2,000 cases, 158 ms) and
+`PlayingBackManyDamagedRecordings_...` (slow, 100,000 cases, ~1 s) damage a recording of a real run — a run
+from tick 0 and one that starts from a snapshot — and feed every case that reads back through
+`ReplayedRun.Of`. Anything but the four refusals `ReplayedRun.Of` documents (`ByteFormatException`,
+`WorldLoadException`, `ReplayRecordedElsewhereException`, `InvalidOperationException` for a module this build
+has not) fails the sample, and each refusal must carry a non-empty message. The three counts (refused by the
+reader, refused while the run is built, played back) are asserted separately so no path can go untested; of
+2,000 cases, measured 2026-12-12: **1,343 refused by the reader, 77 refused while the run is built, 580
+played back**.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` → **GREEN in 71.2s** (build 31.0s, fast tests 30.0s,
+guard scan 10.1s). The "Notes for review" lines are all from earlier tasks; this change added none. Slow test
+run separately: `PlayingBackManyDamagedRecordings_RefusesEachWithAMessageAndNothingElse` passed in 1 s.
+`dotnet test tests/Economicon.Cli.Tests --filter "~ReplayCommandTests"` → 27 passed;
+`tests/Economicon.Persistence.Tests --filter "~ReplayFuzzTests"` → 4 passed.
+
+**Looked at through the CLI:** recorded `scenarios/turn-order.json` (647-byte replay, 90-byte head), then
+replayed three damaged copies of it — the adversary's exact three files:
+
+- cut to its 90-byte head → `Cannot play 'head-only.erpl' back: At byte 0, reading the opening bytes
+  (RawBytes): needs 4 bytes, 0 left.`, exit 2
+- first byte of the command log's `ECMD` flipped → `Cannot play 'damaged-log.erpl' back: A command log starts
+  with the bytes '45434D44', and this one starts with '44434D44'.`, exit 2
+- maximum live entity IDs overwritten with -1 → `Cannot read 'no-entities.erpl': At byte 58, reading the
+  replay's maximum live entity IDs: a world is built with a maximum live entity IDs of 1 to 16777216, found
+  -1.`, exit 2
+
+The whole recording still replays: `--json` opens `{"pass":true,...,"checkpoints":6,"checkpointsCompared":6}`,
+exit 0.
+
+**Notes for review, reason:** `src/Economicon.Persistence/PublicAPI.Unshipped.txt` gains
+`ReplayReadLimits.MaxWorldInput` — the new caller-supplied ceiling the validation needs (see the decision
+below).
+
+### Decision: how a replay's world inputs are bounded above (T12, 2026-12-12)
+**Options:** (a) a floor only, mirroring `WorldBuilder`'s rules: enough to turn the adversary's -1 into a
+refusal, but `EventCapacity`, `CommandCapacity`, `CommandPayloadByteCapacity` and `StartingEntityRows` are
+allocated eagerly in `WorldBuilder.Build`, so a flipped high byte asks for gigabytes and comes out as
+`OutOfMemoryException` — not a refusal, and flaky in the run-building fuzz. (b) a fixed ceiling in the
+reader: no new public surface, but it is the engine guessing how big a caller's worlds are. (c) a ceiling the
+caller passes, as every other replay bound already is: `ReplayReadLimits.MaxWorldInput`, default 16,777,216.
+**Sources:** `src/Economicon.Sim/WorldBuilder.cs` (`RefuseSettingsNoWorldCanHave` and the eager array
+allocations in `Build`), `src/Economicon.Persistence/ReplayReadLimits.cs` (every other bound on a replay is
+the caller's), and the measured fuzz distribution above, read and run this session.
+**Chosen:** (c). It keeps the one rule the format already has — a replay is read inside bounds the caller
+set — and the default is derived, not guessed: 16 MiB per input is about 64 MiB of arrays at worst, 167 times
+the largest scenario this repo ships. The playback fuzz passes `ByteLimits.DefaultCount` (65,536), the limit a
+game playing recordings of tens of entities would pass, which is why a damaged number is refused by the reader
+there instead of allocating for a world the recording never had.
+
+### Decision: how the damaged-file tests build their damage (T12, 2026-12-12)
+**Options:** (a) write a replay from bad world inputs, through the writer: reads naturally, but it tests the
+writer's validation as much as the reader's, and a writer that starts refusing bad inputs would silently stop
+testing the reader. (b) patch the bytes of a real recording (`Replays.SetWorldInput`, the CLI's
+`WithRoomForNoEntities`, `WithADamagedCommandLog`).
+**Sources:** the adversary's own three files, which were byte patches of a recording; the chunk layout in
+`src/Economicon.Persistence/CommandLogFormat.cs` and the head's order in `Replay.InputsIn`, read this session.
+**Chosen:** (b). It is the damage that actually happens to a file on a disk, it is independent of anything the
+writer does, and the CLI's helpers find their offsets from the file (`IndexOf("ECMD"u8)`), so a layout change
+moves them rather than breaking them silently.
+
+**Follow-up:** `WorldBuilder.RefuseSettingsNoWorldCanHave` still does not check `MaximumLiveEntityIds < 1`;
+that value reaches `new EntityIdAllocator(...)` and comes out as `ArgumentOutOfRangeException` rather than the
+`WorldLoadException` its neighbours raise. Nothing in the repo reaches it now that the replay path is guarded,
+so it is a follow-up, not a task.
