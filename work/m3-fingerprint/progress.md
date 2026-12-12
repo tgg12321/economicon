@@ -60,3 +60,135 @@ Open files these tasks must change, each as narrowly as the work needs (reasons 
 
 The choices the goal leaves to agents are logged as assumptions A1 to A5 in questions.md; nothing is parked
 for the owner.
+
+## 2026-12-12: T1 - the canonical def form, documented and written out
+
+`CanonicalContent.Of(load, packs, defTypes)` builds the canonical form of a loaded database as a list of
+`CanonicalFile(Path, Text)`, and `WriteTo(folder)` puts it on the disk. `CanonicalText` builds the text of one
+file. `docs/formats/canonical-def-files.md` states the rules a person writing a pack by hand follows.
+
+What moved to make room: the six field-name constants of `PackManifest` went from `private` to `internal`, so
+the one file that reads a manifest's field names is the one file that says what they are called; and
+`RecordOf(typeId)` moved out of `DefPrinter` into `DefTypeRegistry`, where both the printer and the writer ask
+for the record a def type binds to.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` -> `GREEN in 34.5s` (build 21.2s, tests (fast) 11.9s,
+guard scan 1.4s). Six tests in `CanonicalContentTests`, one per acceptance item:
+`Of_TheSampleBasePack_WritesAFolderPerPackOfTheLoad`, `Of_TheSampleBasePack_IsTheTextOfTheGoldenFile`,
+`WriteTo_TwiceInOneProcess_IsByteIdenticalFiles`, `WriteTo_FromAnotherWorkingDirectory_IsByteIdenticalFiles`,
+`Of_UnderACultureThatWritesADecimalComma_IsTheTextOfTheGoldenFile` and
+`Of_ValuesAtTheEdgeOfTheirKind_WritesTheTextTheFormStates` (zero, a negative, `long.MaxValue`,
+`long.MinValue`, the smallest `Fixed64` step, an empty string, and a string holding a quote, a backslash, a
+tab, a line end, `<` and a non-ASCII character).
+
+**What I looked at.** Wrote the sample base pack's canonical form to a scratch folder with `WriteTo` and read
+the two files; then loaded the written folder back through the CLI:
+`econ content validate tmp/t1-canonical/sample --json` -> `{"ok":true,...,"errors":{"total":0,...}}`, exit 0,
+and `econ content ids` the same. The written form is loadable content, not just bytes a test compares. The CLI
+registers no def type of the sample pack, so it reports `defsChecked:false` and cannot bind the defs - the
+full round trip through the binder is T3's, and T2 puts the writer behind a verb so this needs no scratch
+folder again.
+
+**Notes for review, with reasons.**
+- `src/Economicon.Content/PublicAPI.Unshipped.txt`: 18 lines for `CanonicalContent` and `CanonicalFile`, the
+  public call acceptance item 3 asks for. Nothing else in the file changed.
+- `tests/Economicon.Content.Tests/CanonicalContent.SampleBasePack.verified.txt`: a new golden, the sample base
+  pack's written form (acceptance item 4). It records a new behavior; no existing golden changed.
+
+**Follow-ups.**
+- `PackVersionRange.ToString()` returns the text the manifest declared, so `[1.0.0]` and `[1.0.0,1.0.0]` write
+  differently though they mean one range. Two packs that differ only in that spelling would get different
+  fingerprints. Documented as a rule rather than normalised; normalising it later is a writer change and new
+  goldens.
+- `defs/defs.json` is one file per pack. Splitting a large pack's defs over several files would be friendlier
+  to read and to diff, and would not change any rule above; nothing in this goal needs it.
+
+### Decision: What exactly are the canonical bytes of a loaded def database? (T1, 2026-12-12)
+
+**Options:**
+
+- **Sort every object's field names and strip all whitespace**, as RFC 8785 (the JSON Canonicalization Scheme)
+  requires: "JSON object properties MUST be sorted recursively", the sort key being the raw unescaped names
+  "formatted as arrays of UTF-16 code units... independent of locale settings" (section 3.2.3), and
+  "Whitespace between JSON tokens MUST NOT be emitted" (section 3.2.1). RFC 8785 sorts because a JSON object
+  is an unordered set of pairs and a scheme with no schema has no other order two writers agree on; it records
+  the cost itself, that lexicographic ordering "adds fuzziness to the data from a human (developer or technical
+  support) perspective" and that the single line it produces "may be less than ideal for debugging and
+  logging" (Appendix C).
+- **Keep the order the schema already fixes, and keep the layout readable.** This is the line Canonical XML
+  1.1 takes: element children are emitted "in document order" (section 2.3) and only the genuinely unordered
+  constructs are sorted - namespace nodes "sorted lexicographically by local name", attributes "sorted
+  lexicographically with namespace URI as the primary key and local name as the secondary key" (section 2.4),
+  with the comparison "based on the UCS codepoint values". Its stated goal is the same as ours: "to establish a
+  method for determining whether two documents are identical".
+- **Numbers as quoted strings.** RFC 8785 Appendix D says "numbers that do not have a natural place in the
+  current JSON ecosystem MUST be wrapped using the JSON string type", and Protocol Buffers' JSON mapping does
+  exactly that for 64-bit integers: `int64`, `fixed64` and `uint64` map to "a decimal string", because
+  "ProtoJSON serializers emit int64s as strings to ensure no precision loss will occur".
+
+**Sources:** RFC 8785, https://www.rfc-editor.org/rfc/rfc8785.html (sections 3.1, 3.2.1-3.2.4, Appendices B,
+C, D). Canonical XML 1.1, https://www.w3.org/TR/xml-c14n11/ (Introduction, sections 2.1, 2.3, 2.4). Protobuf
+JSON mapping, https://protobuf.dev/programming-guides/json/ (the scalar table, field presence, "Serializers
+should not emit null values"). Protobuf text format spec,
+https://protobuf.dev/reference/protobuf/textformat-spec/, which defines no canonical form at all -
+implementations "emit neither a consistent nor canonical text format", so tools "must explicitly use" a
+formatter; evidence that a format without a written rule set does not become canonical by itself.
+`http://wiki.laptop.org/go/Canonical_JSON` answered 401 and nothing is cited from it.
+
+**Chosen:** the second option, with numbers as bare JSON numbers in the engine's own grammar.
+
+- **Field order is the def type's declared record order** (`DefTypeRegistry.RecordOf` then the source-generated
+  `JsonTypeInfo.Properties`). Both the writer and the reader hold that record, so the declared order is an
+  order they agree on without sorting, and unlike a sorted order it is the order a person reads a def in -
+  the "fuzziness" RFC 8785 Appendix C admits to. It is also an order no content file decides, which is what
+  `DefPrinter` already relies on. Defs come in the database's slot order, which is pack load order and then
+  the def's own ID compared ordinally (`DefSlots`), and a list keeps the order its file wrote (RFC 8785 is
+  explicit that "array element order MUST NOT be changed"). No dictionary, file system or thread order reaches
+  the output: the writer walks a slot array it fills itself, and the one dictionary it builds
+  (`CanonicalContent.ByPack`) is only ever looked up by key.
+- **Layout stays readable**: two spaces a level, one value to a line, `\n`, UTF-8 without a byte order mark, a
+  line end at the end of the file. Uniqueness here comes from the schema, so stripping whitespace would buy
+  nothing and cost the diffs an agent and the owner read. This is a deliberate departure from RFC 8785
+  section 3.2.1, and the doc says so rather than claiming compliance.
+- **A whole number** is `long.ToString(CultureInfo.InvariantCulture)`: ASCII digits, a leading `-`, nothing
+  else, over the full range of a `long`. **A `Fixed64`** is `Fixed64.ToString()` with trailing zeros and then
+  a trailing point trimmed: `0`, `2`, `-0.5`, `0.0000000002` for the smallest step. Neither option above fits.
+  RFC 8785 requires "JSON number data MUST be expressible as IEEE 754 double-precision values" (section 3.1)
+  serialized the ECMAScript way (section 3.2.2.3), and says integers should stay within +-9007199254740991
+  with extended precision "not taken into consideration" (Appendix B); a `Fixed64` is a Q32.32 fraction whose
+  ten-decimal text no double reproduces, and a `long` count runs past that bound. Quoting them (RFC 8785
+  Appendix D, ProtoJSON) would make every pack a modder writes by hand quote its numbers, which is a worse
+  format for the thing the engine is for. The third route is safe here because the engine never parses a def
+  number through a double: `Fixed64.ToString()` writes the ten decimal places that are the fewest giving each
+  value its own text, and `NumberText` reads back exactly what it writes (work/m1-fixed-math/questions.md,
+  A30), so trimming zeros a reader supplies anyway loses nothing.
+- **Absent fields are left out**, nested records included, which is what the binder means by absent and what
+  ProtoJSON says of presence ("Serializers should not emit null values"). An empty list is `[]`; the one
+  `null` the form writes is an item of a list that holds nothing.
+- **A reference** is the quoted `pack:name` of the def it points at, read back out of the writer's own slot
+  array. A dense integer means nothing outside the run that assigned it (moddability rule), and
+  `BoundDef.References` is empty for a reference a def inherited, so the slot array is the only complete
+  source. **A rule** is its text (A4). **A nested record** is a nested object under the same rules.
+- **File layout**: one folder per pack of the load in load order, named by the pack ID, each with `pack.json`
+  and `defs/defs.json` (`[]` when the pack declared no defs). Paths are relative and always forward-slashed,
+  so the bytes do not depend on where the folder is or which machine wrote it.
+
+### Decision: Who lays out the canonical text? (T1, 2026-12-12)
+
+**Options:** `Utf8JsonWriter` with `WriteIndented = true`, which the repo already uses to write JSON; or a
+small writer of our own over a `StringBuilder`.
+
+**Sources:** the experiment. The first writer was `Utf8JsonWriter`. A `Fixed64` has to be written with
+`WriteRawValue`, the only way to hand that writer number text of our own, and `WriteRawValue` emits neither
+the line end nor the indentation the writer gives every other token: the first received file held
+`"rates": [0.25,0.75\n    ]` where every other list was one item to a line. No option on `JsonWriterOptions`
+changes that. The alternative - converting a `Fixed64` to `decimal` and calling `WriteNumberValue` - is not
+available either: `Fixed64` is Q32.32 with a step of 2^-32, so its ten-decimal text is a rounding that no
+exact decimal conversion reproduces (`src/Economicon.Core/Fixed64.Display.cs`).
+
+**Chosen:** `CanonicalText`, 140 lines over a `StringBuilder`, owning the indentation, the line ends, the
+comma placement and the number text, and escaping strings with
+`JavaScriptEncoder.UnsafeRelaxedJsonEscaping`. Beyond the bug above, the bytes these files hold are what the
+content fingerprint is taken over, so the layout should be a rule this repo states and tests, not a framework
+default that could differ between releases. It is a closed piece of work - the writer emits only the value
+kinds `DefFieldKind` lists - so the build-or-adopt rule does not apply.

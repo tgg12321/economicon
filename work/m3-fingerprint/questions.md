@@ -90,3 +90,38 @@ rule columns of A4.
 
 **To change it later:** Any exclusion changes the content hash, so it is fingerprint-breaking once saves,
 replays and sessions record the value. Until then it is the hash input and its tests.
+
+## A6 (T1, 2026-12-12): A def is written under the pack whose file declared it
+
+**Question:** When a mod replaces a def of the base game, which pack folder is the replacement written under -
+the mod's, or the one the def's own ID names?
+
+**Options:** Group by the def's own ID (`sample:thing-swap` goes under `sample/`), which reads as "the base
+game's def, as it ended up"; or group by the pack of the file that declared it (`Where.Pack`, so the
+replacement goes under `sample.mod/`), which reads as "what each pack contributed".
+
+**Chosen:** the pack of the file that declared it. This is not a matter of taste: `DefSlots.Of` groups slots by
+that same pack ("the pack a def belongs to is the pack of the file it was declared in"), so a written set of
+folders only reloads to the dense IDs it came from if it is grouped the same way. Writing a replacement under
+the pack its ID names would move it to an earlier pack, shifting every slot after it and changing the
+fingerprint of content that had not changed. This refines A2, which said "one folder per pack of the load"
+without saying which pack a replaced def counts as.
+
+**To change it later:** the grouping is four lines of the writer, but any other grouping changes the slot order
+a written pack reloads to, so it would have to come with a reason the round trip still holds.
+
+## A7 (T1, 2026-12-12): A version range is written as the text the pack declared
+
+**Question:** Should a pack's version ranges be normalised when written, or kept as the pack wrote them?
+
+**Options:** Normalise to one spelling per range, which needs a canonical form for NuGet bracket notation that
+`PackVersionRange` does not have today (`ToString()` returns the text it parsed); or keep the declared text.
+
+**Chosen:** keep the declared text, and say so in the format doc. The writer's job is the form of the content,
+and inventing a shortest spelling for a range is a second, separate decision with its own edge cases. The cost
+is recorded as a follow-up: `[1.0.0]` and `[1.0.0,1.0.0]` mean one range and would get different fingerprints.
+No pack in the repo writes either spelling, so nothing reaches it today.
+
+**To change it later:** a normalising `ToString` on `PackVersionRange` plus new manifest goldens; it changes
+the fingerprint of any pack that depends on a version range, so it is fingerprint-breaking once saves record
+the value.

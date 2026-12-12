@@ -22,7 +22,7 @@
         "Numbers are written culture-invariantly: a test that writes the sample base pack under a culture whose decimal separator is a comma gets the same bytes as the golden."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
