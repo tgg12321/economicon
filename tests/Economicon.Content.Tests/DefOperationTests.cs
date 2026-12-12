@@ -23,6 +23,8 @@ public class DefOperationTests
 
     private const string Other = "sample:thing-002";
 
+    private const string Third = "sample:thing-003";
+
     private static readonly long[] TheBasePacksSteps = [1, 2, 3];
 
     private static readonly long[] ThePatchsStep = [4];
@@ -316,7 +318,7 @@ public class DefOperationTests
     {
         var defs = Loaded(
             (null, File(Whole(Other))),
-            ("base", File(Operation(operation, Thing, TheBodyOf(operation)))));
+            ("base", File(Operation(operation, Thing, TheBodyOf(operation, Thing)))));
 
         Assert.Multiple(() =>
         {
@@ -489,6 +491,29 @@ public class DefOperationTests
         });
     }
 
+    // The def form and the operation form differ by one level of nesting, so writing one of the def's own
+    // fields beside the operation is the likeliest mistake in the feature. Passing it over would let a pack
+    // mean something its author never saw (progress.md, T11).
+    [TestCase("add", Third, TestName = "a field beside an add")]
+    [TestCase("replace", Thing, TestName = "a field beside a replace")]
+    [TestCase("patch", Thing, TestName = "a field beside a patch")]
+    [TestCase("remove", Thing, TestName = "a field beside a remove")]
+    public void Of_AFieldOfTheDefWrittenBesideAnOperation_SaysSoNamingWhereItBelongs(
+        string operation, string id)
+    {
+        var defs = Loaded(
+            (null, File(Whole(Other), Whole(Thing))),
+            ("base", File(BesideTheOperation(operation, id))));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                defs.Errors.Select(fault => (fault.Kind, fault.Stage, fault.Where.Pack, fault.Where.Line)),
+                Is.EqualTo(new[] { (ContentErrorKind.UnknownField, ContentStage.Binding, "mod", 5) }));
+            Assert.That(defs.Errors[0].Message, Does.Contain("count").And.Contains(operation));
+        });
+    }
+
     // A patch changes a def's fields; what the def inherits from is written where the def is declared, so a
     // mod that wants to change that writes a replace (questions.md, A9).
     [TestCase("patch", "\"count\": 42")]
@@ -631,15 +656,28 @@ public class DefOperationTests
     private static string Patch(string id, string fields) => Operation("patch", id, fields);
 
     /// <summary>
-    /// What each operation writes about one def: a replace brings it whole and is judged on every required
-    /// field, a patch names only what it changes, and a remove holds nothing.
+    /// What each operation writes about one def: an add and a replace bring it whole and are judged on every
+    /// required field, a patch names only what it changes, and a remove holds nothing.
     /// </summary>
-    private static string TheBodyOf(string operation) => operation switch
+    private static string TheBodyOf(string operation, string id) => operation switch
     {
-        "replace" => TheFieldsOf(Thing),
+        "add" or "replace" => TheFieldsOf(id),
         "remove" => string.Empty,
         _ => "\"count\": 42",
     };
+
+    /// <summary>
+    /// An entry that writes one of the def's own fields beside its operation instead of inside it, which is
+    /// the one level of nesting between the def form and the operation form, written wrong.
+    /// </summary>
+    private static string BesideTheOperation(string operation, string id) => $$"""
+          {
+            "type": "sample:thing",
+            "id": "{{id}}",
+            "count": 99,
+            "{{operation}}": { {{TheBodyOf(operation, id)}} }
+          }
+        """;
 
     /// <summary>A patch that calls its target a def of the other sample def type.</summary>
     private static string GroupPatch(string id, string fields) => $$"""

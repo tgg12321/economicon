@@ -222,6 +222,7 @@ public class ContentValidateResolvingTests
     [TestCase("two operation fields in one entry", "wrong-field-type", "binding", 2, null)]
     [TestCase("an operation field that is not a record", "wrong-field-type", "binding", 2, null)]
     [TestCase("a remove that holds fields", "wrong-field-type", "binding", 2, null)]
+    [TestCase("a field of the def written beside the operation", "unknown-field", "binding", 2, null)]
     public void ContentValidate_APackSetSeededWithOneBoundaryFault_ExitsOne_AndReportsItAtItsLine(
         string seed, string kind, string stage, int line, int? alsoLine)
     {
@@ -593,6 +594,13 @@ public class ContentValidateResolvingTests
             Pack(folder, "mod", FileOf(
                 $"{{ \"type\": \"sample:thing\", \"id\": \"{Thing}\", \"remove\": {{ \"count\": 42 }} }}"),
                 dependsOn: "base"),
+        ],
+        "a field of the def written beside the operation" =>
+        [
+            Pack(folder, "base", FileOf(Whole(Thing))),
+            Pack(folder, "mod", FileOf(
+                $"{{ \"type\": \"sample:thing\", \"id\": \"{Thing}\", \"count\": 99, "
+                + "\"patch\": { \"count\": 42 } }"), dependsOn: "base"),
         ],
         _ => throw new ArgumentOutOfRangeException(nameof(seed), seed, "no pack set is seeded with that"),
     };

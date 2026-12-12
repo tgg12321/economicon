@@ -108,6 +108,13 @@ public sealed partial class DefSet
             return;
         }
 
+        // A def's own fields are the entry itself only when the entry declares one; beside an operation they
+        // belong in its body, and every one written there is reported at its own line.
+        if (operation.Kind != DefOperation.Declare)
+        {
+            NoFieldBesideTheOperation(written, operation, typeId, id, faults);
+        }
+
         var parentField = Named(written, ReservedFieldNames.ParentInBytes);
         var inherits = parentField.Kind == ContentValueKind.Member;
         var parent = inherits ? ParentNamedBy(parentField, operation, typeId, id, faults) : null;

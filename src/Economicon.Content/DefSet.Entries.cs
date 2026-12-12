@@ -129,6 +129,37 @@ public sealed partial class DefSet
     }
 
     /// <summary>
+    /// Reports every member of an operation entry that belongs inside the operation's body instead: an entry
+    /// that writes an operation carries the names the loader reads off it and that operation, and the def's
+    /// own fields live in the body. The def form and the operation form differ by one level of nesting, so
+    /// this is the likeliest mistake in the form, and passing the field over would let a pack mean something
+    /// its author never saw (progress.md, T11). The mirror of the body's own check in
+    /// <see cref="TheBodyHolds"/>, and the same fault kind a field of no def type gets on a def itself, so a
+    /// tool matching on <c>unknown-field</c> finds the mistake whichever level it was written at.
+    /// </summary>
+    private static void NoFieldBesideTheOperation(
+        ContentValue written,
+        WrittenOperation operation,
+        NamespacedId typeId,
+        NamespacedId id,
+        ImmutableArray<ContentError>.Builder faults)
+    {
+        var name = ReservedFieldNames.NameOf(operation.Kind);
+        for (var at = 0; at < written.ChildCount; at++)
+        {
+            var member = written.Child(at);
+            if (ReservedFieldNames.AreTheLoaders(member.RawText))
+            {
+                continue;
+            }
+
+            faults.Add(Fault(ContentErrorKind.UnknownField, member.Where,
+                $"'{member.Text}' is a field of the def, so it goes inside the '{name}' and not beside it",
+                [typeId.ToString(), id.ToString(), name]));
+        }
+    }
+
+    /// <summary>
     /// The ID a def writes in one of the two fields the loader reads off every def, or null when it is not
     /// there or is not an ID.
     /// </summary>

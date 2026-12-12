@@ -206,7 +206,7 @@
         "T3",
         "T4"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 2. Outcome 4's boundary errors ('the operation forms T1 ruled out') and the workflow's boundary rule. `DefSet.ReadEntry` (src/Economicon.Content/DefSet.cs) finds the operation through `OperationOf` and then ignores the entry's other members; `Checked` builds `new WrittenFields(operation.Body)` so only the body is ever visited. Report from ReadEntry at the stray member's own line, and keep the fuzz tests green (a generated entry with a stray field now has an expected error)."
     }

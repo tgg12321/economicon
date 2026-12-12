@@ -128,8 +128,9 @@ printed field by field with its sources in T8.
    run time ("case-sensitive and must be exact"); a def-shaped body is checked against the def type in stage
    (b) like any def's fields, which is what the goal's *Precise errors* item already asks for, and it needs no
    new grammar in the reader. The forms ruled out, which T4 reports as boundary errors: an operation with no
-   `type` or no `id`, more than one operation field in one entry, and an operation field holding anything but
-   a record (for `remove`, anything but an empty record).
+   `type` or no `id`, more than one operation field in one entry, an operation field holding anything but
+   a record (for `remove`, anything but an empty record), and a field of the def written beside the operation
+   rather than inside it (T11, reported as `unknown-field`).
 2. **`add` is strict**: it is an error when a def of that ID already exists. Why: a lenient `add` and a bare
    repeated ID would mean the same thing, leaving two spellings for one act and no way for a modder to say "I
    mean to bring this in new". RFC 6902's `add` replaces an existing member silently, and that silence is what
@@ -490,7 +491,8 @@ this goal added to the stage:
 Its boundary errors carry no kind of their own, as the goal asks: an operation or a repeated ID whose def
 type differs from its target's, and a parent of another def type, are `wrong-field-type`; so are the
 operation forms T1 ruled out (two operation fields in one entry, a body that is not a record, a remove that
-holds fields, a `parent` on a patch or a remove). Two mentions of one def ID in one pack stay
+holds fields, a `parent` on a patch or a remove). The one ruled-out form that is not `wrong-field-type` is a
+field of the def written beside the operation, which T11 reports as `unknown-field`. Two mentions of one def ID in one pack stay
 `def-id-twice-in-pack` in the binding stage, which is where that fault has always been found. The stage's own
 name in the `stage` field is `resolving`.
 
@@ -1395,5 +1397,73 @@ than behaviour:
 `ContentValidate_EveryResolvingFaultBesideAReferenceToARemovedDef_ReportsTheResolvingFaults` became
 `...ReportsEveryStageCKind` because this task changes exactly what that set reports - the same pack set, now
 asserted to list all six kinds in one run instead of five.
+
+**Follow-ups.** None new.
+
+## 2026-12-12 - T11: a field written beside an operation is refused, not dropped
+
+**What changed.** `DefSet.ReadEntry` now looks at the whole entry of an operation, not only at the operation
+it holds. Every member of such an entry that is not one of the names the loader reads off it (`type`, `id`,
+`parent`) or an operation name is reported at its own line: `'count' is a field of the def, so it goes inside
+the 'patch' and not beside it`, with the pack, the file, the line and the column, and the def type, the def
+ID and the operation name in `ids`. Every stray member is reported, so one run lists them all. Before this,
+the entry's other members were never visited (`Checked` builds its `WrittenFields` from the operation's body
+alone), so a mod that wrote a field one level too high loaded clean and the field did nothing - the adversary's
+finding 2. A declaring def is untouched: its own fields *are* the entry, and the `unknown-field` check
+`m3-defs-binding` already does on them is what runs.
+
+**Decisions.** The kind is the existing `unknown-field`, not a new one and not `wrong-field-type`. Why: the
+identical mistake written one level down - a field no def type declares, whether on a def itself or inside a
+patch body - is already `unknown-field` (`DefBinding.CheckUnknownField`;
+`DefOperationTests.Of_APatchBodyWithAFaultOfItsOwn_ReportsItInTheBindingStage`), so a modder's tool that
+matches on `unknown-field` finds the mistake at whichever level it was written, and the goal asks boundary
+errors to carry no kind of their own. `wrong-field-type` would have been wrong twice over: nothing about the
+field's type is at issue, and that kind is what the *shape* faults of an operation entry use. The check is
+the mirror of `TheBodyHolds`, which reports a loader name written inside a body; between them, one level of
+nesting in either direction is named rather than passed over. `parent` and the operation names stay exempt at
+this level because the faults they can carry there are already told by `OperationOf` (a second operation
+field) and `ParentNamedBy` (a `parent` on a patch or a remove), and a test would otherwise be told two faults
+for one mistake.
+
+**Evidence.**
+
+- Fast gate: `GREEN in 21.5s` (build 7.2s, tests (fast) 12.0s, guard scan 2.2s), with the same four notes for
+  review as before this task and none added.
+- `DefOperationTests.Of_AFieldOfTheDefWrittenBesideAnOperation_SaysSoNamingWhereItBelongs`, one case per
+  operation (`add`, `replace`, `patch`, `remove`): each reports exactly one fault,
+  `unknown-field` in the binding stage, in the mod's pack at line 5, naming the field and the operation. Red
+  first for the right reason: all four cases reported no fault at all before the change.
+- `ContentValidateResolvingTests.ContentValidate_APackSetSeededWithOneBoundaryFault_ExitsOne_AndReportsItAtItsLine`
+  gained the case `a field of the def written beside the operation`, so the form is proved through the verb
+  too: 13 cases, all green (225 ms).
+- Acceptance 2 (the adversary's three probes): the `patch`, `add` and `remove` cases above are those probes.
+  The value never takes effect and never vanishes silently - the load reports a fault and `econ content
+  validate` exits 1.
+- Acceptance 3: unchanged and green - `DefBinderTests.Bind_AFieldNameInTheWrongCase_IsAnUnknownField` (a
+  declaring def's own unknown field), `Of_APatchBodyWithAFaultOfItsOwn_ReportsItInTheBindingStage`,
+  `Of_APatchBodyThatNamesOneFieldOfMany_IsNoFaultAtAll` and `Of_AReplaceThatNamesAParent_Resolves` (a
+  legitimate operation entry with a `parent`, which asserts no errors at all).
+- The fuzz generators needed no change: `DefResolvingFuzzTests` writes every operation entry through
+  `Operation(type, id, op, fields)`, which puts the fields in the body, so no generated entry carries a stray
+  field; `DefSetFuzzTests` writes no operations. Both green in the fast run.
+
+**Looked at.** The verb's own JSON for a mod that writes `"count": 99` beside its patch, read out of the new
+CLI case (the def types reach `econ content validate` in-process until the mod loader exists, so the test
+prints what the verb wrote). Exit code 1, one fault, at the entry's line and the stray field's column:
+
+```json
+{"ok":false,"gameVersion":null,"gameVersionsChecked":false,"defsChecked":true,
+ "packs":{"total":2,"skipped":0,"limit":50,"shown":[{"id":"base",...},{"id":"mod",...}]},
+ "errors":{"total":1,"skipped":0,"limit":50,"shown":[
+   {"stage":"binding","kind":"unknown-field","pack":"mod","path":"defs/things.json","line":2,"column":55,
+    "message":"'count' is a field of the def, so it goes inside the 'patch' and not beside it",
+    "ids":["sample:thing","sample:thing-001","patch"]}]}}
+```
+
+**Also in this task.** `DefOperationTests.TheBodyOf` now takes the ID it writes, because an `add`'s body is a
+whole def and this task's cases add under an ID no pack declares; it wrote `Thing` into every body before,
+which an `add` of a new ID cannot use. Its one existing call site passes `Thing` and is unchanged in effect.
+
+**Notes for review.** None added by this task.
 
 **Follow-ups.** None new.
