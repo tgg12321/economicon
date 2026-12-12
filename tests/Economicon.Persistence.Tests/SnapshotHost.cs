@@ -17,6 +17,9 @@ internal sealed class SnapshotHost : IDisposable
     /// <summary>The entity-ID bound every world a snapshot test builds is given.</summary>
     internal const int MaximumLiveEntityIds = 32;
 
+    /// <summary>The most payload bytes a command of these worlds carries.</summary>
+    internal const int CommandPayloadByteLimit = 64;
+
     private readonly MemoryStream _written = new();
     private readonly JobScheduler _jobs;
     private readonly int _checkpointInterval;
@@ -60,7 +63,12 @@ internal sealed class SnapshotHost : IDisposable
 
     internal Profiler Profiler { get; }
 
-    internal World Build(params IReadOnlyList<IModule> modules) =>
+    internal World Build(params IReadOnlyList<IModule> modules) => Builder(modules).Build();
+
+    /// <summary>
+    /// What the world is built from, for a test that records the inputs of the run as well as running it.
+    /// </summary>
+    internal WorldBuilder Builder(params IReadOnlyList<IModule> modules) =>
         new WorldBuilder(modules)
         {
             Seed = new WorldSeed(_seed),
@@ -79,8 +87,8 @@ internal sealed class SnapshotHost : IDisposable
             EventCapacity = _eventCapacity,
             CommandCapacity = 32,
             CommandPayloadByteCapacity = 1024,
-            CommandPayloadByteLimit = 64,
-        }.Build();
+            CommandPayloadByteLimit = CommandPayloadByteLimit,
+        };
 
     public void Dispose()
     {

@@ -78,3 +78,78 @@ Economicon.Persistence.CommandLogWriter.Flush() -> void
 Economicon.Persistence.CommandLogWriter.Record(in Economicon.Sim.Command command) -> void
 Economicon.Persistence.CommandLogWriter.RecordedCommandCount.get -> long
 const Economicon.Persistence.CommandLogWriter.DefaultBufferByteCapacity = 65536 -> int
+Economicon.Persistence.ReplayModule
+Economicon.Persistence.ReplayModule.Deconstruct(out Economicon.Core.NamespacedId Id, out Economicon.Sim.ModuleVersion Version) -> void
+Economicon.Persistence.ReplayModule.Equals(Economicon.Persistence.ReplayModule other) -> bool
+Economicon.Persistence.ReplayModule.Id.get -> Economicon.Core.NamespacedId
+Economicon.Persistence.ReplayModule.Id.init -> void
+Economicon.Persistence.ReplayModule.ReplayModule() -> void
+Economicon.Persistence.ReplayModule.ReplayModule(Economicon.Core.NamespacedId Id, Economicon.Sim.ModuleVersion Version) -> void
+Economicon.Persistence.ReplayModule.Version.get -> Economicon.Sim.ModuleVersion
+Economicon.Persistence.ReplayModule.Version.init -> void
+override Economicon.Persistence.ReplayModule.GetHashCode() -> int
+static Economicon.Persistence.ReplayModule.operator !=(Economicon.Persistence.ReplayModule left, Economicon.Persistence.ReplayModule right) -> bool
+static Economicon.Persistence.ReplayModule.operator ==(Economicon.Persistence.ReplayModule left, Economicon.Persistence.ReplayModule right) -> bool
+~override Economicon.Persistence.ReplayModule.Equals(object obj) -> bool
+~override Economicon.Persistence.ReplayModule.ToString() -> string
+Economicon.Persistence.ReplayCheckpoint
+Economicon.Persistence.ReplayCheckpoint.Deconstruct(out long Tick, out ulong Hash) -> void
+Economicon.Persistence.ReplayCheckpoint.Equals(Economicon.Persistence.ReplayCheckpoint other) -> bool
+Economicon.Persistence.ReplayCheckpoint.Hash.get -> ulong
+Economicon.Persistence.ReplayCheckpoint.Hash.init -> void
+Economicon.Persistence.ReplayCheckpoint.ReplayCheckpoint() -> void
+Economicon.Persistence.ReplayCheckpoint.ReplayCheckpoint(long Tick, ulong Hash) -> void
+Economicon.Persistence.ReplayCheckpoint.Tick.get -> long
+Economicon.Persistence.ReplayCheckpoint.Tick.init -> void
+override Economicon.Persistence.ReplayCheckpoint.GetHashCode() -> int
+static Economicon.Persistence.ReplayCheckpoint.operator !=(Economicon.Persistence.ReplayCheckpoint left, Economicon.Persistence.ReplayCheckpoint right) -> bool
+static Economicon.Persistence.ReplayCheckpoint.operator ==(Economicon.Persistence.ReplayCheckpoint left, Economicon.Persistence.ReplayCheckpoint right) -> bool
+~override Economicon.Persistence.ReplayCheckpoint.Equals(object obj) -> bool
+~override Economicon.Persistence.ReplayCheckpoint.ToString() -> string
+Economicon.Persistence.ReplayWorldInputs
+Economicon.Persistence.ReplayWorldInputs.<Clone>$() -> Economicon.Persistence.ReplayWorldInputs!
+Economicon.Persistence.ReplayWorldInputs.CheckpointInterval.get -> int
+Economicon.Persistence.ReplayWorldInputs.CheckpointInterval.init -> void
+Economicon.Persistence.ReplayWorldInputs.ChunkSize.get -> int
+Economicon.Persistence.ReplayWorldInputs.ChunkSize.init -> void
+Economicon.Persistence.ReplayWorldInputs.CommandCapacity.get -> int
+Economicon.Persistence.ReplayWorldInputs.CommandCapacity.init -> void
+Economicon.Persistence.ReplayWorldInputs.CommandPayloadByteCapacity.get -> int
+Economicon.Persistence.ReplayWorldInputs.CommandPayloadByteCapacity.init -> void
+Economicon.Persistence.ReplayWorldInputs.CommandPayloadByteLimit.get -> int
+Economicon.Persistence.ReplayWorldInputs.CommandPayloadByteLimit.init -> void
+Economicon.Persistence.ReplayWorldInputs.Equals(Economicon.Persistence.ReplayWorldInputs? other) -> bool
+Economicon.Persistence.ReplayWorldInputs.EventCapacity.get -> int
+Economicon.Persistence.ReplayWorldInputs.EventCapacity.init -> void
+Economicon.Persistence.ReplayWorldInputs.MaximumLiveEntityIds.get -> int
+Economicon.Persistence.ReplayWorldInputs.MaximumLiveEntityIds.init -> void
+Economicon.Persistence.ReplayWorldInputs.ReplayWorldInputs() -> void
+Economicon.Persistence.ReplayWorldInputs.Seed.get -> Economicon.Core.WorldSeed
+Economicon.Persistence.ReplayWorldInputs.Seed.init -> void
+Economicon.Persistence.ReplayWorldInputs.StartingEntityCommands.get -> int
+Economicon.Persistence.ReplayWorldInputs.StartingEntityCommands.init -> void
+Economicon.Persistence.ReplayWorldInputs.StartingEntityRows.get -> int
+Economicon.Persistence.ReplayWorldInputs.StartingEntityRows.init -> void
+override Economicon.Persistence.ReplayWorldInputs.Equals(object? obj) -> bool
+override Economicon.Persistence.ReplayWorldInputs.GetHashCode() -> int
+override Economicon.Persistence.ReplayWorldInputs.ToString() -> string!
+static Economicon.Persistence.ReplayWorldInputs.Of(Economicon.Sim.WorldBuilder! world) -> Economicon.Persistence.ReplayWorldInputs!
+static Economicon.Persistence.ReplayWorldInputs.operator !=(Economicon.Persistence.ReplayWorldInputs? left, Economicon.Persistence.ReplayWorldInputs? right) -> bool
+static Economicon.Persistence.ReplayWorldInputs.operator ==(Economicon.Persistence.ReplayWorldInputs? left, Economicon.Persistence.ReplayWorldInputs? right) -> bool
+Economicon.Persistence.ReplayWriter
+Economicon.Persistence.ReplayWriter.Checkpoint(long tick, ulong hash) -> void
+Economicon.Persistence.ReplayWriter.CheckpointCount.get -> long
+Economicon.Persistence.ReplayWriter.Dispose() -> void
+Economicon.Persistence.ReplayWriter.Flush() -> void
+Economicon.Persistence.ReplayWriter.Record(in Economicon.Sim.Command command) -> void
+Economicon.Persistence.ReplayWriter.RecordedCommandCount.get -> long
+Economicon.Persistence.ReplayWriter.ReplayWriter(System.IO.Stream! output, Economicon.Persistence.ReplayWorldInputs! inputs, System.Collections.Generic.IReadOnlyList<Economicon.Persistence.ReplayModule>! modules, System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>! commandTypes) -> void
+const Economicon.Persistence.ReplayWriter.Format = 1 -> int
+Economicon.Persistence.Replay
+Economicon.Persistence.Replay.Checkpoints.get -> System.Collections.Generic.IReadOnlyList<Economicon.Persistence.ReplayCheckpoint>!
+Economicon.Persistence.Replay.CommandLog.get -> System.ReadOnlyMemory<byte>
+Economicon.Persistence.Replay.Modules.get -> System.Collections.Generic.IReadOnlyList<Economicon.Persistence.ReplayModule>!
+Economicon.Persistence.Replay.SimulationVersion.get -> int
+Economicon.Persistence.Replay.Version.get -> int
+Economicon.Persistence.Replay.WorldInputs.get -> Economicon.Persistence.ReplayWorldInputs!
+static Economicon.Persistence.Replay.ReadFrom(System.IO.Stream! input) -> Economicon.Persistence.Replay!

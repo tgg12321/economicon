@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+using Economicon.Sim;
+
+namespace Economicon.Persistence;
+
+/// <summary>
+/// Records a replay of a world as it runs (design section 6): what the world was built from, the commands its
+/// ticks applied and the state hash of every checkpoint tick, written as
+/// <see cref="ReplayFormat"/> lays them out. A run that fails leaves everything up to the failure, because
+/// nothing is written at close that a reader needs.
+/// </summary>
+/// <remarks>
+/// The command log a replay carries is written by <see cref="CommandLogWriter"/> itself, into chunks of this
+/// file rather than a file of its own, so the bytes a replay holds are the bytes of the run's own
+/// <c>commands.ecmd</c> and one reader reads both. A command and a checkpoint cost no allocation.
+/// </remarks>
+public sealed class ReplayWriter : IDisposable
+{
+    /// <summary>The version of the layout this build writes.</summary>
+    public const int Format = ReplayFormat.Version;
+
+    private readonly ByteWriter _checkpoint =
+        new(ReplayFormat.ChunkHeaderBytes + ReplayFormat.CheckpointBytes,
+            ReplayFormat.ChunkHeaderBytes + ReplayFormat.CheckpointBytes);
+
+    private readonly Stream _output;
+    private readonly CommandChunks _chunks;
+    private readonly CommandLogWriter _commands;
+
+    /// <summary>
+    /// Writes the head of a replay of a world built from <paramref name="inputs"/> and
+    /// <paramref name="modules"/>, and stands ready for the run's first command.
+    /// </summary>
+    /// <param name="output">Where the replay is written; it stays open.</param>
+    /// <param name="inputs">What the world was built from.</param>
+    /// <param name="modules">The world's modules with their versions, in registration order.</param>
+    /// <param name="commandTypes">The command types the run carries, as the command log names them.</param>
+    /// <exception cref="ByteFormatException">The modules take more bytes to name than a head holds.</exception>
+    public ReplayWriter(
+        Stream output,
+        ReplayWorldInputs inputs,
+        IReadOnlyList<ReplayModule> modules,
+        IReadOnlyList<NamespacedId> commandTypes)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(inputs);
+        ArgumentNullException.ThrowIfNull(modules);
+
+        _output = output;
+        WriteTheHead(inputs, modules);
+        _chunks = new CommandChunks(output);
+        _commands = new CommandLogWriter(
+            _chunks,
+            commandTypes,
+            inputs.CommandPayloadByteLimit,
+            CommandLogWriter.DefaultBufferByteCapacity);
+    }
+
+    /// <summary>How many commands the replay has recorded.</summary>
+    public long RecordedCommandCount => _commands.RecordedCommandCount;
+
+    /// <summary>How many checkpoints the replay has recorded.</summary>
+    public long CheckpointCount { get; private set; }
+
+    /// <summary>
+    /// Records a command the run applied, in the order its ticks applied them.
+    /// </summary>
+    /// <exception cref="ByteFormatException">
+    /// The payload is over the limit the replay's head and command log name.
+    /// </exception>
+    public void Record(in Command command) => _commands.Record(in command);
+
+    /// <summary>Records the state hash the run was at after <paramref name="tick"/>.</summary>
+    public void Checkpoint(long tick, ulong hash)
+    {
+        _checkpoint.Clear();
+        _checkpoint.WriteByte(ReplayFormat.CheckpointChunk);
+        _checkpoint.WriteUInt32(ReplayFormat.CheckpointBytes);
+        _checkpoint.WriteInt64(tick);
+        _checkpoint.WriteUInt64(hash);
+        _output.Write(_checkpoint.Written);
+        CheckpointCount++;
+    }
+
+    /// <summary>Writes out the commands the replay holds buffered, so the file is whole as far as the run got.</summary>
+    public void Flush()
+    {
+        _commands.Flush();
+        _output.Flush();
+    }
+
+    /// <summary>Writes out what is buffered. The stream stays open for its owner to close.</summary>
+    public void Dispose() => _commands.Dispose();
+
+    private void WriteTheHead(ReplayWorldInputs inputs, IReadOnlyList<ReplayModule> modules)
+    {
+        var head = new ByteWriter(ReplayFormat.HeadByteLimit);
+        head.WriteRawBytes(ReplayFormat.Magic);
+        head.WriteByte(ReplayFormat.Version);
+        head.WriteUInt32(EngineInfo.SimulationVersion);
+        head.WriteCount(modules.Count);
+        foreach (var module in modules)
+        {
+            head.WriteNamespacedId(module.Id);
+            head.WriteInt32(module.Version.Major);
+            head.WriteInt32(module.Version.Minor);
+            head.WriteInt32(module.Version.Patch);
+        }
+
+        head.WriteUInt64(inputs.Seed.Value);
+        head.WriteInt32(inputs.ChunkSize);
+        head.WriteInt32(inputs.MaximumLiveEntityIds);
+        head.WriteInt32(inputs.StartingEntityRows);
+        head.WriteInt32(inputs.StartingEntityCommands);
+        head.WriteInt32(inputs.CheckpointInterval);
+        head.WriteInt32(inputs.CommandCapacity);
+        head.WriteInt32(inputs.CommandPayloadByteCapacity);
+        head.WriteInt32(inputs.CommandPayloadByteLimit);
+        head.WriteInt32(inputs.EventCapacity);
+        _output.Write(head.Written);
+    }
+
+    /// <summary>
+    /// The command log's stream: every write the log makes becomes one chunk of the replay, so the log's own
+    /// buffer is the only one in the way and its bytes reach the file unchanged.
+    /// </summary>
+    private sealed class CommandChunks(Stream output) : Stream
+    {
+        private readonly ByteWriter _header =
+            new(ReplayFormat.ChunkHeaderBytes, ReplayFormat.ChunkHeaderBytes);
+
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            if (buffer.IsEmpty)
+            {
+                return;
+            }
+
+            _header.Clear();
+            _header.WriteByte(ReplayFormat.CommandLogChunk);
+            _header.WriteUInt32((uint)buffer.Length);
+            output.Write(_header.Written);
+            output.Write(buffer);
+        }
+
+        public override void Write(byte[] buffer, int offset, int count) =>
+            Write(buffer.AsSpan(offset, count));
+
+        public override void Flush() => output.Flush();
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
+}

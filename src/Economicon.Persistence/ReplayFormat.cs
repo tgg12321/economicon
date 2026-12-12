@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Economicon.Persistence;
+
+/// <summary>
+/// The layout of a replay file, <c>replay.erpl</c> (design section 6, documented in
+/// <c>docs/formats/replay-file.md</c>): a head that says what run this is and what it was built from, then
+/// chunks of the run itself to the end of the file.
+/// </summary>
+/// <remarks>
+/// <code>
+/// head, once, identity first so a refusal needs only the first bytes:
+///   "ERPL"                         the four opening bytes
+///   u8    format version           this layout's own version
+///   u32   simulation version       the engine behaviour the run was recorded on
+///   u32   module count             then, for each module in registration order:
+///     u32 + bytes                    its 'pack:name' ID
+///     i32, i32, i32                  its version: major, minor, patch
+///   u64   seed                     then the world inputs the run was built from, in one fixed order
+///   i32   chunk size
+///   i32   maximum live entity IDs
+///   i32   starting entity rows
+///   i32   starting entity commands
+///   i32   checkpoint interval
+///   i32   command capacity
+///   i32   command payload byte capacity
+///   i32   command payload byte limit
+///   i32   event capacity
+///
+/// then chunks to the end of the file, each:
+///   u8    kind
+///   u32 + bytes                    the chunk's bytes
+///
+/// a command-log chunk carries a stretch of the command log's own bytes; the chunks of a replay, joined in
+/// the order they appear, are the bytes a run writes to its 'commands.ecmd'. A checkpoint chunk carries one
+/// i64 tick and the u64 state hash of that tick. Chunks of one kind are in the order the run produced them;
+/// the two kinds interleave as the log's buffer happens to fill.
+/// </code>
+/// A chunk says how long it is before it says anything else, so a reader can step over a kind it does not
+/// know: a later build may add a kind without raising the format version, and only a change that breaks a
+/// reader of this version raises it.
+/// </remarks>
+internal static class ReplayFormat
+{
+    /// <summary>The version of this layout, raised when a change breaks a reader of the version before.</summary>
+    internal const int Version = 1;
+
+    /// <summary>A chunk of the command log's own bytes.</summary>
+    internal const byte CommandLogChunk = 1;
+
+    /// <summary>A chunk of one tick and the state hash it was checked at.</summary>
+    internal const byte CheckpointChunk = 2;
+
+    /// <summary>How many bytes a chunk takes before its own: its kind and its length.</summary>
+    internal const int ChunkHeaderBytes = sizeof(byte) + sizeof(uint);
+
+    /// <summary>How many bytes a checkpoint chunk carries: the tick and the hash of it.</summary>
+    internal const int CheckpointBytes = sizeof(long) + sizeof(ulong);
+
+    /// <summary>
+    /// The most bytes a head takes, which bounds the module list a replay may name rather than the file.
+    /// </summary>
+    internal const int HeadByteLimit = 64 * 1024;
+
+    internal static ReadOnlySpan<byte> Magic => "ERPL"u8;
+}
