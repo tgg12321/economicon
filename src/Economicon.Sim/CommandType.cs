@@ -20,4 +20,10 @@ internal abstract class CommandType(NamespacedId id, NamespacedId module)
     /// action's own validation accepted it.
     /// </summary>
     internal abstract ActionVerdict Apply(in SystemContext context, ReadOnlySpan<byte> payload);
+
+    /// <summary>
+    /// Whether <paramref name="payload"/> reads as the action's input, which is the first thing
+    /// <see cref="Apply"/> asks of it: what a host checks bytes of its own by before it submits them.
+    /// </summary>
+    internal abstract bool PayloadReads(ReadOnlySpan<byte> payload);
 }

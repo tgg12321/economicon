@@ -1,0 +1,22 @@
+{
+  "formatVersion": 2,
+  "name": "testmod:dispatch-desk-orders",
+  "modules": [{ "id": "testmod:dispatch-desk", "version": "1.0.0" }],
+  "seed": 7,
+  "ticks": 4,
+  "slots": 2,
+  "settings": {
+    "checkpointInterval": 1,
+    "pageSize": 10
+  },
+  "commands": [
+    { "slot": 0, "afterTick": 0, "type": "testmod:dispatch", "payload": "010000000400000000000000" },
+    { "slot": 1, "afterTick": 1, "type": "testmod:dispatch", "payload": "010000000700000000000000" }
+  ],
+  "assertions": [
+    { "select": "testmod:desk/1/0", "expected": 0, "tick": 0 },
+    { "select": "testmod:desk/1/0", "expected": 4, "tick": 1 },
+    { "select": "testmod:desk/1/0", "expected": 4, "tick": 3 },
+    { "select": "testmod:desk/0/0", "expected": 4, "tick": 3 }
+  ]
+}

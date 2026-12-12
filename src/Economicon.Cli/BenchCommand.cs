@@ -19,15 +19,6 @@ internal static class BenchCommand
         "the stored baseline is information: a difference from it does not fail the run, and "
         + "--against <commit> is how a slowdown is judged.";
 
-    // The host is read for bench alone and not where the program starts, so econ info and econ diag still run
-    // on a machine whose CPU model cannot be read (questions.md, A12). The suite is disposed after the pass:
-    // it holds what the pass made.
-    internal static int OfTheEnginesSuite(string[] options, TextWriter output, TextWriter error, TimeProvider time)
-    {
-        using var engine = new EngineSuite();
-        return Run(options, output, error, time, BenchmarkHost.OfThisProcess, engine.Scenarios());
-    }
-
     // The suite first, then the options, as the usage line says: a word starting with '-' in the suite's place
     // is a mistyped option and not a suite nothing belongs to.
     internal static int Run(
@@ -59,6 +50,14 @@ internal static class BenchCommand
         return RunSuite(asked, output, error, time, host, scenarios);
     }
 
+    // Said the same way wherever it is found: by the verb, when nothing handed in belongs to the suite, and
+    // before a suite is made, when neither of the engine's own two was named (BenchSuites).
+    internal static int UnknownSuite(TextWriter error, string suite, string suites)
+    {
+        error.WriteLine($"Unknown suite '{suite}'. Suites: {suites}");
+        return ExitCode.UsageError;
+    }
+
     private static int Usage(TextWriter error, string[] options)
     {
         error.WriteLine(
@@ -84,8 +83,7 @@ internal static class BenchCommand
         var ofTheSuite = ScenariosOfTheSuite(options.Suite, scenarios);
         if (ofTheSuite.Count == 0)
         {
-            error.WriteLine($"Unknown suite '{options.Suite}'. Suites: {SuiteNames(scenarios)}");
-            return ExitCode.UsageError;
+            return UnknownSuite(error, options.Suite, SuiteNames(scenarios));
         }
 
         // The host and the baselines are read only once the command line and the suite hold up, so a usage
@@ -230,12 +228,12 @@ internal static class BenchCommand
                 // The files were checked before the first tick, so only something that happened since can
                 // bring us here. What the scenario measured is printed before the error all the same: it cost
                 // the whole pass and nothing is left of it otherwise.
-                WhatThePassLeft(scenario, judgement, recorded: null, time)
+                PassLeft.Of(scenario, judgement, recorded: null, time)
                     .WriteTo(text, recording: false);
                 return AnEngineError(error, cannotWrite.Message);
             }
 
-            var reported = WhatThePassLeft(scenario, judgement, recorded, time);
+            var reported = PassLeft.Of(scenario, judgement, recorded, time);
             scenarios.Add(reported);
             reported.WriteTo(text, recording is not null);
         }
@@ -263,37 +261,6 @@ internal static class BenchCommand
         return judgement;
     }
 
-    // What the scenario says about its own pass goes beside what the verb made of it. All read after the
-    // pass, so nothing a scenario does to say what it produced, what it counted, what its systems took or
-    // what its world's state came to is measured. A scenario that ran a world hands over its systems' raw
-    // times; the numbers a report carries are taken from them here, by the rule a tick's are taken by.
-    private static ScenarioReport WhatThePassLeft(
-        BenchmarkScenario scenario, ScenarioJudgement judgement, RecordedRun? recorded, TimeProvider time) =>
-        ScenarioReport.Of(
-            judgement,
-            recorded,
-            scenario.Produced?.Invoke(),
-            scenario.Counts?.Invoke(),
-            SystemsOf(scenario, time),
-            scenario.StateHashes?.Invoke()) with
-        {
-            ParallelWork = scenario.ParallelWork,
-            LastTick = LastTickOf(scenario),
-        };
-
-    // What the pass's last tick reported about itself, as an object of the report rather than text in it.
-    // Cloned off the document that parsed it, which is thrown away here: the element outlives it.
-    private static JsonElement? LastTickOf(BenchmarkScenario scenario)
-    {
-        if (scenario.LastTickJson?.Invoke() is not { } reported)
-        {
-            return null;
-        }
-
-        using var parsed = JsonDocument.Parse(reported);
-        return parsed.RootElement.ValueKind == JsonValueKind.Null ? null : parsed.RootElement.Clone();
-    }
-
     // One scenario's pass, or none when it threw: a scenario is a mod's code or a game's and may throw
     // anything, so anything is caught here and nowhere deeper - this pass is the verb's own boundary
     // (.claude/rules/code-quality.md).
@@ -309,13 +276,6 @@ internal static class BenchCommand
             return null;
         }
     }
-
-    // What each system of the world a scenario ran took, or none when it ran no world or its world has no
-    // systems. The times come in the units of the clock the scenario was handed, which is this one.
-    private static List<SystemReport>? SystemsOf(BenchmarkScenario scenario, TimeProvider time) =>
-        scenario.Systems?.Invoke() is { Count: > 0 } systems
-            ? SystemReport.Of(systems, time.TimestampFrequency)
-            : null;
 
     // The last lines of a pass that got all the way through: how many of the suite's scenarios passed, and
     // with --json the one object that is then the whole of standard output.

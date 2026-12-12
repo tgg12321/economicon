@@ -145,10 +145,10 @@ public sealed class SpritesLoad : IDisposable
     }
 
     /// <summary>SDL's name for the GPU backend the scene drew on, for the pass's report.</summary>
-    public string GpuBackend => _app.GpuBackend;
+    public string? GpuBackend => _app.GpuBackend;
 
     /// <summary>The GPU the scene drew on, for the pass's report.</summary>
-    public string GpuDevice => _app.GpuDevice;
+    public string? GpuDevice => _app.GpuDevice;
 
     /// <summary>
     /// The frames this load has drawn; none until the first tick. A pass that skipped a tick or ran one twice

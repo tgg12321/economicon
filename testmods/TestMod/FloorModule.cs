@@ -40,6 +40,13 @@ public sealed class FloorModule : IModule
     /// <summary>The ID of the system that warms the floor.</summary>
     public static NamespacedId System { get; } = new("testmod:heating");
 
+    /// <summary>
+    /// The ID of the publication of the floor's warmth, which is what a view of the mod's own subscribes to
+    /// (testmods/TestMod.Presentation). It carries the tick before's warmth beside each tick's, so a frame
+    /// between two ticks can blend between them.
+    /// </summary>
+    public static NamespacedId WarmthView { get; } = new("testmod:floor-warmth");
+
     /// <summary>The floor's rows read as a grid, which is what the mod registers its store with.</summary>
     public static GridShape Shape => new(Width, Height);
 
@@ -83,6 +90,14 @@ public sealed class FloorModule : IModule
         builder.AddSystem(new SystemDeclaration(System, SystemPhase.Update, new Heating(floor))
         {
             Writes = [Floor],
+        });
+
+        // The floor as a view of the mod's own reads it: the warmth column alone, declared as a read of the
+        // mod's own store, with the tick before's values for a frame to blend from.
+        builder.AddPublication(new PublicationDeclaration(WarmthView, new PublishedColumn(Floor, WarmthColumn))
+        {
+            Reads = [Floor],
+            PreviousValues = true,
         });
     }
 

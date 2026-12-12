@@ -1,0 +1,169 @@
+﻿// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Content;
+using NUnit.Framework;
+
+namespace Economicon.Quality.Tests;
+
+/// <summary>
+/// Every pack committed in this repo, read through the engine's own manifest reader and loaded through the
+/// one public loading call. Refusing a range no version could match tightens a field every pack already
+/// writes, and a dependency may now carry a range, so the packs on disk are the evidence that neither
+/// breaks any of them: they load in the order, with the reason for each place, that they loaded in before a
+/// dependency could name versions. The manifests are found by scanning rather than listed here, so a pack
+/// committed later is read the day it is written.
+/// </summary>
+public class CommittedPackTests
+{
+    /// <summary>
+    /// The one pack committed with a fault in it on purpose: a mod asking for versions of the base test
+    /// pack that the base test pack is not at. It is left out of the load order below and loaded with the
+    /// rest in the test under it, which is where that fault is the expected answer.
+    /// </summary>
+    private const string TheFolderOfThePackCommittedToFault = "testpack-mod-with-a-range-that-misses";
+
+    private const string TheIdOfThePackCommittedToFault = "testpack.asks-for-a-later-base";
+
+    /// <summary>The sample pack that brings the sample def types, which every sample data mod changes.</summary>
+    private const string TheSamplePack = "sample";
+
+    /// <summary>
+    /// Where each committed pack that means to load sits in the load order, and the reason it sits there:
+    /// the order `main` gives for the packs it has, with the two packs this repo gained when a dependency
+    /// could first name versions in their places (work/m3-pack-dependency-versions/progress.md, T6), and the
+    /// pair that showed a data mod changing input bindings (work/m4-platform-input/progress.md, T8). A pack
+    /// committed later belongs in this list, unless it is a sample data mod
+    /// (<see cref="TheOrderWithTheSamplesDataMods"/>).
+    /// </summary>
+    private static readonly string[] TheOrderTheCommittedPacksLoadIn =
+    [
+        "sample IdTieBreak -",
+        "testpack.base IdTieBreak -",
+        "testpack.a-mod FollowsDependency testpack.base",
+        "testpack.asks-for-any-version IdTieBreak -",
+        "testpack.asks-for-versions IdTieBreak -",
+        "testpack.bindings IdTieBreak -",
+        "testpack.rebind FollowsDependency testpack.bindings",
+        "testpack.z-mod IdTieBreak -",
+    ];
+
+    [Test]
+    public void Manifests_AreOnDiskWhereTheReadBelowLooksForThem()
+    {
+        // Without this the read could pass by finding nothing to read: a moved samples or packs folder would
+        // leave it reading an empty list of manifests.
+        Assert.That(Manifests(), Is.Not.Empty);
+    }
+
+    [Test]
+    public void Read_EveryPackCommittedInTheRepo_HasNoFault()
+    {
+        var faults = new List<string>();
+        foreach (var manifest in Manifests())
+        {
+            // The folder stands in for the pack's name, so a fault points at the manifest's place in the repo
+            // rather than at an ID the manifest may be the thing that got wrong.
+            var read = PackManifest.Read(RepoPathOf(Path.GetDirectoryName(manifest)!), File.ReadAllBytes(manifest));
+            if (read.Error is { } fault)
+            {
+                faults.Add(fault.ToString());
+            }
+        }
+
+        Assert.That(faults, Is.Empty);
+    }
+
+    [Test]
+    public void Open_EveryCommittedPackThatMeansToLoad_LoadsInTheOrderAndForTheReasonsItAlwaysHas()
+    {
+        using var packs = PackSet.Open([.. PackFolders().Where(IsNotThePackCommittedToFault)]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(packs.Ok, Is.True, Faults(packs));
+            Assert.That(Places(packs), Is.EqualTo(TheOrderWithTheSamplesDataMods()));
+        });
+    }
+
+    [Test]
+    public void Open_EveryCommittedPackIncludingTheOneCommittedToFault_FaultsOnThatPackAndNoOther()
+    {
+        using var packs = PackSet.Open([.. PackFolders()]);
+
+        var fault = packs.Errors.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.DependencyVersionMismatch));
+            Assert.That(fault.Where.Pack, Is.EqualTo(TheIdOfThePackCommittedToFault));
+
+            // A pack set with an ordering fault has no load order, so none of the packs beside it loads.
+            Assert.That(packs.Packs, Is.Empty);
+        });
+    }
+
+    /// <summary>
+    /// The order above with each sample data mod right after the sample pack whose content it changes, which
+    /// is the pack it depends on. A data mod is found on disk rather than named here, because no test but its
+    /// own may name one (<see cref="SamplePackNamesTests"/>). The repo commits one, so how two of them would
+    /// sit among themselves is not settled here.
+    /// </summary>
+    private static string[] TheOrderWithTheSamplesDataMods()
+    {
+        var order = TheOrderTheCommittedPacksLoadIn.ToList();
+        var afterTheSamplePack = order.IndexOf($"{TheSamplePack} IdTieBreak -") + 1;
+        order.InsertRange(
+            afterTheSamplePack, TheSamplesDataModIds().Select(id => $"{id} FollowsDependency {TheSamplePack}"));
+        return [.. order];
+    }
+
+    /// <summary>
+    /// The ID of every sample pack that is files alone: a sample folder with no project in it, which is what a
+    /// data mod is (the same rule <see cref="SamplePackNamesTests"/> finds them by).
+    /// </summary>
+    private static string[] TheSamplesDataModIds() =>
+    [
+        .. PackFolders()
+            .Where(static folder => RepoPathOf(folder).StartsWith("samples/", StringComparison.Ordinal)
+                && !Directory.EnumerateFiles(Path.GetDirectoryName(folder)!, "*.csproj").Any())
+            .Select(static folder => PackManifest
+                .Read(RepoPathOf(folder), File.ReadAllBytes(Path.Combine(folder, PackManifest.FileName)))
+                .Manifest!.Id)
+            .Order(StringComparer.Ordinal),
+    ];
+
+    /// <summary>Each committed pack as the loading call takes it: the folder its manifest sits in.</summary>
+    private static string[] PackFolders() =>
+        [.. Manifests().Select(manifest => Path.GetDirectoryName(manifest)!)];
+
+    private static bool IsNotThePackCommittedToFault(string folder) =>
+        !string.Equals(Path.GetFileName(folder), TheFolderOfThePackCommittedToFault, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Each pack in load order as its ID, why it sits there and the pack it follows, which is written as a
+    /// dash for a pack that follows none.
+    /// </summary>
+    private static string[] Places(PackSet packs) =>
+    [
+        .. packs.Packs.Select(pack =>
+            $"{pack.Manifest.Id} {pack.Reason} {(pack.Follows.Length > 0 ? pack.Follows : "-")}"),
+    ];
+
+    private static string Faults(PackSet packs) => string.Join("; ", packs.Errors.Select(fault => fault.ToString()));
+
+    private static string[] Manifests() =>
+    [
+        .. Directory
+            .EnumerateFiles(Worktree.Root, PackManifest.FileName, SearchOption.AllDirectories)
+            .Where(static path => !IsBuildOutput(path))
+            .Select(RepoPathOf)
+            .Order(StringComparer.Ordinal)
+            .Select(path => Path.Combine(Worktree.Root, path)),
+    ];
+
+    private static bool IsBuildOutput(string path) =>
+        RepoPathOf(path).Contains("/bin/", StringComparison.Ordinal)
+        || RepoPathOf(path).Contains("/obj/", StringComparison.Ordinal);
+
+    private static string RepoPathOf(string path) =>
+        Path.GetRelativePath(Worktree.Root, path).Replace(Path.DirectorySeparatorChar, '/');
+}

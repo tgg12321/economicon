@@ -51,7 +51,6 @@ public sealed partial class EngineSuite : IDisposable
     private RngDrawsLoad? _rngDraws;
     private EntityIdsLoad? _entityIds;
     private HashLoad? _hashLoad;
-    private SerializeLoad? _serializeLoad;
 
     /// <summary>
     /// The ticks the latest pass of <c>diag-load</c> ran, warm-up and measured, counted by the zones each
@@ -122,13 +121,6 @@ public sealed partial class EngineSuite : IDisposable
     public long HashLoadUnwrittenStoreHashCount => _hashLoad?.UnwrittenStoreHashCount ?? 0;
 
     /// <summary>
-    /// How many records the latest pass of <c>serialize-load</c> read back as they were written; none until
-    /// it has run. A tick throws on the first record that is not, so the count says which ticks really ran
-    /// and that every read of every one of them was checked.
-    /// </summary>
-    public long SerializeLoadRecordsReadBack => _serializeLoad?.RecordsReadBack ?? 0;
-
-    /// <summary>
     /// The scenarios of both suites the engine brings, in the order one pass runs them (questions.md, A8).
     /// <c>econ bench</c> runs the ones whose pack is the suite it was asked for, so the rendering suite's
     /// scene (<see cref="SpritesLoadName"/>) takes no part in a pass of <see cref="Name"/>.
@@ -136,8 +128,9 @@ public sealed partial class EngineSuite : IDisposable
     public BenchmarkScenario[] Scenarios() =>
     [
         .. ScenariosOnTheTickThread(), .. JobsLoadOnOneThreadAndOnEight(), CoreLoadScenario(),
-        CommandLoadScenarioOf(), CoreLoadRunReportScenario(), .. CoreLoadWorldsVariants(),
-        .. SweepLoadPair(), SpritesLoadScenario(),
+        CommandLoadScenarioOf(), CoreLoadInSessionScenario(), CoreLoadRunReportScenario(),
+        .. CoreLoadWorldsVariants(), .. SweepLoadPair(), .. PublishLoadPair(), AutosaveLoadScenario(),
+        SpritesLoadScenario(),
     ];
 
     // The scenarios whose tick runs on the thread that calls it and no other. Apart from the two that hand
@@ -182,6 +175,9 @@ public sealed partial class EngineSuite : IDisposable
         EntityLoadScenario(),
         ContentReadScenario(),
         RulesLoadScenario(),
+        DefsLookupScenario(),
+        ContentLoadScenario(),
+        PatchedContentLoadScenario(),
     ];
 
     // A pass's schedulers and its logs have threads of their own, which end with the suite.
@@ -197,12 +193,15 @@ public sealed partial class EngineSuite : IDisposable
         _coreLoadLog?.Dispose();
         _commandLoadMetrics?.Dispose();
         _commandLoadLog?.Dispose();
+        DisposeCoreLoadInSession();
         _fieldImage?.Dispose();
         _runReport?.Dispose();
         DisposeSweepLoad();
         DisposeSpritesLoad();
+        _autosaveLoad?.Dispose();
         DisposeJobsLoad();
         DisposeCoreLoadWorlds();
+        this.DisposePublishLoad();
         _worldJobs.Dispose();
 
         // Last: the run folders of every pass that wrote any are in it, and their files are closed above.
@@ -222,17 +221,6 @@ public sealed partial class EngineSuite : IDisposable
             // How many times the pass's ticks hashed the store no tick writes, a number in a field of its
             // own: 0 says a large store that did not change cost the pass nothing (goal.md, item 4).
             Counts = HashLoadCounts,
-        };
-
-    private BenchmarkScenario SerializeLoadScenario() =>
-        new(
-            $"{Name}:serialize-load", SerializeLoadWarmUpTicks, SerializeLoadMeasuredTicks, SerializeLoadBudget,
-            StartSerializeLoad)
-        {
-            // The records the pass read back as they were written, a thousand a tick: the report then says
-            // which ticks really ran (work/m2-binary-format/goal.md, *Agents decide*, on whether a scenario
-            // reports extra numbers).
-            Produced = () => FormattableString.Invariant($"{SerializeLoadRecordsReadBack}"),
         };
 
     // What a world scenario's latest pass took per system, and nothing before it has run. Every world
@@ -341,16 +329,6 @@ public sealed partial class EngineSuite : IDisposable
     {
         var load = new HashLoad();
         _hashLoad = load;
-
-        return load.RunTick;
-    }
-
-    // A pass of its own for every start, as the ones above have: the records and the buffer a pass writes
-    // into are made in its own start, and the count read after a pass is that pass's alone.
-    private Action<long> StartSerializeLoad(TimeProvider time)
-    {
-        var load = new SerializeLoad();
-        _serializeLoad = load;
 
         return load.RunTick;
     }

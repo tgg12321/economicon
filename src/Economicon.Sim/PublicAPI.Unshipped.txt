@@ -450,6 +450,185 @@ static Economicon.Sim.CommandLoadOrder.operator ==(Economicon.Sim.CommandLoadOrd
 ~override Economicon.Sim.CommandLoadEvent.ToString() -> string
 ~override Economicon.Sim.CommandLoadOrder.Equals(object obj) -> bool
 ~override Economicon.Sim.CommandLoadOrder.ToString() -> string
+Economicon.Sim.TableStore.ReadBytes(System.ReadOnlySpan<byte> bytes) -> void
+Economicon.Sim.Component.ReadBytes(System.ReadOnlySpan<byte> bytes) -> void
+Economicon.Sim.IStateStore.WrittenSinceItsLastHash.get -> bool
+Economicon.Sim.World.EntityCommandBufferIsEmpty.get -> bool
+Economicon.Sim.World.RunningSystem.get -> Economicon.Core.NamespacedId
+Economicon.Sim.Component.WrittenSinceItsLastHash.get -> bool
+Economicon.Sim.TableStore.WrittenSinceItsLastHash.get -> bool
+Economicon.Sim.ISavedWorldState
+Economicon.Sim.ISavedWorldState.GetQueuedCommand(int index) -> Economicon.Sim.Command
+Economicon.Sim.ISavedWorldState.QueuedCommandCount.get -> int
+Economicon.Sim.ISavedWorldState.Seed.get -> Economicon.Core.WorldSeed
+Economicon.Sim.ISavedWorldState.StoreBytesAt(int index) -> System.ReadOnlySpan<byte>
+Economicon.Sim.ISavedWorldState.StoreCount.get -> int
+Economicon.Sim.ISavedWorldState.StoreIdAt(int index) -> Economicon.Core.NamespacedId
+Economicon.Sim.ISavedWorldState.StoreWrittenMarkAt(int index) -> bool
+Economicon.Sim.ISavedWorldState.Tick.get -> long
+Economicon.Sim.World.Restore(Economicon.Sim.ISavedWorldState! saved) -> void
+Economicon.Sim.AutosaveLoadModule
+Economicon.Sim.AutosaveLoadModule.AutosaveLoadModule() -> void
+Economicon.Sim.AutosaveLoadModule.AutosaveLoadModule(int gridWidth, int gridHeight) -> void
+Economicon.Sim.AutosaveLoadModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.AutosaveLoadModule.FillStep.get -> Economicon.Sim.Tunable<long>!
+Economicon.Sim.AutosaveLoadModule.Grid.get -> Economicon.Sim.TableStore!
+Economicon.Sim.AutosaveLoadModule.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.AutosaveLoadModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
+Economicon.Sim.AutosaveLoadModule.Rows.get -> int
+Economicon.Sim.AutosaveLoadModule.Shape.get -> Economicon.Sim.GridShape
+Economicon.Sim.AutosaveLoadModule.Version.get -> Economicon.Sim.ModuleVersion
+const Economicon.Sim.AutosaveLoadModule.Columns = 4 -> int
+const Economicon.Sim.AutosaveLoadModule.ScenarioGridHeight = 1000 -> int
+const Economicon.Sim.AutosaveLoadModule.ScenarioGridWidth = 1000 -> int
+static Economicon.Sim.AutosaveLoadModule.FillStepId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.AutosaveLoadModule.GridId.get -> Economicon.Core.NamespacedId
 Economicon.Sim.Component.FieldCount.get -> int
 Economicon.Sim.Component.FieldTypeAt(int field) -> System.Type!
 Economicon.Sim.Component.TryReadField(Economicon.Core.EntityId entity, int field, out long value) -> bool
+Economicon.Sim.PublicationHandover<T>
+Economicon.Sim.PublicationHandover<T>.BufferCount.get -> int
+Economicon.Sim.PublicationHandover<T>.PublicationHandover(int bufferCount, int rowCapacity, bool previousValues = false) -> void
+Economicon.Sim.PublicationHandover<T>.Publish(long tick, int rowCount) -> void
+Economicon.Sim.PublicationHandover<T>.ReaderWaits.get -> long
+Economicon.Sim.PublicationHandover<T>.Release() -> void
+Economicon.Sim.PublicationHandover<T>.RowCapacity.get -> int
+Economicon.Sim.PublicationHandover<T>.RowsToFill() -> System.Span<T>
+Economicon.Sim.PublicationHandover<T>.SimWaits.get -> long
+Economicon.Sim.PublicationHandover<T>.TryTake(out Economicon.Sim.PublishedRows<T> publication) -> bool
+Economicon.Sim.PublishedRows<T>
+Economicon.Sim.PublishedRows<T>.PublishedRows() -> void
+Economicon.Sim.PublishedRows<T>.PublishedRows(long tick, System.ReadOnlySpan<T> rows, long previousTick, System.ReadOnlySpan<T> previous) -> void
+Economicon.Sim.PublishedRows<T>.Rows.get -> System.ReadOnlySpan<T>
+Economicon.Sim.PublishedRows<T>.Tick.get -> long
+const Economicon.Sim.PublicationHandover<T>.MinimumBufferCount = 3 -> int
+const Economicon.Sim.PublicationHandover<T>.NothingPublished = -1 -> long
+Economicon.Sim.World.CommandTypeCount.get -> int
+Economicon.Sim.World.GetCommandType(int order) -> Economicon.Core.NamespacedId
+Economicon.Sim.World.CommandPayloadReads(Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> bool
+Economicon.Sim.World.GetRejectedCommand(int index) -> Economicon.Sim.RejectedCommand
+Economicon.Sim.World.RejectedCommandCount.get -> int
+Economicon.Sim.RejectedCommand
+Economicon.Sim.RejectedCommand.RejectedCommand() -> void
+Economicon.Sim.RejectedCommand.RejectedCommand(long Tick, int PlayerSlot, long Sequence, Economicon.Core.NamespacedId Type, Economicon.Core.NamespacedId Reason) -> void
+Economicon.Sim.RejectedCommand.Deconstruct(out long Tick, out int PlayerSlot, out long Sequence, out Economicon.Core.NamespacedId Type, out Economicon.Core.NamespacedId Reason) -> void
+Economicon.Sim.RejectedCommand.Equals(Economicon.Sim.RejectedCommand other) -> bool
+Economicon.Sim.RejectedCommand.PlayerSlot.get -> int
+Economicon.Sim.RejectedCommand.PlayerSlot.init -> void
+Economicon.Sim.RejectedCommand.Reason.get -> Economicon.Core.NamespacedId
+Economicon.Sim.RejectedCommand.Reason.init -> void
+Economicon.Sim.RejectedCommand.Sequence.get -> long
+Economicon.Sim.RejectedCommand.Sequence.init -> void
+Economicon.Sim.RejectedCommand.Tick.get -> long
+Economicon.Sim.RejectedCommand.Tick.init -> void
+Economicon.Sim.RejectedCommand.Type.get -> Economicon.Core.NamespacedId
+Economicon.Sim.RejectedCommand.Type.init -> void
+override Economicon.Sim.RejectedCommand.GetHashCode() -> int
+static Economicon.Sim.RejectedCommand.operator !=(Economicon.Sim.RejectedCommand left, Economicon.Sim.RejectedCommand right) -> bool
+static Economicon.Sim.RejectedCommand.operator ==(Economicon.Sim.RejectedCommand left, Economicon.Sim.RejectedCommand right) -> bool
+~override Economicon.Sim.RejectedCommand.Equals(object obj) -> bool
+~override Economicon.Sim.RejectedCommand.ToString() -> string
+Economicon.Sim.TurnOrderMark
+Economicon.Sim.TurnOrderMark.Deconstruct(out int Mark) -> void
+Economicon.Sim.TurnOrderMark.Equals(Economicon.Sim.TurnOrderMark other) -> bool
+Economicon.Sim.TurnOrderMark.Mark.get -> int
+Economicon.Sim.TurnOrderMark.Mark.init -> void
+Economicon.Sim.TurnOrderMark.TurnOrderMark() -> void
+Economicon.Sim.TurnOrderMark.TurnOrderMark(int Mark) -> void
+Economicon.Sim.TurnOrderModule
+Economicon.Sim.TurnOrderModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.TurnOrderModule.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.TurnOrderModule.MarksApplied.get -> long
+Economicon.Sim.TurnOrderModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
+Economicon.Sim.TurnOrderModule.Trail.get -> long
+Economicon.Sim.TurnOrderModule.TurnOrderModule() -> void
+Economicon.Sim.TurnOrderModule.Version.get -> Economicon.Sim.ModuleVersion
+const Economicon.Sim.TurnOrderMark.ByteCount = 4 -> int
+const Economicon.Sim.TurnOrderModule.AppliedColumn = 1 -> int
+const Economicon.Sim.TurnOrderModule.HighestMark = 9 -> int
+const Economicon.Sim.TurnOrderModule.LowestMark = 1 -> int
+const Economicon.Sim.TurnOrderModule.NoSuchMark = "engine:turn-order-no-such-mark" -> string!
+const Economicon.Sim.TurnOrderModule.TrailBound = 1000000000000 -> long
+const Economicon.Sim.TurnOrderModule.TrailColumn = 0 -> int
+const Economicon.Sim.TurnOrderModule.TrailDigitValues = 10 -> int
+override Economicon.Sim.TurnOrderMark.GetHashCode() -> int
+static Economicon.Sim.TurnOrderMark.Read(ref Economicon.Core.ByteReader reader) -> Economicon.Sim.TurnOrderMark
+static Economicon.Sim.TurnOrderMark.Write(Economicon.Core.ByteWriter! writer, in Economicon.Sim.TurnOrderMark value) -> void
+static Economicon.Sim.TurnOrderMark.operator !=(Economicon.Sim.TurnOrderMark left, Economicon.Sim.TurnOrderMark right) -> bool
+static Economicon.Sim.TurnOrderMark.operator ==(Economicon.Sim.TurnOrderMark left, Economicon.Sim.TurnOrderMark right) -> bool
+static Economicon.Sim.TurnOrderModule.MarkId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.TurnOrderModule.TrailId.get -> Economicon.Core.NamespacedId
+~override Economicon.Sim.TurnOrderMark.Equals(object obj) -> bool
+~override Economicon.Sim.TurnOrderMark.ToString() -> string
+Economicon.Sim.IPublicationWriter<T>
+Economicon.Sim.IPublicationWriter<T>.Write(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values, System.Span<T> rows) -> void
+Economicon.Sim.IPublicationWriter<T>.Write(int column, System.ReadOnlySpan<long> values, System.Span<T> rows) -> void
+Economicon.Sim.IPublicationWriter<T>.Write(System.ReadOnlySpan<Economicon.Core.EntityId> ids, System.Span<T> rows) -> void
+Economicon.Sim.Publication<T>
+Economicon.Sim.Publication<T>.Publication(Economicon.Sim.PublicationHandover<T>! handover, Economicon.Sim.IPublicationWriter<T>! writer) -> void
+Economicon.Sim.ModuleBuilder.AddPublication(Economicon.Sim.PublicationDeclaration! publication) -> void
+Economicon.Sim.Publication
+Economicon.Sim.PublicationDeclaration
+Economicon.Sim.PublicationDeclaration.Columns.get -> System.ReadOnlySpan<Economicon.Sim.PublishedColumn>
+Economicon.Sim.PublicationDeclaration.Components.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.PublicationDeclaration.Components.init -> void
+Economicon.Sim.PublicationDeclaration.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.PublicationDeclaration.PublicationDeclaration(Economicon.Core.NamespacedId id, params System.ReadOnlySpan<Economicon.Sim.PublishedColumn> columns) -> void
+Economicon.Sim.PublicationDeclaration.Reads.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.PublicationDeclaration.Reads.init -> void
+Economicon.Sim.PublishedColumn
+Economicon.Sim.PublishedColumn.Column.get -> int
+Economicon.Sim.PublishedColumn.Column.init -> void
+Economicon.Sim.PublishedColumn.Deconstruct(out Economicon.Core.NamespacedId Store, out int Column) -> void
+Economicon.Sim.PublishedColumn.Equals(Economicon.Sim.PublishedColumn other) -> bool
+Economicon.Sim.PublishedColumn.PublishedColumn() -> void
+Economicon.Sim.PublishedColumn.PublishedColumn(Economicon.Core.NamespacedId Store, int Column) -> void
+Economicon.Sim.PublishedColumn.Store.get -> Economicon.Core.NamespacedId
+Economicon.Sim.PublishedColumn.Store.init -> void
+Economicon.Sim.World.CopyCountOf(Economicon.Core.NamespacedId publication) -> long
+Economicon.Sim.World.GetPublication(int order) -> Economicon.Core.NamespacedId
+Economicon.Sim.World.PublicationCount.get -> int
+Economicon.Sim.World.Subscribe(Economicon.Core.NamespacedId publication, Economicon.Sim.Publication! reader) -> void
+abstract Economicon.Sim.Publication.Copy(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values) -> void
+abstract Economicon.Sim.Publication.Copy(int column, System.ReadOnlySpan<long> values) -> void
+Economicon.Sim.Publication.Publish(long tick) -> void
+override Economicon.Sim.Publication<T>.Copy(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values) -> void
+override Economicon.Sim.Publication<T>.Copy(int column, System.ReadOnlySpan<long> values) -> void
+override Economicon.Sim.PublishedColumn.GetHashCode() -> int
+static Economicon.Sim.PublishedColumn.operator !=(Economicon.Sim.PublishedColumn left, Economicon.Sim.PublishedColumn right) -> bool
+static Economicon.Sim.PublishedColumn.operator ==(Economicon.Sim.PublishedColumn left, Economicon.Sim.PublishedColumn right) -> bool
+~override Economicon.Sim.PublishedColumn.Equals(object obj) -> bool
+~override Economicon.Sim.PublishedColumn.ToString() -> string
+Economicon.Sim.PublicationHandover<T>.PreviousValues.get -> bool
+Economicon.Sim.PublicationDeclaration.PreviousValues.get -> bool
+Economicon.Sim.PublicationDeclaration.PreviousValues.init -> void
+Economicon.Sim.PublishedRows<T>.Previous.get -> System.ReadOnlySpan<T>
+Economicon.Sim.PublishedRows<T>.PreviousTick.get -> long
+Economicon.Sim.World.Unsubscribe(Economicon.Core.NamespacedId publication) -> void
+const Economicon.Sim.World.PublicationByteSeries = "engine:publications.bytes" -> string!
+const Economicon.Sim.World.PublicationCopyNanosecondSeries = "engine:publications.copy_nanoseconds" -> string!
+const Economicon.Sim.World.PublicationRowSeries = "engine:publications.rows" -> string!
+const Economicon.Sim.World.PublicationSimWaitSeries = "engine:publications.sim_waits" -> string!
+Economicon.Sim.PublishLoadModule
+Economicon.Sim.PublishLoadModule.ChurnPerTick.get -> int
+Economicon.Sim.PublishLoadModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.PublishLoadModule.Entities.get -> int
+Economicon.Sim.PublishLoadModule.EntitiesPerArchetype.get -> int
+Economicon.Sim.PublishLoadModule.FillTicks.get -> int
+Economicon.Sim.PublishLoadModule.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.PublishLoadModule.PublishLoadModule() -> void
+Economicon.Sim.PublishLoadModule.PublishLoadModule(int entities, int churnPerTick) -> void
+Economicon.Sim.PublishLoadModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
+Economicon.Sim.PublishLoadModule.Version.get -> Economicon.Sim.ModuleVersion
+const Economicon.Sim.PublishLoadModule.Archetypes = 4 -> int
+const Economicon.Sim.PublishLoadModule.EastColumn = 0 -> int
+const Economicon.Sim.PublishLoadModule.NorthColumn = 1 -> int
+const Economicon.Sim.PublishLoadModule.ScenarioChurnPerTick = 1000 -> int
+const Economicon.Sim.PublishLoadModule.ScenarioEntities = 100000 -> int
+static Economicon.Sim.PublishLoadModule.AgeId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.PublishLoadModule.ChurnId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.PublishLoadModule.EastId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.PublishLoadModule.MoveId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.PublishLoadModule.NorthId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.PublishLoadModule.PlacesId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.PublishLoadModule.WeightId.get -> Economicon.Core.NamespacedId

@@ -67,11 +67,23 @@ public sealed record ContentError
         "text-too-long",
         "rule-syntax",
         "rule-type",
+        "malformed-dependency-versions",
+        "dependency-version-mismatch",
+        "missing-reference",
+        "missing-parent",
+        "parent-cycle",
+        "parent-chain-too-long",
+        "operation-on-missing-def",
+        "def-id-already-declared",
     ];
 
-    // Indexed by ContentStage, for the same reason.
+    // Indexed by ContentStage, for the same reason: by the stage's value, which is not the order the stages
+    // run in (resolving runs between binding and rules, and was numbered after the stages main already had).
     private static readonly ImmutableArray<string> StageNames =
-        ["none", "reading", "ordering", "binding", "rules"];
+        ["none", "reading", "ordering", "binding", "rules", "references", "resolving", "checks"];
+
+    // The packs of a stage that reports them by ID rather than by the order they were read in.
+    private static readonly Comparison<string> ByPackId = string.CompareOrdinal;
 
     /// <summary>Reports a fault.</summary>
     /// <param name="kind">What is wrong.</param>
@@ -163,31 +175,71 @@ public sealed record ContentError
     /// </summary>
     internal static ImmutableArray<ContentError> ByPlace(ImmutableArray<ContentError>.Builder faults)
     {
-        faults.Sort(static (left, right) =>
+        faults.Sort(static (left, right) => ComparePlace(left, right, ByPackId));
+        return faults.DrainToImmutable();
+    }
+
+    /// <summary>
+    /// The same faults by where they are, with the packs in the order they were read rather than by ID:
+    /// <paramref name="readAt"/> gives a pack its place in the load order. A stage that finds its faults in
+    /// more than one pass - the resolving stage walks what every pack did to the defs and then what every def
+    /// inherits - would otherwise tell a later pack's fault before an earlier pack's, while every other stage
+    /// reports pack by pack in load order and file by file. Two faults at one place keep the order the stage
+    /// met them in. Drains the builder.
+    /// </summary>
+    internal static ImmutableArray<ContentError> InReadOrder(
+        ImmutableArray<ContentError>.Builder faults, Func<string, int> readAt)
+    {
+        ArgumentNullException.ThrowIfNull(faults);
+        ArgumentNullException.ThrowIfNull(readAt);
+
+        var found = faults.DrainToImmutable();
+        var order = new int[found.Length];
+        for (var at = 0; at < order.Length; at++)
         {
-            var pack = string.CompareOrdinal(left.Where.Pack, right.Where.Pack);
-            if (pack != 0)
-            {
-                return pack;
-            }
+            order[at] = at;
+        }
 
-            var path = string.CompareOrdinal(left.Where.Path, right.Where.Path);
-            if (path != 0)
-            {
-                return path;
-            }
-
-            var line = left.Where.Line.CompareTo(right.Where.Line);
-            if (line != 0)
-            {
-                return line;
-            }
-
-            var column = left.Where.Column.CompareTo(right.Where.Column);
-            return column != 0 ? column : ((int)left.Kind).CompareTo((int)right.Kind);
+        // Sorted by place and then by when it was found, so nothing depends on how the sort itself breaks a
+        // tie: a run of the same pack set always reports the same order.
+        Comparison<string> byLoadOrder = (left, right) => readAt(left).CompareTo(readAt(right));
+        Array.Sort(order, (left, right) =>
+        {
+            var place = ComparePlace(found[left], found[right], byLoadOrder);
+            return place != 0 ? place : left.CompareTo(right);
         });
 
-        return faults.DrainToImmutable();
+        var sorted = ImmutableArray.CreateBuilder<ContentError>(found.Length);
+        foreach (var at in order)
+        {
+            sorted.Add(found[at]);
+        }
+
+        return sorted.MoveToImmutable();
+    }
+
+    private static int ComparePlace(ContentError left, ContentError right, Comparison<string> packs)
+    {
+        var pack = packs(left.Where.Pack, right.Where.Pack);
+        if (pack != 0)
+        {
+            return pack;
+        }
+
+        var path = string.CompareOrdinal(left.Where.Path, right.Where.Path);
+        if (path != 0)
+        {
+            return path;
+        }
+
+        var line = left.Where.Line.CompareTo(right.Where.Line);
+        if (line != 0)
+        {
+            return line;
+        }
+
+        var column = left.Where.Column.CompareTo(right.Where.Column);
+        return column != 0 ? column : ((int)left.Kind).CompareTo((int)right.Kind);
     }
 
     private static void WritePlace(Utf8JsonWriter writer, ContentLocation place)

@@ -85,16 +85,25 @@ public sealed record BaseBuildCache(string Repository, string Folder, TimeSpan B
     {
         Directory.CreateDirectory(Folder);
         var worktree = Path.Combine(Folder, $"building-{Guid.NewGuid():N}");
+        string econ;
         try
         {
             // Not the path asked for: where git made it, which is the point of CheckedOut.
             var made = CheckedOut(sha, worktree);
-            return Kept(BuiltIn(made, sha), Path.Combine(Folder, sha));
+            econ = Kept(BuiltIn(made, sha), Path.Combine(Folder, sha));
         }
-        finally
+        catch
         {
-            Remove(worktree);
+            // The worktree goes either way, but a failed removal stays unsaid here: the failure on its way
+            // out is why the caller has no build, and a second one raised over it would replace that reason
+            // with a folder that could not be deleted (work/m4-platform-input/progress.md, T10).
+            WhyTheWorktreeIsStillThere(worktree);
+            throw;
         }
+
+        return WhyTheWorktreeIsStillThere(worktree) is { } stillThere
+            ? throw new InvalidOperationException(stillThere)
+            : econ;
     }
 
     // Checks the commit out and answers where git made the worktree, which is not always where it was asked
@@ -181,24 +190,28 @@ public sealed record BaseBuildCache(string Repository, string Folder, TimeSpan B
                 $"The build kept at '{underTheSha}' has no {EconAssembly}.");
     }
 
-    // git takes the worktree's folder and its registration away together. A plain delete would leave the
-    // registration in the git dir every worktree of the repository shares, and git then refuses to check
-    // anything out at that path again (work/bench-ab/progress.md, T5).
-    private void Remove(string worktree)
+    // Removes the throwaway worktree and answers why it could not be, or null when it is gone. git takes the
+    // folder and its registration away together: a plain delete would leave the registration in the git dir
+    // every worktree of the repository shares, and git then refuses to check anything out at that path again
+    // (work/bench-ab/progress.md, T5). It answers rather than throws because its caller is as often as not on
+    // the way out of a failure that matters more than this one.
+    private string? WhyTheWorktreeIsStillThere(string worktree)
     {
         if (!Directory.Exists(worktree))
         {
-            return;
+            return null;
         }
 
         // --force: the build it was made for left its output and its obj/ behind, which git counts as changes.
-        var git = Git("worktree", "remove", "--force", worktree);
-        if (git.ExitCode != 0)
-        {
-            throw new InvalidOperationException(
-                $"The throwaway worktree at '{worktree}' could not be removed: git exited {git.ExitCode} and "
-                + $"said {git.OnBothStreams}.");
-        }
+        // core.longpaths: on Windows git refuses a path over 260 characters unless it is told to use the long
+        // form, so a cache folder deep enough is otherwise what stops the removal - and the repository's own
+        // setting is not it, because this has to hold on the owner's PC, where it is unset. git ignores
+        // configuration it does not know, so the one command line serves every system.
+        var git = Git("-c", "core.longpaths=true", "worktree", "remove", "--force", worktree);
+        return git.ExitCode == 0
+            ? null
+            : $"The throwaway worktree at '{worktree}' could not be removed: git exited {git.ExitCode} and "
+                + $"said {git.OnBothStreams}.";
     }
 
     private Printed Git(params string[] arguments) =>

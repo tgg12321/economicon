@@ -214,7 +214,7 @@ public class RunSummaryTests
         string modules = """{ "id": "diag:load", "version": "1.0.0" }""") =>
         $$"""
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "name": "test:summary",
           "modules": [{{modules}}],
           "seed": 7,

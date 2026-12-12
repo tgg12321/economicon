@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>TestMod.Presentation</RootNamespace>
-    <!-- A presentation mod is tier P (design section 5): no EconomiconSimTier, so it takes none of the
-         determinism bans and nothing it holds is hashed. -->
+    <!-- No EconomiconSimTier: this is the reader's side of the mod's publication, where the floating point a
+         frame draws from is allowed and every simulation assembly's is not (design section 5, ECON0100). A
+         presentation mod is tier P, so it takes none of the determinism bans and nothing it holds is hashed. -->
   </PropertyGroup>
   <ItemGroup>
     <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt, which the package
@@ -11,9 +12,15 @@
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
-    <!-- The engine's public render API, and nothing else: this mod draws through exactly what the engine's
-         own code draws through. Economicon.Platform (the App that owns the GPU device) and Economicon.Core
-         (the structured log) arrive through it, as they do for any other caller of the renderer. -->
+    <!-- The engine assemblies a mod's presentation side sees, and only their public API: Core's numbers, IDs
+         and structured log, Sim's publications and world, and the engine's public render API, which this mod
+         draws through exactly as the engine's own code does. Economicon.Platform (the App that owns the GPU
+         device) arrives through the render reference, as it does for any other caller of the renderer. -->
+    <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
     <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
+    <!-- The mod's own simulation side, for the ID of the publication it registers and the size of its floor.
+         The reference runs this way only: a simulation assembly never reaches presentation (design section 3). -->
+    <ProjectReference Include="../TestMod/TestMod.csproj" />
   </ItemGroup>
 </Project>

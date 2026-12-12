@@ -102,7 +102,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         _uploads = new TextureUploads(app, settings.UploadBytesPerFrame);
         RendererCreated(
             _logger,
-            app.GpuBackend,
+            app.DeviceBackend,
             app.GpuDevice,
             settings.FramesInFlight,
             settings.SpritesPerFrame,
@@ -339,7 +339,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     private static partial void RendererCreated(
         JsonLinesLogger logger,
         string gpuBackend,
-        string gpuDevice,
+        string? gpuDevice,
         long framesInFlight,
         long spritesPerFrame,
         long uploadBytesPerFrame,

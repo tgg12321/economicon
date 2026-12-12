@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
+
 namespace Economicon.Sim;
 
 /// <summary>
@@ -10,6 +12,25 @@ internal interface IWorldStore : IStateStore
 {
     /// <summary>From here on the store asks <paramref name="check"/> before it is read or written.</summary>
     public void CheckedBy(SystemStoreAccess check);
+
+    /// <summary>
+    /// Refuses <paramref name="bytes"/> if they are not this store's byte form, changing nothing: what lets
+    /// a world check every store of a saved state before it restores any of them, so a restore it refuses
+    /// leaves the world as it was (<see cref="World.Restore"/>).
+    /// </summary>
+    /// <exception cref="ByteFormatException">
+    /// <paramref name="bytes"/> are not this store's byte form, naming the store and what differs.
+    /// </exception>
+    public void CheckItCanBeRestoredFrom(ReadOnlySpan<byte> bytes);
+
+    /// <summary>
+    /// Reads <paramref name="bytes"/>, exactly what <see cref="IStateStore.WriteBytes"/> wrote, back into
+    /// the store, replacing what it held.
+    /// </summary>
+    /// <exception cref="ByteFormatException">
+    /// <paramref name="bytes"/> are not this store's byte form, naming the store and what differs.
+    /// </exception>
+    public void ReadBytes(ReadOnlySpan<byte> bytes);
 
     /// <summary>What the system now running declared it does with the store; none between two runs.</summary>
     public void DeclaredAs(DeclaredAccess access);

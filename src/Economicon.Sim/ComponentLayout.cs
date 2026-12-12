@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using Economicon.Content;
 using Economicon.Core;
 
 namespace Economicon.Sim;
@@ -25,8 +26,9 @@ internal static class ComponentLayout
     /// <summary>
     /// Why storage cannot hold <paramref name="type"/>, which takes <paramref name="size"/> bytes; null when
     /// it can, and then <paramref name="fields"/> is where each of its fields is. A type is held when it is
-    /// a whole number, a <see cref="Fixed64"/> or an <see cref="EntityId"/> - which is one field, the value
-    /// itself - or a struct whose fields are those, in declared order with no gap between them.
+    /// a whole number, a <see cref="Fixed64"/>, an <see cref="EntityId"/> or a <see cref="ContentRef"/> -
+    /// which is one field, the value itself - or a struct whose fields are those, in declared order with no
+    /// gap between them.
     /// </summary>
     internal static string? WhyNotHeld(
         [DynamicallyAccessedMembers(Fields)] Type type, int size, out ComponentField[] fields)
@@ -60,7 +62,8 @@ internal static class ComponentLayout
             if (bytes == 0)
             {
                 return $"its field '{field.Name}' is a {field.FieldType}, and a component's fields are whole "
-                    + $"numbers ({typeof(sbyte)} to {typeof(ulong)}), {typeof(Fixed64)} or {typeof(EntityId)}";
+                    + $"numbers ({typeof(sbyte)} to {typeof(ulong)}), {typeof(Fixed64)}, {typeof(EntityId)} "
+                    + $"or {typeof(ContentRef)}";
             }
 
             found[i] = new ComponentField(field.FieldType, fieldBytes, bytes, Signed(field.FieldType));
@@ -82,7 +85,11 @@ internal static class ComponentLayout
     // field's own type: the build games ship as keeps the fields of the registered type only.
     private static int BytesOf(Type type)
     {
-        if (type == typeof(long) || type == typeof(ulong) || type == typeof(Fixed64) || type == typeof(EntityId))
+        if (type == typeof(long)
+            || type == typeof(ulong)
+            || type == typeof(Fixed64)
+            || type == typeof(EntityId)
+            || type == typeof(ContentRef))
         {
             return sizeof(long);
         }

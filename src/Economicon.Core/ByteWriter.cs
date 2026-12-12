@@ -35,6 +35,24 @@ public sealed class ByteWriter
         _limit = limit;
     }
 
+    /// <summary>
+    /// Makes an empty writer that holds at most <paramref name="limit"/> bytes and has room for
+    /// <paramref name="firstCapacity"/> of them from the start, rather than growing into them as it is
+    /// written to: what a writer on a tick path is built with, where a buffer that grows is a tick that
+    /// allocates.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="limit"/> is negative or more than <see cref="Array.MaxLength"/>, or
+    /// <paramref name="firstCapacity"/> is negative or more than <paramref name="limit"/>.
+    /// </exception>
+    public ByteWriter(int limit, int firstCapacity)
+        : this(limit)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(firstCapacity);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(firstCapacity, limit);
+        _buffer = new byte[firstCapacity];
+    }
+
     /// <summary>The bytes written so far. Valid until the next write or <see cref="Clear"/>.</summary>
     public ReadOnlySpan<byte> Written => _buffer.AsSpan(0, _length);
 

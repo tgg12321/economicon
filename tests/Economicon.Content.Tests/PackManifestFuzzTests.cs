@@ -11,8 +11,9 @@ namespace Economicon.Content.Tests;
 /// <summary>
 /// A manifest is the first file of an untrusted pack the engine reads (design section 8), so every possible
 /// byte sequence must come back as a manifest or as one content error - never another exception, and never a
-/// case that does not finish. A manifest that is read must also be sound all through: its ID, its version
-/// and its range are the ones their own checks accept, and every field it kept names a line in the file.
+/// case that does not finish. A manifest that is read must also be sound all through: its ID, its version,
+/// its range and every range a dependency of it carries are the ones their own checks accept, and every
+/// field it kept names a line in the file.
 /// </summary>
 public class PackManifestFuzzTests
 {
@@ -30,7 +31,7 @@ public class PackManifestFuzzTests
           "id": "tradegame",
           "version": "1.4.2",
           "gameVersions": "[1.0.0,2.0.0)",
-          "dependencies": ["base", "other.pack"],
+          "dependencies": ["base", { "id": "other.pack", "versions": "[1.0.0,2.0.0)" }],
           "carriesCode": false,
         }
         """);
@@ -57,8 +58,26 @@ public class PackManifestFuzzTests
     private static readonly string[] Ranges =
         ["[1.0.0,2.0.0)", "(,)", "[1.2.3]", "[1.2.0,)", "(,2.0.0]", "1.0.0", "[2.0.0,1.0.0]", ""];
 
+    // Both forms of an entry, sound ones beside the edges of every rule a dependency entry has: the ID-only
+    // form every pack written before ranges existed uses, and the object form that carries one.
     private static readonly string[] DependencyLists =
-        ["[]", """["base"]""", """["base", "other.pack"]""", """["Bad"]""", "[1]", """ "base" """];
+        [
+            "[]", """["base"]""", """["base", "other.pack"]""", """["Bad"]""", "[1]", """ "base" """,
+            """[{ "id": "base", "versions": "[1.0.0,2.0.0)" }]""",
+            """[{ "id": "base", "versions": "(,)" }, { "id": "other.pack", "versions": "[1.2.3]" }]""",
+            """["base", { "id": "other.pack", "versions": "[1.2.0,)" }]""",
+            """[{ "id": "base" }]""",
+            """[{ "id": "base", "versions": "1.0.0" }]""",
+            """[{ "id": "base", "versions": "(1.0.0,1.0.1)" }]""",
+            """[{ "id": "base", "versions": "" }]""",
+            """[{ "id": "base", "versions": 7 }]""",
+            """[{ "id": "Bad One", "versions": "(,)" }]""",
+            """[{ "id": 7, "versions": "(,)" }]""",
+            """[{ "versions": "(,)" }]""",
+            """[{ "id": "base", "optional": true }]""",
+            """[{ "id": "base", "id": "other.pack" }]""",
+            "[{}]", "[null]", "[[]]",
+        ];
 
     private static readonly string[] Codes = ["true", "false", """ "yes" """, "null"];
 
@@ -124,7 +143,7 @@ public class PackManifestFuzzTests
         Assert.That(NamespacedId.ReasonItIsNotAPackId(manifest.Id), Is.Null, shown);
         Assert.That(manifest.Id, Is.Not.EqualTo(PackManifest.ReservedId), shown);
         Assert.That(PackVersion.TryRead(manifest.Version.ToString(), out _), Is.True, shown);
-        Assert.That(GameVersionRange.TryRead(manifest.GameVersions.ToString(), out _), Is.True, shown);
+        Assert.That(PackVersionRange.TryRead(manifest.GameVersions.ToString(), out _), Is.True, shown);
         Assert.That(manifest.Where.Line, Is.GreaterThan(0), shown);
         Assert.That(manifest.IdWhere.Line, Is.GreaterThan(0), shown);
         Assert.That(manifest.GameVersionsWhere.Line, Is.GreaterThan(0), shown);
@@ -132,6 +151,13 @@ public class PackManifestFuzzTests
         {
             Assert.That(NamespacedId.ReasonItIsNotAPackId(dependency.Id), Is.Null, shown);
             Assert.That(dependency.Where.Line, Is.GreaterThan(0), shown);
+            if (dependency.Versions is not { } versions)
+            {
+                continue;
+            }
+
+            Assert.That(PackVersionRange.TryRead(versions.ToString(), out _), Is.True, shown);
+            Assert.That(dependency.VersionsWhere.Line, Is.GreaterThan(0), shown);
         }
     }
 

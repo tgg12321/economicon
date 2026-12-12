@@ -3,6 +3,8 @@
 using System.Reflection;
 using System.Xml.Linq;
 using Economicon.Core;
+using Economicon.Platform;
+using Economicon.Session;
 using NUnit.Framework;
 
 namespace Economicon.Quality.Tests;
@@ -10,22 +12,29 @@ namespace Economicon.Quality.Tests;
 /// <summary>
 /// The rules that keep presentation apart (design section 3): nothing headless and no simulation assembly
 /// reaches it, it is never a simulation assembly itself, the library it adopts stays behind engine types, and
-/// it keeps no statics. A later presentation project is added to <see cref="PresentationProjects"/> and is
-/// held to the same rules.
+/// it keeps no statics. They hold for the stand-in mod's two halves as they do for the engine's: a later
+/// presentation project is added to <see cref="PresentationProjects"/> and is held to the same rules.
 /// </summary>
 /// <remarks>
-/// <c>Economicon.Cli</c> is not one of the headless projects below: <c>econ bench</c> runs the engine suite's
-/// sprites-load scene, so econ holds the renderer (work/m4-render-core/questions.md, A1), and the benchmark
-/// program links econ's scenario code, so it reaches whatever econ reaches. What replaces the reference ban
-/// for both is stronger, since it checks what a run really loads rather than what a project file says:
-/// <c>Economicon.Cli.WithoutSdl.Tests</c> runs their work with SDL made unloadable.
+/// <c>Economicon.Cli</c> is not one of the headless projects below: <c>econ bench</c> runs the presentation
+/// suite, whose scenarios open a window and pump input, and the engine suite's sprites-load scene, so econ
+/// holds the renderer (work/m4-render-core/questions.md, A1), and the benchmark program links econ's scenario
+/// code, so it reaches whatever econ reaches. What replaces the reference ban for both is stronger, since it
+/// checks what a run really loads rather than what a project file says: <c>Economicon.Cli.WithoutSdl.Tests</c>
+/// runs their work with SDL made unloadable.
 /// </remarks>
 public class PresentationArchitectureTests
 {
     // Each presentation project by its folder from the repo's root, which is where its declared public API
-    // files sit. The stand-in presentation mod is held to the engine's own rules: a mod ships the same way.
+    // files sit and also the name of the assembly it builds. testmods/TestMod.Presentation is the stand-in
+    // mod's own presentation side (work/m4-publication/progress.md, T6), held to the engine's own rules: a mod
+    // ships the same way.
     private static readonly string[] PresentationProjects =
-        ["src/Economicon.Platform", "src/Economicon.Render", "testmods/TestMod.Presentation"];
+    [
+        "src/Economicon.Platform",
+        "src/Economicon.Render",
+        "testmods/TestMod.Presentation",
+    ];
 
     // The headless projects, which carry no tier stamp and must still stay free of presentation.
     private static readonly string[] HeadlessProjects =
@@ -35,8 +44,21 @@ public class PresentationArchitectureTests
     private static readonly string[] ProjectFolders =
         ["src", "tests", "benchmarks", "samples", "testmods"];
 
-    private static string[] PresentationAssemblies =>
-        [.. PresentationProjects.Select(project => Path.GetFileName(project))];
+    private static readonly string[] PresentationAssemblies =
+        [.. PresentationProjects.Select(project => project.Split('/')[^1])];
+
+    // The engine's own presentation projects. The stand-in mod's presentation side is left out of the rule on
+    // sim state alone: it reads the publications its own simulation side registers, so it references
+    // Economicon.Sim by design (testmods/TestMod.Presentation/TestMod.Presentation.csproj).
+    private static readonly string[] EnginePresentationAssemblies =
+        [.. PresentationProjects.Where(project => project.StartsWith("src/", StringComparison.Ordinal))
+            .Select(project => project.Split('/')[^1])];
+
+    // The projects that hold a world's state, decide the order its commands apply in or carry them: input
+    // reaches the sim only as a command through a session (principle 5, design section 4.7), so presentation
+    // reaches none of them and nothing on its side of that seam can name the world or its stores.
+    private static readonly string[] AssembliesThatWriteOrOrderSimState =
+        ["Economicon.Sim", "Economicon.Session", "Economicon.Net", "Economicon.Persistence"];
 
     [TestCaseSource(nameof(ProjectsHeldApartFromPresentation))]
     public void HeadlessOrSimulationProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother(string project)
@@ -71,17 +93,83 @@ public class PresentationArchitectureTests
         Assert.That(solution.Distinct(StringComparer.Ordinal), Is.SubsetOf(ProjectFolders));
     }
 
+    /// <summary>
+    /// econ is the one program that reaches presentation: it runs the presentation bench suite, whose
+    /// scenarios open a window and pump input (<c>PresentationSuite</c>). It still starts no SDL in a verb
+    /// that does not render, which <c>SdlStaysUnloadedTests</c> shows by reading the loaded native modules.
+    /// </summary>
+    [Test]
+    public void Econ_ReachesPresentation_ForThePresentationBenchSuiteItRuns()
+    {
+        var reached = ProjectReferences.ReachedFrom(
+            Path.Combine(Worktree.Root, "src/Economicon.Cli/Economicon.Cli.csproj"));
+
+        Assert.That(reached, Contains.Item("Economicon.Platform"));
+    }
+
+    /// <summary>
+    /// The benchmark program reaches presentation only the way econ does, through econ: it runs the engine's
+    /// own loads against BenchmarkDotNet and names no window, input or drawing itself.
+    /// </summary>
+    [Test]
+    public void TheBenchmarkProgram_ReachesPresentationOnlyThroughEcon()
+    {
+        var project = Path.Combine(
+            Worktree.Root, "benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj");
+
+        Assert.That(
+            ProjectReferences.DirectlyFrom(project).Intersect(PresentationAssemblies, StringComparer.Ordinal),
+            Is.Empty);
+    }
+
     [Test]
     public void ProjectReferences_ReachedFromATestProject_IncludeWhatItsProjectReferencesInTurn()
     {
         var reached = ProjectReferences.ReachedFrom(
             Path.Combine(Worktree.Root, "tests/Economicon.Render.Tests/Economicon.Render.Tests.csproj"));
 
-        // Economicon.Platform and Economicon.Core are reached only through Economicon.Render, which draws on
-        // the one's GPU device and writes to the other's structured log; the allocation helper directly. The
-        // stand-in presentation mod is reached from its own test project and from nothing else.
+        // Economicon.Platform is reached only through Economicon.Render, which draws on its GPU device, and
+        // Economicon.Content only through Economicon.Platform, which loads its input bindings through it;
+        // Economicon.Core, whose structured log both write to, through either; the allocation helper
+        // directly. The stand-in presentation mod is reached from its own test project and from nothing else.
         Assert.That(reached, Is.EquivalentTo(
-            ["Economicon.Platform", "Economicon.Render", "Economicon.Core", "Economicon.Testing"]));
+        [
+            "Economicon.Render",
+            "Economicon.Platform",
+            "Economicon.Core",
+            "Economicon.Content",
+            "Economicon.Testing",
+        ]));
+    }
+
+    /// <summary>
+    /// A presentation project reaches no project that writes or orders sim state, so a type of it cannot
+    /// name the world or one of its stores however the code is written. What a bound action gives the sim is
+    /// a command, and it crosses a seam the host wires (<see cref="CommandSubmission"/>).
+    /// </summary>
+    [TestCaseSource(nameof(EnginePresentationAssemblies))]
+    public void PresentationProject_ReachesNoProjectThatWritesOrOrdersSimState(string assembly)
+    {
+        var reached = ProjectReferences.ReachedFrom(
+            Path.Combine(Worktree.Root, $"src/{assembly}/{assembly}.csproj"));
+
+        Assert.That(reached.Intersect(AssembliesThatWriteOrOrderSimState, StringComparer.Ordinal), Is.Empty);
+    }
+
+    /// <summary>
+    /// What the submission presentation hands a command to takes is what the session's own submit takes
+    /// after the player slot the host owns: a command type and the payload bytes. The glue can give the
+    /// session a command and nothing else.
+    /// </summary>
+    [Test]
+    public void TheSubmissionABoundActionsCommandCrosses_TakesWhatTheSessionsOwnSubmitTakes()
+    {
+        var crossed = typeof(CommandSubmission).GetMethod(nameof(CommandSubmission.Invoke))!.GetParameters();
+        var submit = typeof(PlaySession).GetMethod(nameof(PlaySession.Submit))!.GetParameters();
+
+        Assert.That(
+            crossed.Select(parameter => parameter.ParameterType),
+            Is.EqualTo(submit.Skip(1).Select(parameter => parameter.ParameterType)).AsCollection);
     }
 
     [TestCaseSource(nameof(PresentationAssemblies))]

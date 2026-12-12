@@ -97,6 +97,15 @@ public sealed class BenchmarkScenario
     public Func<long>? AllocatedOnOtherThreads { get; init; }
 
     /// <summary>
+    /// What the scenario puts in place before each tick, warm-up and measured alike, handed the tick's
+    /// number: the events, input or rows the tick is to work through. It runs outside the time the tick is
+    /// measured by, because preparing is not the work a budget is a promise about, and inside the byte count,
+    /// because nothing a measured tick's thread does may allocate. None when the tick needs nothing put in
+    /// place, which is the default.
+    /// </summary>
+    public Action<long>? BeforeEachTick { get; init; }
+
+    /// <summary>
     /// The parallel work the scenario's tick does, for the report to carry beside its times. None when the
     /// scenario says nothing about it, which is the default.
     /// </summary>
@@ -160,6 +169,33 @@ public sealed class BenchmarkScenario
     /// a mod's.
     /// </summary>
     public Func<ScenarioStateHashes>? StateHashes { get; init; }
+
+    /// <summary>
+    /// The snapshots the latest pass of the scenario took, in the order it took them, for the report to carry
+    /// beside its times. <c>econ bench</c> reads it once, after the pass, as it reads <see cref="Produced"/>,
+    /// so nothing it does is measured: a scenario whose saves are written on another thread may wait here for
+    /// the last of them. None for a scenario that saves nothing, which is the default.
+    /// </summary>
+    public Func<IReadOnlyList<ScenarioSave>>? Saves { get; init; }
+
+    /// <summary>
+    /// What the scenario itself found wrong with the latest pass, one line each: a promise about the pass
+    /// that only the scenario can check, such as a garbage collection its budget does not allow. Each line
+    /// fails the scenario, as a broken time budget does. <c>econ bench</c> reads it once, after the pass, as
+    /// it reads <see cref="Produced"/>, so nothing it does is measured; an A/B comparison judges the
+    /// difference between two builds and does not read it. None for a scenario with nothing of its own to
+    /// check, which is the default.
+    /// </summary>
+    public Func<IReadOnlyList<string>>? Faults { get; init; }
+
+    /// <summary>
+    /// What the publications of the world the latest pass ran cost it: the copy's time tick by tick, the
+    /// rows and bytes it handed over, and both sides' wait counts (design section 4.2, where the frame never
+    /// waits for the sim). <c>econ bench</c> reads it once after the pass, as it reads
+    /// <see cref="Produced"/>, so nothing it does is measured, and takes the numbers it reports from the raw
+    /// values itself. None for a scenario whose world has no publication, which is the default.
+    /// </summary>
+    public Func<ScenarioPublications>? Publications { get; init; }
 
     /// <summary>Makes the scenario new for one pass and returns its tick.</summary>
     public Action<long> Start(TimeProvider time) => _start(time);

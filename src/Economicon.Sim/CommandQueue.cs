@@ -51,6 +51,15 @@ internal sealed class CommandQueue
     /// <summary>How many commands are queued.</summary>
     internal int Count { get; private set; }
 
+    /// <summary>How many commands the queue has room for: what the world was built with.</summary>
+    internal int Capacity => _slots.Length;
+
+    /// <summary>How many payload bytes it has room for, over every command queued at once.</summary>
+    internal int PayloadByteCapacity => _payloads.Length;
+
+    /// <summary>The most payload bytes one command of this world may carry.</summary>
+    internal int PayloadByteLimit => _payloadByteLimit;
+
     /// <summary>The command at <paramref name="index"/> in apply order, its payload over the queue's own bytes.</summary>
     internal Command this[int index]
     {
@@ -96,6 +105,12 @@ internal sealed class CommandQueue
         _inApplyOrder[place] = slot;
         Count++;
     }
+
+    /// <summary>
+    /// Takes every queued command off the queue: what a restore does before it queues the saved world's
+    /// commands, so the loaded world waits for exactly those (<see cref="World.Restore"/>).
+    /// </summary>
+    internal void Clear() => RemoveFirst(Count);
 
     /// <summary>Takes the first <paramref name="count"/> commands in apply order off the queue.</summary>
     internal void RemoveFirst(int count)

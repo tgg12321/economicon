@@ -53,7 +53,8 @@ internal static class DiagWorld
 
     /// <summary>
     /// A world of <paramref name="modules"/> with the same seed, entity bound and clock the verb's world has,
-    /// for a test that adds a mod's module beside the engine's.
+    /// for a test that adds a mod's module beside the engine's. <paramref name="hashInterval"/> says how
+    /// many ticks apart its stores are hashed, for a test that holds the world to a hash trail.
     /// </summary>
     internal static World Of(
         IReadOnlyList<IModule> modules,
@@ -61,7 +62,8 @@ internal static class DiagWorld
         Profiler profiler,
         MetricSampler metrics,
         JsonLinesLog log,
-        int timedTicks = 1) =>
+        int timedTicks = 1,
+        int hashInterval = int.MaxValue) =>
         new WorldBuilder(modules)
         {
             Seed = new WorldSeed(Seed),
@@ -76,5 +78,7 @@ internal static class DiagWorld
             ChunkSize = 1,
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = timedTicks,
+            HashInterval = hashInterval,
+            HashTickCapacity = 1,
         }.Build();
 }

@@ -24,6 +24,21 @@ public class ModPackTests
     // Sorts after the base pack's ID, depends on it, and is the pack that says it carries code.
     private const string SortsLastId = "testpack.z-mod";
 
+    // Three mods that differ in one thing only: how each writes its dependency on the base pack. The first
+    // asks for versions of it that include the one the base pack is at, the second for versions that exclude
+    // it, the third names it by ID alone as a pack did before a range could be written.
+    private const string AsksForVersionsId = "testpack.asks-for-versions";
+
+    private const string AsksForALaterBaseId = "testpack.asks-for-a-later-base";
+
+    private const string AsksForAnyVersionId = "testpack.asks-for-any-version";
+
+    // What those mods write and what the base pack declares, so a fault's message is read against the text a
+    // modder wrote rather than against a sentence this test made up.
+    private const string TheBasePacksVersion = "1.0.0";
+
+    private const string TheVersionsTheLateModNeeds = "[2.0.0,)";
+
     private const string Shared = "data/shared.json";
     private const string BaseOnly = "data/base-only.json";
     private const string ModOnly = "data/late-only.json";
@@ -40,6 +55,12 @@ public class ModPackTests
 
     private static readonly string[] TheOrderThePlayerChose = [BaseId, SortsLastId, SortsFirstId];
 
+    private static readonly string[] BaseThenTheModAskingForVersions = [BaseId, AsksForVersionsId];
+
+    private static readonly string[] BaseThenTheModAskingForAnyVersion = [BaseId, AsksForAnyVersionId];
+
+    private static readonly string[] BothPacksTheVersionFaultIsAbout = [AsksForALaterBaseId, BaseId];
+
     private static readonly string[] OnlyTheBasePack = [BaseId];
 
     private static readonly string[] WhatTheCodePackHolds = [CodeFile, ModOnly, PackManifest.FileName];
@@ -55,6 +76,12 @@ public class ModPackTests
     private static string ModSortingFirst => Path.Combine(PacksRoot, "testpack-mod-sorting-first");
 
     private static string ModSortingLast => Path.Combine(PacksRoot, "testpack-mod-sorting-last");
+
+    private static string ModAskingForVersions => Path.Combine(PacksRoot, "testpack-mod-with-a-range-that-fits");
+
+    private static string ModAskingForALaterBase => Path.Combine(PacksRoot, "testpack-mod-with-a-range-that-misses");
+
+    private static string ModAskingForAnyVersion => Path.Combine(PacksRoot, "testpack-mod-with-no-range");
 
     [Test]
     public void Open_AModWhoseIdSortsBeforeTheBasePacks_LoadsItAfterTheBasePack()
@@ -183,6 +210,59 @@ public class ModPackTests
             Assert.That(
                 theOther.Lookup.Files.Select(file => file.Pack.Pack + "/" + file.Path),
                 Is.EqualTo(oneWay.Lookup.Files.Select(file => file.Pack.Pack + "/" + file.Path)));
+        });
+    }
+
+    [Test]
+    public void Open_AModAskingForVersionsOfTheBasePackThatIncludeTheOneItIsAt_LoadsItAfterTheBasePack()
+    {
+        using var packs = PackSet.Open([ModAskingForVersions, BasePack]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(packs.Ok, Is.True, Faults(packs));
+            Assert.That(Ids(packs), Is.EqualTo(BaseThenTheModAskingForVersions));
+            Assert.That(packs.Packs[1].Reason, Is.EqualTo(PackOrderReason.FollowsDependency));
+            Assert.That(packs.Packs[1].Follows, Is.EqualTo(BaseId));
+        });
+    }
+
+    [Test]
+    public void Open_AModAskingForVersionsOfTheBasePackThatExcludeTheOneItIsAt_NamesBothPacksAndBothVersions()
+    {
+        using var packs = PackSet.Open([ModAskingForALaterBase, BasePack]);
+
+        var fault = packs.Errors.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.DependencyVersionMismatch));
+            Assert.That(fault.Ids, Is.EqualTo(BothPacksTheVersionFaultIsAbout));
+            Assert.That(fault.Where.Pack, Is.EqualTo(AsksForALaterBaseId));
+            Assert.That(fault.Where.Path, Is.EqualTo(PackManifest.FileName));
+            Assert.That(fault.Where.Line, Is.GreaterThan(0));
+            Assert.That(fault.Message, Does.Contain(TheVersionsTheLateModNeeds));
+            Assert.That(fault.Message, Does.Contain(TheBasePacksVersion));
+
+            // A pack set with an ordering fault has no load order, so neither pack loads.
+            Assert.That(packs.Ok, Is.False);
+            Assert.That(packs.Packs, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void Open_AModNamingTheBasePackByIdAlone_LoadsItAfterTheBasePackAsItAlwaysHas()
+    {
+        using var packs = PackSet.Open([ModAskingForAnyVersion, BasePack]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(packs.Ok, Is.True, Faults(packs));
+            Assert.That(Ids(packs), Is.EqualTo(BaseThenTheModAskingForAnyVersion));
+            Assert.That(packs.Packs[1].Reason, Is.EqualTo(PackOrderReason.FollowsDependency));
+            Assert.That(packs.Packs[1].Follows, Is.EqualTo(BaseId));
+
+            // The entry carries no range at all, which is what makes it mean any version of that pack.
+            Assert.That(packs.Packs[1].Manifest.Dependencies.Single().Versions, Is.Null);
         });
     }
 
