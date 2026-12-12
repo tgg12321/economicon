@@ -114,6 +114,22 @@ internal static class Verbs
             ],
             (options, host) => InfoCommand.Run(options, host.Output, host.Error)),
         new(
+            "inspect",
+            "Says what a snapshot file holds: its summary where no query was given, which costs a hash of "
+                + "every store's state, and otherwise the answer to that query, word for word as a running "
+                + "world answers it.",
+            "<snapshot> [<query>]",
+            [
+                VerbOption.Alone("--json", "Print the summary or the answer as JSON instead of as text."),
+                new("--limit", "count", "How many entries of a list to print before the total."),
+                new("--from", "index", "Which entry a list starts at, which an answer's next says."),
+            ],
+            [
+                VerbExit.Ok(NothingWasWrong),
+                VerbExit.UsageError(TheCommandLineWasWrong),
+            ],
+            (options, host) => InspectCommand.Run(options, host.Output, host.Error)),
+        new(
             "rules",
             "Prints what this build makes of the engine's generated sample rules, compiled and evaluated by "
                 + "the binary that prints them.",
@@ -205,6 +221,9 @@ internal static class Verbs
 
     /// <summary>The verb <c>econ info</c>, which is what the binary runs when it is given no verb at all.</summary>
     public static CommandVerb Info => Named("info")!;
+
+    /// <summary>The verb <c>econ inspect</c>, whose own usage line is the table's entry for it.</summary>
+    public static CommandVerb Inspect => Named("inspect")!;
 
     /// <summary>The verb <c>econ diag</c>, whose own usage line is the table's entry for it.</summary>
     public static CommandVerb Diag => Named("diag")!;
