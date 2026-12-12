@@ -39,8 +39,10 @@ public class WindowTargetTests
 
         // A swapchain needs the display's own window, which SDL's offscreen driver has none of: measured on
         // the owner's PC, claiming a window there fails on both the Direct3D 12 and the Vulkan backend
-        // (progress.md, T10). So this fixture asks for the system's own driver, which SDL lists first.
-        _app = new App(videoDriver: SDL.SDL3.SDL_GetVideoDriver(0));
+        // (progress.md, T10). So this fixture asks for the drivers of the display itself.
+        var drivers = TheDisplaysOwnDrivers();
+        TestContext.Out.WriteLine($"video drivers asked for: {drivers}");
+        _app = new App(videoDriver: drivers);
         _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
         _renderer = new Renderer(_app, Settings, _log);
 
@@ -49,6 +51,26 @@ public class WindowTargetTests
         _offscreen = _renderer.CreateOffscreenTarget(WindowWidth, WindowHeight);
         _white = _renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
         Uploads.Finish(_renderer, _offscreen, _white);
+    }
+
+    // Every video driver SDL lists for this system, in its own order, leaving out the two that have no
+    // display. SDL starts the first of the list that works, so a system whose first driver wants a
+    // compositor that is not running (wayland on a build machine) still reaches its own display through the
+    // next one (x11). Leaving offscreen out matters: in the list it would swallow the failure and the window
+    // would then be refused a swapchain instead, which says far less about what went wrong.
+    private static string TheDisplaysOwnDrivers()
+    {
+        var names = new List<string>();
+        for (var i = 0; i < SDL.SDL3.SDL_GetNumVideoDrivers(); i++)
+        {
+            var name = SDL.SDL3.SDL_GetVideoDriver(i);
+            if (name is not (null or "offscreen" or "dummy"))
+            {
+                names.Add(name);
+            }
+        }
+
+        return string.Join(',', names);
     }
 
     [OneTimeTearDown]

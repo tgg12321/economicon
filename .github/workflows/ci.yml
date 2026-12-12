@@ -56,6 +56,22 @@ jobs:
           sudo apt-get install --yes --no-install-recommends mesa-vulkan-drivers
           apt-cache depends mesa-vulkan-drivers
           dpkg-query --show mesa-vulkan-drivers libvulkan1
+      # The Linux runner has no display at all, and a swapchain needs a window the display server owns (the
+      # render tests' on-screen check, work/m4-render-core/progress.md, T10). Xvfb is an X server that draws
+      # into memory; it is already on the runner image, so this starts one and names it for the steps below.
+      # Nothing else changes: every other test asks SDL for its offscreen driver by name, whatever DISPLAY
+      # says.
+      - name: Start a virtual display (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          Xvfb :99 -screen 0 1920x1080x24 &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          # Its socket appearing is the X server being ready, and needs no package of its own to look at.
+          for _ in $(seq 1 30); do
+            if [ -e /tmp/.X11-unix/X99 ]; then break; fi
+            sleep 1
+          done
+          ls -l /tmp/.X11-unix/
       # The gate script and the list of owner-controlled files come from main, so a branch cannot be judged
       # by a gate it has changed itself. Where the matrix names a solution, the gate checks that one, and so
       # does every gate a test starts on a copy of the repo (ECONOMICON_GATE_SOLUTION).
