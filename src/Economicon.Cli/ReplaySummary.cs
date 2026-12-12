@@ -6,9 +6,9 @@ namespace Economicon.Cli;
 
 /// <summary>
 /// What <c>econ replay --json</c> prints: which engine behaviour and which modules recorded the replay, what
-/// its world was built from, how many of its checkpoints were compared, the first one whose hash differs
-/// with both hashes, the orders the playback's world refused, and what the playback took. It names no path,
-/// so two hosts that played the same replay back print the same line.
+/// its world was built from and the tick it begins at, how many of its checkpoints were compared, the first
+/// one whose hash differs with both hashes, the orders the playback's world refused, and what the playback
+/// took. It names no path, so two hosts that played the same replay back print the same line.
 /// </summary>
 internal sealed record ReplaySummary(
     bool Pass,
@@ -16,6 +16,7 @@ internal sealed record ReplaySummary(
     int SimulationVersion,
     IReadOnlyList<ReplayedModule> Modules,
     ulong Seed,
+    long? StartsAtTick,
     long Ticks,
     int Checkpoints,
     int CheckpointsCompared,
@@ -60,6 +61,7 @@ internal sealed record ReplaySummary(
             replay.SimulationVersion,
             modules,
             replay.WorldInputs.Seed.Value,
+            replay.Snapshot?.Tick,
             played.Ticks,
             replay.Checkpoints.Count,
             played.CheckpointsCompared,

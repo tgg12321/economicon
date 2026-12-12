@@ -174,9 +174,16 @@ internal static class ReplayCommand
     // it goes to the output, where the hashes a tool was asked for are.
     private static void Say(Replay replay, ReplayedRun played, bool pass, TextWriter output)
     {
+        // A recording that begins at a snapshot holds only the ticks from that snapshot on, so the ticks the
+        // playback compared are counted from there: the ticks before it are the snapshot, not the recording.
+        var start = replay.Snapshot?.Tick ?? 0;
+        var ticks = played.Ticks - start;
         var compared = FormattableString.Invariant(
-            $"{played.CheckpointsCompared} of {replay.Checkpoints.Count} checkpoints over {played.Ticks} ticks");
-        output.WriteLine($"Played the replay back: {compared}. {(pass ? "Pass" : "Fail")}.");
+            $"{played.CheckpointsCompared} of {replay.Checkpoints.Count} checkpoints over {ticks} ticks");
+        var from = start == 0
+            ? string.Empty
+            : FormattableString.Invariant($" from a snapshot of tick {start}");
+        output.WriteLine($"Played the replay back{from}: {compared}. {(pass ? "Pass" : "Fail")}.");
         if (played.FirstDifference is { } first)
         {
             output.WriteLine(FormattableString.Invariant(

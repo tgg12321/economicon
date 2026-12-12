@@ -7,6 +7,7 @@ using Economicon.Core;
 using Economicon.Persistence;
 using Economicon.Sim;
 using Economicon.Testing;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -45,6 +46,18 @@ public class ReplayCommandTests
     // the first that differs.
     private const byte AnotherMark = 2;
     private const int TheFirstMarkedTick = 1;
+
+    // The tick a recording made over a snapshot starts from and the tick it runs to: the world has run six
+    // ticks by its end and the recording holds the last three of them.
+    private const int TheSnapshotTick = 3;
+
+    private const int TheTickRecordedTo = 6;
+
+    // Every tick of the recorded world hashed, so every tick it records is a checkpoint a playback compares.
+    private const int EveryTick = 1;
+
+    /// <summary>The diag module registers no command, so a recording of it records no command type.</summary>
+    private static readonly NamespacedId[] NoCommandTypes = [];
 
     private static readonly DateTimeOffset Now = new(2026, 12, 12, 9, 0, 0, TimeSpan.Zero);
 
@@ -330,6 +343,95 @@ public class ReplayCommandTests
         ReplayOf(folder, out var output, out _, "--json");
 
         Golden.Verify(output, "ReplayJson");
+    }
+
+    /// <summary>
+    /// What <c>econ replay --json</c> says of a replay whose start is a snapshot: the tick the snapshot was
+    /// taken at, so a tool reading the summary can tell a recording that begins mid-run from one that begins
+    /// at tick 0, and the ticks the recording itself holds rather than every tick its world has run.
+    /// </summary>
+    [Test]
+    public void Replay_WithJsonOfAReplayStartedFromASnapshot_SaysWhichTickItStartsFrom()
+    {
+        var path = _files.WriteBytes("snapshot-start.erpl", TheReplayStartedFromASnapshot());
+
+        var exitCode = ReplayThe(path, out var output, out var error, "--json");
+
+        var summary = JsonDocument.Parse(output).RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, error), Is.EqualTo((Ok, string.Empty)));
+            Assert.That(summary.GetProperty("pass").GetBoolean(), Is.True);
+            Assert.That(summary.GetProperty("startsAtTick").GetInt64(), Is.EqualTo(TheSnapshotTick));
+            Assert.That(
+                summary.GetProperty("checkpointsCompared").GetInt32(),
+                Is.EqualTo(TheTickRecordedTo - TheSnapshotTick));
+        });
+    }
+
+    // Without the snapshot's tick the line counts the ticks before the snapshot among the ticks the playback
+    // compared, which is more ticks than the recording holds and more than any hash was checked over.
+    [Test]
+    public void Replay_OfAReplayStartedFromASnapshot_CountsTheTicksItRecordedAndNamesTheSnapshotsTick()
+    {
+        var path = _files.WriteBytes("snapshot-start.erpl", TheReplayStartedFromASnapshot());
+
+        var exitCode = ReplayThe(path, out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, error), Is.EqualTo((Ok, string.Empty)));
+            Assert.That(output, Does.Contain($"snapshot of tick {TheSnapshotTick}"));
+            Assert.That(output, Does.Contain($"over {TheTickRecordedTo - TheSnapshotTick} ticks"));
+        });
+    }
+
+    /// <summary>
+    /// A recording made over a snapshot: a world of the engine's diag module run to the snapshot's tick,
+    /// snapshotted there, and every tick from there to the end recorded with its hash. No verb records one
+    /// today (work/m2-replays/progress.md, T9), so the one a playback is held to is written here, through the
+    /// public writer the verb's own recording goes through.
+    /// </summary>
+    private static byte[] TheReplayStartedFromASnapshot()
+    {
+        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        using var metrics = new MetricSampler(capacity: 1);
+        var builder = DiagWorld.BuilderOf(
+            [new DiagModule()],
+            new FakeClock(Now),
+            new Profiler(new FakeClock(Now), capacity: 1),
+            metrics,
+            log,
+            checkpointInterval: EveryTick);
+        var world = builder.Build();
+        Ran(world, to: TheSnapshotTick);
+
+        using var written = new MemoryStream();
+        using (var replay = new ReplayWriter(
+            written,
+            ReplayWorldInputs.Of(builder),
+            [new ReplayModule(DiagWorld.Module, new DiagModule().Version)],
+            NoCommandTypes,
+            commandLogCopy: null,
+            WorldSnapshot.Of(world)))
+        {
+            for (var tick = TheSnapshotTick; tick < TheTickRecordedTo; tick++)
+            {
+                world.Advance();
+                replay.Checkpoint(tick, world.FinalStateHash());
+            }
+        }
+
+        return written.ToArray();
+    }
+
+    // The ticks before the snapshot, which the recording does not hold: its start is the state they left.
+    private static void Ran(World world, int to)
+    {
+        for (var tick = 0; tick < to; tick++)
+        {
+            world.Advance();
+        }
     }
 
     private static string Shipped(string file) => Path.Combine(AppContext.BaseDirectory, "scenarios", file);
