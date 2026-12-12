@@ -1920,3 +1920,129 @@ quietly closed on a four-commit-old CI record.
   game repo meets this as soon as it copies a binding pack.
 - **`econ content ids|def` still reports `defsChecked: false`** (T8's follow-up): loaded binding defs are
   visible through `econ bench presentation --json`, not yet through `econ content`.
+
+## 2026-12-12 - T10: desktop-only SDL runtimes, and a cleanup that no longer hides the real failure
+
+Adversary round 1, finding 1. Two changes: SDL's phone and tablet native builds stay out of every build these
+settings reach, and `BaseBuildCache` stops replacing a failure with whatever its cleanup had to say.
+
+### Decision: how the non-desktop SDL3 runtime assets are kept out of every build (T10, 2026-12-12)
+**Options:**
+- `ExcludeAssets="runtime;native"` on the `PackageReference`. NuGet's asset granularity is by *group*, not by
+  runtime identifier: `runtime` is "contents of the `lib` and `runtimes` folder" and `native` is "contents of
+  the `native` folder", with no per-identifier form. It would take the desktop SDL out with the phones and
+  nothing could load SDL at all. Rejected.
+- A `RuntimeIdentifier`/`RuntimeIdentifiers` on each project. The identifier makes the build resolve one
+  system's assets, so the phones never arrive - but it makes `econ` system-specific (a different build per
+  system, a flat `SDL3.dll` instead of `runtimes/`), which is not what `econ` is today, and it would have to
+  be repeated in every test project that reaches `Economicon.Platform`, each of which is identifier-agnostic.
+  Rejected: a build setting per project, for every project, to undo one package's breadth.
+- **Chosen:** a target in `quality/Economicon.props` that runs after `ResolvePackageAssets` and removes the
+  non-desktop items from `@(RuntimeTargetsCopyLocalItems)`.
+
+**Sources** (opened this session): the NuGet documentation on native files in packages
+(https://learn.microsoft.com/nuget/create-packages/native-files-in-net-packages) and on package references
+(https://learn.microsoft.com/nuget/consume-packages/package-references-in-project-files) for what the asset
+groups are; the installed SDK's own targets for where the assets go, under
+`<dotnet>/sdk/10.0.405/Sdks/Microsoft.NET.Sdk/targets/`:
+`Microsoft.PackageDependencyResolution.targets:307` (`ResolvePackageAssets` emits `RuntimeTargets` as
+`RuntimeTargetsCopyLocalItems`) and `:519-531` (that list becomes `_ResolvedCopyLocalBuildAssets` and then
+`ReferenceCopyLocalPaths`, the build's output), `Microsoft.NET.Publish.targets:678`
+(`_ResolvedCopyLocalPublishAssets` is taken from the same build list, so publish inherits the filter) and
+`:1356` (`GenerateDepsFile` is given `ResolvedRuntimeTargetsFiles="@(RuntimeTargetsCopyLocalItems)"`, so the
+`deps.json` a run resolves by stops listing them too). `ppy.SDL3-CS` 2026.1002.1 itself carries no
+`build/*.props` or `*.targets`, so nothing in the package can be configured: the consumer is the only place.
+
+**Chosen:** one list, read by all three of build output, publish and `deps.json`, filtered in the one props
+file every engine project, test project and game repo already imports - so it holds for `dotnet publish` and
+for a game repo's own build without either naming a setting. A build that *does* name a runtime identifier
+resolves its one system's assets into other lists (`NativeCopyLocalItems`, `RuntimeCopyLocalItems`) and is
+untouched, which is what makes it safe to put in shared settings. The filter names what the engine does not
+run on (`android|ios|tvos|maccatalyst|browser|wasi`) rather than what it does, because `runtimes/` also holds
+assets under base identifiers a desktop build needs (`unix`, `any`), and a package version that adds another
+phone system is excluded without the list changing.
+
+### What it measures (owner's PC, Ryzen 9 9950X3D, inside the agent job)
+- `dotnet build src/Economicon.Cli -c Release`, output folder: **84 MB before, 35 MB after**. `runtimes/` was
+  80 MB of the 84 and is now 9 desktop folders (linux-arm, linux-arm64, linux-x64, linux-x86, osx-arm64,
+  osx-x64, win-arm64, win-x64, win-x86); android-arm, android-arm64, android-x64, android-x86 and ios are
+  gone. 15.01 s before, 16.23 s after - the build costs nothing either way.
+- Longest output path, relative to the repo root: **128 before, 97 after** (the iOS framework's `Info.plist`
+  under `runtimes/ios/native/SDL3.xcframework/ios-arm64_x86_64-simulator/SDL3.framework/`, against
+  `Microsoft.Extensions.DependencyInjection.Abstractions.dll`). The longest path SDL now contributes is 79,
+  `runtimes/osx-arm64/native/libSDL3.dylib`.
+- SDL still loads from what is left: `econ bench presentation --json`, run from that Release build, took
+  1.587 s and reported `"passed":1,"failed":0`, `presentation:input-frame` median 2,100 ns against a 4,400 ns
+  baseline (-52.3 %), p99 3,400 ns against 7,800 (-56.4 %), max 4,100 ns, 0 hitches, `allocatedBytes: 0`, and
+  `"produced":"1536 frames,..."` with a window, keys, mouse and the gamepad - so the native library came out
+  of `runtimes/win-x64`. That is what I looked at for this task, besides the tests.
+- `work/bench-ab`'s base-build path on this PC, with `TEMP` at `C:\Users\Trenton\AppData\Local\Temp`: a kept
+  build sits at `<temp>/economicon-base-builds/<40-character sha>/` (99 characters) and its longest file
+  reaches **158 of the 260 Windows allows (61 %)**; the throwaway worktree a build runs in sits at
+  `<temp>/economicon-base-builds/building-<32 characters>` (100) and the longest path inside it is its own
+  build output at **197 (76 %)**, or a checked-out source file at 205 (79 %). Before this change the same
+  worktree reached 237 (91 %), and the test folder's longer prefix put it at 269 - over the limit, which is how
+  the adversary's gate went red.
+
+### Tests
+- `DesktopOnlySdlRuntimesTests` (new, slow tier) builds `src/Economicon.Cli` in Release into a scratch folder
+  and asserts no runtime folder outside win/linux/osx, all three desktop systems present, and no path over 120
+  characters counted from the repo root. It builds to a scratch folder rather than into `bin/Release` because
+  an incremental build there would still be carrying whatever an earlier build left; every path is measured as
+  the one it would have had in the normal folder. With the props target removed it fails:
+
+  ```
+    Failed EconsReleaseBuild_CarriesNoNativeBuildForAPhoneOrATablet
+       econ ships a native build for a system the engine does not run on, of android-arm, android-arm64,
+       android-x64, android-x86, ios, linux-arm, ... win-x86
+      Expected: <empty>
+      But was:  < "android-arm", "android-arm64", "android-x64", "android-x86", "ios" >
+    Failed EconsReleaseBuild_HasNoPathThatWouldCrowdTheWindowsLimit
+       src/Economicon.Cli/bin/Release/net10.0/runtimes/ios/native/SDL3.xcframework/...../Info.plist
+      Expected: less than 120
+      But was:  128
+  Failed!  - Failed: 2, Passed: 1, Skipped: 0, Total: 3
+  ```
+- A checkout that built before this change keeps the old `runtimes/` folders until its `bin/` is cleaned (the
+  SDK copies assets in, it never deletes ones it no longer copies). Found here: `Economicon.RenderSmoke`'s
+  Release output still held all 14. Nothing to fix in the code; worth knowing when a path length is measured in
+  a long-lived checkout.
+
+### The cleanup that replaced the real failure
+`BaseBuildCache.Build` cleaned its throwaway worktree up in a `finally` that **threw**, so when a build failed
+*and* the removal then failed, the caller was told the folder could not be deleted and never learned why there
+was no build - and the worktree was left registered in the git dir every worktree of the repository shares.
+Now the removal answers why the worktree is still there instead of throwing (`WhyTheWorktreeIsStillThere`),
+and that answer is raised only on the path where nothing else failed. The analyzers forbid the old shape
+outright (MA0072, CA2219: do not throw from a `finally`), which is the same finding from the other side; the
+structure is a `catch`/`throw;` that cleans up and lets the original failure past, with the check on the
+normal path.
+
+Removal also runs `git -c core.longpaths=true worktree remove --force`. On Windows git refuses a path over 260
+characters unless told to use the long form, and the repository's own setting is not enough: `core.longpaths`
+is unset on the owner's PC. git ignores configuration it does not know, so one command line serves every
+system.
+
+`Of_ACommitWhoseKeptBuildHasNoEcon_ThrowsNamingThatAndLeavesNoWorktree` drives the race the cache documents
+from the losing side: another run already holds the folder for this commit, the rename finds the name taken,
+and what is there has no `econ.dll`. The test asserts the caller is told exactly that, that no worktree of
+this cache folder is left registered, and that the cache folder holds nothing but the other run's build. Shown
+able to fail against the old structure, with the removal made to fail the way a long path makes it fail (an
+extra argument git rejects):
+
+```
+  Failed Of_ACommitWhoseKeptBuildHasNoEcon_ThrowsNamingThatAndLeavesNoWorktree [17 s]
+  1)   Assert.That(failed.Message, Is.EqualTo($"The build kept at '{alreadyThere}' has no econ.dll."))
+  Expected: "The build kept at '...\Temp\econom..."
+  But was:  "The throwaway worktree at '...\Temp\econom..."
+  2)   Assert.That(worktreesAfter, Does.Not.Contain(Path.GetFileName(_folder)))
+  Expected: not String containing "b0a1c665527746f2bf3ca662a43be3ad"
+  3)   The throwaway worktree the failed build ran in is still in the cache folder.
+  Expected is <System.String[1]>, actual is <System.String[2]>
+  Extra:    < "...\economicon-base-build-tests\3026757...\building-a5ed64af3bca484b8c01353f53c71faa" >
+```
+
+### Notes for review added by this change
+- `quality/Economicon.props : changed (quality settings)` - the target that keeps the phone and tablet native
+  builds out of every build; it is the narrowest place that covers the engine, the tests, a game repo and
+  `dotnet publish` at once (decision record above).

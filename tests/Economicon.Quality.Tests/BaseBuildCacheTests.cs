@@ -218,6 +218,40 @@ public class BaseBuildCacheTests
         });
     }
 
+    /// <summary>
+    /// The race the cache documents, from the losing side: another run already holds the folder of this
+    /// commit, so the rename finds the name taken and what is there is not a build this cache can use. What
+    /// the caller reads is that, and not whatever the cleanup after it had to say - a cleanup that throws
+    /// while a failure is on its way out replaces it, which is how git's "Filename too long" came back from a
+    /// comparison whose real failure was elsewhere (work/m4-platform-input/progress.md, T10).
+    /// </summary>
+    [Test]
+    public async Task Of_ACommitWhoseKeptBuildHasNoEcon_ThrowsNamingThatAndLeavesNoWorktree()
+    {
+        var sha = (await GitAsync("rev-parse", "HEAD")).Trim();
+        var alreadyThere = Directory.CreateDirectory(Path.Combine(_folder, sha)).FullName;
+        await File.WriteAllTextAsync(Path.Combine(alreadyThere, "not-an-econ.txt"), "what the other run kept");
+        var cache = new BaseBuildCache(Worktree.Root, _folder, BuildTimeout);
+
+        var failed = Assert.Throws<InvalidOperationException>(() => cache.Of(sha))!;
+
+        var worktreesAfter = await GitAsync("worktree", "list", "--porcelain");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(failed.Message, Is.EqualTo($"The build kept at '{alreadyThere}' has no econ.dll."));
+
+            // This cache folder's own name and not the whole list, for the reason
+            // Of_ACommit_LeavesNothingInTheWorktreeItRanIn gives: other checkouts register worktrees of their
+            // own while this reads it.
+            Assert.That(worktreesAfter, Does.Not.Contain(Path.GetFileName(_folder)));
+            Assert.That(
+                Directory.GetFileSystemEntries(_folder),
+                Is.EqualTo(new[] { alreadyThere }),
+                "The throwaway worktree the failed build ran in is still in the cache folder.");
+        });
+    }
+
     // The medians of what a build measured, which is what a pair is made of: a build that really ran the
     // suite answers with a time for each of its scenarios.
     private static IEnumerable<long> MeasuredBy(BaseBuild build) =>
