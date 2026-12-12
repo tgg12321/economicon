@@ -1634,3 +1634,60 @@ pre-existing and the paired run holds them equal to the build before this one.
 the hash cadence or the store access check, so `engine:core-load-replay`'s playback world still builds with
 both on. The scenario passes its budget either way - the playback also checkpoints every tick - but a game
 playing a recording back pays for both, and the scenario would not see it.
+
+## Adversary round 2 (2026-12-12) — verdict SHIP
+
+Round 2 re-checked round 1's five findings only, in its own detached worktree at `8314619`. Its own fast gate
+there: build 24.2s, fast tests 25.9s, guard scan 3.8s, **GREEN in 53.9s**, with the same twelve notes round 1
+saw and no new one. **No finding.** All five are fixed, and it could not break any of them again.
+
+- **Finding 1 (zero-checkpoint replay called a pass) — fixed.** The 156-byte cut of a `turn-order` recording
+  now answers "0 of 0 checkpoints over 0 ticks. Fail." / "The recording holds no checkpoint, so there is
+  nothing in it to compare a playback with.", exit 2, `"pass":false` in `--json`. Forcing
+  `nothingToCompare` to `false` fails three tests (24 passed, 3 failed), so the throwing-run case is really
+  tested.
+- **Finding 4 (the false-pass mutation survived) — fixed.** Deleting
+  `&& played.CheckpointsCompared == replay.Checkpoints.Count` now fails
+  `Replay_OfARecordingWithACheckpointAtNoTickTheWorldHashes_CountsItAndDoesNotPass` (26 passed, 1 failed).
+- **Finding 2 (a damaged replay past the reader crashed) — fixed as a rule.** The three files round 1 built,
+  rebuilt byte for byte, each exit 2 with a named message, as do an empty file, 300 random bytes, a missing
+  path and a directory path. Removing the floors from `WorldInputIn` fails all nine
+  `ReadFrom_OfAReplayWhoseWorldInputNoWorldCanHave_...` cases plus the playback fuzz (12 passed, 10 failed), so
+  every one of the nine inputs is bounded, not just the three the probes hit; removing the new
+  `catch (ByteFormatException)` arm fails two tests. The playback fuzz really goes through `ReplayedRun.Of`
+  over two recordings, 100,000 cases in 860 ms. All nine inputs at the 16,777,216 ceiling replay cleanly with
+  the same final hash, so the bound holds at its own boundary.
+- **Finding 5 (`HashesEveryStoreEveryTick` set nowhere) — fixed.** Every host that sets `ChecksStoreAccess`
+  now sets the cadence with it, 1:1, in `EngineSuite`, `AutosaveLoad`, `CoreLoadTrail` and `CoreLoadWorlds`;
+  flipping all four back fails two tests. Release `econ bench engine --json` on this machine:
+  `engine:core-load-replay` passes at 1,953,100 ns median against its 1,971,000 baseline (-0.9%), p99
+  2,233,700, max 2,480,300, 0 allocated bytes, 0 hitches. `git diff 0b294ad..HEAD` over `benchmarks/`,
+  `quality/`, `.github/`, `scripts/`, `.claude/`, `docs/agents/` and `CLAUDE.md` is empty: no baseline
+  re-recorded, no budget loosened, no test deleted, skipped or suppressed to get green.
+- **Finding 3 (Gates) — reasoning stands, and part (a) resolved itself.** CI run `49006680498` on the pushed
+  head `15160e2` is success on all five jobs, including `check (ubuntu-latest)` and `compare-trails`: the
+  `hash-trail` runner timeout round 1 saw is gone (main merged a CI child-process timeout change at 17:11
+  today). Part (b) is unchanged: `../tradegame-game` references only `Economicon.Core` and names none of the
+  renamed members, so the clause stays inferred from the reference graph, never run, because building outside
+  the repo is blocked.
+
+**Follow-ups from round 2's notes** (none blocks; none is a task):
+
+- Flipping only `CoreLoadWorlds.cs:223` and `CoreLoadTrail.cs:133` back to hashing every tick fails no test:
+  no test reads either host's cadence, and at `checkpointInterval: 1` the trail bytes are identical either way.
+  Behaviourally inert today, but those two lines can come undone silently.
+- The fast tier's 2,000-case playback fuzz passed with all nine input floors removed; only the 100,000-case
+  slow one caught it, so the fast tier's share of "refused while the run is built" cases is thin for that
+  damage class.
+- Both fuzz tests' count thresholds run on a random CsCheck seed (the pre-existing reader fuzz's pattern), so
+  an unlucky seed could flake `refusedBuilding > cases/100`.
+- With `--json`, the three newly reachable `Cannot play ... back` refusals print a plain stderr line and no
+  JSON (the pre-existing shape for an unreadable file), while `ReplayRecordedElsewhereException` does answer
+  in JSON.
+- `engine:core-load-replay`'s `replayReadNanoseconds` and `worldBuiltNanoseconds` are setup outside the
+  measured tick and are not budgeted; easy to misread in the JSON.
+- The branch does not contain main's CI-timeout change, so the green run above could still be load-dependent
+  until main is merged in.
+- Round 2's own Release `econ bench engine` ran while the full gate had the machine, so eight pre-existing
+  scenarios came in over budget there. Noise, not a regression: T13's `--against HEAD~1` run (31/31 within 5%)
+  on a quiet machine is the evidence on record, and `engine:core-load-replay` passed in both.
