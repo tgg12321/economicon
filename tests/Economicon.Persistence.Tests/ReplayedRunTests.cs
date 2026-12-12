@@ -241,4 +241,22 @@ public class ReplayedRunTests
 
         Assert.That(refused!.Message, Does.Contain(Ticks.ToString(CultureInfo.InvariantCulture)));
     }
+
+    [TestCase(null, true)]
+    [TestCase(true, true)]
+    [TestCase(false, false)]
+    public void Of_AReplayPlayedBackByAHost_GivesAWorldThatChecksStoreAccessAsTheHostAsked(
+        bool? asked, bool checks)
+    {
+        var replay = RecordedRuns.ReplayOf(Ticks);
+        using var host = new SnapshotHost();
+        var lent = RecordedRuns.HostOf(host);
+
+        var played = ReplayedRun.Of(
+            replay,
+            RecordedRuns.TheTradeModule,
+            asked is null ? lent : lent with { ChecksStoreAccess = asked.Value });
+
+        Assert.That(played.World.ChecksStoreAccess, Is.EqualTo(checks));
+    }
 }

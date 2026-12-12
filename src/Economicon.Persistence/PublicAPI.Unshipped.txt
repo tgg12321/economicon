@@ -186,6 +186,8 @@ Economicon.Persistence.ReplayDifference.Tick.init -> void
 Economicon.Persistence.ReplayWorldHost
 Economicon.Persistence.ReplayWorldHost.<Clone>$() -> Economicon.Persistence.ReplayWorldHost!
 Economicon.Persistence.ReplayWorldHost.Equals(Economicon.Persistence.ReplayWorldHost? other) -> bool
+Economicon.Persistence.ReplayWorldHost.ChecksStoreAccess.get -> bool
+Economicon.Persistence.ReplayWorldHost.ChecksStoreAccess.init -> void
 Economicon.Persistence.ReplayWorldHost.Jobs.get -> Economicon.Core.Jobs.JobScheduler!
 Economicon.Persistence.ReplayWorldHost.Jobs.init -> void
 Economicon.Persistence.ReplayWorldHost.Log.get -> Economicon.Core.JsonLinesLog!
