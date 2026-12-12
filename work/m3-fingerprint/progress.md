@@ -558,3 +558,83 @@ run printing the `fingerprint: 0x849A3A32D2F59731` line between `defs:` and `no 
   the goal summary, since running the verb himself shows the `not taken` line.
 - `econ content write` does not surface `NotSupportedException` either (decision above); if the writer ever
   gains a reachable unwritable type, both verbs want the same catch.
+
+## 2026-12-12 - T6: four machines write the content fingerprint, and CI fails unless they agree
+
+**What changed.** A second hash trail and the CI jobs that compare it.
+
+- `src/Economicon.Cli/ContentTrail.cs` (new): the trail `content`, two sections, one line each -
+  `content:one-pack` over `ContentReadLoad` (20,000 defs) and `content:pack-and-mod` over `PatchedContentLoad`
+  (24,500 defs after a mod pack's 8,500 changes). Each line carries `value=`, every `pack=`, every `module=`,
+  `defs=` and `hash=`, so a line that covered no defs cannot pass silently and a mismatch says which part moved.
+- `src/Economicon.Cli/HashTrailCommand.cs`: the verb took one trail name; it now looks the name up in a small
+  table (`SectionsOf`) and a word that is no trail still exits 2 with the usage text, which now lists both.
+  A mod's sections follow whichever trail was asked for.
+- `src/Economicon.Cli/Verbs.cs`: the verb's description says what each trail writes - the documented command
+  criterion 5 asks for (`econ hash-trail content --out <file>`).
+- `.github/workflows/ci.yml`: a `FINGERPRINT_TRAIL: content` env value, two steps in each of the three OS
+  `check` jobs and the `native-aot` job (write the file from the build that job already made, upload it as
+  `fingerprint-<trail>` with `if-no-files-found: error`), and two steps on the existing `compare-trails` job
+  (download `fingerprint-*` merged into one folder, run `.github/compare-trails.ps1 -Expected 4 -Reference
+  "fingerprint-linux-x64.txt"`). Both new comparing steps carry `if: ${{ !cancelled() }}`, as the trail
+  comparison does, so a failure in one comparison cannot hide the other.
+
+**Evidence.** `GREEN in 45.9s` (build 31.3s, tests (fast) 12.3s, guard scan 2.3s) with the code change in, and
+`GREEN in 48.6s` at the commit before it. Tests, all `[Category("Slow")]` in `tests/Economicon.Cli.Tests/
+ContentTrailTests.cs` (3 passed, 13 s): `HashTrailContent_WritesOneLinePerLoad_WithTheNumberAndThePartsItIsMadeOf`
+(two lines, each matched whole by a regex over the parts, including `defs=20000` and `defs=24500`),
+`HashTrailContent_WithAModOverThePack_WritesAnotherNumberAndAnotherContentHash` (both `value=` and `hash=`
+differ between the lines) and `HashTrailContent_RunTwiceInOneProcess_WritesTheSameBytes` (same bytes, no
+carriage return, ends in one line feed). `HashTrail_WithArgumentsItDoesNotKnow_ExitsTwo_AndSaysWhatItTakes`
+gained the case `hash-trail content` with no `--out`.
+
+**Criterion 3, run by hand** (a scratch folder under `tmp/`, filled with copies of the real file, deleted after):
+
+```
+pwsh -NoProfile -File .github/compare-trails.ps1 -Folder tmp/m3-fingerprint-t6/three -Expected 4 -Reference "fingerprint-linux-x64.txt"
+  -> exit 1, "Expected 4 trail files, 3 arrived: fingerprint-linux-x64.txt, fingerprint-macos-arm64.txt, fingerprint-windows-x64.txt"
+pwsh -NoProfile -File .github/compare-trails.ps1 -Folder tmp/m3-fingerprint-t6/empty -Expected 4 -Reference "fingerprint-linux-x64.txt"
+  -> exit 1, "fingerprint-linux-x64-aot.txt is empty. An empty trail would make the comparison say nothing."
+pwsh -NoProfile -File .github/compare-trails.ps1 -Folder tmp/m3-fingerprint-t6/four  -Expected 4 -Reference "fingerprint-linux-x64.txt"
+  -> exit 0, "All 4 trails are the same bytes."
+```
+
+The third command is not asked for; it is there because two failures prove nothing on their own.
+
+**Decision: which content does CI fingerprint on four machines?** The full record is `questions.md, A12`: the
+standalone binary has no def-type registry until M6, so the sample base pack's content hash cannot be taken by
+`econ` at all. The trail fingerprints the CLI's own fixed-seed fixtures instead - 20,000 and 24,500 defs
+against the samples' 4 and 6 - which keeps the criterion's shape (two lines, two subjects, one documented
+command) and compares more content, not less. Sources: `src/Economicon.Cli/Program.cs` (no registry passed),
+`samples/SampleBasePack` (the sample def types, outside the CLI's references), `tests/Economicon.Cli.Tests/
+ContentReadPack.cs` (the seed and the shapes), and this session's own run of the verb on the owner's PC below.
+
+**Decision: one more job, or two steps on the one that exists?** `compare-trails` already downloads artifacts
+and runs the script with `-Expected 4` and a named reference; a second job would copy its `needs`, its
+`if: ${{ !cancelled() }}` and its checkout for the same script over a second folder. Two steps on the existing
+job keep one place that knows how four machines are compared. Chosen: two steps. To change it later: lift the
+two steps into a job of their own; nothing else moves.
+
+**Note for review.** `.github/workflows/ci.yml : changed (CI)` - criterion 2 asks CI to compare the
+fingerprints, which cannot be done without a workflow change. No existing step was removed, reordered or
+allowed to fail; the four edits only add steps and one env value, and `CiWorkflowTests` (no `continue-on-error`,
+no `--record`) still passes. The other eight notes are T2's, T4's and T5's and keep their reasons there.
+
+**What was looked at.** `dotnet run --project src/Economicon.Cli -- hash-trail content --out <file>` on the
+owner's PC (Windows, x64, JIT) wrote 534 bytes:
+
+```
+content:one-pack value=0x5E4364E72763589F pack=contentread/1.0.0 module=diag:load/1.0.0 ... defs=20000 hash=0x78AC7B88762F10D7
+content:pack-and-mod value=0xFCF208590DA009AB pack=contentread/1.0.0 pack=contentreadmod/1.0.0 ... defs=24500 hash=0x1F888461475935BF
+```
+
+(five `module=` pieces on each line: `diag:load`, `engine:autosave-load`, `engine:core-load`,
+`engine:schedule-load`, `engine:turn-order`, all `1.0.0`.) `--json` reports the same run as
+`{"trail":"content","sections":[{"section":"content:one-pack","lines":1,...},{"section":"content:pack-and-mod",
+"lines":1,...}]}`. Those are the two lines CI's windows-x64 file must hold, so the comparison can be checked
+against this machine by hand.
+
+**Follow-ups.**
+- Swap the two fixtures for the sample pack sets once M6's mod loader gives `econ` a def-type registry (A12).
+- The first CI run with these steps is the only place the four files have been compared for real; the run on
+  this branch is the evidence, and `finish-goal` reads it.

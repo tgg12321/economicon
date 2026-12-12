@@ -243,3 +243,36 @@ part of this goal is pinned to by golden files.
   pass by asking it a smaller question, which is the kind of weakening this repo does not do.
 
 **Answer:** _(owner)_
+
+## A12 (T6, 2026-12-12): CI fingerprints the engine's own generated packs, not the sample base pack
+
+**Question:** T6's first criterion names the sample base pack's fingerprint, with and without the sample data
+mod, as the two lines each CI job writes. The standalone `econ` binary cannot compute either: `Program.Main`
+hands `ContentCommand` no `DefTypeRegistry` (the M6 limit T3, T4 and T5 all recorded), and the sample packs'
+def types live in `samples/SampleBasePack`, which `src/Economicon.Cli` does not reference and should not. What
+content does CI fingerprint on four machines?
+
+**Options:**
+- Reference the samples from the CLI so `econ` knows their def types. Inverts the layering (the shipped and
+  NativeAOT binary would carry sample content) and makes every game repo's `econ` carry this repo's samples.
+- A second executable that hosts the sample packs. A new project and a new CI build for one trail line, with
+  no other caller: scope the goal was not approved at.
+- Write the sample packs' fingerprint with no def types. The pack and module parts would compare, the content
+  hash would be taken over zero defs, so the one part that can differ between machines would go unchecked.
+  That is weakening the check to get green, which is the owner's call, not mine.
+- Fingerprint the CLI's own generated fixtures through a new trail. `ContentReadLoad` (one pack, 20,000 defs)
+  and `PatchedContentLoad` (that pack plus a mod pack: 2,000 patches, 1,000 replaces, 500 removes, 5,000
+  inherited defs, 24,500 defs) are generated from a fixed seed (`ContentReadPack.Seed`), so they are the same
+  bytes on every machine, and `ContentReadLoad.DefTypeRegistry()` gives the trail the def types the samples
+  cannot. Their field kinds (`long`, `Fixed64`, `bool`, `string`, two `ContentRef` kinds, lists, a nested
+  record, an optional) are exactly the shapes at risk across OS, CPU and NativeAOT.
+
+**Chosen:** the new trail, `econ hash-trail content --out <file>`, over those two fixtures: one line for the
+pack alone and one for the pack with a mod pack over it, each carrying the fingerprint, the pack part, the
+module part, the def count and the content hash. It keeps the criterion's shape (two lines, both subjects, one
+documented command anybody can run by hand) and compares 20,000 and 24,500 defs where the sample route would
+have compared 4 and 6 - a stronger check over different content, not a weaker one over the named content.
+
+**To change it later:** when M6's mod loader gives the standalone binary a def-type registry, `ContentTrail`
+swaps `ContentReadLoad`/`PatchedContentLoad` for the two sample pack sets; the CI jobs, the artifacts and the
+comparing job do not change, and the recorded values change once, as any content change moves them.

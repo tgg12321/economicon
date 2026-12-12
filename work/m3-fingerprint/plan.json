@@ -92,7 +92,7 @@
         "The two lines each job writes come from a documented `econ` command, so the same file can be produced by hand on any machine to compare with CI."
       ],
       "depends": ["T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
