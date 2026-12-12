@@ -92,6 +92,19 @@ public class ContentValidateFingerprintTests
         Assert.That(ValueOf(elsewhere), Is.EqualTo(ValueOf(here)));
     }
 
+    // A pack set the loader refused never reached the def stage, so the line has to name the faults as the
+    // reason it took no fingerprint: the def types did reach this run.
+    [Test]
+    public void ContentValidate_APackSetTheLoaderRefused_SaysTheFaultsAreWhyNoFingerprintWasTaken()
+    {
+        using var folder = PackFolder.Create();
+        var mod = folder.Pack("mod", PackFolder.Manifest("mod", dependencies: "nothing-loaded-it"));
+
+        var run = ContentChecked.TextOf(mod);
+
+        Assert.That(run.Output, Does.Contain("fingerprint: not taken, the content has faults"));
+    }
+
     /// <summary>
     /// The fingerprint of what <paramref name="source"/> loads as, taken through the public API alone, run by
     /// a host whose catalog carries the mod's module and nothing else.

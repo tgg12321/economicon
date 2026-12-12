@@ -45,7 +45,7 @@ internal static partial class ContentCommand
     /// </summary>
     private static string OneLineOf(ContentReport report) => report.Fingerprint is { } fingerprint
         ? $"fingerprint: {fingerprint.Value}"
-        : "fingerprint: not taken, " + (report.DefsChecked
-            ? "the content has faults"
-            : "no def types reached this run");
+        : "fingerprint: not taken, " + (report.Ok
+            ? "no def types reached this run"
+            : "the content has faults");
 }
