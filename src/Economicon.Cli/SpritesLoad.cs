@@ -77,6 +77,10 @@ public sealed class SpritesLoad : IDisposable
 
     private FrameReport? _lastFrame;
 
+    // Made when the first picture is asked for and not before: a pass that was not asked for pictures starts
+    // no thread for them. A scene is drawn on one thread, so nothing races to make it.
+    private PictureWrites? _pictures;
+
     /// <summary>The scenario's own scene, on the GPU device of an <see cref="App"/> of its own.</summary>
     /// <exception cref="PlatformException">SDL could not start, or could not draw this scene.</exception>
     public SpritesLoad()
@@ -195,10 +199,32 @@ public sealed class SpritesLoad : IDisposable
     }
 
     /// <summary>
+    /// Writes the frame the scene last drew to <paramref name="path"/> as a PNG and answers with the path it
+    /// wrote, so <c>econ bench --pictures</c> reports a file that is there. The pixels are read back on this
+    /// thread and encoded on the writer's own, and this waits for that: a picture is asked for after a pass,
+    /// never between measured frames (<see cref="PictureWrites"/>).
+    /// </summary>
+    /// <exception cref="IOException">The picture could not be written at that path.</exception>
+    /// <exception cref="PlatformException">The target's pixels could not be read back.</exception>
+    public string SavePicture(string path)
+    {
+        var pictures = _pictures ??= new PictureWrites();
+        pictures.Save(_target, path);
+        pictures.WaitForEveryPicture();
+        return path;
+    }
+
+    /// <summary>
     /// Releases the scene's GPU objects and shuts SDL down, so a second pass of the scenario may start its
     /// own <see cref="App"/>: only one may exist in a process at a time.
     /// </summary>
-    public void Dispose() => Release(_app, _log, _renderer, _target, _textures);
+    public void Dispose()
+    {
+        // Before the target it reads from, and before the App whose device that target belongs to.
+        _pictures?.Dispose();
+        _pictures = null;
+        Release(_app, _log, _renderer, _target, _textures);
+    }
 
     // In the reverse of the order they were made, and tolerant of what a half-built scene left unmade: the
     // textures and the target belong to the renderer's device, which belongs to the App.

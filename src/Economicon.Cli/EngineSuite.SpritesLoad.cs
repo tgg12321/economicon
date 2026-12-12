@@ -56,6 +56,12 @@ public sealed partial class EngineSuite
             // counted all the same, because no thread can read another's byte count and a frame that started
             // an upload would otherwise allocate unseen.
             AllocatedOnOtherThreads = () => _spritesLoad?.BytesTheUploadThreadAllocated ?? 0,
+
+            // econ bench --pictures: the frame the pass last drew, saved as a PNG so a reader can look at
+            // what the numbers beside it were measured on. Asked for before a pass has run, it refuses
+            // rather than writing a picture of a scene that does not exist.
+            SavePicture = path => (_spritesLoad ?? throw new InvalidOperationException(
+                $"{SpritesLoadName} has not run, so it has no frame to save as a picture.")).SavePicture(path),
         };
 
     // A pass of its own for every start, as the suite's other scenarios have. The pass before it goes first

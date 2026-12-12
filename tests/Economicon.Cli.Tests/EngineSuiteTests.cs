@@ -2324,6 +2324,14 @@ public class EngineSuiteTests
         Assert.That(spritesLoad.MayAllocate, Is.False);
         Assert.That(spritesLoad.AllocatedOnOtherThreads is not null, Is.True);
         Assert.That(spritesLoad.AllocatedOnOtherThreads?.Invoke(), Is.Zero);
+
+        // The scenario of the two suites that econ bench --pictures has a frame to save: the picture itself
+        // is written where the scene is (Economicon.Cli.Rendering.Tests), and asked for before a pass has
+        // run it refuses rather than writing a picture of nothing.
+        Assert.That(spritesLoad.SavePicture is not null, Is.True);
+        Assert.That(
+            () => spritesLoad.SavePicture?.Invoke("never-written.png"),
+            Throws.InvalidOperationException.With.Message.Contains(SpritesLoad));
     }
 
     // The engine brings two suites, and econ bench runs the scenarios of the one it was asked for: so a pass

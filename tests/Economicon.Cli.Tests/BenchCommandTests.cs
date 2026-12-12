@@ -21,8 +21,8 @@ public class BenchCommandTests
     private const int EngineError = 3;
 
     private const string UsageLine =
-        "Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>]. "
-        + "Got: econ bench ";
+        "Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>] "
+        + "[--pictures <folder>]. Got: econ bench ";
 
     /// <summary>
     /// The line under the usage line that says what <c>--against</c> does, which is the only option of the
@@ -257,6 +257,8 @@ public class BenchCommandTests
     [TestCase("test", "extra")]
     [TestCase("test", "--against")]
     [TestCase("test", "--against", "--json")]
+    [TestCase("test", "--pictures")]
+    [TestCase("test", "--pictures", "--json")]
     public void Bench_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndMeasuresNothing(params string[] options)
     {
         var clock = new FakeClock(default);
@@ -273,12 +275,13 @@ public class BenchCommandTests
         Assert.That(output.ToString(), Is.Empty);
     }
 
-    // --against judges this build against another build of the code and reads no stored baseline at all
-    // (work/bench-ab/questions.md, A2), so an option that says something only about a stored baseline is a
-    // mistake here rather than something quietly ignored.
+    // --against judges this build against another build of the code in builds of its own and reads no stored
+    // baseline at all (work/bench-ab/questions.md, A2), so an option about a stored baseline, or about what
+    // a pass in this process leaves behind, is a mistake here rather than something quietly ignored.
     [TestCase("--record", "--record")]
     [TestCase("--baselines", "x.jsonl")]
-    public void Bench_AgainstACommitTogetherWithAnOptionAboutAStoredBaseline_ExitsTwo_AndMeasuresNothing(
+    [TestCase("--pictures", "shots")]
+    public void Bench_AgainstACommitTogetherWithAnOptionThatSaysNothingInThatMode_ExitsTwo_AndMeasuresNothing(
         string option, string andItsValue)
     {
         var clock = new FakeClock(default);

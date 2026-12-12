@@ -508,6 +508,8 @@ Economicon.Core.EntityIdAllocator.ReasonItIsNotAState(System.ReadOnlySpan<uint> 
 Economicon.Core.EntityIdAllocator.Restore(System.ReadOnlySpan<uint> reuseCounters, System.ReadOnlySpan<int> freeSlots) -> void
 Economicon.Core.BenchmarkScenario.Faults.get -> System.Func<System.Collections.Generic.IReadOnlyList<string!>!>?
 Economicon.Core.BenchmarkScenario.Faults.init -> void
+Economicon.Core.BenchmarkScenario.SavePicture.get -> System.Func<string!, string!>?
+Economicon.Core.BenchmarkScenario.SavePicture.init -> void
 Economicon.Core.BenchmarkScenario.Saves.get -> System.Func<System.Collections.Generic.IReadOnlyList<Economicon.Core.ScenarioSave>!>?
 Economicon.Core.BenchmarkScenario.Saves.init -> void
 Economicon.Core.ScenarioSave
