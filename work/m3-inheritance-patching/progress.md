@@ -1003,3 +1003,50 @@ reaching `main`, which is not an owner question (goal.md, *Dependencies and bloc
 session restarts the autopilot when it lands; whichever of the two children lands second merges `origin/main`
 and orders the two halves of stage (c), parents and operations first and then references on the resolved
 defs.
+
+## 2026-12-11: merging `main` (with `m3-defs-database`) into the goal
+
+`m3-defs-database` reached `main`, so `origin/main` was merged in. The conflicts were resolved keeping both
+sides' behaviour:
+
+- **Pipeline order.** Reading, ordering, binding and resolving (parents and operations) all run inside
+  `DefSet.Of`, before any slot is given out; then rules, the def database and the reference check run in
+  `ContentLoad` as `main` has them. Main's two-pass binding (`DefBinder.Check` to a `CheckedDef`, then
+  `DefSlots.Of`, then `DefBinder.Bind`) stays; the resolving stage now produces `CheckedDef`s
+  (`DefBinder.CheckResolved`), so slots are dense over the resolved defs only.
+- **Re-declared defs.** A def a later pack replaces or removes gets no slot, so the reference check never sees
+  its overwritten fields. This settles main's follow-up for this goal (`work/m3-defs-database/summary.md`,
+  "A def a later pack re-declares still faults the whole load if its reference is broken"): a new CLI test
+  shows a broken reference in a def a later pack declares again is not reported.
+- **Renumbering.** `ContentErrorKind` keeps main's values (50 to 52); this goal's five kinds moved from 50-54
+  to 53-57 (`MissingParent` 53, `ParentCycle` 54, `ParentChainTooLong` 55, `OperationOnMissingDef` 56,
+  `DefIdAlreadyDeclared` 57). `ContentStage` keeps main's `Rules = 4` and `References = 5`; `Resolving`
+  moved from 4 to 6 and still sits between `Binding` and `Rules` in source and in report order. Neither is
+  shipped API yet (`PublicAPI.Unshipped.txt`), and the JSON reports carry the kebab-case names, not numbers.
+- **Process files, scenarios, baselines.** Main's process files are taken exactly; the scenarios are main's
+  (`formatVersion` 2); `benchmarks/baselines.jsonl` is the union of both sides' lines.
+
+Test changes the merge needed, each because the two halves now meet, none loosening an assertion:
+
+- `econ content ids` counts 9 ids, not main's 4: this goal's sample pack adds five things
+  (`thing-heir`, `thing-own`, `thing-parent`, `thing-spare`, `thing-swap`).
+- The several-files reference test's mod pack declares its own id (`sample:thing-002`): under the re-declare
+  rule a mod writing the base pack's id again would replace it, and its broken reference would vanish with it.
+- `DefPrinterTests.BoundFromTwoFiles` builds its two-file def through a real patch (`MergedFields.Of`), since
+  the constructor main's test used was this goal's to remove.
+- `DefTypeUnderTest` sample files and `ContentValidateResolvingTests.TheFields` name a def that exists in
+  their `needs` reference: main's reference check now rightly faults a reference to a def nothing declares,
+  which these tests were never about. `DefTypeUnderTest` also gained main's "a reference to a def that does not
+  exist" seed.
+- `plan.json`: T8 and T9 are no longer blocked.
+
+Fixed forward after the merge commit, from the gate:
+
+- Main's committed-pack order test (`CommittedPackTests`) now also expects the sample data mod this goal
+  committed in T6, right after the sample pack it depends on. Its literal list stays exactly main's; the data
+  mod is found on disk by the rule `SamplePackNamesTests` uses (a sample folder with no project), because
+  that test forbids any other test file to name it. Nothing is loosened: the order check covers one more pack.
+- The merged `DefSet.cs` passed the 400-line limit (402), so reading the parent field (`ParentNamedBy`) moved
+  to `DefSet.Entries.cs`, which already reads an entry's other reserved fields.
+- The gate's notes for the three tests T1 and T3 rewrote and for `PublicAPI.Unshipped.txt` are the same as
+  before the merge, with their reasons above (T1, T3); the file now also declares the renumbered kinds.

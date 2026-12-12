@@ -323,43 +323,6 @@ public sealed partial class DefSet
     }
 
     /// <summary>
-    /// The def a parent field names, or null when the entry may not name one or what the field holds is not
-    /// a name at all, both of which are reported: such a def inherits from nothing, and is neither resolved
-    /// nor judged as a def that has no parent.
-    /// </summary>
-    private static DefParent? ParentNamedBy(
-        ContentValue member,
-        WrittenOperation operation,
-        NamespacedId typeId,
-        NamespacedId id,
-        ImmutableArray<ContentError>.Builder faults)
-    {
-        var value = member.Child(0);
-
-        // What a def inherits from is written where the def is declared: a patch changes a def's fields and
-        // a remove takes it away, and neither says what kind of thing it is (questions.md, A9).
-        if (!operation.Declares)
-        {
-            faults.Add(Fault(ContentErrorKind.WrongFieldType, value.Where,
-                $"a '{ReservedFieldNames.NameOf(operation.Kind)}' entry does not say what a def inherits "
-                + $"from: write the '{ReservedFieldNames.Parent}' where the def itself is declared",
-                [typeId.ToString(), id.ToString(), ReservedFieldNames.Parent]));
-            return null;
-        }
-
-        if (value.Kind != ContentValueKind.Text || NamespacedId.ReasonItIsNotAnId(value.Text) is not null)
-        {
-            faults.Add(Fault(ContentErrorKind.WrongFieldType, value.Where,
-                $"the '{ReservedFieldNames.Parent}' of a def names another def of its own type, as text of "
-                + "the form 'pack:name'",
-                [typeId.ToString(), id.ToString(), ReservedFieldNames.Parent]));
-            return null;
-        }
-
-        return new DefParent(new NamespacedId(value.Text), value.Where);
-    }
-
-    /// <summary>
     /// Whether a def or an operation of this pack has already claimed this ID, reporting both places it was
     /// claimed when it has. The repeat is not applied: which of two things of one name was meant is not
     /// knowable (questions.md, A6 of work/m3-defs-binding), so guessing at one is how a pack behaves
