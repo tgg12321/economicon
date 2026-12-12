@@ -304,6 +304,22 @@ public class ArchetypeTableTests
         Assert.That(world.EntityTables.Ids(herd.Trees).ToArray(), Is.EqualTo(ids));
     }
 
+    // An entity of an archetype with no component has a row in no store, so no snapshot of the world could
+    // hold it and a restore would leave the world saying it is alive with nowhere to find it
+    // (work/m2-snapshots/progress.md, T12). The world is refused where the archetype is registered.
+    [Test]
+    public void Build_WithAnArchetypeOfNoComponents_FailsNamingTheModuleAndWhatToGiveItInstead()
+    {
+        using var host = new WorldHost();
+        var builder = host.Builder([new RegisteringModule("b:mod", builder => builder.AddArchetype())]);
+
+        var failure = Assert.Throws<WorldLoadException>(() => builder.Build());
+
+        Assert.That(
+            failure.Message,
+            Does.Contain("'b:mod'").And.Contain("at least one component").And.Contain("snapshot"));
+    }
+
     [Test]
     public void Build_WithAnArchetypeThatNamesAComponentTwice_FailsNamingTheModuleAndTheComponent()
     {

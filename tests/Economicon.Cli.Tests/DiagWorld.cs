@@ -53,7 +53,9 @@ internal static class DiagWorld
 
     /// <summary>
     /// A world of <paramref name="modules"/> with the same seed, entity bound and clock the verb's world has,
-    /// for a test that adds a mod's module beside the engine's.
+    /// for a test that adds a mod's module beside the engine's. <paramref name="checkpointInterval"/> says how
+    /// many ticks apart its stores are hashed, for a test that holds the world to a hash trail, and
+    /// <paramref name="checkInterval"/> how many ticks apart its invariants are checked, none when it is 0.
     /// </summary>
     internal static World Of(
         IReadOnlyList<IModule> modules,
@@ -62,6 +64,22 @@ internal static class DiagWorld
         MetricSampler metrics,
         JsonLinesLog log,
         int timedTicks = 1,
+        int checkpointInterval = int.MaxValue,
+        int checkInterval = 0) =>
+        BuilderOf(modules, time, profiler, metrics, log, timedTicks, checkpointInterval, checkInterval).Build();
+
+    /// <summary>
+    /// The same world as a builder that has not built it yet, for a test that records a replay of it: what a
+    /// replay says of the world it was recorded from is read from the builder.
+    /// </summary>
+    internal static WorldBuilder BuilderOf(
+        IReadOnlyList<IModule> modules,
+        TimeProvider time,
+        Profiler profiler,
+        MetricSampler metrics,
+        JsonLinesLog log,
+        int timedTicks = 1,
+        int checkpointInterval = int.MaxValue,
         int checkInterval = 0) =>
         new WorldBuilder(modules)
         {
@@ -77,6 +95,8 @@ internal static class DiagWorld
             ChunkSize = 1,
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = timedTicks,
+            CheckpointInterval = checkpointInterval,
+            HashTickCapacity = 1,
             CheckInterval = checkInterval,
-        }.Build();
+        };
 }

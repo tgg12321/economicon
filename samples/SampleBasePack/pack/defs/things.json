@@ -15,7 +15,9 @@
     // A rule: one expression, written by hand, reading a field of this def. It is parsed, checked and
     // compiled when the pack loads, and a mistake in it names this file and this line.
     "output": "self.rate * 2.0 + sqrt(self.rate)",
-    "note": "a thing that leaves nothing out"
+    "note": "a thing that leaves nothing out",
+    // A reference reached through a nested record, checked against the loaded defs exactly as "needs" is.
+    "source": { "from": "sample:thing-002" }
   },
   {
     "type": "sample:thing",

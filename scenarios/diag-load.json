@@ -1,5 +1,5 @@
 {
-  "formatVersion": 1,
+  "formatVersion": 2,
   "name": "engine:diag-load",
   "modules": [{ "id": "diag:load", "version": "1.0.0" }],
   "seed": 1,

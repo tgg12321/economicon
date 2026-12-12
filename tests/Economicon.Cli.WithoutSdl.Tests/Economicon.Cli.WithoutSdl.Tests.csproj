@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.Cli.WithoutSdl.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The verbs under test, and the benchmark program's own work, which both link econ's scenario code.
+         A project of their own because the one test here makes SDL unloadable for the whole process, which
+         it may do once and which every rendering test of the repo would then fail
+         (work/m4-render-core/progress.md, T8). -->
+    <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
+    <ProjectReference Include="../../benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj" />
+    <!-- Economicon.Platform's App is the negative control: with SDL unloadable, starting it must fail. -->
+    <ProjectReference Include="../../src/Economicon.Platform/Economicon.Platform.csproj" />
+    <!-- The assembly that declares SDL's own P/Invokes, which is where a resolver that refuses to load the
+         native library is set. Already the engine's SDL package; nothing new. -->
+    <PackageReference Include="ppy.SDL3-CS" />
+  </ItemGroup>
+</Project>

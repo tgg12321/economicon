@@ -150,12 +150,15 @@ public sealed partial class EngineSuite
 
                 // Every store hashed every tick and one hash tick kept, as core-load's world is: the trail
                 // is read once after the pass, through the world's state hashes.
-                HashInterval = CoreLoadHashesEveryTick,
+                CheckpointInterval = CoreLoadHashesEveryTick,
                 HashTickCapacity = 1,
 
-                // The one switch a debug run has, and with it the rules: a variant measured as the tick
-                // players get has it off and checks neither (questions.md, A3).
+                // The switches a debug run has, and with them the rules: a variant measured as the tick
+                // players get has them off and checks neither (questions.md, A3). Hashing every store every
+                // tick adds nothing to a world that checkpoints every tick, but the debug run has it as a
+                // debug run would.
                 ChecksStoreAccess = inADebugRun,
+                HashesEveryStoreEveryTick = inADebugRun,
                 CheckInterval = inADebugRun ? CoreLoadChecksEveryTick : null,
             }.Build();
         }

@@ -168,6 +168,27 @@ internal sealed class ArchetypeTable
         _stagedCount = 0;
     }
 
+    /// <summary>
+    /// Replaces the table's rows with <paramref name="ids"/>, in ascending ID order as a table's rows are,
+    /// and tells <paramref name="locations"/> where each of them is: what a world loaded from a snapshot
+    /// does to every table, from the entity IDs a component's byte form holds. The values of each column
+    /// are its own component's to read back; a batch gathered and not yet merged is dropped, as the rows it
+    /// was gathered against are gone.
+    /// </summary>
+    internal void Restore(ReadOnlySpan<EntityId> ids, Span<EntityLocation> locations)
+    {
+        HoldRows(ids.Length);
+        ids.CopyTo(_ids);
+        _count = ids.Length;
+        _removedCount = 0;
+        _spawnCount = 0;
+        _stagedCount = 0;
+        for (var row = 0; row < ids.Length; row++)
+        {
+            locations[ids[row].Slot] = new EntityLocation(Number, row);
+        }
+    }
+
     private static int Doubled(int capacity) => int.Max(FirstRows, checked(capacity * 2));
 
     // The slots come in ascending order, so each search starts where the last one ended.

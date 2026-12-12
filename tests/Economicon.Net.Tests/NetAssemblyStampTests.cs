@@ -11,8 +11,7 @@ public class NetAssemblyStampTests
     [Test]
     public void Stamp_OnEconomiconNet_IsAbsent()
     {
-        // Loaded by name: the project defines no type yet to reach it through.
-        var net = Assembly.Load(new AssemblyName("Economicon.Net"));
+        var net = typeof(ITransport).Assembly;
 
         var stamp = net.GetCustomAttribute<SimAssemblyAttribute>();
 

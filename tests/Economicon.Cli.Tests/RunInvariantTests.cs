@@ -436,7 +436,7 @@ public class RunInvariantTests
     private static string ScenarioOf(int ticks, string modules, IReadOnlyList<string> settings) =>
         $$"""
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "name": "test:rules",
           "modules": [{{modules}}],
           "seed": 7,

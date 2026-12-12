@@ -1,3 +1,3 @@
-**Now:** Runs that leave a full report is finished; every game played the multiplayer way is next
+**Now:** Exact replays of any run is finished; multiplayer checks on one PC are next
 **Health:** on-track
-**Updated:** 2026-12-11T00:10:00Z
+**Updated:** 2026-12-12T19:48:00Z

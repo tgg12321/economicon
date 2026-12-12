@@ -269,7 +269,7 @@ public class NightShiftTests
                 StartingEntityRows = _load.EntitiesPerArchetype,
                 StartingEntityCommands = _load.ChurnPerTick + NightShiftModule.Crates,
                 TimedTickCapacity = 1,
-                HashInterval = 1,
+                CheckpointInterval = 1,
                 HashTickCapacity = _load.FillTicks + Ticks,
             }.Build();
         }

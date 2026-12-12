@@ -14,6 +14,8 @@ namespace Economicon.Sim.Tests;
 /// </summary>
 public class CommandPayloadTests
 {
+    private static readonly byte[] NotAPosting = [1, 2, 3];
+
     [Test]
     public void Advance_WithAPayloadCutShortOfItsLastByte_RejectsItAndChangesNothing()
     {
@@ -131,6 +133,49 @@ public class CommandPayloadTests
                 Is.EqualTo(new[] { new NamespacedId(NamedPostingAction.NoSuchAccount).Key }));
             Assert.That(postings.Values, Is.All.Zero);
         });
+    }
+
+    /// <summary>
+    /// The same question a tick asks of a payload, asked before the run starts: a host that writes commands
+    /// of its own - a scenario file's scripted ones - refuses the file rather than letting a run reject
+    /// every command of it (work/m2-play-sessions/goal.md, Scripted commands). The bug this catches is a
+    /// check that disagrees with what the tick would do.
+    /// </summary>
+    [Test]
+    public void CommandPayloadReads_OfTheBytesOfItsTypesInput_IsTrue()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new PostingsModule()]);
+
+        Assert.That(
+            world.CommandPayloadReads(
+                new NamespacedId(PostingsModule.Post),
+                Commands.PayloadOf(new Posting(Row: 0, Amount: 1), Posting.Write)),
+            Is.True);
+    }
+
+    [Test]
+    public void CommandPayloadReads_OfBytesCutShortOfTheInput_IsFalse()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new PostingsModule()]);
+        var whole = Commands.PayloadOf(new Posting(Row: 0, Amount: 1), Posting.Write);
+
+        Assert.That(
+            world.CommandPayloadReads(new NamespacedId(PostingsModule.Post), whole.AsSpan()[..^1]),
+            Is.False);
+    }
+
+    // A type no module of the world registered has no input to read bytes as, which is a question about the
+    // world and not about the bytes: the caller asks what command types the world has first.
+    [Test]
+    public void CommandPayloadReads_OfATypeNoModuleRegistered_Throws()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new PostingsModule()]);
+
+        Assert.Throws<ArgumentException>(
+            () => world.CommandPayloadReads(new NamespacedId("a:absent"), NotAPosting));
     }
 
     // A named posting as a peer, an old command log or a save hands it in: the account's text with its

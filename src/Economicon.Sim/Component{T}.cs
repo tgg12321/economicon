@@ -124,6 +124,9 @@ public sealed class Component<T> : Component
     private protected override ReadOnlySpan<byte> ValueBytes(int table, int row) =>
         _columns[table] is { } column ? MemoryMarshal.AsBytes(column.AsSpan(row, 1)) : default;
 
+    private protected override void RestoreColumn(int table, ReadOnlySpan<byte> values) =>
+        values.CopyTo(MemoryMarshal.AsBytes(_columns[table].AsSpan(0, values.Length / Unsafe.SizeOf<T>())));
+
     internal override void Grow(int table, int rows) => Array.Resize(ref _columns[table], rows);
 
     internal override void GrowStaged(int table, int rows) => Array.Resize(ref _staged[table], rows);

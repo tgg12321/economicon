@@ -151,6 +151,35 @@ public class FloatingPointInTierLAnalyzerTests
     }
 
     [Test]
+    public void Over_ArithmeticOnAValueConvertedOutForDisplay_IsReported()
+    {
+        // Why a publication's conversion to the numbers a frame draws from is the reader's own code and not
+        // the sim's (work/m4-publication/goal.md, item 2): the boundary is the conversion operator's own
+        // declaration and nothing past it, so a tier L assembly that converts a value and then works on the
+        // result is refused, wherever the operator was declared.
+        const string source = """
+            using Economicon.Core;
+
+            namespace Scratch;
+
+            public static class Rows
+            {
+                public static long Scaled(Fixed64 value) => (long)((float)value * 2f);
+            }
+            """;
+
+        var reported = ReportedByRule.Over(new FloatingPointInTierLAnalyzer(), source, tier: "L");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(reported.Select(found => found.Id), Is.All.EqualTo("ECON0100"));
+            Assert.That(
+                reported.Select(found => found.GetMessage()),
+                Has.Some.StartWith("Floating-point arithmetic over a float"));
+        });
+    }
+
+    [Test]
     public void Over_AnImplicitConversionOutToADouble_IsReported()
     {
         // Only an explicit conversion is the presentation boundary (design section 5): an implicit one lets a

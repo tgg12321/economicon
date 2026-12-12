@@ -1,8 +1,28 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Economicon.Persistence.Tests</RootNamespace>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated
+         (SnapshotBytesRefusalTests, SnapshotBytesFuzzTests, TestHostTests; Allocation.Measure refuses to measure
+         in such a host). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
+    <!-- xxHash3, so a test hashes a snapshot's store bytes itself and compares with the hash trail, rather
+         than asking the store for the hash it already has (work/m2-snapshots/progress.md, T4). -->
+    <PackageReference Include="System.IO.Hashing" />
+    <!-- The fuzz target for the snapshot reader and for the bytes of a command log, both untrusted input
+         (design section 11; the version line is in quality/Packages.props). -->
+    <PackageReference Include="CsCheck" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The damage a fuzz case does to bytes, shared with the other projects that fuzz them (see
+         Economicon.Session.Tests). -->
+    <Compile Include="../Economicon.Core.Tests/MessageDamage.cs" Link="MessageDamage.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Persistence/Economicon.Persistence.csproj" />
+    <!-- Allocation.Measure, for the bounds of a refused and of a fuzzed read, and for the bytes recording a
+         command costs a tick. -->
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
   </ItemGroup>
 </Project>

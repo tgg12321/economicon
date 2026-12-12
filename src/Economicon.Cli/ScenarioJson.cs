@@ -24,7 +24,11 @@ internal sealed record ScenarioJson
 
     public int? Ticks { get; init; }
 
+    public int? Slots { get; init; }
+
     public ScenarioSettingsJson? Settings { get; init; }
+
+    public ScenarioCommandJson[]? Commands { get; init; }
 
     public ScenarioAssertionJson[]? Assertions { get; init; }
 }

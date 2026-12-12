@@ -35,7 +35,7 @@ public sealed partial class EngineSuite
     /// started. Every tick: the scenario hands its world the interval, and the goal's shape is every store
     /// hashed every tick (goal.md, *Done when*).
     /// </summary>
-    public int? CoreLoadHashInterval => _coreLoadWorld?.HashInterval;
+    public int? CoreLoadCheckpointInterval => _coreLoadWorld?.CheckpointInterval;
 
     // The scenario as the suite hands it over, as entity-load's is. The report carries what each of its
     // twelve systems took, the state its last tick left - the world's final state hash and every store's -
@@ -65,34 +65,9 @@ public sealed partial class EngineSuite
     private Action<long> StartCoreLoad(TimeProvider time)
     {
         var module = new CoreLoadModule();
-        var profiler = new Profiler(time, RingCapacity, CoreLoadThreads);
         var metrics = new MetricSampler(RingCapacity);
         var log = new JsonLinesLog(Stream.Null, WorldId, LogLevel.Information);
-        var world = new WorldBuilder([module])
-        {
-            Seed = new WorldSeed(Seed),
-            Time = time,
-            Log = log,
-            Metrics = metrics,
-            Profiler = profiler,
-            Jobs = _coreLoadJobs,
-            ChunkSize = CoreLoadModule.ScenarioChunkSize,
-            MaximumLiveEntityIds = module.Entities,
-            StartingEntityRows = module.EntitiesPerArchetype,
-            StartingEntityCommands = module.ChurnPerTick,
-            TimedTickCapacity = CoreLoadMeasuredTicks,
-
-            // Every store hashed every tick, which is the goal's shape (goal.md, *Done when*). The trail is
-            // read once after the pass, through the world's state hashes, so it keeps the last hash tick
-            // alone, as the eight worlds' trails do (CoreLoadWorlds).
-            HashInterval = CoreLoadHashesEveryTick,
-            HashTickCapacity = 1,
-            ChecksStoreAccess = ChecksStoreAccess,
-        }.Build();
-        for (var fill = 0; fill < module.FillTicks; fill++)
-        {
-            world.Advance();
-        }
+        var world = ACoreLoadWorldFilledToSize(time, module, metrics, log);
 
         // A pass of its own for every start, as diag-load has: the sampler holds its meters and the log its
         // thread until they are disposed, so the pass before this one goes now and the last one on dispose.
@@ -107,5 +82,43 @@ public sealed partial class EngineSuite
         _coreLoadWorkers = new WorkerBytes(_coreLoadJobs, CoreLoadThreads);
 
         return _ => world.Advance();
+    }
+
+    // The scenario's world, filled to the size it churns at: built here rather than in the start above so
+    // that the same world is what the session scenario plays (EngineSuite.CoreLoadInSession.cs) and the two
+    // medians of one pass differ by the session alone. Filling takes a tick of the world per thousand
+    // entities, through the same command buffer a measured tick records into, and those ticks are the
+    // world's setup and not ticks the pass measures.
+    private World ACoreLoadWorldFilledToSize(
+        TimeProvider time, CoreLoadModule module, MetricSampler metrics, JsonLinesLog log)
+    {
+        var world = new WorldBuilder([module])
+        {
+            Seed = new WorldSeed(Seed),
+            Time = time,
+            Log = log,
+            Metrics = metrics,
+            Profiler = new Profiler(time, RingCapacity, CoreLoadThreads),
+            Jobs = _coreLoadJobs,
+            ChunkSize = CoreLoadModule.ScenarioChunkSize,
+            MaximumLiveEntityIds = module.Entities,
+            StartingEntityRows = module.EntitiesPerArchetype,
+            StartingEntityCommands = module.ChurnPerTick,
+            TimedTickCapacity = CoreLoadMeasuredTicks,
+
+            // Every store hashed every tick, which is the goal's shape (goal.md, *Done when*). The trail is
+            // read once after the pass, through the world's state hashes, so it keeps the last hash tick
+            // alone, as the eight worlds' trails do (CoreLoadWorlds).
+            CheckpointInterval = CoreLoadHashesEveryTick,
+            HashTickCapacity = 1,
+            ChecksStoreAccess = ChecksStoreAccess,
+            HashesEveryStoreEveryTick = HashesEveryStoreEveryTick,
+        }.Build();
+        for (var fill = 0; fill < module.FillTicks; fill++)
+        {
+            world.Advance();
+        }
+
+        return world;
     }
 }

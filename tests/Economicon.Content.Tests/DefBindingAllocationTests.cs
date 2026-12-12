@@ -83,7 +83,7 @@ public class DefBindingAllocationTests
     {
         handOff.ResetWrittenCount();
         writer.Reset(handOff);
-        binding.StartOver(Things.Type, Things.Id);
+        binding.StartOver(Things.Type, Things.Id, ContentStage.Binding, requiredFields: true);
         binding.Check(thing, def, root);
         writer.Flush();
         if (!binding.IsClean)

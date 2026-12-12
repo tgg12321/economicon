@@ -340,7 +340,7 @@ public class ScenarioAssertionTests
     private static string ScenarioOf(string modules, string claims, string settings = """{ "checkpointInterval": 2 }""") =>
         $$"""
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "name": "test:claims",
           "modules": [{{modules}}],
           "seed": 7,

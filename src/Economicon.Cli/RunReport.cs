@@ -13,7 +13,7 @@ namespace Economicon.Cli;
 /// tick, the hash trail tick by tick, the rest when the run ends - and it puts its bytes on the stream as
 /// it goes, so neither the report nor the writer grows with the length of the run (progress.md, T2).
 /// </summary>
-internal sealed class RunReport : IDisposable
+internal sealed partial class RunReport : IDisposable
 {
     /// <summary>
     /// The format this engine writes, carried by the file as the scenario file carries its own, so a reader
@@ -115,6 +115,54 @@ internal sealed class RunReport : IDisposable
     }
 
     /// <summary>
+    /// What the run's orders came to: the counts over the whole run and slot by slot, and the orders its
+    /// world refused, up to the limit the run passed in and with how many there were in all. A run nobody
+    /// gave an order to says so with zeros and an empty list.
+    /// </summary>
+    public void Commands(CommandTally tally)
+    {
+        ArgumentNullException.ThrowIfNull(tally);
+
+        _writer.WriteStartObject("commands");
+        _writer.WriteNumber("submitted", tally.Submitted);
+        _writer.WriteNumber("applied", tally.Applied);
+        _writer.WriteNumber("rejected", tally.Rejected);
+        _writer.WriteNumber("rejectedLimit", tally.RejectedLimit);
+        _writer.WriteNumber("rejectedListed", tally.Listed.Length);
+        _writer.WriteStartArray("slots");
+        for (var slot = 0; slot < tally.SlotCount; slot++)
+        {
+            var counts = tally.Of(slot);
+            _writer.WriteStartObject();
+            _writer.WriteNumber("slot", counts.Slot);
+            _writer.WriteNumber("submitted", counts.Submitted);
+            _writer.WriteNumber("applied", counts.Applied);
+            _writer.WriteNumber("rejected", counts.Rejected);
+            _writer.WriteEndObject();
+            FlushWhenTheBufferIsFull();
+        }
+
+        _writer.WriteEndArray();
+        _writer.WriteEndObject();
+
+        _writer.WriteStartArray("rejectedCommands");
+        foreach (var refused in tally.Listed)
+        {
+            _writer.WriteStartObject();
+            _writer.WriteNumber("tick", refused.Tick);
+            _writer.WriteNumber("slot", refused.PlayerSlot);
+            _writer.WriteNumber("sequence", refused.Sequence);
+            _writer.WriteString("type", refused.Type.ToString());
+            _writer.WriteString("reason", refused.Reason.ToString());
+            _writer.WriteEndObject();
+            FlushWhenTheBufferIsFull();
+        }
+
+        _writer.WriteEndArray();
+        FlushWhenTheBufferIsFull();
+    }
+
+    /// <summary>
     /// What a whole tick of the run took, as the median, the 99th percentile and the maximum of the ticks
     /// that ran, with how many of them there were.
     /// </summary>
@@ -169,60 +217,6 @@ internal sealed class RunReport : IDisposable
             _writer.WriteNumber("last", range.Last);
             _writer.WriteNumber("least", range.Least);
             _writer.WriteNumber("greatest", range.Greatest);
-            _writer.WriteEndObject();
-            FlushWhenTheBufferIsFull();
-        }
-
-        _writer.WriteEndArray();
-    }
-
-    /// <summary>
-    /// The rules the run's world is held to: how often it checked them, how many checks ran, and every
-    /// invariant with its ID and the module that registered it, in the world's check order. Listed whether
-    /// any check ran or not, because what a world is held to is a fact about the world and not about the run.
-    /// </summary>
-    public void Invariants(World world)
-    {
-        ArgumentNullException.ThrowIfNull(world);
-
-        _writer.WriteStartObject("invariants");
-        _writer.WriteNumber("interval", world.CheckInterval);
-        _writer.WriteNumber("checks", world.ChecksRun);
-        _writer.WriteNumber("total", world.InvariantCount);
-        _writer.WriteStartArray("registered");
-        for (var order = 0; order < world.InvariantCount; order++)
-        {
-            var registered = world.GetInvariant(order);
-            _writer.WriteStartObject();
-            _writer.WriteString("invariant", registered.Id.ToString());
-            _writer.WriteString("module", registered.Module.ToString());
-            _writer.WriteEndObject();
-            FlushWhenTheBufferIsFull();
-        }
-
-        _writer.WriteEndArray();
-        _writer.WriteEndObject();
-        FlushWhenTheBufferIsFull();
-    }
-
-    /// <summary>
-    /// The rules the run's world broke, in the check order of the check that found them: the rule, the part
-    /// of the world it came out of, that part's module, the tick and what was said. A number a tick could
-    /// not hold is here as the engine's own rule broken, with the system it came out of as its source.
-    /// </summary>
-    public void BrokenRules(IReadOnlyList<InvariantFailure> broken)
-    {
-        ArgumentNullException.ThrowIfNull(broken);
-
-        _writer.WriteStartArray("brokenRules");
-        foreach (var failure in broken)
-        {
-            _writer.WriteStartObject();
-            _writer.WriteString("invariant", failure.Invariant.ToString());
-            _writer.WriteString("source", failure.Source.ToString());
-            _writer.WriteString("module", failure.Module.ToString());
-            _writer.WriteNumber("tick", failure.Tick);
-            _writer.WriteString("message", failure.Message);
             _writer.WriteEndObject();
             FlushWhenTheBufferIsFull();
         }
@@ -321,6 +315,14 @@ internal sealed class RunReport : IDisposable
         _writer.WriteString("folder", folder.Path);
         _writer.WriteString("log", RunFiles.Log);
         _writer.WriteString("report", RunFiles.Report);
+
+        // Always written: every world of a run is played inside a session, and a run nobody gave an order to
+        // leaves the log's header alone (work/m2-play-sessions/goal.md, The command log).
+        _writer.WriteString("commands", RunFiles.Commands);
+
+        // Always written too, and written as the run goes, so a run that failed names the replay of
+        // everything it played up to the failure (work/m2-replays/goal.md).
+        _writer.WriteString("replay", RunFiles.Replay);
         if (writesTrace)
         {
             _writer.WriteString("trace", RunFiles.Trace);

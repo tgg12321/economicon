@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TestMod.Presentation.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The stand-in presentation mod. A test project of its own because it needs a GPU device, which the
+         macOS build server gives only to a program's main thread, where no test runs: the macOS gate's
+         solution filter leaves these out as it leaves the render tests out (work/m4-gpu-spike, question 3).
+         It is also the only test project that may reach the mod: Economicon.Render.Tests is held to
+         reaching the engine's own projects alone. -->
+    <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
+  </ItemGroup>
+</Project>

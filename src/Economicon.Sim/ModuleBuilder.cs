@@ -18,6 +18,8 @@ public sealed class ModuleBuilder
     private readonly List<PartRegistration> _parts;
     private readonly List<InvariantRegistration> _invariants;
     private readonly List<StoreRegistration> _stores;
+    private readonly List<PublicationRegistration> _publications;
+    private readonly List<HashIntervalRegistration> _hashIntervals;
     private readonly RegisteredCommands _commands;
     private readonly WorldEvents _events;
     private readonly WorldTunables _tunables;
@@ -29,6 +31,8 @@ public sealed class ModuleBuilder
         List<PartRegistration> parts,
         List<InvariantRegistration> invariants,
         List<StoreRegistration> stores,
+        List<PublicationRegistration> publications,
+        List<HashIntervalRegistration> hashIntervals,
         RegisteredCommands commands,
         WorldEvents events,
         WorldTunables tunables,
@@ -42,6 +46,8 @@ public sealed class ModuleBuilder
         _parts = parts;
         _invariants = invariants;
         _stores = stores;
+        _publications = publications;
+        _hashIntervals = hashIntervals;
         _commands = commands;
         _events = events;
         _tunables = tunables;
@@ -118,6 +124,40 @@ public sealed class ModuleBuilder
     }
 
     /// <summary>
+    /// Asks for <paramref name="store"/> to be hashed every <paramref name="ticks"/> ticks between the
+    /// world's checkpoints, instead of at the interval its host gave every store
+    /// (<see cref="WorldBuilder.StoreHashInterval"/>). For a store whose rows are many and whose writes are
+    /// rare: a write to it is in the hash its next hash tick takes, and the checkpoints hold every store
+    /// whatever its interval, so the number two runs are compared by is the same either way. A run that
+    /// hashes every store at every tick
+    /// (<see cref="WorldBuilder.HashesEveryStoreEveryTick"/>) hashes this one at every tick too.
+    /// </summary>
+    /// <exception cref="WorldLoadException">
+    /// <paramref name="ticks"/> is under 1, two intervals were asked for one store, or the store is not one
+    /// the world's modules registered. Refused once every module has registered, naming the store and this
+    /// module.
+    /// </exception>
+    public void HashEvery(IStateStore store, int ticks)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        _hashIntervals.Add(new HashIntervalRegistration(store.Id, ticks, Module));
+    }
+
+    /// <summary>
+    /// Registers a publication of the world being built: the store columns the sim copies into a reader's
+    /// own rows at every tick boundary, for whatever view subscribes to the publication's ID
+    /// (design section 4.2). The same call for engine and mod code. The world copies it only while a view is
+    /// subscribed (<see cref="World.Subscribe"/>), and the copy reads the stores the declaration names and
+    /// writes nothing. Two publications under one ID fail the world's load once every module has registered,
+    /// naming the ID and both modules.
+    /// </summary>
+    public void AddPublication(PublicationDeclaration publication)
+    {
+        ArgumentNullException.ThrowIfNull(publication);
+        _publications.Add(new PublicationRegistration(publication, Module));
+    }
+
+    /// <summary>
     /// Makes an entity component for the world being built and registers it under <paramref name="id"/>: one
     /// kind of data the world's entities carry, whose values the module's systems reach through the
     /// component it gets back. A component is a store of the world, so its ID is one no other store of the
@@ -152,8 +192,10 @@ public sealed class ModuleBuilder
     /// and all of them live in one table. Registering a set another module registered gives that same table.
     /// </summary>
     /// <exception cref="ArgumentException">
-    /// A component is named twice, or was registered for another world than the one being built. Thrown out
-    /// of <see cref="IModule.Register"/>, it fails the load naming the module.
+    /// No component is named, a component is named twice, or one was registered for another world than the
+    /// one being built. An archetype needs a component because a component is where a row lives: an entity
+    /// of an archetype with none would have a row in no store, so no snapshot of the world could hold it.
+    /// Thrown out of <see cref="IModule.Register"/>, it fails the load naming the module.
     /// </exception>
     public Archetype AddArchetype(params ReadOnlySpan<Component> components) => _entities.AddArchetype(components);
 

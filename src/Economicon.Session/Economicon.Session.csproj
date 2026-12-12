@@ -13,6 +13,10 @@
   <ItemGroup>
     <!-- A simulation assembly needs Economicon.Core for its tier stamp. -->
     <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
+    <!-- The world a session runs (design section 3: Sim is below Net and Session). -->
+    <ProjectReference Include="../Economicon.Sim/Economicon.Sim.csproj" />
+    <!-- The command log every run records (design section 3: Persistence is below Net and Session). -->
+    <ProjectReference Include="../Economicon.Persistence/Economicon.Persistence.csproj" />
     <!-- The session sits on the transport its peers talk through (design section 3: Net, Session). -->
     <ProjectReference Include="../Economicon.Net/Economicon.Net.csproj" />
   </ItemGroup>

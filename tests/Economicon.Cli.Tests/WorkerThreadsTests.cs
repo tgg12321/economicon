@@ -235,7 +235,7 @@ public class WorkerThreadsTests
     private static string Scenario(string module, int ticks, string settings, string assertions) =>
         FormattableString.Invariant($$"""
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "name": "test:worker-threads",
           "modules": [{ "id": "{{module}}", "version": "1.0.0" }],
           "seed": 7,

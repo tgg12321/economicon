@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Collections.Immutable;
-
 namespace Economicon.Content;
 
 /// <summary>
-/// The fields one def or one nested record was written with: the members of a record of a file, or members
-/// gathered from more than one file, which is the shape a merged tree takes once inheritance and patching
-/// land (goal.md of work/m3-defs-binding, "Binding keeps positions"). Every member already knows its own
-/// name, value and position, so the two cases differ only in where the members are read from and nothing is
-/// copied for either.
+/// The fields one def or one nested record was written with, as the binder reads them: the members of a
+/// record of one file, or the fields a merge left when one tree was written over another
+/// (<see cref="MergedFields"/>), which is the shape a def with a parent or a patched def takes. Every field
+/// already knows its own name, value and position, so the two cases differ only in where the fields are read
+/// from and nothing is copied for either.
 /// </summary>
 internal readonly struct WrittenFields
 {
     private readonly ContentValue _record;
-    private readonly ImmutableArray<ContentValue> _members;
+    private readonly MergedFields? _merged;
 
     /// <summary>The fields of a record of one file, in the order that file wrote them.</summary>
     public WrittenFields(ContentValue record)
@@ -23,28 +21,20 @@ internal readonly struct WrittenFields
         Where = record.Where;
     }
 
-    /// <summary>
-    /// Fields gathered from more than one file, for a def that no one file holds whole.
-    /// </summary>
-    /// <param name="where">Where the def itself is, which a field it lacks is reported at.</param>
-    /// <param name="members">
-    /// One member value per field, each from whichever file wrote it, in the order they are to be read.
-    /// </param>
-    public WrittenFields(ContentLocation where, ImmutableArray<ContentValue> members)
+    /// <summary>The fields a merge left, for a def that no one file holds whole.</summary>
+    public WrittenFields(MergedFields merged)
     {
-        _members = members;
-        Where = where;
+        _merged = merged;
+        Where = merged.Where;
     }
 
     /// <summary>Where the def or nested record itself was written.</summary>
     public ContentLocation Where { get; }
 
     /// <summary>How many fields were written.</summary>
-    public int Count => _members.IsDefault ? _record.ChildCount : _members.Length;
+    public int Count => _merged?.Count ?? _record.ChildCount;
 
-    /// <summary>
-    /// One field as it was written: a <see cref="ContentValueKind.Member"/> whose text is the field's name
-    /// and whose one child is its value.
-    /// </summary>
-    public ContentValue At(int index) => _members.IsDefault ? _record.Child(index) : _members[index];
+    /// <summary>One field as it stands, in the order the fields are to be read.</summary>
+    public MergedField At(int index) =>
+        _merged is { } merged ? merged.At(index) : new MergedField(_record.Child(index), null);
 }

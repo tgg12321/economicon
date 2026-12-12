@@ -7,8 +7,8 @@ using NUnit.Framework;
 namespace Economicon.Core.Tests;
 
 /// <summary>
-/// How a <see cref="Fixed64"/> is read by a person: its decimal text, which is the form <c>econ</c>'s JSON
-/// carries, and its one conversion out to a <c>double</c>, which is for display and nothing else.
+/// How a <see cref="Fixed64"/> leaves tier L: its decimal text, which is the form <c>econ</c>'s JSON
+/// carries, and its two conversions out to floating point, which are for presentation and nothing else.
 /// </summary>
 public class Fixed64DisplayTests
 {
@@ -26,6 +26,14 @@ public class Fixed64DisplayTests
 
     // 3/2048, 0.00146484375 exactly: the same tie, where the neighbour below is odd and the tie goes up.
     private const long RawOfAnExactHalfUp = 3L << 21;
+
+    // Raw steps past one that sit exactly halfway between two floats. A float either side of one steps by
+    // 2^-23, which is 512 raw steps, so 256 of them is a tie: it goes down to one, whose last bit is even.
+    private const long RawOfAnExactHalfToTheEvenFloatBelow = 256L;
+
+    // 768 raw steps past one is the next tie, between 1 + 2^-23 and 1 + 2^-22. It goes up, because the last
+    // bit of 1 + 2^-22 is the even one.
+    private const long RawOfAnExactHalfToTheEvenFloatAbove = 768L;
 
     // The generator the benchmark loads draw from (Economicon.Cli.LoadGenerator), restated here: the test
     // project does not reference the CLI.
@@ -133,6 +141,85 @@ public class Fixed64DisplayTests
         // 64, so the largest value arrives as the whole number above it, which no Fixed64 can even hold.
         Assert.That((double)Fixed64.MaxValue, Is.EqualTo(2147483648.0));
         Assert.That(Fixed64.MaxValue.ToString(), Is.EqualTo("2147483647.9999999998"));
+    }
+
+    [Test]
+    public void ToFloat_Zero_IsZero()
+    {
+        Assert.That((float)Fixed64.Zero, Is.EqualTo(0f));
+    }
+
+    [Test]
+    public void ToFloat_One_IsOne()
+    {
+        Assert.That((float)Fixed64.One, Is.EqualTo(1f));
+    }
+
+    [Test]
+    public void ToFloat_MinusOne_IsMinusOne()
+    {
+        Assert.That((float)Fixed64.FromRaw(-RawOne), Is.EqualTo(-1f));
+    }
+
+    [Test]
+    public void ToFloat_AHalf_IsAHalf()
+    {
+        Assert.That((float)Fixed64.FromRaw(RawOne / 2), Is.EqualTo(0.5f));
+    }
+
+    [Test]
+    public void ToFloat_TheSmallestStep_IsTwoToTheMinusThirtySecond()
+    {
+        // 2^-32 is a float of its own - well above the smallest, 2^-126 - so this one loses nothing.
+        Assert.That((float)Fixed64.Epsilon, Is.EqualTo(1f / 4294967296f));
+    }
+
+    [Test]
+    public void ToFloat_TheLowestValue_IsTheWholeNumberItIs()
+    {
+        // -2^31 is a power of two, so a float holds it exactly however few significant bits it has.
+        Assert.That((float)Fixed64.MinValue, Is.EqualTo(-2147483648f));
+    }
+
+    [Test]
+    public void ToFloat_TheHighestValue_LosesTheLastPlacesToTheFloatsTwentyFourBits()
+    {
+        // Why this conversion is for presentation and nothing else: a float carries 24 significant bits
+        // where a Fixed64 carries 64, so the largest value arrives as the whole number above it, which no
+        // Fixed64 can even hold.
+        Assert.That((float)Fixed64.MaxValue, Is.EqualTo(2147483648f));
+        Assert.That(Fixed64.MaxValue.ToString(), Is.EqualTo("2147483647.9999999998"));
+    }
+
+    [TestCase(RawOne + 1, 1f)]
+    [TestCase(-(RawOne + 1), -1f)]
+    [TestCase(RawOne + RawOfAnExactHalfToTheEvenFloatBelow, 1f)]
+    [TestCase(-(RawOne + RawOfAnExactHalfToTheEvenFloatBelow), -1f)]
+    [TestCase(RawOne + RawOfAnExactHalfToTheEvenFloatAbove, 1.0000002384185791f)]
+    [TestCase(-(RawOne + RawOfAnExactHalfToTheEvenFloatAbove), -1.0000002384185791f)]
+    public void ToFloat_AValueBetweenTwoFloats_RoundsToTheNearestAndATieToTheEvenOne(long raw, float expected)
+    {
+        // Floats step by 2^-23 just above one, so a Fixed64 carries 512 of its own steps between two of
+        // them. One step past one rounds back down to one; an exact half goes to whichever neighbour's last
+        // bit is even, which is one itself below and 1 + 2^-22 above. Either sign rounds the same way.
+        Assert.That((float)Fixed64.FromRaw(raw), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void ToFloat_AValueJustUnderAFloatTie_RoundsOnceAndNotThroughADouble()
+    {
+        // Why the conversion to a float is its own and not a cast through the double one: rounding twice
+        // rounds the wrong way. This value is one step under the halfway point between two floats, so the
+        // float nearest it is the one below. Rounded to a double first it lands exactly on the halfway
+        // point - a double's step here is 2^10 raw steps, so the one step vanishes - and the tie then goes
+        // to the even neighbour, which is the one above.
+        var justUnderATie = Fixed64.FromRaw((1L << 62) + (3L << 38) - 1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((float)justUnderATie, Is.EqualTo(1073741952f));
+            Assert.That((float)(double)justUnderATie, Is.EqualTo(1073742080f));
+        });
     }
 
     // A culture that writes 1,5 for one and a half, groups with a dot and marks a negative with its own sign:

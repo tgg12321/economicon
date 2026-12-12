@@ -1,0 +1,9 @@
+// A mod that changes nothing but which input does what: it depends on the pack standing in for a game's own
+// bindings, so it loads after it whatever order the sources arrive in.
+{
+  "id": "testpack.rebind",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["testpack.bindings"],
+  "carriesCode": false
+}

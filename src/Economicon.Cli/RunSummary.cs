@@ -14,14 +14,16 @@ internal sealed record RunSummary(
     string RunId,
     string Folder,
     string Report,
+    string Replay,
     ulong Seed,
     long TicksRun,
     int Ticks,
     int Systems,
     RunClaims Assertions,
+    RunErrors Errors,
+    CommandCounts Commands,
     RunInvariants Invariants,
-    RunBrokenRules BrokenRules,
-    RunErrors Errors)
+    RunBrokenRules BrokenRules)
 {
     /// <summary>The run as it stands once it has finished, with its lists cut to the scenario's page size.</summary>
     public static RunSummary Of(ScenarioRun run, ScenarioFile scenario)
@@ -36,13 +38,15 @@ internal sealed record RunSummary(
             run.Folder.RunId,
             run.Folder.Path,
             RunFiles.Report,
+            RunFiles.Replay,
             scenario.Seed.Value,
             run.TicksRun,
             scenario.Ticks,
             run.SystemCount,
             RunClaims.Of(run.Claims, pageSize),
+            RunErrors.Of(run.Errors, pageSize),
+            CommandCounts.Of(run.Commands),
             RunInvariants.Of(run.World, pageSize),
-            RunBrokenRules.Of(run.BrokenRules, pageSize),
-            RunErrors.Of(run.Errors, pageSize));
+            RunBrokenRules.Of(run.BrokenRules, pageSize));
     }
 }

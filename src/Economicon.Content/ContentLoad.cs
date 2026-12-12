@@ -9,18 +9,24 @@ namespace Economicon.Content;
 /// read and bound (<see cref="DefSet"/>), and then whatever checks the caller attaches - resolving the
 /// references a def holds, and the checks across defs after that. Every fault of a stage is reported, and a
 /// stage runs only when every stage before it found nothing, so no fault is ever a follow-on of another
-/// (design section 7).
+/// (design section 7). The stage that works out what each pack did and what each def inherits and the stage
+/// that looks up the references are the two lanes of one stage: they run together, so one run lists every
+/// kind of fault of that stage, and the reference lane says nothing about a def the other refused.
 /// </summary>
 public sealed class ContentLoad
 {
     private ContentLoad(
         ImmutableArray<BoundDef> defs,
         CompiledRules rules,
+        DefDatabase? database,
+        int referencesResolved,
         ImmutableArray<ContentError> errors,
         bool defsChecked)
     {
         Defs = defs;
         Rules = rules;
+        Database = database;
+        ReferencesResolved = referencesResolved;
         Errors = errors;
         DefsChecked = defsChecked;
     }
@@ -35,6 +41,20 @@ public sealed class ContentLoad
     /// Every rule those defs carry, compiled. Empty when a stage found a fault, as <see cref="Defs"/> is.
     /// </summary>
     public CompiledRules Rules { get; }
+
+    /// <summary>
+    /// The defs of every pack of this load under their slots, immutable and shared by every holder, or null
+    /// when a stage found a fault: nothing loads from content a stage refused, so there is no database at
+    /// all rather than an empty one.
+    /// </summary>
+    public DefDatabase? Database { get; }
+
+    /// <summary>
+    /// How many references of those defs were looked up and found: every reference of every def, wherever in
+    /// the def it is written. None when a stage found a fault, as <see cref="Defs"/> is empty: nothing loads
+    /// from content a stage refused.
+    /// </summary>
+    public int ReferencesResolved { get; }
 
     /// <summary>The faults of the first stage that found any, in that stage's own fixed order.</summary>
     public ImmutableArray<ContentError> Errors { get; }
@@ -74,33 +94,82 @@ public sealed class ContentLoad
 
         if (!packs.Ok)
         {
-            return new ContentLoad([], CompiledRules.None(), packs.Errors, defsChecked: false);
+            return new ContentLoad([], CompiledRules.None(), null, 0, packs.Errors, defsChecked: false);
         }
 
         var defs = DefSet.Of(packs.Lookup, defTypes);
-        if (!defs.Ok)
+
+        // Reading and binding still gate the whole of the stage that follows: a def whose own fields could
+        // not be read is in no state to be inherited from or referred to. Past that gate the stage's other
+        // lane runs over the defs that did resolve, so one run lists every kind of fault it has.
+        if (!defs.Ok && !defs.Resolved)
         {
-            return new ContentLoad([], CompiledRules.None(), defs.Errors, defsChecked: true);
+            return Refused(defs.Errors);
         }
 
         var faults = ImmutableArray.CreateBuilder<ContentError>();
-        var rules = DefRules.Of(defs.Defs, defTypes, values, faults);
+        var rules = Compiled(defs, defTypes, values, faults);
         if (faults.Count > 0)
         {
             // In the order the rules were met: the defs in load order, and one def's own faults by their
             // line, as the binding stage reports a def's fields.
-            return new ContentLoad([], CompiledRules.None(), faults.DrainToImmutable(), defsChecked: true);
+            return Refused(faults.DrainToImmutable());
         }
 
+        // What the resolving lane found joins what the reference lane is about to: one stage, two halves.
+        faults.AddRange(defs.Errors);
+
+        // The database is built before the references are checked and handed to that stage: its pack:name
+        // index is the one index of the load, so a reference is looked up in what the worlds will read
+        // rather than in a second index built beside it.
+        var database = DefDatabase.Of(defs.Defs, defs.Slots);
+        var resolved = DefReferences.Of(defs.Defs, database, defs.Removed, defs.Unresolved, faults);
+        if (faults.Count > 0)
+        {
+            // Both lanes reported into the one builder, so the two together are put into the order every
+            // stage reports in: pack by pack in load order, file by file, and down each file.
+            return Refused(defs.InReadOrder(faults));
+        }
+
+        var across = AcrossTheDefs(defs.Defs, later, faults);
+
+        // The defs are content a world can be built from only when every stage found nothing.
+        return across.IsEmpty
+            ? new ContentLoad(defs.Defs, rules, database, resolved, [], defsChecked: true)
+            : Refused(across);
+    }
+
+    // Each check the caller attached runs only when every stage before it, that one's own included, found
+    // nothing.
+    private static ImmutableArray<ContentError> AcrossTheDefs(
+        ImmutableArray<BoundDef> defs,
+        ReadOnlySpan<ContentCheck> later,
+        ImmutableArray<ContentError>.Builder faults)
+    {
         foreach (var check in later)
         {
-            check(defs.Defs, faults);
+            check(defs, faults);
             if (faults.Count > 0)
             {
-                return new ContentLoad([], CompiledRules.None(), faults.DrainToImmutable(), defsChecked: true);
+                return faults.DrainToImmutable();
             }
         }
 
-        return new ContentLoad(defs.Defs, rules, [], defsChecked: true);
+        return [];
     }
+
+    // Nothing loads from content a stage refused: no def, no rule and no database at all rather than an
+    // empty one.
+    private static ContentLoad Refused(ImmutableArray<ContentError> errors) =>
+        new([], CompiledRules.None(), null, 0, errors, defsChecked: true);
+
+    // The rules are compiled only over a def set that resolved whole: the rules of a def that inherits from
+    // a def the load has not got are not the rules the modder wrote, so they wait for the run where the
+    // other lane of that stage has nothing to say.
+    private static CompiledRules Compiled(
+        DefSet defs,
+        DefTypeRegistry defTypes,
+        RuleValueCatalogue values,
+        ImmutableArray<ContentError>.Builder faults) =>
+        defs.Ok ? DefRules.Of(defs.Defs, defTypes, values, faults) : CompiledRules.None();
 }

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.Cli.Rendering.Tests</RootNamespace>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- econ's own scenes that draw. A project of their own because they need a GPU device, which the macOS
+         build server gives only to a program's main thread, where no test runs: the macOS gate's solution
+         filter leaves these out as it leaves the render tests out (work/m4-gpu-spike, question 3). -->
+    <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+  </ItemGroup>
+</Project>

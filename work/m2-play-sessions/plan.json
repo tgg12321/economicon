@@ -1,0 +1,213 @@
+{
+  "goal": "m2-play-sessions",
+  "outcomes": [
+    "**Transport and loopback.** A public `ITransport` in `Economicon.Net` sends and receives byte messages\nbetween numbered peers. A public loopback transport connects any number of peers in one process and has\nno thread of its own: a message is delivered when its receiver polls. Tests with 1, 2 and 4 peers show\nthe following:\n- every message arrives exactly once, in the order its sender sent it, with identical bytes;\n- a message over the size limit passed in, or a send past the queue capacity passed in, is refused with\n  an exception naming the limit, the peer and the size;\n- after warm-up, sending and receiving allocate exactly 0 bytes (checked with\n  `Economicon.Testing`'s `Allocation.Measure`).\n\nThere is no static mutable state, and two loopback transports in one process do not see each other's\nmessages.",
+    "**[waits] Turns and the one-player session.** Needs `m2-commands-events` on `main`, and with it\n`m2-binary-format` and `m1-table-stores-hashing`. A public session in `Economicon.Session` holds one world,\nplayer slots, and a turn delay k passed in by whoever builds it.\n- **Command path.** The session gives every command submitted to it its player slot, the next sequence\n  number for that slot, and target tick T+k, where T is the last tick run. The command travels as bytes\n  over the transport to the ordering peer. That peer gathers every command for a tick into that tick's\n  turn and sends the turn back. The world applies a tick's turn through `m2-commands-events`' queue in\n  the `ApplyCommands` phase. That queue applies the (player slot, sequence) order; the session does not\n  reorder commands.\n- **Turn delay.** The one-player session over loopback uses k = 1: a test shows that a command submitted\n  after tick 10 is applied in tick 11, not before. A test with k = 2 shows it applied in tick 12.\n- **Waiting on a turn.** A test holds back the loopback's turn for tick T. The session does not run tick\n  T and reports that it is waiting on that turn. Once the turn is delivered, the session runs the tick\n  and gives the same hash trail as a run without the hold.\n- **Reading messages.** Command and turn messages are read with `m2-binary-format`'s bounds-checked\n  reader under a size limit. CsCheck fuzz cases of random and mutated messages raise only the format\n  exception: never another exception and never a hang. The slow tier runs at least 100,000 cases and the\n  fast tier a sample. CsCheck is already a listed test tool.\n- **State.** The session keeps its own state as plain values readable through its public API: the next\n  sequence number for each slot and the last turn it gathered.",
+    "**[waits] Every run inside a session.** Needs `m2-run-reports` and `m2-commands-events` on `main`.\n`econ run` and `econ sweep` run every world inside a one-player session over loopback. A `git grep` in the\nsummary shows that outside tests, `World.Advance` is called only by the session and by `econ bench`'s own\nscenarios. A scenario with no scripted commands gives the same hash trail inside the session as the same\nworld advanced directly. Every existing `m2-run-reports` test stays green. Only expected outputs may\nchange, and only to add the fields this goal adds.",
+    "**[waits] Scripted commands.** Needs `m2-run-reports` and `m2-commands-events` on `main`.\n- **Scenario format.** A scenario file can list commands. Each gives a player slot, the tick it is\n  submitted after, its command type by `pack:name`, and its payload. The scenario format's version and\n  documentation are updated, and `econ help --json` lists the new version.\n- **Refusals.** A scripted command is refused before any tick runs, with exit code 2 and a message naming\n  the command's entry and the part that is wrong, when:\n  - it names a command type the run's modules do not register;\n  - its slot is outside the scenario's slot count;\n  - its target tick (submit tick + k) is past the scenario's tick count;\n  - its payload does not read as its type's payload.\n\n  There is one test per reason.\n- **Rejected commands.** A command that the game's checks reject does not fail the run. `report.json`\n  gives the commands submitted, applied and rejected for each player slot. It lists the rejected ones\n  (tick, slot, sequence, type, reason) up to a default limit, with the total.",
+    "**[waits] The command log.** Needs `m2-commands-events` and `m2-run-reports` on `main`. Every `econ run`,\nand every world of `econ sweep`, records its command log in that world's run folder.\n- **Contents.** The log holds every command of every turn in applied order, rejected ones included, with\n  tick, slot, sequence, type and payload bytes. Its layout is documented, versioned and written through\n  `m2-binary-format`.\n- **Read back.** A test reads the log back and gets exactly the commands the session gathered.\n- **Identical runs.** Running the same scenario twice gives byte-identical logs.\n- **Bounded memory.** The log's writer flushes as it goes. A test records 1,000,000 commands and shows\n  that the bytes the writer buffers (as the writer reports them) never exceed a fixed bound that does not\n  depend on the number of commands.\n- **Bad logs.** A truncated or corrupted log is refused with the format exception, never a crash.",
+    "**[waits] The multi-slot scenario.** Needs `m2-run-reports` and `m2-commands-events` on `main`. The repo\nships a synthetic multi-slot scenario file with no game meaning, run by the binary's catalog.\n- **Commands.** Its module and scripted commands come from 4 player slots, so `m2-multi-peer-checks` can\n  spread them over 2 and 4 peers. It includes several commands from one slot in the same tick, commands\n  from different slots in the same tick, and at least one command its validation rejects.\n- **Order matters.** Its commands do not commute, so its assertions pass only in (player slot, sequence)\n  order. A test runs it with two same-tick commands' sequence numbers swapped, and one with their slots\n  swapped. Each gets a different hash and a failed assertion.\n- **Run.** `econ run` on it exits 0.\n- **Allocation.** After warm-up, a session tick of this scenario with commands from every slot allocates\n  exactly 0 bytes on the threads that run the tick. That covers submitting, sending over loopback,\n  gathering the turn, delivering, applying and recording the log.",
+    "**[waits] A mod can use it.** Needs `m2-commands-events` (TestMod's command type) and `m2-run-reports`\n(TestMod's scenario) on `main`. `testmods/TestMod`'s scenario file uses the public API alone to script\nTestMod's command from two player slots: one command is accepted, the other hits the case its validation\nrejects. A test runs it through the entry point in-process with TestMod in the catalog and shows:\n- exit code 0;\n- the assertion on the value the accepted command changed passes;\n- `report.json` lists the rejected command with TestMod's command type;\n- the command log holds both commands.\n\nNo engine file names TestMod (`git grep` in the summary).",
+    "**[waits] Benchmarks.** Needs `m1-acceptance` on `main` (`core-load`). `econ bench` has the scenario in\n*Performance*. On the owner's PC in Release it exits 0 within its budget, at exactly 0 bytes per tick on\nthe threads that run the tick, with a newly committed baseline for that PC. The numbers are in\nprogress.md.",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against\nthis worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs, the\nNativeAOT job, and the hash comparison job once `m1-ci-hash-compare` is on `main`."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Spike the transport and turn shapes, and time an empty turn a tick against a direct advance",
+      "acceptance": [
+        "progress.md holds the decision record (workflow doc, *Decide with evidence*) for `ITransport`'s shape and the loopback transport's, with at least two real options and sources opened in this session on how deterministic lockstep engines shape a transport and exchange turns, each judged against this goal's constraints: any number of numbered peers, a turn delay k > 1, a later stream (TCP) transport, delivery only when the receiver polls, no thread and no static mutable state of its own, exactly 0 bytes per send and receive, NativeAOT and readability.",
+        "The record also fixes, with options and reasons: the byte layout of a command message and of a turn message, read through `Economicon.Core`'s bounds-checked `ByteReader`; whether an empty turn is sent as a message (it must gate the tick either way); the default message size limit and queue capacity; and where in `Economicon.Session` the ordering peer lives. It states how each shape serves `m2-multi-peer-checks` (slots spread over 2 and 4 peers, hash comparison between them) without a rewrite.",
+        "A prototype of the chosen shapes on a test-only world (throwaway code under git-ignored `tmp/`, not committed; questions.md, A2) is timed in Release on the owner's PC: a one-player loopback session at k = 1 running empty turns, against the same world stepped directly with `World.Advance`. progress.md records the exact command, the machine, each one's median, 99th percentile and maximum tick, and the bytes per tick, as the early read on the 50 µs budget of goal.md's *Performance* (goal.md, *Risks*: measure the empty-turn path early).",
+        "If the numbers say no shape can meet the 50 µs budget, that is parked as an owner question with the measurements (an agent never loosens a budget) and only T6 is blocked on it; a measurement taken while other lanes run is taken again on a quieter PC before it counts.",
+        "progress.md records the time of `pwsh scripts/check.ps1 -Full` on this branch before the goal's first source change (the 'before' of goal.md's *Performance*), and `pwsh -NoProfile -File scripts/check.ps1` is green with nothing under `src/` changed by this task."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Add `ITransport` and the loopback transport: byte messages between numbered peers, delivered on poll",
+      "acceptance": [
+        "`Economicon.Net` has a public `ITransport` that sends and receives byte messages between numbered peers, and a public loopback transport that connects any number of peers in one process and has no thread of its own: a message is delivered when its receiver polls, into a caller's buffer. The shapes are T1's. The message size limit and the queue capacity are passed in by whoever builds the transport, never constants. The new members are declared in `src/Economicon.Net/PublicAPI.Unshipped.txt`, and progress.md records the names chosen, the defaults and their reason.",
+        "Tests with 1, 2 and 4 peers show every message arrives exactly once, in the order its sender sent it, with identical bytes, including interleaved sends from several peers to one receiver and a peer that polls when nothing is waiting.",
+        "A message over the size limit passed in, and a send past the queue capacity passed in, are each refused with an exception naming the limit, the peer and the size, with a test each, and the messages already queued are still delivered afterwards.",
+        "A test shows that after warm-up, sending and receiving allocate exactly 0 bytes (`Allocation.Measure` from `Economicon.Testing`).",
+        "`Economicon.Net` holds no static mutable state, and a test shows two loopback transports in one process do not see each other's messages."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Add the one-player session: a command's slot, sequence and target tick T+k, gathered into a turn over loopback",
+      "acceptance": [
+        "`Economicon.Session` has a public session holding one world, its player slots and a turn delay k, the slot count and k both passed in by whoever builds it. The new members are declared in `src/Economicon.Session/PublicAPI.Unshipped.txt`, and progress.md records the type names, where the ordering peer lives and the command and turn message layouts as built.",
+        "The session gives every command submitted to it its player slot, the next sequence number for that slot, and target tick T+k, where T is the last tick run. The command travels as bytes over the transport to the ordering peer; that peer gathers every command for a tick into that tick's turn and sends the turn back; the world applies that tick's turn through `m2-commands-events`' queue in the `ApplyCommands` phase.",
+        "The session does not reorder commands: a test submits several commands of one slot and commands of different slots for the same tick, in an order that is not (player slot, sequence), and the world applies them in (player slot, sequence) order, which `m2-commands-events`' queue decides.",
+        "A test of the one-player session over loopback at k = 1 shows a command submitted after tick 10 is applied in tick 11 and in no earlier tick; a test at k = 2 shows the same command applied in tick 12.",
+        "The session keeps its own state as plain values readable through its public API: the next sequence number for each slot and the last turn it gathered. A test shows a test-only world run inside the session with no commands reaches the same hash trail as the same world advanced directly with `World.Advance` (the scenario-level form of this proof is T7's; questions.md, A4)."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Hold back a turn, fuzz the messages a peer sends, and show a session tick costs 0 bytes",
+      "acceptance": [
+        "A test holds back the loopback's turn for tick T: the session does not run tick T and reports through its public API that it is waiting on that turn; it neither spins nor blocks the caller, it returns. Once the turn is delivered the session runs the tick, and the run gives the same hash trail as a run without the hold. progress.md records how the wait is exposed, with the options considered.",
+        "Command and turn messages are read with `Economicon.Core`'s bounds-checked `ByteReader` under a size limit: a CsCheck fuzz test of random and mutated messages raises only `ByteFormatException`, never another exception and never a hang. The slow tier (`[Category(\"Slow\")]`) runs at least 100,000 cases and the fast tier a sample within the gate's 1 s per fast test.",
+        "A test shows that after warm-up a session tick allocates exactly 0 bytes on the threads that run the tick, both with an empty turn and with commands from every slot, covering submitting, sending over loopback, gathering the turn, delivering and applying (`Allocation.MeasureEveryThread`).",
+        "progress.md records whether an empty turn is sent as a message, the measurement behind that choice, and that a tick is gated by its turn either way, with a test for the empty-turn path."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Record the command log: a versioned layout, a writer that flushes in bounded pieces, and a reader",
+      "acceptance": [
+        "progress.md holds the decision record for the command log's layout and file name, whether empty turns are logged, and how its writer flushes, with at least two real options and sources opened in this session, judged against bounded buffering while a run grows, exactly 0 bytes per tick, byte-identical output in two runs, `m2-binary-format`'s writer and readability. It records whether `m2-run-reports`' flushing writer can be reused once that child lands (goal.md, *Risks*; questions.md, A3). The new members are declared in `PublicAPI.Unshipped.txt`.",
+        "The log holds every command of every turn in applied order, rejected ones included, with tick, player slot, sequence, type and payload bytes. Its layout is documented and carries a version, and it is written and read through `m2-binary-format`.",
+        "A test reads a log back and gets exactly the commands the session gathered, and a test shows recording the same commands twice gives byte-identical logs.",
+        "A slow-tier test records 1,000,000 commands and shows that the bytes the writer buffers, as the writer reports them, never exceed a fixed bound that does not depend on the number of commands; a test shows recording allocates exactly 0 bytes per tick after warm-up and stalls no tick.",
+        "A truncated log and a corrupted log are each refused with `ByteFormatException`, never another exception and never a crash, with a test each and a CsCheck fuzz test over mutated log bytes."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Add the bench scenario: `core-load` inside a one-player session with the log recording, against a new baseline",
+      "acceptance": [
+        "`econ bench` has a new scenario, its name chosen here and recorded in progress.md, that runs `m1-acceptance`'s `core-load` world inside a one-player loopback session at k = 1 with the command log recording, in the same bench run as plain `core-load`.",
+        "On the owner's PC in Release, `econ bench` exits 0 within the budget of goal.md's *Performance*: the scenario's median tick minus plain `core-load`'s median tick is at most 50 µs, at exactly 0 bytes per tick on the threads that run the tick, against a newly committed baseline for that PC.",
+        "progress.md records the exact command, the machine, both medians, their difference and the bytes per tick, and `econ bench --json` lists the new scenario with its number and its baseline.",
+        "If the budget is missed it is re-measured once the PC is quieter; if it is still missed, the task is parked as an owner question with the measurements, with no budget loosened and no baseline re-recorded."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Run every `econ run` and `econ sweep` world inside a session, with its command log in the run folder",
+      "acceptance": [
+        "`econ run` and `econ sweep` run every world inside a one-player session over loopback at k = 1, and a `git grep` recorded in progress.md shows that outside tests, `World.Advance` is called only by the session and by `econ bench`'s own scenarios.",
+        "A test shows a scenario with no scripted commands gives the same hash trail inside the session as the same world advanced directly.",
+        "Every existing `m2-run-reports` test stays green. Only expected outputs change, and only to add the fields this goal adds: progress.md names each expected-output (`.verified.*`) file changed and the reason (goal.md, *Settings and test changes are yours, with a reason*).",
+        "Every `econ run`, and every world of `econ sweep`, records its command log in that world's run folder, and a test reads the log back from the folder and gets the commands the session gathered. progress.md records the file name and whether `m2-run-reports`' flushing writer replaced T5's."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Script commands in a scenario file, refuse the four bad entries, and report the commands per slot",
+      "acceptance": [
+        "A scenario file can list commands, each giving a player slot, the tick it is submitted after, its command type by `pack:name` and its payload. The scenario format's version and its documentation are updated, and `econ help --json` lists the new version. progress.md records the field names chosen, the payload's text form (`m2-commands-events` ships no text form for command payloads, so the payload's bytes in hex are goal.md's documented stopgap, with a follow-up; questions.md, A5) and which project feeds the scripted commands into the session.",
+        "A scripted command is refused before any tick runs, with exit code 2 and a message naming the command's entry and the part that is wrong, with one test each, when: it names a command type the run's modules do not register; its slot is outside the scenario's slot count; its target tick (submit tick + k) is past the scenario's tick count; its payload does not read as its type's payload.",
+        "A command that the game's checks reject does not fail the run: a test runs a scenario whose command its validation rejects and gets exit code 0 with the run's ticks all run.",
+        "`report.json` gives the commands submitted, applied and rejected for each player slot, and lists the rejected ones with tick, slot, sequence, type and reason up to a default limit passed in, with the total. progress.md records the field names, the default limit and the command section of a real report (goal.md, *Visibility*).",
+        "`econ run --json`'s summary carries the command counts, with a test."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Ship the synthetic multi-slot scenario: four slots, an order that matters, and 0 bytes a tick",
+      "acceptance": [
+        "The repo ships a synthetic multi-slot module and scenario file with no game meaning, run by the binary's module catalog, whose module and scripted commands come from 4 player slots so `m2-multi-peer-checks` can spread them over 2 and 4 peers. It includes several commands from one slot in the same tick, commands from different slots in the same tick, and at least one command its validation rejects. progress.md records the module's name, its stores and its commands.",
+        "Its commands do not commute, so its assertions pass only in (player slot, sequence) order: a test runs it with two same-tick commands' sequence numbers swapped, and a test runs it with their slots swapped, and each gets a different hash and a failed assertion.",
+        "`econ run` on the scenario file exits 0, and progress.md quotes the command section of its `report.json` with the rejected command.",
+        "A test shows that after warm-up, a session tick of this scenario with commands from every slot allocates exactly 0 bytes on the threads that run the tick, covering submitting, sending over loopback, gathering the turn, delivering, applying and recording the log."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Let TestMod script its own command from two player slots through the public API alone",
+      "acceptance": [
+        "`testmods/TestMod`'s scenario file scripts TestMod's command type from two player slots using the public API alone: one command is accepted and the other hits the case TestMod's validation rejects.",
+        "A test runs that scenario through the entry point in-process with TestMod in the module catalog and shows exit code 0; the assertion on the value the accepted command changed passing; `report.json` listing the rejected command with TestMod's command type; and the command log holding both commands.",
+        "No engine file names TestMod: progress.md records the `git grep` output for the summary."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Make a turn that cannot be sent a refusal the session survives, not a wedge",
+      "acceptance": [
+        "The session can no longer reach a state where a gathered turn does not fit one transport message and every later poll throws the same exception forever, with `Tick` frozen and `WaitingOnTurnForTick` at -1 so a host cannot tell it is stuck. Today the engine defaults make it reachable at 64 commands in one tick: `PlaySessionBuilder.DefaultGatheredPayloadByteCapacity` (65,536) equals `LoopbackNetwork.DefaultMessageByteLimit` (65,536), while a turn is 13 header bytes plus a record header a command on top of the payloads, and `OrderingPeer.GatherAndSendTheTurnFor` writes into a `ByteWriter` fixed at the message limit (adversary round 1, finding 1).",
+        "Either the capacities are made consistent, so a full pile always fits one message, and a session built with capacities that cannot (gathered payload capacity + command capacity times the smallest record + the turn header greater than the message limit) is refused in `PlaySession.RefuseCapacitiesNoSessionCanHave` with a message naming those numbers; or `OrderingPeer.Keep` refuses the command that would make the turn too big, naming the tick, the turn size so far and the limit, and leaves the session playable. progress.md records which was chosen and why.",
+        "A test builds a session through the public API with the engine defaults (`Plays.Loopback`), submits 64 commands of `DefaultCommandPayloadByteLimit` bytes in one tick, and shows the chosen behaviour: either the build is refused with the message naming the numbers, or the run goes on with the over-large command refused and the session still playing later ticks, its `Tick` advancing.",
+        "A test shows the same for many small commands (the adversary reached it with 2,000 commands of a 16-byte payload), and a test shows that whatever is refused, `WaitingOnTurnForTick` and `Tick` still tell a host the truth: there is no state the session cannot leave.",
+        "`LoopbackNetwork.DefaultMessageByteLimit`'s doc comment no longer claims that one turn can carry a whole command queue's worth of commands if that is not what the numbers mean after the fix."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Refuse a scenario with more orders in one tick than the session can carry, instead of crashing the run",
+      "acceptance": [
+        "A scenario file with more commands in one tick than the session can carry no longer crashes `econ run` with an unhandled exception, a .NET stack trace and exit 127. Today `ScriptedCommands.SubmitThoseAfter` is called from `ScenarioRun.AdvanceTick` outside any `catch`, so `PlaySession.Submit`'s documented `InvalidOperationException` (the peer's inbox full) escapes the process and the run folder is left with a `report.json` that has no `pass`, no `commands` and no `tickTimes` (adversary round 1, finding 2; reached with 30,000 orders of `engine:turn-order-mark` after tick 0).",
+        "The scenario is refused before any tick runs, with exit code 2 and a message naming the entry and the per-tick limit, in the same shape as the four refusals T8 added. `ScenarioFile.Commands.cs` already counts the orders per `afterTick`. A test covers it.",
+        "The two smaller sizes that are handled today (the adversary saw exit 3 at 2,341 and at 5,000 orders, with messages naming an empty system and module) either go down the same read-time refusal or give a message that names the scenario entry and the limit. progress.md records which, with the reason.",
+        "A test shows that a refused run leaves no half-written report: either no run folder at all, or a `report.json` with every field it declares and a run that says it did not pass."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Test the two claims the suite does not protect: file order decides sequence, and two runs give identical logs",
+      "acceptance": [
+        "A test protects the behaviour the whole scripted-command feature rests on: the order a scenario file lists two orders of one tick in is the order the session gives them their sequence numbers in. `ScriptedCommands.SubmitThoseAfter` uses `Array.Sort`, which is stable only for 16 or fewer elements, so the comparator's `left.CompareTo(right)` tiebreak is what carries it; every shipped and test scenario has at most 5 orders in a tick, so deleting that tiebreak leaves the whole suite green (adversary round 1, finding 3).",
+        "The test runs a scenario with more than 16 orders of one slot in one tick (the adversary used 20) and asserts the trail the file order implies. Deleting the tiebreak must make it fail: progress.md records the mutation run and the trail each way.",
+        "A run-level test shows that running the same scenario twice gives byte-identical command logs, comparing the two `commands.ecmd` files' bytes. The existing `Record_OfTheSameCommandsTwice_GivesByteIdenticalLogs` feeds a writer fixed input and `Run_TwiceOfAScenarioWithOrders_...` compares `report.json`, so the *Done when* clause \"Running the same scenario twice gives byte-identical logs\" has no test at the run level (adversary round 1, note)."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

@@ -43,6 +43,15 @@ public readonly partial struct Fixed64
     /// </summary>
     public static explicit operator double(Fixed64 value) => value.Raw / (double)RawOne;
 
+    /// <summary>
+    /// The value as a <c>float</c>, for presentation only: the form a GPU takes, which is why the published
+    /// view data a frame draws from is written in it (work/m4-publication/progress.md, T2). Never for
+    /// arithmetic a result depends on - a float carries 24 significant bits where this carries 64. Rounded
+    /// to the nearest float, an exact half to the even one, and rounded once: a cast through the conversion
+    /// to a <c>double</c> above would round twice and so sometimes the wrong way.
+    /// </summary>
+    public static explicit operator float(Fixed64 value) => value.Raw / (float)RawOne;
+
     // The fraction's first ten decimal places, nearest, an exact half to the even place. A fraction is under
     // one, and ten places of one is 10¹⁰, so the largest this gives is 9,999,999,998: rounding up can never
     // carry into the whole number, which is why ToString above adds the two parts without checking.

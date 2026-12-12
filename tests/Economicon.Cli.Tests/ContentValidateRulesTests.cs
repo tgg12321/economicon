@@ -33,7 +33,7 @@ public class ContentValidateRulesTests
             "rate": 0.5,
             "enabled": true,
             "label": "one",
-            "needs": "sample:thing-002",
+            "needs": "sample:thing-001",
             "steps": [1, 2],
             "measure": { "weight": 0.25, "limit": 4 },
             "output": "self.rate * 2.0"

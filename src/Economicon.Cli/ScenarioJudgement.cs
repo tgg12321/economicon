@@ -84,9 +84,25 @@ public sealed record ScenarioJudgement(
             failures.Add($"{name}: {allocated}");
         }
 
+        AddWhatTheScenarioFoundWrongWithItself(failures, scenario);
+
         var medianLimit = ReadItsMedianLimit(scenario, measurement, limitedBy, failures);
         var addedCost = ReadItsAddedCost(scenario, measurement, addedCostOver, failures);
 
+        var againstTheBaseline = WhatTheBaselineSays(name, measurement, baseline, failures);
+
+        return new ScenarioJudgement(
+            name, measurement, BytesAllowedOf(scenario), baseline, failures, againstTheBaseline)
+        {
+            MedianLimit = medianLimit,
+            AddedCost = addedCost,
+        };
+    }
+
+    // What the baseline stored for this machine says about the pass, and the one failure a missing one is.
+    private static List<string> WhatTheBaselineSays(
+        string name, ScenarioMeasurement measurement, ScenarioBaseline? baseline, List<string> failures)
+    {
         var againstTheBaseline = new List<string>();
         if (baseline is null)
         {
@@ -95,26 +111,29 @@ public sealed record ScenarioJudgement(
             failures.Add(
                 $"{name}: the baseline for this machine is missing, so nothing says whether it got slower. "
                 + "Record it on a quiet machine.");
-        }
-        else
-        {
-            // Only the median and the 99th percentile are read against the baseline. The maximum swung between
-            // 487 and 992 µs on unchanged code in M0, so it is held to the scenario's budget alone (goal.md,
-            // *Performance*).
-            AddTheDifference(
-                againstTheBaseline, name, Median, measurement.MedianNanoseconds, baseline.MedianNanoseconds,
-                MedianPercentOfBaseline);
-            AddTheDifference(
-                againstTheBaseline, name, Percentile99, measurement.Percentile99Nanoseconds,
-                baseline.Percentile99Nanoseconds, Percentile99PercentOfBaseline);
+            return againstTheBaseline;
         }
 
-        return new ScenarioJudgement(
-            name, measurement, BytesAllowedOf(scenario), baseline, failures, againstTheBaseline)
+        // Only the median and the 99th percentile are read against the baseline. The maximum swung between
+        // 487 and 992 µs on unchanged code in M0, so it is held to the scenario's budget alone (goal.md,
+        // *Performance*).
+        AddTheDifference(
+            againstTheBaseline, name, Median, measurement.MedianNanoseconds, baseline.MedianNanoseconds,
+            MedianPercentOfBaseline);
+        AddTheDifference(
+            againstTheBaseline, name, Percentile99, measurement.Percentile99Nanoseconds,
+            baseline.Percentile99Nanoseconds, Percentile99PercentOfBaseline);
+        return againstTheBaseline;
+    }
+
+    // What only the scenario could check about its own pass, which fails it as its own budgets do: it is
+    // read here, after the pass, so nothing it does is measured (BenchmarkScenario.Faults).
+    private static void AddWhatTheScenarioFoundWrongWithItself(List<string> failures, BenchmarkScenario scenario)
+    {
+        foreach (var fault in scenario.Faults?.Invoke() ?? [])
         {
-            MedianLimit = medianLimit,
-            AddedCost = addedCost,
-        };
+            failures.Add($"{scenario.Name}: {fault}");
+        }
     }
 
     // What a scenario's median may add over another's is a budget like the scenario's own three, so going

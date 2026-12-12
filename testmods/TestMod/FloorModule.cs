@@ -23,6 +23,13 @@ public sealed class FloorModule : IModule
     /// <summary>The cells down the floor, which is the height of any picture of it.</summary>
     public const int Height = 5;
 
+    /// <summary>
+    /// How often the mod asks for its floor to be hashed between a world's checkpoints. Every cell is
+    /// written at every tick and the floor is the mod's largest state, so hashing it at every tick costs
+    /// more than it tells a run watching for a divergence; the checkpoints hold it whatever this says.
+    /// </summary>
+    public const int HashedEvery = 4;
+
     // The stove stands in one cell of the floor and warms the cells around it most, so a picture of the floor
     // is brightest there and darkest in the far corners.
     private const int StoveX = 5;
@@ -39,6 +46,13 @@ public sealed class FloorModule : IModule
 
     /// <summary>The ID of the system that warms the floor.</summary>
     public static NamespacedId System { get; } = new("testmod:heating");
+
+    /// <summary>
+    /// The ID of the publication of the floor's warmth, which is what a view of the mod's own subscribes to
+    /// (testmods/TestMod.Presentation). It carries the tick before's warmth beside each tick's, so a frame
+    /// between two ticks can blend between them.
+    /// </summary>
+    public static NamespacedId WarmthView { get; } = new("testmod:floor-warmth");
 
     /// <summary>The floor's rows read as a grid, which is what the mod registers its store with.</summary>
     public static GridShape Shape => new(Width, Height);
@@ -80,9 +94,18 @@ public sealed class FloorModule : IModule
         ArgumentNullException.ThrowIfNull(builder);
 
         var floor = builder.AddTableStore(Floor, Width * Height, Shape, typeof(long));
+        builder.HashEvery(floor, HashedEvery);
         builder.AddSystem(new SystemDeclaration(System, SystemPhase.Update, new Heating(floor))
         {
             Writes = [Floor],
+        });
+
+        // The floor as a view of the mod's own reads it: the warmth column alone, declared as a read of the
+        // mod's own store, with the tick before's values for a frame to blend from.
+        builder.AddPublication(new PublicationDeclaration(WarmthView, new PublishedColumn(Floor, WarmthColumn))
+        {
+            Reads = [Floor],
+            PreviousValues = true,
         });
     }
 
