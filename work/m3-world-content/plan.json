@@ -1,0 +1,167 @@
+{
+  "goal": "m3-world-content",
+  "outcomes": [
+    "**Worlds built from one database.** `WorldBuilder` takes a loaded defs database. One database is shared by many worlds: defs are immutable and held once per process, not per world (a count, in a test that builds 8 `core-load` worlds from one database). A system reads a def by its dense ID or content reference with 0 bytes allocated per tick (allocation tests).",
+    "**Def types through `IModule`.** A module registers its def types through `IModule`'s registration call, which is the only way a def type enters the registry; the engine's own def types go through the same call. `econ content validate` takes its def types from the modules in the catalog, with nothing handed in beside it.",
+    "**The base pack through the mod path.** A scenario file names the packs its world is built from (the scenario format's new version, documented). `econ run` loads them through the same public loading call a mod's pack goes through, with no base-only path, and builds the world from the resulting database. A scenario naming a pack that is missing or has a fault is refused with the content error (pack, file, line) and the exit code `econ content validate` gives it; a scenario that names no packs runs as today.",
+    "**Content references in stores, hashed.** A table store column and an entity component can hold a content reference. Both are covered by the state hash: a test that changes one reference in a store and one in a component changes the hash at that tick, and two runs that do not differ hash the same.",
+    "**World settings and tunable defaults as defs.** The engine's world settings (chunk size, hash interval, ring sizes) and the default values of registered tunables are defs in the base pack, read when a world is built; the world's values come from them. The sample data mod patches one world setting and one tunable default, and a world built from base pack plus data mod uses the patched values while one built from the base pack alone uses the base values (tests).",
+    "**The data mod in a world.** A world built from the sample base pack with the sample data mod loaded after it shows each change the mod makes, read by a system in the world: the added def is there; the replaced def has only the replacement's fields; the patched def has the one patched field and keeps its other base values; the removed def is not there; the children of the patched parent inherit the change unless they set the field themselves. Removing a def another def still refers to fails at load with the precise error, and no world is built. No engine file, test helper or base-pack file names the mod (`git grep` in the summary).",
+    "**[waits] Defs and the ID table through state queries.** Defs, with every field, and the ID table (dense ID to `pack:name`) are reachable by `pack:name` through M2's state queries: `econ inspect --json` on a run or snapshot of a world built from packs prints a def's fields and the ID table (needs `m2-queries-watches`), and the control API answers the same query through the same path (needs `m2-control-api`).",
+    "**The many-worlds budget.** `econ bench` has the scenario in *Performance*. On the owner's PC in Release it exits 0 within budget, with a newly committed baseline for the new scenario; `core-load` reading its settings from content stays within its existing M1 budget and baseline. The numbers are in progress.md. The scenario joins the nightly CI benchmark job.",
+    "**A mod can use it.** Tests run in-process with TestMod in the module catalog, through the public API alone, and show: TestMod registers its def type (`WidgetDef` with its nested `GradeDef`) through `IModule`, and `econ content validate` with TestMod in the catalog reads its defs; a TestMod system reads its own defs, and base defs it refers to, in a world built from packs; a data mod's patch of TestMod's tunable default reaches a world built from it. No engine file names TestMod (`git grep` in the summary).",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs, the NativeAOT job and the hash comparison job."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Register def types through `IModule` and build the validator's registry from the module catalog",
+      "acceptance": [
+        "progress.md records the decision with the code and sources read: how a module declares its def types through `IModule`'s registration call when no world is being built (`econ content validate` has no world), where the registry is assembled from a module list, and how `DefTypeRegistry.Add` stops being callable from anywhere else.",
+        "A module registers its def types through `IModule`'s registration call, and that is the only way a def type enters the registry: the engine's own def types (`ContentReadLoad`'s four and `InputBindingDef`) go through the same call, with a test that a type registered outside it is refused or unreachable.",
+        "`econ content validate` takes its def types from the modules in the catalog with nothing handed in beside it: `VerbHost.DefTypes` is gone, `ContentCommand.Run` no longer takes a registry, and validating the sample base pack with the engine catalog still exits 0 with the same report, its `.verified.*` golden updated only where the report genuinely changed.",
+        "A test shows a pack whose defs need a module's type faults when that module is not in the catalog, naming the unknown def type, and validates when it is.",
+        "Members added to `Economicon.Sim` and `Economicon.Content` are declared in their `PublicAPI.Unshipped.txt` with a one-line reason in progress.md."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Give `WorldBuilder` a defs database that many worlds share, read at 0 bytes a tick, with references hashed",
+      "acceptance": [
+        "progress.md records the decision with the code and sources read: how `WorldBuilder` and tests that build worlds directly are given a database, how a system in a world reads a def (`SystemContext` has no accessor today, so either the module captures the database at registration or an accessor is added), what the state hash covers for a content reference, and what a world does when it is given no database — with what each means for a mod.",
+        "A test builds 8 `core-load` worlds from one loaded database and counts that the defs are held once per process, not per world.",
+        "A system reads a def by its dense ID and by a content reference with exactly 0 bytes allocated per tick on the sim thread and the tick workers, measured with `Economicon.Testing`'s `Allocation.Measure`.",
+        "A table store column and an entity component holding a content reference are covered by the state hash: a test that changes one reference in a store and one in a component changes the world's hash at that tick, and two runs that do not differ hash the same.",
+        "`core-load`'s per-tick numbers stay inside its existing M1 budget and baseline with the database in place (median at most 4 ms, 99th percentile at most 6.9 ms, maximum at most 13.9 ms), the numbers and machine in progress.md; members added to `Economicon.Sim` are declared in `src/Economicon.Sim/PublicAPI.Unshipped.txt`, every committed hash trail or golden the change moves is listed in progress.md with its reason, and `check.ps1` is green in `../tradegame-game` built against this worktree with no file in that repo changed."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Let a scenario name its packs and have `econ run` load them through the public loading call",
+      "acceptance": [
+        "progress.md records the decision with the code and sources read: how a scenario names its packs (folders or IDs, and where load order comes from), the new scenario format version, and how the engine's own scenarios name the pack they are built from.",
+        "A scenario file names the packs its world is built from under a new format version, `docs/formats/scenario-file.md` documents it, `econ help --json` reports the new version with its golden updated, and a test shows a format-2 scenario file still reads as before.",
+        "`econ run` loads a scenario's packs through `ContentLoad.Of` — the same public call a mod's pack goes through, with no base-only path — and builds the world from the resulting database, with a test that the world reads a def from the named pack.",
+        "A scenario naming a pack that is missing, and one naming a pack with a fault, are each refused with the content error naming pack, file and line and the exit code `econ content validate` gives it, one test each; `econ run --json`'s golden covers the refusal.",
+        "A scenario that names no packs runs exactly as today, proven by the shipped scenarios' existing trails being unchanged."
+      ],
+      "depends": [
+        "T1",
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Make the engine's world settings defs in the base pack, read when a world is built",
+      "acceptance": [
+        "progress.md records the decision with the code and sources read: the def type that holds the engine's world settings, how each value maps to the scenario setting it replaces so that exactly one source gives each value, which pack the engine's synthetic scenarios name for it, and what a world does when no loaded pack gives a world setting (refused naming the missing def, or the module's registered value) — with what that means for a mod.",
+        "Chunk size, the hash interval and the ring sizes are defs in the sample base pack, read when a world is built, and the world's values come from them: a test asserts a world built from the pack carries the pack's values and not the builder's constants.",
+        "The sample data mod patches one world setting; a world built from base pack plus data mod uses the patched value while one built from the base pack alone uses the base value, with a test for each.",
+        "`econ run`'s scenario settings and the world-setting defs do not both set a value: a test covers the one source the decision names, and the shipped scenarios' committed hash trails are unchanged or listed in progress.md with the reason.",
+        "`econ content validate samples/SampleBasePack/pack samples/SampleDataMod/pack --json` exits 0 listing the world-setting defs with the patched values, quoted in progress.md, with the `.verified.*` golden updated."
+      ],
+      "depends": [
+        "T2",
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Take registered tunables' default values from defs in the base pack",
+      "acceptance": [
+        "progress.md records the decision with the code and sources read: the def type that holds a tunable's default, how a pack default is applied between the last module registering and the tunables store being built (`WorldTunables.Add` fixes the default today), and what a world does when no loaded pack gives a registered tunable's default — with what that means for a mod.",
+        "The default value of every registered tunable is a def in the sample base pack, read when a world is built, with a test that a world's tunable starts at the pack's value and not the module's registered one.",
+        "A pack default outside a tunable's registered range is refused at build naming the tunable and the pack's def, with a test.",
+        "The sample data mod patches one tunable default; a world built from base pack plus data mod starts that tunable at the patched value while one built from the base pack alone starts at the base value, with a test for each.",
+        "`econ content validate` on both sample packs lists the tunable-default defs with the patched value, quoted in progress.md, with its `.verified.*` golden updated."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Show every change the sample data mod makes in a running world",
+      "acceptance": [
+        "A world built from the sample base pack with the sample data mod loaded after it shows each change the mod makes, read by a system in the world: the added def is there, the replaced def has only the replacement's fields, the patched def has the one patched field and keeps its other base values, and the removed def is not there.",
+        "The children of the patched parent inherit the change unless they set the field themselves, read by that same system in the world, with a test for each case.",
+        "Removing a def another def still refers to fails at load with the precise error naming pack, file and the referring def, and no world is built, with a test asserting both.",
+        "`git grep` shows no engine file, test helper or base-pack file names the sample data mod, with the output in progress.md for the summary.",
+        "progress.md records what the system reads and how the test sees it, so the state-query task can print the same defs through the query path."
+      ],
+      "depends": [
+        "T2",
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Prove a mod reaches def types, world defs and tunable defaults through the public API alone",
+      "acceptance": [
+        "An in-process test with TestMod in the module catalog, through the public API alone, shows TestMod registering `WidgetDef` with its nested `GradeDef` through `IModule`'s registration call, and `econ content validate` with TestMod in the catalog reading TestMod's defs.",
+        "A TestMod system reads its own defs, and the base defs they refer to by content reference, in a world built from packs, with a test on the values it read.",
+        "A data mod's patch of TestMod's tunable default reaches a world built from it: the tunable starts at the patched value, with a test, and starts at TestMod's registered pack value without the patch.",
+        "A def type TestMod registers is validated and loaded exactly like an engine type, with a test that a fault in a TestMod def is reported with pack, file and line.",
+        "`git grep` shows no engine file names TestMod, with the output in progress.md for the summary."
+      ],
+      "depends": [
+        "T1",
+        "T5",
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Measure the many-worlds budget in `econ bench` and commit the new scenario's baseline",
+      "acceptance": [
+        "progress.md records the bench scenario's name, its `--json` field names and its file layout, and whether the nightly CI benchmark job needs a change (it runs the whole `engine` suite today, so a new scenario in `EngineSuite` may join it with no workflow edit) — with the evidence for whichever it is.",
+        "`econ bench` has the scenario from *Performance*: 8 `core-load` worlds built from one loaded database, reporting in `--json` the per-tick numbers and the count that proves the defs are held once per process, not per world.",
+        "The scenario exits 0 within budget on the owner's PC in Release, and `core-load` reading its settings from content stays inside its existing M1 budget and baseline with no baseline re-recorded; the numbers and the machine are in progress.md.",
+        "The new scenario's first baseline is committed to `benchmarks/baselines.jsonl` with a one-line reason in progress.md, and no existing line is changed.",
+        "The scenario joins the nightly CI benchmark job — through the suite that job already runs, or a narrow `.github/workflows/nightly.yml` change that removes no step and lets none fail — with the evidence in progress.md."
+      ],
+      "depends": [
+        "T2",
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Reach defs and the ID table by `pack:name` through M2's state queries",
+      "acceptance": [
+        "Defs, with every field, and the ID table (dense ID to `pack:name`) are reachable by `pack:name` through M2's state queries, built on the query path `m2-queries-watches` lands with and no query path of this goal's own.",
+        "`econ inspect --json` on a run of a world built from packs prints a def's fields and the ID table, with a `.verified.*` golden.",
+        "`econ inspect --json` on a snapshot of such a world prints the same def's fields and the same ID table, with a test comparing the two.",
+        "The control API answers the same query through the same path, with a test on the response.",
+        "progress.md records the selector form the query path gave and anything this goal had to add to it."
+      ],
+      "depends": [
+        "T2",
+        "T3",
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": "waits on m2-queries-watches and m2-control-api reaching main"
+    }
+  ]
+}
