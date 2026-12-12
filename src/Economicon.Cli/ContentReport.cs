@@ -62,6 +62,14 @@ internal sealed record ContentReport
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ContentWritten? Written { get; init; }
 
+    /// <summary>
+    /// What a run on this content would be made with, and the three parts it is made of. Left out where no
+    /// pack set was validated, where nothing said what fields a def has, and where the content has faults and
+    /// so has no canonical form to hash.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ContentFingerprinted? Fingerprint { get; init; }
+
     /// <summary>Every fault of the pack set.</summary>
     public required FaultListing Errors { get; init; }
 }

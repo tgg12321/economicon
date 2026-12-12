@@ -61,7 +61,8 @@ internal static class Verbs
                 VerbExit.UsageError(TheCommandLineWasWrong),
                 VerbExit.EngineError("a pack could not be read at all"),
             ],
-            (options, host) => ContentCommand.Run(options, host.Output, host.Error, host.DefTypes)),
+            (options, host) => ContentCommand.Run(
+                options, host.Output, host.Error, host.DefTypes, host.Catalog.IdsWithVersions)),
         new(
             "diag",
             "Runs the engine's fixed diagnostics workload and leaves a run folder holding its log, its "

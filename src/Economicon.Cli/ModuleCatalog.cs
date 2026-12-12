@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using Economicon.Sim;
 
 namespace Economicon.Cli;
@@ -49,6 +50,14 @@ public sealed class ModuleCatalog
             () => new CoreLoadModule(),
             () => new AutosaveLoadModule(),
             () => new TurnOrderModule());
+
+    /// <summary>
+    /// Every module in the catalog with its version, which is the module part of the content fingerprint a
+    /// run on this catalog would have. The order is the one the host handed in; the fingerprint sorts them by
+    /// ID, so a host's own order cannot change the number.
+    /// </summary>
+    internal ImmutableArray<FingerprintedModule> IdsWithVersions =>
+        [.. _modules.Select(module => new FingerprintedModule(module.Id, module.Version))];
 
     /// <summary>Every module in the catalog as <c>pack:name version</c>, in the order it was handed in.</summary>
     internal string NamesWithVersions => string.Join(", ", _modules.Select(module => module.ToString()));

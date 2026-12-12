@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Text.Json;
 using Economicon.Content;
 using Economicon.Core;
+using Economicon.Sim;
 
 namespace Economicon.Cli;
 
@@ -19,10 +20,15 @@ internal static partial class ContentCommand
     /// Runs one <c>econ content</c> command line. <paramref name="defTypes"/> are the def types the packs'
     /// defs are checked against, or null when none were handed in: without them nothing says what fields a
     /// def has, so stage (b) is reported as not run rather than reporting every def of every pack as one of a
-    /// type nobody registered.
+    /// type nobody registered. <paramref name="modules"/> are the modules of the host running the verb, which
+    /// are one of the three parts of the fingerprint it prints.
     /// </summary>
     public static int Run(
-        string[] options, TextWriter output, TextWriter error, DefTypeRegistry? defTypes = null)
+        string[] options,
+        TextWriter output,
+        TextWriter error,
+        DefTypeRegistry? defTypes = null,
+        IReadOnlyList<FingerprintedModule>? modules = null)
     {
         if (ContentOptions.Parse(options) is not { } asked)
         {
@@ -66,7 +72,8 @@ internal static partial class ContentCommand
                 return AnEngineError(error, why);
             }
 
-            return Reported(asked, Report(asked, packs, load, defTypes, wrote), output, error);
+            return Reported(
+                asked, Report(asked, packs, load, defTypes, wrote, modules ?? []), output, error);
         }
     }
 
@@ -96,7 +103,8 @@ internal static partial class ContentCommand
         PackSet packs,
         ContentLoad? load,
         DefTypeRegistry? defTypes,
-        ContentWritten? wrote) => new()
+        ContentWritten? wrote,
+        IReadOnlyList<FingerprintedModule> modules) => new()
         {
             Ok = load?.Ok ?? packs.Ok,
             GameVersion = asked.Game?.ToString(),
@@ -113,6 +121,7 @@ internal static partial class ContentCommand
             Def = asked.Verb == ContentVerb.Def ? Printed(asked, load, defTypes, asked.Id!.Value) : null,
             Ids = IdsOf(asked, load),
             Written = wrote,
+            Fingerprint = Fingerprinted(asked, packs, load, defTypes, modules),
             Errors = Reported(load?.Errors ?? packs.Errors, asked),
         };
 
@@ -238,6 +247,7 @@ internal static partial class ContentCommand
             output.WriteLine(report.DefsChecked
                 ? "defs: read and checked against the def types this run knows"
                 : "defs: not checked, no def types reached this run");
+            output.WriteLine(OneLineOf(report));
         }
 
         if (report.File is { } file)

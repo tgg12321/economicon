@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json;
+using Economicon.Content;
+using Economicon.Core;
+using Economicon.Sim;
+using NUnit.Framework;
+using SampleBasePack;
+using TestMod;
+
+namespace Economicon.Cli.Tests;
+
+/// <summary>
+/// What content a run would be made with, through the verb an agent and a modder run: <c>econ content
+/// validate</c> prints the fingerprint and, with <c>--json</c>, the three parts it is made of, so a mismatch
+/// between two machines or two saves can be read off the output of each (work/m3-fingerprint/goal.md). The
+/// def types and the modules reach the verb in-process until the mod loader exists (M6), as they do for every
+/// other verb a mod takes part in.
+/// </summary>
+public class ContentValidateFingerprintTests
+{
+    // The mod's module as the catalog of a host that loaded it holds it, which is what the module part of a
+    // fingerprint is taken over.
+    private static readonly FingerprintedModule TheModsModule =
+        new(new NamespacedId("testmod:mod"), new ModuleVersion(2, 1, 0));
+
+    private static readonly string[] TheSampleBasePackAlone = ["sample 1.0.0"];
+
+    private static readonly string[] TheModsModuleAlone = ["testmod:mod 2.1.0"];
+
+    [Test]
+    public void ContentValidate_TheSampleBasePack_PrintsTheFingerprintAndItsThreeParts()
+    {
+        var run = Validate([BasePack.Folder]);
+
+        using var report = JsonDocument.Parse(run.Output);
+        var fingerprint = report.RootElement.GetProperty("fingerprint");
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.Zero, run.Error);
+            Assert.That(fingerprint.GetProperty("value").GetString(), Does.StartWith("0x").And.Length.EqualTo(18));
+            Assert.That(PacksOf(fingerprint), Is.EqualTo(TheSampleBasePackAlone));
+            Assert.That(ModulesOf(fingerprint), Is.Not.Empty);
+            Assert.That(
+                fingerprint.GetProperty("contentHash").GetString(),
+                Does.StartWith("0x").And.Length.EqualTo(18));
+        });
+    }
+
+    // Without this the verb could print a number of its own making: a second computation beside the engine's
+    // would drift from what a save, a replay or a joining client compares.
+    [Test]
+    public void ContentValidate_TheSampleBasePack_PrintsTheValueTheEnginesOwnApiTakes()
+    {
+        var run = Validate([BasePack.Folder], new ModuleCatalog(() => new WorkshopModule()));
+
+        using var report = JsonDocument.Parse(run.Output);
+        Assert.That(
+            report.RootElement.GetProperty("fingerprint").GetProperty("value").GetString(),
+            Is.EqualTo(FingerprintOf(BasePack.Folder).ToString()));
+    }
+
+    [Test]
+    public void ContentValidate_AHostWhoseCatalogCarriesAMod_ListsTheModsModuleWithItsVersion()
+    {
+        var run = Validate([BasePack.Folder], new ModuleCatalog(() => new WorkshopModule()));
+
+        using var report = JsonDocument.Parse(run.Output);
+        Assert.That(
+            ModulesOf(report.RootElement.GetProperty("fingerprint")), Is.EqualTo(TheModsModuleAlone));
+    }
+
+    [Test]
+    public void ContentValidate_TheSameSourcesTwice_PrintsTheSameFingerprint()
+    {
+        var first = Validate([BasePack.Folder]);
+        var again = Validate([BasePack.Folder]);
+
+        Assert.That(ValueOf(again), Is.EqualTo(ValueOf(first)));
+    }
+
+    // The fingerprint covers what the packs declare, not where they lie: two players with the same mods
+    // installed in different folders are on the same content.
+    [Test]
+    public void ContentValidate_ThePackFoldersCopiedElsewhereOnDisk_PrintsTheSameFingerprint()
+    {
+        using var folder = PackFolder.Create();
+
+        var here = Validate([BasePack.Folder]);
+        var elsewhere = Validate([CopiedUnder(folder.Path, BasePack.Folder)]);
+
+        Assert.That(ValueOf(elsewhere), Is.EqualTo(ValueOf(here)));
+    }
+
+    /// <summary>
+    /// The fingerprint of what <paramref name="source"/> loads as, taken through the public API alone, run by
+    /// a host whose catalog carries the mod's module and nothing else.
+    /// </summary>
+    private static ContentFingerprint FingerprintOf(string source)
+    {
+        var defTypes = Registered();
+        using var packs = PackSet.Open([source]);
+        var load = ContentLoad.Of(packs, defTypes, new RuleValueCatalogue([]));
+        return ContentFingerprint.Of(load, packs, defTypes, [TheModsModule]);
+    }
+
+    private static string? ValueOf((int ExitCode, string Output, string Error) run)
+    {
+        using var report = JsonDocument.Parse(run.Output);
+        return report.RootElement.GetProperty("fingerprint").GetProperty("value").GetString();
+    }
+
+    private static string[] PacksOf(JsonElement fingerprint) => OneLineEach(fingerprint, "packs");
+
+    private static string[] ModulesOf(JsonElement fingerprint) => OneLineEach(fingerprint, "modules");
+
+    private static string[] OneLineEach(JsonElement fingerprint, string part) =>
+        [.. fingerprint.GetProperty(part).EnumerateArray().Select(
+            each => $"{each.GetProperty("id").GetString()} {each.GetProperty("version").GetString()}")];
+
+    /// <summary>A copy of a pack's folder under another folder, as another machine's install holds it.</summary>
+    private static string CopiedUnder(string folder, string source)
+    {
+        var into = Path.Combine(folder, Path.GetFileName(source));
+        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            var at = Path.Combine(into, Path.GetRelativePath(source, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(at)!);
+            File.Copy(file, at);
+        }
+
+        return into;
+    }
+
+    private static (int ExitCode, string Output, string Error) Validate(
+        string[] sources, ModuleCatalog? catalog = null)
+    {
+        string[] arguments = ["content", "validate", .. sources, "--json"];
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var exitCode = Program.Run(arguments, output, error, Registered(), catalog);
+        TestContext.Out.WriteLine($"econ {string.Join(' ', arguments)} -> {exitCode}");
+        TestContext.Out.WriteLine(output.ToString());
+        return (exitCode, output.ToString(), error.ToString());
+    }
+
+    private static DefTypeRegistry Registered()
+    {
+        var registry = new DefTypeRegistry();
+        BasePack.Register(registry);
+        return registry;
+    }
+}
