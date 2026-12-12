@@ -1425,3 +1425,60 @@ members, so the `World.HashInterval` → `CheckpointInterval` rename should not 
   (fixed in this session, the one note worth a minute).
 - `benchmarks/baselines.jsonl` gained exactly one line, the new scenario, and `presentation:input-frame` moved
   for sort order only: no baseline re-recorded, no budget loosened.
+
+## 2026-12-12 — T11: a replay with no checkpoint is refused, not called a pass
+
+`econ replay` on a recording that holds no checkpoint printed "0 of 0 checkpoints over 0 ticks. Pass." with
+`"pass":true` and exit 0 (adversary round 1, finding 1): the only guard was
+`played.CheckpointsCompared == replay.Checkpoints.Count`, which is vacuously true at zero. Two real files read
+as that recording — the replay a run that failed in its first tick leaves, and a replay cut off at the end of
+its command log, which is a whole replay to the reader.
+
+**What changed:** `ReplayCommand.Answer` names that case (`nothingToCompare`), takes it out of the pass
+expression and answers `ExitCode.UsageError`; `Say` writes "The recording holds no checkpoint, so there is
+nothing in it to compare a playback with." The `--json` summary is unchanged in shape and now opens
+`"pass":false`. `docs/formats/replay-file.md` records the refusal beside the other exit-code rules.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` → `GREEN in 89.3s` (build 40.1s, fast tests 37.3s,
+guard scan 11.8s), with the same twelve notes for review as before this task and no new one.
+New tests in `tests/Economicon.Cli.Tests/ReplayCommandTests.cs`:
+`Replay_OfARecordingThatHoldsNoCheckpoint_SaysThereIsNothingToCompareAndDoesNotPass` (a run of the throwing
+module that breaks on tick 0, so the run leaves a replay of no ticks),
+`Replay_WithJsonOfARecordingThatHoldsNoCheckpoint_SaysItDidNotPass`,
+`Replay_OfARecordingCutOffAtItsCommandLog_SaysThereIsNothingToCompareAndDoesNotPass` (the first 156 bytes of a
+turn-order recording, with an arrange-time assertion that those bytes still read back as a replay holding no
+checkpoint, so a format change fails loudly instead of testing nothing) and
+`Replay_OfARecordingWithACheckpointAtNoTickTheWorldHashes_CountsItAndDoesNotPass`.
+
+Acceptance 4 (the false-pass rule is covered) was checked by making the mutation: with
+`&& played.CheckpointsCompared == replay.Checkpoints.Count` deleted from the pass expression,
+`Replay_OfARecordingWithACheckpointAtNoTickTheWorldHashes_CountsItAndDoesNotPass` fails (1 failed, 23 passed);
+the clause was restored and the project is green again (24 passed).
+
+**Looked at through the CLI:** recorded `scenarios/turn-order.json`, cut its 647-byte replay to its first 156
+bytes and replayed both. The whole recording: "6 of 6 checkpoints over 6 ticks. Pass." / "Final hash
+db328d2d95c105c5", exit 0. The cut one: "0 of 0 checkpoints over 0 ticks. Fail." / "The recording holds no
+checkpoint, so there is nothing in it to compare a playback with.", exit 2, and `--json` opening
+`{"pass":false,...,"checkpoints":0,"checkpointsCompared":0,...}`.
+
+### Decision: which exit code a recording with nothing to compare leaves (T11, 2026-12-12)
+**Options:** (a) exit 1, the code a playback that ran and differed leaves: the smallest change, since the
+verb already answers 1 whenever the pass expression is false, but it tells a tool the replay ran and
+disagreed, which is exactly what did not happen. (b) exit 2, the code the verb already answers for a replay
+that is wrong with the build or unreadable (`docs/formats/replay-file.md`, "the replay handed to the verb is
+wrong with the build, as an unreadable file is"), and the code `Replay.ReadFrom` already produces through
+`RefuseCheckpointsTheSnapshotHasPassed` for the neighbouring case of a replay whose checkpoints could never
+be compared.
+**Sources:** the goal's own wording for the "recorded on something else" code — the one non-zero code agents
+choose, "never 1, which means the replay ran and differed" — and `docs/formats/replay-file.md:118-136`, read
+this session; the precedent in `src/Economicon.Persistence/Replay.cs` (`RefuseCheckpointsTheSnapshotHasPassed`).
+**Chosen:** (b), exit 2. The same reasoning the goal gives for the "recorded elsewhere" code applies here: a
+recording with nothing in it to compare is a fault of the file handed to the verb, not a difference the
+playback found. The full `--json` summary is still written (not the refusal line that
+`ReplayRecordedElsewhereException` produces), because every field in it — zero checkpoints, zero compared —
+is what a tool needs to see why, and it keeps one JSON shape for everything a playback answers.
+
+**Follow-up:** the "every checkpoint has to have been compared" rule lives only in `ReplayCommand`. The public
+`ReplayedRun` reports `FirstDifference` and `CheckpointsCompared` and leaves the verdict to its caller, so the
+next caller (a diff or bisect verb, a game) has to repeat the rule. Worth moving onto `ReplayedRun` as a
+single `Passed` when there is a second caller; today adding it would be public surface with one user.
