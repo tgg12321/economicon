@@ -44,9 +44,17 @@ public sealed class CanonicalContent
                 "Content that did not load has no canonical form; read ContentLoad.Errors first.", nameof(load));
         }
 
+        var options = defTypes.Reading();
+        foreach (var (typeId, record) in defTypes.DefTypes)
+        {
+            if (ReasonItCannotBeWritten(typeId, record, options) is { } reason)
+            {
+                throw new NotSupportedException(reason);
+            }
+        }
+
         var bySlot = BySlot(load, database);
         var byPack = ByPack(bySlot);
-        var options = defTypes.Reading();
         var files = ImmutableArray.CreateBuilder<CanonicalFile>(packs.Packs.Length * 2);
         foreach (var pack in packs.Packs)
         {
@@ -76,6 +84,57 @@ public sealed class CanonicalContent
             var path = Path.Combine(folder, file.Path);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, file.Text, utf8);
+        }
+    }
+
+    /// <summary>
+    /// Why a def type cannot be written in the canonical form, or null when every field it declares has a
+    /// form. The registry refuses such a def type when it is registered, so no pack reaches this; the writer
+    /// keeps its own list of what it can write so the two cannot drift apart unnoticed, and names the def
+    /// type, the field and the kind rather than writing a value the loader could not read back.
+    /// </summary>
+    internal static string? ReasonItCannotBeWritten(
+        NamespacedId typeId, Type record, JsonSerializerOptions options) =>
+        ReasonAFieldCannotBeWritten(typeId, record, options, [record], string.Empty);
+
+    private static string? ReasonAFieldCannotBeWritten(
+        NamespacedId typeId, Type record, JsonSerializerOptions options, List<Type> inside, string path)
+    {
+        foreach (var property in options.GetTypeInfo(record).Properties)
+        {
+            var field = path.Length == 0 ? property.Name : $"{path}.{property.Name}";
+            if (ReasonAFieldTypeCannotBeWritten(typeId, property.PropertyType, options, inside, field)
+                is { } reason)
+            {
+                return reason;
+            }
+        }
+
+        return null;
+    }
+
+    private static string? ReasonAFieldTypeCannotBeWritten(
+        NamespacedId typeId, Type fieldType, JsonSerializerOptions options, List<Type> inside, string field)
+    {
+        var kind = DefFieldType.Of(fieldType, options);
+        switch (kind.Kind)
+        {
+            case DefFieldKind.List:
+                return ReasonAFieldTypeCannotBeWritten(typeId, kind.Element!, options, inside, $"{field}[]");
+            // A record already being walked is one the registry refuses outright, so the walk stops rather
+            // than following it round for ever.
+            case DefFieldKind.Record when !inside.Contains(fieldType):
+                inside.Add(fieldType);
+                var reason = ReasonAFieldCannotBeWritten(typeId, fieldType, options, inside, field);
+                inside.Remove(fieldType);
+                return reason;
+            case DefFieldKind.Unsupported:
+                return $"The def type '{typeId}' cannot be written in the canonical form: its field "
+                    + $"'{field}' is of type {fieldType}, which is of a kind the form has no text for "
+                    + "(unsupported). A field holds a whole number, a Fixed64, true or false, text, a "
+                    + "reference, a rule, a modifier, an effect, a list of those, or a nested record of those.";
+            default:
+                return null;
         }
     }
 
@@ -252,11 +311,16 @@ public sealed class CanonicalContent
             case DefFieldKind.List:
                 WriteList(text, field.Element!, value, bySlot, options);
                 return;
-            default:
+            case DefFieldKind.Record or DefFieldKind.Modifier or DefFieldKind.Effect:
                 text.StartObject();
                 WriteFields(text, options.GetTypeInfo(held), value, bySlot, options);
                 text.EndObject();
                 return;
+            default:
+                // Of refuses a def type holding a kind with no form before a byte is written, so a value of
+                // one cannot arrive here; this arm keeps a kind added later from being written as an object.
+                throw new NotSupportedException(
+                    $"A field of type {held} is of a kind the canonical form has no text for ({field.Kind}).");
         }
     }
 

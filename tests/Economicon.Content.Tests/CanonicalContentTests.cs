@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text;
+using System.Text.Json;
 using Economicon.Core;
 using Economicon.Core.Tests;
 using Economicon.Testing;
@@ -169,6 +170,45 @@ public class CanonicalContentTests
 
         Assert.That(TextOf(written), Is.EqualTo(TheEdgePacksCanonicalForm));
     }
+
+    // The writer and the registry each hold their own list of the field kinds a def file can carry. Were the
+    // writer's list left to a catch-all arm, a kind nobody taught it to write would come out as whatever that
+    // arm happened to do - an object with no fields - and the fingerprint would quietly cover a def the
+    // loader cannot read back.
+    [Test]
+    public void ReasonItCannotBeWritten_AFieldOfAKindTheWriterHasNoFormFor_NamesTheDefTypeTheFieldAndTheKind()
+    {
+        var reason = CanonicalContent.ReasonItCannotBeWritten(
+            new NamespacedId("test:bag"), typeof(Unbindable.BagDef), Reading());
+
+        Assert.That(reason, Does.Contain("test:bag").And.Contain("'bag'").And.Contain("unsupported"));
+    }
+
+    [Test]
+    public void ReasonItCannotBeWritten_AFieldOfANestedRecordTheWriterHasNoFormFor_NamesThePathOfThatField()
+    {
+        var reason = CanonicalContent.ReasonItCannotBeWritten(
+            new NamespacedId("test:holder"), typeof(Unbindable.HolderDef), Reading());
+
+        Assert.That(reason, Does.Contain("'part.count'"));
+    }
+
+    [Test]
+    public void ReasonItCannotBeWritten_ADefTypeTheSamplePacksUse_IsNothing()
+    {
+        var registry = new DefTypeRegistry();
+        BasePack.Register(registry);
+        var options = registry.Reading();
+
+        Assert.That(
+            registry.DefTypes.Select(
+                defType => CanonicalContent.ReasonItCannotBeWritten(
+                    defType.TypeId, defType.Record, options)),
+            Is.All.Null);
+    }
+
+    /// <summary>How the unloadable records are read: their own metadata, which the registry refuses.</summary>
+    private static JsonSerializerOptions Reading() => DefTypeRegistry.ReadWith(UnbindableDefs.Default);
 
     private static CanonicalContent CanonicalOfTheSampleBasePack()
     {
