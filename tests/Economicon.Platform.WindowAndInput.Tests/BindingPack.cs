@@ -37,17 +37,23 @@ internal sealed class BindingPack : IDisposable
     }
 
     /// <summary>
-    /// Loads the pack with <paramref name="bindings"/> as the load's own check, which is how a host attaches
-    /// the binding table to a load: a def whose device or input names nothing is a fault of the load.
+    /// Loads the packs in <paramref name="folders"/> with <paramref name="bindings"/> as the load's own
+    /// check, which is how a host attaches the binding table to a load: a def whose device or input names
+    /// nothing is a fault of the load. Several folders are several sources of one pack set, so the packs
+    /// committed under <c>testmods/packs</c> and a pack written for one test come in the same way, and
+    /// nothing here says which of them stands in for a game's own content.
     /// </summary>
-    public ContentLoad LoadInto(InputBindings bindings)
+    public static ContentLoad Load(InputBindings bindings, params string[] folders)
     {
         var registry = new DefTypeRegistry();
         registry.Add<InputBindingDef>(InputBindings.DefType, BindingDefs.Default);
         registry.Add<OtherDef>(new NamespacedId(OtherType), BindingDefs.Default);
-        using var packs = PackSet.Open([_folder]);
+        using var packs = PackSet.Open([.. folders]);
         return ContentLoad.Of(packs, registry, new RuleValueCatalogue([]), bindings.Load);
     }
+
+    /// <summary>Loads this one pack, as <see cref="Load"/> loads any.</summary>
+    public ContentLoad LoadInto(InputBindings bindings) => Load(bindings, _folder);
 
     public void Dispose()
     {

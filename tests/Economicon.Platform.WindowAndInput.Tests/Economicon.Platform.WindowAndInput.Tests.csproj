@@ -15,5 +15,10 @@
     <!-- The stand-in mod whose command type a bound action gives: a mod's own action ID, command type and
          payload, through the public API a mod has. No engine project names it. -->
     <ProjectReference Include="../../testmods/TestMod/TestMod.csproj" />
+    <!--
+      The packs ModRebindingTests loads, copied beside the test as a player's pack folders would sit on disk.
+      The whole folder comes over, as it does for Economicon.Content.Tests, so this line names no mod.
+    -->
+    <Content Include="../../testmods/packs/**/*" LinkBase="testpacks" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
