@@ -1,7 +1,52 @@
 # Questions for the owner
 
-No question is waiting on you. Below are the technical assumptions agents made and carried on with; you may
-reverse any of them.
+One question is waiting on you: Q1, below. Under it are the technical assumptions agents made and carried on
+with; you may reverse any of them.
+
+## Q1 (T10, 2026-12-12): What should we do about the Windows automated run timing out?
+**Decision:** The Windows automated run times out on a few checks that build small test projects - give them
+more time?
+**Why it matters:** It has been failing on your main line since before this work, so the automated runs can
+never go green and a real break would hide among the timeouts.
+**Choices:**
+- **Give those checks more time** (recommended): They only run out of time on the slow shared Windows
+  machines; waiting longer there costs a few minutes of run time and changes nothing else.
+- **Leave it as it is**: The Windows run stays red for every change, yours and ours, and nothing can tell you
+  when something is truly broken.
+- **Run the slowest of them only on this PC**: The automated run goes green, but a mistake in those checks is
+  caught only when someone runs the checks here.
+**Recommendation:** Nothing is wrong with the engine: the same checks pass on this PC and on the other two
+systems. Only the time they are given is too short for the shared Windows machines.
+**Question:** Should the quality tests that shell out to a build or to the gate get a longer timeout on CI
+(and if so, by time or by a CI-aware multiplier), or should they be narrowed to run outside the hosted
+Windows job?
+**Context:** `check (windows-latest)` has been red on `main` since before this goal: run 48952030135 at
+`main`'s head (bbc30f8c, "Merge PR #31") is `RED in 1,381.8s` with
+`Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted(a constant added
+to EngineInfo): System.TimeoutException : pwsh -NoProfile -File ...scripts/check.ps1 was stopped after
+00:05:00`, and `compare-trails` then fails only because the Windows trail never arrives ("Expected 4 trail
+files, 3 arrived"). This branch's head (606c973, run 48954372212) is the same picture: `RED in 1,566.8s`, four
+`System.TimeoutException`s - that one plus three fixture builds stopped after `00:01:00`
+(`Build_OfAProjectWithNoTierAndTheSameSource_Succeeds`,
+`Build_OfATierLProjectCallingASimBannedSymbol_FailsWithOnlyRS0030NamingTheSymbol`,
+`Build_OfAProjectWithTheReferenceItsTierNeeds_Succeeds("L",True)`). Which of them run out of time varies by
+run: the branch's previous head (91e5ab3, run 48947328182) timed out on two, a different pair, in 1,559.2s.
+The timeouts are `FixtureProject.BuildTimeout` (`tests/Economicon.Quality.Tests/FixtureProject.cs:9`, 1
+minute) and `RepoCopy.CheckTimeout` (`tests/Economicon.Quality.Tests/RepoCopy.cs:14`, 5 minutes), thrown from
+`Command.RunAsync` (`tests/Economicon.Quality.Tests/Command.cs:29`). The same suite is green locally in the
+full gate (622.4s, this session) and on the hosted Linux and macOS jobs, so this is the two-core Windows
+runner being too slow for the clock those two constants give, not a defect in the code under test. T10's own
+change does not cause it and does not make it worse: total test time moved by 7s (1,559.2s to 1,566.8s)
+between the two branch heads, and `main` shows the same failure without any of this goal's code.
+**Options:** (a) Raise the two timeouts on CI only (read a multiplier from an environment variable the
+workflow sets, default 1): the failures are a clock, not behaviour, and every other system already passes;
+the cost is that a genuine hang in those tests takes longer to surface. (b) Raise them everywhere: one
+constant each, nothing CI-specific to maintain, but a hang on this PC also takes minutes to report. (c)
+Exclude the shell-out quality tests from the hosted Windows job (a filter in the workflow): the run goes
+green immediately, but Windows is the system the owner ships on, and the tests that check the gate itself
+would then never run on it. Raising a timeout is loosening a check, which is the owner's call, so this is
+parked rather than assumed.
+**Answer:** _(owner)_
 
 ## A1 (planning, 2026-12-09): Most steps are marked as waiting until the graphics groundwork lands
 **Question:** Should the tasks that need `Economicon.Platform` be marked blocked now, or left open for the

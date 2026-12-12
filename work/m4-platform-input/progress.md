@@ -2046,3 +2046,29 @@ extra argument git rejects):
 - `quality/Economicon.props : changed (quality settings)` - the target that keeps the phone and tablet native
   builds out of every build; it is the narrowest place that covers the engine, the tests, a game repo and
   `dotnet publish` at once (decision record above).
+
+### The full gate
+`pwsh -NoProfile -File scripts/check.ps1 -Full`: GREEN in 622.4s (build 56.9s, tests (all) 562.7s, guard scan
+2.7s), so the slow tier - the new Release build test, the window, input and bench tests - passes with the
+exclusion in place. The notes it lists are the ones already on the branch plus the props line reasoned above;
+the cache fix added none.
+
+### The hosted Windows run, round 1's finding 2 (parked as Q1)
+Confirmed at this branch's head and on `main`, so it is not this goal's. Run 48954372212 (606c973):
+`check (windows-latest)` is `RED in 1,566.8s` with four `System.TimeoutException`s - the nested gate run
+stopped after `00:05:00` and three fixture builds after `00:01:00` - and `compare-trails` then fails only
+because the Windows trail never arrives. Run 48952030135 at `main`'s head (bbc30f8c) is the same shape:
+`RED in 1,381.8s`, one timeout, `compare-trails` red behind it; every run on `main` since 2026-12-11 22:52 is
+red the same way. Which tests run out of time varies per run (two, a different pair, at 91e5ab3), and this
+goal's change did not move the suite: 1,559.2s before T10, 1,566.8s after. Linux, macOS, native-aot and the
+local full gate are green. Raising `FixtureProject.BuildTimeout` or `RepoCopy.CheckTimeout` is loosening a
+check, so it is Q1 for the owner rather than an assumption.
+
+### Follow-ups
+- `src/Economicon.RenderSmoke/bin/Release/net10.0/runtimes/` still holds the 14 runtime folders a build
+  before this change left there; the SDK never deletes assets it no longer copies, so a long-lived checkout
+  keeps them until its `bin/` is cleaned. Nothing reads them and a clean build is correct; not worth a task.
+- `-c core.longpaths=true` on the removal carries no test of its own: a path over 260 characters that git
+  fails on while the build before it succeeds cannot be created portably (the window is a few characters wide
+  and machine-dependent). What is tested is that paths stay short and that a failed cleanup no longer hides
+  the failure that mattered.

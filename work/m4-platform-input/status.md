@@ -1,3 +1,3 @@
-**Now:** Fixing one problem the final review found, then checking the automated runs again
+**Now:** All steps pass; one question waits on you about the slow Windows run
 **Health:** slowed
-**Updated:** 2026-12-12T09:10:00Z
+**Updated:** 2026-12-12T09:23:32Z

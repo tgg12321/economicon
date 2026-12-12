@@ -178,7 +178,7 @@
       "depends": [
         "T6"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 1 (progress.md). T6's `ProjectReference` from `Economicon.Cli` to `Economicon.Platform` drops every SDL3 runtime the package ships into econ's output: 84 MB, 80 MB of it `runtimes/`, and a 128-character relative path through the iOS xcframework. With `core.longpaths` unset (it is unset on the owner's PC) that pushes `BaseBuildCache`'s throwaway worktrees over 260 characters, and `Remove` running in a `finally` then replaces the real failure with \"Filename too long\" and leaves the worktree behind - which is how the adversary's gate went red. The engine is PC-only (goal.md *Decisions already made*), so the phone runtimes are waste either way. `quality/` and project files are open files: one-line reason in progress.md. While this task runs, also confirm CI at its head for round 1's finding 2: the windows job's `dotnet build` timeouts fail on `main` too, so if they persist, park them as a question for the owner instead of closing the goal on them."
     }
