@@ -1,9 +1,370 @@
 #nullable enable
 Economicon.Platform.App
-Economicon.Platform.App.App(string? gpuDriver = null) -> void
+Economicon.Platform.App.App(string? gpuDriver = null, bool createGpuDevice = true, string? videoDriver = null, bool readGamepads = false) -> void
 Economicon.Platform.App.Dispose() -> void
-Economicon.Platform.App.GpuBackend.get -> string!
-Economicon.Platform.App.GpuDevice.get -> string!
+Economicon.Platform.App.GpuBackend.get -> string?
+Economicon.Platform.App.GpuDevice.get -> string?
 Economicon.Platform.PlatformException
 static Economicon.Platform.App.SdlVersion.get -> string!
 Economicon.Platform.PlatformException.PlatformException(string! message) -> void
+Economicon.Platform.Window
+Economicon.Platform.Window.DisplayScale.get -> float
+Economicon.Platform.Window.Focusable.get -> bool
+Economicon.Platform.Window.Dispose() -> void
+Economicon.Platform.Window.Height.get -> int
+Economicon.Platform.Window.HeightInPixels.get -> int
+Economicon.Platform.Window.Resize(int width, int height) -> void
+Economicon.Platform.Window.Visible.get -> bool
+Economicon.Platform.Window.Width.get -> int
+Economicon.Platform.Window.WidthInPixels.get -> int
+Economicon.Platform.Window.Window(Economicon.Platform.App! app, string! title, int width, int height, bool visible = false, bool focusable = true, Economicon.Core.JsonLinesLogger? log = null) -> void
+Economicon.Platform.EventPump
+Economicon.Platform.EventPump.EventPump(Economicon.Platform.App! app, Economicon.Core.JsonLinesLogger? log = null) -> void
+Economicon.Platform.EventPump.Input.get -> Economicon.Platform.InputState!
+Economicon.Platform.EventPump.NextFrame() -> void
+Economicon.Platform.InputState
+Economicon.Platform.InputState.WindowCloseRequested.get -> bool
+Economicon.Platform.InputState.WindowFocused.get -> bool
+Economicon.Platform.InjectedInput
+Economicon.Platform.InjectedInput.GainFocus() -> void
+Economicon.Platform.InjectedInput.InjectedInput(Economicon.Platform.Window! window) -> void
+Economicon.Platform.InjectedInput.LoseFocus() -> void
+Economicon.Platform.InjectedInput.RequestClose() -> void
+Economicon.Platform.Key
+Economicon.Platform.Key.A = 4 -> Economicon.Platform.Key
+Economicon.Platform.Key.B = 5 -> Economicon.Platform.Key
+Economicon.Platform.Key.C = 6 -> Economicon.Platform.Key
+Economicon.Platform.Key.D = 7 -> Economicon.Platform.Key
+Economicon.Platform.Key.E = 8 -> Economicon.Platform.Key
+Economicon.Platform.Key.F = 9 -> Economicon.Platform.Key
+Economicon.Platform.Key.G = 10 -> Economicon.Platform.Key
+Economicon.Platform.Key.H = 11 -> Economicon.Platform.Key
+Economicon.Platform.Key.I = 12 -> Economicon.Platform.Key
+Economicon.Platform.Key.J = 13 -> Economicon.Platform.Key
+Economicon.Platform.Key.K = 14 -> Economicon.Platform.Key
+Economicon.Platform.Key.L = 15 -> Economicon.Platform.Key
+Economicon.Platform.Key.M = 16 -> Economicon.Platform.Key
+Economicon.Platform.Key.N = 17 -> Economicon.Platform.Key
+Economicon.Platform.Key.O = 18 -> Economicon.Platform.Key
+Economicon.Platform.Key.P = 19 -> Economicon.Platform.Key
+Economicon.Platform.Key.Q = 20 -> Economicon.Platform.Key
+Economicon.Platform.Key.R = 21 -> Economicon.Platform.Key
+Economicon.Platform.Key.S = 22 -> Economicon.Platform.Key
+Economicon.Platform.Key.T = 23 -> Economicon.Platform.Key
+Economicon.Platform.Key.U = 24 -> Economicon.Platform.Key
+Economicon.Platform.Key.V = 25 -> Economicon.Platform.Key
+Economicon.Platform.Key.W = 26 -> Economicon.Platform.Key
+Economicon.Platform.Key.X = 27 -> Economicon.Platform.Key
+Economicon.Platform.Key.Y = 28 -> Economicon.Platform.Key
+Economicon.Platform.Key.Z = 29 -> Economicon.Platform.Key
+Economicon.Platform.Key.Digit1 = 30 -> Economicon.Platform.Key
+Economicon.Platform.Key.Digit2 = 31 -> Economicon.Platform.Key
+Economicon.Platform.Key.Digit3 = 32 -> Economicon.Platform.Key
+Economicon.Platform.Key.Digit4 = 33 -> Economicon.Platform.Key
+Economicon.Platform.Key.Digit5 = 34 -> Economicon.Platform.Key
+Economicon.Platform.Key.Digit6 = 35 -> Economicon.Platform.Key
+Economicon.Platform.Key.Digit7 = 36 -> Economicon.Platform.Key
+Economicon.Platform.Key.Digit8 = 37 -> Economicon.Platform.Key
+Economicon.Platform.Key.Digit9 = 38 -> Economicon.Platform.Key
+Economicon.Platform.Key.Digit0 = 39 -> Economicon.Platform.Key
+Economicon.Platform.Key.Return = 40 -> Economicon.Platform.Key
+Economicon.Platform.Key.Escape = 41 -> Economicon.Platform.Key
+Economicon.Platform.Key.Backspace = 42 -> Economicon.Platform.Key
+Economicon.Platform.Key.Tab = 43 -> Economicon.Platform.Key
+Economicon.Platform.Key.Space = 44 -> Economicon.Platform.Key
+Economicon.Platform.Key.Minus = 45 -> Economicon.Platform.Key
+Economicon.Platform.Key.Equal = 46 -> Economicon.Platform.Key
+Economicon.Platform.Key.LeftBracket = 47 -> Economicon.Platform.Key
+Economicon.Platform.Key.RightBracket = 48 -> Economicon.Platform.Key
+Economicon.Platform.Key.Backslash = 49 -> Economicon.Platform.Key
+Economicon.Platform.Key.NonUsHash = 50 -> Economicon.Platform.Key
+Economicon.Platform.Key.Semicolon = 51 -> Economicon.Platform.Key
+Economicon.Platform.Key.Apostrophe = 52 -> Economicon.Platform.Key
+Economicon.Platform.Key.Grave = 53 -> Economicon.Platform.Key
+Economicon.Platform.Key.Comma = 54 -> Economicon.Platform.Key
+Economicon.Platform.Key.Period = 55 -> Economicon.Platform.Key
+Economicon.Platform.Key.Slash = 56 -> Economicon.Platform.Key
+Economicon.Platform.Key.CapsLock = 57 -> Economicon.Platform.Key
+Economicon.Platform.Key.F1 = 58 -> Economicon.Platform.Key
+Economicon.Platform.Key.F2 = 59 -> Economicon.Platform.Key
+Economicon.Platform.Key.F3 = 60 -> Economicon.Platform.Key
+Economicon.Platform.Key.F4 = 61 -> Economicon.Platform.Key
+Economicon.Platform.Key.F5 = 62 -> Economicon.Platform.Key
+Economicon.Platform.Key.F6 = 63 -> Economicon.Platform.Key
+Economicon.Platform.Key.F7 = 64 -> Economicon.Platform.Key
+Economicon.Platform.Key.F8 = 65 -> Economicon.Platform.Key
+Economicon.Platform.Key.F9 = 66 -> Economicon.Platform.Key
+Economicon.Platform.Key.F10 = 67 -> Economicon.Platform.Key
+Economicon.Platform.Key.F11 = 68 -> Economicon.Platform.Key
+Economicon.Platform.Key.F12 = 69 -> Economicon.Platform.Key
+Economicon.Platform.Key.PrintScreen = 70 -> Economicon.Platform.Key
+Economicon.Platform.Key.ScrollLock = 71 -> Economicon.Platform.Key
+Economicon.Platform.Key.Pause = 72 -> Economicon.Platform.Key
+Economicon.Platform.Key.Insert = 73 -> Economicon.Platform.Key
+Economicon.Platform.Key.Home = 74 -> Economicon.Platform.Key
+Economicon.Platform.Key.PageUp = 75 -> Economicon.Platform.Key
+Economicon.Platform.Key.Delete = 76 -> Economicon.Platform.Key
+Economicon.Platform.Key.End = 77 -> Economicon.Platform.Key
+Economicon.Platform.Key.PageDown = 78 -> Economicon.Platform.Key
+Economicon.Platform.Key.Right = 79 -> Economicon.Platform.Key
+Economicon.Platform.Key.Left = 80 -> Economicon.Platform.Key
+Economicon.Platform.Key.Down = 81 -> Economicon.Platform.Key
+Economicon.Platform.Key.Up = 82 -> Economicon.Platform.Key
+Economicon.Platform.Key.NumLockClear = 83 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadDivide = 84 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadMultiply = 85 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadMinus = 86 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadPlus = 87 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadEnter = 88 -> Economicon.Platform.Key
+Economicon.Platform.Key.Keypad1 = 89 -> Economicon.Platform.Key
+Economicon.Platform.Key.Keypad2 = 90 -> Economicon.Platform.Key
+Economicon.Platform.Key.Keypad3 = 91 -> Economicon.Platform.Key
+Economicon.Platform.Key.Keypad4 = 92 -> Economicon.Platform.Key
+Economicon.Platform.Key.Keypad5 = 93 -> Economicon.Platform.Key
+Economicon.Platform.Key.Keypad6 = 94 -> Economicon.Platform.Key
+Economicon.Platform.Key.Keypad7 = 95 -> Economicon.Platform.Key
+Economicon.Platform.Key.Keypad8 = 96 -> Economicon.Platform.Key
+Economicon.Platform.Key.Keypad9 = 97 -> Economicon.Platform.Key
+Economicon.Platform.Key.Keypad0 = 98 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadPeriod = 99 -> Economicon.Platform.Key
+Economicon.Platform.Key.NonUsBackslash = 100 -> Economicon.Platform.Key
+Economicon.Platform.Key.Application = 101 -> Economicon.Platform.Key
+Economicon.Platform.Key.Power = 102 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadEqual = 103 -> Economicon.Platform.Key
+Economicon.Platform.Key.F13 = 104 -> Economicon.Platform.Key
+Economicon.Platform.Key.F14 = 105 -> Economicon.Platform.Key
+Economicon.Platform.Key.F15 = 106 -> Economicon.Platform.Key
+Economicon.Platform.Key.F16 = 107 -> Economicon.Platform.Key
+Economicon.Platform.Key.F17 = 108 -> Economicon.Platform.Key
+Economicon.Platform.Key.F18 = 109 -> Economicon.Platform.Key
+Economicon.Platform.Key.F19 = 110 -> Economicon.Platform.Key
+Economicon.Platform.Key.F20 = 111 -> Economicon.Platform.Key
+Economicon.Platform.Key.F21 = 112 -> Economicon.Platform.Key
+Economicon.Platform.Key.F22 = 113 -> Economicon.Platform.Key
+Economicon.Platform.Key.F23 = 114 -> Economicon.Platform.Key
+Economicon.Platform.Key.F24 = 115 -> Economicon.Platform.Key
+Economicon.Platform.Key.Execute = 116 -> Economicon.Platform.Key
+Economicon.Platform.Key.Help = 117 -> Economicon.Platform.Key
+Economicon.Platform.Key.Menu = 118 -> Economicon.Platform.Key
+Economicon.Platform.Key.Select = 119 -> Economicon.Platform.Key
+Economicon.Platform.Key.Stop = 120 -> Economicon.Platform.Key
+Economicon.Platform.Key.Again = 121 -> Economicon.Platform.Key
+Economicon.Platform.Key.Undo = 122 -> Economicon.Platform.Key
+Economicon.Platform.Key.Cut = 123 -> Economicon.Platform.Key
+Economicon.Platform.Key.Copy = 124 -> Economicon.Platform.Key
+Economicon.Platform.Key.Paste = 125 -> Economicon.Platform.Key
+Economicon.Platform.Key.Find = 126 -> Economicon.Platform.Key
+Economicon.Platform.Key.Mute = 127 -> Economicon.Platform.Key
+Economicon.Platform.Key.VolumeUp = 128 -> Economicon.Platform.Key
+Economicon.Platform.Key.VolumeDown = 129 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadComma = 133 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadEqualAs400 = 134 -> Economicon.Platform.Key
+Economicon.Platform.Key.International1 = 135 -> Economicon.Platform.Key
+Economicon.Platform.Key.International2 = 136 -> Economicon.Platform.Key
+Economicon.Platform.Key.International3 = 137 -> Economicon.Platform.Key
+Economicon.Platform.Key.International4 = 138 -> Economicon.Platform.Key
+Economicon.Platform.Key.International5 = 139 -> Economicon.Platform.Key
+Economicon.Platform.Key.International6 = 140 -> Economicon.Platform.Key
+Economicon.Platform.Key.International7 = 141 -> Economicon.Platform.Key
+Economicon.Platform.Key.International8 = 142 -> Economicon.Platform.Key
+Economicon.Platform.Key.International9 = 143 -> Economicon.Platform.Key
+Economicon.Platform.Key.Language1 = 144 -> Economicon.Platform.Key
+Economicon.Platform.Key.Language2 = 145 -> Economicon.Platform.Key
+Economicon.Platform.Key.Language3 = 146 -> Economicon.Platform.Key
+Economicon.Platform.Key.Language4 = 147 -> Economicon.Platform.Key
+Economicon.Platform.Key.Language5 = 148 -> Economicon.Platform.Key
+Economicon.Platform.Key.Language6 = 149 -> Economicon.Platform.Key
+Economicon.Platform.Key.Language7 = 150 -> Economicon.Platform.Key
+Economicon.Platform.Key.Language8 = 151 -> Economicon.Platform.Key
+Economicon.Platform.Key.Language9 = 152 -> Economicon.Platform.Key
+Economicon.Platform.Key.AltErase = 153 -> Economicon.Platform.Key
+Economicon.Platform.Key.SysReq = 154 -> Economicon.Platform.Key
+Economicon.Platform.Key.Cancel = 155 -> Economicon.Platform.Key
+Economicon.Platform.Key.Clear = 156 -> Economicon.Platform.Key
+Economicon.Platform.Key.Prior = 157 -> Economicon.Platform.Key
+Economicon.Platform.Key.Return2 = 158 -> Economicon.Platform.Key
+Economicon.Platform.Key.Separator = 159 -> Economicon.Platform.Key
+Economicon.Platform.Key.Out = 160 -> Economicon.Platform.Key
+Economicon.Platform.Key.Oper = 161 -> Economicon.Platform.Key
+Economicon.Platform.Key.ClearAgain = 162 -> Economicon.Platform.Key
+Economicon.Platform.Key.CrSel = 163 -> Economicon.Platform.Key
+Economicon.Platform.Key.ExSel = 164 -> Economicon.Platform.Key
+Economicon.Platform.Key.Front = 165 -> Economicon.Platform.Key
+Economicon.Platform.Key.Keypad00 = 176 -> Economicon.Platform.Key
+Economicon.Platform.Key.Keypad000 = 177 -> Economicon.Platform.Key
+Economicon.Platform.Key.ThousandsSeparator = 178 -> Economicon.Platform.Key
+Economicon.Platform.Key.DecimalSeparator = 179 -> Economicon.Platform.Key
+Economicon.Platform.Key.CurrencyUnit = 180 -> Economicon.Platform.Key
+Economicon.Platform.Key.CurrencySubunit = 181 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadLeftParenthesis = 182 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadRightParenthesis = 183 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadLeftBrace = 184 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadRightBrace = 185 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadTab = 186 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadBackspace = 187 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadA = 188 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadB = 189 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadC = 190 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadD = 191 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadE = 192 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadF = 193 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadXor = 194 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadPower = 195 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadPercent = 196 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadLess = 197 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadGreater = 198 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadAmpersand = 199 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadDoubleAmpersand = 200 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadVerticalBar = 201 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadDoubleVerticalBar = 202 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadColon = 203 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadHash = 204 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadSpace = 205 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadAt = 206 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadExclamation = 207 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadMemoryStore = 208 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadMemoryRecall = 209 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadMemoryClear = 210 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadMemoryAdd = 211 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadMemorySubtract = 212 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadMemoryMultiply = 213 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadMemoryDivide = 214 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadPlusMinus = 215 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadClear = 216 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadClearEntry = 217 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadBinary = 218 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadOctal = 219 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadDecimal = 220 -> Economicon.Platform.Key
+Economicon.Platform.Key.KeypadHexadecimal = 221 -> Economicon.Platform.Key
+Economicon.Platform.Key.LeftControl = 224 -> Economicon.Platform.Key
+Economicon.Platform.Key.LeftShift = 225 -> Economicon.Platform.Key
+Economicon.Platform.Key.LeftAlt = 226 -> Economicon.Platform.Key
+Economicon.Platform.Key.LeftGui = 227 -> Economicon.Platform.Key
+Economicon.Platform.Key.RightControl = 228 -> Economicon.Platform.Key
+Economicon.Platform.Key.RightShift = 229 -> Economicon.Platform.Key
+Economicon.Platform.Key.RightAlt = 230 -> Economicon.Platform.Key
+Economicon.Platform.Key.RightGui = 231 -> Economicon.Platform.Key
+Economicon.Platform.Key.Unknown = 0 -> Economicon.Platform.Key
+Economicon.Platform.InputState.IsKeyHeld(Economicon.Platform.Key key) -> bool
+Economicon.Platform.InputState.WasKeyPressed(Economicon.Platform.Key key) -> bool
+Economicon.Platform.InputState.WasKeyReleased(Economicon.Platform.Key key) -> bool
+Economicon.Platform.InjectedInput.PressKey(Economicon.Platform.Key key) -> void
+Economicon.Platform.InjectedInput.ReleaseKey(Economicon.Platform.Key key) -> void
+Economicon.Platform.InjectedInput.RepeatKey(Economicon.Platform.Key key) -> void
+Economicon.Platform.MouseButton
+Economicon.Platform.MouseButton.Unknown = 0 -> Economicon.Platform.MouseButton
+Economicon.Platform.MouseButton.Left = 1 -> Economicon.Platform.MouseButton
+Economicon.Platform.MouseButton.Middle = 2 -> Economicon.Platform.MouseButton
+Economicon.Platform.MouseButton.Right = 3 -> Economicon.Platform.MouseButton
+Economicon.Platform.MouseButton.Extra1 = 4 -> Economicon.Platform.MouseButton
+Economicon.Platform.MouseButton.Extra2 = 5 -> Economicon.Platform.MouseButton
+Economicon.Platform.InputState.MouseX.get -> float
+Economicon.Platform.InputState.MouseY.get -> float
+Economicon.Platform.InputState.MouseMovementX.get -> float
+Economicon.Platform.InputState.MouseMovementY.get -> float
+Economicon.Platform.InputState.WheelX.get -> float
+Economicon.Platform.InputState.WheelY.get -> float
+Economicon.Platform.InputState.IsMouseButtonHeld(Economicon.Platform.MouseButton button) -> bool
+Economicon.Platform.InputState.WasMouseButtonPressed(Economicon.Platform.MouseButton button) -> bool
+Economicon.Platform.InputState.WasMouseButtonReleased(Economicon.Platform.MouseButton button) -> bool
+Economicon.Platform.InjectedInput.MoveMouse(float x, float y, float movementX, float movementY) -> void
+Economicon.Platform.InjectedInput.PressMouseButton(Economicon.Platform.MouseButton button, float x, float y) -> void
+Economicon.Platform.InjectedInput.ReleaseMouseButton(Economicon.Platform.MouseButton button, float x, float y) -> void
+Economicon.Platform.InjectedInput.ScrollWheel(float x, float y) -> void
+Economicon.Platform.Gamepad
+Economicon.Platform.Gamepad.Axis(Economicon.Platform.GamepadAxis axis) -> float
+Economicon.Platform.Gamepad.Connected.get -> bool
+Economicon.Platform.Gamepad.Id.get -> Economicon.Platform.GamepadId
+Economicon.Platform.Gamepad.IsButtonHeld(Economicon.Platform.GamepadButton button) -> bool
+Economicon.Platform.Gamepad.Name.get -> string!
+Economicon.Platform.Gamepad.WasAdded.get -> bool
+Economicon.Platform.Gamepad.WasButtonPressed(Economicon.Platform.GamepadButton button) -> bool
+Economicon.Platform.Gamepad.WasButtonReleased(Economicon.Platform.GamepadButton button) -> bool
+Economicon.Platform.GamepadAxis
+Economicon.Platform.GamepadAxis.LeftTrigger = 4 -> Economicon.Platform.GamepadAxis
+Economicon.Platform.GamepadAxis.LeftX = 0 -> Economicon.Platform.GamepadAxis
+Economicon.Platform.GamepadAxis.LeftY = 1 -> Economicon.Platform.GamepadAxis
+Economicon.Platform.GamepadAxis.RightTrigger = 5 -> Economicon.Platform.GamepadAxis
+Economicon.Platform.GamepadAxis.RightX = 2 -> Economicon.Platform.GamepadAxis
+Economicon.Platform.GamepadAxis.RightY = 3 -> Economicon.Platform.GamepadAxis
+Economicon.Platform.GamepadAxis.Unknown = -1 -> Economicon.Platform.GamepadAxis
+Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.Back = 4 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.DpadDown = 12 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.DpadLeft = 13 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.DpadRight = 14 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.DpadUp = 11 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.East = 1 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.Guide = 5 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.LeftShoulder = 9 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.LeftStick = 7 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.North = 3 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.RightShoulder = 10 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.RightStick = 8 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.South = 0 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.Start = 6 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.Unknown = -1 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.West = 2 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadId
+Economicon.Platform.GamepadId.Equals(Economicon.Platform.GamepadId other) -> bool
+Economicon.Platform.GamepadId.GamepadId() -> void
+Economicon.Platform.GamepadId.GamepadId(uint number) -> void
+Economicon.Platform.GamepadId.Number.get -> uint
+Economicon.Platform.InjectedDevice
+Economicon.Platform.InjectedDevice.Id.get -> Economicon.Platform.GamepadId
+Economicon.Platform.InjectedDevice.InjectedDevice(Economicon.Platform.App! app, string! name, bool asGamepad = true) -> void
+Economicon.Platform.InjectedDevice.MoveAxis(Economicon.Platform.GamepadAxis axis, float value) -> void
+Economicon.Platform.InjectedDevice.PressButton(Economicon.Platform.GamepadButton button) -> void
+Economicon.Platform.InjectedDevice.ReleaseButton(Economicon.Platform.GamepadButton button) -> void
+Economicon.Platform.InjectedDevice.Unplug() -> void
+Economicon.Platform.InputState.FindGamepad(Economicon.Platform.GamepadId id) -> Economicon.Platform.Gamepad?
+Economicon.Platform.InputState.GamepadAt(int index) -> Economicon.Platform.Gamepad!
+Economicon.Platform.InputState.GamepadCount.get -> int
+override Economicon.Platform.GamepadId.Equals(object? obj) -> bool
+override Economicon.Platform.GamepadId.GetHashCode() -> int
+override Economicon.Platform.GamepadId.ToString() -> string!
+static Economicon.Platform.GamepadId.operator !=(Economicon.Platform.GamepadId left, Economicon.Platform.GamepadId right) -> bool
+static Economicon.Platform.GamepadId.operator ==(Economicon.Platform.GamepadId left, Economicon.Platform.GamepadId right) -> bool
+Economicon.Platform.InputState.Frame.get -> long
+Economicon.Platform.InjectedInput.ChangeDisplayScale() -> void
+Economicon.Platform.InputStateJson
+static Economicon.Platform.InputStateJson.Write(Economicon.Platform.InputState! state, System.IO.Stream! output) -> void
+Economicon.Platform.ActionState
+Economicon.Platform.ActionState.ActionState() -> void
+Economicon.Platform.ActionState.IsHeld.get -> bool
+Economicon.Platform.ActionState.Value.get -> float
+Economicon.Platform.ActionState.WasPressed.get -> bool
+Economicon.Platform.ActionState.WasReleased.get -> bool
+Economicon.Platform.InputBindingDef
+Economicon.Platform.InputBindingDef.<Clone>$() -> Economicon.Platform.InputBindingDef!
+Economicon.Platform.InputBindingDef.Action.get -> string!
+Economicon.Platform.InputBindingDef.Action.init -> void
+Economicon.Platform.InputBindingDef.Device.get -> string!
+Economicon.Platform.InputBindingDef.Device.init -> void
+Economicon.Platform.InputBindingDef.Equals(Economicon.Platform.InputBindingDef? other) -> bool
+Economicon.Platform.InputBindingDef.Input.get -> string!
+Economicon.Platform.InputBindingDef.Input.init -> void
+Economicon.Platform.InputBindingDef.InputBindingDef() -> void
+Economicon.Platform.InputBindings
+Economicon.Platform.InputBindings.Action(Economicon.Core.NamespacedId action) -> Economicon.Platform.ActionState
+Economicon.Platform.InputBindings.ActionAt(int index) -> Economicon.Core.NamespacedId
+Economicon.Platform.InputBindings.ActionCount.get -> int
+Economicon.Platform.InputBindings.InputBindings() -> void
+Economicon.Platform.InputBindings.Load(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
+Economicon.Platform.InputBindings.Resolve(Economicon.Platform.InputState! input) -> void
+override Economicon.Platform.InputBindingDef.Equals(object? obj) -> bool
+override Economicon.Platform.InputBindingDef.GetHashCode() -> int
+override Economicon.Platform.InputBindingDef.ToString() -> string!
+static Economicon.Platform.InputBindingDef.operator !=(Economicon.Platform.InputBindingDef? left, Economicon.Platform.InputBindingDef? right) -> bool
+static Economicon.Platform.InputBindingDef.operator ==(Economicon.Platform.InputBindingDef? left, Economicon.Platform.InputBindingDef? right) -> bool
+static Economicon.Platform.InputBindings.DefType.get -> Economicon.Core.NamespacedId
+static Economicon.Platform.InputStateJson.Write(Economicon.Platform.InputState! state, Economicon.Platform.InputBindings! bindings, System.IO.Stream! output) -> void
+Economicon.Platform.ActionCommands
+Economicon.Platform.ActionCommands.ActionCommands(Economicon.Platform.CommandSubmission! submit, int payloadByteLimit) -> void
+Economicon.Platform.ActionCommands.Add(Economicon.Core.NamespacedId action, Economicon.Core.NamespacedId commandType, Economicon.Platform.CommandPayloadWriter! payload) -> void
+Economicon.Platform.ActionCommands.Count.get -> int
+Economicon.Platform.ActionCommands.SubmitWhatWasPressed(Economicon.Platform.InputBindings! bindings) -> void
+Economicon.Platform.CommandPayloadWriter
+Economicon.Platform.CommandSubmission
+virtual Economicon.Platform.CommandPayloadWriter.Invoke(Economicon.Core.ByteWriter! payload) -> void
+virtual Economicon.Platform.CommandSubmission.Invoke(Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> void

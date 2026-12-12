@@ -51,8 +51,10 @@ public sealed record ScenarioMeasurement(
         // Made before the warm-up: between the two readings of the byte counter nothing allocates but the
         // ticks, so the count is theirs alone.
         var tickTimes = new long[scenario.MeasuredTicks];
+        var beforeEachTick = scenario.BeforeEachTick;
         for (var tick = 0; tick < scenario.WarmUpTicks; tick++)
         {
+            beforeEachTick?.Invoke(tick);
             runTick(tick);
         }
 
@@ -63,6 +65,10 @@ public sealed record ScenarioMeasurement(
         var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
         for (var tick = 0; tick < tickTimes.Length; tick++)
         {
+            // Outside the two readings: what the tick is handed to work through is not the work its budget is
+            // a promise about (BenchmarkScenario.BeforeEachTick).
+            beforeEachTick?.Invoke(scenario.WarmUpTicks + tick);
+
             var start = time.GetTimestamp();
             runTick(scenario.WarmUpTicks + tick);
             tickTimes[tick] = time.GetTimestamp() - start;
