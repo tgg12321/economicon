@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using Economicon.Content;
@@ -18,6 +20,18 @@ public class WorldStateJsonTests
 
     private const string Coin = "test:coin";
 
+    private const string Cargo = "test:cargo";
+
+    private const string Hauls = "test:hauls";
+
+    // The IDs the world's own allocator gives the three entities ALedgerOf spawns, in that order: the slot
+    // and the reuse counter. ALedgerOf checks it got these.
+    private const string Carrier = "0#1";
+
+    private const string Hauler = "1#1";
+
+    private const string Minter = "2#1";
+
     private const int Rows = 5;
 
     private const int AMillion = 1_000_000;
@@ -28,6 +42,16 @@ public class WorldStateJsonTests
     private const string TheFirstPage = """
         {"query":"test:ledger","shape":"store","store":"test:ledger","columns":["long","Fixed64","ContentRef","long"],"total":5,"from":0,"rows":[[0,0.5000000000,-1,0],[1,1.5000000000,1,2]],"next":2}
         """;
+
+    private const string TheHauler = """
+        {"query":"1#1","shape":"entity","entity":"1#1","total":2,"from":0,"components":[{"store":"test:cargo","columns":["long","Fixed64","ContentRef","EntityId"],"values":[3,3.5000000000,-1,"0#1"]},{"store":"test:coin","columns":["long"],"values":[7]}],"next":null}
+        """;
+
+    private const string TheHauls = """
+        {"query":"metric/test:hauls","shape":"series","series":"test:hauls","total":2,"from":0,"samples":[{"tick":0,"value":1},{"tick":1,"value":2}],"next":null}
+        """;
+
+    private static readonly Fixed64 ThreeAndAHalf = (Fixed64)7 / (Fixed64)2;
 
     private static readonly StateLimits Limits = StateLimits.Of(defaultPageSize: 2, largestPageSize: 100);
 
@@ -170,25 +194,212 @@ public class WorldStateJsonTests
     }
 
     [Test]
-    public void Write_AStoreThatHoldsNoRowsAndColumns_IsRefusedNamingIt()
+    public void Write_EveryRowOfAStoreThatIsAnEntityComponent_IsRefusedSayingWhichKindItIs()
     {
         using var host = new WorldHost();
         var world = ALedgerOf(host, Rows);
 
         var refusal = Assert.Throws<ArgumentException>(() => JsonOf(world, Coin, Limits.FirstPage));
-        Assert.That(refusal.Message, Does.Contain(Coin).And.Contain("no table of rows"));
+        Assert.That(refusal.Message, Does.Contain(Coin).And.Contain("entity component"));
     }
 
-    [TestCase("test:ledger/7#1")]
-    [TestCase("7#1")]
-    [TestCase("metric/test:ticks")]
-    public void Write_AQueryThatIsNotAboutATablesRows_IsRefusedNamingIt(string query)
+    [Test]
+    public void Write_AnEntity_WritesEveryComponentItIsInWithItsFields()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+
+        Assert.That(JsonOf(world, Hauler, Limits.FirstPage), Is.EqualTo(TheHauler));
+    }
+
+    [Test]
+    public void Write_ACallersOwnLimitOnAnEntity_WritesThatManyComponentsAndTheOneToAskNextFor()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+
+        Assert.That(
+            JsonOf(world, Hauler, StatePage.Of(Limits, from: 0, limit: 1)),
+            Is.EqualTo("""
+                {"query":"1#1","shape":"entity","entity":"1#1","total":2,"from":0,"components":[{"store":"test:cargo","columns":["long","Fixed64","ContentRef","EntityId"],"values":[3,3.5000000000,-1,"0#1"]}],"next":1}
+                """));
+    }
+
+    [Test]
+    public void Write_TheLastPageOfAnEntitysComponents_AsksForNoNextComponent()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+
+        Assert.That(
+            JsonOf(world, Hauler, StatePage.Of(Limits, from: 1, limit: null)),
+            Is.EqualTo("""
+                {"query":"1#1","shape":"entity","entity":"1#1","total":2,"from":1,"components":[{"store":"test:coin","columns":["long"],"values":[7]}],"next":null}
+                """));
+    }
+
+    [Test]
+    public void Write_AnEntityOfAComponent_WritesItsValuesAndTheEntityTheyAreOf()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+
+        Assert.That(
+            JsonOf(world, Cargo + "/" + Hauler, Limits.FirstPage),
+            Is.EqualTo("""
+                {"query":"test:cargo/1#1","shape":"row","store":"test:cargo","columns":["long","Fixed64","ContentRef","EntityId"],"entity":"1#1","values":[3,3.5000000000,-1,"0#1"]}
+                """));
+    }
+
+    [TestCase(0, "long", "3")]
+    [TestCase(1, "Fixed64", "3.5000000000")]
+    [TestCase(2, "ContentRef", "-1")]
+    [TestCase(3, "EntityId", "\"0#1\"")]
+    public void Write_AFieldOfAnEntitysComponent_WritesTheOneValueAndTheKindItIs(
+        int field, string type, string value)
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+        var query = FormattableString.Invariant($"{Cargo}/{Hauler}/{field}");
+
+        Assert.That(
+            JsonOf(world, query, Limits.FirstPage),
+            Is.EqualTo(FormattableString.Invariant(
+                $$"""{"query":"{{query}}","shape":"field","store":"test:cargo","entity":"1#1","field":{{field}},"type":"{{type}}","value":{{value}}}""")));
+    }
+
+    [TestCase(WhileTheCultureIs.Invariant)]
+    [TestCase("en-US")]
+    [TestCase("tr-TR")]
+    public void Write_AnEntity_WritesTheSameBytesWhateverTheCulture(string culture)
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+        using var holding = new WhileTheCultureIs(culture);
+
+        Assert.That(JsonOf(world, Hauler, Limits.FirstPage), Is.EqualTo(TheHauler));
+    }
+
+    [Test]
+    public void Write_AnEntityTheWorldDoesNotHave_IsRefusedNamingItAndHowManyAreAlive()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+
+        var refusal = Assert.Throws<ArgumentException>(() => JsonOf(world, "9#1", Limits.FirstPage));
+        Assert.That(refusal.Message, Does.Contain("9#1").And.Contain("3"));
+    }
+
+    [Test]
+    public void Write_AnEntityThatIsNotInTheComponentNamed_IsRefusedNamingBoth()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+
+        var refusal = Assert.Throws<ArgumentException>(
+            () => JsonOf(world, Cargo + "/" + Minter, Limits.FirstPage));
+        Assert.That(refusal.Message, Does.Contain(Minter).And.Contain(Cargo));
+    }
+
+    [Test]
+    public void Write_AFieldTheEntitysComponentDoesNotHave_IsRefusedNamingIt()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+
+        var refusal = Assert.Throws<ArgumentOutOfRangeException>(
+            () => JsonOf(world, Cargo + "/" + Hauler + "/4", Limits.FirstPage));
+        Assert.That(refusal.Message, Does.Contain("4").And.Contain(Cargo));
+    }
+
+    [Test]
+    public void Write_ARowOfAnEntityComponent_IsRefusedSayingItIsAComponent()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+
+        var refusal = Assert.Throws<ArgumentException>(() => JsonOf(world, Cargo + "/0", Limits.FirstPage));
+        Assert.That(refusal.Message, Does.Contain(Cargo).And.Contain("entity component"));
+    }
+
+    [Test]
+    public void Write_AnEntityOfATableStore_IsRefusedSayingItIsATableStore()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+
+        var refusal = Assert.Throws<ArgumentException>(
+            () => JsonOf(world, Ledger + "/" + Hauler, Limits.FirstPage));
+        Assert.That(refusal.Message, Does.Contain(Ledger).And.Contain("table store"));
+    }
+
+    // A world's own store of entity IDs is neither a table of rows nor a component of entities, so neither
+    // shape names anything in it.
+    [TestCase("engine:entity-ids/0/0")]
+    [TestCase("engine:entity-ids/1#1")]
+    public void Write_ARowOrAnEntityOfTheWorldsStoreOfEntityIds_IsRefusedSayingItIsNeitherKind(string query)
     {
         using var host = new WorldHost();
         var world = ALedgerOf(host, Rows);
 
         var refusal = Assert.Throws<ArgumentException>(() => JsonOf(world, query, Limits.FirstPage));
-        Assert.That(refusal.Message, Does.Contain(query));
+        Assert.That(refusal.Message, Does.Contain("engine:entity-ids").And.Contain("neither"));
+    }
+
+    [Test]
+    public void Write_AMetricSeries_WritesItsSamplesWithTheTicksTheyAreOf()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+
+        Assert.That(JsonOf(world, "metric/" + Hauls, Limits.FirstPage), Is.EqualTo(TheHauls));
+    }
+
+    [Test]
+    public void Write_ACallersOwnLimitOnAMetricSeries_WritesThatManySamplesAndTheOneToAskNextFor()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+
+        Assert.That(
+            JsonOf(world, "metric/" + Hauls, StatePage.Of(Limits, from: 0, limit: 1)),
+            Is.EqualTo("""
+                {"query":"metric/test:hauls","shape":"series","series":"test:hauls","total":2,"from":0,"samples":[{"tick":0,"value":1}],"next":1}
+                """));
+    }
+
+    [TestCase(WhileTheCultureIs.Invariant)]
+    [TestCase("en-US")]
+    [TestCase("tr-TR")]
+    public void Write_AMetricSeries_WritesTheSameBytesWhateverTheCulture(string culture)
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+        using var holding = new WhileTheCultureIs(culture);
+
+        Assert.That(JsonOf(world, "metric/" + Hauls, Limits.FirstPage), Is.EqualTo(TheHauls));
+    }
+
+    [Test]
+    public void Write_AMetricSeriesTheWorldDoesNotHave_IsRefusedNamingItAndTheOnesItHas()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+
+        var refusal = Assert.Throws<ArgumentException>(
+            () => JsonOf(world, "metric/test:nothing", Limits.FirstPage));
+        Assert.That(refusal.Message, Does.Contain("test:nothing").And.Contain("engine:"));
+    }
+
+    [Test]
+    public void Write_APageStartingPastTheLastSample_IsRefusedNamingIt()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+
+        var refusal = Assert.Throws<ArgumentOutOfRangeException>(
+            () => JsonOf(world, "metric/" + Hauls, StatePage.Of(Limits, from: 2, limit: null)));
+        Assert.That(refusal.Message, Does.Contain("2").And.Contain(Hauls));
     }
 
     [Test]
@@ -215,12 +426,35 @@ public class WorldStateJsonTests
         });
     }
 
+    // The table beside three entities: one that carries goods for nobody, one that carries them for the
+    // first, and one that holds a coin and no cargo. An ID can only come from the world's own allocator, so
+    // the second is staged after the first is alive and holds the ID that came back.
     private static World ALedgerOf(WorldHost host, int rows)
     {
-        var world = host.Build([new LedgerModule(new NamespacedId(Ledger), rows)]);
+        var module = new LedgerModule(new NamespacedId(Ledger), rows);
+        var world = host.Build([module]);
+        var carrier = Spawned(world, module, new Carried(2, Fixed64.One, ContentRef.Of(4), default), coins: 5);
+        var hauler = Spawned(world, module, new Carried(3, ThreeAndAHalf, ContentRef.None, carrier), coins: 7);
+        var staged = world.EntityTables.Stage(module.Minting);
+        module.Coins.Stage(staged, 11);
+        var minter = StructuralChanges.Apply(world, [], staged)[0];
+        Assert.That(
+            new[] { carrier.ToString(), hauler.ToString(), minter.ToString() },
+            Is.EqualTo(new[] { Carrier, Hauler, Minter }));
+
+        world.Advance();
         world.Advance();
 
         return world;
+    }
+
+    private static EntityId Spawned(World world, LedgerModule module, Carried cargo, long coins)
+    {
+        var staged = world.EntityTables.Stage(module.Hauling);
+        module.Cargoes.Stage(staged, cargo);
+        module.Coins.Stage(staged, coins);
+
+        return StructuralChanges.Apply(world, [], staged)[0];
     }
 
     private static string JsonOf(World world, string query, StatePage page)
@@ -258,23 +492,43 @@ public class WorldStateJsonTests
 
         public IReadOnlyList<NamespacedId> DependsOn => [];
 
+        public Component<Carried> Cargoes { get; private set; } = null!;
+
+        public Component<long> Coins { get; private set; } = null!;
+
+        public Archetype Hauling { get; private set; } = null!;
+
+        public Archetype Minting { get; private set; } = null!;
+
         public void Register(ModuleBuilder builder)
         {
             var table = builder.AddTableStore(
                 store, rows, typeof(long), typeof(Fixed64), typeof(ContentRef), typeof(long));
 
-            // A world holds its components beside its tables, and a query about one is answered elsewhere.
-            _ = builder.AddComponent<long>(new NamespacedId(Coin));
+            // A world holds components of entities and series of samples beside its tables; a query names
+            // one of those the same way it names a row.
+            Cargoes = builder.AddComponent<Carried>(new NamespacedId(Cargo));
+            Coins = builder.AddComponent<long>(new NamespacedId(Coin));
+            Hauling = builder.AddArchetype(Cargoes, Coins);
+            Minting = builder.AddArchetype(Coins);
+            var hauls = builder.Metrics.CreateMeter("test:hauling").CreateCounter<long>(Hauls);
             builder.AddSystem(
                 new SystemDeclaration(
-                    new NamespacedId("test:fill-the-ledger"), SystemPhase.Update, new FillingTheLedger(table))
+                    new NamespacedId("test:fill-the-ledger"),
+                    SystemPhase.Update,
+                    new FillingTheLedger(table, hauls))
                 {
                     Writes = [store],
                 });
         }
     }
 
-    private sealed class FillingTheLedger(TableStore table) : ISystem
+    // What an entity of this world carries: one field of every kind a component can hold, the last of them
+    // the entity it carries for.
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly record struct Carried(long Count, Fixed64 Price, ContentRef Good, EntityId Carrier);
+
+    private sealed class FillingTheLedger(TableStore table, Counter<long> hauls) : ISystem
     {
         private static readonly Fixed64 Half = Fixed64.One / (Fixed64)2;
 
@@ -291,6 +545,8 @@ public class WorldStateJsonTests
                 goods[row] = row == 0 ? default : ContentRef.Of(row);
                 weights[row] = row * 2;
             }
+
+            hauls.Add(context.Tick + 1);
         }
     }
 }

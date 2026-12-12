@@ -634,3 +634,5 @@ static Economicon.Sim.PublishLoadModule.MoveId.get -> Economicon.Core.Namespaced
 static Economicon.Sim.PublishLoadModule.NorthId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.PublishLoadModule.PlacesId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.PublishLoadModule.WeightId.get -> Economicon.Core.NamespacedId
+Economicon.Sim.WorldState
+static Economicon.Sim.WorldState.WhatAnswers(Economicon.Sim.World! world, Economicon.Core.StateQuery query, int pageSize, out string? whyNot) -> Economicon.Sim.IStateStore?

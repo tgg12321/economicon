@@ -40,6 +40,40 @@ reads the forms off the binary it is about to run.
 - **A metric series** is named after `metric/`, by the `pack:name` the sampler created the series under.
   `metric` is a word, not an ID: it has no colon, and no store can be called it.
 
+## The answers
+
+Every answer is one JSON object, bounded: it never holds a whole store, every component of an entity or a
+whole series. It opens with `query`, the text that was asked, and `shape`, which of the seven forms it was
+read as (`store`, `row`, `field`, `entity`, `series`). A listing then carries `total`, `from` where the page
+started, its rows under their own name, and `next`, where the next page starts, or null when the page reached
+the end. What a page may hold comes from the host's limits, not from the query.
+
+| Shape | What the answer holds |
+|-------|-----------------------|
+| `store` | `columns`, the type of each, then `rows`, a page of them in row order, each row a list of values. |
+| `row` | `columns` and one `values` list, the whole row. |
+| `field` | `field`, its `type` and its one `value`. |
+| `entity` | `entity`, then `components`, a page of them, each with its `store`, its `columns` and its `values`. |
+| `series` | `series`, then `samples`, a page of them, each a `tick` and the `value` of that tick. |
+
+A whole entity's answer is paged over the components the entity is in, in the order the world holds its
+stores, which is the order the modules registered them: the same entity in the same run always answers in the
+same order, and a component a mod registers takes its place among them with no change here. `total` is how
+many of the world's components hold the entity, so a reader knows how far the pages go before it reads the
+first one. A component of one entity answers in the `entity` shape of the row the entity has in it, not the
+`row` shape: a component has no row numbers to name.
+
+A metric series is answered from the running world's sampler, which holds only its last samples - older ones
+are dropped as the world ticks on, and a tick the sampler never sampled was never held. So a series answer is
+of the moment it was asked, and it says which ticks it has: sample 0 is the oldest the sampler still holds,
+`total` is how many it holds, and every sample carries its own tick. Two answers to the same series text, a
+hundred ticks apart, are about different ticks and agree where they overlap. For the ticks a series had
+before that, read a run's recorded metrics, not a live query.
+
+A value is written by its type: a whole number as a JSON number, an exact fraction with all its decimal
+places, a content reference as the dense number content has in this run (`-1` for no content, and the string
+ID it stands for is in the run's content table), and an entity as the text an entity ID prints as, `slot#reuse`.
+
 ## Refusals
 
 A query that cannot name state in any world is refused by the form itself, before anything is read: the
@@ -55,7 +89,11 @@ message names the part that is wrong and the form that was expected. Examples, a
 - `metric` - `'metric' names a metric series, 'metric/pack:name', and nothing more`
 
 Whether a store of that name exists, whether the row is in range and whether the entity was ever spawned
-depend on the world, not on the text, and are refused by the verb that answers the query.
+depend on the world, not on the text, and are refused by the verb that answers the query. Those refusals name
+what the world does have, a page of it at a time: a query for a store no world of it holds lists the stores it
+has, and one for a series it never sampled lists the series it sampled. A query whose shape the store cannot
+answer says which kind of store it is - naming a row of an entity component, or an entity of a table store, is
+refused and told the form to use instead.
 
 ## Where it is used
 

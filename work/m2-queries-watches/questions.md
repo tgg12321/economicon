@@ -141,3 +141,31 @@ queried at all.
 (T5), and `StoredValueKind.ContentReference` documents it. No content is missing: `-1` is no content.
 **To change it later:** Moderate: the answer gains an optional content database and the `ContentRef` column
 prints the string ID; the JSON field would change from a number to a string, so any reader of it changes too.
+
+## A11 (T3, 2026-12-12): An entity a field points at is written as text, not as a number
+**Question:** a component field may hold another entity's ID. An answer prints every other value as a JSON
+number. What does an entity ID print as?
+**Options:** (a) the 64 bits as a number, which is compact but means nothing to a reader and invites arithmetic
+on a value that is a slot and a reuse counter packed together. (b) The `slot#reuse` text an entity is already
+written as everywhere else in the engine - in a query itself, in an error message, in the entity shape's own
+`entity` field - so the same entity reads the same way wherever it appears, and a reader can paste it straight
+back as a query.
+**Chosen:** (b), as the JSON string `"0#1"`, with the column's type given as `EntityId` so a reader knows the
+string is an entity and not free text. A fourth value kind (`StoredValueKind.EntityReference`) carries it
+through the one printer, so a table store column of entity IDs prints the same way if one is ever declared.
+**To change it later:** Cheap but not free: one printer and its tests, and any reader of the JSON that treats
+the field as a string.
+
+## A12 (T3, 2026-12-12): A scenario claim about a content value is refused rather than guessed at
+**Question:** a scenario claim names a field and an expected number. A column or field holding a reference to
+content held a number the run itself assigned, which T2 printed as a fixed-point fraction by mistake. Assert
+it, or refuse it?
+**Options:** (a) let a claim assert the dense number: the number changes when the content packs change, so a
+committed scenario would pass today and fail next month for a reason that is not a bug. (b) Refuse the claim
+naming the field and why, as a claim on a field holding an entity ID is already refused, and let a state
+answer (which is read now, not committed) print the number.
+**Chosen:** (b). One helper decides which kinds a claim may assert, so both refusals share their words. A
+scenario that wants to pin content needs a different kind of claim, which no goal item asks for.
+**To change it later:** Moderate: the claim pipeline gains a kind for it, the run report prints it, and the
+engine would have to expose how a component's raw field bits become a content reference.
+

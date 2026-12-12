@@ -52,7 +52,7 @@
         "Entity and series answers print their values through the same printer a table store's do, including a field that holds an entity ID, and are byte-equal under the culture-neutral, `en-US` and `tr-TR` cultures."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "goal.md *Approach* 2 (the rest of it). Component.FieldCount and FieldTypeAt are public, and the refusal wording already exists in src/Economicon.Cli/ScenarioAssertions.cs (OfAComponent, TheStore, StoresOf, NeitherKindOfStore): move those messages behind the query rather than writing a second set. A component field may hold an EntityId, which the scenario claim refuses outright; a query prints it, so decide and record how. MetricSampler holds a ring buffer that downsamples, so a series answer says which ticks it has."
     },

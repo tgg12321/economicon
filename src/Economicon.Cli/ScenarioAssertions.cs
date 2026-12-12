@@ -104,26 +104,20 @@ internal sealed class ScenarioAssertions
             return JudgedAssertion.OfTheWorldHash(claim.Tick, hash);
         }
 
+        // Which store answers a query, and in plain words why none does, is the engine's answer, not the
+        // CLI's: a claim is refused in the same words a state query and a watch are (WorldState).
         var query = claim.Select!.Value;
-        var store = TheStore(scenario, query, world);
-        return query.NamesAnEntity
-            ? OfAComponent(scenario, claim, query, store)
-            : OfATable(scenario, claim, query, store);
+        var store = WorldState.WhatAnswers(world, query, scenario.Settings.PageSize, out var whyNot)
+            ?? throw Refused(scenario, query, whyNot!);
+
+        return store is Component component
+            ? OfAComponent(scenario, claim, query, component)
+            : OfATable(scenario, claim, query, (TableStore)store);
     }
 
     private static JudgedAssertion OfATable(
-        ScenarioFile scenario, ScenarioAssertion claim, StateQuery query, IStateStore store)
+        ScenarioFile scenario, ScenarioAssertion claim, StateQuery query, TableStore table)
     {
-        if (store is not TableStore table)
-        {
-            throw Refused(
-                scenario, query,
-                store is Component
-                    ? $"store '{query.Id}' is an entity component: name an entity of it, "
-                        + $"'{StateQuery.EntityForm}', and not a row"
-                    : NeitherKindOfStore(query));
-        }
-
         if (query.Row >= table.RowCount)
         {
             throw Refused(
@@ -140,9 +134,7 @@ internal sealed class ScenarioAssertions
                     $"store '{query.Id}' has fields 0 to {table.ColumnCount - 1}, so it has no field {query.Field}"));
         }
 
-        var kind = table.ColumnTypeAt(query.Field) == typeof(long)
-            ? AssertedKind.WholeNumber
-            : AssertedKind.ExactFraction;
+        var kind = KindClaimable(scenario, query, "store", table.ColumnTypeAt(query.Field));
         return JudgedAssertion.OfATableField(
             query, claim.Tick, kind, Expected(scenario, query, kind, claim.Expected), table);
     }
@@ -151,18 +143,8 @@ internal sealed class ScenarioAssertions
     // file alone says can be wrong is checked, and the claim reads the value when its tick closes
     // (questions.md, T8).
     private static JudgedAssertion OfAComponent(
-        ScenarioFile scenario, ScenarioAssertion claim, StateQuery query, IStateStore store)
+        ScenarioFile scenario, ScenarioAssertion claim, StateQuery query, Component component)
     {
-        if (store is not Component component)
-        {
-            throw Refused(
-                scenario, query,
-                store is TableStore
-                    ? $"store '{query.Id}' is a table store: name a row of it, '{StateQuery.Form}', "
-                        + "and not an entity"
-                    : NeitherKindOfStore(query));
-        }
-
         if (query.Field >= component.FieldCount)
         {
             throw Refused(
@@ -171,53 +153,34 @@ internal sealed class ScenarioAssertions
                     $"component '{query.Id}' has fields 0 to {component.FieldCount - 1}, so it has no field {query.Field}"));
         }
 
-        // A component's fields are whole numbers, exact fractions or entity IDs (ComponentLayout). The first
-        // two are what a claim's expected value is written as; an entity ID is not a number, so a claim
-        // cannot name one until something says how to write one.
-        var held = component.FieldTypeAt(query.Field);
-        if (held == typeof(EntityId))
-        {
-            throw Refused(
-                scenario, query,
-                FormattableString.Invariant(
-                    $"component '{query.Id}' holds an entity ID in field {query.Field}, and a claim's expected value is a number"));
-        }
-
-        var kind = held == typeof(Fixed64) ? AssertedKind.ExactFraction : AssertedKind.WholeNumber;
+        var kind = KindClaimable(scenario, query, "component", component.FieldTypeAt(query.Field));
         return JudgedAssertion.OfAComponentField(
             query, claim.Tick, kind, Expected(scenario, query, kind, claim.Expected), component);
     }
 
-    private static IStateStore TheStore(ScenarioFile scenario, StateQuery query, World world)
+    // A claim's expected value is a number written in a file that is committed and run again months later, so
+    // the field it names must hold a number that means the same in every run: a count or an exact fraction.
+    // An entity ID is not a number at all, and a content reference is one the run itself handed out, so a
+    // claim naming either is refused rather than read as a number that means something else.
+    private static AssertedKind KindClaimable(
+        ScenarioFile scenario, StateQuery query, string holder, Type held)
     {
-        for (var order = 0; order < world.StoreCount; order++)
+        if (held == typeof(long))
         {
-            var store = world.GetStore(order);
-            if (store.Id == query.Id)
-            {
-                return store;
-            }
+            return AssertedKind.WholeNumber;
         }
+
+        if (held == typeof(Fixed64))
+        {
+            return AssertedKind.ExactFraction;
+        }
+
+        var what = held == typeof(EntityId) ? "an entity ID" : "a content reference";
 
         throw Refused(
             scenario, query,
-            $"the world has no store '{query.Id}'. It has: {StoresOf(world, scenario.Settings.PageSize)}");
-    }
-
-    // Bounded, as every list a verb prints is (.claude/rules/visibility.md): a world of many stores names a
-    // page of them and says how many there are in all.
-    private static string StoresOf(World world, int pageSize)
-    {
-        var listed = new List<string>(int.Min(pageSize, world.StoreCount));
-        for (var order = 0; order < world.StoreCount && listed.Count < pageSize; order++)
-        {
-            listed.Add(world.GetStore(order).Id.ToString());
-        }
-
-        var named = string.Join(", ", listed);
-        return world.StoreCount <= pageSize
-            ? named
-            : FormattableString.Invariant($"{named} and {world.StoreCount - pageSize} more of {world.StoreCount}");
+            FormattableString.Invariant(
+                $"{holder} '{query.Id}' holds {what} in field {query.Field}, and a claim's expected value is a number that means the same in every run"));
     }
 
     // The expected value is read as the field's own type, since that is what it is compared with: a whole
@@ -249,12 +212,6 @@ internal sealed class ScenarioAssertions
                 scenario, query,
                 $"its expected value '{text}' is not a number this field holds: {NumberText.SaidPlainly(reason)}");
     }
-
-    // A world's own store of entity IDs is neither kind: it is in the trail and the snapshot, and nothing a
-    // claim can name a row or an entity of.
-    private static string NeitherKindOfStore(StateQuery query) =>
-        $"store '{query.Id}' is neither a table store nor an entity component, so it has no row and no "
-        + "entity a claim can name";
 
     private static InvalidOperationException Refused(
         ScenarioFile scenario, StateQuery query, string reason) =>

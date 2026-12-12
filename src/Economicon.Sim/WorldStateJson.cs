@@ -1,50 +1,83 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
-using Economicon.Content;
 using Economicon.Core;
 
 namespace Economicon.Sim;
 
 /// <summary>
 /// One <see cref="StateQuery"/> answered on a running world as JSON: a page of a table store's rows, one row
-/// of it, or one field of one row. A query is read between two ticks, when anything may read a store, so this
-/// is the one answer a host, the engine's CLI and a watch all print.
+/// of it, one field of one row, every component an entity is in, one component of one entity, or the samples
+/// of one metric series. A query is read between two ticks, when anything may read a store, so this is the
+/// one answer a host, the engine's CLI and a watch all print.
 /// </summary>
 /// <remarks>
-/// A listing is bounded, never a whole store. It carries the store's total, the row the page started at, and
-/// the row the next page starts at - <c>next</c>, which is null when the page reached the end of the store.
-/// Rows are numbered from 0 upward and come back in that order, so a reader that starts at
-/// <see cref="StateLimits.FirstPage"/> and asks again at each answer's <c>next</c> sees every row of the
-/// store exactly once.
+/// A listing is bounded, never a whole store, an entity's every component or a whole series. It carries the
+/// total, the place the page started at, and the place the next page starts at - <c>next</c>, which is null
+/// when the page reached the end. Rows, components and samples are numbered from 0 upward and come back in
+/// that order, so a reader that starts at <see cref="StateLimits.FirstPage"/> and asks again at each answer's
+/// <c>next</c> sees every one of them exactly once. A series is answered from the sampler of the running
+/// world, which holds its last samples and no more: sample 0 is the oldest it still has, and each sample
+/// carries the tick it is of.
 /// </remarks>
 public static class WorldStateJson
 {
     /// <summary>Writes the answer to <paramref name="query"/> as JSON.</summary>
     /// <param name="world">The world to read, between two of its ticks.</param>
-    /// <param name="query">What to read. A page of rows, one row, or one field of a row.</param>
-    /// <param name="page">Where a listing starts and how many rows it may hold.</param>
+    /// <param name="query">What to read: see <see cref="StateQuery.Forms"/>.</param>
+    /// <param name="page">Where a listing starts and how many rows, components or samples it may hold.</param>
     /// <param name="output">Where the JSON is written.</param>
     /// <exception cref="ArgumentException">
-    /// The world has no such store, the store is no table of rows, or the query is about an entity or a metric
-    /// series, which this does not answer.
+    /// The world has no such store, series or live entity; the store is of the other kind to what the query
+    /// names; or the entity is in no such component.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// The store has no such row, column, or row to start a page at.
+    /// The store has no such row or column, the component no such field, or the listing nothing at the place
+    /// the page starts at.
     /// </exception>
     public static void Write(World world, StateQuery query, StatePage page, Stream output)
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(output);
 
+        if (query.Shape == StateQueryShape.Series)
+        {
+            WriteTheSamplesOf(world, query, page, output);
+
+            return;
+        }
+
+        if (query.Shape == StateQueryShape.Entity)
+        {
+            WriteTheComponentsOf(world, TheLiveEntityOf(world, query), query, page, output);
+
+            return;
+        }
+
+        // The same answer to "what reads this" a scenario claim and a watch get, so all three refuse a query
+        // the world cannot answer in the same words.
+        var store = WorldState.WhatAnswers(world, query, page.Size, out var whyNot)
+            ?? throw Refused(query, whyNot!);
+        if (store is Component component)
+        {
+            WriteTheFieldsOf(component, TheLiveEntityOf(world, query), query, output);
+
+            return;
+        }
+
+        WriteTheRowsOf((TableStore)store, query, page, output);
+    }
+
+    private static void WriteTheRowsOf(TableStore table, StateQuery query, StatePage page, Stream output)
+    {
         // Nothing is written until everything the answer needs is known, so a refusal leaves no half answer
         // behind (FieldImageJson writes the same way).
-        var table = TheTableOf(world, query);
-        var kinds = TheKindsOf(table);
+        var kinds = StoredFields.TheKindsIn(table);
         var pageEnd = 0;
         if (query.Shape == StateQueryShape.Store)
         {
-            pageEnd = ThePageEndIn(table, page);
+            pageEnd = ThePageEndAmong(
+                table.RowCount, page, FormattableString.Invariant($"Table store '{table.Id}'"), "row");
         }
         else
         {
@@ -53,16 +86,18 @@ public static class WorldStateJson
 
         using var writer = new Utf8JsonWriter(output);
         writer.WriteStartObject();
-        writer.WriteString("query", query.ToString());
-        writer.WriteString("shape", TextOf(query.Shape));
+        WriteTheQuery(writer, query);
         writer.WriteString("store", table.Id.ToString());
         if (query.Shape == StateQueryShape.Field)
         {
-            WriteTheField(writer, table, kinds, query);
+            writer.WriteNumber("row", query.Row);
+            WriteTheOneValue(writer, kinds[query.Field], query.Field, StoredFields.ValueAt(table, kinds, query.Field, query.Row));
         }
         else if (query.Shape == StateQueryShape.Row)
         {
-            WriteTheRow(writer, table, kinds, query.Row);
+            WriteTheColumns(writer, kinds);
+            writer.WriteNumber("row", query.Row);
+            WriteTheValues(writer, kinds, column => StoredFields.ValueAt(table, kinds, column, query.Row));
         }
         else
         {
@@ -72,22 +107,132 @@ public static class WorldStateJson
         writer.WriteEndObject();
     }
 
-    private static void WriteTheField(
-        Utf8JsonWriter writer, TableStore table, StoredValueKind[] kinds, StateQuery query)
+    private static void WriteTheFieldsOf(Component component, EntityId entity, StateQuery query, Stream output)
     {
-        writer.WriteNumber("row", query.Row);
-        writer.WriteNumber("field", query.Field);
-        writer.WriteString("type", StoredValue.TextOf(kinds[query.Field]));
-        ValueAt(table, kinds[query.Field], query.Field, query.Row).WriteTo(writer, "value");
+        if (!component.Holds(entity))
+        {
+            throw Refused(
+                query,
+                FormattableString.Invariant($"store '{component.Id}' holds nothing of entity {entity}"));
+        }
+
+        var kinds = StoredFields.TheKindsIn(component);
+        if (query.Shape == StateQueryShape.Field)
+        {
+            _ = component.FieldTypeAt(query.Field);
+        }
+
+        using var writer = new Utf8JsonWriter(output);
+        writer.WriteStartObject();
+        WriteTheQuery(writer, query);
+        writer.WriteString("store", component.Id.ToString());
+        if (query.Shape == StateQueryShape.Field)
+        {
+            writer.WriteString("entity", entity.ToString());
+            WriteTheOneValue(
+                writer, kinds[query.Field], query.Field, StoredFields.ValueOf(component, kinds, query.Field, entity));
+
+            writer.WriteEndObject();
+
+            return;
+        }
+
+        WriteTheColumns(writer, kinds);
+        writer.WriteString("entity", entity.ToString());
+        WriteTheValues(writer, kinds, field => StoredFields.ValueOf(component, kinds, field, entity));
+        writer.WriteEndObject();
     }
 
-    private static void WriteTheRow(Utf8JsonWriter writer, TableStore table, StoredValueKind[] kinds, int row)
+    // Every component the entity is in, in the world's own order of stores, so the same entity answers the
+    // same way whatever page it is asked for.
+    private static void WriteTheComponentsOf(
+        World world, EntityId entity, StateQuery query, StatePage page, Stream output)
     {
-        WriteTheColumns(writer, kinds);
-        writer.WriteNumber("row", row);
-        writer.WriteStartArray("values");
-        WriteTheValuesIn(writer, table, kinds, row);
+        var total = 0;
+        for (var order = 0; order < world.StoreCount; order++)
+        {
+            if (HoldsIt(world, order, entity))
+            {
+                total++;
+            }
+        }
+
+        var pageEnd = ThePageEndAmong(total, page, FormattableString.Invariant($"Entity {entity}"), "component");
+
+        using var writer = new Utf8JsonWriter(output);
+        writer.WriteStartObject();
+        WriteTheQuery(writer, query);
+        writer.WriteString("entity", entity.ToString());
+        writer.WriteNumber("total", total);
+        writer.WriteNumber("from", page.From);
+        writer.WriteStartArray("components");
+        var held = 0;
+        for (var order = 0; order < world.StoreCount && held < pageEnd; order++)
+        {
+            if (HoldsIt(world, order, entity) && held++ >= page.From)
+            {
+                WriteOneComponentOf(writer, (Component)world.GetStore(order), entity);
+            }
+        }
+
         writer.WriteEndArray();
+        WriteTheNext(writer, pageEnd, total);
+        writer.WriteEndObject();
+    }
+
+    private static void WriteOneComponentOf(Utf8JsonWriter writer, Component component, EntityId entity)
+    {
+        var kinds = StoredFields.TheKindsIn(component);
+        writer.WriteStartObject();
+        writer.WriteString("store", component.Id.ToString());
+        WriteTheColumns(writer, kinds);
+        WriteTheValues(writer, kinds, field => StoredFields.ValueOf(component, kinds, field, entity));
+        writer.WriteEndObject();
+    }
+
+    private static bool HoldsIt(World world, int order, EntityId entity) =>
+        world.GetStore(order) is Component component && component.Holds(entity);
+
+    // A series is live only: the running world's sampler keeps its last samples and nothing writes them down,
+    // so an answer says which ticks it still has rather than pretending to reach back to tick 0.
+    private static void WriteTheSamplesOf(World world, StateQuery query, StatePage page, Stream output)
+    {
+        var series = TheSeriesOf(world, query, page.Size);
+        var total = world.Metrics.SampleCount;
+        var pageEnd = ThePageEndAmong(
+            total, page, FormattableString.Invariant($"Metric series '{query.Id}'"), "sample");
+
+        using var writer = new Utf8JsonWriter(output);
+        writer.WriteStartObject();
+        WriteTheQuery(writer, query);
+        writer.WriteString("series", query.Id.ToString());
+        writer.WriteNumber("total", total);
+        writer.WriteNumber("from", page.From);
+        writer.WriteStartArray("samples");
+        for (var sample = page.From; sample < pageEnd; sample++)
+        {
+            writer.WriteStartObject();
+            writer.WriteNumber("tick", world.Metrics.GetTick(sample));
+            writer.WriteNumber("value", world.Metrics.GetValue(series, sample));
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+        WriteTheNext(writer, pageEnd, total);
+        writer.WriteEndObject();
+    }
+
+    private static void WriteTheQuery(Utf8JsonWriter writer, StateQuery query)
+    {
+        writer.WriteString("query", query.ToString());
+        writer.WriteString("shape", TextOf(query.Shape));
+    }
+
+    private static void WriteTheOneValue(Utf8JsonWriter writer, StoredValueKind kind, int field, StoredValue value)
+    {
+        writer.WriteNumber("field", field);
+        writer.WriteString("type", StoredValue.TextOf(kind));
+        value.WriteTo(writer, "value");
     }
 
     private static void WriteThePage(
@@ -100,18 +245,16 @@ public static class WorldStateJson
         for (var row = page.From; row < pageEnd; row++)
         {
             writer.WriteStartArray();
-            WriteTheValuesIn(writer, table, kinds, row);
+            for (var column = 0; column < kinds.Length; column++)
+            {
+                StoredFields.ValueAt(table, kinds, column, row).WriteTo(writer);
+            }
+
             writer.WriteEndArray();
         }
 
         writer.WriteEndArray();
-        if (pageEnd < table.RowCount)
-        {
-            writer.WriteNumber("next", pageEnd);
-            return;
-        }
-
-        writer.WriteNull("next");
+        WriteTheNext(writer, pageEnd, table.RowCount);
     }
 
     private static void WriteTheColumns(Utf8JsonWriter writer, StoredValueKind[] kinds)
@@ -125,72 +268,76 @@ public static class WorldStateJson
         writer.WriteEndArray();
     }
 
-    private static void WriteTheValuesIn(
-        Utf8JsonWriter writer, TableStore table, StoredValueKind[] kinds, int row)
+    private static void WriteTheValues(
+        Utf8JsonWriter writer, StoredValueKind[] kinds, Func<int, StoredValue> valueOf)
     {
+        writer.WriteStartArray("values");
         for (var column = 0; column < kinds.Length; column++)
         {
-            ValueAt(table, kinds[column], column, row).WriteTo(writer);
+            valueOf(column).WriteTo(writer);
         }
+
+        writer.WriteEndArray();
     }
 
-    private static TableStore TheTableOf(World world, StateQuery query)
+    private static void WriteTheNext(Utf8JsonWriter writer, int pageEnd, int total)
     {
-        if (query.Shape is StateQueryShape.Entity or StateQueryShape.Series || query.NamesAnEntity)
+        if (pageEnd < total)
         {
-            throw new ArgumentException(
-                FormattableString.Invariant(
-                    $"Query '{query}' names an entity or a metric series, not a table store's rows."),
-                nameof(query));
+            writer.WriteNumber("next", pageEnd);
+
+            return;
         }
 
-        return world.GetStore(query.Id) is TableStore table
-            ? table
-            : throw new ArgumentException(
-                FormattableString.Invariant(
-                    $"Query '{query}' is about store '{query.Id}', which is no table of rows and columns."),
-                nameof(query));
+        writer.WriteNull("next");
     }
 
-    private static StoredValueKind[] TheKindsOf(TableStore table)
+    private static int TheSeriesOf(World world, StateQuery query, int pageSize)
     {
-        var kinds = new StoredValueKind[table.ColumnCount];
-        for (var column = 0; column < kinds.Length; column++)
+        var sampler = world.Metrics;
+        var wanted = query.Id.ToString();
+        for (var series = 0; series < sampler.SeriesCount; series++)
         {
-            kinds[column] = KindOf(table.ColumnTypeAt(column));
+            if (string.Equals(sampler.GetSeriesName(series), wanted, StringComparison.Ordinal))
+            {
+                return series;
+            }
         }
 
-        return kinds;
+        var held = WorldState.NamesOnAPage(sampler.SeriesCount, pageSize, sampler.GetSeriesName);
+
+        throw Refused(
+            query,
+            FormattableString.Invariant($"the world has no metric series '{query.Id}'. It has: {held}"));
     }
 
-    // A column of a table store holds one of exactly three types and the store refuses any other
-    // (TableStore's constructor), so the last is the one the other two are not.
-    private static StoredValueKind KindOf(Type held) => held == typeof(long)
-        ? StoredValueKind.WholeNumber
-        : held == typeof(Fixed64) ? StoredValueKind.ExactFraction : StoredValueKind.ContentReference;
-
-    private static StoredValue ValueAt(TableStore table, StoredValueKind kind, int column, int row) => kind switch
+    private static EntityId TheLiveEntityOf(World world, StateQuery query)
     {
-        StoredValueKind.WholeNumber => StoredValue.OfAWholeNumber(table.Read<long>(column)[row]),
-        StoredValueKind.ExactFraction => StoredValue.OfAnExactFraction(table.Read<Fixed64>(column)[row]),
-        _ => StoredValue.OfAContentReference(table.Read<ContentRef>(column)[row].DenseId),
-    };
+        var entity = query.Entity!.Value;
 
-    // One row past the last the page holds. A page may start at the first row of an empty store, which
-    // answers no rows; any other start past the end is a page token this store cannot take.
-    private static int ThePageEndIn(TableStore table, StatePage page)
+        return world.Entities.IsAlive(entity)
+            ? entity
+            : throw Refused(
+                query,
+                FormattableString.Invariant(
+                    $"entity {entity} is not alive in this world, which has {world.Entities.LiveCount} alive"));
+    }
+
+    // One row, component or sample past the last the page holds. A page may start at the first of an empty
+    // listing, which answers nothing; any other start past the end is a page token this listing cannot take.
+    private static int ThePageEndAmong(int total, StatePage page, string holder, string one)
     {
-        if (page.From > 0 && page.From >= table.RowCount)
+        if (page.From > 0 && page.From >= total)
         {
             var reason = FormattableString.Invariant(
-                $"Table store '{table.Id}' has no row {page.From} to start a page at: it has {table.RowCount}.");
+                $"{holder} has no {one} {page.From} to start a page at: it has {total}.");
 
             throw new ArgumentOutOfRangeException(nameof(page), reason);
         }
 
         var end = page.From + page.Size;
 
-        return end < table.RowCount ? end : table.RowCount;
+        return end < total ? end : total;
     }
 
     // The row a single-row or single-field query names, and the column a field query names, checked before a
@@ -211,11 +358,16 @@ public static class WorldStateJson
         }
     }
 
-    // Entity and Series are refused before this, so what is left is the three shapes of a table store.
+    private static ArgumentException Refused(StateQuery query, string reason) => new(
+        FormattableString.Invariant($"Query '{query}' cannot be answered: {reason}."),
+        nameof(query));
+
     private static string TextOf(StateQueryShape shape) => shape switch
     {
         StateQueryShape.Store => "store",
         StateQueryShape.Row => "row",
+        StateQueryShape.Entity => "entity",
+        StateQueryShape.Series => "series",
         _ => "field",
     };
 }

@@ -236,3 +236,159 @@ a reader walks a store by following it and needs no cursor of its own.
   `src/Economicon.Cli/ScenarioAssertions.cs:143-145` maps a column that is not `long` to `ExactFraction`.
   Nothing committed claims a `ContentRef` value, so no test fails today. T3 touches that code and should map
   the third kind through `StoredValueKind` too.
+
+## 2026-12-12 - T3: an entity, a metric series, and a refusal for what a world has not got
+
+`WorldStateJson.Write` now answers the two shapes T2 left refused, and every refusal a query can earn comes
+from one place.
+
+- `src/Economicon.Sim/WorldState.cs` (new, public `WhatAnswers`): which store answers a query, and in plain
+  words why none does. The CLI's claim pipeline (`ScenarioAssertions.Resolved`) had those three messages; they
+  moved here, so a claim, a state answer and (T4) a watch refuse a query in the same words. The list of what
+  the world does have is bounded by the caller's page size (`NamesOnAPage`), as the visibility rule asks.
+- An entity answers in the `entity` shape: `total`, `from`, `components` and `next`, each component an object
+  with its `pack:name`, its `columns` and its `values`. One component of one entity answers the same way
+  without paging, and one field of it as `field`, `type`, `value`.
+- A metric series answers `samples`, each `{"tick":...,"value":...}`, with the same `total`, `from` and `next`.
+- `src/Economicon.Sim/StoredFields.cs` (new): the kind of a column or a field, and the value read out. Split
+  out of `WorldStateJson.cs`, which the guard scan failed at 448 lines (limit 400). `WorldStateJson.cs` is now
+  373 lines and holds only the writing.
+- `Component.Holds` (internal): whether an entity is alive and its archetype has the component, so "nothing
+  holds this entity" is told apart from "its field is zero".
+- `StoredValue.OfAnEntity` with `StoredValueKind.EntityReference`, printed as the JSON string `"slot#reuse"`:
+  a component field may hold an entity ID, and T2's printer had no kind for it.
+
+**Evidence.** `scripts/check.ps1` GREEN in 32.1s (build 10.2s, tests (fast) 20.0s, guard scan 1.9s).
+`WorldStateJsonTests` 44 tests, 567 ms: `Write_AnEntity_WritesEveryComponentItIsInWithItsFields`,
+`Write_ACallersOwnLimitOnAnEntity_WritesThatManyComponentsAndTheOneToAskNextFor`,
+`Write_AMetricSeries_WritesItsSamplesWithTheTicksTheyAreOf`,
+`Write_AFieldOfAnEntitysComponent_WritesTheOneValueAndTheKindItIs` (four cases, one of them the `EntityId`
+field printing as `"0#1"`), the refusals one per kind
+(`Write_AnEntityTheWorldDoesNotHave_IsRefusedNamingItAndHowManyAreAlive`,
+`Write_AnEntityThatIsNotInTheComponentNamed_IsRefusedNamingBoth`,
+`Write_AMetricSeriesTheWorldDoesNotHave_IsRefusedNamingItAndTheOnesItHas`,
+`Write_APageStartingPastTheLastSample_IsRefusedNamingIt`), the wrong-shape ones
+(`Write_ARowOfAnEntityComponent_IsRefusedSayingItIsAComponent`,
+`Write_AnEntityOfATableStore_IsRefusedSayingItIsATableStore`,
+`Write_ARowOrAnEntityOfTheWorldsStoreOfEntityIds_IsRefusedSayingItIsNeitherKind` in two cases) and the culture
+pairs `Write_AnEntity_WritesTheSameBytesWhateverTheCulture` and
+`Write_AMetricSeries_WritesTheSameBytesWhateverTheCulture` (invariant, `en-US`, `tr-TR`).
+Acceptance 4's fourth kind, an entity whose reuse counter can never be alive, is refused before a world is
+reached and is already tested in `tests/Economicon.Core.Tests/StateQueryTests.cs`
+(`ReasonItIsNotAQuery_OfAnEntityThatCanNeverBeAlive_SaysWhy` and its lone-entity case); no new test for it.
+`Economicon.Cli.Tests`: `ScenarioAssertionTests` 21 passed, `EntitySelectorTests` 17 passed.
+
+**Looked at.** `econ run` on two scenario files written for this (in `tmp/`): a claim on a store the world has
+not got prints "the world has no store 'engine:nothing'. It has: engine:entity-ids,
+engine:turn-order-trail.", and one on the world's own store of entity IDs prints "store 'engine:entity-ids'
+is neither a table store nor an entity component, so it has no row and no entity to name." Both are now the
+engine's words, printed by the CLI. `econ run scenarios/turn-order.json` still reports "Pass." `econ
+inspect`, which prints an answer itself, is T6.
+
+**Notes for review (reasons):**
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares `StoredValue.OfAnEntity` and
+  `StoredValueKind.EntityReference`, the kind a component field needs.
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: declares `WorldState` and `WorldState.WhatAnswers`, the one
+  answer to "what reads this state".
+- `tests/Economicon.Sim.Tests/WorldStateJsonTests.cs`: `Write_AStoreThatHoldsNoRowsAndColumns_IsRefusedNamingIt`
+  renamed to `Write_EveryRowOfAStoreThatIsAnEntityComponent_IsRefusedSayingWhichKindItIs` and
+  `Write_AQueryThatIsNotAboutATablesRows_IsRefusedNamingIt` removed: both pinned T2's transitional refusal of
+  a component or an entity query, which this task answers instead. The behavior each covered is now covered by
+  the wrong-shape tests above.
+
+### Decision: what a whole-entity answer holds and in which order (T3, 2026-12-12)
+
+**Question:** an entity is not one store. What does an answer about an entity hold, in which order, and how is
+it bounded?
+
+**Options:** (a) one object per component keyed by its `pack:name`, which reads well but makes the answer a map
+whose keys are content IDs, so a reader cannot page it and no two answers have the same shape. (b) An array of
+component objects, each with `store`, `columns` and `values`, paged by component with `total`, `from` and
+`next` exactly as a table store's rows are: the same four fields every listing in this goal has, so one reader
+walks either. Order: the order the world holds its stores, which is the order modules registered them
+(`World.GetStore(int)`), the same order the hash trail and the snapshot write them in; the alternative,
+sorting by `pack:name`, would put a page boundary in a different place than the snapshot's and would cost a
+sort per answer.
+
+**Sources:** read this session - `src/Economicon.Sim/World.cs:157-179` ("Whatever lists a world's state
+walks them by GetStore(int)", the stores in ordinal registration order),
+`src/Economicon.Sim/HashTrail.cs:33-113` (the hash trail indexes the same span of stores in the same order, so
+one ordinal means the same store in an answer and in the trail) and
+`src/Economicon.Persistence/SavedWorld.cs:55-65` (a snapshot names its stores through its ID table, so it
+needs no order of its own). `Component.FieldCount`/`FieldTypeAt` are public, so a component's columns need no
+new surface.
+
+**Chosen:** (b), in the world's store order, with `total` counted by a first walk over the stores before
+anything is written, so the total precedes `components` in the JSON and a reader knows how many pages there
+are from the first one. The walk is over `StoreCount` (tens), not over entities, so it costs nothing worth
+measuring. Documented in `docs/formats/state-query.md` under *The answers*.
+
+### Decision: what a metric series can answer for (T3, 2026-12-12)
+
+**Question:** a live series answer reads `MetricSampler`. Which ticks can it answer for, and what does a
+caller need to be told?
+
+**Options:** (a) answer only for the ticks the sampler still holds, and carry each sample's own tick, so a
+reader never has to assume sample *n* is tick *n*. (b) Keep a longer history in the world so a live query can
+answer for any past tick: the sampler's ring is deliberately fixed memory (`MetricSampler` comment: "once
+full, each tick overwrites the oldest, so a long run keeps its latest ticks in fixed memory"), and the host
+chooses both its capacity and how many ticks go into one sample, so a world would have to hold a second,
+unbounded copy of every series to answer further back. A run's recorded metrics already hold the long history.
+
+**Sources:** read this session - `src/Economicon.Core/MetricSampler.cs:25-57` (the ring, one slot per tick,
+shared by every series; `SampleCount` is how many of `capacity` are filled; sample 0 is the oldest still
+held), and the hosts that choose a capacity: `src/Economicon.Cli/ScenarioRun.cs:178` keeps the latest tick
+alone, `src/Economicon.Cli/DiagRun.cs:62` keeps every tick of the run.
+
+**Chosen:** (a). A series answers for the ticks the sampler still holds, sample 0 the oldest of them, each
+sample carrying its tick, `total` the number held. Two answers a hundred ticks apart are therefore about
+different ticks and agree only where they overlap; a tick that has fallen out of the ring is answered from a
+run's recorded metrics, not from a live query. Written down for callers in
+`docs/formats/state-query.md`.
+
+### Decision: how a component field's bits become a value (T3, 2026-12-12)
+
+**Question:** a component keeps every field as a raw `long`. An answer must print an entity ID and a content
+reference from those bits. How?
+
+**Options:** (a) decode each in `Economicon.Sim`: an entity ID is slot and reuse counter packed in 64 bits and
+a content reference is "the dense ID plus one", so both rules would exist in a second place and a change to
+either would silently print wrong numbers. (b) Hand the bits back to the type that owns the rule: a new
+`internal EntityId.FromBits(ulong)` beside the existing `ToBits`, and for a content reference the eight bytes
+written little-endian and read through the generated `ContentRef.Read(ref ByteReader)` the content pack format
+already uses.
+
+**Sources:** read this session - `src/Economicon.Core/EntityId.cs` (`ToBits`, and the `slot#reuse` text form),
+`src/Economicon.Content/ContentRef.cs` (`[ByteFormat]`, `NoContent = -1`, the ID-plus-one byte form and the
+generated `Read`), and `src/Economicon.Sim/Component.cs` (`TryReadField` gives the raw `long`).
+
+**Chosen:** (b). `StoredFields.ValueOf` reads the raw long once and maps it by kind:
+`EntityId.FromBits((ulong)raw)` for an entity, and eight little-endian bytes through `ContentRef.Read` for a
+content reference. No format rule is written twice, and the round trip costs a stack buffer and no allocation.
+
+### Decision: a claim about a content reference is refused, not printed (T3, 2026-12-12)
+
+**Question:** T2 left a follow-up: a scenario claim about a `ContentRef` column was read as a fixed-point
+fraction and printed a confidently wrong number. Should the claim pipeline gain a fourth kind, or refuse?
+
+**Options:** (a) thread a fourth kind through `AssertedKind`, `AssertedValue.Stored`, `JudgedAssertion.Judge`,
+`RunReport` and the raw-bits decode (which `Economicon.Cli` cannot reach: `Economicon.Sim` grants
+`InternalsVisibleTo` only to its own tests), so a claim could assert a dense content number. (b) Refuse such a
+claim, as a claim naming a field that holds an entity ID is already refused: a dense content number is one the
+run itself handed out and means nothing in the next run, and a scenario file is committed and run again months
+later (the moddability rule: "a dense integer means nothing outside the run that assigned it").
+
+**Sources:** read this session - `src/Economicon.Cli/AssertedKind.cs`, `AssertedValue.cs`,
+`JudgedAssertion.cs` and `RunReport.cs:340` (what a fourth kind would touch), and the existing entity-ID
+refusal in `ScenarioAssertions`.
+
+**Chosen:** (b). One helper, `KindClaimable`, maps a column or a field to the two kinds a claim may assert and
+refuses the other two naming which it is, so the two refusals share their reasoning and their words. Tested by
+`Run_WithAClaimOnAComponentFieldHoldingAContentReference_ExitsTwo` and
+`Run_WithAClaimOnATableColumnHoldingAContentReference_ExitsTwo`. T2's follow-up is closed.
+
+### Follow-ups (not tasks)
+
+- A component field declared `ulong` above `long.MaxValue` prints as a negative whole number: a component
+  keeps its fields as raw `long`s and `StoredFields.KindOf` maps anything unnamed to `WholeNumber`. Nothing in
+  the repo declares such a field, and tier L state is `long`, `Fixed64`, `ContentRef` or `EntityId`.
