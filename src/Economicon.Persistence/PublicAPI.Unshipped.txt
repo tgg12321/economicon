@@ -78,3 +78,5 @@ Economicon.Persistence.CommandLogWriter.Flush() -> void
 Economicon.Persistence.CommandLogWriter.Record(in Economicon.Sim.Command command) -> void
 Economicon.Persistence.CommandLogWriter.RecordedCommandCount.get -> long
 const Economicon.Persistence.CommandLogWriter.DefaultBufferByteCapacity = 65536 -> int
+Economicon.Persistence.SavedWorldStateJson
+static Economicon.Persistence.SavedWorldStateJson.Write(Economicon.Persistence.SavedWorld! saved, Economicon.Sim.World! into, Economicon.Core.StateQuery query, Economicon.Core.StatePage page, System.IO.Stream! output) -> void

@@ -82,7 +82,7 @@
         "progress.md carries the measured time on the owner's PC in Release from the autosave-load scenario's snapshot file on disk to the finished JSON of the default page of its large store, against the 100 ms budget, and how much of the file the query read."
       ],
       "depends": ["T2", "T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "goal.md *Approach* 4, *Agents decide* (how a snapshot query learns each store's columns) and the risks about the snapshot query budget and equal JSON live and from a snapshot. SavedWorld.ReadFrom(Stream, maxChunkBytes, maxUncompressedBytes) reads every chunk into one array today (src/Economicon.Persistence/SavedWorld.cs, SnapshotChunkReader), so reading only the chunks a page needs is new work the record must price; SavedStore carries a store's ID, offset and length but no column types, and a grid shape lives only in the TableStore registration, which points at the catalog option. TableStore.ReadBack already parses a store's byte form. Economicon.Persistence is the project the dependency rule allows to read both Economicon.Sim and the snapshot."
     },

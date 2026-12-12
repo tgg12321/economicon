@@ -199,3 +199,17 @@ asks about, and a watch set before a restore would report the whole world as cha
 **Chosen:** (a). A watch answers "which system moved this value", which is what the goal asks for, and the
 removal a tick applies is reported as the engine's own step rather than blamed on a game's system.
 **To change it later:** Cheap: each boundary that wants its own name calls the same comparison with that name.
+
+## A15 (T5, 2026-12-12): A metric series is refused on a snapshot; it is read on a running world
+**Question:** a snapshot carries each store's bytes and no samples of the run it was taken from. What should
+`metric/pack:name` answer when it is asked of a snapshot?
+**Options:** (a) refuse it naming the query and saying why, so a caller asking for a series on a file is told
+to ask a running world. (b) Answer from the receiving world's own sampler, which holds the series the modules
+registered and none of the saved run's samples: the caller gets an empty series that looks like the
+snapshot's own answer. (c) Save the samples in the snapshot: more bytes in every save and a changed byte form
+(new store hashes, the hash-comparison job), for data the run's own metrics file already holds.
+**Chosen:** (a). The refusal names the query and says a snapshot holds stores and not samples, with a test
+(`Write_AQueryOfAMetricSeriesOfASnapshot_IsRefusedSayingASnapshotHoldsNoSamples`). The other six query forms all answer.
+**To change it later:** (b) is one line and still wrong. (c) is a snapshot format change, which is the
+owner's: the saved samples would need their own section and the series' own bounds, and every store hash
+recorded today would move.

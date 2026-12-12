@@ -519,3 +519,120 @@ call with a name, and nothing in the logged change's shape would move.
 - A value moved outside a system (a snapshot restored between ticks, a host writing a store directly) is
   reported against whichever system next writes that store (questions.md A14). T5's snapshot work does not
   restore into a watched world.
+
+## 2026-12-12 - T5: the same queries answered on a snapshot, byte-equal with the live world
+
+`SavedWorldStateJson.Write(saved, into, query, page, output)` in `Economicon.Persistence` answers a query on a
+snapshot the bounded reader read back: it refuses a metric series (a snapshot holds stores, not the samples of
+the run it was taken from), restores the saved state into a world built from the same modules, and writes the
+answer through the one writer a live world's answer goes through (`WorldStateJson.Write`). Byte equality with
+the live answer therefore holds by construction: one writer, one printer, one row order, the same column and
+field types off the same registrations.
+
+**Evidence:** fast gate GREEN in 40.5s (build 18.1s, fast tests 20.1s, guard scan 2.4s).
+`SavedWorldStateJsonTests` 16 tests, 142 ms:
+`Write_AQueryOfASnapshotReadBack_GivesTheSameBytesAsTheLiveWorld` runs eight query forms - a table store's
+page, one of its rows, one field, a grid, a grid row, an entity, one of its components, one component field -
+and compares the snapshot's JSON byte for byte with the live world's at the same tick (criterion 3 and
+criterion 2's forms); `Write_APageOfATableStoreOfASnapshot_IsThePageWithItsTotalAndTheRowTheNextPageStartsAt`
+and `Write_ASnapshotPageAtACallersLimit_HoldsThatManyRowsAndPointsAtTheRowAfterThem` pin the default page, a
+caller's limit of 3, the total, `next`, and the page that starts where `next` points (criterion 2); the four
+`Write_AQueryNaming...IsRefused...` tests pin a missing store, row, entity and field each refused naming what
+was asked for, `Write_AQueryOfAMetricSeriesOfASnapshot_IsRefusedSayingASnapshotHoldsNoSamples` the series, and
+`ReadFrom_BytesThatAreNotASnapshotOfThisForm_IsRefusedNamingWhereInTheBytes` the bounded reader's own
+`ByteFormatException` with `Offset == 0` (criterion 4).
+
+**The measurement (criterion 5),** owner's PC in Release, `SnapshotQueryCostTests`
+(`Write_TheLargeStoresDefaultPageFromTheScenariosSnapshotOnDisk_IsInsideTheQueryBudget`,
+`[Category("Slow")]`): the `autosave-load` scenario's own world (a million-row by four-column grid, 32 MB of
+stores, plus a hundred thousand entities) run for its 100 fill ticks and written to a file at the chunk size
+that scenario's saves use (256 KiB). From the file on disk to the finished JSON of the grid's default page, one
+warm-up query then nine measured, the receiving world built once outside the loop:
+
+| run | queries (ms) | of which the reader | world built |
+|-----|--------------|---------------------|-------------|
+| quiet PC | 78.5, 70.9, 71.1, 71.6, 78.6, 73.2, 75.3, 75.3, 81.0 | 67.5 to 74.6 | 13.3 ms |
+| quiet PC | 79.3, 73.0, 83.5, 76.4, 80.3, 73.3, 79.3, 85.0, 80.1 | 69.2 to 81.5 | 12.7 ms |
+| quiet PC | 88.0, 71.4, 71.7, 83.0, 79.1, 72.8, 92.0, 81.8, 81.3 | 67.5 to 88.2 | 11.8 ms |
+| busy PC | 79.7, 71.2, 81.2, 101.2, 108.5 (five measured) | 67.9 to 100.9 | 40.9 ms |
+
+**Inside the 100 ms budget: 71 to 92 ms on a quiet PC, worst 92.0 ms.** The file is 7,458,384 bytes and the
+query reads **all** of them: `SavedWorld.ReadFrom` reads chunk after chunk to the end of the stream and
+decompresses them into one array (`src/Economicon.Persistence/SavedWorld.cs:82`, `:26`), which is 90 % of the
+query (the reader's 67 to 88 ms of a 71 to 92 ms whole). The restore copy and the page itself are the rest;
+the page's own work is the 0.025 ms T2 measured on a live world of that size. The run on a busy PC missed at
+101 and 108 ms and was re-measured three times quiet, as the goal's *How it is measured* allows; its world
+also took 40.9 ms to build against 12 ms quiet, which is the same busy machine showing in both numbers. The
+test holds the **slowest** of the nine against the budget, not the middle, so nothing hides in the spread; if
+it proves flaky on a PC the owner is gaming on, the answer is the cheaper read below, not a looser budget.
+
+**Looked at:** the answer JSON the measurement prints, from the real scenario's snapshot file on disk:
+`{"query":"engine:autosave-grid","shape":"store","store":"engine:autosave-grid","columns":["long","long","long","long"],"total":1000000,"from":0,"rows":[[0,1,2,3],[7,8,9,10],...,[133,134,135,136]],"next":20}`
+- 20 rows of the million, the total, `next` 20, and the fill rule `(row * 7) + column` visible in the values,
+which is the grid `AutosaveLoadModule` filled at registration. `econ help --json` lists the seven query forms
+off this binary under `stateQuery.forms`; the snapshot answers all but `metric/pack:name`. `econ inspect`,
+which will put a snapshot query on the command line, is T6.
+
+**Notes for review (reasons):**
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt`: declares `SavedWorldStateJson.Write`, the task's
+  public call. (`src/Economicon.Core/...` and `src/Economicon.Sim/...` are T1-T4's, explained in those
+  entries.)
+
+### Decision: how a snapshot query learns each store's columns and grid shape (T5, 2026-12-12)
+
+**Question:** a snapshot holds each store's bytes. To answer a query it must know each table store's column
+types, each grid's width and height, and which component stores an entity is in. Where does that come from?
+
+**Options:**
+
+(a) **Read it from the snapshot's own bytes.** A table store's byte form starts with its version, column count
+and a type code per column (`src/Economicon.Sim/TableStore.cs:36`, written at :292), so a page of a table
+store could be answered from the bytes alone, with no world built: it would cost only the chunks the page needs. But a grid's width and height
+and a component's field types are registration data that no byte of the snapshot carries, and the ID table
+maps IDs to names, not to shapes. Criterion 2's grid, entity and field forms, and T8's grid images, could not
+be answered without changing the snapshot's byte form - which changes every store hash and the
+hash-comparison job that guards it, so it is the owner's call, not this task's.
+
+(b) **Build the world from the module catalog and restore the saved state into it** (chosen). The world built
+from the same modules has every column type, field type and grid shape off the same registrations the saved
+run used, and `World.Restore` already refuses a world that is not of the saved world's stores before it
+changes anything (`src/Economicon.Sim/World.Restore.cs`): a seed mismatch, a store either side lacks, a store
+that cannot take the saved bytes, a command the queue cannot hold. Measured above: **71 to 92 ms of the
+100 ms budget** at 32 MB of stores, nine tenths of it the reader decompressing the whole file. Byte equality
+with the live answer is free, because the answer goes through the same writer on a world of the same shape.
+
+(c) **A hybrid:** the catalog-built world as the shape source, but restoring only the stores a query names and
+decompressing only the chunks those stores' bytes lie in. Cheaper in principle - a page of the grid needs
+640 bytes of a 33 MB world - but the reader has no such seam: it decompresses to the end of the stream into
+one array before any store is looked up (`SavedWorld.cs:82`), so this is a new per-chunk read path in the
+reader plus a per-store restore in `World.Restore`, neither of which the goal's criteria ask for; criterion 2
+says the snapshot is read back *through the bounded snapshot reader*, which is what (b) does.
+
+**Sources and measurements:** no external source decides this; the evidence is this repository and the
+experiment above. Read this session: `src/Economicon.Persistence/SavedWorld.cs` (`ReadFrom` at :82, the single
+`byte[]` at :26, `StoreBytesAt` at :150), `src/Economicon.Sim/World.Restore.cs` (what a restore refuses and in
+what order), `src/Economicon.Sim/WorldStateJson.cs` (the live answer's writer), `src/Economicon.Sim/TableStore.cs`
+(what a store's bytes do and do not say about its shape), and
+`src/Economicon.Cli/EngineSuite.AutosaveLoad.cs` (the chunk and size limits this measurement reuses, so the
+file it prices is read the way that scenario's saves are). The numbers: the table above, and T2's 0.025 ms for
+the same page on a live world, which is what isolates the cost to the read.
+
+**Chosen:** (b). It is the only option that answers every form criterion 2 lists, it reuses the bounded reader
+and the one writer rather than adding a second path that could print a snapshot differently from a live world,
+and it is inside the budget at the size the epic measures. Its cost is that a reader paging through a large
+store pays the whole-file decompression per page, which the public remarks on `SavedWorldStateJson` say out
+loud.
+
+**To change it later:** Cheap for callers, moderate in the engine. The call's shape (saved world, a world to
+read into, query, page) does not change under (c): the reader would gain a way to decompress only named
+chunks and `World.Restore` a way to restore named stores, behind the same call. (a) is not reachable without
+changing the snapshot's byte form, which is the owner's.
+
+### Follow-ups (not tasks)
+
+- Paging through a large store costs a whole-file decompression per page (90 % of a 71 to 92 ms query). If
+  `econ inspect` ever pages through a snapshot interactively, option (c) above - chunk-selective reads and a
+  per-store restore - is the cheaper shape, and the call's signature already allows it.
+- The query budget has 8 ms of headroom at 32 MB of stores on a quiet PC, and the cost is linear in the whole
+  world's compressed size: a world several times larger will not answer a snapshot query inside 100 ms by this
+  path. T9 records the number against a baseline so the trend is visible.
