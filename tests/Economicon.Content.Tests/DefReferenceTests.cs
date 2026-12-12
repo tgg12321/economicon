@@ -18,12 +18,18 @@ public class DefReferenceTests
 
     private const string Missing = "base:nobody";
 
+    /// <summary>A def of the base pack that a later pack removes, which another def refers to.</summary>
+    private const string Gone = "base:thing-b";
+
     private static readonly RuleValueCatalogue NoValues = new([]);
 
     private static readonly string[] TheReferringDefAndWhatItNames =
         ["sample:thing", "base:thing-a", "needs", Missing];
 
     private static readonly string[] BothPacksInLoadOrder = ["base", "amod"];
+
+    private static readonly string[] TheReferringDefAndTheDefThatIsGone =
+        ["sample:thing", "base:thing-a", "needs", Gone];
 
     [Test]
     public void Load_ADefWhoseReferenceNamesNoLoadedDef_ReportsItOnceAtTheLineOfTheReference()
@@ -181,6 +187,49 @@ public class DefReferenceTests
         {
             Assert.That(faults.Select(fault => fault.Ids[2]), Is.EqualTo(new[] { first, second }));
             Assert.That(faults.Select(fault => fault.Where.Line), Is.EqualTo(new[] { firstLine, secondLine }));
+        });
+    }
+
+    // A def a pack took away is a different story from one nobody ever wrote: a modder who removed a def
+    // another def refers to is told which pack his remove was in and where (goal.md, "Broken references").
+    [Test]
+    public void Load_AReferenceToADefALaterPackRemoved_NamesThatPackAndTheLineOfItsRemove()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = TwoPacks(
+            folder, Both(ADef("base:thing-a", Gone), ADef(Gone, Gone)), ARemoveOf(Gone));
+
+        var load = ContentLoad.Of(packs, Things.Registered(), NoValues);
+
+        var only = load.Errors.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(ContentError.NameOf(only.Kind), Is.EqualTo("missing-reference"));
+            Assert.That(ContentError.NameOf(only.Stage), Is.EqualTo("references"));
+            Assert.That(only.Where.Pack, Is.EqualTo("base"));
+            Assert.That(only.Where.Line, Is.EqualTo(9), "the line the reference itself is written on");
+            Assert.That(only.Ids, Is.EqualTo(TheReferringDefAndTheDefThatIsGone));
+            Assert.That(only.Message, Does.Contain("amod"), "the pack that removed it");
+            Assert.That(only.Also?.Pack, Is.EqualTo("amod"));
+            Assert.That(only.Also?.Line, Is.EqualTo(2), "the line of the remove");
+        });
+    }
+
+    // Removing a def nothing refers to is what a mod does to cut content out, so it is no fault at all: the
+    // stage reports the references that are left broken and not every remove the pack set holds.
+    [Test]
+    public void Load_APackRemovingADefNoLoadedDefRefersTo_LoadsWithNoFault()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = TwoPacks(
+            folder, Both(ADef("base:thing-a", "base:thing-a"), ADef(Gone, Gone)), ARemoveOf(Gone));
+
+        var load = ContentLoad.Of(packs, Things.Registered(), NoValues);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Errors, Is.Empty, Reported(load));
+            Assert.That(load.Database!.Count, Is.EqualTo(1));
         });
     }
 
@@ -342,6 +391,13 @@ public class DefReferenceTests
             }
             """;
     }
+
+    /// <summary>Two entries of one def file, the second written under the first.</summary>
+    private static string Both(string first, string second) => $"{first},\n{second}";
+
+    /// <summary>A pack's remove of a def an earlier pack declared, written on one line.</summary>
+    private static string ARemoveOf(string id) =>
+        $"{{ \"type\": \"sample:thing\", \"id\": \"{id}\", \"remove\": {{ }} }}";
 
     /// <summary>One def of the test def type, with one reference at the top level and no other.</summary>
     private static string ADef(string id, string needs) => $$"""

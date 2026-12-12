@@ -63,9 +63,13 @@ internal sealed class DefOperations
     /// </summary>
     public List<DeclaredDef> Defs { get; private set; } = [];
 
-    /// <summary>Where the pack that removed a def removed it, or null when no pack did.</summary>
-    public ContentLocation? RemovedAt(NamespacedId id) =>
-        _removed.TryGetValue(id, out var where) ? where : null;
+    /// <summary>
+    /// Where the pack that removed each def that is gone removed it, by the def's ID. Read by lookup only,
+    /// here and in the stages that run after the load: an entry is in it whether or not a later pack
+    /// brought the def back (questions.md, A12), so a caller asks it only once the def is known to be
+    /// missing.
+    /// </summary>
+    public IReadOnlyDictionary<NamespacedId, ContentLocation> Removed => _removed;
 
     private void Apply(DefEntry entry)
     {

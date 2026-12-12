@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Economicon.Core;
 
@@ -40,11 +41,20 @@ public sealed partial class DefSet
 
     private const string FileSuffix = ".json";
 
-    private DefSet(ImmutableArray<BoundDef> defs, ImmutableArray<ContentError> errors, DefSlots slots)
+    /// <summary>What a set no stage got as far as the operations of took no def away with.</summary>
+    private static readonly FrozenDictionary<NamespacedId, ContentLocation> NothingRemoved =
+        FrozenDictionary<NamespacedId, ContentLocation>.Empty;
+
+    private DefSet(
+        ImmutableArray<BoundDef> defs,
+        ImmutableArray<ContentError> errors,
+        DefSlots slots,
+        IReadOnlyDictionary<NamespacedId, ContentLocation> removed)
     {
         Defs = defs;
         Errors = errors;
         Slots = slots;
+        Removed = removed;
     }
 
     /// <summary>
@@ -64,6 +74,12 @@ public sealed partial class DefSet
     /// holds the dense ID of its target. The database of the load is filled from these.
     /// </summary>
     internal DefSlots Slots { get; }
+
+    /// <summary>
+    /// Where the pack that removed each def that is gone removed it, by the def's ID: the stages after the
+    /// load read it to tell a def that was taken away from one nobody ever declared (<see cref="DefReferences"/>).
+    /// </summary>
+    internal IReadOnlyDictionary<NamespacedId, ContentLocation> Removed { get; }
 
     /// <summary>Whether every def of every pack could be read and bound.</summary>
     public bool Ok => Errors.IsEmpty;
@@ -122,22 +138,20 @@ public sealed partial class DefSet
             }
         }
 
-        // Only on a sound set: a def whose own fields are wrong has nothing sound for another def to
-        // inherit or for a patch to change, so what every pack did and what every def inherits are resolved
-        // once every def's and every patch body's own fields have been checked.
-        if (faults.Count == 0)
+        // A def whose own fields are wrong has nothing sound for another def to inherit or for a patch to
+        // change, so what every pack did and what every def inherits are resolved only once every def's and
+        // every patch body's own fields have been checked.
+        if (faults.Count != 0)
         {
-            Resolve(entries, binder, found, faults);
-
-            // The stage finds its faults in two passes, so they are put back into the order every stage
-            // reports in: pack by pack in load order, file by file, and down each file.
-            return Bound(
-                binder,
-                found,
-                ContentError.InReadOrder(faults, pack => readAt.GetValueOrDefault(pack, int.MaxValue)));
+            return Bound(binder, found, faults.DrainToImmutable(), NothingRemoved);
         }
 
-        return Bound(binder, found, faults.DrainToImmutable());
+        var removed = Resolve(entries, binder, found, faults);
+
+        // The stage finds its faults in two passes, so they are put back into the order every stage reports
+        // in: pack by pack in load order, file by file, and down each file.
+        var ordered = ContentError.InReadOrder(faults, pack => readAt.GetValueOrDefault(pack, int.MaxValue));
+        return Bound(binder, found, ordered, removed);
     }
 
     /// <summary>
@@ -172,7 +186,10 @@ public sealed partial class DefSet
     /// out, numbered (<see cref="DefSlots"/>) and then built as records against those numbers.
     /// </summary>
     private static DefSet Bound(
-        DefBinder binder, List<CheckedDef?> found, ImmutableArray<ContentError> errors)
+        DefBinder binder,
+        List<CheckedDef?> found,
+        ImmutableArray<ContentError> errors,
+        IReadOnlyDictionary<NamespacedId, ContentLocation> removed)
     {
         var sound = new List<CheckedDef>(found.Count);
         foreach (var def in found)
@@ -184,7 +201,7 @@ public sealed partial class DefSet
         }
 
         var slots = DefSlots.Of(sound);
-        return new DefSet(binder.Bind(sound, slots), errors, slots);
+        return new DefSet(binder.Bind(sound, slots), errors, slots, removed);
     }
 
     private static bool IsADefFile(string path)
@@ -281,7 +298,7 @@ public sealed partial class DefSet
     // which of its defs are sound. On a sound set the operations and the parent chains decide which of them
     // are still there at all and which have something merged over them, so the result is emptied and filled
     // again from what they leave; what a def was already checked to stands (DefParents).
-    private static void Resolve(
+    private static IReadOnlyDictionary<NamespacedId, ContentLocation> Resolve(
         List<DefEntry> entries,
         DefBinder binder,
         List<CheckedDef?> found,
@@ -292,7 +309,9 @@ public sealed partial class DefSet
             found[slot] = null;
         }
 
-        DefParents.Resolve(DefOperations.Of(entries, faults), binder, found, faults);
+        var operations = DefOperations.Of(entries, faults);
+        DefParents.Resolve(operations, binder, found, faults);
+        return operations.Removed;
     }
 
     /// <summary>

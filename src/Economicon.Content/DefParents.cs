@@ -190,7 +190,7 @@ internal sealed class DefParents
     {
         var ids = ImmutableArray.Create(
             def.TypeId.ToString(), def.Id.ToString(), parent.Id.ToString());
-        if (_operations.RemovedAt(parent.Id) is { } gone)
+        if (_operations.Removed.TryGetValue(parent.Id, out var gone))
         {
             return Fault(
                 ContentErrorKind.MissingParent,

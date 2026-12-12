@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
+using Economicon.Core;
 
 namespace Economicon.Content;
 
@@ -28,10 +29,17 @@ internal static class DefReferences
     /// The defs under their slots, whose <c>pack:name</c> index is what a reference is looked up in: one
     /// index for the whole load, built once and read by the worlds afterwards.
     /// </param>
+    /// <param name="removed">
+    /// Where the pack that removed each def that is gone removed it, so a reference to a def a mod took away
+    /// is told what that remove did rather than only that the name answers nothing (<see cref="DefSet"/>).
+    /// </param>
     /// <param name="faults">Where the stage reports what it finds.</param>
     /// <returns>How many references the stage looked up and found.</returns>
     public static int Of(
-        ImmutableArray<BoundDef> defs, DefDatabase database, ICollection<ContentError> faults)
+        ImmutableArray<BoundDef> defs,
+        DefDatabase database,
+        IReadOnlyDictionary<NamespacedId, ContentLocation> removed,
+        ICollection<ContentError> faults)
     {
         var resolved = 0;
 
@@ -49,7 +57,7 @@ internal static class DefReferences
                     continue;
                 }
 
-                found.Add(NamesNothing(def, path, target));
+                found.Add(NamesNothing(def, path, target, removed));
             }
 
             Report(found, faults);
@@ -58,15 +66,28 @@ internal static class DefReferences
         return resolved;
     }
 
-    private static ContentError NamesNothing(BoundDef def, string field, Core.NamespacedId target) =>
-        new(
+    // A def a pack took away is a different story from one nobody ever wrote: a modder whose remove broke
+    // another def's reference is told which pack his remove was in and where, as he is when it broke a
+    // parent (goal.md, "Broken references").
+    private static ContentError NamesNothing(
+        BoundDef def,
+        string field,
+        NamespacedId target,
+        IReadOnlyDictionary<NamespacedId, ContentLocation> removed)
+    {
+        var took = removed.TryGetValue(target, out var gone) ? gone : (ContentLocation?)null;
+        var told = new ContentError(
             ContentErrorKind.MissingReference,
             ContentStage.References,
             def.WhereOf(field) ?? def.Where,
-            $"The field '{field}' refers to '{target}', and no pack of this load declares a def of that name.")
+            took is { } where
+                ? $"The field '{field}' refers to '{target}', and the pack '{where.Pack}' removed it."
+                : $"The field '{field}' refers to '{target}', and no pack of this load declares a def of that name.")
         {
             Ids = [def.TypeId.ToString(), def.Id.ToString(), field, target.ToString()],
         };
+        return told with { Also = took };
+    }
 
     /// <summary>
     /// What was wrong with one def's references, by the line and then the column each is written on, so a def
