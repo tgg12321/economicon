@@ -33,7 +33,7 @@ relies on when agents work unattended, so they must be trustworthy.
 
 **Speed**
 - Fast tier (default): every test finishes in under 1 s; the whole fast suite stays in seconds. `check.ps1`
-  fails any fast test that takes longer.
+  fails any fast test over 3 s, which leaves room for a busy PC (owner, 2026-12-11).
 - Mark anything slower `[Category("Slow")]` (large worlds, long soaks, sweeps). Slow tests run in
   `check.ps1 -Full` and CI, not between TDD steps.
 - Keep slow tests few and purposeful; prefer a small world that exercises the same logic.
