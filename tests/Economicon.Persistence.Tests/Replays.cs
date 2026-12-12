@@ -20,6 +20,12 @@ internal static class Replays
     /// <summary>Which byte of a replay says what version of the layout it is written in.</summary>
     internal const int VersionAt = 4;
 
+    /// <summary>
+    /// Which bytes say what simulation version recorded the replay: the four right after the layout version,
+    /// which is where a refusal reads them from.
+    /// </summary>
+    internal const int SimulationVersionAt = VersionAt + sizeof(byte);
+
     /// <summary>What a chunk spends on its kind and its length before its own bytes.</summary>
     internal const int ChunkHeaderBytes = sizeof(byte) + sizeof(uint);
 
@@ -109,6 +115,13 @@ internal static class Replays
     /// length is the four bytes in front of them.
     /// </summary>
     internal static int FirstChunkLengthAt(byte[] replay) => replay.AsSpan().IndexOf("ECMD"u8) - sizeof(uint);
+
+    /// <summary>
+    /// Writes <paramref name="version"/> as the simulation version the replay was recorded by, which is how
+    /// a test makes a replay of another engine version: the writer only ever writes this build's own.
+    /// </summary>
+    internal static void SetSimulationVersion(byte[] replay, int version) =>
+        BinaryPrimitives.WriteUInt32LittleEndian(replay.AsSpan(SimulationVersionAt), (uint)version);
 
     /// <summary>Writes <paramref name="length"/> as the length of the replay's first chunk.</summary>
     internal static void SetFirstChunkLength(byte[] replay, uint length) =>

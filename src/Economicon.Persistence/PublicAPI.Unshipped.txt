@@ -194,6 +194,14 @@ Economicon.Persistence.ReplayWorldHost.Profiler.init -> void
 Economicon.Persistence.ReplayWorldHost.ReplayWorldHost() -> void
 Economicon.Persistence.ReplayWorldHost.Time.get -> System.TimeProvider!
 Economicon.Persistence.ReplayWorldHost.Time.init -> void
+Economicon.Persistence.ReplayRecordedElsewhereException
+Economicon.Persistence.ReplayRecordedElsewhereException.Here.get -> string!
+Economicon.Persistence.ReplayRecordedElsewhereException.Here.init -> void
+Economicon.Persistence.ReplayRecordedElsewhereException.Recorded.get -> string!
+Economicon.Persistence.ReplayRecordedElsewhereException.Recorded.init -> void
+Economicon.Persistence.ReplayRecordedElsewhereException.ReplayRecordedElsewhereException(string! message, System.Exception? innerException = null) -> void
+Economicon.Persistence.ReplayRecordedElsewhereException.What.get -> string!
+Economicon.Persistence.ReplayRecordedElsewhereException.What.init -> void
 Economicon.Persistence.ReplayedRun
 Economicon.Persistence.ReplayedRun.CheckpointsCompared.get -> int
 Economicon.Persistence.ReplayedRun.FirstDifference.get -> Economicon.Persistence.ReplayDifference?
@@ -210,6 +218,6 @@ static Economicon.Persistence.ReplayDifference.operator !=(Economicon.Persistenc
 static Economicon.Persistence.ReplayDifference.operator ==(Economicon.Persistence.ReplayDifference left, Economicon.Persistence.ReplayDifference right) -> bool
 static Economicon.Persistence.ReplayWorldHost.operator !=(Economicon.Persistence.ReplayWorldHost? left, Economicon.Persistence.ReplayWorldHost? right) -> bool
 static Economicon.Persistence.ReplayWorldHost.operator ==(Economicon.Persistence.ReplayWorldHost? left, Economicon.Persistence.ReplayWorldHost? right) -> bool
-static Economicon.Persistence.ReplayedRun.Of(Economicon.Persistence.Replay! replay, System.Func<Economicon.Core.NamespacedId, Economicon.Sim.IModule?>! modules, Economicon.Persistence.ReplayWorldHost! host) -> Economicon.Persistence.ReplayedRun!
+static Economicon.Persistence.ReplayedRun.Of(Economicon.Persistence.Replay! replay, System.Func<Economicon.Core.NamespacedId, Economicon.Sim.IModule?>! modules, Economicon.Persistence.ReplayWorldHost! host, System.Collections.Generic.IReadOnlyList<Economicon.Persistence.ReplayModule>? playing = null) -> Economicon.Persistence.ReplayedRun!
 ~override Economicon.Persistence.ReplayDifference.Equals(object obj) -> bool
 ~override Economicon.Persistence.ReplayDifference.ToString() -> string

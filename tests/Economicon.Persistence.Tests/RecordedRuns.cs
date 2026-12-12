@@ -49,7 +49,14 @@ internal static class RecordedRuns
     /// Records <paramref name="ticks"/> ticks of a run on <paramref name="threads"/> tick workers, logging
     /// the command of tick <paramref name="changedAt"/> with another amount than the world was given.
     /// </summary>
-    internal static Replay ReplayOf(int ticks, int threads = 1, long changedAt = NoCommandChanged)
+    internal static Replay ReplayOf(int ticks, int threads = 1, long changedAt = NoCommandChanged) =>
+        Replays.ReadFrom(BytesOf(ticks, threads, changedAt));
+
+    /// <summary>
+    /// The same recording as its bytes, for a test that changes what the replay says of itself - the engine
+    /// version, say - before reading it back.
+    /// </summary>
+    internal static byte[] BytesOf(int ticks, int threads = 1, long changedAt = NoCommandChanged)
     {
         using var host = new SnapshotHost(threads, CheckpointInterval);
         var builder = host.Builder(new TradeModule(leavesTheLedgerToCommands: true));
@@ -70,7 +77,7 @@ internal static class RecordedRuns
             }
         }
 
-        return Replays.ReadFrom(written.ToArray());
+        return written.ToArray();
     }
 
     private static void Checkpointed(ReplayWriter replay, World world, long tick, int ticks)

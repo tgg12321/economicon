@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using Economicon.Core;
 using Economicon.Sim;
 
@@ -28,6 +29,10 @@ public sealed class ReplayedRun
 {
     // A playback times no tick and compares the hash of the tick it has just run, so the world keeps one of
     // each, as a scenario run does.
+    // What a refusal says differs, which is also what its reader groups by.
+    private const string TheEngineVersion = "engine version";
+    private const string TheModuleList = "module list";
+
     private const int TheLatestTickAlone = 1;
     private const int TheLatestHashTickAlone = 1;
 
@@ -74,15 +79,29 @@ public sealed class ReplayedRun
     /// Rebuilds the world the replay recorded, ready at tick 0. The modules are asked for by id, so a caller
     /// supplies them however it holds them - a catalog, a mod's own list - without this assembly knowing of it.
     /// </summary>
-    /// <exception cref="InvalidOperationException">
-    /// The caller has no module the replay names, or the recorded inputs cannot build a world.
+    /// <param name="replay">The recording to play back.</param>
+    /// <param name="modules">The module of an id, or null when the caller has none of it.</param>
+    /// <param name="host">The services a playback needs and a replay does not record.</param>
+    /// <param name="playing">
+    /// The module list the caller is playing on, when it has one of its own: the replay must name those
+    /// modules at those versions and no others. Null, the default, leaves the replay's own list standing,
+    /// which is what a tool that loads whatever the replay names does.
+    /// </param>
+    /// <exception cref="ReplayRecordedElsewhereException">
+    /// The replay was recorded by another engine version, or on another module list.
     /// </exception>
-    public static ReplayedRun Of(Replay replay, Func<NamespacedId, IModule?> modules, ReplayWorldHost host)
+    /// <exception cref="WorldLoadException">The recorded inputs cannot build a world.</exception>
+    public static ReplayedRun Of(
+        Replay replay,
+        Func<NamespacedId, IModule?> modules,
+        ReplayWorldHost host,
+        IReadOnlyList<ReplayModule>? playing = null)
     {
         ArgumentNullException.ThrowIfNull(replay);
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(host);
 
+        RefuseUnlessRecordedHere(replay, playing);
         var world = TheWorldOf(replay, modules, host);
         var commands = TheCommandsOf(replay.CommandLog.Span, out var payloads);
         return new ReplayedRun(replay, world, commands, payloads);
@@ -103,6 +122,71 @@ public sealed class ReplayedRun
     /// Plays every tick the replay recorded, or stops at the first checkpoint that differs.
     /// </summary>
     public void PlayToTheEnd() => PlayUpTo(Ticks - 1);
+
+    // A replay means nothing on an engine or a module list it was not recorded on (design section 6), so it
+    // is refused here, before a world is built and therefore before any tick runs.
+    private static void RefuseUnlessRecordedHere(Replay replay, IReadOnlyList<ReplayModule>? playing)
+    {
+        if (replay.SimulationVersion != EngineInfo.SimulationVersion)
+        {
+            throw ReplayRecordedElsewhereException.Of(
+                TheEngineVersion,
+                Text(replay.SimulationVersion),
+                Text(EngineInfo.SimulationVersion));
+        }
+
+        if (playing is not null)
+        {
+            RefuseUnlessTheseModules(replay.Modules, playing);
+        }
+    }
+
+    // The ids and versions on both sides, not their order: the playback's order is the replay's own, because
+    // the world is built from the list the replay records.
+    private static void RefuseUnlessTheseModules(
+        IReadOnlyList<ReplayModule> recorded, IReadOnlyList<ReplayModule> playing)
+    {
+        foreach (var module in recorded)
+        {
+            var here = ModuleIn(playing, module.Id);
+            if (here is null)
+            {
+                throw ReplayRecordedElsewhereException.Of(
+                    TheModuleList, Text(module), $"no module '{module.Id}'");
+            }
+
+            if (here.Value.Version != module.Version)
+            {
+                throw ReplayRecordedElsewhereException.Of(TheModuleList, Text(module), Text(here.Value));
+            }
+        }
+
+        foreach (var module in playing)
+        {
+            if (ModuleIn(recorded, module.Id) is null)
+            {
+                throw ReplayRecordedElsewhereException.Of(
+                    TheModuleList, $"no module '{module.Id}'", Text(module));
+            }
+        }
+    }
+
+    private static ReplayModule? ModuleIn(IReadOnlyList<ReplayModule> modules, NamespacedId id)
+    {
+        foreach (var module in modules)
+        {
+            if (module.Id == id)
+            {
+                return module;
+            }
+        }
+
+        return null;
+    }
+
+    private static string Text(ReplayModule module) => $"module '{module.Id}' version {module.Version}";
+
+    private static string Text(int version) => version.ToString(CultureInfo.InvariantCulture);
 
     private static World TheWorldOf(Replay replay, Func<NamespacedId, IModule?> modules, ReplayWorldHost host)
     {
@@ -129,15 +213,24 @@ public sealed class ReplayedRun
         }.Build();
     }
 
+    // What the caller answers for each recorded module, refused where it has none of that id or one at
+    // another version: a module's version is part of what the run was, as the engine version is.
     private static IModule[] TheModulesOf(
         IReadOnlyList<ReplayModule> recorded, Func<NamespacedId, IModule?> modules)
     {
         var built = new IModule[recorded.Count];
         for (var order = 0; order < recorded.Count; order++)
         {
-            built[order] = modules(recorded[order].Id) ?? throw new InvalidOperationException(
-                $"The replay was recorded by the module '{recorded[order].Id}' "
-                + $"version {recorded[order].Version}, which this caller has not.");
+            var module = recorded[order];
+            built[order] = modules(module.Id) ?? throw ReplayRecordedElsewhereException.Of(
+                TheModuleList, Text(module), $"no module '{module.Id}'");
+            if (built[order].Version != module.Version)
+            {
+                throw ReplayRecordedElsewhereException.Of(
+                    TheModuleList,
+                    Text(module),
+                    $"module '{module.Id}' version {built[order].Version}");
+            }
         }
 
         return built;

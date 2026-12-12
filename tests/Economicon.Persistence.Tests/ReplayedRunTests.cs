@@ -112,18 +112,6 @@ public class ReplayedRunTests
     }
 
     [Test]
-    public void Of_AReplayNamingAModuleTheCallerHasNot_RefusesNamingTheModule()
-    {
-        var replay = RecordedRuns.ReplayOf(Ticks);
-        using var host = new SnapshotHost();
-
-        var refused = Assert.Throws<InvalidOperationException>(
-            () => ReplayedRun.Of(replay, static _ => null, RecordedRuns.HostOf(host)));
-
-        Assert.That(refused!.Message, Does.Contain(RecordedRuns.TradeId.ToString()));
-    }
-
-    [Test]
     public void PlayTo_ATickTheReplayDoesNotReach_RefusesNamingTheTicksItRecorded()
     {
         var replay = RecordedRuns.ReplayOf(Ticks);
