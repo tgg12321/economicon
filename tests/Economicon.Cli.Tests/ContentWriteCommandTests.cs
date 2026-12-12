@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using Economicon.Content;
+using Economicon.Content.Tests;
 using NUnit.Framework;
 using SampleBasePack;
 using TestMod;
@@ -92,6 +93,44 @@ public class ContentWriteCommandTests
             ["content", "def", "--id", Widget, Path.Combine(into, "sample"), Path.Combine(into, ModId), "--json"]);
 
         Assert.That(FieldsIn(after.Output), Is.EqualTo(FieldsIn(before.Output)), after.Output);
+    }
+
+    // The mod's def type, registered through the same public registry a mod's def type goes through and
+    // with no code in the mod beyond that registration: the content the command loaded against what the
+    // folders it wrote load back as, def by def and field by field. The field test above asks one verb about
+    // one def; this is the whole of both loads, which is what the fingerprint is taken over.
+    [Test]
+    [Category("Slow")]
+    public void ContentWrite_TheFoldersItWrote_HoldEveryDefAtTheSameSlotWithTheSameFields()
+    {
+        using var folder = PackFolder.Create();
+        var into = folder.PathOf("written");
+        var sources = Asking(folder, into);
+        var run = Run(sources);
+        Assert.That(run.ExitCode, Is.Zero, run.Error);
+
+        var registry = Registered();
+        using var before = Opened(sources[4], sources[5]);
+        using var after = Opened(Path.Combine(into, "sample"), Path.Combine(into, ModId));
+
+        Assert.That(
+            RoundTrip.ReasonTheWrittenContentDiffers(
+                Loaded(before, registry), Loaded(after, registry), registry),
+            Is.Null);
+    }
+
+    private static PackSet Opened(string pack, string mod)
+    {
+        var packs = PackSet.Open([pack, mod]);
+        Assert.That(packs.Errors, Is.Empty, string.Join("; ", packs.Errors.Select(fault => fault.ToString())));
+        return packs;
+    }
+
+    private static ContentLoad Loaded(PackSet packs, DefTypeRegistry registry)
+    {
+        var load = ContentLoad.Of(packs, registry, new RuleValueCatalogue([]));
+        Assert.That(load.Errors, Is.Empty, string.Join("; ", load.Errors.Select(fault => fault.ToString())));
+        return load;
     }
 
     [Test]
