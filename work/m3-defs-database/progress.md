@@ -1435,3 +1435,62 @@ with its reason in each of those entries.
 (A11).
 
 **Follow-ups.** None new. Round 1's four notes stand as written.
+
+## Adversary round 2 (2026-12-12)
+
+**Verdict: SHIP.** Round 2 re-checked round 1's single blocking finding and nothing else, as the skill asks.
+No findings. `scripts/check.ps1 -Full` GREEN in 404.7 s in the adversary's own detached worktree at head
+`58d2240`, and GREEN in 486.4 s here (build 29.7 s, tests (all) 454.4 s, guard scan 2.3 s) with the one
+expected note (`src/Economicon.Content/PublicAPI.Unshipped.txt : changed`, reasons under T2, T6, T7 and T8).
+
+**Round 1's finding 1 is fixed, and the guard is real again.** The adversary mutated the bench records in its
+own worktree, three ways, each caught by T9's tests:
+
+- A reference field retyped away from `ContentRef` (`ContentRef PartOf` -> `string PartOf`):
+  `DefTypes_EachOfTheLoadsFourRecords_HasTenFieldsOfWhichTwoAreReferences` fails, `Expected: 2 / But was: 1`.
+  That is exactly the regression round 1 found unguarded.
+- A record losing a non-reference field (`Label` dropped from the record and from the written pack): the same
+  test fails, `Expected: exactly 10 items / But was: 9`.
+- Every reference forced to `ContentRef.None` in the converter:
+  `Load_TheLoadsPack_BindsAValueOfEverySupportedFieldKind` fails, and it is the *only* test in the suite that
+  does - the reference stage reports from the names recorded at check time, not from the bound value. So the
+  new assertion is the only thing that catches a reference binding to nothing, and it cannot pass on one.
+- The shape cannot be dodged by making a reference optional: an unset reference makes the engine refuse the
+  def type outright ("has a field 'needs' that is neither required nor of a nullable type").
+
+**No other stale guard.** `grep -rn "typeof(NamespacedId)" tests/ src/` is empty. The only remaining
+`contentread:` text assertion is T9's intentional one on the *resolved target's* name.
+
+**T9 weakened nothing.** Its diff (`6bd1d73`) is one test file: the counted type became the one T7 chose, the
+`Economicon.Core` using went with it, and one text assertion became three stronger ones. `FieldsPerDef` and
+`ReferencesPerDef` are still the asserted shape and `tests/Economicon.Cli.Tests/EngineSuiteTests.cs:1336`
+still pins them at 10 and 2. No test removed, renamed or skipped; T9 added no note to the guard scan.
+
+**Round 1's four follow-ups** are unchanged by T9 (it touched one test file) and none has become blocking.
+
+### Round 2's own notes (not findings, nothing to fix here)
+
+- **A flake under load, not this goal's.** The adversary's first `-Full` run came out red inside the nested
+  gate `PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted`,
+  on `tests/Economicon.Sim.Tests/PublicationAllocationTests.cs:54` (`reader.Takes > 0` read 0) while two full
+  gates shared the PC. No commit in `origin/main..HEAD` touches `src/Economicon.Sim/` or
+  `tests/Economicon.Sim.Tests/`; standalone the test passed 3 of 3, and the uncontended run was green.
+  Follow-up for whoever owns that test: `reader.Takes > 0` is a scheduling race that can redden the full gate
+  when the machine is loaded.
+- **Round 2 did not run the `../tradegame-game` leg** of the *Gates* item itself (it writes outside the
+  adversary's worktree). `finish-goal` ran it here instead; the result is recorded below.
+- The reference assertion proves the target is a `contentread:thing-` def of the pack, so a slot off-by-one
+  that still landed on another def of the same type and pack would not be caught by that assertion alone.
+  Round 1's slot-order mutations held elsewhere (the sort key with the pack dropped: 7 failures), so this is
+  a thin edge rather than an open hole. Noted, not a task.
+
+### The `../tradegame-game` leg of the *Gates* item (run here at finish)
+
+`pwsh scripts/check.ps1 -Full` of this worktree, run from `../tradegame-game` with
+`EngineRoot` pointed at this worktree: **GREEN in 10.0 s** (build 6.6 s, tests (all) 3.3 s, guard scan 0.1 s,
+no notes). `git status --porcelain` in that repo is empty, so no file there changed.
+
+The build really used this worktree's engine, not the main checkout's: the game references
+`$(EngineRoot)src/Economicon.Core/Economicon.Core.csproj`, and the `Economicon.Core.dll` beside the Release
+game is byte-identical to this worktree's (`sha256 600fe6b0...`) and differs from `../economicon`'s
+(`92339053...`).
