@@ -242,7 +242,7 @@ part of this goal is pinned to by golden files.
 - **Keep 50 ms and measure a smaller fixture.** Cheapest, and the worst of the three: it would make the budget
   pass by asking it a smaller question, which is the kind of weakening this repo does not do.
 
-**Answer:** _(owner)_
+**Answer:** Take the measured number, by the owner on 2026-12-12 ("Go ahead with your recommendations"). The budget is now median ≤ 70 ms: goal.md on `main` says so (`97d3240`, merged into this branch). T7 commits the first baseline for the owner's PC at the measured median; nothing in the engine changes for this. Clear T7's `blocked_by` and carry on.
 
 ## A12 (T6, 2026-12-12): CI fingerprints the engine's own generated packs, not the sample base pack
 

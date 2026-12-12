@@ -100,14 +100,14 @@
       "title": "Add the fingerprint bench scenario with its baseline and confirm the goal's gates",
       "acceptance": [
         "`econ bench` lists a fingerprint scenario in the engine suite that fingerprints the patched `content-load` content, reporting median, 99th percentile and maximum; progress.md names the scenario and its JSON field names.",
-        "On the owner's PC in Release the scenario exits 0 within the 50 ms median budget, with the first baseline for that PC committed to `benchmarks/baselines.jsonl` (open file, reason in progress.md) and the numbers in progress.md; no existing baseline is re-recorded.",
+        "On the owner's PC in Release the scenario exits 0 within the 70 ms median budget, with the first baseline for that PC committed to `benchmarks/baselines.jsonl` (open file, reason in progress.md) and the numbers in progress.md; no existing baseline is re-recorded.",
         "The scenario joins the nightly CI benchmark job, shown by running the nightly job's own bench command locally and finding the scenario in its JSON output.",
         "`git grep` shows that no engine file, test helper or base-pack file names the sample data mod or TestMod, with the command and its output in progress.md.",
         "`pwsh scripts/check.ps1 -Full` is green here, and green in `../tradegame-game` built against this worktree with no file in that repo changed: the command, its output and that repo's `git status` are recorded in progress.md."
       ],
       "depends": ["T6"],
       "passes": false,
-      "blocked_by": "Q11"
+      "blocked_by": null
     },
     {
       "id": "T8",
