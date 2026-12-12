@@ -2532,3 +2532,53 @@ re-recorded.
 ### Follow-ups
 - None new. The `sprites-load` median headroom follow-up from T11 stands, and this task's CLI look is one
   more data point for it.
+
+## 2026-12-12 - T13: a split upload's rows land where they belong
+
+`tests/Economicon.Render.Tests/TextureUploadTests.cs` gains
+`Frames_AfterASplitUploadFinishes_DrawEveryTexelFromTheRowItWasGivenIn`. It makes a renderer of its own at the
+smallest per-frame upload limit a renderer takes (16,384 bytes, one row of the largest texture it allows),
+creates a 64 by 256 texture whose every pixel records its own row and column as `(row, column, 255, 255)`,
+pumps frames until it is ready, then draws it one pixel to one texel with point sampling into a 64 by 256
+offscreen target and asserts the readback equals the source array byte for byte. 256-byte rows at that limit
+go 64 to a frame, so the upload takes exactly four chunks; the test also keeps the existing shape of the
+largest-texture assertions (`frames >= 4` chunks, `most == 16384` bytes in any one frame).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 34.0s (build 10.0s, tests (fast) 21.1s,
+guard scan 2.8s). The fixture runs 10 of 10 in 87 ms, so the new test stays well inside the fast tier (the
+adversary's own probe was 291 ms).
+
+**The mutation it was written for.** With `y = (uint)chunk.FirstRow` replaced by `y = 0` in
+`TextureUploads.Record` (`src/Economicon.Render/TextureUploads.cs:244`), the fixture goes 1 failed / 9 passed:
+only the new test fails, at index 0 of the readback (expected row 0, read row 192 - the last chunk written
+over the first). That is adversary round 1 finding 3 exactly: every other suite stayed green under the
+mutation, so goal item 5's "once the upload is done the texture reads back exactly" had no proof on the split
+path, which is the only path the 4096 by 4096 case takes. The mutation was reverted with
+`git checkout -- src/Economicon.Render/TextureUploads.cs`; no `src/` file changed in this task.
+
+**What I looked at.** The test prints where the chunks landed, not only that they were right:
+`4 frames of at most 16384 bytes; the four chunks' first rows drew as rows 0, 64, 128, 192`. Each chunk's
+first row drew as its own row of the source, read off the GPU through `OffscreenTarget.ReadPixels`.
+`Frames_WhileTheLargestTextureIsStillUploading_AllocateNothingOnEitherThread` still passes, so both threads
+still allocate 0 bytes a frame while an upload is in flight.
+
+### Decisions
+- **Its own renderer at the smallest limit, not the fixture's.** Forcing a split with the default 2 MB limit
+  would need a texture of at least 2 MB (724 pixels a side), whose readback and compare cost far more than a
+  64 by 256 one. The smallest limit the renderer accepts is one row of the largest texture it allows, so a
+  64-wide texture splits at 64 rows a chunk and four chunks cost 65,536 bytes of compare. A renderer of its
+  own is also what T14 asks of the upload tests: this test cannot be charged another test's half-uploaded
+  texture, and cannot leave one for the next.
+- **Row and column in the pixels, not a counter.** `Numbered()` numbers texels by index, which a wrong row
+  offset could in principle still satisfy at a chunk boundary; `(row, column, 255, 255)` pins each pixel to
+  its row directly, and 64 by 256 keeps both inside a byte with no scaling.
+- **The shared helpers took parameters rather than being duplicated.** `FramesUntilReady` and
+  `DrawTheWholeTextureOverAClearedTarget` now take the renderer, target and pixel buffer; the fixture's own
+  callers pass its three. No assertion of theirs changed.
+
+### Notes for review
+- None added by this task: the guard scan's lines are the same set as before it (no test removed, renamed or
+  skipped, no setting, CI, API or golden file touched).
+
+### Follow-ups
+- None new.

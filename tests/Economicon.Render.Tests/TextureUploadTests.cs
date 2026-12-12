@@ -23,6 +23,13 @@ public class TextureUploadTests
     // The largest texture this renderer takes, whose upload cannot fit in one frame's share.
     private const int LargestSide = 4096;
 
+    // A texture whose upload is split over frames while staying inside a fast test: at the smallest
+    // per-frame limit a renderer takes (one row of the largest texture, 16,384 bytes), its 256-byte rows go
+    // 64 to a frame, so its 256 rows take four frames and four chunks of staging memory.
+    private const int SmallestUploadBytesPerFrame = LargestSide * OffscreenTarget.BytesPerPixel;
+    private const int SplitWidth = 64;
+    private const int SplitHeight = 256;
+
     private const int SpritesPerFrame = 2;
 
     // Enough measured frames that an allocation of a few bytes a frame could not be missed, and few enough
@@ -75,6 +82,13 @@ public class TextureUploadTests
     // them exactly here.
     private static int FramesForTheLargestTexture =>
         LargestSide * LargestSide * OffscreenTarget.BytesPerPixel / RendererSettings.DefaultUploadBytesPerFrame;
+
+    // How many chunks the split texture takes and how many rows each holds: its bytes at the smallest
+    // per-frame limit, which its rows divide exactly.
+    private static int ChunksForTheSplitTexture =>
+        SplitWidth * SplitHeight * OffscreenTarget.BytesPerPixel / SmallestUploadBytesPerFrame;
+
+    private static int RowsPerChunkOfTheSplitTexture => SplitHeight / ChunksForTheSplitTexture;
 
     [Test]
     public void CreateTexture_BeforeAFrameHasCarriedItsPixels_GivesATextureThatIsNotReady()
@@ -168,7 +182,7 @@ public class TextureUploadTests
     {
         using var texture = _renderer.CreateTexture(LargestSide, LargestSide, _largestPixels);
 
-        var (frames, most, total) = FramesUntilReady(texture);
+        var (frames, most, total) = FramesUntilReady(_renderer, _target, texture);
 
         TestContext.Out.WriteLine($"{frames} frames, at most {most} bytes in one of them, {total} in all");
         Assert.Multiple(() =>
@@ -182,6 +196,36 @@ public class TextureUploadTests
                 Is.EqualTo(RendererSettings.DefaultUploadBytesPerFrame),
                 "the most any one frame carried");
             Assert.That(frames, Is.GreaterThanOrEqualTo(FramesForTheLargestTexture));
+        });
+    }
+
+    [Test]
+    public void Frames_AfterASplitUploadFinishes_DrawEveryTexelFromTheRowItWasGivenIn()
+    {
+        using var renderer = new Renderer(_app, Settings with { UploadBytesPerFrame = SmallestUploadBytesPerFrame }, _log);
+        using var target = renderer.CreateOffscreenTarget(SplitWidth, SplitHeight);
+        var expected = RowAndColumnNumbered();
+        using var texture = renderer.CreateTexture(SplitWidth, SplitHeight, expected);
+        var drawn = new byte[expected.Length];
+
+        var (frames, most, _) = FramesUntilReady(renderer, target, texture);
+        DrawTheWholeTextureOverAClearedTarget(renderer, target, texture, drawn);
+
+        // The row each chunk's first row drew as, so a run says where the chunks landed and not only that
+        // they were right.
+        TestContext.Out.WriteLine(
+            $"{frames} frames of at most {most} bytes; the four chunks' first rows drew as rows "
+            + $"{RowDrawnAt(drawn, 0)}, {RowDrawnAt(drawn, RowsPerChunkOfTheSplitTexture)}, "
+            + $"{RowDrawnAt(drawn, 2 * RowsPerChunkOfTheSplitTexture)}, "
+            + $"{RowDrawnAt(drawn, 3 * RowsPerChunkOfTheSplitTexture)}");
+        Assert.Multiple(() =>
+        {
+            Assert.That(frames, Is.GreaterThanOrEqualTo(ChunksForTheSplitTexture), "the upload was split");
+            Assert.That(most, Is.EqualTo(SmallestUploadBytesPerFrame), "the most any one frame carried");
+
+            // Every pixel carries its own row and column, so a chunk the GPU copied to the wrong row of the
+            // texture shows here as the rows of another chunk, or as rows nothing ever wrote.
+            Assert.That(drawn, Is.EqualTo(expected));
         });
     }
 
@@ -247,21 +291,51 @@ public class TextureUploadTests
         return pixels;
     }
 
-    private FrameReport DrawTheWholeTextureOverAClearedTarget(Texture texture)
+    // Every pixel its own row and column, as (row, column, 255, 255): a chunk of rows that reached the GPU at
+    // another row of the texture cannot pass, however many rows the chunk held.
+    private static byte[] RowAndColumnNumbered()
     {
-        _renderer.BeginFrame(_target, ClearColour, clears: 1);
-        _renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(TextureWidth, TextureHeight));
-        _renderer.DrawSprite(
+        var pixels = new byte[SplitWidth * SplitHeight * OffscreenTarget.BytesPerPixel];
+        for (var row = 0; row < SplitHeight; row++)
+        {
+            for (var column = 0; column < SplitWidth; column++)
+            {
+                var at = ((row * SplitWidth) + column) * OffscreenTarget.BytesPerPixel;
+                pixels[at] = (byte)row;
+                pixels[at + 1] = (byte)column;
+                pixels[at + 2] = 255;
+                pixels[at + 3] = 255;
+            }
+        }
+
+        return pixels;
+    }
+
+    // Which row of the source a drawn row carries, which the source's red channel records.
+    private static byte RowDrawnAt(byte[] pixels, int row) =>
+        pixels[row * SplitWidth * OffscreenTarget.BytesPerPixel];
+
+    private FrameReport DrawTheWholeTextureOverAClearedTarget(Texture texture) =>
+        DrawTheWholeTextureOverAClearedTarget(_renderer, _target, texture, _pixels);
+
+    // Draws the texture one pixel to one texel over the whole target, so what reads back into
+    // <paramref name="pixels"/> is the texture's own pixels and nothing else.
+    private static FrameReport DrawTheWholeTextureOverAClearedTarget(
+        Renderer renderer, OffscreenTarget target, Texture texture, byte[] pixels)
+    {
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(texture.Width, texture.Height));
+        renderer.DrawSprite(
             RenderPass.Scene,
             texture,
             PointSampled,
             new Sprite(
                 Vector2.Zero,
-                new Vector2(TextureWidth, TextureHeight),
-                new TexelRect(0, 0, TextureWidth, TextureHeight),
+                new Vector2(texture.Width, texture.Height),
+                new TexelRect(0, 0, texture.Width, texture.Height),
                 White));
-        var report = _renderer.EndFrame();
-        _target.ReadPixels(_pixels);
+        var report = renderer.EndFrame();
+        target.ReadPixels(pixels);
         return report;
     }
 
@@ -272,15 +346,16 @@ public class TextureUploadTests
     }
 
     // How many frames the texture took, the most any one of them carried, and what they carried in all.
-    private (int Frames, int Most, long Total) FramesUntilReady(Texture texture)
+    private static (int Frames, int Most, long Total) FramesUntilReady(
+        Renderer renderer, OffscreenTarget target, Texture texture)
     {
         var frames = 0;
         var most = 0;
         var total = 0L;
         while (!texture.IsReady && frames < 4 * FramesForTheLargestTexture)
         {
-            _renderer.BeginFrame(_target, ClearColour, clears: 1);
-            var report = _renderer.EndFrame();
+            renderer.BeginFrame(target, ClearColour, clears: 1);
+            var report = renderer.EndFrame();
             most = Math.Max(most, report.UploadedBytes);
             total += report.UploadedBytes;
             frames++;

@@ -218,7 +218,7 @@
         "The frame thread and the staging thread still allocate 0 bytes per frame while an upload is in flight (`Allocation.MeasureEveryThread`), and the fast check is green."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 3. The existing upload tests count bytes a frame and check the texture becomes ready, never what the pixels are afterwards, so a wrong row offset in a multi-frame upload is invisible. A small texture (for example 64 by 256 at a 16,384-byte limit) keeps the test in the fast tier; the adversary's probe ran in 291 ms."
     },
