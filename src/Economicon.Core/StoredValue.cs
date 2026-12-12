@@ -44,6 +44,21 @@ public readonly record struct StoredValue
     /// The value as text: the digits of a whole number or of a dense content ID, and the ten decimal places
     /// of <see cref="Fixed64.ToString"/> for an exact fraction.
     /// </summary>
+    /// <summary>
+    /// The kind as the name of the C# type a store of it holds, which is the name the engine already refuses
+    /// a column by and the word a field image writes for its element type.
+    /// </summary>
+    /// <param name="kind">The kind to name.</param>
+    /// <returns>The type name, for the text that says what a column or a field holds.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">No value is of that kind.</exception>
+    public static string TextOf(StoredValueKind kind) => kind switch
+    {
+        StoredValueKind.WholeNumber => "long",
+        StoredValueKind.ExactFraction => "Fixed64",
+        StoredValueKind.ContentReference => "ContentRef",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "No value held in a world is of that kind."),
+    };
+
     public override string ToString() => Kind == StoredValueKind.ExactFraction
         ? Fixed64.FromRaw(_raw).ToString()
         : _raw.ToString(CultureInfo.InvariantCulture);

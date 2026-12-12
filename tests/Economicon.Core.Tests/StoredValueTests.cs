@@ -96,6 +96,20 @@ public class StoredValueTests
         Assert.That(Encoding.UTF8.GetString(stream.ToArray()), Is.EqualTo("{\"value\":2.5000000000}"));
     }
 
+    [TestCase(StoredValueKind.WholeNumber, "long")]
+    [TestCase(StoredValueKind.ExactFraction, "Fixed64")]
+    [TestCase(StoredValueKind.ContentReference, "ContentRef")]
+    public void TextOf_EachKind_NamesTheTypeAColumnOfThatKindHolds(StoredValueKind kind, string expected) =>
+        Assert.That(StoredValue.TextOf(kind), Is.EqualTo(expected));
+
+    [Test]
+    public void TextOf_NoKindAValueCanBe_IsRefusedNamingIt()
+    {
+        var refusal = Assert.Throws<ArgumentOutOfRangeException>(() => StoredValue.TextOf((StoredValueKind)9));
+
+        Assert.That(refusal.Message, Does.Contain("9"));
+    }
+
     private static string JsonOf(params StoredValue[] values)
     {
         using var stream = new MemoryStream();
