@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
-using Economicon.Content;
 using NUnit.Framework;
 using SampleBasePack;
 using TestMod;
@@ -111,7 +110,7 @@ public class ContentIdsCommandTests
     {
         using var folder = PackFolder.Create();
 
-        var run = Run(Asking(folder, "--json"), defTypes: null);
+        var run = Run(Asking(folder, "--json"), ModuleCatalog.OfTheEngine);
 
         using var report = JsonDocument.Parse(run.Output);
         Assert.Multiple(() =>
@@ -179,13 +178,10 @@ public class ContentIdsCommandTests
         }
         """;
 
-    private static DefTypeRegistry Registered()
-    {
-        var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
-        WidgetPack.Register(registry);
-        return registry;
-    }
+    /// <summary>
+    /// The modules whose def types the run has: the only place a verb's def types come from, as a mod's are.
+    /// </summary>
+    private static ModuleCatalog Catalog() => new(() => new SampleModule(), () => new WidgetModule());
 
     private static string[] NamesIn(JsonElement ids) =>
         [.. ids.GetProperty("shown").EnumerateArray().Select(entry => entry.GetProperty("id").GetString()!)];
@@ -202,14 +198,14 @@ public class ContentIdsCommandTests
     /// exists, so there is no command line that shows this (.claude/rules/visibility.md).
     /// </summary>
     private static (int ExitCode, string Output, string Error) Run(string[] arguments) =>
-        Run(arguments, Registered());
+        Run(arguments, Catalog());
 
     private static (int ExitCode, string Output, string Error) Run(
-        string[] arguments, DefTypeRegistry? defTypes)
+        string[] arguments, ModuleCatalog catalog)
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
-        var exitCode = Program.Run(arguments, output, error, defTypes);
+        var exitCode = Program.Run(arguments, output, error, TimeProvider.System, catalog);
         TestContext.Out.WriteLine($"econ {string.Join(' ', arguments)} -> {exitCode}");
         TestContext.Out.WriteLine(output.ToString());
         return (exitCode, output.ToString(), error.ToString());

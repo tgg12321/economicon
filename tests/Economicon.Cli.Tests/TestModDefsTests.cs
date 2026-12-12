@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using Economicon.Content;
+using Economicon.Sim;
 using Economicon.Core;
 using NUnit.Framework;
 using SampleBasePack;
@@ -283,13 +284,16 @@ public class TestModDefsTests
     /// <summary>
     /// A registry holding the base pack's def types and the mod's, each through the one public call.
     /// </summary>
-    private static DefTypeRegistry Registered()
-    {
-        var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
-        WidgetPack.Register(registry);
-        return registry;
-    }
+    /// <summary>
+    /// The modules whose def types the run has: the only place a verb's def types come from, as a mod's are.
+    /// </summary>
+    private static ModuleCatalog Catalog() => new(() => new SampleModule(), () => new WidgetModule());
+
+    /// <summary>
+    /// The def types those same modules bring, for a load that is driven without the verb.
+    /// </summary>
+    private static DefTypeRegistry Registered() =>
+        ModuleDefTypes.Of(new SampleModule(), new WidgetModule());
 
     private static (int ExitCode, string Output, string Error) RunDef(NamespacedId id, params string[] packs)
         => Ran(["content", "def", "--id", id.ToString(), .. packs, "--json"]);
@@ -301,7 +305,7 @@ public class TestModDefsTests
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
-        var exitCode = Program.Run(arguments, output, error, Registered());
+        var exitCode = Program.Run(arguments, output, error, TimeProvider.System, Catalog());
         TestContext.Out.WriteLine($"econ {string.Join(' ', arguments)} -> {exitCode}");
         TestContext.Out.WriteLine(output.ToString());
         return (exitCode, output.ToString(), error.ToString());

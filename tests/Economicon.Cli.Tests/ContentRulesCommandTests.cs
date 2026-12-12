@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
-using Economicon.Content;
 using NUnit.Framework;
 using SampleBasePack;
 
@@ -34,7 +33,7 @@ public class ContentRulesCommandTests
     public void ContentRules_APackSetWhoseDefsCarryRules_PrintsEachByDefAndFieldWithItsPlace()
     {
         using var folder = PackFolder.Create();
-        var run = Run(TheSetWith(folder, @"""output"": ""self.rate * 3.0 - 1.0"""), Registered());
+        var run = Run(TheSetWith(folder, @"""output"": ""self.rate * 3.0 - 1.0"""), Catalog());
 
         using var report = JsonDocument.Parse(run.Output);
         var rules = report.RootElement.GetProperty("rules");
@@ -59,7 +58,7 @@ public class ContentRulesCommandTests
     public void ContentRules_ARuleOfTheSet_PrintsItsCompiledStepsEachWithWhereItCameFrom()
     {
         using var folder = PackFolder.Create();
-        var run = Run(TheSetWith(folder, @"""output"": ""self.rate * 3.0 - 1.0"""), Registered());
+        var run = Run(TheSetWith(folder, @"""output"": ""self.rate * 3.0 - 1.0"""), Catalog());
 
         using var report = JsonDocument.Parse(run.Output);
         var compiled = report.RootElement.GetProperty("rules").GetProperty("shown")[1].GetProperty("compiled");
@@ -80,7 +79,7 @@ public class ContentRulesCommandTests
     {
         using var folder = PackFolder.Create();
         var run = Run(
-            [.. TheSetWith(folder, @"""output"": ""self.rate * 3.0 - 1.0"""), "--limit", "1"], Registered());
+            [.. TheSetWith(folder, @"""output"": ""self.rate * 3.0 - 1.0"""), "--limit", "1"], Catalog());
 
         using var report = JsonDocument.Parse(run.Output);
         var rules = report.RootElement.GetProperty("rules");
@@ -98,7 +97,7 @@ public class ContentRulesCommandTests
     {
         using var folder = PackFolder.Create();
         var run = Run(
-            [.. TheSetWith(folder, @"""output"": ""self.rate * 3.0 - 1.0"""), "--skip", "1"], Registered());
+            [.. TheSetWith(folder, @"""output"": ""self.rate * 3.0 - 1.0"""), "--skip", "1"], Catalog());
 
         using var report = JsonDocument.Parse(run.Output);
         var rules = report.RootElement.GetProperty("rules");
@@ -116,7 +115,7 @@ public class ContentRulesCommandTests
     public void ContentRules_WithNoDefTypesHandedIn_SaysTheDefsWereNotCheckedAndListsNoRule()
     {
         using var folder = PackFolder.Create();
-        var run = Run(TheSetWith(folder, @"""output"": ""self.rate * 3.0 - 1.0"""), defTypes: null);
+        var run = Run(TheSetWith(folder, @"""output"": ""self.rate * 3.0 - 1.0"""), ModuleCatalog.OfTheEngine);
 
         using var report = JsonDocument.Parse(run.Output);
         Assert.Multiple(() =>
@@ -132,7 +131,7 @@ public class ContentRulesCommandTests
     public void ContentRules_ABrokenRuleInTheMod_ExitsOneAndReportsItWithTheModsPackFileAndLine()
     {
         using var folder = PackFolder.Create();
-        var run = Run(TheSetWith(folder, @"""output"": ""self.rate * % 3.0"""), Registered());
+        var run = Run(TheSetWith(folder, @"""output"": ""self.rate * % 3.0"""), Catalog());
 
         using var report = JsonDocument.Parse(run.Output);
         var only = report.RootElement.GetProperty("errors").GetProperty("shown")[0];
@@ -152,7 +151,7 @@ public class ContentRulesCommandTests
     public void ContentRules_WithoutJson_PrintsATotalAndOneLinePerRule()
     {
         using var folder = PackFolder.Create();
-        var run = Run(Asking(folder, @"""output"": ""self.rate * 3.0 - 1.0"""), Registered());
+        var run = Run(Asking(folder, @"""output"": ""self.rate * 3.0 - 1.0"""), Catalog());
 
         Assert.Multiple(() =>
         {
@@ -166,7 +165,7 @@ public class ContentRulesCommandTests
     [Test]
     public void ContentRules_WithNoPackToRead_IsAUsageErrorNamingTheVerb()
     {
-        var run = Run(["content", "rules", "--json"], Registered());
+        var run = Run(["content", "rules", "--json"], Catalog());
 
         Assert.Multiple(() =>
         {
@@ -207,12 +206,10 @@ public class ContentRulesCommandTests
         }
         """;
 
-    private static DefTypeRegistry Registered()
-    {
-        var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
-        return registry;
-    }
+    /// <summary>
+    /// The modules whose def types the run has: the only place a verb's def types come from, as a mod's are.
+    /// </summary>
+    private static ModuleCatalog Catalog() => new(() => new SampleModule());
 
     private static string[] Defs(JsonElement rules) =>
         [.. rules.GetProperty("shown").EnumerateArray().Select(rule => rule.GetProperty("def").GetString()!)];
@@ -223,11 +220,11 @@ public class ContentRulesCommandTests
     /// so there is no command line that shows this (.claude/rules/visibility.md).
     /// </summary>
     private static (int ExitCode, string Output, string Error) Run(
-        string[] arguments, DefTypeRegistry? defTypes)
+        string[] arguments, ModuleCatalog catalog)
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
-        var exitCode = Program.Run(arguments, output, error, defTypes);
+        var exitCode = Program.Run(arguments, output, error, TimeProvider.System, catalog);
         TestContext.Out.WriteLine($"econ {string.Join(' ', arguments)} -> {exitCode}");
         TestContext.Out.WriteLine(output.ToString());
         return (exitCode, output.ToString(), error.ToString());

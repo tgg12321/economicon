@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text;
 using Economicon.Content;
 using Economicon.Platform;
+using Economicon.Sim;
 
 namespace Economicon.Cli;
 
@@ -55,8 +56,7 @@ internal static class InputFrameBindings
     public static InputBindings Loaded()
     {
         var folder = WritePack();
-        var registry = new DefTypeRegistry();
-        registry.Add<InputBindingDef>(InputBindings.DefType, InputFrameDefs.Default);
+        var registry = ModuleDefTypes.Of(new InputFrameModule());
         var bindings = new InputBindings();
         using var packs = PackSet.Open([folder]);
         var load = ContentLoad.Of(packs, registry, new RuleValueCatalogue([]), bindings.Load);

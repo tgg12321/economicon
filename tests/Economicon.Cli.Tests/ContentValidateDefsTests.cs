@@ -54,7 +54,7 @@ public class ContentValidateDefsTests
     [Test]
     public void ContentValidate_TheSampleBasePack_ExitsZero_AndSaysTheDefsWereChecked()
     {
-        var run = Run(["content", "validate", BasePack.Folder, "--json"], Registered());
+        var run = Run(["content", "validate", BasePack.Folder, "--json"], Catalog());
 
         using var report = JsonDocument.Parse(run.Output);
         Assert.Multiple(() =>
@@ -71,7 +71,7 @@ public class ContentValidateDefsTests
     [Test]
     public void ContentValidate_WithNoDefTypesHandedIn_ExitsZero_AndSaysTheDefsWereNotChecked()
     {
-        var run = Run(["content", "validate", BasePack.Folder, "--json"], defTypes: null);
+        var run = Run(["content", "validate", BasePack.Folder, "--json"], ModuleCatalog.OfTheEngine);
 
         using var report = JsonDocument.Parse(run.Output);
         Assert.Multiple(() =>
@@ -97,7 +97,7 @@ public class ContentValidateDefsTests
         using var folder = PackFolder.Create();
         var pack = folder.Pack("base", PackFolder.Manifest("base"), (Things, DefsSeededWith(seed)));
 
-        var run = Run(["content", "validate", pack, "--json"], Registered());
+        var run = Run(["content", "validate", pack, "--json"], Catalog());
 
         using var report = JsonDocument.Parse(run.Output);
         var errors = report.RootElement.GetProperty("errors");
@@ -132,7 +132,7 @@ public class ContentValidateDefsTests
         using var folder = PackFolder.Create();
         var pack = folder.Pack("base", PackFolder.Manifest("base"), (Things, DefsSeededWith(seed)));
 
-        var run = Run(["content", "validate", pack, "--json"], Registered());
+        var run = Run(["content", "validate", pack, "--json"], Catalog());
 
         using var report = JsonDocument.Parse(run.Output);
         var errors = report.RootElement.GetProperty("errors");
@@ -160,7 +160,7 @@ public class ContentValidateDefsTests
         using var folder = PackFolder.Create();
         var pack = folder.Pack("base", PackFolder.Manifest("base"), (Things, DefsSeededWith("a def file nobody closed")));
 
-        var run = Run(["content", "validate", pack, "--json"], Registered());
+        var run = Run(["content", "validate", pack, "--json"], Catalog());
 
         using var report = JsonDocument.Parse(run.Output);
         var only = Shown(report.RootElement.GetProperty("errors"), 0);
@@ -184,7 +184,7 @@ public class ContentValidateDefsTests
         var pack = folder.Pack(
             "base", PackFolder.Manifest("base"), (Things, DefsSeededWith("a parent no pack declares")));
 
-        var run = Run(["content", "validate", pack, "--json"], Registered());
+        var run = Run(["content", "validate", pack, "--json"], Catalog());
 
         using var report = JsonDocument.Parse(run.Output);
         var errors = report.RootElement.GetProperty("errors");
@@ -208,7 +208,7 @@ public class ContentValidateDefsTests
         using var folder = PackFolder.Create();
         var pack = folder.Pack("base", PackFolder.Manifest("base"), FaultyFiles());
 
-        var run = Run(["content", "validate", pack, "--json"], Registered());
+        var run = Run(["content", "validate", pack, "--json"], Catalog());
 
         Assert.Multiple(() =>
         {
@@ -223,7 +223,7 @@ public class ContentValidateDefsTests
         using var folder = PackFolder.Create();
         var pack = folder.Pack("base", PackFolder.Manifest("base"), SoundFiles());
 
-        var run = Run(["content", "validate", pack, "--json"], Registered());
+        var run = Run(["content", "validate", pack, "--json"], Catalog());
 
         using var report = JsonDocument.Parse(run.Output);
         Assert.Multiple(() =>
@@ -246,7 +246,7 @@ public class ContentValidateDefsTests
             ("defs/broken.json", DefsSeededWith("a def file nobody closed")),
             (Things, DefsSeededWith("a count with a fraction")));
 
-        var run = Run(["content", "validate", pack, "--json"], Registered());
+        var run = Run(["content", "validate", pack, "--json"], Catalog());
 
         Assert.That(KindsReported(run.Output), Is.EqualTo(BrokenFileThenTheOtherFault));
     }
@@ -257,7 +257,7 @@ public class ContentValidateDefsTests
         using var folder = PackFolder.Create();
         var pack = folder.Pack("base", PackFolder.Manifest("base"), (Things, DefsSeededWith("two faults at once")));
 
-        var run = Run(["content", "validate", pack, "--json"], Registered());
+        var run = Run(["content", "validate", pack, "--json"], Catalog());
 
         Assert.That(KindsReported(run.Output), Is.EqualTo(TheNumberThenTheWrongType));
     }
@@ -270,7 +270,7 @@ public class ContentValidateDefsTests
         using var folder = PackFolder.Create();
         var pack = folder.Pack("base", """{ "id": "base", """, (Things, DefsSeededWith("a count with a fraction")));
 
-        var run = Run(["content", "validate", pack, "--json"], Registered());
+        var run = Run(["content", "validate", pack, "--json"], Catalog());
 
         using var report = JsonDocument.Parse(run.Output);
         Assert.Multiple(() =>
@@ -294,7 +294,7 @@ public class ContentValidateDefsTests
         var early = folder.Pack(
             "zzz", PackFolder.Manifest("zzz.base"), (Things, DefsSeededWith("a field of the wrong type")));
 
-        var run = Run(["content", "validate", late, early, "--json"], Registered());
+        var run = Run(["content", "validate", late, early, "--json"], Catalog());
 
         Assert.That(PacksReported(run.Output), Is.EqualTo(TheBasePackThenTheMod));
     }
@@ -305,8 +305,8 @@ public class ContentValidateDefsTests
         using var folder = PackFolder.Create();
         var pack = folder.Pack("base", PackFolder.Manifest("base"), FaultyFiles());
 
-        var first = Run(["content", "validate", pack, "--json"], Registered());
-        var second = Run(["content", "validate", pack, "--json"], Registered());
+        var first = Run(["content", "validate", pack, "--json"], Catalog());
+        var second = Run(["content", "validate", pack, "--json"], Catalog());
 
         Assert.That(second.Output, Is.EqualTo(first.Output));
     }
@@ -317,10 +317,10 @@ public class ContentValidateDefsTests
     {
         using var folder = PackFolder.Create();
         var pack = folder.Pack("base", PackFolder.Manifest("base"), FaultyFiles());
-        var invariant = Run(["content", "validate", pack, "--json"], Registered());
+        var invariant = Run(["content", "validate", pack, "--json"], Catalog());
 
         using var turkish = new WhileTheCultureIs(new CultureInfo("tr-TR"));
-        var run = Run(["content", "validate", pack, "--json"], Registered());
+        var run = Run(["content", "validate", pack, "--json"], Catalog());
 
         Assert.That(run.Output, Is.EqualTo(invariant.Output));
     }
@@ -331,7 +331,7 @@ public class ContentValidateDefsTests
         using var folder = PackFolder.Create();
         var pack = folder.Pack("base", PackFolder.Manifest("base"), FaultyFiles());
 
-        var run = Run(["content", "validate", pack, "--json", "--limit", "2", "--skip", "3"], Registered());
+        var run = Run(["content", "validate", pack, "--json", "--limit", "2", "--skip", "3"], Catalog());
 
         using var report = JsonDocument.Parse(run.Output);
         var errors = report.RootElement.GetProperty("errors");
@@ -350,7 +350,7 @@ public class ContentValidateDefsTests
         using var folder = PackFolder.Create();
         var pack = folder.Pack("base", PackFolder.Manifest("base"), (Things, DefsSeededWith("a count with a fraction")));
 
-        var run = Run(["content", "validate", pack], Registered());
+        var run = Run(["content", "validate", pack], Catalog());
 
         Assert.Multiple(() =>
         {
@@ -433,12 +433,10 @@ public class ContentValidateDefsTests
     /// A registry holding the sample pack's def types, registered through the one public call a mod's def
     /// type goes through as well.
     /// </summary>
-    private static DefTypeRegistry Registered()
-    {
-        var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
-        return registry;
-    }
+    /// <summary>
+    /// The modules whose def types the run has: the only place a verb's def types come from, as a mod's are.
+    /// </summary>
+    private static ModuleCatalog Catalog() => new(() => new SampleModule());
 
     private static JsonElement Shown(JsonElement listing, int index) => listing.GetProperty("shown")[index];
 
@@ -466,11 +464,11 @@ public class ContentValidateDefsTests
     /// (.claude/rules/visibility.md; progress.md, T6).
     /// </summary>
     private static (int ExitCode, string Output, string Error) Run(
-        string[] arguments, DefTypeRegistry? defTypes)
+        string[] arguments, ModuleCatalog catalog)
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
-        var exitCode = Program.Run(arguments, output, error, defTypes);
+        var exitCode = Program.Run(arguments, output, error, TimeProvider.System, catalog);
         TestContext.Out.WriteLine($"econ {string.Join(' ', arguments)} -> {exitCode}");
         TestContext.Out.WriteLine(output.ToString());
         return (exitCode, output.ToString(), error.ToString());

@@ -16,14 +16,16 @@ namespace Economicon.Cli;
 internal static partial class ContentCommand
 {
     /// <summary>
-    /// Runs one <c>econ content</c> command line. <paramref name="defTypes"/> are the def types the packs'
-    /// defs are checked against, or null when none were handed in: without them nothing says what fields a
-    /// def has, so stage (b) is reported as not run rather than reporting every def of every pack as one of a
-    /// type nobody registered.
+    /// Runs one <c>econ content</c> command line. <paramref name="defTypes"/> are the def types the modules
+    /// of the run's catalog brought, which is where every def type comes from. Where no module brought one,
+    /// nothing says what fields a def has, so stage (b) is reported as not run rather than reporting every
+    /// def of every pack as one of a type nobody registered.
     /// </summary>
     public static int Run(
-        string[] options, TextWriter output, TextWriter error, DefTypeRegistry? defTypes = null)
+        string[] options, TextWriter output, TextWriter error, DefTypeRegistry defTypes)
     {
+        ArgumentNullException.ThrowIfNull(defTypes);
+
         if (ContentOptions.Parse(options) is not { } asked)
         {
             return Usage(error, options);
@@ -57,7 +59,7 @@ internal static partial class ContentCommand
             // The values a rule may name are a game's modules' to register, and this verb runs no game, so
             // the catalogue it hands in is empty: a pack whose rules name only their own def's fields loads,
             // and a modifier or an effect is reported as naming a value nothing registered (goal.md, Risks).
-            var load = defTypes is not null && asked.Verb != ContentVerb.File
+            var load = defTypes.Count > 0 && asked.Verb != ContentVerb.File
                 ? ContentLoad.Of(packs, defTypes, new RuleValueCatalogue([]))
                 : null;
 
@@ -87,7 +89,7 @@ internal static partial class ContentCommand
     }
 
     private static ContentReport Reported(
-        ContentOptions asked, PackSet packs, ContentLoad? load, DefTypeRegistry? defTypes) => new()
+        ContentOptions asked, PackSet packs, ContentLoad? load, DefTypeRegistry defTypes) => new()
         {
             Ok = load?.Ok ?? packs.Ok,
             GameVersion = asked.Game?.ToString(),

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
 
@@ -53,6 +54,21 @@ public sealed class ModuleCatalog
 
     /// <summary>Every module in the catalog as <c>pack:name version</c>, in the order it was handed in.</summary>
     internal string NamesWithVersions => string.Join(", ", _modules.Select(module => module.ToString()));
+
+    /// <summary>
+    /// The def types the catalog's modules bring, gathered before anything is loaded: a verb that reads
+    /// content has no world, so this is where its def types come from and nothing is handed in beside it.
+    /// </summary>
+    internal DefTypeRegistry DefTypes()
+    {
+        var modules = new IModule[_modules.Length];
+        for (var i = 0; i < modules.Length; i++)
+        {
+            modules[i] = _modules[i].New();
+        }
+
+        return ModuleDefTypes.Of(modules);
+    }
 
     /// <summary>
     /// Makes the module of this ID, or answers null where the catalog has none. This is what a replay is

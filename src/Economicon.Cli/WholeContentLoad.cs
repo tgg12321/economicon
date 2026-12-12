@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Content;
+using Economicon.Sim;
 using Economicon.Core;
 
 namespace Economicon.Cli;
@@ -70,7 +71,7 @@ public sealed class WholeContentLoad
 
         // Registered once, here in the start, as content-read registers them: a tick measures the load a
         // game runs and not the registration it does once at launch.
-        _defTypes = ContentReadLoad.DefTypeRegistry();
+        _defTypes = ModuleDefTypes.Of(new ContentReadModule());
     }
 
     /// <summary>

@@ -272,7 +272,7 @@ Economicon.Content.DefSet.Errors.get -> System.Collections.Immutable.ImmutableAr
 Economicon.Content.DefSet.Ok.get -> bool
 Economicon.Content.DefTypeRegistry
 Economicon.Content.DefTypeRegistry.Add<TDef>(Economicon.Core.NamespacedId typeId, System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver! metadata) -> void
-Economicon.Content.DefTypeRegistry.DefTypeRegistry() -> void
+Economicon.Content.DefTypeRegistry.Count.get -> int
 Economicon.Content.FolderPack
 Economicon.Content.IRuleValues
 Economicon.Content.IRuleValues.Column(int value, int firstRow, int count) -> System.ReadOnlySpan<long>

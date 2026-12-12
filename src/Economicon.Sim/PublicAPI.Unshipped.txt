@@ -19,6 +19,7 @@ Economicon.Sim.IModule
 Economicon.Sim.IModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
 Economicon.Sim.IModule.Id.get -> Economicon.Core.NamespacedId
 Economicon.Sim.IModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
+Economicon.Sim.IModule.RegisterDefTypes(Economicon.Content.DefTypeRegistry! defTypes) -> void
 Economicon.Sim.IModule.Version.get -> Economicon.Sim.ModuleVersion
 Economicon.Sim.ISystem
 Economicon.Sim.ISystem.Run(in Economicon.Sim.SystemContext context) -> void
@@ -639,3 +640,5 @@ static Economicon.Sim.PublishLoadModule.MoveId.get -> Economicon.Core.Namespaced
 static Economicon.Sim.PublishLoadModule.NorthId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.PublishLoadModule.PlacesId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.PublishLoadModule.WeightId.get -> Economicon.Core.NamespacedId
+Economicon.Sim.ModuleDefTypes
+static Economicon.Sim.ModuleDefTypes.Of(params System.ReadOnlySpan<Economicon.Sim.IModule!> modules) -> Economicon.Content.DefTypeRegistry!

@@ -275,7 +275,9 @@ public class PatchedContentLoadTests
         string[] arguments = ["content", "def", "--id", id, _contentFolder, _modFolder, "--json"];
         using var output = new StringWriter();
         using var error = new StringWriter();
-        var exitCode = Program.Run(arguments, output, error, ContentReadLoad.DefTypeRegistry());
+        var exitCode = Program.Run(
+            arguments, output, error, TimeProvider.System,
+            new ModuleCatalog(() => new ContentReadModule()));
         TestContext.Out.WriteLine($"econ content def --id {id} -> {exitCode}");
         return (exitCode, output.ToString(), error.ToString());
     }

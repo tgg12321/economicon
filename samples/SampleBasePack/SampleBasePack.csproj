@@ -6,10 +6,13 @@
     <EconomiconSimTier>L</EconomiconSimTier>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Nothing but the public API a game or a mod has: the numbers and IDs defs are made of, and the
-         registry def types are registered through. -->
+    <!-- Nothing but the public API a game or a mod has: the numbers and IDs defs are made of, the registry
+         def types are registered through, and the module they are declared in. -->
     <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
     <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
+    <!-- A pack that brings def types declares them in a module, as a mod does: that is the only way a def
+         type reaches the engine (work/m3-world-content, T1). -->
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The pack ships beside the binaries, as a game's own content pack does, so whatever loads it finds it

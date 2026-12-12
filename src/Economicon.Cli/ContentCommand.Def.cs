@@ -15,12 +15,12 @@ internal static partial class ContentCommand
     /// <summary>
     /// The def called <paramref name="id"/> as this run loaded it, or null when no def of that name is
     /// loaded - which includes a load that found a fault, because nothing loads from content a stage
-    /// refused, and a run that was handed no def types at all.
+    /// refused, and a run whose modules brought no def types at all.
     /// </summary>
     private static DefPrinted? Printed(
-        ContentOptions asked, ContentLoad? load, DefTypeRegistry? defTypes, NamespacedId id)
+        ContentOptions asked, ContentLoad? load, DefTypeRegistry defTypes, NamespacedId id)
     {
-        if (load?.Database is not { } database || defTypes is null || !database.TryGetSlot(id, out var slot))
+        if (load?.Database is not { } database || !database.TryGetSlot(id, out var slot))
         {
             return null;
         }

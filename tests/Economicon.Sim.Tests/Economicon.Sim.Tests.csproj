@@ -12,5 +12,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <!-- The sample base pack's module: what a module that brings def types looks like, which the def-type
+         registration tests register from rather than declaring a def record of their own. -->
+    <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
   </ItemGroup>
 </Project>

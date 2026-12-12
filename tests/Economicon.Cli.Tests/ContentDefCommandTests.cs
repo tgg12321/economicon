@@ -2,7 +2,6 @@
 
 using System.Globalization;
 using System.Text.Json;
-using Economicon.Content;
 using Economicon.Core.Tests;
 using NUnit.Framework;
 using SampleBasePack;
@@ -314,15 +313,10 @@ public class ContentDefCommandTests
         """;
 
     /// <summary>
-    /// A registry holding the sample pack's def types, registered through the one public call a mod's def
-    /// type goes through as well.
+    /// A catalog of the one module that brings the sample pack's def types, which is how a mod's def types
+    /// reach a verb as well: the verb takes its def types from the modules and nothing else.
     /// </summary>
-    private static DefTypeRegistry Registered()
-    {
-        var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
-        return registry;
-    }
+    private static ModuleCatalog Catalog() => new(() => new SampleModule());
 
     private static (int ExitCode, string Output, string Error) Run(string pack, string id, params string[] paging)
         => Run(["content", "def", "--id", id, pack, "--json", .. paging]);
@@ -335,7 +329,7 @@ public class ContentDefCommandTests
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
-        var exitCode = Program.Run(arguments, output, error, Registered());
+        var exitCode = Program.Run(arguments, output, error, TimeProvider.System, Catalog());
         TestContext.Out.WriteLine($"econ {string.Join(' ', arguments)} -> {exitCode}");
         TestContext.Out.WriteLine(output.ToString());
         return (exitCode, output.ToString(), error.ToString());
