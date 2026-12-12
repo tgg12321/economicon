@@ -1574,3 +1574,63 @@ moves them rather than breaking them silently.
 that value reaches `new EntityIdAllocator(...)` and comes out as `ArgumentOutOfRangeException` rather than the
 `WorldLoadException` its neighbours raise. Nothing in the repo reaches it now that the replay path is guarded,
 so it is a follow-up, not a task.
+
+## T13: the per-store hash off in the runs a budget is measured on (2026-12-12)
+
+`HashesEveryStoreEveryTick` was set nowhere outside its declaration, so every world `econ bench` built hashed
+every store on every tick - the cadence a development run has, not the one a release run has (adversary round
+1, finding 5; goal.md's first *Done when* item). Every host that leaves the store access check out now leaves
+this out with it: the suite's own const beside `ChecksStoreAccess` (`EngineSuite.cs`), used by the six worlds
+it builds (`diag-load`, `schedule-load`, `entity-load`, `publish-load`, `core-load`, `command-load`), and the
+three hosts that build a world of their own: `CoreLoadWorlds`, `AutosaveLoad` and `CoreLoadTrail`.
+
+**The cadence changes no number and no hash here, and now that is measured rather than assumed.** Every world
+these hosts build checkpoints every tick (`CoreLoadHashesEveryTick = 1`, a literal 1 in `AutosaveLoad` and
+`CoreLoadTrail`, the default 1 elsewhere), and `World.Tick` only consults the per-store intervals on a tick no
+checkpoint falls on (`World.Tick.cs:77`): `tick % CheckpointInterval == 0` records every store, else
+`HashTheStoresDueAt(tick)`. So the interval array the switch fills is never read, and a checkpoint hashes
+every store whatever its interval. What the switch does change is what the release cadence *would* cost once a
+scenario checkpoints less often than every tick - which is the point of measuring the release path.
+
+**Evidence.**
+
+- Fast check: `GREEN in 33.1s` (build 10.9 s, fast tests 19.2 s, guard scan 3.0 s). No new note for review:
+  the twelve notes listed are T1-T12's, already reasoned above.
+- `Scenarios_ThatRunAWorld_BuildItNotToHashEveryStoreEveryTick` (EngineSuiteTests): both suite worlds a
+  started scenario builds say they do not hash every store every tick, and say nothing before they start. Two
+  new `EngineSuite` properties carry it, beside the `*ChecksStoreAccess` pair the store access clause uses.
+- `AutosaveLoad_TheWorldItBuilds_DoesNotHashEveryStoreEveryTick` (BenchWorldHashCadenceTests): the one host
+  outside the suite whose world a fast test can reach, at the writer tests' size, with its checkpoint interval
+  asserted at 1 beside the cadence, so the clause's reasoning is in the test and not only in a comment.
+  Red before the fix (`Expected: False, But was: True` on both tests), green after.
+- Release `econ bench engine --json`, this machine (AMD Ryzen 9 9950X3D, x64, windows, 16 logical processors,
+  the agent job's mask `16-31`), 28 of 31 scenarios within budget, exit 1. `engine:core-load-replay` passes:
+  median 2,008,500 ns against its baseline of 1,971,000 (+1.9 %), p99 2,215,300 (+3.7 %), max 2,375,900, 0
+  bytes allocated, 1,301 ticks played and 1,401 checkpoints compared - the same two counts T10 recorded, from
+  a 29,550 byte replay. The three that failed are the ones already recorded as unattributed above and are
+  nothing this change touches: `engine:content-read` (median 324 ms against a 300 ms budget, content loading,
+  no world), `engine:jobs-load-1-thread` (p99 6,918,600 ns against 6,900,000, the scheduler, no world) and
+  `engine:publish-load` (its view adds 625,600 ns over the 500,000 it may add; the same failure as the
+  1,061,100 ns median recorded above, now 1,001,600). `Get-Counter '\Processor(_Total)\% Processor Time'` read
+  23-24 % busy with a game and two Chrome processes at the top of the list, which is the owner's PC as these
+  rules describe it.
+- Release `econ bench engine --against HEAD~1 --json`, the paired test the nightly job uses: **31 of 31 within
+  the 5 % tolerance, 0 failed, exit 0**, 12 pairs a scenario, base `b3f449d` built from source, seed
+  1806819707. Every median ratio lands between 0.954 and 1.009 - `engine:core-load-replay` 0.994 with an
+  interval of [0.964, 1.013], `engine:autosave-load` 1.009 [0.970, 1.034], `engine:core-load` 0.986,
+  `engine:publish-load` 0.986, `engine:diag-load` 0.998, `engine:schedule-load` 1.000. Nothing allocated a
+  byte it was not allowed. That is the measurement behind the claim: at a checkpoint every tick, the switch
+  costs and saves nothing.
+- The hash trail is unaffected, by its fingerprints: `econ hash-trail engine --out ... --json` writes
+  `engine:core-load` as 768 lines fingerprinted `54dfc6b39af92ff1`, the same count and the same fingerprint
+  work/m2-play-sessions/progress.md recorded for the trail before this change, and the other five sections are
+  untouched by it. `EngineTrailTests` and `HashTrailCommandTests` are green in the fast check.
+- `econ` CLI, looked at by hand: the two Release bench passes above and the `hash-trail` write, read as JSON.
+
+No baseline was re-recorded and no budget loosened. Nothing needed either: the three scenarios over budget are
+pre-existing and the paired run holds them equal to the build before this one.
+
+**Follow-up (already listed above, now with a second reason to do it):** `ReplayedRun.TheWorldOf` never sets
+the hash cadence or the store access check, so `engine:core-load-replay`'s playback world still builds with
+both on. The scenario passes its budget either way - the playback also checkpoints every tick - but a game
+playing a recording back pays for both, and the scenario would not see it.
