@@ -73,7 +73,7 @@ internal static class InspectCommand
             SavedWorld.ReadFrom(file, LargestChunkBytes, MostUncompressedBytes).Summary(), from, limit);
         if (json)
         {
-            output.WriteLine(JsonSerializer.Serialize(report, EconJsonContext.Default.SnapshotReport));
+            JsonAnswer.Write(output, JsonSerializer.Serialize(report, EconJsonContext.Default.SnapshotReport));
         }
         else
         {

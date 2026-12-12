@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Testing;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -53,6 +54,39 @@ public class InspectSummaryTests
 
         Assert.That(output, Does.Contain("chunks"), output);
         Assert.That(output, Does.Contain("engine:stores"), output);
+    }
+
+    [Test]
+    public void Inspect_OfASnapshotWithJson_PrintsTheSummaryItPrintsAsText()
+    {
+        using var folder = SnapshotFolder.Create();
+        var path = TheSnapshotOfTheModsWorld(folder);
+
+        var code = TheBinary(["inspect", path, "--json"], out var output, out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(code, Is.EqualTo(Ok));
+        Assert.That(output, Does.EndWith("}\n").And.Not.Contain("\r"), output);
+        Golden.Verify(output, "InspectSummary");
+    }
+
+    [Test]
+    public void Inspect_WithALimitAndAStart_PrintsThatPageOfEachListWithWhatItHoldsInAll()
+    {
+        using var folder = SnapshotFolder.Create();
+        var path = TheSnapshotOfTheModsWorld(folder);
+
+        var code = TheBinary(["inspect", path, "--limit", "2", "--from", "5"], out var output, out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(code, Is.EqualTo(Ok));
+        Assert.That(output, Does.Contain("7 stores (showing 6 to 7)"), output);
+        Assert.That(output, Does.Contain("5 testmod:stock"), output);
+        Assert.That(output, Does.Contain("6 testmod:tally"), output);
+        Assert.That(output, Does.Not.Contain("engine:entity-ids"), output);
+
+        // One ID section, so a page starting at the sixth entry of it lists none and says how many it passed.
+        Assert.That(output, Does.Contain("1 ID section (none shown, 5 passed over)"), output);
     }
 
     private static string TheSnapshotOfTheModsWorld(SnapshotFolder folder)
