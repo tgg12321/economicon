@@ -671,10 +671,6 @@ public class ContentValidateResolvingTests
         int.Parse(id[^2..], CultureInfo.InvariantCulture) + 2;
 
     /// <summary>
-    /// A registry holding the sample pack's def types, registered through the one public call a mod's def
-    /// type goes through as well.
-    /// </summary>
-    /// <summary>
     /// The modules whose def types the run has: the only place a verb's def types come from, as a mod's are.
     /// </summary>
     private static ModuleCatalog Catalog() => new(() => new SampleModule());

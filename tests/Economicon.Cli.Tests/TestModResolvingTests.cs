@@ -241,9 +241,6 @@ public class TestModResolvingTests
         folder.Pack(id, PackFolder.Manifest(id, dependencies: dependsOn), (Defs, defs));
 
     /// <summary>
-    /// A registry holding the base pack's def types and the mod's, each through the one public call.
-    /// </summary>
-    /// <summary>
     /// The modules whose def types the run has: the only place a verb's def types come from, as a mod's are.
     /// </summary>
     private static ModuleCatalog Catalog() => new(() => new SampleModule(), () => new WidgetModule());

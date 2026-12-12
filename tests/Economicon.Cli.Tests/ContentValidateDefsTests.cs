@@ -69,7 +69,7 @@ public class ContentValidateDefsTests
     // Without def types nothing says what fields a def has, so the defs are not checked rather than reported
     // as a pack full of unknown types - the same way a pack's game versions go unchecked without a game.
     [Test]
-    public void ContentValidate_WithNoDefTypesHandedIn_ExitsZero_AndSaysTheDefsWereNotChecked()
+    public void ContentValidate_WithNoModuleBringingDefTypes_ExitsZero_AndSaysTheDefsWereNotChecked()
     {
         var run = Run(["content", "validate", BasePack.Folder, "--json"], ModuleCatalog.OfTheEngine);
 
@@ -429,10 +429,6 @@ public class ContentValidateDefsTests
     private static string Instead(string written, string seeded) =>
         OneThing.Replace(written, seeded, StringComparison.Ordinal);
 
-    /// <summary>
-    /// A registry holding the sample pack's def types, registered through the one public call a mod's def
-    /// type goes through as well.
-    /// </summary>
     /// <summary>
     /// The modules whose def types the run has: the only place a verb's def types come from, as a mod's are.
     /// </summary>

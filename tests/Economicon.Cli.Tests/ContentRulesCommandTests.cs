@@ -112,7 +112,7 @@ public class ContentRulesCommandTests
     // A rule compiles only where the def types say what fields a def has. Without them nothing is compiled
     // and the run says so rather than reporting a pack set with no rules in it.
     [Test]
-    public void ContentRules_WithNoDefTypesHandedIn_SaysTheDefsWereNotCheckedAndListsNoRule()
+    public void ContentRules_WithNoModuleBringingDefTypes_SaysTheDefsWereNotCheckedAndListsNoRule()
     {
         using var folder = PackFolder.Create();
         var run = Run(TheSetWith(folder, @"""output"": ""self.rate * 3.0 - 1.0"""), ModuleCatalog.OfTheEngine);
