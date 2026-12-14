@@ -139,7 +139,7 @@ public class TurnOrderModuleTests
                 ChunkSize = 1_024,
                 MaximumLiveEntityIds = 1,
                 TimedTickCapacity = 1,
-                HashInterval = 1,
+                CheckpointInterval = 1,
                 HashTickCapacity = 2,
                 CommandCapacity = CommandsATickHolds,
                 CommandPayloadByteCapacity = CommandsATickHolds * TurnOrderMark.ByteCount,

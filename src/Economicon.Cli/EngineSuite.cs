@@ -38,6 +38,11 @@ public sealed partial class EngineSuite : IDisposable
     // world has on (work/m1-table-stores-hashing/progress.md, T6).
     private const bool ChecksStoreAccess = false;
 
+    // The other switch a development run turns on and a release run does not: hashing every store on a tick
+    // no checkpoint falls on. Every world the suite builds checkpoints every tick, so this changes none of
+    // the hashes a pass compares, only the cadence it measures (work/m2-replays/goal.md, *Done when*).
+    private const bool HashesEveryStoreEveryTick = false;
+
     // No system of the suite's worlds splits its work, so the scheduler they are handed is the calling thread
     // alone and makes no thread.
     private readonly JobScheduler _worldJobs = new(threadCount: 1);
@@ -63,6 +68,12 @@ public sealed partial class EngineSuite : IDisposable
     /// until it has started. It does not: a pass measures the tick players get.
     /// </summary>
     public bool? DiagLoadChecksStoreAccess => _diagLoadWorld?.ChecksStoreAccess;
+
+    /// <summary>
+    /// Whether the world of the latest pass of <c>diag-load</c> hashes every store every tick; nothing until
+    /// it has started. It does not, for the same reason it leaves the store access check out.
+    /// </summary>
+    public bool? DiagLoadHashesEveryStoreEveryTick => _diagLoadWorld?.HashesEveryStoreEveryTick;
 
     /// <summary>The log lines the latest pass of <c>diag-load</c> wrote; none until it has run.</summary>
     public long DiagLoadLinesWritten => _diagLoadLog?.LinesWritten ?? 0;
@@ -129,6 +140,7 @@ public sealed partial class EngineSuite : IDisposable
     [
         .. ScenariosOnTheTickThread(), .. JobsLoadOnOneThreadAndOnEight(), CoreLoadScenario(),
         CommandLoadScenarioOf(), CoreLoadInSessionScenario(), CoreLoadRunReportScenario(),
+        CoreLoadReplayScenario(),
         .. CoreLoadWorldsVariants(), .. SweepLoadPair(), .. PublishLoadPair(), AutosaveLoadScenario(),
         SpritesLoadScenario(), ArtLoadScenario(),
     ];
@@ -195,6 +207,7 @@ public sealed partial class EngineSuite : IDisposable
         _commandLoadLog?.Dispose();
         DisposeCoreLoadInSession();
         _fieldImage?.Dispose();
+        DisposeCoreLoadReplay();
         _runReport?.Dispose();
         DisposeSweepLoad();
         DisposeEveryRenderScene();
@@ -267,6 +280,7 @@ public sealed partial class EngineSuite : IDisposable
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = DiagLoadMeasuredTicks,
             ChecksStoreAccess = ChecksStoreAccess,
+            HashesEveryStoreEveryTick = HashesEveryStoreEveryTick,
         }.Build();
 
         // A pass of its own for every start. Nothing starts a suite twice today — the verb makes a new one

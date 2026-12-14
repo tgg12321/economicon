@@ -23,6 +23,50 @@ public sealed partial class WorldBuilder
         events.RefuseATypeNoModuleRegistered();
     }
 
+    // How many ticks apart each store of the world is hashed between its checkpoints, in the order the world
+    // holds its stores, so the tick reads an interval by the place of the store it is at. A run that hashes
+    // every store every tick gives every store 1, and still refuses what a module got wrong: a mistake in a
+    // pack is a load error on every run, not one a development run hides.
+    private int[] HashIntervalsOf(WorldStores stores, List<HashIntervalRegistration> asked)
+    {
+        var intervals = new int[stores.All.Length];
+        Array.Fill(intervals, HashesEveryStoreEveryTick ? 1 : StoreHashInterval);
+        var given = new bool[intervals.Length];
+        foreach (var registration in asked)
+        {
+            var at = stores.OrderOf(registration.Store);
+            if (at < 0)
+            {
+                throw new WorldLoadException(
+                    $"Module '{registration.Module}' asked for the hash of store '{registration.Store}' every "
+                    + FormattableString.Invariant($"{registration.Ticks} ticks, which no module registered."));
+            }
+
+            if (registration.Ticks < 1)
+            {
+                throw new WorldLoadException(
+                    $"Module '{registration.Module}' asked for the hash of store '{registration.Store}' every "
+                    + FormattableString.Invariant(
+                        $"{registration.Ticks} ticks; a store's hash is taken every 1 or more ticks."));
+            }
+
+            if (given[at])
+            {
+                throw new WorldLoadException(
+                    $"Module '{registration.Module}' asked for the hash of store '{registration.Store}', which "
+                    + "already has an interval of its own.");
+            }
+
+            given[at] = true;
+            if (!HashesEveryStoreEveryTick)
+            {
+                intervals[at] = registration.Ticks;
+            }
+        }
+
+        return intervals;
+    }
+
     // A store's byte form is its values as they are in memory, and that form is little-endian: a world that
     // cannot give those bytes is never built, and the tick pays nothing for the check.
     private static void RefuseABigEndianMachine()
@@ -48,10 +92,16 @@ public sealed partial class WorldBuilder
                 $"A world's chunk size must be 1 element or more, not {ChunkSize}."));
         }
 
-        if (HashInterval < 1)
+        if (CheckpointInterval < 1)
         {
             throw new WorldLoadException(FormattableString.Invariant(
-                $"A world must take its stores' hashes every 1 or more ticks, not {HashInterval}."));
+                $"A world must record its stores' hashes every 1 or more ticks, not {CheckpointInterval}."));
+        }
+
+        if (StoreHashInterval < 1)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world must take a store's hash every 1 or more ticks, not {StoreHashInterval}."));
         }
 
         if (StartingEntityRows < 0)

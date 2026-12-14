@@ -31,6 +31,12 @@ public sealed partial class EngineSuite
     /// </summary>
     public bool? ScheduleLoadChecksStoreAccess => _scheduleLoadWorld?.ChecksStoreAccess;
 
+    /// <summary>
+    /// Whether the world of the latest pass of <c>schedule-load</c> hashes every store every tick; nothing
+    /// until it has started. It does not, as <c>diag-load</c>'s does not.
+    /// </summary>
+    public bool? ScheduleLoadHashesEveryStoreEveryTick => _scheduleLoadWorld?.HashesEveryStoreEveryTick;
+
     // The scenario as the suite hands it over, as entity-load's is.
     private BenchmarkScenario ScheduleLoadScenario() =>
         new($"{Name}:schedule-load", ScheduleLoadWarmUpTicks, ScheduleLoadMeasuredTicks, ScheduleLoadBudget,
@@ -64,6 +70,7 @@ public sealed partial class EngineSuite
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = ScheduleLoadMeasuredTicks,
             ChecksStoreAccess = ChecksStoreAccess,
+            HashesEveryStoreEveryTick = HashesEveryStoreEveryTick,
         }.Build();
 
         // A pass of its own for every start, as diag-load has: the sampler holds its meters and the log its

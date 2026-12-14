@@ -44,7 +44,7 @@ internal sealed class ModWorld : IDisposable
             ChunkSize = 4,
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = 8,
-            HashInterval = 1,
+            CheckpointInterval = 1,
             HashTickCapacity = hashTickCapacity,
             EventCapacity = 64,
             CommandCapacity = 32,

@@ -1,3 +1,3 @@
-**Now:** Every game played the multiplayer way is finished; many players at once is next
+**Now:** Exact replays of any run is finished; multiplayer checks on one PC are next
 **Health:** on-track
-**Updated:** 2026-12-11T07:05:00Z
+**Updated:** 2026-12-12T19:48:00Z
