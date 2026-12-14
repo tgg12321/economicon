@@ -94,5 +94,5 @@ public class GlyphAtlasStatisticsTests
 
     [Test]
     public void Write_ToNoStream_Throws() =>
-        Assert.That(() => AtlasStatisticsJson.Write(default, null!), Throws.ArgumentNullException);
+        Assert.That(() => AtlasStatisticsJson.Write(default, (Stream)null!), Throws.ArgumentNullException);
 }

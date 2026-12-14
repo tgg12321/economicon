@@ -20,6 +20,13 @@ internal sealed class TrueTypeFace : IFontFace
     private readonly int _glyphs;
 
     /// <summary>
+    /// What the file has already answered. The reader reads the file's tables on every call, which a frame
+    /// laying out 20,000 characters cannot afford: the three calls below cost 4.8 of the scene's 5.8 ms
+    /// before this cache, and the answers never change (work/m4-text/progress.md, T10).
+    /// </summary>
+    private readonly GlyphMeasurements _measured;
+
+    /// <summary>
     /// Where a glyph is rasterized before its rows are copied to the caller's span: the rasterizer writes
     /// into an array, and the caller may hand us a span of anything. Reused because one face rasterizes
     /// glyph after glyph while a font loads; a face is never used from two threads at once (see
@@ -31,6 +38,7 @@ internal sealed class TrueTypeFace : IFontFace
     {
         _source = source;
         _glyphs = glyphs;
+        _measured = new GlyphMeasurements(glyphs);
     }
 
     public int MissingGlyph => NotDefined;
@@ -55,6 +63,11 @@ internal sealed class TrueTypeFace : IFontFace
 
     public int GlyphFor(int codePoint)
     {
+        if (_measured.TryGlyphFor(codePoint, out var remembered))
+        {
+            return remembered;
+        }
+
         int glyph;
         try
         {
@@ -74,6 +87,7 @@ internal sealed class TrueTypeFace : IFontFace
                 $"this font maps a code point to glyph {glyph}, past the {_glyphs} glyphs it says it holds.");
         }
 
+        _measured.RememberGlyphFor(codePoint, glyph);
         return glyph;
     }
 
@@ -81,6 +95,10 @@ internal sealed class TrueTypeFace : IFontFace
     {
         ThrowIfNoSuchGlyph(glyph);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelSize);
+        if (_measured.TryMetricsOf(glyph, pixelSize, out var remembered))
+        {
+            return remembered;
+        }
 
         int advance, left, top, right, bottom;
         try
@@ -98,9 +116,12 @@ internal sealed class TrueTypeFace : IFontFace
         // or a negative width to make a buffer from.
         var width = right - left;
         var height = bottom - top;
-        return width <= 0 || height <= 0
+        var box = width <= 0 || height <= 0
             ? new GlyphMetrics(advance, left, top, 0, 0)
             : new GlyphMetrics(advance, left, top, width, height);
+
+        _measured.RememberMetricsOf(glyph, pixelSize, box);
+        return box;
     }
 
     public int Kerning(int previousGlyph, int glyph, int pixelSize)
@@ -108,15 +129,23 @@ internal sealed class TrueTypeFace : IFontFace
         ThrowIfNoSuchGlyph(previousGlyph);
         ThrowIfNoSuchGlyph(glyph);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelSize);
+        if (_measured.TryKerning(previousGlyph, glyph, pixelSize, out var remembered))
+        {
+            return remembered;
+        }
 
+        int kerning;
         try
         {
-            return _source.GetGlyphKernAdvance(previousGlyph, glyph, pixelSize);
+            kerning = _source.GetGlyphKernAdvance(previousGlyph, glyph, pixelSize);
         }
         catch (IndexOutOfRangeException reader)
         {
             throw Unreadable($"the kerning of glyphs {previousGlyph} and {glyph}", reader);
         }
+
+        _measured.RememberKerning(previousGlyph, glyph, pixelSize, kerning);
+        return kerning;
     }
 
     public void Rasterize(int glyph, int pixelSize, Span<byte> coverage, int stride)

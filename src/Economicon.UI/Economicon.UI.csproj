@@ -13,6 +13,12 @@
     <PackageReference Include="FontStashSharp.Rasterizers.StbTrueTypeNext" />
   </ItemGroup>
   <ItemGroup>
+    <!-- GlyphMeasurements, the cache of what a font file answered, is internal: a face's answers are the
+         engine's API, not the arrays it keeps them in. Its own tests check that it never answers one glyph,
+         pair or size with another's measurement, which no test above it could see. -->
+    <InternalsVisibleTo Include="Economicon.UI.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- The atlas writes its pages as PNG through Economicon.Core's shared encoder, so an agent can open
          them; nothing else in presentation writes an image. -->
     <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
