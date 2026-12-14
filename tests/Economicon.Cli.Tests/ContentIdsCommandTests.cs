@@ -29,22 +29,23 @@ public class ContentIdsCommandTests
     private const string Widget = "testmod:widget-001";
 
     /// <summary>
-    /// Every def of the two packs in dense-ID order: the sample pack's nine by their own IDs, then the
+    /// Every def of the two packs in dense-ID order: the sample pack's ten by their own IDs, then the
     /// mod's, which loads after the pack it depends on (questions.md, A4).
     /// </summary>
     private static readonly string[] TheSamplePacksDefsThenTheMods =
     [
-        "sample:group-001", "sample:thing-001", "sample:thing-002", "sample:thing-heir", "sample:thing-own",
-        "sample:thing-parent", "sample:thing-spare", "sample:thing-swap", "sample:world", Widget,
+        "sample:autosave-fill-step-default", "sample:group-001", "sample:thing-001", "sample:thing-002",
+        "sample:thing-heir", "sample:thing-own", "sample:thing-parent", "sample:thing-spare",
+        "sample:thing-swap", "sample:world", Widget,
     ];
 
-    private static readonly int[] TheTenDenseIds = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+    private static readonly int[] TheElevenDenseIds = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
     // A catalog whose one module brings no def type: the engine's own catalog no longer is one, because it
     // brings the world-settings def type (work/m3-world-content/progress.md, T4).
     private static ModuleCatalog NoModuleBringsADefType => new(() => new DiagModule());
 
-    private static readonly string[] TheTwoAfterTheFirst = ["sample:thing-001", "sample:thing-002"];
+    private static readonly string[] TheTwoAfterTheFirst = ["sample:group-001", "sample:thing-001"];
 
     private static readonly int[] TheTwoDenseIdsAfterTheFirst = [1, 2];
 
@@ -63,10 +64,10 @@ public class ContentIdsCommandTests
         Assert.Multiple(() =>
         {
             Assert.That(run.ExitCode, Is.Zero, run.Error);
-            Assert.That(ids.GetProperty("total").GetInt32(), Is.EqualTo(10), run.Output);
+            Assert.That(ids.GetProperty("total").GetInt32(), Is.EqualTo(11), run.Output);
             Assert.That(NamesIn(ids), Is.EqualTo(TheSamplePacksDefsThenTheMods),
                 "the sample pack's defs, then the mod's, in dense-ID order");
-            Assert.That(DenseIdsIn(ids), Is.EqualTo(TheTenDenseIds));
+            Assert.That(DenseIdsIn(ids), Is.EqualTo(TheElevenDenseIds));
             Assert.That(NamesOf(ids.GetProperty("shown")[0]), Is.EqualTo(WhatAnEntrySays));
         });
     }
@@ -83,7 +84,7 @@ public class ContentIdsCommandTests
         Assert.Multiple(() =>
         {
             Assert.That(run.ExitCode, Is.Zero, run.Error);
-            Assert.That(ids.GetProperty("total").GetInt32(), Is.EqualTo(10));
+            Assert.That(ids.GetProperty("total").GetInt32(), Is.EqualTo(11));
             Assert.That(ids.GetProperty("skipped").GetInt32(), Is.EqualTo(1));
             Assert.That(ids.GetProperty("limit").GetInt32(), Is.EqualTo(2));
             Assert.That(NamesIn(ids), Is.EqualTo(TheTwoAfterTheFirst));
@@ -102,9 +103,9 @@ public class ContentIdsCommandTests
         Assert.Multiple(() =>
         {
             Assert.That(run.ExitCode, Is.Zero, run.Error);
-            Assert.That(run.Output, Does.Contain("10 content ids"));
-            Assert.That(run.Output, Does.Contain("  0 sample:group-001"));
-            Assert.That(run.Output, Does.Contain($"  9 {Widget}"));
+            Assert.That(run.Output, Does.Contain("11 content ids"));
+            Assert.That(run.Output, Does.Contain("  0 sample:autosave-fill-step-default"));
+            Assert.That(run.Output, Does.Contain($"  10 {Widget}"));
         });
     }
 

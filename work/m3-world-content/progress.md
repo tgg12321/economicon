@@ -520,3 +520,158 @@ needed a benchmark, as the resolve happens once per builder and the read path is
 **Chosen:** six settings as one `engine:world-settings` def, the record in `Economicon.Content` and the module
 in `Economicon.Sim`, resolved once when the content is handed to the builder, with the host's numbers standing
 when no pack wrote the def and a refusal naming the field when a pack wrote one no world can hold.
+
+## 2026-12-14 - T5: a registered tunable starts at the value the loaded packs give it
+
+A module still writes the range and a starting number for every tunable it registers in its own code, but
+where a loaded pack gives that tunable a value, the pack's value is what the world starts at. The sample base
+pack sets the engine's one tunable - how many rows one autosave load step fills - to 11 where the module's
+own code says 7, and the sample data mod patches it to 23; a world built from the base pack alone starts at
+11, one built from both starts at 23, and nothing in the module or the host knows the pack is there.
+
+**What changed.**
+- Two def types rather than one: `TunableDefaultWholeDef` (`engine:tunable-default-whole`) holds a
+  `required string Tunable` and a `required long Value`, `TunableDefaultFixedDef`
+  (`engine:tunable-default-fixed`) the same with a `required Fixed64 Value`. Both records live in
+  `Economicon.Content` beside `WorldSettingsDef` and for the same reason (the `[JsonSerializable]` context is
+  static fields, which `Economicon.Sim` may not hold); `EngineDefsModule` registers both through
+  `IModule.RegisterDefTypes`, the call a mod's module makes.
+- `TunableDefaults` (in `Economicon.Sim`) reads every def of both types once when a world is built and keys
+  them by tunable ID. It refuses, naming the def a modder has to fix: text that is not a `pack:name`, and two
+  defs giving one tunable a default (naming both in ID order, so the message does not depend on which was read
+  first, and saying to patch or replace rather than add a second).
+- `WorldTunables.Add<T>` applies the pack's value *before* it makes the slot, so a module that reads its own
+  `Tunable<T>.Default` while registering - as `AutosaveLoadModule` does to fill its grid - reads the content's
+  value too. A default means one thing wherever it is read. A pack value of the wrong kind, or outside the
+  range the module registered, is refused naming the tunable, the def and the range; the module's own
+  out-of-range default keeps the message it always had.
+- `WorldBuilder.Build()` makes the `TunableDefaults` from the builder's database, so a faulty def surfaces as
+  a `WorldLoadException` from the build and not from handing the content in.
+- `samples/SampleBasePack/pack/defs/world.json` declares `sample:autosave-fill-step-default` giving
+  `engine:autosave-fill-step` the value 11; `samples/SampleDataMod/pack/defs/changes.json` patches it to 23.
+  `SampleContent.Defs` went from 9 to 10.
+
+**Evidence.**
+- `tests/Economicon.Sim.Tests/TunableDefaultContentTests.cs`, eight tests over a temp-folder pack:
+  `Build_AWorldWhosePackGivesAWholeTunablesDefault_StartsItAtThePacksValueAndNotTheModulesOwn` (criterion 2,
+  and it asserts the module saw the pack's value through `Tunable<T>.Default` too),
+  `Build_AWorldWhosePackGivesAFixedTunablesDefault_StartsItAtThePacksValue`,
+  `Build_AWorldWhosePackGivesNoDefaultForATunable_StartsItAtTheValueItsModuleRegistered`,
+  `Build_APackDefaultOutsideTheTunablesRange_IsRefusedNamingTheTunableAndTheDef` (criterion 3),
+  `Build_APackDefaultOfTheWrongKindOfValue_IsRefusedNamingTheTunableAndTheDef`,
+  `Build_TwoDefsGivingOneTunableADefault_IsRefusedNamingBoth`,
+  `Build_APackDefaultNamingSomethingThatIsNotAnId_IsRefusedNamingTheDef`,
+  `Build_APackDefaultForATunableNoModuleRegistered_BuildsTheWorldAnyway`.
+- Criterion 4 is `SampleTunableDefaultTests.Build_AWorldHandedTheSampleBasePack_StartsTheFillStepAtThePacksValue`
+  (11, from the base pack alone) and
+  `SampleDataModTunableDefaultTests.Build_AWorldHandedTheBasePackAndThenTheMod_StartsTheFillStepAtTheValueTheModPatchedIn`
+  (23). Both build a real world through `WorldHost` over the committed sample packs.
+- `tests/Economicon.Content.Tests/DefDatabaseTests.cs` covers the new `DefDatabase.AllOf<TDef>()`.
+- `dotnet test tests/Economicon.Sim.Tests`: `Failed: 0, Passed: 864, Total: 864, Duration: 2 m 12 s` - nothing
+  else in the simulation tier noticed the fill step moving from 7 to 11.
+
+**What I looked at, not only the tests (criterion 5).** `econ content def --id sample:autosave-fill-step-default
+<base pack> <mod pack> --json`, run through `Program.Run` with the engine catalog plus the sample module (the
+`econ` binary alone cannot bind the sample pack's own `sample:thing` and `sample:group` types until the mod
+loader exists, which is the same limit the stage-(b) CLI tests work around):
+
+```json
+{"ok":true,"defsChecked":true,"def":{"type":"engine:tunable-default-whole","id":"sample:autosave-fill-step-default",
+"slot":0,"pack":"sample","file":"defs/world.json","line":16,"fields":{"total":2,"skipped":0,"limit":50,"shown":[
+{"path":"tunable","kind":"text","value":"engine:autosave-fill-step","pack":"sample","file":"defs/world.json","line":23},
+{"path":"value","kind":"whole","value":"23","pack":"sample.mod","file":"defs/changes.json","line":68}]}},
+"errors":{"total":0,"skipped":0,"limit":50,"shown":[]}}
+```
+
+The patched value is there with the pack, file and line it came from - a modder can see that his patch landed
+without building a world. `econ content validate` over the same two packs exits 0 with
+`"errors":{"total":0,...}` and both packs in load order (`sample`, then `sample.mod` by
+`follows-dependency`). Both are asserted by
+`SampleDataModValidateTests.ContentDef_TheTunableDefaultTheModPatched_PrintsTheModsValueAndNamesTheModAsWhereItCameFrom`
+and the validate test beside it.
+
+**Departure from criterion 5 as written.** It asks for `econ content validate` to list the defs and for "its
+`.verified.*` golden" to be updated. `content validate` has no per-def listing - `ContentReport` carries the
+packs, the counts and the faults, and nothing per def - so the listing part is `econ content def --id`, which
+prints a def's fields with the pack, file and line each value came from; that is what is quoted above. And no
+`.verified.*` golden exists for any `econ content` verb (the CLI's goldens cover `run` and the refusal JSON),
+so there was none to update. The criterion's intent - the patched value visible from the CLI - is met and
+tested.
+
+**Tests the new def in the base pack made stale.** Six tests pinned what the sample packs hold, so adding a
+tenth def to the base pack moved their expected counts, names and dense IDs: `SampleBasePackTests` (9 -> 10
+defs), `SampleDataModTests.WhatTheSetLeaves` and the database test that reads it (the new def in declaration
+order, after `sample:world`), `ScenarioPackTests.DefsOfTheSamplePack`, and the three `ContentIdsCommandTests`
+(11 entries, the new def first by ID, so the page after the first and the widget's dense ID moved by one).
+Every one of them is the same assertion about new content, not a loosened one - the task changes what the
+sample pack contains, which is what these tests record.
+
+**Notes for review added by this task.** `src/Economicon.Sim/PublicAPI.Unshipped.txt` gains
+`EngineDefsModule.TunableDefaultWholeType` and `.TunableDefaultFixedType`: the two def type IDs are public
+because a game or a mod's module needs to name the def type it is writing defs of, exactly as
+`WorldSettingsType` already is.
+
+**Follow-ups (not tasks).**
+- A `Fixed64` default outside its range prints the raw step in the refusal (`4294967296` for 1.0), which a
+  modder cannot read. `Fixed64` has no `ToString`, and the module-default message this one mirrors has the
+  same shape, so both want one fix together once `Fixed64` can print itself.
+- `tests/Economicon.Render.Tests/TextureUploadTests.cs` `Upload_AtTheSmallestPerFrameShare_...` took 3.1 s in
+  one fast run on this busy PC and failed the 3 s fast-tier limit; it runs in 67 ms on its own and has nothing
+  to do with content. Timing noise, but it is the second-slowest fast test and a candidate for a smaller
+  texture.
+
+### Decision: what def holds a tunable's default, when a pack's value is applied, and what a world does without one (T5, 2026-12-14)
+**Options:**
+- **One def type or one per kind of value.** One `engine:tunable-default` with an optional whole value and an
+  optional `Fixed64` one, or a typed def type per kind. One def type is impossible here: a nullable value type
+  is not a field a def can hold. Registering a probe def type with `long?` and `Fixed64?` fields was refused
+  with "ProbeDef has a field 'whole' of type System.Nullable`1[System.Int64], which a def file cannot hold".
+  The remaining single-type shapes are worse: one `Fixed64` field for both kinds caps a whole tunable at 2^31
+  (Q32.32 keeps 32 integer bits), and one `long` field holding either a count or a raw step gives the same
+  field two meanings a modder cannot see. Chosen: two typed def types, the kind of value being the def type.
+- **One def per tunable or one def listing many.** `MergedFields` merges a record that both trees wrote field
+  by field, but **replaces a list whole** (`src/Economicon.Content/MergedFields.cs:16,107`). A def holding a
+  list of tunable defaults would mean a mod patching one number has to restate every other pack's numbers, and
+  silently drops any it does not know about. Chosen: one def per tunable, so a patch reaches exactly the
+  number it names.
+- **Where the pack's value is applied.** Between the last module registering and the store being built (walk
+  the slots and overwrite the defaults), or inside `WorldTunables.Add<T>` as each tunable is registered.
+  Chosen: inside `Add`. `AutosaveLoadModule.Register` reads `FillStep.Default` while it registers, to fill its
+  grid; applying the content later would leave a window where `Tunable<T>.Default` means the module's number
+  and the store means the pack's, so the same tunable would have two values in one build. A module reading its
+  own default is the normal case, not an edge: the whole point of a default is that it is what the world runs
+  on until a command changes it.
+- **What a world does when no loaded pack gives a registered tunable's default.** Refuse the build, or keep
+  the module's registered number. Chosen: the module's number stands, for the same reason as the world
+  settings in T4 - every world the engine's own scenarios and tests build loads no content at all, and the
+  engine has to run without a pack. For a modder it is also the better answer: he patches the def his game's
+  base pack ships, and where a game ships none, the module's number is what he is patching away from. A mod
+  that wants a tunable it has no def for adds one, through the same add/patch/replace path as any def.
+- **A default for a tunable no loaded module registered.** Refused, or ignored. Chosen: ignored (assumption
+  A8). A pack that supports several games or several module sets legitimately carries defaults for tunables
+  this run has no module for, and the def is still visible from `econ content def`, so nothing is hidden.
+
+**Sources:**
+- Experiment, this session: a throwaway def type with `long?` and `Fixed64?` fields, registered as
+  `probe:tunable-default`, was refused with `The def type 'probe:tunable-default' cannot be loaded: ProbeDef
+  has a field 'whole' of type System.Nullable`1[System.Int64], which a def file cannot hold. A field holds a
+  whole number, a Fixed64, true or false, text, a reference of the form 'pack:name', a rule, a modifier, an
+  effect, a list of those, or a nested record of those.` The probe files were deleted afterwards.
+- Prior art: https://wiki.factorio.com/Tutorial:Mod_settings (read this session, last edited 3 September 2025)
+  - "There are five types of mod settings: bool-setting, int-setting, double-setting, string-setting,
+  color-setting". Each is its own prototype with its own typed mandatory `default_value`, and
+  `minimum_value`/`maximum_value` exist only on the two numeric ones. A long-lived, heavily modded game types
+  a setting by its prototype rather than by an optional field, which is the shape chosen here.
+- Code read in this repo: `src/Economicon.Content/MergedFields.cs:16,107` (a list is replaced whole),
+  `src/Economicon.Content/DefTypeRegistry.cs` (the field types a def may hold), `src/Economicon.Sim/Fixed64.cs`
+  (Q32.32: 32 integer bits), `src/Economicon.Sim/AutosaveLoadModule.cs` (reads `FillStep.Default` during
+  `Register`), `src/Economicon.Sim/WorldTunables.cs` (the range check at registration).
+- `grep -rn "AddTunable" src/ samples/`: the engine and the samples register exactly one tunable,
+  `engine:autosave-fill-step` (whole, 1 to 1,000,000, default 7), so "every registered tunable" in the
+  criterion is that one. The `Fixed64` side is proven by the test module's `b:share` instead.
+
+**Chosen:** one def per tunable, in two typed def types (`engine:tunable-default-whole` and
+`engine:tunable-default-fixed`) declared by `EngineDefsModule`, read once per build and applied inside
+`WorldTunables.Add<T>` before the slot is made, with the module's registered number standing where no pack
+gives one, a refusal naming the tunable and the def where a pack's value is the wrong kind or out of range,
+and a default for an unregistered tunable ignored.

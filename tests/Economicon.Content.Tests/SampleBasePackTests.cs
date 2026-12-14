@@ -39,7 +39,9 @@ public class SampleBasePackTests
         Assert.Multiple(() =>
         {
             Assert.That(defs.Ok, Is.True);
-            Assert.That(defs.Defs, Has.Length.EqualTo(9), "seven things, one group and the engine's world settings");
+            Assert.That(
+                defs.Defs, Has.Length.EqualTo(10),
+                "seven things, one group, the engine's world settings and the default of its one tunable");
             Assert.That(defs.Defs.Select(def => def.Where.Pack), Is.All.EqualTo("sample"));
         });
     }

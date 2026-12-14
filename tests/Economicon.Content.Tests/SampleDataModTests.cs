@@ -31,7 +31,8 @@ public class SampleDataModTests
     internal static readonly string[] WhatTheSetLeaves =
     [
         "sample:group-001", "sample:thing-001", "sample:thing-002", "sample:thing-parent", "sample:thing-heir",
-        "sample:thing-own", "sample:world", "sample.mod:thing-added", "sample:thing-swap",
+        "sample:thing-own", "sample:world", "sample:autosave-fill-step-default", "sample.mod:thing-added",
+        "sample:thing-swap",
     ];
 
     [Test]

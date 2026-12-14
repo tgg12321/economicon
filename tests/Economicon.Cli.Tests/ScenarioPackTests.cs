@@ -23,7 +23,7 @@ public class ScenarioPackTests
     private const int ContentFaults = 1;
 
     // How many defs the sample base pack holds, and what the thing the shelf module reads counts.
-    private const int DefsOfTheSamplePack = 9;
+    private const int DefsOfTheSamplePack = 10;
     private const int CountOfTheThing = 2;
 
     // A manifest that stops in the middle of its first and only line: the fault of reading it names the
