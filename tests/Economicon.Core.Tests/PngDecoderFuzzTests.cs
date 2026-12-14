@@ -58,17 +58,24 @@ public class PngDecoderFuzzTests
     private static readonly byte[][] FilterRuns = [[0], [1], [2], [3], [4], [0, 1, 2, 3, 4], [5]];
     private static readonly int[] ChunkCuts = [int.MaxValue, 1, 3, 11];
 
-    // A case reads bytes already in memory and measured 14.6 microseconds here over 10,000 of them, so a
-    // tenth of a second is some seven thousand times the work: a busy PC cannot reach it, only a decoder
-    // that has stopped making progress on one case (progress.md, T4).
-    private static readonly TimeSpan PerCase = TimeSpan.FromSeconds(0.1);
+    // A case reads bytes already in memory and measured 14.6 microseconds here over 10,000 of them, but the
+    // wall clock over one such case is the machine's as much as the decoder's: a collection, the jitter or
+    // one descheduling lands on whichever case is running, and the slowest case of a run measured 3 ms to
+    // 42 ms with the PC quiet and 145 ms with 24 spinners on its 16 processors - the same cases either way
+    // (progress.md, T10). A second is therefore both some seventy thousand times the work a case does and
+    // seven times the worst any case was ever seen to take, and a case over it is decoded once more: a
+    // machine that stalled on the first decode is not stalled on the second, where a decoder doing too much
+    // work on those bytes is slow every time.
+    private static readonly TimeSpan PerCase = TimeSpan.FromSeconds(1);
 
-    // The whole sample takes about a second on the owner's PC. A minute is the watchdog that turns a
-    // decoder stuck inside one case into a failed test rather than a run that never ends.
+    // The whole sample takes about 150 ms on the owner's PC and measured 200 to 251 ms under that load,
+    // because a stall falls on one case out of 10,000 and not on the sample. A minute is the watchdog that
+    // turns a decoder stuck inside one case into a failed test rather than a run that never ends.
     private static readonly TimeSpan WholeRun = TimeSpan.FromMinutes(1);
 
     private static int _casesRun;
     private static int _picturesDecoded;
+    private static TimeSpan _slowestCase;
 
     private static readonly Gen<byte[]> Inputs = Gen.OneOf(
         Gen.Byte.Array[0, 64],
@@ -84,6 +91,7 @@ public class PngDecoderFuzzTests
     {
         _casesRun = 0;
         _picturesDecoded = 0;
+        _slowestCase = TimeSpan.Zero;
 
         var run = Task.Run(() => Check.Sample(Inputs, Decode, iter: Cases, threads: 1));
 
@@ -94,7 +102,9 @@ public class PngDecoderFuzzTests
 
         run.GetAwaiter().GetResult();
         Assert.That(_casesRun, Is.AtLeast(Cases), "the fuzz target must drive the decoder with every case asked for");
-        TestContext.Out.WriteLine($"cases run {_casesRun}, pictures decoded {_picturesDecoded}");
+        TestContext.Out.WriteLine(
+            FormattableString.Invariant(
+                $"cases run {_casesRun}, pictures decoded {_picturesDecoded}, slowest case {_slowestCase}"));
 
         // A generator that stopped reaching a readable picture would leave every check on what the decoder
         // gave back untested while still passing.
@@ -157,10 +167,41 @@ public class PngDecoderFuzzTests
     private static void CheckTheTime(long started, byte[] source)
     {
         var took = Stopwatch.GetElapsedTime(started);
-        if (took >= PerCase)
+        if (took > _slowestCase)
         {
-            throw Failure(FormattableString.Invariant($"no answer in {took}"), source);
+            _slowestCase = took;
         }
+
+        if (took < PerCase)
+        {
+            return;
+        }
+
+        var again = ReadAgainForTheTime(source);
+        if (again >= PerCase)
+        {
+            throw Failure(FormattableString.Invariant($"no answer in {took} and then in {again}"), source);
+        }
+    }
+
+    // The same bytes once more, timed and otherwise thrown away: what the first decode of a slow case is read
+    // against. Whatever the decoder answers here the first decode has already judged, so only the clock is
+    // read, and this decode does none of the checks the first one's answer went through - which can make a
+    // slow case pass, never fail.
+    private static TimeSpan ReadAgainForTheTime(byte[] source)
+    {
+        var decoder = new PngDecoder(Limits);
+        var started = Stopwatch.GetTimestamp();
+        try
+        {
+            _ = decoder.Read(source, Name);
+        }
+        catch (PngFormatException)
+        {
+            // A refusal is an answer, and it is the time it took that is being read.
+        }
+
+        return Stopwatch.GetElapsedTime(started);
     }
 
     // What a case fails with, rather than an NUnit assertion: CsCheck shrinks the input and reports the seed
