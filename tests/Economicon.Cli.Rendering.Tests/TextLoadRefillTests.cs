@@ -18,8 +18,12 @@ public sealed class TextLoadRefillTests
     private const int SmallHeight = 200;
 
     // Long enough for the atlas to be thrown out and for the second font's read to finish, short enough for
-    // the fast tier; the scene asks for its second font at frame 8.
+    // the fast tier.
     private const int Frames = 96;
+
+    // The frame the second font is read at: far enough in that frames are drawing by then, far enough from
+    // the last that the run goes on drawing with both fonts after it.
+    private const int SecondFontAtFrame = 8;
 
     private TextLoad _load = null!;
     private string _lastFrameJson = null!;
@@ -27,10 +31,16 @@ public sealed class TextLoadRefillTests
     [OneTimeSetUp]
     public void DrawTheScene()
     {
-        _load = TextLoad.Refilling(SmallWidth, SmallHeight);
+        _load = TextLoad.Refilling(SmallWidth, SmallHeight, SecondFontAtFrame);
         for (var frame = 0; frame < Frames; frame++)
         {
             _load.RunTick();
+
+            // A measured frame never waits for the glyph work, so on a fast machine this loop can finish
+            // every frame before the first pass rasterizes anything and the last frame would report an atlas
+            // that holds nothing. Waiting here settles what each frame reports without moving any work onto
+            // the frame thread.
+            _load.WaitForTheGlyphWork();
         }
 
         _lastFrameJson = _load.LastFrameJson;

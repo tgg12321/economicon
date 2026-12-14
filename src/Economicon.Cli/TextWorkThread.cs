@@ -21,6 +21,7 @@ internal sealed class TextWorkThread : IDisposable
     private readonly ManualResetEventSlim _asked = new(initialState: false);
     private readonly ManualResetEventSlim _idle = new(initialState: true);
     private bool _stopping;
+    private long _bytesAllocated;
 
     public TextWorkThread(Action pass)
     {
@@ -39,6 +40,13 @@ internal sealed class TextWorkThread : IDisposable
     /// without this a run whose glyphs never reached the GPU would report that they had.
     /// </summary>
     public Exception? Failure { get; private set; }
+
+    /// <summary>
+    /// The bytes the passes of this thread have allocated, up to the end of the last one that finished. A
+    /// thread's count can be read by that thread alone, so the thread keeps it for whoever measures a frame:
+    /// a scene that rasterized a glyph on the frame thread instead would otherwise leave this at nothing.
+    /// </summary>
+    public long BytesAllocated => Volatile.Read(ref _bytesAllocated);
 
     /// <summary>Asks for a pass and returns at once. Allocates nothing, so a frame may call it.</summary>
     public void Wake()
@@ -76,6 +84,7 @@ internal sealed class TextWorkThread : IDisposable
 
                 _asked.Reset();
                 _pass();
+                Volatile.Write(ref _bytesAllocated, GC.GetAllocatedBytesForCurrentThread());
                 if (!_asked.IsSet)
                 {
                     _idle.Set();

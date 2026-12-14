@@ -79,10 +79,6 @@ public sealed class TextLoad : IDisposable
     private const int BodyFont = 0;
     private const int HeadingFont = 1;
 
-    // The frame the refilling run's second font is registered at: late enough that frames are drawing by
-    // then, early enough that a run of a thousand frames is mostly a run with both fonts in it.
-    private const int SecondFontAtFrame = 8;
-
     // Frames the setup may take to fill the atlas, and the largest font file the library will read. A real
     // font file is tens of kilobytes; the limit is there so a file that is not one is refused.
     private const int MostFramesFillingTheAtlas = 64;
@@ -113,6 +109,7 @@ public sealed class TextLoad : IDisposable
     private readonly int _width;
     private readonly int _height;
     private readonly bool _refilling;
+    private readonly int _secondFontAtFrame;
 
     // Where the runs go: as many columns of runs as the target is wrapping widths wide, so every glyph of the
     // scene's own target is on it rather than piled past its bottom edge.
@@ -126,12 +123,13 @@ public sealed class TextLoad : IDisposable
     private int _fontsRead;
     private bool _cached;
 
-    private TextLoad(int width, int height, bool refilling)
+    private TextLoad(int width, int height, bool refilling, int secondFontAtFrame)
     {
         ThrowIfTheSceneCannotBeDrawn(width, height);
         _width = width;
         _height = height;
         _refilling = refilling;
+        _secondFontAtFrame = secondFontAtFrame;
         _columns = Math.Max(1, width / WrapWidth);
         _runsAColumn = (Runs + _columns - 1) / _columns;
         _rowStep = Math.Max(1, height / _runsAColumn);
@@ -148,15 +146,19 @@ public sealed class TextLoad : IDisposable
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">A target that cannot be drawn into.</exception>
     /// <exception cref="PlatformException">SDL could not start, or could not draw this scene.</exception>
-    public static TextLoad Cached(int width, int height) => new(width, height, refilling: false);
+    public static TextLoad Cached(int width, int height) =>
+        new(width, height, refilling: false, secondFontAtFrame: 0);
 
     /// <summary>
     /// The same scene over an atlas page too small to hold its glyphs, so the page is thrown out and filled
-    /// again while the frames draw, and whose second font is read part way through the run.
+    /// again while the frames draw, and whose second font is read at frame
+    /// <paramref name="secondFontAtFrame"/>. The caller names that frame because the font load has to land
+    /// in a frame its own run measures, and only the caller knows which frames those are.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">A target that cannot be drawn into.</exception>
     /// <exception cref="PlatformException">SDL could not start, or could not draw this scene.</exception>
-    public static TextLoad Refilling(int width, int height) => new(width, height, refilling: true);
+    public static TextLoad Refilling(int width, int height, int secondFontAtFrame) =>
+        new(width, height, refilling: true, secondFontAtFrame);
 
     /// <summary>SDL's name for the GPU backend the scene drew on, for the pass's report.</summary>
     public string? GpuBackend => _scene.App.GpuBackend;
@@ -165,12 +167,13 @@ public sealed class TextLoad : IDisposable
     public string? GpuDevice => _scene.App.GpuDevice;
 
     /// <summary>
-    /// The frames this load has drawn, the ones that filled the atlas included; none until the first tick.
+    /// The ticks this load has run, which is one frame each; none until the first tick. The frames that fill
+    /// a cached run's atlas before it starts are setup, not ticks, so they are not counted here.
     /// </summary>
     public long FramesRun { get; private set; }
 
     /// <summary>
-    /// The glyphs every frame so far reported drawn, which is <see cref="Glyphs"/> a frame once they are all
+    /// The glyphs the ticks so far reported drawn, which is <see cref="Glyphs"/> a tick once they are all
     /// cached. A frame that skipped a glyph whose page had not reached the GPU leaves it short, so the sum
     /// says the measured frames really drew the load.
     /// </summary>
@@ -217,10 +220,20 @@ public sealed class TextLoad : IDisposable
     }
 
     /// <summary>
-    /// The bytes the renderer's upload thread has allocated, so a measurement of a frame counts that thread's
-    /// bytes beside the frame thread's.
+    /// Waits until the pass the last tick asked for has run. The cached run's setup waits like this to fill
+    /// its atlas before a frame is measured; a caller that drives the refilling run frame by frame waits so
+    /// that what each frame reports about the atlas is settled. A measured frame never waits (section 4.2).
     /// </summary>
-    public long BytesTheUploadThreadAllocated => _scene.Renderer.BytesTheUploadThreadAllocated;
+    public void WaitForTheGlyphWork() => _work.WaitForThePassAskedFor();
+
+    /// <summary>
+    /// The bytes the threads a frame hands work to have allocated: the renderer's upload thread, which
+    /// carries atlas pages to the GPU, and the thread glyphs are rasterized and fonts are read on. A
+    /// measurement of a frame counts both beside the frame thread's own, because no thread can read
+    /// another's count and work pushed off the frame is still work the scene does.
+    /// </summary>
+    public long BytesTheOtherThreadsAllocated =>
+        _scene.Renderer.BytesTheUploadThreadAllocated + _work.BytesAllocated;
 
     /// <summary>
     /// The count row <paramref name="row"/> shows in frame <paramref name="frame"/>: four digits, every one
@@ -243,7 +256,9 @@ public sealed class TextLoad : IDisposable
     /// frames absorb; every tick after it allocates nothing.
     /// </summary>
     /// <exception cref="PlatformException">SDL would not draw the frame.</exception>
-    /// <exception cref="InvalidOperationException">The scene's glyphs never all reached the atlas.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The scene's glyphs never all reached the atlas, or a pass of the thread they are rasterized on failed.
+    /// </exception>
     public void RunTick()
     {
         if (!_refilling && !_cached)
@@ -251,7 +266,18 @@ public sealed class TextLoad : IDisposable
             FillTheAtlas();
         }
 
+        // A pass fails on the thread glyphs are rasterized on, where nothing above it would see the failure:
+        // without this a run whose glyphs stopped reaching the GPU would draw fewer and fewer of them and
+        // still report a frame time inside its budget.
+        if (_work.Failure is { } failure)
+        {
+            throw new InvalidOperationException(
+                "The text scene could not read its font or rasterize its glyphs.", failure);
+        }
+
         DrawOneFrame(_frame);
+        FramesRun++;
+        GlyphsDrawn += _lastText.GlyphsDrawn;
         Volatile.Write(ref _frame, _frame + 1);
         _work.Wake();
     }
@@ -345,7 +371,9 @@ public sealed class TextLoad : IDisposable
     // read yet, then the glyphs this frame asked for and the atlas rows they filled.
     private void RunOnePass()
     {
-        if (_refilling && Volatile.Read(ref _frame) >= SecondFontAtFrame && _scene.Fonts.Count <= HeadingFont)
+        if (_refilling
+            && Volatile.Read(ref _frame) >= _secondFontAtFrame
+            && _scene.Fonts.Count <= HeadingFont)
         {
             _scene.Fonts.Register(HeadingFontId, _fontFile);
         }
@@ -391,8 +419,6 @@ public sealed class TextLoad : IDisposable
         DrawTheRows(frame);
         _lastFrame = _scene.Renderer.EndFrame();
         _lastText = _scene.Drawer.Report;
-        FramesRun++;
-        GlyphsDrawn += _lastText.GlyphsDrawn;
     }
 
     private void DrawTheHeadings()
