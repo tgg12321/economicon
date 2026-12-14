@@ -256,6 +256,22 @@ public class DefBinderTests
     }
 
     [Test]
+    public void Bind_TwoFaultsAtTheSameLineAndFieldPath_ReportsThemInOrdinalMessageOrder()
+    {
+        var faults = new List<ContentError>();
+
+        // A dotted unknown name and a nested field share the printed path, despite being different fields.
+        Bind(WholeDef.Replace(
+            "\"limit\": 9 }", "\"limit\": false }, \"part.limit\": 9", StringComparison.Ordinal), faults);
+
+        Assert.That(faults.Select(fault => (fault.Where.Line, Field(fault), fault.Message)), Is.EqualTo(new[]
+        {
+            (9, "part.limit", "'part.limit' is not a field of 'sample:thing'"),
+            (9, "part.limit", "a number was wanted, false is here"),
+        }));
+    }
+
+    [Test]
     public void Bind_ADefWithoutARequiredField_ReportsItAtTheLineTheDefStartsOn()
     {
         var faults = new List<ContentError>();
