@@ -1893,3 +1893,87 @@ instead: `TryParse_RulesWrittenFromTheGrammar_AllParseAndPrintBackToTheSameGroup
 its usual 14 s. So the sensitivity is not confined to the scanning family: with the machine loaded about
 sevenfold, any test near a second can cross 3 s, and which one does is chance. The gate's own fast-test limit
 is what the owner may want to look at, not these tests one at a time.
+
+## 2026-12-14 - T12: never draw a refilled page before its pixels reach the GPU
+
+**What was built** (`b6479b4c`, `6cd37802`). `GlyphAtlas.Clear` already marked every in-use page written
+whole; it now also stamps the page with the refill that cleared it (`_pageRefill`, read back through
+`internal int RefillOf(int page)`). `TextDrawer` keeps two arrays beside its pages: `_sendingRefill`, the
+refill the page on its way to the GPU will leave it at, set only when the rows taken are the whole page
+(`firstRow == 0 && rows == PageSize`) or when the page's texture is first created, and `_landedRefill`,
+promoted to it on the sending thread once the renderer says the write it was given has gone. `Draw` and
+`Report` go through `MayDrawFrom`: a page is drawable when its texture is ready and `_landedRefill` has caught
+up with the atlas's `RefillOf`. A write still on its way is deliberately *not* a reason to hold a glyph back,
+so the incremental case keeps drawing in the frame it was placed (acceptance 3).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 67.7s (build 23.1s, tests (fast) 32.9s,
+guard scan 11.7s). New fixture `tests/Economicon.UI.Rendering.Tests/TextDrawerRefillTests.cs`:
+- `Draw_AcrossARefill_ShowsTheRefilledGlyphAndNotTheGlyphItReplaced` - one letter settled, a second letter
+  that cannot fit forces exactly one refill, and the first frame that draws it is compared pixel for pixel
+  with the frame where its page has settled. Before the fix: 1,465 of the target's pixels differed (the
+  adversary measured 449 on its own probe); after: 0, with the settled frame's 4,096 changed pixels asserted
+  so the comparison is between two pictures of a letter and not two empty frames.
+- `Draw_AGlyphAddedToAPageTheGpuHas_DrawsItInTheFrameItWasPlaced` - a smaller letter added beside the first,
+  on a page the GPU already holds, is drawn (1 drawn, 0 pending) in the frame it was placed while its own rows
+  are still on their way (1 page waiting, 0 refills). This is acceptance 3 held apart from the refill case.
+The fixture's page is 96 pixels square against a per-frame upload limit of 16,384 bytes (one row of the
+largest texture a renderer allows, which is the smallest limit `Renderer` accepts), so a page takes three
+frames to reach the GPU, as a real page far larger than the limit does.
+
+**Acceptance 2, measured.** Deleting `MarkWritten(page, 0, _pageSize)` from `GlyphAtlas.Clear()` and
+re-running the fixture: `Draw_AcrossARefill_...` fails, `Draw_AGlyphAddedToAPageTheGpuHas_...` still passes.
+Without the whole-page re-send the page never reaches its refill, so the letter is withheld for all 64
+frames the fixture waits. The re-send is covered. The line was restored with `git checkout --`.
+
+**The numbers.** `econ bench presentation --against 49703197` (the commit before this fix), Release, 12 pairs
+of runs a scenario on the same machine under the same load, AMD Ryzen 9 9950X3D, RTX 3090 on direct3d12:
+3 scenarios, 3 passed, 0 failed. `presentation:text-load` ratio 0.941 (interval 0.746-1.417, base median
+1,158,700 ns, head median 1,089,900 ns); `presentation:text-load-refill` ratio 0.939 (interval 0.843-1.160,
+base median 1,510,400 ns, head median 1,418,200 ns). No slowdown: the gate `Draw` gained is two volatile array
+reads a glyph and allocates nothing. Single `econ bench presentation` runs on both commits were over the
+median budget tonight on the loaded PC (`text-load` 2.92 ms on the unchanged commit, 3.73 ms on another run of
+it), which is why the paired `--against` mode is the evidence here and not a single pass; the paired base
+medians are inside the 2 ms budget on both commits. `text-load` reported 0 bytes a frame throughout, which is
+the zero-byte rule for this path; `text-load-refill` declares `MayAllocate = true` (it rasterizes a thrashing
+atlas and reads a font while drawing), so its bytes are reported and judged by no rule, as at T10.
+
+**What the fix costs the refilling scene.** `presentation:text-load-refill` drew 5,215,564 glyphs over 1,061
+frames after the fix against 7,788,803 before. The scene refills about every other frame (481-663 refills over
+the run) and its page needs four frames at 65,536 bytes a frame to reach the GPU again, so a third of the
+glyphs now wait for their page instead of being drawn from the evicted glyphs' pixels. That is the fix doing
+what the goal asks: the alternative is wrong pixels on screen.
+
+**Looked at it, not only the tests.** `econ bench presentation --json` in Release on both commits. After the
+fix the refilling scene's last frame says `glyphsDrawn: 0`, `glyphsPending: 20000`,
+`pagesWaitingForTheGpu: 1`, `refills: 506` - the frame caught mid-handover, holding its glyphs back, which is
+the new behaviour visible from the CLI. Before the fix the same frame said `glyphsDrawn: 8242` with
+`pagesWaitingForTheGpu: 0` while its page had just been cleared. The cached scene's last frame is unchanged:
+`glyphsDrawn: 20000`, `glyphsPending: 0`, `pagesWaitingForTheGpu: 0`, `refills: 0`.
+
+**A test the behaviour change required.** `TextLoadRefillTests.RunTick_WithGlyphsItsAtlasCannotHold_StillDrawsTheOnesItHas`
+asserted that the run's *last* frame drew glyphs. With a refilled page held back, whether any one frame draws
+depends on where in the handover it falls, so the test now asserts the same property over the run
+(`_load.GlyphsDrawn`), which is what "still draws the ones it has" means. Nothing was loosened: the run still
+has to draw, and the per-frame claim it replaced was already luck of the loop's last frame.
+`TextFrameReport.PagesWaitingForTheGpu`'s documentation was updated for the same reason: a page can now be
+waiting while glyphs on it draw, and a cleared page is not drawn from at all.
+
+### Decision: how a frame knows a refilled page has reached the GPU (T12, 2026-12-14)
+**Options:** (a) hold back every page carrying a write (`!texture.IsCarryingAWrite` in `Draw`) - one line, and
+wrong: a glyph whose own fresh rows are on their way would stall every glyph on its page for the three or four
+frames the upload takes, which is what the atlas's per-glyph write exists to avoid (and acceptance 3 forbids
+it); (b) `Texture.WritesFinished` alone - does not close the window between `Clear()` and the first `Send`,
+where the texture is ready, carries no write and still holds the evicted glyphs' pixels; (c) stamp the page
+with the atlas's refill count and compare it against the refill that has landed, promoted only on the thread
+that sends pages, after the renderer says the write has gone. **Sources:** experiments in this session.
+`TextDrawerRefillTests` measures (a)'s cost directly - it is the second test, which fails under (a) and passes
+under (c) - and measures the bug (b) leaves: 1,465 differing pixels before the fix. `econ bench presentation
+--against` over 12 pairs a scenario shows (c) costs nothing measurable (ratios 0.941 and 0.939).
+**Chosen:** (c). It is the shape the adversary suggested, it needs no new cross-thread signal from the
+renderer (the sending thread already reads `IsCarryingAWrite`), and the two integers a page carries are read
+on the frame thread through `Volatile`, so the frame never waits and nothing allocates.
+
+**Follow-up noticed** (not a task: nothing in the goal's *Done when* needs it). A page held back after a
+refill is invisible for as many frames as its upload takes, so a scene that thrashes its atlas drops a third
+of its glyphs a frame. Drawing the glyph from the page's *previous* contents is not an option, but sending the
+rows a refilled page's live glyphs occupy before the rest of the page would shorten the gap.

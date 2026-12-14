@@ -210,7 +210,7 @@
       "depends": [
         "T9"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, findings 2 and 3 (progress.md, 2026-12-14). goal.md:109 asks for a test of what the refill decision promises. `Draw` gates on `!texture.IsReady` alone (`src/Economicon.UI/TextDrawer.cs:132-137`) and never on `texture.IsCarryingAWrite`, so a cleared page still in flight is drawn from the evicted glyphs' texels. A blanket `IsCarryingAWrite` check is the wrong fix: a glyph whose own fresh rows have not landed draws from blank padding and must not stall its whole page. The atlas already tracks a refill generation; stamping the page with it and comparing against what has landed is the shape the adversary suggests."
     },

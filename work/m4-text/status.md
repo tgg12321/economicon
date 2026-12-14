@@ -1,3 +1,3 @@
-**Now:** Fixed the first of 5 review problems; a damaged font now refuses instead of crashing
+**Now:** Fixed 2 of 5 review problems; text no longer shows leftover pixels after the letter store fills up
 **Health:** slowed
-**Updated:** 2026-12-14T22:57:00Z
+**Updated:** 2026-12-14T23:57:00Z
