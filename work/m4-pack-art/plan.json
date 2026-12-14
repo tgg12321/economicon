@@ -133,6 +133,36 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Hold the picture write open with a seam the test controls, so the overlap test cannot turn on how fast the machine is",
+      "acceptance": [
+        "`Frames_WhileAPictureIsStillBeingWritten_AllocateNothingOnTheFrameThread` in `tests/Economicon.Render.Tests/PictureWriteTests.cs` no longer depends on an encode outliving a fixed number of frames: the write is held open by a seam the test releases (as the held-load texture test already does), so the frames are measured while the write is provably still running on any machine, however fast or slow its frames are.",
+        "The test still proves what it proved before: `PicturesWritten` is zero while the frames run, the frame thread allocates exactly 0 bytes, and the picture is written correctly once the test releases the write.",
+        "The seam is the smallest public or internal addition that needs and does not let production code detect a test; progress.md records what the seam is and why it was chosen over the frame-count margin.",
+        "CI on the branch head is green on all three OS jobs (windows included, where this test failed in runs 49394536286, 49015136240 and 49028687045) and on the NativeAOT job, with no job cancelled by fail-fast standing in for a job that ran."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Give the fuzz test a per-case bound a busy PC cannot reach while it still catches a decoder that stops making progress",
+      "acceptance": [
+        "`PngDecoderFuzzTests` no longer fails on a loaded PC: the per-case bound is raised far above scheduler noise (seconds, not a tenth of a second), or the per-case wall-clock check is replaced by a bound that does not turn a context switch into a failure, while a decoder that stops making progress on one case is still caught and still prints the seed that reproduces it.",
+        "The seeds that failed on a busy machine (`eRGs4rVxBfQ3`, `bAcT_3GAQwz6`) pass, and a deliberately non-terminating decode is still caught by the test rather than hanging the run, with a test or a recorded experiment showing that.",
+        "At least 10,000 cases still run in `pwsh scripts/check.ps1 -Full`, the test stays in the slow tier, and progress.md records the new bound, the measurement behind it and why the old one was reached by a busy PC and not by the reader.",
+        "`pwsh scripts/check.ps1 -Full` is green here with the owner's usual load on the machine, and CI on the branch head is green."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

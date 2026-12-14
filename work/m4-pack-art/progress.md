@@ -1290,3 +1290,58 @@ names the generated pack's folder, so the scenario's art is visibly coming from 
 
 - `econ content validate` still does not decode art files, so a broken picture in a pack is found when a
   texture loads rather than when the pack is checked (goal.md lists this as out of scope).
+
+## Adversary round 1 (2026-12-14)
+
+**Verdict: FIX FIRST.** Two findings block, both about tests that judge the work by how fast a machine
+happens to be rather than by a seam the test controls. Everything the goal set out to build held up: the
+reviewer's mutation probes (inflated-byte limit, chunk CRC, alpha premultiplication, load dedupe, pack path
+segment) were each caught by an existing test; limits are enforced on produced bytes before any allocation;
+decode, premultiply, staging copies and every SDL call sit outside the frame thread's gate; the mod path
+reaches textures through the public API alone; and `bench --json` carries the frame report, the handoff count
+and per-texture decode and upload times.
+
+### Findings that became tasks
+
+- **T9** — `Frames_WhileAPictureIsStillBeingWritten_AllocateNothingOnTheFrameThread`
+  (`tests/Economicon.Render.Tests/PictureWriteTests.cs:132`) fails on CI's windows runner, and has in three
+  runs on this branch (49394536286 job 152027552465, 49015136240, 49028687045: `writes.PicturesWritten`
+  expected 0, was 1). The test assumes a 1024-side encode outlives twelve cleared frames. The margin recorded
+  at progress.md:834 ("29-fold, 44 ms of encoding against 1.5 ms of frames") only allowed for a slower
+  deflate; on a GPU-less runner the frames are the slow side, so the write finishes first. The *Gates* item
+  ("CI on the goal branch is green: the three OS jobs and the NativeAOT job") is not met.
+- **T10** — `PngDecoderFuzzTests` asserts a 0.1 s wall-clock deadline per case
+  (`tests/Economicon.Core.Tests/PngDecoderFuzzTests.cs:64`), which a loaded PC reaches on scheduling noise.
+  It has now gone red three times on this PC (progress.md:1160 seed `eRGs4rVxBfQ3`; the reviewer's run, seed
+  `bAcT_3GAQwz6`), and each seed replays green in about 150 ms for all 10,000 cases, so the input is not slow
+  — the machine was busy. The *Untrusted input* item asks for "a per-case timeout generous enough for a busy
+  PC", and the workflow rule "a check that only holds on an idle PC is wrong" is broken.
+
+### Findings recorded, not tasks
+
+- The reader's limits and the loads-at-once number cannot be set by whoever creates the renderer:
+  `TextureLoads.cs:57` builds `new PngDecoder(new PngLimits { MaxDimension = maxTextureSize })` and
+  `RendererSettings` carries neither. `PngDecoder(PngLimits)` is public for a direct caller and both choices
+  have decision records (progress.md:323, :968), so no mod is shut out; moving the knobs onto
+  `RendererSettings` is a follow-up.
+- A later pack can replace or add an art file but not remove an earlier pack's: `ContentLookup` has no
+  removal for raw files. Outside this goal's *Done when*; a follow-up for when art becomes patchable content.
+- `econ bench` has no per-scenario filter, so probing one scenario runs the other too (minutes per probe).
+  A follow-up for the bench verb, not this goal.
+- Frame budget on a loaded PC: the reviewer measured `art-load` at median 6.93 ms, max 54.3 ms against the
+  13.9 ms maximum — but `main`'s own untouched `sprites-load` missed the same budget the same way (median
+  6.16 ms, max 52.4 ms) on the same PC in the same hour. Machine load, not the goal, by progress.md's own
+  re-measure rule. `allocatedBytes` was exactly 0 in every one of those runs.
+- `frame-thread-blocked-on-the-texture-handoff` read 2 rather than 0 in the reviewer's loaded runs. A10
+  reads goal.md's "the frame thread waits on a load 0 times" as a number the scene reports, and the code
+  backs the intent (the gate is held for ring and index bookkeeping only), but nothing fails if that number
+  rises. Left as A10 for the owner to reverse; it is not a wait on a load.
+
+### Follow-ups this round added
+
+- The full gate on this PC also hit `BaseBuildCacheTests.Of_ACommitWhoseKeptBuildHasNoEcon_ThrowsNamingThat`
+  (a base build took longer than the 2-minute bound under load). No file this goal touches is involved; it
+  joins `FrameReportTests.EndFrame_OfAFrameWhoseGpuWorkIsHeavy_` and
+  `PublicationAllocationTests.Advance_WithPublicationsSubscribed` as a load flake outside this goal.
+- The macos CI job was cancelled by matrix fail-fast rather than run, so the next green run must be checked
+  for all three OS jobs, not two.
