@@ -353,7 +353,8 @@ broken files that is the same on every machine and every run, and leave the rand
 the same number set, two runs read 990 and then 960 of the files as fonts, so the rest of the run is drawn
 fresh either way (measured in this session). The fixed set walks every byte a reader follows to find a table
 in the font the tests ship with, three values each, and it caught all three crashes the review reported. It
-runs with the quick tests in half a second, so a crash of this kind cannot reach the owner again.
+reads 900 files in half a second on an idle PC, and runs with the longer tests, so a crash of this kind cannot
+reach the owner again.
 
 **To change it later:** nothing depends on it. The random run is untouched and still covers whole files,
 files cut short and single bytes anywhere; dropping the fixed set would only give back half a second.

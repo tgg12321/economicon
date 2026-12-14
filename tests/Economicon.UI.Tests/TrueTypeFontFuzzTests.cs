@@ -72,8 +72,14 @@ public class TrueTypeFontFuzzTests
     /// The deterministic half of the same invariant: the same cases on every machine and every run, over
     /// the bytes a reader follows to find a table, which is where a damaged font sends it reading at the
     /// wrong place inside a file that is whole.
+    ///
+    /// <para>
+    /// It reads 900 files, half a second on an idle PC but 3.7 s on a loaded one, so it sits in the slow tier
+    /// beside the fuzz run rather than flaking against the 3 s limit on a fast test (progress.md, T11).
+    /// </para>
     /// </summary>
     [Test]
+    [Category("Slow")]
     public void Read_OneByteOfTheTableDirectoryChanged_GivesAFaceOrOneClearRefusal()
     {
         var directory = CorruptedFonts.TableDirectoryBytes(Valid);

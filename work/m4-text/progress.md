@@ -1862,12 +1862,14 @@ survived because it catches `Exception`; a module or mod calling the public `Rea
 Acceptance 3 allows either. A pinned seed was tried first and measured: with `seed:` set and
 `CsCheck_Seed=aL3pj6IaQzE3`, two runs read 990 and then 960 of 2000 files as fonts, because CsCheck's `seed`
 is "The initial seed to use for the first iteration" and pins only iteration 1. The pin was reverted; the
-deterministic scan beside it is the repeatable half, runs in half a second with the fast tests, and caught all
-three crashes the review found.
+deterministic scan beside it is the repeatable half and caught all three crashes the review found. It reads
+900 files, half a second on an idle PC, so it runs in the slow tier with the fuzz run it accompanies: on a
+loaded machine it took 3.7 s and the fast gate holds a fast test to 3 s. Marking it `[Category("Slow")]` is
+the tests rule's own route for a test this size, and it still runs in `check.ps1 -Full` and on CI.
 
 **Follow-ups**
 
-- The fuzz test is still `[Category("Slow")]` though the whole run now takes about half a second (T10's cache);
-  it could move to the fast tier.
+- Both font fuzz tests are `[Category("Slow")]`. A quick subset of the scan (the table header's own bytes,
+  12 of the 300) would fit the fast tier and still catch a crash of this shape early.
 - `Directory()` could reject an offset that points inside another table's bytes, which would refuse these files
   earlier and with a better message. Not needed: the boundary catch already refuses them clearly.
