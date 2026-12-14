@@ -1873,3 +1873,16 @@ the tests rule's own route for a test this size, and it still runs in `check.ps1
   12 of the 300) would fit the fast tier and still catch a crash of this shape early.
 - `Directory()` could reject an offset that points inside another table's bytes, which would refuse these files
   earlier and with a better message. Not needed: the boundary catch already refuses them clearly.
+
+### The load-sensitive quality tests, measured over five gate runs (T11)
+
+The flake logged at the end of round 1 is not one test but a family. While the owner was playing, five fast
+gate runs in a row tipped a different mix of the repo-scanning tests over the 3 s limit for a fast test:
+`NoTestFileButTheSampleDataPacksOwn_NamesOne` (3.8, 3.4, 3.7 s), `NoFileTheEngineShips_NamesATestPack` (3.3,
+3.0 s) and `NoFileTheEngineShips_NamesASampleDataPack` (3.1 s). Each reads every file under `src/` or `tests/`
+and looks for pack names in the text, about 800 files a pass, and `TestPackNamesTests.EngineFiles` walks
+`src/` with `SearchOption.AllDirectories` and then filters build output out, so it enumerates 1,879 files to
+read 788. The same gate was green on the sixth run, in 75.5 s, with nothing changed. They hold on an idle PC
+and not on a busy one, which the workflow says a check must not do, but they belong to another goal and this
+goal's work never touches them: a follow-up for whoever owns them, who should prune `bin`/`obj` from that walk
+and read the tree once for all of these tests rather than once per test.
