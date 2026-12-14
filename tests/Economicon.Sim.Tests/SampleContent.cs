@@ -30,9 +30,13 @@ internal static class SampleContent
                 "The sample base pack did not load: " + string.Join("; ", load.Errors));
     }
 
+    /// <summary>The slot of the def called <paramref name="id"/>, which the pack holds.</summary>
+    internal static int SlotOf(DefDatabase defs, NamespacedId id) =>
+        defs.TryGetSlot(id, out var slot)
+            ? slot
+            : throw new InvalidOperationException($"The sample base pack holds no def called '{id}'.");
+
     /// <summary>A reference to the def called <paramref name="id"/>, which the pack holds.</summary>
     internal static ContentRef ReferenceTo(DefDatabase defs, NamespacedId id) =>
-        defs.TryGetSlot(id, out var slot)
-            ? ContentRef.Of(slot)
-            : throw new InvalidOperationException($"The sample base pack holds no def called '{id}'.");
+        ContentRef.Of(SlotOf(defs, id));
 }
