@@ -1720,3 +1720,90 @@ adding a size cannot be seen half-built. Every caller benefits, including mods, 
   `TrueTypeFace`, so the remark is now stricter than the engine's own use (questions.md, A13).
 - `econ bench` has no per-scenario filter, so proving one text scenario in Release means running all three.
   Minutes, not seconds, and only for an agent taking numbers by hand.
+
+## 2026-12-14 - Adversary round 1
+
+**Verdict: FIX FIRST.** Five findings, four of them tied to a *Done when* item the goal does not meet. Run on
+branch head `4e38188` by the `adversary` agent in its own worktree; its probe tests stayed there.
+
+Gate at that head in this session: **RED in 997.8s** - `[ok] build 44.8s`, `[FAIL] tests (all) 948.6s`,
+`[ok] guard scan 4.4s`. The one failure was
+`Economicon.Sim.Tests.PublicationHandoverScaleTests.SequenceLock_AtPublishLoadsSize_MakesItsReaderReadAgain`
+(`Is.GreaterThan(0)` saw `-1242257067`), which is not this goal's: the file is untouched on this branch
+(`git diff main...HEAD -- tests/Economicon.Sim.Tests/` is empty) and its `ReadsAgain` is a plain `int`
+incremented once per spin of a single reader's retry loop, so a long enough spin wraps it negative. It passed
+on its own on re-run (`Passed 1, Failed 0, 573 ms`). Logged as a follow-up below, not a task.
+The adversary's own `-Full` run on an idle machine was also red, but on this goal's font fuzz test, which is
+finding 1.
+
+### The findings, and what was done with each
+
+1. **`TrueTypeFonts.Read` lets a corrupt font throw out of the rasterizer** (bug, `src/Economicon.UI/TrueTypeFonts.cs:46-50`).
+   `Directory()` checks only that each table's `offset + length` lands inside the file, so an offset that
+   points at the wrong place inside the file passes, and the loader then indexes past its array:
+   `IndexOutOfRangeException` from `StbTrueTypeNext.Utility.ttULONG`, or a bare
+   `Exception("Could not find 'CFF '")`. `Read`'s contract and goal.md's malformed-font *Done when* item both
+   say the only failure is an `InvalidDataException` with a clear message. The engine's own pack path survives
+   because `FontLibrary.ReadOne` catches `Exception`, but a module or mod calling the public `Read` does not.
+   Evidence: the goal's own `Read_AnyBytesAtAll_GivesAFaceThatRasterizesOrOneClearRefusal` failed in the
+   adversary's `-Full` run (`CsCheck_Seed=aL3pj6IaQzE3`), and a deterministic single-byte scan of the
+   committed Syncopate font found three crashing changes (byte 70 = 0x00 or 0x01, the third byte of `cmap`'s
+   offset; byte 134 = 0x00, the third byte of `glyf`'s). **Task T11.**
+2. **A glyph placed by a refill is drawn from the evicted glyphs' texels** (bug,
+   `src/Economicon.UI/TextDrawer.cs:132-137`). `Draw` gates only on `!texture.IsReady` and never on
+   `texture.IsCarryingAWrite`, so a cleared page whose refill is still in flight is drawn from its stale
+   contents. That contradicts `GlyphAtlas.Clear`'s stated invariant (`GlyphAtlas.cs:216-218`) and the T5
+   decision record's promise above ("a glyph is never drawn with another glyph's pixels"). The adversary's
+   probe drew one glyph while its page was still waiting and found 449 pixels differing from the settled
+   glyph. `presentation:text-load-refill` reaches this path about once every two frames (465 refills over
+   1,061 frames). **Task T12**, which also carries finding 3.
+3. **Nothing tests drawing across a refill** (untested, `src/Economicon.UI/GlyphAtlas.cs:216-218`).
+   goal.md:109 asks for a test of what the refill decision promises. Deleting `MarkWritten(page, 0, _pageSize)`
+   from `GlyphAtlas.Clear()` - the whole re-send mechanism - left the fast gate green in 65.0s with all 244
+   tests passing. Folded into **T12**, whose probe test closes both.
+4. **The atlas PNG cannot be asked for from `econ`** (visibility, `src/Economicon.Cli/`). `TextDrawer.WritePages`
+   is called only from its own tests; `econ bench presentation --json` always reports `"atlasPages":[]`. Three
+   goal.md items need it: :137, :263 and the owner's own check step :324 ("Open the atlas PNG the summary
+   names"). goal.md:285 leaves *how* it is requested to agents, and no decision record for it exists; the T4
+   entry logged it as a follow-up, which was the wrong call for a *Done when* item. **Task T13.**
+5. **No test draws a font that came from a pack, and no test pack holds a real font file** (untested,
+   `tests/Economicon.UI.Tests/PackFontTests.cs`). goal.md's data-mod item asks that "layout **and drawing**
+   use the replacement", and that the test packs "hold files the rasterizer in use reads: the committed test
+   fonts once the FontStashSharp item is in". All eight pack-font tests are layout-only, and the four testpack
+   `.ttf` files are still the short strings only the generated test rasterizer reads. **Task T14.**
+
+Beyond the five, goal.md's Gates item asks that the full check be green in `../tradegame-game` built against
+this worktree, and nothing in this goal recorded that evidence. The adversary could not run it from its own
+worktree. **Task T15.**
+
+### Findings recorded rather than acted on
+
+None of the five is disputed. The adversary's non-blocking notes are either follow-ups below or already
+covered: the "`allocatedBytes` beside `bytesAllowed 0`" reporting convention is `EngineSuite`'s, pre-existing
+on five scenarios, and goal.md promises 0 bytes per frame only once glyphs are cached; the glyph whose own
+fresh rows have not landed yet is drawn from blank padding, which is why T12 must withhold only the write that
+followed a *clear*, not every incremental glyph write.
+
+### Follow-ups noticed in review, not done here
+
+- `SequenceLock.ReadsAgain` in `tests/Economicon.Sim.Tests/PublicationHandoverScaleTests.cs:150` is an `int`
+  counting spins; under load it wraps negative and fails `Is.GreaterThan(0)`. A pre-existing flake in another
+  goal's test, outside this goal's scope.
+- `PassBaselinesTests` and `EconsReleaseBuild_*` spawn `dotnet build` with a 00:02:00 limit, and
+  `PassBaselinesTests` already takes 1 m 14 s of it idle. Five of them timed out on the adversary's first
+  `-Full` run on a loaded machine. The limit wants raising, in the goal that owns those tests.
+- The `text-load` bench scene reads its font with `File.ReadAllBytes` and `fonts.Register`, not through a
+  content pack, so the measured path is not the one a mod uses.
+- `LaidOutTextJson` and `FontLibraryJson` exist but no `econ` verb emits them; laid-out text and the font
+  library are visible only inside a bench `lastTick`.
+- Nothing guards a page being written by `WritePage` while another thread rasterizes into it (already a T4
+  follow-up).
+- For the owner's information, the scene scales about linearly and holds its budget well past the approved
+  size: at 3x (60,000 glyphs, 6,000 changing) it was median 4.365 ms, 99th percentile 8.369 ms, maximum
+  10.863 ms, 0 bytes, 0 hitches.
+
+### The goal's size after round 1
+
+Ten tasks were planned and five were added here, so the goal has grown by half. From now on only a *Done when*
+item that is not met earns a new task (workflow doc, *Keep the goal the size it was approved at*); all four of
+T11 to T14 are such items, and T15 is the Gates item itself.

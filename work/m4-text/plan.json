@@ -181,6 +181,86 @@
       "passes": true,
       "blocked_by": null,
       "notes": "Outcome 7 (the drawn and scene parts); goal.md *Performance*. Blocked with T9 on `m4-render-core`: the scene draws. `econ bench` and its baselines are on `main` (`src/Economicon.Cli/BenchCommand.cs`, `benchmarks/baselines.jsonl`), and the presentation suite is `m4-platform-input`'s, so create it only if that goal has not. A first baseline for a new scenario is the recording a new scenario needs, not a re-recording of an existing one; re-recording an existing baseline or loosening a budget stays the owner's. Only one lane at a time records a baseline, and a miss measured while the owner plays or other lanes run is re-measured on a quieter PC before it counts (goal.md, *Decisions already made*, *Performance*). `check.ps1 -Full` and CI are confirmed once by `finish-goal`, not here."
+    },
+    {
+      "id": "T11",
+      "title": "Make a corrupt font file refuse through `TrueTypeFonts.Read`, not throw out of the rasterizer",
+      "acceptance": [
+        "A deterministic test scans the committed Syncopate font a byte at a time over the table directory and asserts that every single-byte change either reads or raises `InvalidDataException`; it fails before the fix on byte 70 = 0x00, byte 70 = 0x01 and byte 134 = 0x00, and passes after it.",
+        "`TrueTypeFonts.Read` turns everything the loader and the probe reads can throw into an `InvalidDataException` carrying the clear message its summary already promises, and the summary still names that as its only failure.",
+        "The existing font fuzz test is made repeatable rather than left to a fresh seed each run (pinned seed, or the deterministic cases above beside it), and `Read_AnyBytesAtAll_GivesAFaceThatRasterizesOrOneClearRefusal` passes with `CsCheck_Seed=aL3pj6IaQzE3`.",
+        "`FontLibrary.ReadOne`'s own refusal and log line are unchanged, and `pwsh scripts/check.ps1` is green."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 1 (progress.md, 2026-12-14). goal.md's malformed-font *Done when* item: a truncated file, random bytes, corrupt table offsets and an oversized file each give the clear error and never crash the process. The hole is that `Directory()` checks only `offset + length <= file.Length`, so an offset inside the file but pointing at the wrong place passes and `StbTrueTypeNextLoader.Load` indexes past its array (`src/Economicon.UI/TrueTypeFonts.cs:46-50`). Do not widen the rasterizer's own bounds checking; catch at the boundary, where A10 already says a damaged font is refused."
+    },
+    {
+      "id": "T12",
+      "title": "Never draw a refilled page before its pixels reach the GPU, and test drawing across a refill",
+      "acceptance": [
+        "A test draws across exactly one refill on a small offscreen target and asserts the glyph's pixels match the same glyph once its page has settled; it fails before the fix (the adversary measured 449 differing pixels) and passes after.",
+        "Deleting `MarkWritten(page, 0, _pageSize)` from `GlyphAtlas.Clear()` makes that test fail, so the re-send mechanism is covered.",
+        "`Draw` withholds only the page carrying the write that followed a clear, not every incremental glyph write: a glyph added to a page that has already landed still draws in the frame it was placed, and a test holds that apart from the refill case.",
+        "`GlyphAtlas.Clear`'s stated invariant and the T5 decision record's promise both still hold, the per-frame pixel budget is untouched, and `presentation:text-load-refill` still passes its baseline with 0 bytes per frame. `pwsh scripts/check.ps1` is green."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, findings 2 and 3 (progress.md, 2026-12-14). goal.md:109 asks for a test of what the refill decision promises. `Draw` gates on `!texture.IsReady` alone (`src/Economicon.UI/TextDrawer.cs:132-137`) and never on `texture.IsCarryingAWrite`, so a cleared page still in flight is drawn from the evicted glyphs' texels. A blanket `IsCarryingAWrite` check is the wrong fix: a glyph whose own fresh rows have not landed draws from blank padding and must not stall its whole page. The atlas already tracks a refill generation; stamping the page with it and comparing against what has landed is the shape the adversary suggests."
+    },
+    {
+      "id": "T13",
+      "title": "Let `econ` ask for the atlas pages as PNG and report their paths",
+      "acceptance": [
+        "An existing `econ` command takes the request with no new top-level verb (e.g. `econ bench presentation --json --atlas-pages <folder>`), calls `WritePages` once off the frame thread, and the written paths arrive in the report's `text.atlasPages`.",
+        "A test runs that command end to end, parses the JSON back, and asserts the paths are there and the files exist and open as PNG.",
+        "`econ bench` usage lists the new option, and a decision record in progress.md says how the PNG is asked for and why (goal.md leaves the shape to agents and no record exists).",
+        "Writing the pages costs nothing on a run that does not ask for them, and `pwsh scripts/check.ps1` is green."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 4 (progress.md, 2026-12-14). Three goal.md items need it: :137 (pages written as PNG through the shared writer, off the frame thread, paths in the report), :263 (Claude opens them to see what is cached) and the owner's check step :324 (open the atlas PNG the summary names). `TextDrawer.WritePages` (`src/Economicon.UI/TextDrawer.cs:184`) already does the writing and is called only from its own tests; `text.atlasPages` is always empty today. goal.md:285 forbids a new top-level verb."
+    },
+    {
+      "id": "T14",
+      "title": "Draw a font that came from a pack, from a real font file, and prove the mod's replacement draws",
+      "acceptance": [
+        "At least one test pack holds a real TrueType file the FontStashSharp-backed rasterizer reads (the committed Syncopate font or another with a licence on the design doc's list), and the font-replacing data mod replaces it with a second real file whose metrics differ visibly.",
+        "A test draws a pack-loaded font through `TextDrawer` and asserts the pixels, and another asserts that with the mod on, both layout and drawing use the replacement's metrics and not the base pack's.",
+        "The existing eight pack-font tests still cover the resolution order and the error cases, including the damaged-font pack that logs `FontFromAPackRefused` and keeps loading.",
+        "`pwsh scripts/check.ps1` is green."
+      ],
+      "depends": [
+        "T8",
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 5 (progress.md, 2026-12-14). goal.md's data-mod item asks that tests show layout *and drawing* use the replacement, and that the test packs hold files the rasterizer in use reads once the FontStashSharp item is in. Today `testmods/packs/testpack-base-game-fonts/fonts/testpack.fonts-base/body.ttf` is the 10-byte string `boxfont 2` (and `boxfont 3`, `boxfont 4`, `not a font at all` in the mod pack), which only the generated test rasterizer reads, and no pack-font test draws anything. Keep a generated-rasterizer pack for the cases that need a cheap stand-in; add the real one beside it."
+    },
+    {
+      "id": "T15",
+      "title": "Prove the full check is green in the game repo built against this worktree",
+      "acceptance": [
+        "`pwsh scripts/check.ps1 -Full` is run in `../tradegame-game` with its engine pointed at this worktree (`EngineRoot`), and no file in that repo is changed.",
+        "progress.md records the command, the engine root it used, the result and the machine; a failure that is this goal's doing becomes a task, and one that is not is recorded as a follow-up for the goal that owns it.",
+        "`pwsh scripts/check.ps1` is still green here."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "goal.md *Gates*, the item no task recorded evidence for; the adversary could not run it from its own worktree (progress.md, 2026-12-14). The game picks its engine through `EngineRoot` in `../tradegame-game/Directory.Build.props`, which defaults to the `economicon` checkout beside it, so this needs an override rather than any edit in that repo. The game references only `Economicon.Core`, which this branch does not touch, and `quality/Packages.props` changed additively, so a green run is expected - the point is the evidence."
     }
   ]
 }
