@@ -248,6 +248,39 @@ public class DefDatabaseTests
         });
     }
 
+    // Every def of one def type, with its own pack:name: how a world reads a def type it must act on each
+    // one of - the defaults registered tunables take from content are read this way (goal.md, T5) - and how
+    // it names the def at fault in a message. In slot order, so the same content gives the same order on
+    // every machine; the name index is enumerated by nothing (.claude/rules/determinism.md). Reads every
+    // slot and allocates, as TheOnly does, so it is asked while a world is built and never on a read path.
+    [Test]
+    public void AllOf_TheDefTypeTheLoadHolds_GivesEveryDefWithItsNameInSlotOrder()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = TwoPacks(folder);
+        var database = ContentLoad.Of(packs, Things.Registered(), NoValues).Database!;
+
+        var found = database.AllOf<ThingDef>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(found.Select(each => each.Id.ToString()), Is.EqualTo(TheBasePacksDefsThenTheMods));
+            Assert.That(found.Select(each => each.Def.Label), Is.EqualTo(TheBasePacksDefsThenTheMods),
+                "every name arrived with the def of its own slot");
+        });
+    }
+
+    [Test]
+    public void AllOf_ADefTypeNoPackDeclared_GivesNothing()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = TwoPacks(folder);
+        var database = ContentLoad.Of(packs, Things.Registered(), NoValues).Database!;
+
+        Assert.That(database.AllOf<PartDef>(), Is.Empty,
+            "a world whose content gives none of them reads none, rather than another type's defs");
+    }
+
     // Immutable and shared: the defs are read, never written, so no lock and no copy per reader
     // (design section 4.1). A field one thread saw differently from another would be a reader changing
     // something, or a build the readers can see halfway through.

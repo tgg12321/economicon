@@ -144,6 +144,29 @@ public sealed class DefDatabase
     }
 
     /// <summary>
+    /// Every def of type <typeparamref name="TDef"/> the loaded packs hold, each with its own
+    /// <c>pack:name</c>, in slot order - so the same content gives the same order whatever machine read it.
+    /// For a def type a world acts on each def of and has to name the one at fault in a message; the engine's
+    /// tunable defaults are one (work/m3-world-content/goal.md, T5). Reads every slot and allocates, so it is
+    /// asked once while a world is built and never on a read path.
+    /// </summary>
+    /// <typeparam name="TDef">The record type of the def type to look for.</typeparam>
+    internal ImmutableArray<(NamespacedId Id, TDef Def)> AllOf<TDef>()
+        where TDef : class
+    {
+        var found = ImmutableArray.CreateBuilder<(NamespacedId, TDef)>();
+        for (var slot = 0; slot < _bySlot.Length; slot++)
+        {
+            if (_bySlot[slot] is TDef def)
+            {
+                found.Add((_idBySlot[slot], def));
+            }
+        }
+
+        return found.DrainToImmutable();
+    }
+
+    /// <summary>
     /// Adds every def of this database to <paramref name="ids"/> under
     /// <see cref="IdTable.ContentSection"/>: its slot, which is the dense ID state refers to it by, under
     /// its own <c>pack:name</c>. Entries arrive in slot order and nothing outside that section is touched,
