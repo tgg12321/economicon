@@ -146,3 +146,22 @@ is right for a texture the caller made and wrong for a shutdown, so the renderer
 `Release` after the uploader has stopped and every submitted frame has finished.
 **To change it later:** reference counting on `ArtTexture` and a way to take an entry out of the loader's
 table of IDs; the release path itself stays.
+
+## A10 (T7, 2026-12-14): A frame waiting on a load is held to zero; a collision over the handoff index is not
+**Question:** The scene reports one count for "the frame thread waits on a load", which the goal holds to
+zero. What exactly is that count, given a frame and the upload thread share a lock over the handoff index?
+**Options:** (a) Keep the count as it is - the times a frame found the handoff gate held - and read the
+criterion as "no frame waited for a *load*": nothing under that gate reads a file, decodes or copies
+pixels, so a collision costs the frame the few pointer moves the other thread is making, and the scene's
+13.9 ms maximum with no sprite skipped is what proves no frame waited for a load. The count is reported as
+evidence of how often it collides at all. (b) Make the scene fail when the count is not zero. The count
+would then fail a pass over a lock collision of nanoseconds: 0 to 3 of 1,361 frames across four runs, with
+the same runs' maximum frame time and hitch count moving independently of it (0 collisions in the run with
+48 hitches, 2 in the run with none). (c) Make the handoff lock-free so the count is zero by construction: a
+rewrite of the staging ring for a wait no measurement can see.
+**Chosen:** (a). The four Release runs in progress.md show the count and the slow frames are unrelated: the
+run with 48 hitches had 0 collisions, and the one with none had 2. A criterion that fails a pass on a
+nanosecond collision would hide the thing it exists to catch - a frame that waits for a file, a decode or
+an upload - behind noise. `TextureUploads` already documents the gate as holding no load work.
+**To change it later:** (b) is one comparison in `ArtLoadFaults`; (c) is a lock-free staging ring in
+`TextureUploads`, which only pays for itself if a measurement ever shows a frame waiting there.

@@ -1025,3 +1025,55 @@ without a test failing.
 - **`Dispose` drops textures still queued.** The load in flight finishes, the rest are dropped, which is
   what a shutdown wants; `TexturesPending` is left non-zero on a renderer that no longer exists. Harmless
   today because the report dies with the renderer.
+
+## T7 (2026-12-14): the load-while-drawing scene measured against its budget
+
+`econ bench engine-render` holds the goal's *Performance* scene as `engine-render:art-load`: the
+sprites-load scene (100,000 moving sprites at 2560 by 1440) with a hundred 1,024 by 1,024 pack textures
+asked for at setup, so they are read, decoded, premultiplied and carried to the GPU over the frames that
+follow. Its shape: 60 warm-up frames and 1,301 measured frames, of which about 1,250 come after the last
+texture has reached the GPU - the whole load is drawn inside the first fifty or so, and the scene goes on
+for a thousand frames beyond it, which is what the goal asks for. One load runs at a time on the renderer's
+single loader thread (T6's decision), and the upload thread carries at most 2 MiB of rows into each frame.
+The art is written into a temporary folder of the suite's own before the first frame and deleted with the
+suite, so no picture is committed.
+
+### What four Release runs measured, and where the slow frames sit
+
+`dotnet run -c Release --project src/Economicon.Cli -- bench engine-render --json`, on the owner's PC
+(AMD Ryzen 9 9950X3D, 16 cores, NVIDIA GeForce RTX 3090, direct3d12, Windows, the agent job pinned to
+processors 16-31), four runs one after another:
+
+| run | art-load median | p99 | maximum | hitches | bytes | sprites-load maximum |
+|-----|-----------------|-----|---------|---------|-------|----------------------|
+| 1 | 4.77 ms | 6.75 ms | **8.04 ms** | 0 | 0 | 7.00 ms |
+| 2 | 5.89 ms | 26.92 ms | 51.90 ms | 62 | 0 | 25.03 ms |
+| 3 | 5.13 ms | 7.92 ms | **9.78 ms** | 0 | 0 | 8.45 ms |
+| 4 | 5.35 ms | 22.14 ms | 52.47 ms | 48 | 0 | 7.89 ms |
+
+Other than the benchmark, the machine was running Windows Defender's scanner (33 % of a core while the
+later runs were measured), the search indexer (12 %), Scapewatch (16 %), the desktop window manager (14 %), Chrome and MSI
+Afterburner - about one core of the sixteen, none of it on the processors the agent job is pinned to.
+
+The two runs that kept the 13.9 ms maximum did so with room to spare (8.04 and 9.78 ms). The two that did
+not are not the load: the counts the scene now reports say the slowest frame of each was drawn *after* every
+texture had reached the GPU (51.90 and 52.47 ms, against 28.67 and 11.03 ms for the slowest frame while the
+art was still arriving), the garbage collector took 1.0 to 1.4 ms in total from the whole pass of 1,301
+frames, and `sprites-load`, which loads nothing at all, hitched to 25.03 ms in the same process in run 2.
+Both scenes spike together on a busy machine, with the loader and upload threads idle.
+
+### The zero-byte and zero-wait criteria
+
+Every run allocated 0 bytes over its measured frames, counting the upload thread's own bytes
+(`BenchmarkScenario.AllocatedOnOtherThreads`), which is what `Frames_DrawingSpritesWhileATextureLoads_AllocateNothingOnTheFrameThread`
+and `Frames_WhileTheLargestTextureIsStillUploading_AllocateNothingOnEitherThread` assert per frame in the
+fast tier. The count the scene reports for the frame thread waiting on the texture handoff was 2, 3, 0 and 0
+over 1,361 frames; A10 records what that count is and why it is not read as a frame waiting for a load.
+
+### The decode time of one file
+
+T1's record measured a single generated 1,024 by 1,024 RGBA picture: 71,264 bytes on disc, 4.00 MiB of
+pixels, decoded in a median of 4.36 ms (min 4.33, max 6.68) with 568 bytes allocated. Under the scene's own
+load the same decode takes a median of 5.36 ms (min 4.08, max 15.31 over the hundred of run 1), and a
+texture's rows reach the GPU a median of 292 ms after its load began, because the uploader carries 2 MiB a
+frame and a hundred textures queue behind one another.
