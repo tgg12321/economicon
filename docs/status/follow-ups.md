@@ -66,21 +66,20 @@ goal owns it yet. Items already fixed on `main` are left out. Where things stand
     Untracked.
 21. **Benchmarks share fixed temp folders** and the temp folder is never cleaned; two checks at once wipe
     each other (`m3-content-packs`, `m2-commands-events`). Untracked.
-22. **CI jobs have no time limit** (`m0-build-guarantees`). A hung run holds a runner for hours. Untracked.
-23. **The stored speed baselines are not a protected file**, so an agent could re-record one quietly
+22. **The stored speed baselines are not a protected file**, so an agent could re-record one quietly
     (`m1-measurement`). Owner file. Untracked.
-24. **The shipped build is barely benchmarked**: `econ bench` never runs from it, it is proven on Linux only,
+23. **The shipped build is barely benchmarked**: `econ bench` never runs from it, it is proven on Linux only,
     and two maths budgets miss in it (`m1-measurement`, `m2-binary-format`, `build-modes`). Untracked.
-25. **macOS holds the drawing tests out of the gate** (`m4-gpu-spike`). Tracked: `m4-sample-ci`.
+24. **macOS holds the drawing tests out of the gate** (`m4-gpu-spike`). Tracked: `m4-sample-ci`.
 
 ## Speed headroom and ergonomics
-26. **Budgets at or past their limit on the owner's PC** (content read 324 of 300 ms, publish 626 of 500 µs,
+25. **Budgets at or past their limit on the owner's PC** (content read 324 of 300 ms, publish 626 of 500 µs,
     sprites median about 3.5 to 3.9 of 4 ms, the slowest `core-load` tick on a busy PC), and `econ bench`
     cannot say the PC was busy. Tracked for frames by `m4-frame-bench`; untracked for the sim.
-27. **`econ bench` cannot run one scenario alone**, so every re-measure runs the whole suite. Untracked.
-28. **A snapshot's command-queue copy allocates 108 KB** on the sim thread when the queue grows
+26. **`econ bench` cannot run one scenario alone**, so every re-measure runs the whole suite. Untracked.
+27. **A snapshot's command-queue copy allocates 108 KB** on the sim thread when the queue grows
     (`m2-snapshots`). Untracked.
-29. **Nothing in a world is visible from the CLI yet** (stores, entities, command types). Tracked:
+28. **Nothing in a world is visible from the CLI yet** (stores, entities, command types). Tracked:
     `m2-queries-watches`, `m2-control-api`.
 
 ## Owner decisions open
