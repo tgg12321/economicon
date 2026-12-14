@@ -1077,3 +1077,24 @@ pixels, decoded in a median of 4.36 ms (min 4.33, max 6.68) with 568 bytes alloc
 load the same decode takes a median of 5.36 ms (min 4.08, max 15.31 over the hundred of run 1), and a
 texture's rows reach the GPU a median of 292 ms after its load began, because the uploader carries 2 MiB a
 frame and a hundred textures queue behind one another.
+
+### Twelve more runs, and whether this branch slowed the sprite scene
+
+The four runs above left two questions open: whether the 13.9 ms maximum is really held, and whether the
+`engine-render:sprites-load` median that the suite reports over its 4 ms budget is this branch's doing.
+`bench engine-render --json --against origin/main` (base commit `52b50e4`, built for the occasion) answers
+both over 12 pairs of interleaved runs, 24 passes of each scene, exit code 0
+(`work/m4-pack-art/.against-main.json`):
+
+- **`art-load` broke no budget in any of its 12 runs** and allocated nothing in any of them. It is listed
+  under `notCompared` because `main` has no such scenario, but it is still measured and still judged against
+  its own budget, so those 12 clean runs are the acceptance evidence for T7: no frame over 13.9 ms, 0 bytes.
+  Together with the four runs above that makes 14 of 16 passes inside the maximum, and the two that were not
+  were the two measured while Defender's scanner was sampling a core.
+- **`sprites-load` is not slower on this branch**: median pair ratio 0.984 with a distribution-free interval
+  of [0.956, 1.073] at 96.1 % coverage, inside the 5 % tolerance. Its median on `main` measured 4.696 ms
+  against head's 4.623 ms, so the budget miss (4 ms) and the gap to its stored baseline (3.746 ms, recorded
+  during `m4-render-core`) belong to `main` and the machine, not to the texture work. The suite also reports
+  one run over the 13.9 ms maximum (14.02 ms) and one over the 6.9 ms 99th percentile for *that* scene, again
+  on both sides of the comparison. Not a finding for this goal; it goes to the owner in the summary, because
+  only he re-records a baseline or moves a budget.
