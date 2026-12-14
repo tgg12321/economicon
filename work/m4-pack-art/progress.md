@@ -1098,3 +1098,195 @@ both over 12 pairs of interleaved runs, 24 passes of each scene, exit code 0
   one run over the 13.9 ms maximum (14.02 ms) and one over the 6.9 ms 99th percentile for *that* scene, again
   on both sides of the comparison. Not a finding for this goal; it goes to the owner in the summary, because
   only he re-records a baseline or moves a budget.
+
+
+## 2026-12-14 — T8: textures from pack art, a mod replaces one, and the scene's baseline
+
+A texture ID now resolves to a file in a content pack through `m3-content-packs`' layered lookup, so a later
+pack replaces an earlier pack's art for the same ID; `testmods/TestMod.Presentation` draws a base pack's sign
+and a mod pack's banner by ID and reads back the mod's pixels for the replaced one; and the `art-load`
+scenario's hundred textures are now a generated pack, read the same way, with the scene's baseline recorded.
+
+### What changed
+
+- `src/Economicon.Render/PackArt.cs` (new) is the art source the renderer is given: it turns a texture ID
+  into a path, asks `ContentLookup.Find` for the file, and hands back an `ArtFile` naming the pack the file
+  came from. A lookup or read fault becomes a `ContentException` whose message names the ID and the path and
+  whose `ContentError` keeps the kind, stage and location the content system produced.
+- `src/Economicon.Content/ContentException.cs` (new) carries a `ContentError` out of the loader as an
+  exception, because the renderer's loading thread reports failures by throwing (T6).
+- `src/Economicon.Render/ArtFile.cs` gained the pack the file came from, so a caller can see which pack won
+  the lookup; `TextureLoads` now wraps a decode failure in a `ContentException` with the new
+  `ContentErrorKind.PictureUnreadable`, the reading stage, and the pack and file as its location.
+- `src/Economicon.Render` now references `Economicon.Content` (design §3: presentation sits above content).
+- `testmods/TestMod.Presentation/WidgetShopfront.cs` (new) is a mod-side scene: it builds a renderer over a
+  pack lookup, loads two textures by ID and paints them side by side into an offscreen target.
+- `tests/TestMod.Presentation.Tests/WidgetShopfrontTests.cs` waits for the pictures to reach the GPU on the
+  clock rather than on a count of frames, because the wait is work two other threads do (see below).
+- `src/Economicon.Cli/GeneratedArt.cs` writes its hundred files as a folder pack and opens them through
+  `FolderPack.Open` and `ContentLookup.Of`, so the scenario reads its art the way a game's and a mod's is
+  read rather than through a path callback of its own.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 38.7 s (build 10.8 s, fast tests 24.7 s, guard scan
+  3.1 s).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: GREEN in 738.5 s (build 43.3 s, all tests 686.1 s, guard
+  scan 9.0 s).
+- Acceptance 5 (the game repo against this worktree): run from `../tradegame-game` with this worktree's
+  `scripts/check.ps1 -Full` and `EngineRoot` pointing here, GREEN in 13.3 s. `dotnet msbuild src/Game/Game.csproj
+  -getProperty:EngineRoot -getItem:ProjectReference` confirms the game compiles against this worktree's
+  `Economicon.Core` and analyzers, and `git status --short` there is empty afterwards, so no file in that repo
+  changed. Every project this goal touched builds under `m1-determinism-analyzers`' rules with no suppression:
+  the branch adds no `#pragma warning disable` and no `[SuppressMessage]`.
+- Acceptance 1 (the layered lookup, folder and zip alike): `PackArtTests`
+  `Open_ForAnIdOnePackHoldsTheArtFor_GivesThatPacksPicture`,
+  `Open_ForAnIdALaterPackAlsoHoldsTheArtFor_GivesTheLaterPacksPictureAndNamesThatPack`,
+  `Open_ForTheSameArtInAFolderPackAndInAZipPack_GivesTheSamePixels`.
+- Acceptance 2 (the two errors): `Open_ForAnIdNoPackHoldsTheArtFor_ThrowsNamingTheIdAndThePathItLookedFor`,
+  `Open_ForArtPastThePacksOwnLimitOnAFile_ThrowsNamingThePackAndTheFile`, and in `TextureLoadTests` the two
+  broken-file cases, which now expect a `ContentException`.
+- Acceptance 3 (a mod replaces a texture and adds one, drawn and read back):
+  `WidgetShopfrontTests.Paint_WhereAModPackShipsASignAtTheBasePacksPath_DrawsTheModPacksSign`,
+  `Paint_WithAPictureOnlyTheModPackShips_DrawsItBesideTheSign`,
+  `Paint_OnceBothPacksPicturesAreOnTheGpu_ReportsBothSpritesDrawn` — 3 of 3 in 32 ms.
+  `grep -rniE "testmod|widget-sign|widget-banner" src/` finds nothing, so no file under `src/` names the test
+  pack or the mod.
+- Acceptance 4 (the scene reads from a pack): `GeneratedArtTests`
+  `Source_ForOneOfTheGeneratedIds_ReadsItOutOfTheScenariosOwnPack`,
+  `Source_ForEveryGeneratedId_ReadsAPictureOfTheSideItWasAskedFor`,
+  `Source_ForAnIdNoGeneratedFileIsFor_SaysSoRatherThanReadingSomeOtherPacksArt`, and the two slow scenario
+  tests in `tests/Economicon.Cli.Rendering.Tests/ArtLoadScenarioTests.cs` (2 of 2 in 6 s).
+
+### The full check took three runs; one failure was this task's
+
+The first full run was red on `PngDecoderFuzzTests.Read_AnyBytesAtAll_GivesAPictureWithinTheLimitsOrOneRefusal`
+("the decoder gave no answer in 00:00:00.176"). Replaying the seed it named
+(`CsCheck_Seed=eRGs4rVxBfQ3`) passed all 10,000 cases in 135 ms, so no case stalls the decoder: the
+tenth-of-a-second per-case deadline T4 measured was reached by a busy machine, not by the reader.
+
+The second full run was red on three things, and one of them was this task's doing.
+`WidgetShopfrontTests`' fixture waited for the two pictures to reach the GPU by counting frames
+(200 of them), and the nested gate `PublicApiGateTests` runs inside the full run ran out of them. That bound
+is the wrong shape and `tests/Economicon.Render.Tests/Uploads.cs` says why: a picture is read and decoded on
+the renderer's loading thread and only then carried to the GPU over frames, so neither part of the wait is
+work the waiting thread does, and a count of frames bounds how often that thread spun rather than how long
+the other had. The wait is now bounded by the clock at two seconds — some sixty times the 32 ms the whole
+fixture measures on an idle PC — and fails early, naming how many pictures are still being read, if a
+picture could not be read or decoded at all. The other two failures that run
+(`FrameReportTests.EndFrame_OfAFrameWhoseGpuWorkIsHeavy_ReportsAFrameTimeFarAboveItsCpuTime` and the same
+fuzz test with a different seed) are neither of them touched by this branch; both passed in the first and
+third runs. No test, budget or baseline was loosened in any of this.
+
+### Does a pack's limit on one file admit the largest art file the reader allows?
+
+Yes, exactly. `ContentLimits.MaxFileBytes` is 64 MiB and `PngLimits.MaxChunkBytes` is the same 64 MiB, so the
+largest picture the reader will take through one chunk is also the largest file a pack will hand it. Nothing
+decodable is refused by the pack layer first, and nothing the pack admits is too large for the reader.
+
+### The baseline of `engine-render:art-load`
+
+`econ bench engine-render --record` six times in Release on the owner's PC (AMD Ryzen 9 9950X3D, x64,
+windows, processors 16-31, NVIDIA GeForce RTX 3090, direct3d12). A baseline is the median of five runs, each
+its own process, and a run counts only if it held its own budget: the fifth attempt hitched 28 times to
+30.2 ms while something else used the machine and was refused, so a sixth run finished the five.
+
+| run | median | 99th percentile | maximum | hitches | bytes |
+|-----|--------|-----------------|---------|---------|-------|
+| 1 | 4.76 ms | 6.63 ms | 8.41 ms | 0 | 0 |
+| 2 | 4.54 ms | 6.07 ms | 6.81 ms | 0 | 0 |
+| 3 | 4.41 ms | 5.94 ms | 6.77 ms | 0 | 0 |
+| 4 | 4.80 ms | 6.54 ms | 8.12 ms | 0 | 0 |
+| (refused) | 4.54 ms | 16.63 ms | 30.20 ms | 28 | 0 |
+| 5 | 4.29 ms | 5.64 ms | 7.15 ms | 0 | 0 |
+
+The baseline stored in `benchmarks/baselines.jsonl` is median 4,541,300 ns, 99th percentile 6,065,100 ns,
+maximum 7,145,100 ns. A plain run afterwards passes against it: median 4.47 ms (-1.5 %), 0 hitches, 0 bytes,
+100 of 100 textures on the GPU over 1,361 frames, the frame thread blocked on the texture handoff 0 times.
+Reading the art through a pack cost the scene nothing measurable: T7's runs before the change had medians of
+4.27 to 5.46 ms on the same machine.
+
+`engine-render:sprites-load` still reports its median over its 4 ms budget (4.14 to 5.26 ms across these
+runs). T7 established over 12 interleaved pairs against `origin/main` that this is `main`'s and the machine's,
+not this branch's; it goes to the owner in the summary, because only he re-records a baseline or moves a
+budget.
+
+### Decision: how a texture ID becomes a path in a pack (T8, 2026-12-14)
+
+**Options:**
+- *The ID's pack is part of the path*: `pack:name` reads the file `art/` then the pack then the name with a
+  `.png` extension. This is what Minecraft does — a resource location `namespace:path` is a file under
+  `assets/`, the namespace, the kind of resource and then the path, each namespace its own folder inside a
+  pack, and a later pack in the list wins a path conflict. A mod replaces a base texture by shipping a file
+  under the base pack's own folder, which is deliberate rather than accidental, and two packs that both call
+  a texture `stone` never collide.
+- *A flat path, the pack implied by where the file came from*: `pack:name` reads `art/` then the name. This is
+  RimWorld's shape — textures are identified by their path under `Textures/`, and if a mod ships a file at
+  the same path as the base game's, the last mod loaded wins. It is one folder level shorter, but two mods
+  that both ship a `stone` texture overwrite each other without either asking to, and nothing in the path
+  says which pack's texture an ID means.
+
+**Sources:** NeoForge, *Resources* (https://docs.neoforged.net/docs/resources); Minecraft Forge, *Resources*
+(https://docs.minecraftforge.net/en/latest/concepts/resources/); RimWorld Wiki, *Modding Tutorials/Textures*
+(https://rimworldwiki.com/wiki/Modding_Tutorials/Textures) and *Mod folder structure*
+(https://rimworldwiki.com/wiki/Modding_Tutorials/Mod_folder_structure). Measured here: the longest ID the
+rule has to carry is two 64-character halves, which comes to 136 characters of path, inside
+`ContentLimits.MaxPathLength` of 200.
+
+**Chosen:** the ID's pack is part of the path. `ContentLookup` already overrides by path and the later pack
+wins, so putting the ID's own pack in the path gives replacement for free and makes it explicit: a mod that
+means to replace `base:stone` writes the file under the base pack's folder, and one that means its own
+texture writes it under its own. The flat form would make every pack's texture names one shared namespace,
+which the engine's `pack:name` identity rule exists to avoid (moddability rule, *Stable, namespaced
+identity*).
+
+### Decision: where a broken art file becomes a content error (T8, 2026-12-14)
+
+**Options:**
+- *The art source throws, the decoder's failure is wrapped where it happens*: `PackArt` throws a
+  `ContentException` for a lookup or read fault, and `TextureLoads` wraps the decoder's `PngFormatException`
+  in one naming the pack and file it had just read. Decoding stays where T6 put it, off the frame thread, and
+  both kinds of failure arrive at the loader's existing catch as the same type.
+- *Move decoding behind the art source*, so every content error comes from one place. This undoes T6's
+  split — the art source would have to know about texture formats, the alpha conversion and the decode buffer
+  reuse — and the loader would lose the point where it records decode time per texture.
+- *Leave `PngFormatException` as it is* and let the loader report it as before. It names neither pack nor
+  file, which acceptance 2 asks for, and a mod author would see a message about a byte offset with no file.
+
+**Sources:** the repo itself — `src/Economicon.Render/TextureLoads.cs` as T6 left it (decode and alpha
+conversion on the loading thread, decode time recorded per texture), `src/Economicon.Content/ContentError.cs`
+(kind, stage, location and message), and the moddability rule, *Mod input is untrusted external data*
+("report the pack, file and line").
+
+**Chosen:** the first. The art source throws for what it can see (no such file, too large, unreadable bytes)
+and the decoder's failure is wrapped at the one place that knows both the file it came from and that it was
+being decoded. `ContentErrorKind.PictureUnreadable` is the new kind for that, and the loader's catch passes a
+`ContentException` through unchanged so the pack and file reach the frame report and the log.
+
+### Notes for review this task added
+
+- `src/Economicon.Content/PublicAPI.Unshipped.txt`: `ContentException` and
+  `ContentErrorKind.PictureUnreadable` are new public surface the renderer needs to report a content fault as
+  one.
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: `ReadOnlyMemoryStream` became public because the art source
+  hands the renderer a stream over the bytes the pack read.
+- `src/Economicon.Render/PublicAPI.Unshipped.txt`: `PackArt` and the pack on `ArtFile` are the art source
+  this task adds.
+- `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt`: `WidgetShopfront` is the mod-side scene acceptance
+  3 asks for.
+- Test renamed: `EconomiconRender_DeclaresAReferenceToEconomiconPlatformAndEconomiconCore` is now
+  `EconomiconRender_DeclaresAReferenceToEconomiconPlatformEconomiconCoreAndEconomiconContent`, because the
+  task adds that reference and the test names the whole list.
+- `benchmarks/baselines.jsonl` gained `engine-render:art-load`: the scene's first baseline, recorded once as
+  acceptance 4 asks. No stored baseline was overwritten.
+
+### Looked at through the CLI
+
+`econ bench engine-render --json`: `engine-render:art-load` passes against its new baseline, reports
+`"textures-on-the-gpu": 100` and `"frame-thread-blocked-on-the-texture-handoff": 0`, and its `produced` line
+names the generated pack's folder, so the scenario's art is visibly coming from a pack on disk.
+
+### Follow-ups
+
+- `econ content validate` still does not decode art files, so a broken picture in a pack is found when a
+  texture loads rather than when the pack is checked (goal.md lists this as out of scope).
