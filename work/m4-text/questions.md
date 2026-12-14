@@ -339,3 +339,21 @@ the font reader is next touched.
 
 **To change it later:** nothing depends on the stricter reading. Relaxing the note is a wording change; going
 the other way would mean a font per thread and the memory that costs.
+
+## A14 (T11, 2026-12-14): The random font test is made repeatable by a fixed scan beside it, not a fixed seed
+
+**Question:** the random run over broken font files draws a fresh set of files on every run, so a run that
+finds a crash cannot be repeated. The review asked for it to be made repeatable, either by fixing the number
+the random files are drawn from or by putting a fixed set of files beside it. Which?
+
+**Options:** fix the number the run starts from, which looks like the smaller change; or add a fixed set of
+broken files that is the same on every machine and every run, and leave the random run to cover new ground.
+
+**Chosen:** the second, because the first does not work. The number only fixes the first file of a run: with
+the same number set, two runs read 990 and then 960 of the files as fonts, so the rest of the run is drawn
+fresh either way (measured in this session). The fixed set walks every byte a reader follows to find a table
+in the font the tests ship with, three values each, and it caught all three crashes the review reported. It
+runs with the quick tests in half a second, so a crash of this kind cannot reach the owner again.
+
+**To change it later:** nothing depends on it. The random run is untouched and still covers whole files,
+files cut short and single bytes anywhere; dropping the fixed set would only give back half a second.

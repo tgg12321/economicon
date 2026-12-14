@@ -17,6 +17,13 @@ internal static class CorruptedFonts
     /// <summary>The first <paramref name="bytes"/> bytes of the file, as a download cut short gives.</summary>
     public static byte[] Truncated(byte[] font, int bytes) => font[..bytes];
 
+    /// <summary>
+    /// How many bytes of the file its table directory takes, the header and one record per table. Every
+    /// byte a reader follows to find a table is in here, which is what a scan of damaged offsets walks.
+    /// </summary>
+    public static int TableDirectoryBytes(byte[] font) =>
+        TableDirectory + (BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4)) * TableRecord);
+
     /// <summary>Bytes that are no font at all, from a counter run through a cheap mixer.</summary>
     public static byte[] RandomBytes(int count, uint seed)
     {

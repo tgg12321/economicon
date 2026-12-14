@@ -194,7 +194,7 @@
       "depends": [
         "T7"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 1 (progress.md, 2026-12-14). goal.md's malformed-font *Done when* item: a truncated file, random bytes, corrupt table offsets and an oversized file each give the clear error and never crash the process. The hole is that `Directory()` checks only `offset + length <= file.Length`, so an offset inside the file but pointing at the wrong place passes and `StbTrueTypeNextLoader.Load` indexes past its array (`src/Economicon.UI/TrueTypeFonts.cs:46-50`). Do not widen the rasterizer's own bounds checking; catch at the boundary, where A10 already says a damaged font is refused."
     },

@@ -1813,3 +1813,61 @@ The fast gate also went red once in this session on
 3 s limit for a fast test) while the full gate was still finishing, and was green on the next run. That is the
 load sensitivity the T2 entry already logged as a follow-up, in a test this branch only inherited through the
 merge from `main`.
+
+## 2026-12-14 - T11: a damaged font refuses at the read, instead of throwing out of the rasterizer
+
+Review finding 1. `TrueTypeFonts.Directory()` checks only that a table lies inside the file
+(`offset + length <= file.Length`), so a single changed byte that leaves an offset in range but pointing at
+the wrong place passed the check and threw out of FontStashSharp: `IndexOutOfRangeException` from
+`StbTrueTypeNext.Utility.ttULONG`, or a bare `Exception("Could not find 'CFF '")`. `FontLibrary.ReadOne`
+survived because it catches `Exception`; a module or mod calling the public `Read` did not.
+
+**What changed**
+
+- `src/Economicon.UI/TrueTypeFonts.cs`: `Read` now reads the face through a new `FaceReadFrom`, which wraps
+  the loader, the metrics read and a probe read of the not-defined glyph in one `try` and turns anything that
+  is not already an `InvalidDataException` into one, keeping the original as the inner exception. The
+  exception summary on `Read` says this is the only failure a caller sees, and that a file whose offsets point
+  at the wrong place fails at the read and not at the first glyph a frame wants. The rasterizer's own bounds
+  checking is untouched (T11's note), and `FontLibrary.ReadOne` and its log line are unchanged (acceptance 4).
+- `tests/Economicon.UI.Tests/TrueTypeFontFuzzTests.cs`: a deterministic scan,
+  `Read_OneByteOfTheTableDirectoryChanged_GivesAFaceOrOneClearRefusal`, walks every byte of the table
+  directory (header plus one record per table, 300 bytes here), tries 0x00, 0x01 and 0xFF at each, and asserts
+  that every one of the 900 files either reads and measures or raises `InvalidDataException`. Reading is only
+  half of it, so `WhatGoesWrong` measures the face as the fuzz run does.
+- `tests/Economicon.UI.Tests/CorruptedFonts.cs`: `TableDirectoryBytes`, how many bytes of a file its table
+  directory takes.
+- `work/m4-text/questions.md`: assumption A14.
+
+**Evidence**
+
+- Red first: the new scan failed on exactly the three cases the review reported - `byte 70 = 0x00` and
+  `byte 70 = 0x01` with `IndexOutOfRangeException`, `byte 134 = 0x00` with `Exception: Could not find 'CFF '`
+  (acceptance 1). Green after the fix, 509 ms.
+- `dotnet test tests/Economicon.UI.Tests --filter "FullyQualifiedName~TrueTypeFont"`: 20 of 20 passed, 646 ms.
+- `Read_AnyBytesAtAll_GivesAFaceThatRasterizesOrOneClearRefusal` passes with `CsCheck_Seed=aL3pj6IaQzE3`
+  (476 ms, 2000 cases, 992 faces read) (acceptance 3).
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 62.4s` (acceptance 4). It went red once in between on
+  the known load flake, `NoTestFileButTheSampleDataPacksOwn_NamesOne` at 3.8 s against the 3 s fast limit, the
+  same test and the same cause already logged at the end of the round 1 entry; green on the next run with no
+  change to the tree.
+- Looked at it, not only the tests: no `econ` verb loads an arbitrary font file, so a throwaway console project
+  in `tmp/t11-refusal` (deleted) called the public `TrueTypeFonts.Read` on the three damaged copies of the
+  committed Syncopate font and printed what came back. All three gave
+  `InvalidDataException: these bytes are not a font this reader can read: reading its tables failed with ...`,
+  naming the original failure. That is the message the summary promises (acceptance 2).
+
+**Decision: a fixed scan, not a fixed seed, makes the fuzz test repeatable (A14)**
+
+Acceptance 3 allows either. A pinned seed was tried first and measured: with `seed:` set and
+`CsCheck_Seed=aL3pj6IaQzE3`, two runs read 990 and then 960 of 2000 files as fonts, because CsCheck's `seed`
+is "The initial seed to use for the first iteration" and pins only iteration 1. The pin was reverted; the
+deterministic scan beside it is the repeatable half, runs in half a second with the fast tests, and caught all
+three crashes the review found.
+
+**Follow-ups**
+
+- The fuzz test is still `[Category("Slow")]` though the whole run now takes about half a second (T10's cache);
+  it could move to the fast tier.
+- `Directory()` could reject an offset that points inside another table's bytes, which would refuse these files
+  earlier and with a better message. Not needed: the boundary catch already refuses them clearly.

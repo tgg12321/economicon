@@ -39,26 +39,54 @@ public static class TrueTypeFonts
     /// are asked for.
     /// </summary>
     /// <exception cref="InvalidDataException">
-    /// The bytes are not a font this reader can read. A font file is untrusted input (design section 8), so
-    /// the read looks the file's tables over before returning a face: a file whose tables lie outside it
-    /// fails at the read, not at the first glyph a frame wants.
+    /// The bytes are not a font this reader can read, whatever is wrong with them: this is the only failure
+    /// a caller sees. A font file is untrusted input (design section 8), so the read looks the file's tables
+    /// over and reads metrics and one glyph before returning a face: a file whose tables lie outside it, or
+    /// whose offsets point at the wrong place inside it, fails at the read, not at the first glyph a frame
+    /// wants.
     /// </exception>
     public static IFontFace Read(ReadOnlyMemory<byte> file)
     {
         var glyphs = GlyphsTheFileHolds(file.Span);
-        var loader = new StbTrueTypeNextLoader(new StbTrueTypeNextSettings());
-        var face = new TrueTypeFace(loader.Load(file.ToArray()), glyphs);
-
-        var metrics = face.Metrics(ProbeSize);
+        var (face, metrics) = FaceReadFrom(file, glyphs);
         if (metrics.Ascent + metrics.Descent <= 0)
         {
             throw new InvalidDataException(
                 $"this font reports no height: ascent {metrics.Ascent}, descent {metrics.Descent}.");
         }
 
-        // Reads the glyph outline tables, where the rest of a broken file shows up.
-        face.MetricsOf(TrueTypeFace.NotDefined, ProbeSize);
         return face;
+    }
+
+    /// <summary>
+    /// The face and the metrics the probe read, with every read the rasterizer makes behind one refusal.
+    /// The directory check above sees that each table lies inside the file; it cannot see that an offset
+    /// inside the file points at that table, and an offset that points at the wrong place leaves the
+    /// rasterizer reading numbers that are there and are nonsense. What it throws then is its own business
+    /// - an index out of range from one read, a bare exception naming a table it could not find from
+    /// another - and the list cannot be written down (work/m4-text/progress.md, T11). A font file is
+    /// untrusted input (design section 8), so this is the boundary that turns all of it into the one
+    /// refusal <see cref="Read"/> promises.
+    /// </summary>
+    private static (IFontFace Face, FontMetrics Metrics) FaceReadFrom(ReadOnlyMemory<byte> file, int glyphs)
+    {
+        try
+        {
+            var loader = new StbTrueTypeNextLoader(new StbTrueTypeNextSettings());
+            var face = new TrueTypeFace(loader.Load(file.ToArray()), glyphs);
+            var metrics = face.Metrics(ProbeSize);
+
+            // Reads the glyph outline tables, where the rest of a broken file shows up.
+            face.MetricsOf(TrueTypeFace.NotDefined, ProbeSize);
+            return (face, metrics);
+        }
+        catch (Exception refused) when (refused is not InvalidDataException)
+        {
+            throw new InvalidDataException(
+                "these bytes are not a font this reader can read: reading its tables failed with " +
+                $"{refused.GetType().Name}: {refused.Message}",
+                refused);
+        }
     }
 
     /// <summary>

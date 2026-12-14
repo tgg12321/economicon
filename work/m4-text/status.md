@@ -1,3 +1,3 @@
-**Now:** Fixing 5 problems the final review found
+**Now:** Fixed the first of 5 review problems; a damaged font now refuses instead of crashing
 **Health:** slowed
-**Updated:** 2026-12-14T23:05:00Z
+**Updated:** 2026-12-14T22:57:00Z
