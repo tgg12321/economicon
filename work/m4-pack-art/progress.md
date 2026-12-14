@@ -1348,3 +1348,70 @@ and per-texture decode and upload times.
 - The fast gate also went red once this session on `SamplePackNamesTests.NoTestFileButTheSampleDataPacksOwn_NamesOne`
   (5.6 s against the 3 s bound); run alone it takes 111 ms and the next fast gate was green in 44.2 s. The
   file is not one this goal touches, so it joins the load flakes above.
+
+## 2026-12-14 — T9: the picture-write overlap test holds the write open itself
+
+### What changed
+
+`PictureWrites` now takes where its pictures go: `PictureDestination` (`src/Economicon.Render/PictureDestination.cs`),
+a delegate from the path a save was given to the stream the PNG bytes are written to, defaulting to the file
+at that path. Nothing else about the writer changed: the same thread, the same handover, the same buffer, the
+same failure handling, and `econ bench --pictures` still writes files through the default.
+
+`Frames_WhileAPictureIsStillBeingWritten_AllocateNothingOnTheFrameThread` now gives the writer a destination
+the test holds open (`tests/Economicon.Render.Tests/HeldPicture.cs`): the writer stops at the picture's first
+write, the test waits until it has stopped there, measures its frames, then releases the write and decodes
+what the writer produced. The test no longer needs a 1024-side target, so the fixture creates one small
+target instead of two and the whole fixture now runs in 77 ms rather than ~250 ms.
+
+### Decision: what seam holds the write open (T9, 2026-12-14)
+
+**Options:**
+(a) A picture destination the caller hands in, as the renderer already takes its art source
+(`src/Economicon.Render/ArtSource.cs`, used by `TextureLoadTests`' held-load test). The file system is a true
+boundary, which the tests rule allows a fake at, and the hold is then a property of the test's own stream: no
+production code can tell it is under test, and the write is provably in flight however fast the machine is.
+Cost: one public delegate type and an optional constructor parameter.
+(b) An internal "pause here" flag with `InternalsVisibleTo` for the test project. Smaller public surface, but
+it is a seam that exists only for the test, it opens all of `Economicon.Render`'s internals to its tests
+(the project has no `InternalsVisibleTo` today), and the pause would sit in the write loop, where a reader
+has to work out that it is never used in a real run.
+(c) Keep the frame-count margin and widen it (a bigger target, fewer frames). This is what failed: the margin
+assumed the encode is the slow side. On CI's windows runner there is no GPU, so a cleared frame costs more
+than a 4 MB deflate and the write finished first, in three runs on this branch (49394536286 job
+152027552465, 49015136240, 49028687045). Any margin is a guess about the ratio of two machine-dependent
+times; a wider one only moves the machine that breaks it.
+
+**Chosen:** (a). It is the shape the goal already uses for the one other overlap test, it removes the
+machine-speed assumption rather than enlarging it, and the seam has a plain reading as production surface:
+where a picture goes. The round trip through the held stream also proves more than the old test did — the
+bytes the writer produced decode back to the target's pixels, which before was only checked for the file path.
+
+**To change it later:** The destination parameter would come off the constructor and the default inline
+again; the held-picture helper and this test's second half would go with it.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 32.7s (build 9.3s, fast tests 20.6s, guard scan 2.8s).
+- `dotnet test tests/Economicon.Render.Tests --filter FullyQualifiedName~PictureWriteTests`: 7 passed,
+  0 failed, 77 ms.
+- The test still catches what it is for: with `held.Release()` moved before the measurement (the write then
+  finishes, exactly the CI failure), it fails with `Assert.That(writes.PicturesWritten, Is.Zero) Expected: 0
+  But was: 1`. Reverted after the run.
+- The real file path is unchanged and still covered by `Save_ATargetJustDrawn_WritesAPngWhoseEveryPixelIsTheTargets`,
+  `Save_ATargetDrawnWithTransparency_WritesThatAlphaAndNotAnOpaqueOne` and
+  `WaitForEveryPicture_AfterSavingWhereNoFolderExists_ThrowsNamingThePath`, which all go through the default
+  destination.
+
+### Notes for review this task added
+
+- `src/Economicon.Render/PublicAPI.Unshipped.txt`: `PictureDestination` and the constructor that takes one
+  are the seam this task adds.
+
+### Looked at, not only tested
+
+`dotnet run -c Release --project src/Economicon.Cli -- bench engine-render --json --pictures tmp/t9-pictures`
+exits 0 and reports `"picture": "...\tmp\t9-pictures\engine-render-art-load.png"`. Both pictures land on disk
+(art load 449,468 bytes, sprites load 474,287 bytes) and open as the scene they should be: the pack's quads
+over the tinted grid, the loaded art tiles across the top. So the default destination still writes real files
+through the CLI; the seam only changes where the bytes go when a caller hands one in.
