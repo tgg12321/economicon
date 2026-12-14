@@ -16,4 +16,6 @@ namespace Economicon.Content;
 /// friend access it already has, and brings the def type through EngineDefsModule.
 /// </remarks>
 [JsonSerializable(typeof(WorldSettingsDef))]
+[JsonSerializable(typeof(TunableDefaultWholeDef))]
+[JsonSerializable(typeof(TunableDefaultFixedDef))]
 internal sealed partial class EngineDefs : JsonSerializerContext;

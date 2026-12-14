@@ -653,4 +653,6 @@ Economicon.Sim.EngineDefsModule.Register(Economicon.Sim.ModuleBuilder! builder) 
 Economicon.Sim.EngineDefsModule.RegisterDefTypes(Economicon.Content.DefTypeRegistry! defTypes) -> void
 Economicon.Sim.EngineDefsModule.Version.get -> Economicon.Sim.ModuleVersion
 Economicon.Sim.EngineDefsModule.EngineDefsModule() -> void
+static Economicon.Sim.EngineDefsModule.TunableDefaultFixedType.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.EngineDefsModule.TunableDefaultWholeType.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.EngineDefsModule.WorldSettingsType.get -> Economicon.Core.NamespacedId

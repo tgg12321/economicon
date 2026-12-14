@@ -248,7 +248,7 @@ public sealed partial class WorldBuilder
         // entity its payload named is alive, and it is handed that allocator when it is registered.
         var commands = new RegisteredCommands(entityIds.Ids);
         var events = new WorldEvents(EventCapacity);
-        var tunables = new WorldTunables();
+        var tunables = new WorldTunables(new TunableDefaults(_defs));
 
         // Before any module registers, so a pack reads the engine's rejections by their type ID alone and a
         // module that registers that ID fails the load as any second registration does.

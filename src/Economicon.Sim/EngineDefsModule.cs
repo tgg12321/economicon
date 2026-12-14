@@ -18,6 +18,14 @@ public sealed class EngineDefsModule : IModule
     /// </summary>
     public static NamespacedId WorldSettingsType => new($"{PackManifest.ReservedId}:world-settings");
 
+    /// <summary>The def type a def file gives a whole-number tunable its starting value under.</summary>
+    public static NamespacedId TunableDefaultWholeType =>
+        new($"{PackManifest.ReservedId}:tunable-default-whole");
+
+    /// <summary>The def type a def file gives a Fixed64 tunable its starting value under.</summary>
+    public static NamespacedId TunableDefaultFixedType =>
+        new($"{PackManifest.ReservedId}:tunable-default-fixed");
+
     /// <inheritdoc />
     public NamespacedId Id { get; } = new($"{PackManifest.ReservedId}:defs");
 
@@ -40,5 +48,7 @@ public sealed class EngineDefsModule : IModule
     {
         ArgumentNullException.ThrowIfNull(defTypes);
         defTypes.Add<WorldSettingsDef>(WorldSettingsType, EngineDefs.Default);
+        defTypes.Add<TunableDefaultWholeDef>(TunableDefaultWholeType, EngineDefs.Default);
+        defTypes.Add<TunableDefaultFixedDef>(TunableDefaultFixedType, EngineDefs.Default);
     }
 }
