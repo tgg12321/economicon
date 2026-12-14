@@ -1543,3 +1543,81 @@ which now refuses such a file with `InvalidDataException` instead of handing out
 - `NoFileTheEngineShips_NamesATestPack` and `EngineSources_NameTheStandInModNowhere` both scan all of `src/`
   and sit close to the 1 s fast-tier limit when the disk is busy. Caching one read between them would halve
   that I/O.
+
+## 2026-12-14 - T9: draw glyphs as quads, see them in pixels and in the frame report, and draw text from a presentation mod
+
+Parts of T9 landed over earlier sessions (`b0b9fa2`, `8722ebb`, `9622a89`, `2a6b6e6`, `c96c2e4`): the atlas
+pages upload through the renderer's staged uploads, `TextDrawer` draws laid-out glyphs as tinted quads with a
+sort key, the two-line pixel test and the crossed-sort-key test read the pixels back, 1,000 glyphs from one
+page are one draw call with nothing allocated, and the frame report carries glyphs drawn, glyphs pending and
+the atlas statistics, with JSON a test parses back and atlas pages written as pictures.
+
+This session closed the last two acceptance items.
+
+**The committed font inks only its laid-out boxes** (`1c03ba8`). `TextDrawerTests` gained
+`Draw_TextFromTheCommittedFont_ChangesPixelsOnlyInsideTheBoxesTheLayoutMeasured`, which reads Syncopate with
+`TrueTypeFonts.Read`, lays a string out, draws it and counts changed pixels inside each glyph's measured box
+against all changed pixels of the target. A real font's curves, unlike the test rasterizer's filled squares,
+would show any drift between where layout says a glyph sits and where the atlas page puts it; the test fails
+if a glyph inks a pixel outside its own box.
+
+**The stand-in presentation mod draws text** (`6691720`). `testmods/TestMod.Presentation/Nameplate.cs` is a
+96x24 plate that registers Syncopate under its own ID `testmod:nameplate`, lays a name out inside its margins
+and draws it, using only the engine's public API (`FontLibrary`, `GlyphAtlas`, `GlyphSupply`, `TextLayout`,
+`TextDrawer`, `Renderer`). The mod's off-frame work is exposed as `ReadItsFont()` and
+`RasterizeAndCarryGlyphs()`, documented to be called on a thread of the caller's own, because the engine
+refuses both on the frame thread; the test owns that thread (`ThreadOfItsOwn`). `NameplateTests` registers
+the font, carries the glyphs to the GPU, paints and reads the pixels back. No engine file names the mod -
+the architecture tests `EngineSources_NameTheStandInModNowhere` and `NoFileTheEngineShips_NamesATestPack`
+already enforce that over all of `src/`.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 35.5s (build 12.6s, tests (fast) 19.7s,
+guard scan 3.1s). Key tests: `NameplateTests.ReadItsFont_OfTheModsOwnFile_LeavesTheFontReadyUnderTheModsOwnId`,
+`NameplateTests.Paint_AName_DrawsEveryGlyphTheLayoutMeasuredAndWaitsForNone`,
+`NameplateTests.Paint_AName_ChangesPixelsOnlyInsideTheTextTheLayoutMeasured`,
+`TextDrawerTests.Draw_TextFromTheCommittedFont_ChangesPixelsOnlyInsideTheBoxesTheLayoutMeasured`.
+
+**Looked at it, not only the tests.** `econ` has no text verb yet (that is T10's `text-load` scene), so the
+look was a throwaway test in the mod's own test project that painted the plate, wrote it with `PngEncoder`
+and wrote its `TextFrameReport` with `TextFrameReportJson`. The picture reads "WIDGETS" in the tint, inside
+the margins, on the plate's background; the report says `glyphsDrawn: 7` (one per character of "Widgets"),
+`glyphsPending: 0`, `pagesWaitingForTheGpu: 0`, and the atlas holds 7 glyphs on 1 page at 5.7% used. The
+throwaway test and its scratch folder were deleted afterwards.
+
+### Decision: does text need its own shader or texture format in `Economicon.Render`? (T9, 2026-12-14)
+**Options:** (a) a text shader and a single-channel coverage texture, the usual way an engine draws SDF or
+alpha glyph atlases, which adds a pipeline, a format and a batch key the renderer does not have; (b) reuse
+the sprite shader and the RGBA page the renderer already batches, with `TextDrawer` expanding each glyph's
+coverage into premultiplied white in every channel so a sprite tint multiplies it to the ink colour.
+**Sources:** the experiment is this task's own pixel tests - `Draw_TextFromTheCommittedFont_...` and
+`NameplateTests.Paint_AName_ChangesPixelsOnlyInsideTheTextTheLayoutMeasured` both read back exact tinted
+pixels inside the laid-out boxes and the background everywhere else, and the 1,000-glyph test shows one draw
+call with zero bytes allocated, so option (b) costs neither correctness nor a batch break.
+**Chosen:** (b). It adds no shader, no texture format and no pipeline state to `Economicon.Render`, text
+batches with sprites that share the page, and a mod reaches text through exactly the sprite path it already
+has. Option (a) buys nothing until glyphs need an effect the sprite shader cannot do (an outline, an SDF
+scale), and can be added then without changing what `TextDrawer` promises.
+
+### Notes for review added here, with their reasons
+
+- `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt`: the mod's new `Nameplate` and its members. The
+  mod is a public-API-analyzed project, so every member it exposes has to be declared; these lines are the
+  whole surface this task adds and nothing was removed.
+- `tests/Economicon.UI.Rendering.Tests/*.csproj` and `tests/TestMod.Presentation.Tests/*.csproj` link test
+  helpers the engine's own test projects already own (`ThreadOfItsOwn`, `TestFonts`, `Pixels`, `PixelBlock`)
+  and copy the committed font files beside the tests, rather than duplicating either.
+- No test was removed, skipped or loosened here, no analyzer, budget or setting was touched, and no warning
+  was suppressed.
+
+### Follow-ups noticed, not done here
+
+- The mod takes its font file as bytes from its caller, so the test owns the file. The pack path
+  (`RegisteredFromPacks`) is proven separately by T8's `PackFontTests`; a mod that loads its own font from
+  its pack folder would be the fuller demonstration, and costs a pack fixture this goal does not need.
+- `Nameplate` paints one line of one size with one font. Nothing in the goal reaches more, and the engine's
+  own tests cover wrapping and sizes, so this stays a boundary rather than a gap.
+- The fast check went red once in this session on time alone: `On_ASmallTarget_ReportsTheSdlTheBackendTheDeviceAndTheSize` (3.3s) and
+  `HoldingTheBoundKey_SubmitsNoMoreCommands_AndTheLaneStaysWhereTheFirstTickLeftIt` (3.5s) crossed the 3 s
+  fast-tier limit while the machine was busy, and both were well under it on the next run (GREEN in 32.6s).
+  Neither is this task's; both spin up a window or a real tick loop, so they are the two most load-sensitive
+  tests in the suite and the likeliest to make a busy run red.

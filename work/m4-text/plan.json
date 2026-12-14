@@ -160,7 +160,7 @@
         "T3",
         "T5"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 6 and the presentation-mod half of outcome 8; goal.md *Approach* step 6. Blocked: `main` carries only `m4-gpu-spike`'s render surface (`OffscreenTarget`, `TexturedQuad`, `CompiledShader`, `FrameStamps` in `src/Economicon.Render/PublicAPI.Unshipped.txt`) and none of the renderer, passes, batching, staged uploads or frame report this task draws through. Merge `origin/main` at orientation and clear the wait when `m4-render-core` is there; that is not an owner question (goal.md, *Clearing a wait*). Follow the surface that shipped, not the names guessed here, and if its public API lacks something text needs, add the smallest piece with tests. `m4-render-core` creates `testmods/TestMod.Presentation` itself, so extend it if it is there. Whether text needs its own shader or texture format in `Economicon.Render` is the agents', recorded, and adds only the smallest piece. Pixel tests use the test rasterizer's pixel-aligned glyphs and point sampling; any tolerance is stated with its reason (goal.md, *Risks*). GPU tests stay small: each fast GPU test renders a small offscreen target in at most 1 s."
     },
