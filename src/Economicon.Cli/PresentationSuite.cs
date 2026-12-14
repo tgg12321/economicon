@@ -66,7 +66,11 @@ public sealed partial class PresentationSuite : IDisposable
         [InputFrameScenario(), TextLoadScenario(), TextLoadRefillScenario()];
 
     /// <summary>Closes the window or GPU device of the latest pass and shuts SDL down.</summary>
-    public void Dispose()
+    public void Dispose() => ReleaseTheLatestPass();
+
+    // Every scenario here owns SDL's process-wide state for the life of its pass, and only one App may exist
+    // at a time, so a start releases whichever scenario ran before it and not only its own kind.
+    private void ReleaseTheLatestPass()
     {
         _inputFrame?.Dispose();
         _inputFrame = null;
@@ -96,8 +100,7 @@ public sealed partial class PresentationSuite : IDisposable
     // one App owns SDL's process-wide state and only one may exist at a time; the last pass goes on dispose.
     private Action<long> StartInputFrame(TimeProvider time)
     {
-        _inputFrame?.Dispose();
-        _inputFrame = null;
+        ReleaseTheLatestPass();
 
         var load = new InputFrameLoad();
         _inputFrame = load;

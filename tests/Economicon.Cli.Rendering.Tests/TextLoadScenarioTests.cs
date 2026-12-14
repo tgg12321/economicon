@@ -52,4 +52,24 @@ public class TextLoadScenarioTests
             Assert.That(scenario.Produced?.Invoke(), Does.Contain("over 2 frames from 2 fonts on "));
         });
     }
+
+    // Slow for the same reason, and the whole point of it: one pass of the suite starts its scenarios one
+    // after another, and each of them owns SDL for the life of its pass.
+    [Test]
+    [Category("Slow")]
+    public void Scenarios_StartedOneAfterAnother_EachGetSdlFromThePassBeforeThem()
+    {
+        using var presentation = new PresentationSuite();
+        var scenarios = presentation.Scenarios();
+
+        foreach (var scenario in scenarios)
+        {
+            var runTick = scenario.Start(TimeProvider.System);
+            runTick(0);
+        }
+
+        // The last one to start is the one that ran: every scenario of the suite got as far as a tick, which
+        // is what a pass of the verb does with them.
+        Assert.That(presentation.TextLoadFramesRun, Is.EqualTo(1));
+    }
 }

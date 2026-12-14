@@ -108,7 +108,7 @@ public sealed partial class PresentationSuite
     // and not after: it owns an App, and SDL allows one in a process at a time.
     private Action<long> StartTextLoad(TimeProvider time)
     {
-        DisposeTextLoad();
+        ReleaseTheLatestPass();
         var load = TextLoad.Cached(TextLoad.SceneWidth, TextLoad.SceneHeight);
         _textLoad = load;
 
@@ -117,7 +117,7 @@ public sealed partial class PresentationSuite
 
     private Action<long> StartTextLoadRefill(TimeProvider time)
     {
-        DisposeTextLoad();
+        ReleaseTheLatestPass();
         var load = TextLoad.Refilling(
             TextLoad.SceneWidth, TextLoad.SceneHeight, TextLoadRefillSecondFontFrame);
         _textLoad = load;
