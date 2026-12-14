@@ -14,8 +14,9 @@ namespace Economicon.UI;
 /// are on has not reached the GPU yet. A later frame draws them.
 /// </param>
 /// <param name="PagesWaitingForTheGpu">
-/// How many pages have pixels on their way to the GPU. While a page is here, the glyphs that landed on it
-/// last are not drawn yet, so a frame that shows every glyph has none.
+/// How many pages are not settled on the GPU: pixels of theirs are on their way, or the page was cleared to
+/// make room and has not reached the GPU whole again. Nothing is drawn from a cleared page until it has,
+/// while a glyph added to a settled page draws straight away, so a frame of settled text has none here.
 /// </param>
 /// <param name="Atlas">What the atlas behind the text can say about itself.</param>
 /// <param name="AtlasPages">

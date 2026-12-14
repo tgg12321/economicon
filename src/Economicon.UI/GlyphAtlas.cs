@@ -34,6 +34,12 @@ public sealed class GlyphAtlas
     // costs bandwidth once and never correctness. An empty range is _pageSize to 0.
     private readonly int[] _writtenFrom;
     private readonly int[] _writtenTo;
+
+    // The refill each page was last cleared by. Whoever sends a page to the GPU compares it against the
+    // refill whose pixels have landed, so a page cleared under the GPU's copy of it is drawn from again only
+    // once the cleared page itself has reached the GPU. Read on the frame thread, so both ways go through
+    // Volatile.
+    private readonly int[] _pageRefill;
     private readonly Dictionary<GlyphKey, AtlasGlyph> _cached = [];
     private readonly int _pageSize;
     private readonly int _padding;
@@ -71,6 +77,7 @@ public sealed class GlyphAtlas
         _pages = new AtlasPage[pageCount];
         _writtenFrom = new int[pageCount];
         _writtenTo = new int[pageCount];
+        _pageRefill = new int[pageCount];
         Array.Fill(_writtenFrom, pageSize);
         for (var page = 0; page < pageCount; page++)
         {
@@ -216,6 +223,7 @@ public sealed class GlyphAtlas
                 // Whoever sent this page to the GPU holds pixels that are no longer on it, so the whole
                 // cleared page has to reach the GPU again before anything is drawn from it.
                 MarkWritten(page, 0, _pageSize);
+                Volatile.Write(ref _pageRefill[page], _refills);
             }
 
             _pages[page].Clear();
@@ -247,6 +255,12 @@ public sealed class GlyphAtlas
         _writtenTo[page] = 0;
         return true;
     }
+
+    /// <summary>
+    /// The refill that last cleared this page, for whoever sends pages to the GPU: nothing on the page may be
+    /// drawn until the whole page as that refill left it has reached the GPU.
+    /// </summary>
+    internal int RefillOf(int page) => Volatile.Read(ref _pageRefill[page]);
 
     private void MarkWritten(int page, int firstRow, int rows)
     {

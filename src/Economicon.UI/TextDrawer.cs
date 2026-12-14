@@ -32,6 +32,14 @@ public sealed class TextDrawer : IDisposable
     // rows it was given have landed.
     private readonly byte[][] _colours;
 
+    // The refill whose whole page has reached the GPU, and the refill the page on its way there will leave it
+    // at. A page cleared by a later refill than has landed still shows the GPU glyphs that are no longer on
+    // it, so nothing is drawn from it until the cleared page itself has landed. Only the thread that sends
+    // pages promotes one, and only once the renderer says the write it was given has gone, so a frame can
+    // never take a write that was only just handed over for one that has landed.
+    private readonly int[] _landedRefill;
+    private readonly int[] _sendingRefill;
+
     private int _glyphsDrawn;
     private int _glyphsPending;
 
@@ -49,6 +57,8 @@ public sealed class TextDrawer : IDisposable
         _supply = supply;
         _pages = new Texture?[supply.Atlas.PageCount];
         _colours = new byte[supply.Atlas.PageCount][];
+        _landedRefill = new int[supply.Atlas.PageCount];
+        _sendingRefill = new int[supply.Atlas.PageCount];
     }
 
     /// <summary>What this frame's text drawing has done so far. Reading it allocates nothing.</summary>
@@ -60,7 +70,8 @@ public sealed class TextDrawer : IDisposable
             for (var page = 0; page < _pages.Length; page++)
             {
                 var texture = Volatile.Read(ref _pages[page]);
-                if (texture is not null && (!texture.IsReady || texture.IsCarryingAWrite))
+                if (texture is not null
+                    && (texture.IsCarryingAWrite || !MayDrawFrom(texture, page)))
                 {
                     waiting++;
                 }
@@ -130,7 +141,7 @@ public sealed class TextDrawer : IDisposable
             }
 
             var texture = Volatile.Read(ref _pages[placed.Page]);
-            if (texture is null || !texture.IsReady)
+            if (texture is null || !MayDrawFrom(texture, placed.Page))
             {
                 _glyphsPending++;
                 continue;
@@ -230,6 +241,7 @@ public sealed class TextDrawer : IDisposable
 
             var whole = Colours(page);
             Expand(page, 0, PageSize, whole);
+            _sendingRefill[page] = _supply.Atlas.RefillOf(page);
             Volatile.Write(ref _pages[page], _renderer.CreateTexture(PageSize, PageSize, whole));
             return;
         }
@@ -241,9 +253,20 @@ public sealed class TextDrawer : IDisposable
             return;
         }
 
+        // Everything handed to the renderer before now is on the GPU, so the page stands at the refill the
+        // last write left it at and frames may draw from it again.
+        Volatile.Write(ref _landedRefill[page], _sendingRefill[page]);
+
         if (!_supply.Atlas.TryTakeWrittenRows(page, out var firstRow, out var rows))
         {
             return;
+        }
+
+        // Only the whole page brings it up to its refill: a refill takes every glyph off the page, so until
+        // all of it has been sent the GPU still holds pixels of glyphs that are no longer there.
+        if (firstRow == 0 && rows == PageSize)
+        {
+            _sendingRefill[page] = _supply.Atlas.RefillOf(page);
         }
 
         var colours = Colours(page);
@@ -251,6 +274,13 @@ public sealed class TextDrawer : IDisposable
         _renderer.WriteTexture(
             texture, firstRow, rows, colours.AsMemory(firstRow * BytesPerRow, rows * BytesPerRow));
     }
+
+    // Whether a frame may draw from this page: it is on the GPU and the refill that last cleared it has
+    // reached the GPU whole. A write still on its way is no reason to hold a glyph back: its own rows draw as
+    // the padding the page holds there until they land, which costs one frame of one glyph rather than every
+    // glyph on the page.
+    private bool MayDrawFrom(Texture texture, int page) =>
+        texture.IsReady && Volatile.Read(ref _landedRefill[page]) >= _supply.Atlas.RefillOf(page);
 
     private byte[] Colours(int page) =>
         _colours[page] ??= new byte[PageSize * PageSize * OffscreenTarget.BytesPerPixel];
