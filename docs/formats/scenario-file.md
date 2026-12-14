@@ -71,10 +71,15 @@ in is not a load order - packs load after the packs they depend on, and packs wi
 load in the order of their IDs - so moving a line in the list never silently changes which pack's content
 wins. A pack that means to change another's content says so with its own dependency.
 
-The packs are loaded before the run folder is written, so a scenario naming a pack that is not there, or one
-whose files hold a fault, leaves no half-written run behind: it is refused with the faults themselves, naming
-the pack, the file and the line, and the exit code `econ content validate` gives the same faults (1). With
-`--json` the refusal is the same fault listing that verb prints.
+The packs are loaded before anything of the run is written, so a scenario naming a pack that is not there, or
+one whose files hold a fault, is refused with the faults themselves - naming the pack, the file inside it and
+the line - and the exit code `econ content validate` gives the same faults (1). The run folder it leaves is
+empty: no log, no report and no replay. With `--json` the refusal carries the same bounded fault listing
+that verb prints, under `pass` and `what`.
+
+Every def type a pack's defs name has to be registered by a module of the scenario. A pack whose defs name a
+def type no module registers is a fault like any other, not content the run passes over: a run is refused
+loudly rather than ticking a world that silently holds none of the pack's content.
 
 ### `settings`
 
@@ -238,6 +243,6 @@ The last two need the world, so they are found once it is built and before its f
 such a file leaves holds its log and no report.
 
 A pack the file names that is missing or holds a fault is not a mistake in the scenario: it is content
-faults, refused with exit code 1 and the faults themselves (above), before the run folder is written.
+faults, refused with exit code 1 and the faults themselves (above), before anything of the run is written.
 
 A byte order mark at the start of the file is allowed, since an editor on Windows writes one by default.

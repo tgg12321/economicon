@@ -265,3 +265,107 @@ no public member can change a built database - is unchanged, since `None` is sta
 **Follow-ups.** `StockModule` lives in the Sim tests and is the first module there that reads content; when
 T3 gives a scenario its packs, the same module shape is what a scenario-driven world will want, so it may be
 worth moving next to the sample pack rather than copying it.
+
+## 2026-12-14 - T3: a scenario names the packs its world reads
+
+A scenario file now names the content packs its world is built over, and `econ run` loads them through the
+same public call a mod's pack goes through.
+
+**What changed.**
+- `ScenarioJson`/`ScenarioFile` gained `packs`, a list of pack paths, at scenario format version **3**. The
+  reader accepts formats 2 and 3 (A2): `ScenarioFile.TheFormatOf` refuses anything outside that range and
+  every such refusal names the range, so a file written for another engine says by itself what it would take
+  to read it. A format-2 file carrying `packs` is refused, and so is an entry that names no pack.
+- Each entry is resolved against the folder the scenario file itself is in, so a scenario and the packs
+  beside it move together and the same file runs from any working directory.
+- `ScenarioContent.LoadedFor` opens the packs with `PackSet.Open` and loads them with `ContentLoad.Of`
+  (the public path, no base-only shortcut), and `ScenarioRun.Start` hands the resulting `DefDatabase` to
+  `WorldBuilder.Defs`, so every module of the scenario and every system of the run reads the same database.
+  A scenario naming no packs keeps `DefDatabase.None()` and runs exactly as before.
+- A scenario whose packs do not load is refused with the faults themselves: `ScenarioContentException`
+  carries them, `RunCommand` prints a bounded page of them (pack, file inside the pack, line) and exits with
+  `ExitCode.ContentFaults` (1), the code `econ content validate` gives the same faults. With `--json` the
+  refusal is a `RunRefusal` record that opens with `pass`, as `RunSummary` does.
+- `ScenarioRun.cs` passed the guard's 400-line limit, so the start of a run (content, world, report files)
+  moved into `ScenarioRun.Start.cs`, beside the existing `ScenarioRun.Hashes.cs`, `.Orders.cs` and `.Zones.cs`.
+- `FaultListing.Of` now holds the paging loop `econ content` had inline, so the run refusal bounds its fault
+  list exactly as that verb does.
+- `docs/formats/scenario-file.md` documents `packs`, format 3, what a refusal leaves behind and the two new
+  refusal reasons.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 96.5s** (build 58.6s, tests (fast) 34.0s,
+guard scan 3.8s) on a PC also running another build. The whole CLI suite, run once in full:
+**Failed 0, Passed 1211, Skipped 0** in 15 m 46 s. The tests that carry the task:
+- `ScenarioPackTests.Run_WithAScenarioNamingAPack_ExitsZero_AndItsWorldReadsTheDefsOfThatPack` - a format-3
+  scenario naming the sample pack, with a test module that registers its def types; the world's store holds
+  the pack's def count (8) and the `Count` field of `sample:thing-002` (2), read from `builder.Defs` while
+  the system registered. Catches a world built over an empty database when the scenario named packs.
+- `ScenarioPackTests.Run_WithAScenarioOfTheFormatBefore_ExitsZero_AndItsWorldHoldsNoDefs` - the same
+  scenario at format 2 with no `packs`: zeroes in the same store, so the old files keep working (A2).
+- `ScenarioPackTests.Run_WithAScenarioNamingAPackThatIsNotThere_ExitsOne_AndSaysWhereItLookedForIt` and
+  `...Run_WithAScenarioNamingAPackWithAFault_ExitsOne_AndNamesThePackTheFileAndTheLine` - exit 1 and the
+  fault's pack, file and line. Catch a missing or faulty pack being swallowed or reported as a usage error.
+- `ScenarioPackTests.Run_WithJsonOfAScenarioNamingAPackWithAFault_SaysWhatIsWrongFieldForField` - the new
+  golden `RunRefusedJson.verified.txt`, field for field.
+- `RunCommandTests` gained `Run_WithAFormatVersionOlderThanAnyThisEngineReads_ExitsTwo`,
+  `Run_WithPacksInAFormatBeforeTheyExisted_ExitsTwo` and `Run_WithAPackEntryThatNamesNoPack_ExitsTwo`, and
+  its existing format-refusal case moved from version 3 to version 4, since 3 is now a format this engine
+  reads (the task changes that behavior).
+
+**Looked at through the CLI.**
+- `econ help --json` reports `{"name":"scenario file","formatVersion":3,"documented":"docs/formats/scenario-file.md"}`.
+  The help answer is built from `ScenarioFile.Format` itself and `HelpCommandTests` compares against that
+  constant, so there is no separate golden file to update (acceptance 2).
+- `econ run` over a scenario naming a pack that is not there: exit **1** and
+  `reading NoSuchPack/: pack-not-found: there is no folder and no archive at '...\samples\NoSuchPack' to read as a pack`.
+- `econ run --json` over a scenario naming a pack holding `{ "id": "broken", `: exit **1** and
+  `{"pass":false,"what":"content","message":"The packs the scenario names hold 1 fault, so no world was built.","faults":{"total":1,...,"shown":[{"stage":"reading","kind":"unclosed-object","pack":"broken","path":"pack.json","line":1,"column":1,...}]}}`.
+- `econ run scenarios/diag-load.json --json` (format 2, names no pack): exit **0**, 10 ticks over 11 systems,
+  no claim failed, report and replay written - unchanged by the task (acceptance 5). No committed hash trail
+  or golden moved: `git diff --name-only origin/main...HEAD` lists only the new `RunRefusedJson.verified.txt`.
+- A refused run leaves its run folder **empty** (no log, no report, no replay), which the format doc now says:
+  the packs are loaded before anything of the run is written.
+- `econ run` over a scenario naming the sample base pack with only the engine's own modules is refused with 8
+  `unknown-def-type` faults, one per def, each naming the pack, file and line - the engine's modules register
+  no def types (T1), so nothing says what fields those defs have. That is the intended answer (A5 below), and
+  it is why the engine's own scenarios still name no pack: they will from T4, which gives the engine a def
+  type and puts its world settings in the sample base pack.
+
+**Notes for review this task added.** `tests/Economicon.Cli.Tests/RunRefusedJson.verified.txt`: a new golden,
+not a changed one - it records what `econ run --json` prints when a scenario's packs hold a fault, and names
+no path of the machine it ran on, so it reads the same everywhere. (The four other notes are T1's and T2's and
+have their reasons in those entries.)
+
+**Follow-ups.** Nothing in the repo reaches a pack archive (`.zip`) named by a scenario yet; `PackSet.Open`
+takes one, and a test over one would cost a committed archive. A scenario's packs are not yet part of what a
+replay records, so a replay of a run over packs trusts the packs beside it; that belongs with the content
+fingerprint work, not here.
+
+### Decision: how a scenario names its packs, and where load order comes from (T3, 2026-12-14)
+**Options:**
+- **Paths relative to the scenario file**, as build and package tools do. kustomize resolves every resource
+  path relative to the directory holding the kustomization file; Cargo resolves a `path` dependency relative
+  to the `Cargo.toml` it is written in. A scenario and the packs beside it then move together, and the same
+  file runs from any working directory - which matters here because the engine publishes scenarios beside the
+  binary and a mod ships its own in a folder of its own.
+- **Paths relative to the working directory**: one less rule to explain, but a scenario that runs from the
+  repo root stops running from anywhere else, and a mod's scenario could not name the mod's own pack at all.
+- **Pack IDs plus a search path**, as Factorio resolves mods: the engine would have to be told where to look
+  before it could read a scenario, and nothing in this engine owns a mod folder yet (M6).
+- **Load order from the list**: rejected. `PackOrder.Of` already orders packs by their dependencies with an
+  ordinal pack-ID tie-break, and takes a player order only when a player chose one. Letting the list order
+  decide would make moving a line in a file silently change which pack's content wins.
+
+**Sources:** kustomize resource paths, https://kubectl.docs.kubernetes.io/references/kustomize/kustomization/resource/
+("File paths should be specified _relative_ to the directory holding the kustomization file"); Cargo path
+dependencies, https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html (a `path` dependency is
+"relative to the `Cargo.toml` file it's written in"); Factorio mod structure,
+https://lua-api.factorio.com/latest/auxiliary/mod-structure.html (mods are folders or zips found by the game,
+identified by their own ID, with load order from `dependencies` - nothing about the order a list names them
+in). In this repo: `src/Economicon.Content/PackOrder.cs:53-84` (dependency order, ID tie-break, player order
+only when given) and `src/Economicon.Content/PackSet.cs:63-90`.
+
+**Chosen:** `packs`, a list of paths to pack folders or archives, each resolved against the folder the
+scenario file is in, at scenario format version 3, with load order left to `PackOrder` and no player order
+handed in. The engine's own scenarios stay at format 2 and name no pack for now, because the engine's modules
+register no def types; T4 is where a shipped scenario first names the sample base pack.

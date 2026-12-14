@@ -47,3 +47,30 @@ world given no content reads a database with no defs in it: `Count` is 0 and any
 system that expects content fails loudly at registration rather than silently reading nothing per tick.
 **To change it later:** If the analyzer ever gains a way to prove an instance frozen, the method can return
 one shared instance with no change to any caller.
+
+## A5 (T3, 2026-12-14): A run is refused over content its modules cannot read, never quietly ticked without it
+**Question:** When a scenario names a pack whose defs name a def type no module of the scenario registers,
+should the run be refused, or should it run on whatever the loader could bind?
+**Options:** `econ content` skips def binding entirely when no def type was handed in and reports
+`defsChecked: false` (`src/Economicon.Cli/ContentCommand.cs:62`), because that verb runs no game and has no
+modules to ask. A run does have modules, so the same stance there would mean a world ticking with none of the
+pack's content in it, silently - which the moddability rule forbids ("never silently ignored"). Refusing means
+`econ run` over the sample base pack with only the engine's own modules is refused with one fault per def
+(seen in progress.md), until a module registers those def types.
+**Chosen:** A run always binds: `ScenarioContent.LoadedFor` calls `ContentLoad.Of` with the def types the
+scenario's modules registered, and any fault refuses the run, naming the pack, the file and the line. Loud at
+load, never a quiet world.
+**To change it later:** One condition in `ScenarioContent.LoadedFor` plus a test; the faults it reports are
+the loader's own, so nothing else moves.
+
+## A6 (T3, 2026-12-14): A run checks no game version and registers no rule values when it loads its packs
+**Question:** What game version and what rule-value catalogue does a run's content load use?
+**Options:** The game version is the game's to pass in and the engine does not know it
+(`PackOrder.Of`), and no scenario field names one, so a run cannot check a pack's compatible game versions
+without inventing a value; the values a rule may name are a game's modules' to register, and no module API
+registers them yet, which is the same stance `econ content` takes and what goal.md's risk list expects.
+**Chosen:** No game version (so compatible-game-version checks do not run) and an empty rule-value catalogue,
+exactly as `econ content` does, so a pack whose rules name only their own def's fields loads and one naming a
+registered value is reported as naming a value nothing registered.
+**To change it later:** Both are arguments of the same call; a scenario field for the game version, or a
+module API for rule values (T6 touches tunables), would fill them in with no change to the load path.
