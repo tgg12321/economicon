@@ -8,7 +8,6 @@ using Economicon.Core;
 using Economicon.Platform;
 using Economicon.Render;
 using Economicon.UI;
-using Microsoft.Extensions.Logging;
 
 namespace Economicon.Cli;
 
@@ -27,7 +26,7 @@ namespace Economicon.Cli;
 /// <see cref="Refilling"/> is the same scene over an atlas page too small to hold its glyphs, so the page is
 /// thrown out and filled again while frames draw, and its second font arrives part way through the run.
 /// </remarks>
-public sealed class TextLoad : IDisposable
+public sealed partial class TextLoad : IDisposable
 {
     /// <summary>The glyphs on screen every frame (goal.md, <c>Performance</c>).</summary>
     public const int Glyphs = 20_000;
@@ -236,21 +235,6 @@ public sealed class TextLoad : IDisposable
         _scene.Renderer.BytesTheUploadThreadAllocated + _work.BytesAllocated;
 
     /// <summary>
-    /// The count row <paramref name="row"/> shows in frame <paramref name="frame"/>: four digits, every one
-    /// of them a different digit from the frame before, so each of the 500 rows changes all four of its
-    /// glyphs every frame.
-    /// </summary>
-    public static int CountFor(int frame, int row)
-    {
-        // The leading digit walks 1 to 9, so the count is four digits wide in every frame.
-        var thousands = 1 + (((frame + row) % 9) + 9) % 9;
-        return (1000 * thousands)
-            + (100 * Digit(frame + (3 * row) + 1))
-            + (10 * Digit(frame + (5 * row) + 2))
-            + Digit(frame + (7 * row) + 3);
-    }
-
-    /// <summary>
     /// Writes every row's count again, lays the whole screen out, draws it and waits for the GPU to finish
     /// the frame. The first tick of the cached scene also fills the atlas, which the scenario's warm-up
     /// frames absorb; every tick after it allocates nothing.
@@ -300,72 +284,6 @@ public sealed class TextLoad : IDisposable
 
         Release(_scene.App, _scene.Log, _scene.Renderer, _scene.Target, _scene.Drawer);
     }
-
-    // Everything the scene draws with, made together and released together.
-    private readonly record struct TextScene(
-        App App,
-        JsonLinesLog Log,
-        Renderer Renderer,
-        OffscreenTarget Target,
-        FontLibrary Fonts,
-        TextDrawer Drawer);
-
-    // SDL is process-wide and a half-built scene would hold it for good, so whatever was made before a
-    // failure is released here rather than waiting for a caller that has no object to dispose.
-    private static TextScene BuildTheScene(
-        int width, int height, bool refilling, ReadOnlyMemory<byte> fontFile)
-    {
-        var app = new App();
-        JsonLinesLog? log = null;
-        Renderer? renderer = null;
-        OffscreenTarget? target = null;
-        TextDrawer? drawer = null;
-        try
-        {
-            log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
-            var logger = log.CreateLogger("text-load");
-            renderer = new Renderer(app, new RendererSettings(
-                RendererSettings.DefaultFramesInFlight,
-                Glyphs,
-                RendererSettings.DefaultUploadBytesPerFrame), log);
-            target = renderer.CreateOffscreenTarget(width, height);
-
-            var fonts = new FontLibrary(TrueTypeFonts.Read, LargestFontBytes, logger);
-            fonts.Register(BodyFontId, fontFile);
-
-            // The refilling run registers its heading font while frames draw; the cached run has both from
-            // the start, so its first measured frame draws every glyph of the scene.
-            if (!refilling)
-            {
-                fonts.Register(HeadingFontId, fontFile);
-            }
-
-            var pageSize = refilling ? RefillingPageSize : CachedPageSize;
-            var supply = new GlyphSupply(
-                new GlyphAtlas(pageSize, pageCount: 1, Padding), fonts, PixelBudgetPerFrame, logger);
-            drawer = new TextDrawer(renderer, supply);
-            return new TextScene(app, log, renderer, target, fonts, drawer);
-        }
-        catch
-        {
-            Release(app, log, renderer, target, drawer);
-            throw;
-        }
-    }
-
-    // In the reverse of the order they were made, and tolerant of what a half-built scene left unmade: the
-    // pages and the target belong to the renderer's device, which belongs to the App.
-    private static void Release(
-        App app, JsonLinesLog? log, Renderer? renderer, OffscreenTarget? target, TextDrawer? drawer)
-    {
-        drawer?.Dispose();
-        target?.Dispose();
-        renderer?.Dispose();
-        log?.Dispose();
-        app.Dispose();
-    }
-
-    private static int Digit(int of) => ((of % 10) + 10) % 10;
 
     // The work thread's pass: the font the refilling run adds part way through, whatever the library has not
     // read yet, then the glyphs this frame asked for and the atlas rows they filled.
@@ -471,39 +389,4 @@ public sealed class TextLoad : IDisposable
         return new Vector2(column * WrapWidth, (within + 1) * _rowStep);
     }
 
-    private static void ThrowIfTheSceneCannotBeDrawn(int width, int height)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
-        ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
-    }
-
-    // The font the scene draws in: a real TrueType file, because a stand-in whose glyphs are boxes rasterizes
-    // in a fraction of the time and would understate the budget (progress.md, T10).
-    private static byte[] ReadTheFontFile() =>
-        File.ReadAllBytes(
-            Path.Combine(AppContext.BaseDirectory, "fonts", "syncopate", "Syncopate-Regular.ttf"));
-
-    // One run of text per row or heading, in one buffer: letters in words, then a space and room for the
-    // digits where a row has a count. The letters differ from run to run, so the atlas ends up holding the
-    // whole alphabet in both cases rather than one word's worth.
-    private static char[] TextOf(int runs, int chars, int letters)
-    {
-        var text = new char[runs * chars];
-        Array.Fill(text, ' ');
-        for (var run = 0; run < runs; run++)
-        {
-            var at = run * chars;
-            for (var letter = 0; letter < letters; letter++)
-            {
-                if (letter > 0 && letter % LettersAWord == 0)
-                {
-                    at++;
-                }
-
-                text[at++] = Alphabet[((run * 31) + (letter * 7)) % Alphabet.Length];
-            }
-        }
-
-        return text;
-    }
 }
