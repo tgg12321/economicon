@@ -80,7 +80,7 @@ public sealed class JobScheduler : IDisposable
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The scheduler has been disposed.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The call was made from inside a chunk this scheduler is running.
+    /// The call was made from inside a chunk this scheduler is running, or the job is already running.
     /// </exception>
     public void Run(ChunkJob job, int count, int chunkSize)
     {
@@ -89,20 +89,28 @@ public sealed class JobScheduler : IDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(chunkSize, 1);
         RefuseACallFromInsideAChunk();
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (count == 0)
+        job.BeginCall();
+        try
         {
-            return;
-        }
+            if (count == 0)
+            {
+                return;
+            }
 
-        var call = TakeACall();
-        call.Start(job, count, chunkSize);
-        WakeSleepingWorkers();
-        while (call.TryRunAChunk(threadNumber: 0))
+            var call = TakeACall();
+            call.Start(job, count, chunkSize);
+            WakeSleepingWorkers();
+            while (call.TryRunAChunk(threadNumber: 0))
+            {
+                // The calling thread takes its own call's chunks until none is left to take.
+            }
+
+            call.Finish();
+        }
+        finally
         {
-            // The calling thread takes its own call's chunks until none is left to take.
+            job.EndCall();
         }
-
-        call.Finish();
     }
 
     /// <summary>
