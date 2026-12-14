@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Sim;
 using System.Globalization;
 using System.Text.Json;
 using Economicon.Content;
@@ -71,7 +72,7 @@ public class ContentValidateDefsTests
     [Test]
     public void ContentValidate_WithNoModuleBringingDefTypes_ExitsZero_AndSaysTheDefsWereNotChecked()
     {
-        var run = Run(["content", "validate", BasePack.Folder, "--json"], ModuleCatalog.OfTheEngine);
+        var run = Run(["content", "validate", BasePack.Folder, "--json"], NoModuleBringsADefType);
 
         using var report = JsonDocument.Parse(run.Output);
         Assert.Multiple(() =>
@@ -432,7 +433,11 @@ public class ContentValidateDefsTests
     /// <summary>
     /// The modules whose def types the run has: the only place a verb's def types come from, as a mod's are.
     /// </summary>
-    private static ModuleCatalog Catalog() => new(() => new SampleModule());
+    // A catalog whose one module brings no def type: the engine's own catalog no longer is one, because it
+    // brings the world-settings def type (work/m3-world-content/progress.md, T4).
+    private static ModuleCatalog NoModuleBringsADefType => new(() => new DiagModule());
+
+    private static ModuleCatalog Catalog() => new(() => new SampleModule(), () => new WorldSettingsModule());
 
     private static JsonElement Shown(JsonElement listing, int index) => listing.GetProperty("shown")[index];
 

@@ -34,6 +34,20 @@ public sealed partial class WorldBuilder
 
     private readonly IReadOnlyList<IModule> _modules;
 
+    // The settings the loaded content gives, found once when the host named its defs and read by the six
+    // properties below. None where the host loaded no content, or where its packs hold no such def: the
+    // numbers the host named then stand, which is what every world the engine's own scenarios and tests
+    // build runs on (work/m3-world-content/progress.md, T4).
+    private readonly WorldSettingsDef? _fromContent;
+
+    private readonly DefDatabase _defs = DefDatabase.None();
+    private readonly int _chunkSize;
+    private readonly int _storeHashInterval = 1;
+    private readonly int _commandCapacity = DefaultCommandCapacity;
+    private readonly int _commandPayloadByteCapacity = DefaultCommandPayloadByteCapacity;
+    private readonly int _commandPayloadByteLimit = DefaultCommandPayloadByteLimit;
+    private readonly int _eventCapacity = WorldEvents.DefaultCapacity;
+
     /// <summary>Declares a world's modules; nothing registers until <see cref="Build"/> is called.</summary>
     public WorldBuilder(IReadOnlyList<IModule> modules)
     {
@@ -72,14 +86,27 @@ public sealed partial class WorldBuilder
     /// copies it. A database of no defs unless the host names one, which is what the engine's own worlds and
     /// a game's tests run on.
     /// </summary>
-    public DefDatabase Defs { get; init; } = DefDatabase.None();
+    public DefDatabase Defs
+    {
+        get => _defs;
+        init
+        {
+            _defs = value;
+            _fromContent = value.TheOnly<WorldSettingsDef>();
+            RefuseWorldSettingsNoWorldCanHold();
+        }
+    }
 
     /// <summary>
     /// How many elements a chunk of a system's parallel work holds. It is part of what the world computes:
     /// a chunk's random stream is keyed by the chunk's index, so the same world run with another chunk size
     /// is another run. It never follows from the number of threads.
     /// </summary>
-    public required int ChunkSize { get; init; }
+    public required int ChunkSize
+    {
+        get => _fromContent is null ? _chunkSize : (int)_fromContent.ChunkSize;
+        init => _chunkSize = value;
+    }
 
     /// <summary>
     /// The most entity IDs the world may hold at once: the bound its <see cref="World.Entities"/> is built
@@ -130,7 +157,11 @@ public sealed partial class WorldBuilder
     /// the hash it has, which is the hash of its state because nothing wrote it since (design section 6); what
     /// the interval decides is how much of a tick the stores that rarely change cost.
     /// </summary>
-    public int StoreHashInterval { get; init; } = 1;
+    public int StoreHashInterval
+    {
+        get => _fromContent is null ? _storeHashInterval : (int)_fromContent.StoreHashInterval;
+        init => _storeHashInterval = value;
+    }
 
     /// <summary>
     /// Whether the world hashes every store at every tick, whatever <see cref="StoreHashInterval"/> and
@@ -150,20 +181,36 @@ public sealed partial class WorldBuilder
     /// The most commands the world holds queued for ticks it has not run yet; <see cref="World.Submit"/>
     /// refuses one more. The world takes the memory for all of them once.
     /// </summary>
-    public int CommandCapacity { get; init; } = DefaultCommandCapacity;
+    public int CommandCapacity
+    {
+        get => _fromContent is null ? _commandCapacity : (int)_fromContent.CommandCapacity;
+        init => _commandCapacity = value;
+    }
 
     /// <summary>The most payload bytes the queued commands hold between them, taken once like the rest.</summary>
-    public int CommandPayloadByteCapacity { get; init; } = DefaultCommandPayloadByteCapacity;
+    public int CommandPayloadByteCapacity
+    {
+        get => _fromContent is null ? _commandPayloadByteCapacity : (int)_fromContent.CommandPayloadByteCapacity;
+        init => _commandPayloadByteCapacity = value;
+    }
 
     /// <summary>The most payload bytes one command may carry.</summary>
-    public int CommandPayloadByteLimit { get; init; } = DefaultCommandPayloadByteLimit;
+    public int CommandPayloadByteLimit
+    {
+        get => _fromContent is null ? _commandPayloadByteLimit : (int)_fromContent.CommandPayloadByteLimit;
+        init => _commandPayloadByteLimit = value;
+    }
 
     /// <summary>
     /// The most sim events of one type the world's systems may publish in one tick; publishing one more
     /// fails the tick rather than dropping it. The world takes the memory for all of them once, for every
     /// event type its modules registered.
     /// </summary>
-    public int EventCapacity { get; init; } = WorldEvents.DefaultCapacity;
+    public int EventCapacity
+    {
+        get => _fromContent is null ? _eventCapacity : (int)_fromContent.EventCapacity;
+        init => _eventCapacity = value;
+    }
 
     /// <summary>
     /// Registers every module in dependency order and returns the world they built.

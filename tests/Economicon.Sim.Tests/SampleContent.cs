@@ -18,13 +18,16 @@ internal static class SampleContent
     /// <summary>A thing outside that group: what a test stocks instead, to move a reference in state.</summary>
     internal static readonly NamespacedId Spare = new("sample:thing-spare");
 
-    /// <summary>How many defs the pack holds: seven things and the group that gathers two of them.</summary>
-    internal const int Defs = 8;
+    /// <summary>
+    /// How many defs the pack holds: seven things, the group that gathers two of them, and the engine's own
+    /// world settings.
+    /// </summary>
+    internal const int Defs = 9;
 
     internal static DefDatabase Loaded()
     {
         using var packs = PackSet.Open([BasePack.Folder]);
-        var load = ContentLoad.Of(packs, ModuleDefTypes.Of(new SampleModule()), new RuleValueCatalogue([]));
+        var load = ContentLoad.Of(packs, ModuleDefTypes.Of(new SampleModule(), new WorldSettingsModule()), new RuleValueCatalogue([]));
         return load.Database
             ?? throw new InvalidOperationException(
                 "The sample base pack did not load: " + string.Join("; ", load.Errors));

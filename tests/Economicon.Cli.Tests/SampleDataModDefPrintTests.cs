@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Sim;
 using System.Text.Json;
 using NUnit.Framework;
 using SampleBasePack;
@@ -110,7 +111,7 @@ public class SampleDataModDefPrintTests
         using var output = new StringWriter();
         using var error = new StringWriter();
         var exitCode = Program.Run(
-            arguments, output, error, TimeProvider.System, new ModuleCatalog(() => new SampleModule()));
+            arguments, output, error, TimeProvider.System, new ModuleCatalog(() => new SampleModule(), () => new WorldSettingsModule()));
         TestContext.Out.WriteLine($"econ {string.Join(' ', arguments)} -> {exitCode}");
         TestContext.Out.WriteLine(output.ToString());
         return (exitCode, output.ToString(), error.ToString());

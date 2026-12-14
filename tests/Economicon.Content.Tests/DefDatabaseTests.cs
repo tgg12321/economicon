@@ -64,8 +64,8 @@ public class DefDatabaseTests
     /// </summary>
     private static readonly string[] WhatTheDatabaseOffers =
     [
-        nameof(DefDatabase.Count), "Get", "Get", "TryGetSlot", nameof(DefDatabase.FillContentSection),
-        nameof(DefDatabase.None),
+        nameof(DefDatabase.Count), "Get", "Get", "TryGetSlot", nameof(DefDatabase.TheOnly),
+        nameof(DefDatabase.FillContentSection), nameof(DefDatabase.None),
     ];
 
     /// <summary>A store of a world, standing in for the entries of the table that are not content.</summary>

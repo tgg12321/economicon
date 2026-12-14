@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Sim;
 using System.Text.Json;
 using NUnit.Framework;
 using SampleBasePack;
@@ -176,7 +177,7 @@ public class ContentValidateRulesTests
     /// <summary>
     /// The modules whose def types the run has: the only place a verb's def types come from, as a mod's are.
     /// </summary>
-    private static ModuleCatalog Catalog() => new(() => new SampleModule());
+    private static ModuleCatalog Catalog() => new(() => new SampleModule(), () => new WorldSettingsModule());
 
     private static string[] Ids(JsonElement fault) =>
         [.. fault.GetProperty("ids").EnumerateArray().Select(id => id.GetString()!)];

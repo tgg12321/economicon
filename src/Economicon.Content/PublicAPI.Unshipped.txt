@@ -223,6 +223,7 @@ Economicon.Content.DefDatabase.Count.get -> int
 Economicon.Content.DefDatabase.FillContentSection(Economicon.Content.IdTableBuilder! ids) -> void
 Economicon.Content.DefDatabase.Get<TDef>(Economicon.Content.ContentRef reference) -> TDef!
 Economicon.Content.DefDatabase.Get<TDef>(int slot) -> TDef!
+Economicon.Content.DefDatabase.TheOnly<TDef>() -> TDef?
 Economicon.Content.DefDatabase.TryGetSlot(Economicon.Core.NamespacedId id, out int slot) -> bool
 static Economicon.Content.DefDatabase.None() -> Economicon.Content.DefDatabase!
 Economicon.Content.DefEffect
@@ -786,3 +787,24 @@ virtual Economicon.Content.ContentCheck.Invoke(System.Collections.Immutable.Immu
 ~override Economicon.Content.RuleFailure.ToString() -> string
 ~override Economicon.Content.RulePosition.Equals(object obj) -> bool
 ~override Economicon.Content.RulePosition.ToString() -> string
+Economicon.Content.WorldSettingsDef
+Economicon.Content.WorldSettingsDef.<Clone>$() -> Economicon.Content.WorldSettingsDef!
+Economicon.Content.WorldSettingsDef.ChunkSize.get -> long
+Economicon.Content.WorldSettingsDef.ChunkSize.init -> void
+Economicon.Content.WorldSettingsDef.CommandCapacity.get -> long
+Economicon.Content.WorldSettingsDef.CommandCapacity.init -> void
+Economicon.Content.WorldSettingsDef.CommandPayloadByteCapacity.get -> long
+Economicon.Content.WorldSettingsDef.CommandPayloadByteCapacity.init -> void
+Economicon.Content.WorldSettingsDef.CommandPayloadByteLimit.get -> long
+Economicon.Content.WorldSettingsDef.CommandPayloadByteLimit.init -> void
+Economicon.Content.WorldSettingsDef.Equals(Economicon.Content.WorldSettingsDef? other) -> bool
+Economicon.Content.WorldSettingsDef.EventCapacity.get -> long
+Economicon.Content.WorldSettingsDef.EventCapacity.init -> void
+Economicon.Content.WorldSettingsDef.StoreHashInterval.get -> long
+Economicon.Content.WorldSettingsDef.StoreHashInterval.init -> void
+Economicon.Content.WorldSettingsDef.WorldSettingsDef() -> void
+override Economicon.Content.WorldSettingsDef.Equals(object? obj) -> bool
+override Economicon.Content.WorldSettingsDef.GetHashCode() -> int
+override Economicon.Content.WorldSettingsDef.ToString() -> string!
+static Economicon.Content.WorldSettingsDef.operator !=(Economicon.Content.WorldSettingsDef? left, Economicon.Content.WorldSettingsDef? right) -> bool
+static Economicon.Content.WorldSettingsDef.operator ==(Economicon.Content.WorldSettingsDef? left, Economicon.Content.WorldSettingsDef? right) -> bool

@@ -483,7 +483,7 @@ public class DefBinderTests
     private static BoundDef? BindGroup(string text, ICollection<ContentError> faults)
     {
         var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
+        SamplePackTypes.Register(registry);
         return registry.Binder().BindOne(
             BasePack.GroupType, new NamespacedId("sample:group-001"),
             new WrittenFields(ContentFiles.ReadWithoutFault(text).Root.Child(0)), faults);

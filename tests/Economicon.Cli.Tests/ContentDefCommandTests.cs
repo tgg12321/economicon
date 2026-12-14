@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Sim;
 using System.Globalization;
 using System.Text.Json;
 using Economicon.Core.Tests;
@@ -316,7 +317,7 @@ public class ContentDefCommandTests
     /// A catalog of the one module that brings the sample pack's def types, which is how a mod's def types
     /// reach a verb as well: the verb takes its def types from the modules and nothing else.
     /// </summary>
-    private static ModuleCatalog Catalog() => new(() => new SampleModule());
+    private static ModuleCatalog Catalog() => new(() => new SampleModule(), () => new WorldSettingsModule());
 
     private static (int ExitCode, string Output, string Error) Run(string pack, string id, params string[] paging)
         => Run(["content", "def", "--id", id, pack, "--json", .. paging]);

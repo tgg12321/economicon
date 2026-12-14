@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Sim;
 using System.Text.Json;
 using NUnit.Framework;
 using SampleBasePack;
@@ -115,7 +116,8 @@ public class ContentRulesCommandTests
     public void ContentRules_WithNoModuleBringingDefTypes_SaysTheDefsWereNotCheckedAndListsNoRule()
     {
         using var folder = PackFolder.Create();
-        var run = Run(TheSetWith(folder, @"""output"": ""self.rate * 3.0 - 1.0"""), ModuleCatalog.OfTheEngine);
+        var run = Run(
+            TheSetWith(folder, @"""output"": ""self.rate * 3.0 - 1.0"""), NoModuleBringsADefType);
 
         using var report = JsonDocument.Parse(run.Output);
         Assert.Multiple(() =>
@@ -209,7 +211,11 @@ public class ContentRulesCommandTests
     /// <summary>
     /// The modules whose def types the run has: the only place a verb's def types come from, as a mod's are.
     /// </summary>
-    private static ModuleCatalog Catalog() => new(() => new SampleModule());
+    // A catalog whose one module brings no def type: the engine's own catalog no longer is one, because it
+    // brings the world-settings def type (work/m3-world-content/progress.md, T4).
+    private static ModuleCatalog NoModuleBringsADefType => new(() => new DiagModule());
+
+    private static ModuleCatalog Catalog() => new(() => new SampleModule(), () => new WorldSettingsModule());
 
     private static string[] Defs(JsonElement rules) =>
         [.. rules.GetProperty("shown").EnumerateArray().Select(rule => rule.GetProperty("def").GetString()!)];

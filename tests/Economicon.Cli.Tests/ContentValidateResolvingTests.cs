@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Sim;
 using System.Globalization;
 using System.Text.Json;
 using Economicon.Core.Tests;
@@ -673,7 +674,7 @@ public class ContentValidateResolvingTests
     /// <summary>
     /// The modules whose def types the run has: the only place a verb's def types come from, as a mod's are.
     /// </summary>
-    private static ModuleCatalog Catalog() => new(() => new SampleModule());
+    private static ModuleCatalog Catalog() => new(() => new SampleModule(), () => new WorldSettingsModule());
 
     private static JsonElement Shown(JsonElement listing, int index) => listing.GetProperty("shown")[index];
 

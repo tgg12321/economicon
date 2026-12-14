@@ -646,3 +646,11 @@ static Economicon.Sim.PublishLoadModule.PlacesId.get -> Economicon.Core.Namespac
 static Economicon.Sim.PublishLoadModule.WeightId.get -> Economicon.Core.NamespacedId
 Economicon.Sim.ModuleDefTypes
 static Economicon.Sim.ModuleDefTypes.Of(params System.ReadOnlySpan<Economicon.Sim.IModule!> modules) -> Economicon.Content.DefTypeRegistry!
+Economicon.Sim.WorldSettingsModule
+Economicon.Sim.WorldSettingsModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.WorldSettingsModule.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.WorldSettingsModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
+Economicon.Sim.WorldSettingsModule.RegisterDefTypes(Economicon.Content.DefTypeRegistry! defTypes) -> void
+Economicon.Sim.WorldSettingsModule.Version.get -> Economicon.Sim.ModuleVersion
+Economicon.Sim.WorldSettingsModule.WorldSettingsModule() -> void
+static Economicon.Sim.WorldSettingsModule.DefType.get -> Economicon.Core.NamespacedId

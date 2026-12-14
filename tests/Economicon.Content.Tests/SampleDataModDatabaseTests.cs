@@ -149,7 +149,7 @@ public class SampleDataModDatabaseTests
     private static DefDatabase Database()
     {
         var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
+        SamplePackTypes.Register(registry);
         using var packs = PackSet.Open([BasePack.Folder, SampleDataModTests.Folder]);
         Assert.That(packs.Errors, Is.Empty, string.Join("; ", packs.Errors.Select(fault => fault.ToString())));
         var load = ContentLoad.Of(packs, registry, new RuleValueCatalogue([]));

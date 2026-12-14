@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Sim;
 using Economicon.Testing;
 using NUnit.Framework;
 using SampleBasePack;
@@ -22,7 +23,7 @@ public class ScenarioPackTests
     private const int ContentFaults = 1;
 
     // How many defs the sample base pack holds, and what the thing the shelf module reads counts.
-    private const int DefsOfTheSamplePack = 8;
+    private const int DefsOfTheSamplePack = 9;
     private const int CountOfTheThing = 2;
 
     // A manifest that stops in the middle of its first and only line: the fault of reading it names the
@@ -166,7 +167,8 @@ public class ScenarioPackTests
           {{(packs is null ? "" : $"\"packs\": [{packs}],")}}
           "modules": [
             { "id": "sample:base", "version": "1.0.0" },
-            { "id": "shelf:mod", "version": "1.0.0" }
+            { "id": "shelf:mod", "version": "1.0.0" },
+            { "id": "engine:world-settings-defs", "version": "1.0.0" }
           ],
           "seed": 5,
           "ticks": 2,
@@ -181,7 +183,7 @@ public class ScenarioPackTests
     {
         using var written = new StringWriter();
         using var problems = new StringWriter();
-        var catalog = new ModuleCatalog([() => new SampleModule(), () => new ShelfModule()]);
+        var catalog = new ModuleCatalog([() => new SampleModule(), () => new ShelfModule(), () => new WorldSettingsModule()]);
         var exitCode = Program.Run(
             ["run", path, "--runs", _runs.Path, "--threads", "1", .. more],
             written,

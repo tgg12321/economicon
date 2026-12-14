@@ -112,6 +112,38 @@ public sealed class DefDatabase
         where TDef : class => Get<TDef>(reference.DenseId);
 
     /// <summary>
+    /// The one def of type <typeparamref name="TDef"/> the loaded packs hold, or nothing where no pack holds
+    /// one. For a def type a world may run on only one of - the engine's own settings are one - so that a
+    /// pack naming a second is a fault the author is told about rather than one of the two quietly winning.
+    /// Reads every slot, so it is asked once while a world is built and never on a read path.
+    /// </summary>
+    /// <typeparam name="TDef">The record type of the def type to look for.</typeparam>
+    /// <exception cref="InvalidOperationException">
+    /// Two or more defs of that type are loaded; the message names the first two by their <c>pack:name</c>.
+    /// </exception>
+    public TDef? TheOnly<TDef>()
+        where TDef : class
+    {
+        TDef? only = null;
+        for (var slot = 0; slot < _bySlot.Length; slot++)
+        {
+            if (_bySlot[slot] is not TDef def)
+            {
+                continue;
+            }
+
+            if (only is not null)
+            {
+                throw TwoOfThatType<TDef>(slot);
+            }
+
+            only = def;
+        }
+
+        return only;
+    }
+
+    /// <summary>
     /// Adds every def of this database to <paramref name="ids"/> under
     /// <see cref="IdTable.ContentSection"/>: its slot, which is the dense ID state refers to it by, under
     /// its own <c>pack:name</c>. Entries arrive in slot order and nothing outside that section is touched,
@@ -165,6 +197,15 @@ public sealed class DefDatabase
             nameof(slot),
             slot,
             FormattableString.Invariant($"No def has slot {slot}; this database holds {_bySlot.Length}."));
+
+    private InvalidOperationException TwoOfThatType<TDef>(int second)
+    {
+        var first = _idBySlot[Array.FindIndex(_bySlot, def => def is TDef)];
+        return new InvalidOperationException(
+            FormattableString.Invariant(
+                $"The loaded content holds more than one {typeof(TDef).Name}: '{first}' and '{_idBySlot[second]}'.")
+            + " Patch the one the base pack declares instead of adding another.");
+    }
 
     private InvalidOperationException NotOfThatType<TDef>(int slot) =>
         new(FormattableString.Invariant(

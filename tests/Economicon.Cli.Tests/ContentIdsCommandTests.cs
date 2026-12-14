@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Sim;
 using System.Text.Json;
 using NUnit.Framework;
 using SampleBasePack;
@@ -28,16 +29,20 @@ public class ContentIdsCommandTests
     private const string Widget = "testmod:widget-001";
 
     /// <summary>
-    /// Every def of the two packs in dense-ID order: the sample pack's eight by their own IDs, then the
+    /// Every def of the two packs in dense-ID order: the sample pack's nine by their own IDs, then the
     /// mod's, which loads after the pack it depends on (questions.md, A4).
     /// </summary>
     private static readonly string[] TheSamplePacksDefsThenTheMods =
     [
         "sample:group-001", "sample:thing-001", "sample:thing-002", "sample:thing-heir", "sample:thing-own",
-        "sample:thing-parent", "sample:thing-spare", "sample:thing-swap", Widget,
+        "sample:thing-parent", "sample:thing-spare", "sample:thing-swap", "sample:world", Widget,
     ];
 
-    private static readonly int[] TheNineDenseIds = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+    private static readonly int[] TheTenDenseIds = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+    // A catalog whose one module brings no def type: the engine's own catalog no longer is one, because it
+    // brings the world-settings def type (work/m3-world-content/progress.md, T4).
+    private static ModuleCatalog NoModuleBringsADefType => new(() => new DiagModule());
 
     private static readonly string[] TheTwoAfterTheFirst = ["sample:thing-001", "sample:thing-002"];
 
@@ -58,10 +63,10 @@ public class ContentIdsCommandTests
         Assert.Multiple(() =>
         {
             Assert.That(run.ExitCode, Is.Zero, run.Error);
-            Assert.That(ids.GetProperty("total").GetInt32(), Is.EqualTo(9), run.Output);
+            Assert.That(ids.GetProperty("total").GetInt32(), Is.EqualTo(10), run.Output);
             Assert.That(NamesIn(ids), Is.EqualTo(TheSamplePacksDefsThenTheMods),
                 "the sample pack's defs, then the mod's, in dense-ID order");
-            Assert.That(DenseIdsIn(ids), Is.EqualTo(TheNineDenseIds));
+            Assert.That(DenseIdsIn(ids), Is.EqualTo(TheTenDenseIds));
             Assert.That(NamesOf(ids.GetProperty("shown")[0]), Is.EqualTo(WhatAnEntrySays));
         });
     }
@@ -78,7 +83,7 @@ public class ContentIdsCommandTests
         Assert.Multiple(() =>
         {
             Assert.That(run.ExitCode, Is.Zero, run.Error);
-            Assert.That(ids.GetProperty("total").GetInt32(), Is.EqualTo(9));
+            Assert.That(ids.GetProperty("total").GetInt32(), Is.EqualTo(10));
             Assert.That(ids.GetProperty("skipped").GetInt32(), Is.EqualTo(1));
             Assert.That(ids.GetProperty("limit").GetInt32(), Is.EqualTo(2));
             Assert.That(NamesIn(ids), Is.EqualTo(TheTwoAfterTheFirst));
@@ -97,9 +102,9 @@ public class ContentIdsCommandTests
         Assert.Multiple(() =>
         {
             Assert.That(run.ExitCode, Is.Zero, run.Error);
-            Assert.That(run.Output, Does.Contain("9 content ids"));
+            Assert.That(run.Output, Does.Contain("10 content ids"));
             Assert.That(run.Output, Does.Contain("  0 sample:group-001"));
-            Assert.That(run.Output, Does.Contain($"  8 {Widget}"));
+            Assert.That(run.Output, Does.Contain($"  9 {Widget}"));
         });
     }
 
@@ -110,7 +115,7 @@ public class ContentIdsCommandTests
     {
         using var folder = PackFolder.Create();
 
-        var run = Run(Asking(folder, "--json"), ModuleCatalog.OfTheEngine);
+        var run = Run(Asking(folder, "--json"), NoModuleBringsADefType);
 
         using var report = JsonDocument.Parse(run.Output);
         Assert.Multiple(() =>
@@ -181,7 +186,8 @@ public class ContentIdsCommandTests
     /// <summary>
     /// The modules whose def types the run has: the only place a verb's def types come from, as a mod's are.
     /// </summary>
-    private static ModuleCatalog Catalog() => new(() => new SampleModule(), () => new WidgetModule());
+    private static ModuleCatalog Catalog() =>
+        new(() => new SampleModule(), () => new WidgetModule(), () => new WorldSettingsModule());
 
     private static string[] NamesIn(JsonElement ids) =>
         [.. ids.GetProperty("shown").EnumerateArray().Select(entry => entry.GetProperty("id").GetString()!)];

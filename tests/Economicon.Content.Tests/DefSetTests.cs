@@ -294,7 +294,7 @@ public class DefSetTests
             ]
             """));
         var bothTypes = new DefTypeRegistry();
-        SampleBasePack.BasePack.Register(bothTypes);
+        SamplePackTypes.Register(bothTypes);
 
         var defs = DefSet.Of(packs.Lookup, bothTypes);
 

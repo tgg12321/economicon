@@ -24,7 +24,7 @@ public class SampleBasePackTests
     {
         var registry = new DefTypeRegistry();
 
-        BasePack.Register(registry);
+        SamplePackTypes.Register(registry);
 
         Assert.That(() => registry.Add<SampleBasePack.ThingDef>(BasePack.ThingType, SampleDefs.Default),
             Throws.ArgumentException, "the pack's own type ID is taken, which is how we know it registered");
@@ -39,7 +39,7 @@ public class SampleBasePackTests
         Assert.Multiple(() =>
         {
             Assert.That(defs.Ok, Is.True);
-            Assert.That(defs.Defs, Has.Length.EqualTo(8), "seven things and one group");
+            Assert.That(defs.Defs, Has.Length.EqualTo(9), "seven things, one group and the engine's world settings");
             Assert.That(defs.Defs.Select(def => def.Where.Pack), Is.All.EqualTo("sample"));
         });
     }
@@ -162,7 +162,7 @@ public class SampleBasePackTests
     private static DefSet Loaded()
     {
         var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
+        SamplePackTypes.Register(registry);
         using var packs = PackSet.Open([BasePack.Folder]);
         Assert.That(packs.Errors, Is.Empty, string.Join("; ", packs.Errors.Select(fault => fault.ToString())));
         return DefSet.Of(packs.Lookup, registry);
