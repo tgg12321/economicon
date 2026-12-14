@@ -35,9 +35,9 @@ public sealed partial class World
     /// The world's state as one number: the hashes its stores had when its latest hash tick closed, combined
     /// in the <see cref="HashTrail"/>'s order. Two worlds that give the same number held the same store hashes
     /// at that tick; when they give different ones, the trail says at which tick and in which store they
-    /// first differ.
+    /// first differ. After a restore, gives the restored state's hash until the next checkpoint closes.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The world has closed no hash tick yet.</exception>
+    /// <exception cref="InvalidOperationException">The world has closed no hash tick and no state has been restored.</exception>
     public ulong FinalStateHash() => HashTrail.HashOfTheLatestTick();
 
     /// <summary>
