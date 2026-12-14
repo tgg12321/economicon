@@ -33,9 +33,9 @@ public class WorldSettingsContentTests
     private const int HostsCommandPayloadByteLimit = 64;
     private const int HostsEventCapacity = 64;
 
-    private static IModule[] OneModule => [new RegisteringModule(ModuleId, _ => { })];
+    internal static IModule[] OneModule => [new RegisteringModule(ModuleId, _ => { })];
 
-    private static WorldHost Host(DefDatabase defs) =>
+    internal static WorldHost Host(DefDatabase defs) =>
         new(
             chunkSize: HostsChunkSize, storeHashInterval: HostsStoreHashInterval,
             commands: HostsCommandCapacity, commandPayloadBytes: HostsCommandPayloadByteCapacity,

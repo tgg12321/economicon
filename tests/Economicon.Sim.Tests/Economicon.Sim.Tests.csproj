@@ -16,4 +16,14 @@
          registration tests register from rather than declaring a def record of their own. -->
     <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!--
+      Every sample pack that brings no def types of its own - a data mod is files alone - copied beside the
+      tests so a load reads the same bytes on every machine and from a path no checkout layout decides, as
+      Economicon.Content.Tests copies them. The base pack is excluded because it arrives through its project
+      reference, which is how its def types get here.
+    -->
+    <Content Include="../../samples/*/pack/**/*.json" Exclude="../../samples/SampleBasePack/pack/**/*.json"
+             LinkBase="samplepacks" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

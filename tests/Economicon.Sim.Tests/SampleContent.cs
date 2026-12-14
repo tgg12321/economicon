@@ -24,13 +24,21 @@ internal static class SampleContent
     /// </summary>
     internal const int Defs = 9;
 
-    internal static DefDatabase Loaded()
+    /// <summary>The pack on its own: the defs its own files write, with nothing changed about them.</summary>
+    internal static DefDatabase Loaded() => Of(BasePack.Folder);
+
+    /// <summary>
+    /// The pack with whatever packs come after it, each named by the folder its files were copied to: a mod's
+    /// pack reaches a test the way it reaches a game, as one source among the others.
+    /// </summary>
+    internal static DefDatabase Of(params string[] folders)
     {
-        using var packs = PackSet.Open([BasePack.Folder]);
-        var load = ContentLoad.Of(packs, ModuleDefTypes.Of(new SampleModule(), new WorldSettingsModule()), new RuleValueCatalogue([]));
+        using var packs = PackSet.Open([.. folders]);
+        var load = ContentLoad.Of(
+            packs, ModuleDefTypes.Of(new SampleModule(), new WorldSettingsModule()), new RuleValueCatalogue([]));
         return load.Database
             ?? throw new InvalidOperationException(
-                "The sample base pack did not load: " + string.Join("; ", load.Errors));
+                "The sample content did not load: " + string.Join("; ", load.Errors));
     }
 
     /// <summary>The slot of the def called <paramref name="id"/>, which the pack holds.</summary>
