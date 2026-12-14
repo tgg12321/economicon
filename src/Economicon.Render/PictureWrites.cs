@@ -16,6 +16,7 @@ namespace Economicon.Render;
 public sealed class PictureWrites : IDisposable
 {
     private readonly PngEncoder _encoder = new();
+    private readonly PictureDestination _destination;
 
     // What the two threads share: the picture waiting to be written and the thread's own numbers. Held for
     // the handover alone, never while a file is written, so a save never waits for the encoding of the
@@ -38,9 +39,13 @@ public sealed class PictureWrites : IDisposable
     private int _written;
     private IOException? _failure;
 
-    /// <summary>Starts the thread that writes the pictures.</summary>
-    public PictureWrites()
+    /// <summary>
+    /// Starts the thread that writes the pictures, to the files at the paths it is given, or to
+    /// <paramref name="destination"/> where one is handed in.
+    /// </summary>
+    public PictureWrites(PictureDestination? destination = null)
     {
+        _destination = destination ?? OpenTheFileAt;
         _thread = new Thread(WritePictures)
         {
             IsBackground = true,
@@ -211,9 +216,9 @@ public sealed class PictureWrites : IDisposable
     {
         try
         {
-            using var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+            using var picture = _destination(path);
             _encoder.WriteRgba(
-                file, width, height, _pixels.AsSpan(0, width * height * OffscreenTarget.BytesPerPixel));
+                picture, width, height, _pixels.AsSpan(0, width * height * OffscreenTarget.BytesPerPixel));
             return null;
         }
         catch (IOException failed)
@@ -225,6 +230,10 @@ public sealed class PictureWrites : IDisposable
             return Failure(path, failed);
         }
     }
+
+    // The default destination: the file at the path the save was given, created or overwritten.
+    private static FileStream OpenTheFileAt(string path) =>
+        new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
 
     private static IOException Failure(string path, Exception failed) =>
         new($"Could not write the picture {path}: {failed.Message}", failed);

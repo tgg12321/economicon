@@ -17,23 +17,20 @@ public class PictureWriteTests
     private const int SmallWidth = 160;
     private const int SmallHeight = 90;
 
-    // A target whose encoding takes long enough to still be running after the measured frames: 4 MB of
-    // pixels, which deflate in tens of milliseconds, against frames that clear a small target in well under
-    // one (the numbers are in work/m4-pack-art/progress.md, T5).
-    private const int SlowSide = 1024;
-
     private const int SpritesPerFrame = 1;
 
-    // Enough measured frames that an allocation of a few bytes a frame could not be missed, and few enough
-    // that the slow picture is still being written when the last one ends.
+    // Enough measured frames that an allocation of a few bytes a frame could not be missed.
     private const int WarmUpFrames = 3;
     private const int MeasuredFrames = 12;
+
+    // Long enough that a release right after the measured frames is never missed, short enough that a test
+    // which fails before releasing still ends (TextureLoadTests bounds its held read the same way).
+    private static readonly TimeSpan LongestHeldWrite = TimeSpan.FromSeconds(2);
 
     private App _app;
     private JsonLinesLog _log;
     private Renderer _renderer;
     private OffscreenTarget _target;
-    private OffscreenTarget _slowTarget;
     private byte[] _pixels;
     private string _folder;
 
@@ -50,7 +47,6 @@ public class PictureWriteTests
                 RendererSettings.DefaultFramesInFlight, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame),
             _log);
         _target = _renderer.CreateOffscreenTarget(SmallWidth, SmallHeight);
-        _slowTarget = _renderer.CreateOffscreenTarget(SlowSide, SlowSide);
         _pixels = new byte[SmallWidth * SmallHeight * OffscreenTarget.BytesPerPixel];
         _folder = Path.Combine(Path.GetTempPath(), $"economicon-pictures-{Guid.NewGuid():N}");
         Directory.CreateDirectory(_folder);
@@ -59,7 +55,6 @@ public class PictureWriteTests
     [OneTimeTearDown]
     public void DisposeTheTargetsAndTheAppAndDeleteTheFolder()
     {
-        _slowTarget.Dispose();
         _target.Dispose();
         _renderer.Dispose();
         _log.Dispose();
@@ -129,12 +124,19 @@ public class PictureWriteTests
         Assert.That(writes.BytesTheWriteThreadAllocated, Is.Positive);
     }
 
+    // The write is held open by the destination the test gives the writer, so the frames below are measured
+    // while the picture is provably still being written, however fast or slow this machine's frames are. A
+    // margin of encoding time over frame time cannot do that: on a GPU-less CI runner the frames are the slow
+    // side and the write finished first (work/m4-pack-art/progress.md, T9).
     [Test]
     public void Frames_WhileAPictureIsStillBeingWritten_AllocateNothingOnTheFrameThread()
     {
-        using var writes = new PictureWrites();
-        DrawnFrame(_slowTarget);
-        writes.Save(_slowTarget, Path.Combine(_folder, "slow.png"));
+        using var held = new HeldPicture(LongestHeldWrite);
+        using var writes = new PictureWrites(_ => held.Open());
+        DrawnFrame(_target);
+        _target.ReadPixels(_pixels);
+        writes.Save(_target, Path.Combine(_folder, "held.png"));
+        held.WaitUntilTheWriteHasStarted();
 
         var bytes = Allocation.MeasureEveryThread(
             WarmUpFrames, MeasuredFrames, _ => ClearedFrame(), () => writes.BytesTheWriteThreadAllocated);
@@ -143,6 +145,15 @@ public class PictureWriteTests
         {
             Assert.That(writes.PicturesWritten, Is.Zero, "the picture was written, so the frames measured nothing");
             Assert.That(bytes.OnTheCallingThread, Is.Zero, "the frame thread");
+        });
+
+        held.Release();
+        writes.WaitForEveryPicture();
+        var read = new PngDecoder().Read(held.Written, "held.png");
+        Assert.Multiple(() =>
+        {
+            Assert.That(writes.PicturesWritten, Is.EqualTo(1));
+            Assert.That(read.Pixels.ToArray(), Is.EqualTo(_pixels));
         });
     }
 

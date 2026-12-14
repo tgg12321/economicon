@@ -83,10 +83,11 @@ Economicon.Render.PassReport.PassReport() -> void
 Economicon.Render.PassReport.PassReport(Economicon.Render.RenderPass Pass, int DrawCalls, int Batches, int SpritesDrawn) -> void
 Economicon.Render.PassReport.SpritesDrawn.get -> int
 Economicon.Render.PassReport.SpritesDrawn.init -> void
+Economicon.Render.PictureDestination
 Economicon.Render.PictureWrites
 Economicon.Render.PictureWrites.BytesTheWriteThreadAllocated.get -> long
 Economicon.Render.PictureWrites.Dispose() -> void
-Economicon.Render.PictureWrites.PictureWrites() -> void
+Economicon.Render.PictureWrites.PictureWrites(Economicon.Render.PictureDestination? destination = null) -> void
 Economicon.Render.PictureWrites.PicturesWritten.get -> int
 Economicon.Render.PictureWrites.Save(Economicon.Render.OffscreenTarget! target, string! path) -> void
 Economicon.Render.PictureWrites.ThreadThatWroteTheLastPicture.get -> int
@@ -212,6 +213,7 @@ static Economicon.Render.Sprite.operator ==(Economicon.Render.Sprite left, Econo
 static Economicon.Render.TexelRect.operator !=(Economicon.Render.TexelRect left, Economicon.Render.TexelRect right) -> bool
 static Economicon.Render.TexelRect.operator ==(Economicon.Render.TexelRect left, Economicon.Render.TexelRect right) -> bool
 virtual Economicon.Render.ArtSource.Invoke(Economicon.Core.NamespacedId id) -> Economicon.Render.ArtFile
+virtual Economicon.Render.PictureDestination.Invoke(string! path) -> System.IO.Stream!
 ~override Economicon.Render.ArtFile.Equals(object obj) -> bool
 ~override Economicon.Render.ArtFile.ToString() -> string
 ~override Economicon.Render.Material.Equals(object obj) -> bool
