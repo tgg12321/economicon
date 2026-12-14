@@ -101,6 +101,16 @@ public class ArtLoadScenarioTests
                 report.RootElement.GetProperty("frameThreadBlockedOnTheTextureHandoff").GetInt64(),
                 Is.GreaterThanOrEqualTo(0));
             Assert.That(_scenario.Faults?.Invoke(), Is.Empty);
+
+            // Where the slow frames of a pass sat and what the runtime took from them: a measurement counts
+            // hitches over the whole pass, and only these say whether they belong to the load or go on after
+            // it, and whether a garbage collection is what they were (progress.md, T7).
+            var counts = _scenario.Counts?.Invoke() ?? throw new InvalidOperationException("no counts");
+            Assert.That(counts["frames-after-the-art-arrived"], Is.GreaterThan(0));
+            Assert.That(counts["slowest-frame-after-the-art-arrived-microseconds"], Is.GreaterThan(0));
+            Assert.That(counts["slowest-frame-while-the-art-arrived-microseconds"], Is.GreaterThan(0));
+            Assert.That(counts["collections-of-generation-2"], Is.GreaterThanOrEqualTo(0));
+            Assert.That(counts["collection-pause-microseconds"], Is.GreaterThanOrEqualTo(0));
         });
 
         report.Dispose();

@@ -27,8 +27,19 @@ public sealed partial class EngineSuite
     private const string ArtLoadBlockedCountName = "frame-thread-blocked-on-the-texture-handoff";
     private const string ArtLoadOnTheGpuCountName = "textures-on-the-gpu";
 
+    // Where the slow frames of the pass sat and what the runtime took from them: a measurement reports hitches
+    // over the whole pass, and only these say whether a hitch belongs to the frames the art was still arriving
+    // in or goes on after it, and whether a garbage collection is what it was (progress.md, T7).
+    private const string ArtLoadSlowestWhileCountName = "slowest-frame-while-the-art-arrived-microseconds";
+    private const string ArtLoadSlowestAfterCountName = "slowest-frame-after-the-art-arrived-microseconds";
+    private const string ArtLoadFramesAfterCountName = "frames-after-the-art-arrived";
+    private const string ArtLoadCollectionsCountName = "collections-of-generation-2";
+    private const string ArtLoadCollectionPauseCountName = "collection-pause-microseconds";
+
     private GeneratedArt? _artFiles;
     private SpritesLoad? _artLoad;
+    private int _artLoadCollectionsOfGeneration2;
+    private TimeSpan _artLoadCollectionPause;
 
     /// <summary>
     /// The frames the latest pass of <c>art-load</c> drew; none until it has run.
@@ -56,6 +67,17 @@ public sealed partial class EngineSuite
 
             Counts = ArtLoadCounts,
 
+            // The garbage collector is read again as the first measured frame begins, so the counts cover the
+            // frames the times were taken over and not the warm-up. It runs outside the timed region
+            // (BenchmarkScenario.BeforeEachTick), so a measured frame pays nothing for it.
+            BeforeEachTick = frame =>
+            {
+                if (frame == ArtLoadWarmUpFrames)
+                {
+                    ReadWhereTheGarbageCollectorStands();
+                }
+            },
+
             // The renderer's upload thread, which carries the loaded pixels to the GPU: it works through the
             // measured frames here, so its bytes are counted beside the frame thread's and the pass fails on
             // anything either of them allocates.
@@ -76,8 +98,16 @@ public sealed partial class EngineSuite
         _artFiles ??= new GeneratedArt(ArtLoadTextures, ArtLoadTextureSide);
         var load = new SpritesLoad(_artFiles.Ids, _artFiles.Source);
         _artLoad = load;
+        ReadWhereTheGarbageCollectorStands();
 
         return _ => load.RunTick();
+    }
+
+    // Kept as the reading to subtract from, the way the autosave scene keeps its own (AutosaveLoad).
+    private void ReadWhereTheGarbageCollectorStands()
+    {
+        _artLoadCollectionsOfGeneration2 = GC.CollectionCount(2);
+        _artLoadCollectionPause = GC.GetTotalPauseDuration();
     }
 
     private Dictionary<string, long> ArtLoadCounts() =>
@@ -85,7 +115,18 @@ public sealed partial class EngineSuite
         {
             [ArtLoadBlockedCountName] = _artLoad?.TimesAFrameBlockedOnTheTextureHandoff ?? 0,
             [ArtLoadOnTheGpuCountName] = ArtLoadTexturesReady,
+            [ArtLoadSlowestWhileCountName] = Microseconds(_artLoad?.SlowestFrameWhileTheArtArrived),
+            [ArtLoadSlowestAfterCountName] = Microseconds(_artLoad?.SlowestFrameAfterTheArtArrived),
+            [ArtLoadFramesAfterCountName] = _artLoad?.FramesAfterTheArtArrived ?? 0,
+            [ArtLoadCollectionsCountName] = GC.CollectionCount(2) - _artLoadCollectionsOfGeneration2,
+            [ArtLoadCollectionPauseCountName] =
+                Microseconds(GC.GetTotalPauseDuration() - _artLoadCollectionPause),
         };
+
+    // Counts are whole numbers, and a frame of this scene is tens of thousands of microseconds at worst: fine
+    // enough to tell a hitch from a frame that kept its budget, with nothing rounded through a double.
+    private static long Microseconds(TimeSpan? span) =>
+        span is { } time ? time.Ticks / TimeSpan.TicksPerMicrosecond : 0;
 
     // Read once after the pass and never between frames, so the string it builds costs a measured frame
     // nothing (BenchmarkScenario.LastTickJson).

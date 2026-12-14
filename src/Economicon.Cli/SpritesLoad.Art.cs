@@ -27,6 +27,13 @@ public sealed partial class SpritesLoad
     // without art.
     private readonly ArtTexture[] _art;
 
+    // The slowest frame on each side of the load and how many frames came after it: a measurement counts the
+    // hitches of a whole pass, and these say whether they belong to the frames the art was still arriving in
+    // (progress.md, T7).
+    private TimeSpan _slowestWhileTheArtArrived;
+    private TimeSpan _slowestAfterTheArtArrived;
+    private long _framesAfterTheArtArrived;
+
     /// <summary>
     /// The scenario's own scene, drawn while the textures of <paramref name="art"/> are read from
     /// <paramref name="source"/> and carried to the GPU. The loads are asked for at setup, before the first
@@ -49,6 +56,21 @@ public sealed partial class SpritesLoad
     /// the scene reports as evidence that the frame path never waits for a load.
     /// </summary>
     public long TimesAFrameBlockedOnTheTextureHandoff => _renderer.TimesAFrameBlockedOnTheTextureHandoff;
+
+    /// <summary>
+    /// The slowest frame drawn while a texture was still on its way, by the renderer's own frame time; zero
+    /// in the scene without art and before the first frame.
+    /// </summary>
+    public TimeSpan SlowestFrameWhileTheArtArrived => _slowestWhileTheArtArrived;
+
+    /// <summary>The slowest frame drawn once every texture had reached the GPU, by the same clock.</summary>
+    public TimeSpan SlowestFrameAfterTheArtArrived => _slowestAfterTheArtArrived;
+
+    /// <summary>
+    /// The frames drawn once every texture had reached the GPU, which says how much of a pass the slowest
+    /// frame after the load was chosen from.
+    /// </summary>
+    public long FramesAfterTheArtArrived => _framesAfterTheArtArrived;
 
     // Every load asked for at once, so they queue on the renderer's loading thread and arrive over the frames
     // that follow rather than all before the first.
@@ -83,6 +105,32 @@ public sealed partial class SpritesLoad
                     new TexelRect(0, 0, ArtSpriteSide, ArtSpriteSide),
                     ArtTint,
                     Textures + texture));
+        }
+    }
+
+    // Which side of the load the frame just drawn belongs to, by the textures its own report says are still
+    // pending: two comparisons and no allocation, so a measured frame pays nothing measurable for it.
+    private void NoteWhereTheFrameSatAroundTheLoad(FrameReport frame)
+    {
+        if (_art.Length == 0)
+        {
+            return;
+        }
+
+        if (frame.TexturesPending > 0)
+        {
+            if (frame.FrameTime > _slowestWhileTheArtArrived)
+            {
+                _slowestWhileTheArtArrived = frame.FrameTime;
+            }
+
+            return;
+        }
+
+        _framesAfterTheArtArrived++;
+        if (frame.FrameTime > _slowestAfterTheArtArrived)
+        {
+            _slowestAfterTheArtArrived = frame.FrameTime;
         }
     }
 }

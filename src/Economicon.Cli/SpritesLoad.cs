@@ -202,6 +202,7 @@ public sealed partial class SpritesLoad : IDisposable
         Draw();
         var report = _renderer.EndFrame();
         _lastFrame = report;
+        NoteWhereTheFrameSatAroundTheLoad(report);
         FramesRun++;
         SpritesDrawn += report.SpritesDrawn;
     }
