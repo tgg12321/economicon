@@ -71,7 +71,7 @@ Economicon.Sim.SystemPhase.Publish = 5 -> Economicon.Sim.SystemPhase
 Economicon.Sim.SystemPhase.Update = 2 -> Economicon.Sim.SystemPhase
 Economicon.Sim.World
 Economicon.Sim.World.Advance() -> void
-Economicon.Sim.World.Entities.get -> Economicon.Core.EntityIdAllocator!
+Economicon.Sim.World.Entities.get -> Economicon.Sim.WorldEntityIds!
 Economicon.Sim.World.GetPhase(int order) -> Economicon.Sim.SystemPhase
 Economicon.Sim.World.GetSystem(int order) -> Economicon.Core.NamespacedId
 Economicon.Sim.World.GetSystemTime(int order, int timedTick) -> long
@@ -639,3 +639,13 @@ static Economicon.Sim.PublishLoadModule.MoveId.get -> Economicon.Core.Namespaced
 static Economicon.Sim.PublishLoadModule.NorthId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.PublishLoadModule.PlacesId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.PublishLoadModule.WeightId.get -> Economicon.Core.NamespacedId
+Economicon.Sim.WorldEntityIds
+Economicon.Sim.WorldEntityIds.Allocate() -> Economicon.Core.EntityId
+Economicon.Sim.WorldEntityIds.CopyFreeSlots(System.Span<int> destination) -> int
+Economicon.Sim.WorldEntityIds.IsAlive(Economicon.Core.EntityId id) -> bool
+Economicon.Sim.WorldEntityIds.LiveCount.get -> int
+Economicon.Sim.WorldEntityIds.MaximumLiveIds.get -> int
+Economicon.Sim.WorldEntityIds.ReasonItIsNotAState(System.ReadOnlySpan<uint> reuseCounters, System.ReadOnlySpan<int> freeSlots) -> string?
+Economicon.Sim.WorldEntityIds.Remove(Economicon.Core.EntityId id) -> void
+Economicon.Sim.WorldEntityIds.Restore(System.ReadOnlySpan<uint> reuseCounters, System.ReadOnlySpan<int> freeSlots) -> void
+Economicon.Sim.WorldEntityIds.ReuseCounters.get -> System.ReadOnlySpan<uint>
