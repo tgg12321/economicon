@@ -42,15 +42,39 @@ catalog, which until the mod loader exists (M6) is a host that hands it in.
 
 | Field | Required | What it is |
 |-------|----------|------------|
-| `formatVersion` | yes | The format the file is written in. This engine reads `2`, and refuses any other number before it reads the rest of the file. Format `2` added `slots` and `commands`. |
+| `formatVersion` | yes | The format the file is written in. This engine reads `2` and `3`, and refuses any other number before it reads the rest of the file. Format `2` added `slots` and `commands`; format `3` added `packs`. |
 | `name` | yes | The scenario's own `pack:name` ID, which the report carries. A mod names its scenarios in its own pack, so two packs' scenarios can never collide. |
 | `modules` | yes, at least one | The modules that build the world, each `{ "id": "pack:name", "version": "1.2.3" }`. The version must match the module the program has exactly. A module may name others it depends on; the scenario has to name those too. |
+| `packs` | no | The content packs the world reads its defs from, each a path to a pack folder or archive, resolved against the folder the scenario file is in (below). None means the world holds no defs, which is every scenario written before format `3`. Format `3` and later. |
 | `seed` | yes | The world's seed, a whole number from 0 to 18446744073709551615. Every draw in the run is keyed by it. |
 | `ticks` | yes | How many ticks the run advances, at least 1. |
 | `slots` | no | How many players give the world orders, at least 1. One when left out, which is what single-player is. The slots are numbered 0 up. |
 | `commands` | no | The orders the run gives the world, each entry as below. None means nobody gives it an order. |
 | `settings` | no | The numbers below. Each may be left out on its own, and then the engine's default stands. |
 | `assertions` | no | What the run must end up having, each entry as below. None means the run only has to finish. |
+
+### `packs`
+
+A scenario names the content its world reads, as paths to pack folders or pack archives:
+
+```json
+"packs": ["content/base", "../testmod"]
+```
+
+Each path is resolved against the folder the scenario file itself is in, the way a mod's own files are named
+relative to the mod, so a scenario and the packs beside it move together and a scenario reaches the same
+packs from any working directory.
+
+The defs of those packs are what the world is built over: every module of the scenario is handed the same
+content database, and every system of the run reads its defs from it. The order the scenario lists the packs
+in is not a load order - packs load after the packs they depend on, and packs with no dependency between them
+load in the order of their IDs - so moving a line in the list never silently changes which pack's content
+wins. A pack that means to change another's content says so with its own dependency.
+
+The packs are loaded before the run folder is written, so a scenario naming a pack that is not there, or one
+whose files hold a fault, leaves no half-written run behind: it is refused with the faults themselves, naming
+the pack, the file and the line, and the exit code `econ content validate` gives the same faults (1). With
+`--json` the refusal is the same fault listing that verb prints.
 
 ### `settings`
 
@@ -187,7 +211,9 @@ and the field or the position in it. The reasons, in the order they are found:
 
 1. The file cannot be read.
 2. It is not JSON, or its top level is not a JSON object.
-3. Its `formatVersion` is missing, is not a whole number, or is not a format this engine reads.
+3. Its `formatVersion` is missing, is not a whole number, or is not a format this engine reads. Every such
+   refusal names the formats this engine does read, so a file written for another version of the engine says
+   by itself what it would take to read it.
 4. It holds a field this format does not have (so a file written for a later format never runs as if it had
    asked for less).
 5. A field holds a value of the wrong type, or one outside what the field holds.
@@ -197,17 +223,21 @@ and the field or the position in it. The reasons, in the order they are found:
    `slots` under 1, an order of a slot the scenario has not, an order whose `afterTick` is negative or
    whose tick plus the turn delay is past the run's last tick, a payload that is not an even number of
    hexadecimal digits, or more orders or payload bytes after one tick than a tick carries (above).
-7. It names a module the program does not have, or names one at another version than the program's. Both
+7. It names `packs` in a format before `packs` existed, or a `packs` entry that names no pack.
+8. It names a module the program does not have, or names one at another version than the program's. Both
    versions are named: a scenario runs on the exact version it names.
-8. A selector names a store the world has not; a row of a store that is not a table store, or an entity of
+9. A selector names a store the world has not; a row of a store that is not a table store, or an entity of
    one that is not an entity component; a row past the store's rows or a field past its fields; an entity no
    world can ever hold alive (a live entity's reuse counter is odd, so `0#0` and `1#2` name none); a field of
    a component that holds an entity ID, which a claim's expected value cannot be; or an expected value of
    another type than the field holds.
-9. An order names a command type no module of the scenario registers, or carries payload bytes that are not
-   that type's input.
+10. An order names a command type no module of the scenario registers, or carries payload bytes that are
+    not that type's input.
 
 The last two need the world, so they are found once it is built and before its first tick: the run folder
 such a file leaves holds its log and no report.
+
+A pack the file names that is missing or holds a fault is not a mistake in the scenario: it is content
+faults, refused with exit code 1 and the faults themselves (above), before the run folder is written.
 
 A byte order mark at the start of the file is allowed, since an editor on Windows writes one by default.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Testing;
 using NUnit.Framework;
 using SampleBasePack;
 
@@ -16,9 +17,17 @@ public class ScenarioPackTests
 {
     private const int Ok = 0;
 
+    // Design section 9: a scenario whose packs do not load is refused with content faults, the exit code
+    // econ content validate gives the same faults, and not with the usage error a bad scenario file gives.
+    private const int ContentFaults = 1;
+
     // How many defs the sample base pack holds, and what the thing the shelf module reads counts.
     private const int DefsOfTheSamplePack = 8;
     private const int CountOfTheThing = 2;
+
+    // A manifest that stops in the middle of its first and only line: the fault of reading it names the
+    // pack, pack.json inside it and the line, and no path of the machine it was read on.
+    private const string TheManifestThatStops = """{ "id": "broken", """;
 
     private static readonly DateTimeOffset Now = new(2026, 12, 14, 18, 0, 0, TimeSpan.Zero);
 
@@ -62,10 +71,88 @@ public class ScenarioPackTests
         Assert.That((exitCode, error), Is.EqualTo((Ok, string.Empty)));
     }
 
+    /// <summary>
+    /// A pack a scenario names that is not on disk: the run is refused before any tick with the fault
+    /// reading a pack set gives, naming where it looked, and the exit code content faults have everywhere
+    /// else. Nothing of the run is written and nothing is said on the output a tool reads.
+    /// </summary>
+    [Test]
+    public void Run_WithAScenarioNamingAPackThatIsNotThere_ExitsOne_AndSaysWhereItLookedForIt()
+    {
+        using var packs = PackFolder.Create();
+        using var scenarios = ScenarioFolder.Create();
+        var path = scenarios.Write(ShelfScenario(
+            format: 3,
+            packs: Named(packs.PathOf("gone")),
+            defCount: DefsOfTheSamplePack,
+            thingCount: CountOfTheThing));
+
+        var exitCode = RunScenario(path, out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ContentFaults));
+            Assert.That(error, Does.Contain("pack-not-found").And.Contain("gone"));
+            Assert.That(output, Is.Empty);
+        });
+    }
+
+    /// <summary>
+    /// A pack a scenario names that is there but faulty: the run is refused with that pack's own fault,
+    /// which names the pack, the file inside it and the line, as econ content validate names them.
+    /// </summary>
+    [Test]
+    public void Run_WithAScenarioNamingAPackWithAFault_ExitsOne_AndNamesThePackTheFileAndTheLine()
+    {
+        using var packs = PackFolder.Create();
+        using var scenarios = ScenarioFolder.Create();
+        var path = scenarios.Write(ShelfScenario(
+            format: 3,
+            packs: Named(packs.Pack("broken", TheManifestThatStops)),
+            defCount: DefsOfTheSamplePack,
+            thingCount: CountOfTheThing));
+
+        var exitCode = RunScenario(path, out _, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ContentFaults));
+            Assert.That(error, Does.Contain("broken").And.Contain("pack.json").And.Contain("1"));
+        });
+    }
+
+    /// <summary>
+    /// What <c>econ run --json</c> says of a scenario it refuses over its packs, field for field: that the
+    /// run did not pass, the line a person reads and every fault with its pack, its file and its line, the
+    /// same record econ content validate writes. It names no path of this machine, so two hosts refusing the
+    /// same scenario print the same thing.
+    /// </summary>
+    [Test]
+    public void Run_WithJsonOfAScenarioNamingAPackWithAFault_SaysWhatIsWrongFieldForField()
+    {
+        using var packs = PackFolder.Create();
+        using var scenarios = ScenarioFolder.Create();
+        var path = scenarios.Write(ShelfScenario(
+            format: 3,
+            packs: Named(packs.Pack("broken", TheManifestThatStops)),
+            defCount: DefsOfTheSamplePack,
+            thingCount: CountOfTheThing));
+
+        var exitCode = RunScenario(path, out var output, out _, "--json");
+
+        Assert.That(exitCode, Is.EqualTo(ContentFaults));
+        Golden.Verify(output, "RunRefusedJson");
+    }
+
     // A scenario file names a pack where it lies, so a folder of scenarios and packs is moved or checked out
     // anywhere and still loads (progress.md, the decision of this task).
     private static string RelativeToTheScenario(ScenarioFolder scenarios, string pack) =>
         Path.GetRelativePath(scenarios.Path, pack).Replace('\\', '/');
+
+    // One pack named in the JSON of a scenario file, where the separators of this machine are not the
+    // escape JSON reads a backslash as.
+    private static string Named(string pack) =>
+        FormattableString.Invariant($"\"{pack.Replace('\\', '/')}\"");
 
     /// <summary>
     /// A scenario of the sample pack's module and the shelf module, claiming the two numbers the shelf module
@@ -90,13 +177,17 @@ public class ScenarioPackTests
         }
         """;
 
-    private int RunScenario(string path, out string output, out string error)
+    private int RunScenario(string path, out string output, out string error, params string[] more)
     {
         using var written = new StringWriter();
         using var problems = new StringWriter();
         var catalog = new ModuleCatalog([() => new SampleModule(), () => new ShelfModule()]);
         var exitCode = Program.Run(
-            ["run", path, "--runs", _runs.Path, "--threads", "1"], written, problems, new FakeClock(Now), catalog);
+            ["run", path, "--runs", _runs.Path, "--threads", "1", .. more],
+            written,
+            problems,
+            new FakeClock(Now),
+            catalog);
         output = written.ToString();
         error = problems.ToString();
         return exitCode;

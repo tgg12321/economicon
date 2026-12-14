@@ -1,0 +1,1 @@
+{"pass":false,"what":"content","message":"The packs the scenario names hold 1 fault, so no world was built.","faults":{"total":1,"skipped":0,"limit":20,"shown":[{"stage":"reading","kind":"unclosed-object","pack":"broken","path":"pack.json","line":1,"column":1,"message":"this object is never closed"}]}}

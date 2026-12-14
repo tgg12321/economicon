@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using Economicon.Content;
 using Economicon.Core.Jobs;
 using Economicon.Sim;
 
@@ -53,6 +54,13 @@ internal static class RunCommand
             run = ScenarioRun.Start(
                 scenario, modules, folder, time, jobs, line.WritesTrace, line.CapturesHitches);
         }
+        catch (ScenarioContentException cannotLoadTheContent)
+        {
+            // Before the world load, because the content is read before the world is built, and apart from
+            // it: a pack that is missing or faulty is content faults, the exit code econ content validate
+            // gives the same faults, not a mistake in the scenario file (design section 9).
+            return TheContentFaultsOf(cannotLoadTheContent, scenario, line, output, error);
+        }
         catch (WorldLoadException cannotLoad)
         {
             error.WriteLine($"Cannot run '{scenario.Path}': {cannotLoad.Message}");
@@ -66,6 +74,13 @@ internal static class RunCommand
             return ExitCode.UsageError;
         }
 
+        return TheTicksOf(run, scenario, line, output);
+    }
+
+    // Every tick the scenario asked for, and then what the run leaves behind it: the summary a tool reads or
+    // the lines a person does, over the report the run has been writing as it went.
+    private static int TheTicksOf(ScenarioRun run, ScenarioFile scenario, RunOptions line, TextWriter output)
+    {
         using (run)
         {
             for (var tick = 0; tick < scenario.Ticks && run.AdvanceTick(); tick++)
@@ -88,6 +103,28 @@ internal static class RunCommand
 
             return exitCode;
         }
+    }
+
+    // A page of the faults for a person to read, and the same page as the record a tool reads, bounded as
+    // econ content validate bounds its own fault list.
+    private static int TheContentFaultsOf(
+        ScenarioContentException refused, ScenarioFile scenario, RunOptions line, TextWriter output,
+        TextWriter error)
+    {
+        var faults = FaultListing.Of(refused.Faults, skipped: 0, scenario.Settings.PageSize);
+        error.WriteLine(refused.Message);
+        foreach (var fault in faults.Shown)
+        {
+            error.WriteLine($"  {ContentError.NameOf(fault.Stage)} {fault}");
+        }
+
+        if (line.AnswersInJson)
+        {
+            JsonAnswer.Write(
+                output, JsonSerializer.Serialize(RunRefusal.Of(faults), EconJsonContext.Default.RunRefusal));
+        }
+
+        return ExitCode.ContentFaults;
     }
 
     // The same facts the JSON summary holds, for a person to read, and bounded the same way.

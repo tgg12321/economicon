@@ -187,16 +187,8 @@ internal static partial class ContentCommand
         return new PackListing(packs.Length, asked.Skipped, asked.Limit, shown.DrainToImmutable());
     }
 
-    private static FaultListing Reported(ImmutableArray<ContentError> faults, ContentOptions asked)
-    {
-        var shown = ImmutableArray.CreateBuilder<ContentError>();
-        for (var at = asked.Skipped; at < faults.Length && shown.Count < asked.Limit; at++)
-        {
-            shown.Add(faults[at]);
-        }
-
-        return new FaultListing(faults.Length, asked.Skipped, asked.Limit, shown.DrainToImmutable());
-    }
+    private static FaultListing Reported(ImmutableArray<ContentError> faults, ContentOptions asked) =>
+        FaultListing.Of(faults, asked.Skipped, asked.Limit);
 
     private static LayeredFileAnswer Answered(ContentOptions asked, PackSet packs)
     {
