@@ -178,7 +178,7 @@
         "T6",
         "T9"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 7 (the drawn and scene parts); goal.md *Performance*. Blocked with T9 on `m4-render-core`: the scene draws. `econ bench` and its baselines are on `main` (`src/Economicon.Cli/BenchCommand.cs`, `benchmarks/baselines.jsonl`), and the presentation suite is `m4-platform-input`'s, so create it only if that goal has not. A first baseline for a new scenario is the recording a new scenario needs, not a re-recording of an existing one; re-recording an existing baseline or loosening a budget stays the owner's. Only one lane at a time records a baseline, and a miss measured while the owner plays or other lanes run is re-measured on a quieter PC before it counts (goal.md, *Decisions already made*, *Performance*). `check.ps1 -Full` and CI are confirmed once by `finish-goal`, not here."
     }

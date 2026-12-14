@@ -303,3 +303,39 @@ push.
 
 **To change it later:** nothing else depends on it; a recorded file could be added beside the comparison if
 we ever want the exact pixels pinned per machine.
+
+## A12 (T10, 2026-12-14): The measuring run reports the frame's numbers and the text's together
+
+**Question:** the measuring run hands back one block of numbers per frame; should the text's own counts go
+inside the frame's block, beside it, or in a block of their own?
+
+**Options:** fold the text counts into the frame's block, which reads as one flat list but mixes two things
+that are measured by different parts of the engine and would collide the moment both count something with the
+same name; or keep the frame's block as it is and put the text's counts beside it under their own name, so a
+reader of the measuring run's output sees `frame` and `text` side by side and anything that reads one is
+unaffected by the other.
+
+**Chosen:** beside it. The last frame of a text run reports both, each under its own name, and a reader asks
+for whichever it wants. The frame's block is untouched, so everything that already reads it keeps working.
+
+**To change it later:** the shape is produced in one place and read by one test, so flattening it would be a
+small change; anything already reading the output would have to follow.
+
+## A13 (T10, 2026-12-14): One font may be measured from two threads at once, and now is
+
+**Question:** the font reader says a font must not be used from two threads at the same time, but the engine
+itself asks a font for a letter's size on the drawing thread and on the background thread that prepares
+letters. Which is right?
+
+**Options:** make the drawing side keep its own copy of each font, which doubles the memory a font costs and
+means two answers that must agree; or let one font answer size questions from both threads safely, which is
+what the engine already does, and make that true rather than forbidden.
+
+**Chosen:** the second. The remembered measurements added in this task are built so two threads may read and
+add at the same time without seeing anything half-built, and the measuring run exercises exactly that - the
+background thread prepares letters for 1,001 frames while the drawing thread lays them out. The reader's
+written note is now stricter than what the engine does; nothing is wrong, but the note should be relaxed when
+the font reader is next touched.
+
+**To change it later:** nothing depends on the stricter reading. Relaxing the note is a wording change; going
+the other way would mean a font per thread and the memory that costs.

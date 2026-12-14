@@ -1,3 +1,3 @@
-**Now:** The stand-in mod now draws a name on its plate; one speed task left
+**Now:** All ten steps pass; the text scene draws inside its speed budget and its numbers are on record
 **Health:** on-track
-**Updated:** 2026-12-14T19:36:00Z
+**Updated:** 2026-12-14T21:31:01Z

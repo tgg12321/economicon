@@ -1621,3 +1621,102 @@ scale), and can be added then without changing what `TextDrawer` promises.
   fast-tier limit while the machine was busy, and both were well under it on the next run (GREEN in 32.6s).
   Neither is this task's; both spin up a window or a real tick loop, so they are the two most load-sensitive
   tests in the suite and the likeliest to make a busy run red.
+
+## 2026-12-14 - T10: the `text-load` scene as two `econ bench` scenarios, inside its budget, with baselines
+
+**What was built** (`c2ae2c4`, `0050c7b`, `d37c7a4`, `d2c64e9`, `9701676`, `4520be5`, `758164d`).
+
+`src/Economicon.Cli/TextLoad.cs` with `TextLoad.Scene.cs` and `TextLoad.Text.cs` beside it is the scene the
+goal describes: a window-less `App`, a `Renderer`, an `OffscreenTarget` at the asked-for size, a `FontLibrary`
+holding two fonts read from the one committed file (body 16 px, heading 24 px) and a `TextDrawer`. Each frame
+lays out and draws 20,000 glyphs - 500 rows of a label, a changing count and a unit, plus two headings - and
+hands back a `TextFrameReport` beside the frame's own numbers. `PresentationSuite.TextLoad.cs` runs it as
+`presentation:text-load` (2560x1440, 60 warm-up and 1,001 measured frames) and `presentation:text-load-refill`
+(an atlas sized so the glyphs cannot all fit, so pages refill throughout, and a second font read while
+drawing, at frame 160).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 44.5s (build 12.1s, tests (fast) 27.2s,
+guard scan 5.2s). Key tests: `TextLoadTests.RunTick_AfterWarmUp_AllocatesNothing` (item 1: the 20,000-glyph
+frame into a small offscreen target at 0 bytes under `Allocation.Measure`),
+`TextLoadScenarioTests.TextLoadScenario_StartedAndTicked_DrawsTheSceneAtItsOwnSizeAndReportsItsTextBesideTheFrame`,
+`TextLoadScenarioTests.BenchJson_OverTheTextScene_CarriesItsTextFieldsUnderTheLastTick` (item 4: the verb's
+own `--json` report, parsed back, carrying `lastTick.text`),
+`TextLoadScenarioTests.Scenarios_StartedOneAfterAnother_EachGetSdlFromThePassBeforeThem`,
+`PresentationSuiteTests.Scenarios_OfThePresentationSuite_AreTheFrameOfInputAndTheTwoTextScenes`,
+`GlyphMeasurementsTests` (12 cases over the new per-glyph cache).
+
+**The numbers** (item 3). AMD Ryzen 9 9950X3D (16 cores / 32 threads), 31.1 GB, Windows 11 Pro 10.0.26300,
+RTX 3090 on direct3d12, Release build, the run pinned to processors 16-31 as `econ bench` always pins it, the
+rasterizer FontStashSharp's StbTrueTypeNext one from T7 (there is no other: `TrueTypeFace` is the only
+`IFontFace` the scene can use). Other load: the PC was in ordinary use throughout, which is why six runs were
+taken rather than one. Budget: median 2 ms, 99th percentile 6.9 ms, maximum 13.9 ms.
+
+| scenario | median | 99th | maximum | bytes/frame |
+|---|---|---|---|---|
+| `presentation:text-load` | 1.3247 ms | 2.7075 ms | 3.4730 ms | 0 |
+| `presentation:text-load-refill` | 1.7512 ms | 2.6371 ms | 3.2202 ms | reported, not judged |
+
+Both exit 0 and both sit inside every part of the budget, the refill and the second font load included. The
+six `--record` runs spread 1.3542-2.0819 ms and 1.7077-1.8032 ms respectively; the one run over the median
+budget (2.0819 ms) was taken while the machine was busiest and `--record` refused it, as it refuses any run
+outside its own budget. Nothing was loosened and nothing needed parking.
+
+**The baselines** (item 4). `benchmarks/baselines.jsonl` gained one line per scenario, each the median of five
+in-budget zero-byte runs as `--record` writes it: `text-load` 1455200 / 2929900 / 4916100 ns and
+`text-load-refill` 1788900 / 2814500 / 4431300 ns. Both are first baselines for scenarios this task adds; no
+stored baseline was re-recorded.
+
+**Looked at it, not only the tests.** `econ bench presentation --json` in Release: three scenarios, three
+passed, none failed. `text-load`'s last frame says `glyphsDrawn: 20000`, `glyphsPending: 0`,
+`pagesWaitingForTheGpu: 0`, one atlas page 12.7% used holding 114 glyphs with nothing rasterized that frame.
+`text-load-refill`'s says `glyphsDrawn: 6923`, `glyphsPending: 13077`, one page 89.9% used holding 48 glyphs,
+48 rasterized that frame, 20,115 evicted and 480 refills over the run - the refill the goal asks for, visibly
+happening, with the frame still inside the budget while it does.
+
+### Decision: why the 5.83 ms frame was slow, and where the fix belongs (T10, 2026-12-14)
+**Options:** (a) cache the laid-out text in the scene and draw the same glyph list every frame - fastest, and
+a lie: it measures the benchmark rather than the engine, and a game's text changes; (b) a caching decorator
+over `IFontFace` owned by the frame thread and handed to `TextLayout.Of` - no change to existing types, but
+it leaves every other caller (the rasterizing thread, mods, games) paying the full cost, and the engine's own
+`GlyphSupply`/`GlyphAtlas` call the face off the frame thread, so one thread's cache would not cover them;
+(c) cache inside `TrueTypeFace` itself, where the dense glyph ids already are, made safe for two threads.
+**Sources:** an experiment in this session. Removing each per-character call in turn showed `MetricsOf`,
+`Kerning` and `GlyphFor` re-reading the font through FontStashSharp cost about 4.8 ms of the 5.83 ms frame.
+A `Dictionary` lookup measured 47-67 ns here, the same order as the stb call it would replace, so the cache
+had to be arrays and open addressing, not a dictionary. Measured after the change, by a throwaway probe over
+a 20,000-glyph frame: kerning 0.3523 ms (17.6 ns a call), metrics 0.1939 ms (9.7 ns a call), 0.54 ms together.
+A second probe showed the font's distinct pairs (3,945) all fit the 8,192-entry kerning table with no
+displacement, so no tuning was needed.
+**Chosen:** (c), as `GlyphMeasurements`: a per-code-point block array for glyph ids, a per-size array of
+metrics, and one open-addressed table of kerned pairs per size, published with `Volatile.Write` so a thread
+adding a size cannot be seen half-built. Every caller benefits, including mods, and no public API changed.
+`Metrics(pixelSize)` is left uncached: 525 calls a frame is about 0.05 ms.
+
+### Notes for review added here, with their reasons
+
+- `.github/workflows/ci.yml`: one path, because the committed font moved out of `testmods/` into the CLI
+  project. The architecture test `EngineSources_NameTheStandInModNowhere` is right that a file `econ` ships
+  must not come from the stand-in mod's folder; the font now lives in `src/Economicon.Cli/fonts/` and the CI
+  step that checks it is there follows it. Nothing else in the workflow changed.
+- `tests/Economicon.UI.Tests/GlyphAtlasStatisticsTests.cs:97`: `null!` became `(Stream)null!` at one call.
+  Making `Economicon.UI`'s internals visible to its own test project brought an internal overload into scope
+  and the untyped `null` became ambiguous (CS0121). The test's behaviour is unchanged.
+- `src/Economicon.UI/Economicon.UI.csproj`: `InternalsVisibleTo` for `Economicon.UI.Tests`, so the new
+  `GlyphMeasurements` can stay internal and still be tested directly. The alternative was making a cache
+  public, which no caller outside the face needs.
+- `tests : test removed or renamed: Scenarios_OfThePresentationSuite_AreTheFrameOfInput`: renamed to
+  `..._AreTheFrameOfInputAndTheTwoTextScenes` because this task adds the two scenarios it now also asserts.
+- No test was skipped or loosened, no analyzer or budget was touched, no warning was suppressed, and no
+  stored baseline was re-recorded.
+
+### Follow-ups noticed, not done here
+
+- The scene's row and heading text is built in `TextLoad.Text.cs` and something close to it exists in
+  `tests/Economicon.UI.Tests/TextLoadScene.cs` (about 80 lines). Neither can reference the other today (a
+  test project and the CLI), so a shared sample-text helper in `Economicon.Testing` would remove the
+  duplication whenever a third caller wants it.
+- `IFontFace` still says one face may not be called from two threads at once, while the engine's own
+  rasterizing path calls `MetricsOf` off the frame thread. `GlyphMeasurements` makes that safe for
+  `TrueTypeFace`, so the remark is now stricter than the engine's own use (questions.md, A13).
+- `econ bench` has no per-scenario filter, so proving one text scenario in Release means running all three.
+  Minutes, not seconds, and only for an agent taking numbers by hand.
