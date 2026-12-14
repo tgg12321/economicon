@@ -58,10 +58,15 @@ public class DefDatabaseTests
     /// Every public member the database has: all of them read it, none of them changes it. Get is there
     /// twice because a def is read either by its slot or by the reference a field of another def holds,
     /// which carries that same slot (goal.md, T7). Filling an ID table writes into the table the caller
-    /// hands in and changes no def of the database (T8).
+    /// hands in and changes no def of the database (T8). None makes a database of no defs for a world whose
+    /// host loaded no content: it is static and returns a new one, so it changes no database anybody holds
+    /// (T2).
     /// </summary>
     private static readonly string[] WhatTheDatabaseOffers =
-        [nameof(DefDatabase.Count), "Get", "Get", "TryGetSlot", nameof(DefDatabase.FillContentSection)];
+    [
+        nameof(DefDatabase.Count), "Get", "Get", "TryGetSlot", nameof(DefDatabase.FillContentSection),
+        nameof(DefDatabase.None),
+    ];
 
     /// <summary>A store of a world, standing in for the entries of the table that are not content.</summary>
     private static readonly NamespacedId AStore = new("engine:core-load-level");
@@ -201,6 +206,26 @@ public class DefDatabaseTests
             Assert.That(refused.Message, Does.Contain(slot.ToString(CultureInfo.InvariantCulture)));
             Assert.That(refused.Message, Does.Contain("3"), "how many defs the database holds");
             Assert.That(refused.ParamName, Is.EqualTo("slot"));
+        });
+    }
+
+    /// <summary>
+    /// A world whose host loaded no content runs on a database of no defs (T2): it holds nothing, knows no
+    /// name, and refuses every slot the way a loaded database refuses a slot past its last. A None that held
+    /// a stray def, or answered a lookup, would let a world read content nobody loaded.
+    /// </summary>
+    [Test]
+    public void None_TheDatabaseAWorldWithNoContentRunsOn_HoldsNoDefAndRefusesEverySlot()
+    {
+        var database = DefDatabase.None();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(database.Count, Is.Zero);
+            Assert.That(database.TryGetSlot(new NamespacedId("base:thing-b"), out var slot), Is.False);
+            Assert.That(slot, Is.Negative, "no slot at all, rather than the first def's");
+            Assert.That(() => database.Get<ThingDef>(0), Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(database, Is.Not.SameAs(DefDatabase.None()), "a world holds no database another world can reach");
         });
     }
 
