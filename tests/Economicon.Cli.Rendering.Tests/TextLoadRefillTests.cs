@@ -66,14 +66,11 @@ public sealed class TextLoadRefillTests
     public void RunTick_WhileTheFramesDraw_ReadsTheScenesSecondFont() =>
         Assert.That(_load.FontsRead, Is.EqualTo(2));
 
+    // Over the run and not over the last frame: a page thrown out and filled again is held back until all of
+    // it has reached the GPU, so whether any one frame draws depends on where in that handover it falls.
     [Test]
-    public void RunTick_WithGlyphsItsAtlasCannotHold_StillDrawsTheOnesItHas()
-    {
-        using var report = JsonDocument.Parse(_lastFrameJson);
-
-        var text = report.RootElement.GetProperty("text");
-        Assert.That(text.GetProperty("glyphsDrawn").GetInt32(), Is.GreaterThan(0));
-    }
+    public void RunTick_WithGlyphsItsAtlasCannotHold_StillDrawsTheOnesItHas() =>
+        Assert.That(_load.GlyphsDrawn, Is.GreaterThan(0));
 
     [Test]
     public void RunTick_TheWholeRefillRun_ReportsNoFailureFromTheThreadItsGlyphsAreRasterizedOn() =>
