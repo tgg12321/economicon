@@ -1,6 +1,7 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using Economicon.Core;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Rendering.Tests;
@@ -14,6 +15,21 @@ namespace Economicon.Cli.Rendering.Tests;
 [NonParallelizable]
 public class TextLoadScenarioTests
 {
+    // Measured on a machine of its own, so no baseline of the PC this runs on takes any part: the one thing
+    // wrong with this run is that no baseline exists, which fails nothing. The host says the build is
+    // optimised because the tests themselves are not, and the verb measures nothing on an unoptimised
+    // build (BenchCommand).
+    private static readonly Func<BenchmarkHost> OnAMachineOfItsOwn =
+        static () => new BenchmarkHost(
+            new Machine("Fake CPU 1 GHz", "x64", "linux", 4), "0-3 (mask 0xF)", UnoptimisedAssembly: null);
+
+    // Few frames at a small size, for the one test here that runs the verb rather than a scenario: what it
+    // reads back is the scene's report, which the shipped run's size and length change nothing about.
+    private const int WarmUpFrames = 1;
+    private const int MeasuredFrames = 2;
+    private const int SmallWidth = 320;
+    private const int SmallHeight = 200;
+
     // Slow: the first tick fills the atlas with every glyph of the scene before it draws, and a frame of
     // 20,000 glyphs at 2,560 by 1,440 is milliseconds on a GPU and far more on a software one. The thousand
     // measured frames and the budget are proved by the owner's own run (progress.md, T10), not here.
@@ -72,4 +88,56 @@ public class TextLoadScenarioTests
         // is what a pass of the verb does with them.
         Assert.That(presentation.TextLoadFramesRun, Is.EqualTo(1));
     }
+
+    // What a reader of `econ bench <suite> --json` gets back (goal.md, *Visibility*): the scene's own text
+    // fields, as numbers under an object, not as text to be parsed out of a line. The verb is run here over
+    // the real scene, shortened to a few frames at a small size, because the join this proves is the scene's
+    // report reaching the JSON and not the size of the shipped run.
+    [Test]
+    [Category("Slow")]
+    public void BenchJson_OverTheTextScene_CarriesItsTextFieldsUnderTheLastTick()
+    {
+        // A file of its own that is never written, so the repo's baselines are neither read nor touched.
+        var baselines = Path.Combine(
+            Path.GetTempPath(), FormattableString.Invariant($"economicon-text-json-{Guid.NewGuid():N}.jsonl"));
+        using var load = TextLoad.Cached(SmallWidth, SmallHeight);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var scenario = ShortRunOf(load);
+
+        Program.Run(
+            ["bench", "bench-text", "--json", "--baselines", baselines],
+            output, error, TimeProvider.System, OnAMachineOfItsOwn, scenario);
+
+        // Said before the report is read, so a command line the verb turned down reads as the message it
+        // wrote and not as a JSON document that is not there.
+        Assert.That(error.ToString(), Is.Empty);
+
+        using var report = JsonDocument.Parse(output.ToString());
+        var lastTick = report.RootElement.GetProperty("scenarios")[0].GetProperty("lastTick");
+        var text = lastTick.GetProperty("text");
+        Assert.Multiple(() =>
+        {
+            Assert.That(lastTick.GetProperty("frame").GetProperty("spritesDrawn").GetInt32(), Is.EqualTo(TextLoad.Glyphs));
+            Assert.That(text.GetProperty("glyphsDrawn").GetInt32(), Is.EqualTo(TextLoad.Glyphs));
+            Assert.That(text.GetProperty("glyphsPending").GetInt32(), Is.Zero);
+            Assert.That(text.GetProperty("atlas").GetProperty("glyphsCached").GetInt32(), Is.Positive);
+        });
+    }
+
+    // The shipped scene at a size and a length a test can afford, under a budget wide enough that only a
+    // machine that cannot draw at all breaks it: what this run is for is the report, not the frame time.
+    private static BenchmarkScenario ShortRunOf(TextLoad load) =>
+        new(
+            "bench-text:scene",
+            WarmUpFrames,
+            MeasuredFrames,
+            new TickBudget(
+                Median: TimeSpan.FromSeconds(1),
+                Percentile99: TimeSpan.FromSeconds(1),
+                Maximum: TimeSpan.FromSeconds(1)),
+            _ => _ => load.RunTick())
+        {
+            LastTickJson = () => load.LastFrameJson,
+        };
 }
