@@ -41,7 +41,7 @@ internal sealed class SettingsPack : IDisposable
     {
         using var packs = PackSet.Open([_folder.FullName]);
         var load = ContentLoad.Of(
-            packs, ModuleDefTypes.Of(new WorldSettingsModule()), new RuleValueCatalogue([]));
+            packs, ModuleDefTypes.Of(new EngineDefsModule()), new RuleValueCatalogue([]));
         return load.Database
             ?? throw new InvalidOperationException(
                 "The settings pack did not load: " + string.Join("; ", load.Errors));
@@ -53,7 +53,7 @@ internal sealed class SettingsPack : IDisposable
         CultureInfo.InvariantCulture,
         $$"""
         {
-          "type": "{{WorldSettingsModule.DefType}}",
+          "type": "{{EngineDefsModule.WorldSettingsType}}",
           "id": "{{PackId}}:{{name}}",
           "chunkSize": {{chunkSize}},
           "storeHashInterval": 3,

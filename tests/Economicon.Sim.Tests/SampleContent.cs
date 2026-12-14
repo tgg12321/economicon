@@ -35,7 +35,7 @@ internal static class SampleContent
     {
         using var packs = PackSet.Open([.. folders]);
         var load = ContentLoad.Of(
-            packs, ModuleDefTypes.Of(new SampleModule(), new WorldSettingsModule()), new RuleValueCatalogue([]));
+            packs, ModuleDefTypes.Of(new SampleModule(), new EngineDefsModule()), new RuleValueCatalogue([]));
         return load.Database
             ?? throw new InvalidOperationException(
                 "The sample content did not load: " + string.Join("; ", load.Errors));

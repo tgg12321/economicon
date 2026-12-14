@@ -301,7 +301,7 @@ public class ContentValidateReferencesTests
     /// <summary>
     /// The modules whose def types the run has: the only place a verb's def types come from, as a mod's are.
     /// </summary>
-    private static ModuleCatalog Catalog() => new(() => new SampleModule(), () => new WorldSettingsModule());
+    private static ModuleCatalog Catalog() => new(() => new SampleModule(), () => new EngineDefsModule());
 
     /// <summary>
     /// Runs the verb and writes what it wrote into the test's own output, so the JSON of a seeded pack set

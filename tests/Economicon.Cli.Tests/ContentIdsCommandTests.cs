@@ -187,7 +187,7 @@ public class ContentIdsCommandTests
     /// The modules whose def types the run has: the only place a verb's def types come from, as a mod's are.
     /// </summary>
     private static ModuleCatalog Catalog() =>
-        new(() => new SampleModule(), () => new WidgetModule(), () => new WorldSettingsModule());
+        new(() => new SampleModule(), () => new WidgetModule(), () => new EngineDefsModule());
 
     private static string[] NamesIn(JsonElement ids) =>
         [.. ids.GetProperty("shown").EnumerateArray().Select(entry => entry.GetProperty("id").GetString()!)];

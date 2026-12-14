@@ -168,7 +168,7 @@ public class ScenarioPackTests
           "modules": [
             { "id": "sample:base", "version": "1.0.0" },
             { "id": "shelf:mod", "version": "1.0.0" },
-            { "id": "engine:world-settings-defs", "version": "1.0.0" }
+            { "id": "engine:defs", "version": "1.0.0" }
           ],
           "seed": 5,
           "ticks": 2,
@@ -183,7 +183,7 @@ public class ScenarioPackTests
     {
         using var written = new StringWriter();
         using var problems = new StringWriter();
-        var catalog = new ModuleCatalog([() => new SampleModule(), () => new ShelfModule(), () => new WorldSettingsModule()]);
+        var catalog = new ModuleCatalog([() => new SampleModule(), () => new ShelfModule(), () => new EngineDefsModule()]);
         var exitCode = Program.Run(
             ["run", path, "--runs", _runs.Path, "--threads", "1", .. more],
             written,

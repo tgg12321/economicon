@@ -674,7 +674,7 @@ public class ContentValidateResolvingTests
     /// <summary>
     /// The modules whose def types the run has: the only place a verb's def types come from, as a mod's are.
     /// </summary>
-    private static ModuleCatalog Catalog() => new(() => new SampleModule(), () => new WorldSettingsModule());
+    private static ModuleCatalog Catalog() => new(() => new SampleModule(), () => new EngineDefsModule());
 
     private static JsonElement Shown(JsonElement listing, int index) => listing.GetProperty("shown")[index];
 

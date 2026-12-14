@@ -13,7 +13,7 @@ namespace Economicon.Content;
 /// The engine's def records and this metadata live beside the registry that reads them, not in
 /// Economicon.Sim: the compiler writes a context as static fields, and the simulation assembly holds no
 /// static state at all (work/m3-world-content/progress.md, T4). Economicon.Sim reads the records through the
-/// friend access it already has, and brings the def type through WorldSettingsModule.
+/// friend access it already has, and brings the def type through EngineDefsModule.
 /// </remarks>
 [JsonSerializable(typeof(WorldSettingsDef))]
 internal sealed partial class EngineDefs : JsonSerializerContext;

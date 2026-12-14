@@ -437,7 +437,7 @@ public class ContentValidateDefsTests
     // brings the world-settings def type (work/m3-world-content/progress.md, T4).
     private static ModuleCatalog NoModuleBringsADefType => new(() => new DiagModule());
 
-    private static ModuleCatalog Catalog() => new(() => new SampleModule(), () => new WorldSettingsModule());
+    private static ModuleCatalog Catalog() => new(() => new SampleModule(), () => new EngineDefsModule());
 
     private static JsonElement Shown(JsonElement listing, int index) => listing.GetProperty("shown")[index];
 

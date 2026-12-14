@@ -6,20 +6,20 @@ using Economicon.Core;
 namespace Economicon.Sim;
 
 /// <summary>
-/// The module that brings <see cref="WorldSettingsDef"/>, so a game whose base pack gives the engine its own
+/// The module that brings the engine's own def types, so a game whose base pack gives the engine its own
 /// numbers names this module beside its own. A def type reaches a load through a module and no other way
 /// (<see cref="ModuleDefTypes"/>), the engine's included.
 /// </summary>
-public sealed class WorldSettingsModule : IModule
+public sealed class EngineDefsModule : IModule
 {
     /// <summary>
     /// The def type a def file writes the engine's world settings under. A property and not a field because
     /// the simulation assembly holds no static state at all, not even a readonly one (the determinism rule).
     /// </summary>
-    public static NamespacedId DefType => new($"{PackManifest.ReservedId}:world-settings");
+    public static NamespacedId WorldSettingsType => new($"{PackManifest.ReservedId}:world-settings");
 
     /// <inheritdoc />
-    public NamespacedId Id { get; } = new($"{PackManifest.ReservedId}:world-settings-defs");
+    public NamespacedId Id { get; } = new($"{PackManifest.ReservedId}:defs");
 
     /// <inheritdoc />
     public ModuleVersion Version => new(1, 0, 0);
@@ -28,8 +28,8 @@ public sealed class WorldSettingsModule : IModule
     public IReadOnlyList<NamespacedId> DependsOn => [];
 
     /// <summary>
-    /// The module brings a def type and nothing else: the settings in it are read while the world is built,
-    /// before any module registers, so there is no store, system or command of its own.
+    /// The module brings def types and nothing else: what is in them is read while the world is built, so
+    /// there is no store, system or command of its own.
     /// </summary>
     public void Register(ModuleBuilder builder)
     {
@@ -39,6 +39,6 @@ public sealed class WorldSettingsModule : IModule
     public void RegisterDefTypes(DefTypeRegistry defTypes)
     {
         ArgumentNullException.ThrowIfNull(defTypes);
-        defTypes.Add<WorldSettingsDef>(DefType, EngineDefs.Default);
+        defTypes.Add<WorldSettingsDef>(WorldSettingsType, EngineDefs.Default);
     }
 }

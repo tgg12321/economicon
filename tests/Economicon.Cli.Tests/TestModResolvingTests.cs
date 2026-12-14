@@ -243,13 +243,13 @@ public class TestModResolvingTests
     /// <summary>
     /// The modules whose def types the run has: the only place a verb's def types come from, as a mod's are.
     /// </summary>
-    private static ModuleCatalog Catalog() => new(() => new SampleModule(), () => new WidgetModule(), () => new WorldSettingsModule());
+    private static ModuleCatalog Catalog() => new(() => new SampleModule(), () => new WidgetModule(), () => new EngineDefsModule());
 
     /// <summary>
     /// The def types those same modules bring, for a load that is driven without the verb.
     /// </summary>
     private static DefTypeRegistry Registered() =>
-        ModuleDefTypes.Of(new SampleModule(), new WidgetModule(), new WorldSettingsModule());
+        ModuleDefTypes.Of(new SampleModule(), new WidgetModule(), new EngineDefsModule());
 
     private static (int ExitCode, string Output, string Error) Validate(string[] packs)
     {

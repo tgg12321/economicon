@@ -49,7 +49,7 @@ public class SampleDataModValidateTests
         using var output = new StringWriter();
         using var error = new StringWriter();
         var exitCode = Program.Run(
-            arguments, output, error, TimeProvider.System, new ModuleCatalog(() => new SampleModule(), () => new WorldSettingsModule()));
+            arguments, output, error, TimeProvider.System, new ModuleCatalog(() => new SampleModule(), () => new EngineDefsModule()));
         TestContext.Out.WriteLine($"econ {string.Join(' ', arguments)} -> {exitCode}");
         TestContext.Out.WriteLine(output.ToString());
         return (exitCode, output.ToString(), error.ToString());

@@ -16,6 +16,6 @@ internal static class SamplePackTypes
     internal static void Register(DefTypeRegistry registry)
     {
         BasePack.Register(registry);
-        new WorldSettingsModule().RegisterDefTypes(registry);
+        new EngineDefsModule().RegisterDefTypes(registry);
     }
 }

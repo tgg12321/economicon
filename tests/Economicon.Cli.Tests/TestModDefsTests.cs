@@ -290,7 +290,7 @@ public class TestModDefsTests
         var pack = folder.Pack("testmod", PackFolder.Manifest("testmod"), (Defs, Mod.File()));
 
         var withoutTheMod = Ran(
-            ["content", "validate", pack, "--json"], new ModuleCatalog(() => new SampleModule(), () => new WorldSettingsModule()));
+            ["content", "validate", pack, "--json"], new ModuleCatalog(() => new SampleModule(), () => new EngineDefsModule()));
 
         using var report = JsonDocument.Parse(withoutTheMod.Output);
         var fault = report.RootElement.GetProperty("errors").GetProperty("shown")[0];
@@ -309,13 +309,13 @@ public class TestModDefsTests
     /// <summary>
     /// The modules whose def types the run has: the only place a verb's def types come from, as a mod's are.
     /// </summary>
-    private static ModuleCatalog Catalog() => new(() => new SampleModule(), () => new WidgetModule(), () => new WorldSettingsModule());
+    private static ModuleCatalog Catalog() => new(() => new SampleModule(), () => new WidgetModule(), () => new EngineDefsModule());
 
     /// <summary>
     /// The def types those same modules bring, for a load that is driven without the verb.
     /// </summary>
     private static DefTypeRegistry Registered() =>
-        ModuleDefTypes.Of(new SampleModule(), new WidgetModule(), new WorldSettingsModule());
+        ModuleDefTypes.Of(new SampleModule(), new WidgetModule(), new EngineDefsModule());
 
     private static (int ExitCode, string Output, string Error) RunDef(NamespacedId id, params string[] packs)
         => Ran(["content", "def", "--id", id.ToString(), .. packs, "--json"]);
