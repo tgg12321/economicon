@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Content;
+using Economicon.Core;
+using SampleBasePack;
+
+namespace Economicon.Sim.Tests;
+
+/// <summary>
+/// The sample base pack loaded the way a game's host loads it: its module brings the def types, its files are
+/// read from beside the binaries, and what comes out is the one database any number of worlds are handed.
+/// </summary>
+internal static class SampleContent
+{
+    /// <summary>The group whose members a stocking world stocks from, as the pack's file names it.</summary>
+    internal static readonly NamespacedId Group = new("sample:group-001");
+
+    /// <summary>A thing outside that group: what a test stocks instead, to move a reference in state.</summary>
+    internal static readonly NamespacedId Spare = new("sample:thing-spare");
+
+    /// <summary>How many defs the pack holds: seven things and the group that gathers two of them.</summary>
+    internal const int Defs = 8;
+
+    internal static DefDatabase Loaded()
+    {
+        using var packs = PackSet.Open([BasePack.Folder]);
+        var load = ContentLoad.Of(packs, ModuleDefTypes.Of(new SampleModule()), new RuleValueCatalogue([]));
+        return load.Database
+            ?? throw new InvalidOperationException(
+                "The sample base pack did not load: " + string.Join("; ", load.Errors));
+    }
+
+    /// <summary>A reference to the def called <paramref name="id"/>, which the pack holds.</summary>
+    internal static ContentRef ReferenceTo(DefDatabase defs, NamespacedId id) =>
+        defs.TryGetSlot(id, out var slot)
+            ? ContentRef.Of(slot)
+            : throw new InvalidOperationException($"The sample base pack holds no def called '{id}'.");
+}

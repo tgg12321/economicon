@@ -29,6 +29,7 @@ Economicon.Sim.IWorldPart.Id.get -> Economicon.Core.NamespacedId
 Economicon.Sim.ModuleBuilder
 Economicon.Sim.ModuleBuilder.AddPart(Economicon.Sim.IWorldPart! part) -> void
 Economicon.Sim.ModuleBuilder.AddSystem(Economicon.Sim.SystemDeclaration! system) -> void
+Economicon.Sim.ModuleBuilder.Defs.get -> Economicon.Content.DefDatabase!
 Economicon.Sim.ModuleBuilder.Log.get -> Economicon.Core.JsonLinesLog!
 Economicon.Sim.ModuleBuilder.Metrics.get -> Economicon.Core.MetricSampler!
 Economicon.Sim.ModuleBuilder.Module.get -> Economicon.Core.NamespacedId
@@ -72,6 +73,7 @@ Economicon.Sim.SystemPhase.Publish = 5 -> Economicon.Sim.SystemPhase
 Economicon.Sim.SystemPhase.Update = 2 -> Economicon.Sim.SystemPhase
 Economicon.Sim.World
 Economicon.Sim.World.Advance() -> void
+Economicon.Sim.World.Defs.get -> Economicon.Content.DefDatabase!
 Economicon.Sim.World.Entities.get -> Economicon.Core.EntityIdAllocator!
 Economicon.Sim.World.GetPhase(int order) -> Economicon.Sim.SystemPhase
 Economicon.Sim.World.GetSystem(int order) -> Economicon.Core.NamespacedId
@@ -87,6 +89,8 @@ Economicon.Sim.World.TimedTickCount.get -> int
 Economicon.Sim.World.TimestampFrequency.get -> long
 Economicon.Sim.WorldBuilder
 Economicon.Sim.WorldBuilder.Build() -> Economicon.Sim.World!
+Economicon.Sim.WorldBuilder.Defs.get -> Economicon.Content.DefDatabase!
+Economicon.Sim.WorldBuilder.Defs.init -> void
 Economicon.Sim.WorldBuilder.Log.get -> Economicon.Core.JsonLinesLog!
 Economicon.Sim.WorldBuilder.Log.init -> void
 Economicon.Sim.WorldBuilder.MaximumLiveEntityIds.get -> int

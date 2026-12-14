@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Microsoft.Extensions.Logging;
@@ -89,6 +90,9 @@ internal sealed class WorldHost : IDisposable
 
     internal JobScheduler Jobs { get; }
 
+    /// <summary>The defs the host hands its worlds: none unless the test loaded a pack.</summary>
+    internal DefDatabase Defs { get; init; } = DefDatabase.None();
+
     /// <summary>A builder of a world with these things, for a test that wants to watch the build itself.</summary>
     internal WorldBuilder Builder(IReadOnlyList<IModule> modules) =>
         new(modules)
@@ -99,6 +103,7 @@ internal sealed class WorldHost : IDisposable
             Metrics = Metrics,
             Profiler = Profiler,
             Jobs = Jobs,
+            Defs = Defs,
             ChunkSize = _chunkSize,
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = _timedTicks,

@@ -47,6 +47,14 @@ public sealed class DefDatabase
         _idBySlot = idBySlot;
     }
 
+    /// <summary>
+    /// A database of no defs: what a world runs on when its host loaded no content. A read of any slot is
+    /// refused the way a read past a loaded database's last slot is, so a world with no content fails where
+    /// it reads rather than where it was built. A new one each call, because a simulation assembly holds no
+    /// static a world could reach (.claude/rules/determinism.md); it costs nothing a world is not built with.
+    /// </summary>
+    public static DefDatabase None() => new([], FrozenDictionary<NamespacedId, int>.Empty, []);
+
     /// <summary>How many defs the load left: the slots are 0 to this less one.</summary>
     public int Count => _bySlot.Length;
 

@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using Economicon.Content;
 using Economicon.Core;
 
 namespace Economicon.Sim;
@@ -35,6 +36,7 @@ public sealed class ModuleBuilder
         WorldEvents events,
         WorldTunables tunables,
         EntityTables entities,
+        DefDatabase defs,
         JsonLinesLog log,
         MetricSampler metrics,
         Profiler profiler)
@@ -49,6 +51,7 @@ public sealed class ModuleBuilder
         _events = events;
         _tunables = tunables;
         _entities = entities;
+        Defs = defs;
         Log = log;
         Metrics = metrics;
         Profiler = profiler;
@@ -56,6 +59,14 @@ public sealed class ModuleBuilder
 
     /// <summary>The ID of the module whose <see cref="IModule.Register"/> is running.</summary>
     public NamespacedId Module { get; }
+
+    /// <summary>
+    /// The defs of the world being built: the one database the host loaded, which a module keeps and hands
+    /// to the systems it registers, so a system reads content without the world carrying a copy or a
+    /// per-tick lookup. The same database is handed to every module of every world built on it, and nobody
+    /// changes it, so a system may hold a slot it resolved here for as long as the world lives.
+    /// </summary>
+    public DefDatabase Defs { get; }
 
     /// <summary>
     /// The log of the world being built, so a module gives its systems loggers of that world and nothing is

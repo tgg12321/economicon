@@ -224,6 +224,7 @@ Economicon.Content.DefDatabase.FillContentSection(Economicon.Content.IdTableBuil
 Economicon.Content.DefDatabase.Get<TDef>(Economicon.Content.ContentRef reference) -> TDef!
 Economicon.Content.DefDatabase.Get<TDef>(int slot) -> TDef!
 Economicon.Content.DefDatabase.TryGetSlot(Economicon.Core.NamespacedId id, out int slot) -> bool
+static Economicon.Content.DefDatabase.None() -> Economicon.Content.DefDatabase!
 Economicon.Content.DefEffect
 Economicon.Content.DefEffect.<Clone>$() -> Economicon.Content.DefEffect!
 Economicon.Content.DefEffect.Deconstruct(out Economicon.Core.NamespacedId Def, out string! Field, out Economicon.Content.RulePosition Where, out Economicon.Content.CompiledEffect! Effect) -> void

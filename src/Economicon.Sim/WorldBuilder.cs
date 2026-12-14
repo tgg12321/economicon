@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 
@@ -64,6 +65,14 @@ public sealed partial class WorldBuilder
     /// disposes it when the last of them is done.
     /// </summary>
     public required JobScheduler Jobs { get; init; }
+
+    /// <summary>
+    /// The defs the world's content came to: loaded once by the host and handed to every module as it
+    /// registers (<see cref="ModuleBuilder.Defs"/>), so any number of worlds read the same one and none
+    /// copies it. A database of no defs unless the host names one, which is what the engine's own worlds and
+    /// a game's tests run on.
+    /// </summary>
+    public DefDatabase Defs { get; init; } = DefDatabase.None();
 
     /// <summary>
     /// How many elements a chunk of a system's parallel work holds. It is part of what the world computes:
@@ -268,7 +277,7 @@ public sealed partial class WorldBuilder
         {
             var builder = new ModuleBuilder(
                 module.Id, systems, parts, stores, publications, hashIntervals, commands, events, tunables,
-                entities, Log, Metrics, Profiler);
+                entities, Defs, Log, Metrics, Profiler);
             Register(module, builder);
         }
     }

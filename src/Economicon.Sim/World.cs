@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics.Metrics;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 
@@ -84,6 +85,7 @@ public sealed partial class World
         TimedTickCapacity = built.TimedTickCapacity;
         _times = new long[schedule.Count * built.TimedTickCapacity];
         Seed = built.Seed;
+        Defs = built.Defs;
         Log = built.Log;
         Metrics = built.Metrics;
         Profiler = built.Profiler;
@@ -104,6 +106,13 @@ public sealed partial class World
 
     /// <summary>The world's random root: every draw its systems take is keyed by it.</summary>
     public WorldSeed Seed { get; }
+
+    /// <summary>
+    /// The defs this world's content came to, as its host loaded them. The same database serves any number
+    /// of worlds: the world holds a reference to it and never a copy, and nothing changes it while the world
+    /// runs.
+    /// </summary>
+    public DefDatabase Defs { get; }
 
     /// <summary>The entity IDs of this world, which no other world shares.</summary>
     public EntityIdAllocator Entities { get; }
