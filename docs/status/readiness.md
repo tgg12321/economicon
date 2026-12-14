@@ -19,7 +19,8 @@ checks run in the full gate and on CI. Ranked follow-ups are in [follow-ups.md](
 - Orders from outside (commands) are checked; a refused order changes nothing and leaves a reason.
 
 **Known gaps**
-- A tick that fails halfway leaves a partly changed world that can be retried and saved (audit finding 2).
+- A tick that fails halfway leaves a partly changed world that can be retried and saved (audit finding 2);
+  `m2-faulted-world` (approved, not started) makes such a world stop until a save is loaded.
 - Some registrations accept an empty or duplicate ID. No floating-point ("tier A") store path is public yet,
   which the trading game's planet code needs (audit finding 6).
 - The slowest-tick budget breaks on a busy PC.
@@ -36,7 +37,7 @@ checks run in the full gate and on CI. Ranked follow-ups are in [follow-ups.md](
 - `m2-queries-watches` (8 of 10 tasks): looking inside a running world from the command line (`econ inspect`).
 - `m2-invariants-bundles` (7 of 9): rules a world must keep, and a bundle of files when one breaks.
 
-**Approved, not started:** `m2-saves` (real save files that load after updates), `m2-diff-bisect` (finding
+**Approved, not started:** `m2-faulted-world` (a failed world stops), `m2-saves` (real save files that load after updates), `m2-diff-bisect` (finding
 the first tick two runs differ), `m2-multi-peer-checks` (two simulated players agreeing).
 
 **Missing:** the control API (an agent driving a running game), a save that restores a whole session.

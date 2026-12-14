@@ -12,10 +12,11 @@ goal owns it yet. Items already fixed on `main` are left out. Where things stand
 1. **A failed tick leaves a half-changed world** that can be retried and snapshotted; writes stay and run
    again, IDs taken stay taken, a command that always throws retries forever, and a spawn past the entity cap
    frees IDs without rolling back (audit 2; `m2-commands-events`, `m1-entities`, `m2-snapshots`). Wrong
-   state can be saved and replayed. Untracked; the host's policy may land in `m4-game-host`.
+   state can be saved and replayed. Tracked: `m2-faulted-world` (approved 2026-12-14: a failed world stops
+   until restored from a save). The spawn-past-the-cap rollback is not in its scope; untracked.
 2. **Restoring into a used world keeps the hashes of its abandoned future**: the hash trail and the final
    hash describe ticks that no longer exist (audit 1). Desync checks and reports read the wrong answer.
-   Untracked; sits beside `m2-saves`.
+   Untracked (`m2-faulted-world` lists it as unowned).
 3. **The entity-ID store's hash goes stale** when a host or mod allocates through `World.Entities`
    directly, so two different worlds report one hash (`m1-entities`). Hides a desync. Untracked.
 4. **Saves must check how stores relate**, not each alone, and crafted snapshot bytes (wrong row counts,
