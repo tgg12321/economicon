@@ -1426,3 +1426,105 @@ asked of it.
 The fast gate went red once more this session on `SamplePackNamesTests.NoTestFileButTheSampleDataPacksOwn_NamesOne`
 (3.3 s against the 3 s bound) while a release build and the CI poll were running; the same gate was green in
 38.7 s with the machine quiet. Same load flake as the entry above, in a file this goal does not touch.
+
+## 2026-12-14 — T10: the fuzz target's per-case bound is one a busy PC cannot reach
+
+### What changed
+
+`PngDecoderFuzzTests` bounds a case at one second rather than a tenth of one, decodes the same bytes once
+more when a case goes over it and fails only on a second slow decode, and reports the slowest case of the run
+beside the cases run and the pictures decoded. Nothing about the decoder, the generators, the limits, the
+10,000 cases, the slow tier or the whole-run watchdog changed.
+
+### Decision: what bounds one fuzz case (T10, 2026-12-14)
+
+**The measurement first.** The slowest case of a run, over 10,000 cases of the same six generators
+(`dotnet test --filter FullyQualifiedName~PngDecoderFuzzTests`, Debug, owner's PC, 16 logical processors):
+
+| What was running | Slowest case | Whole sample |
+|------------------|--------------|--------------|
+| nothing (four runs) | 42.5 ms, 21.8 ms, 23.0 ms, 13.9 ms | 211 ms |
+| 24 spinners at normal priority (three runs) | **144.5 ms**, 14.7 ms, 13.7 ms | 242, 200, 251 ms |
+| the same, the test host at below-normal priority (three runs) | 22.4 ms, 3.2 ms, 22.3 ms | 215–251 ms |
+
+So the old tenth-of-a-second bound had 2.4 times' headroom on an *idle* PC and was passed outright by a loaded
+one, which is exactly the three failures on record (progress.md:1166, seeds `eRGs4rVxBfQ3` and `bAcT_3GAQwz6`,
+and the reviewer's run). T4's "6,800 times the work" compared the bound with the *mean* case, 14.6 µs; the
+spread is what matters, and the spread is not the decoder's: the same seed's same cases ran 3 ms to 145 ms
+depending only on what else had the processors. A collection, the jitter or one descheduling falls on whichever
+case is running.
+
+**Options:**
+(a) Raise the bound to a second and decode a case that goes over it once more, failing only if the second
+decode is also over. A second is some 70,000 times the work a case does and seven times the worst case ever
+measured, so the clock alone is already past any stall seen; the re-decode then separates the two causes
+outright, since a stall does not repeat on the immediately following decode of bytes already in memory while a
+decoder doing too much work on them is slow every time. It is also the shape `ZipPackFuzzTests:51` already
+uses for the same reason, and one second is what every other fuzz target in the repo bounds a case at
+(`ContentReaderFuzzTests:44`, `DefSetFuzzTests:31`, `PackManifestFuzzTests:41`, `ZipPackFuzzTests:51`;
+`DefResolvingFuzzTests:68` uses two) — the PNG target's tenth was the outlier.
+(b) Drop the per-case clock and keep only the whole-run watchdog. The measurement says the sample is the
+robust bound: 200–251 ms loaded against 211 ms quiet, because a stall falls on one case in 10,000 and not on
+the sample, so the minute already stands at some 240 times the loaded sample. But a single case that
+terminated after 30 seconds would then pass unnoticed and unattributed, and goal.md asks for a per-case
+timeout.
+(c) Count work instead of time — bytes inflated, rows reconstructed. The limits already bound every one of
+those (64 a side, 256 pixels, 1,024 bytes a chunk, 512 inflated bytes) and the target already checks what came
+back against them, so such a count would re-assert the limits and still say nothing about a decoder looping
+without producing bytes, which is the failure a timeout is there for.
+
+**Sources:** the measurements above, run in this session; the five sibling fuzz targets' bounds, read in this
+session.
+
+**Chosen:** (a). The clock is far above the machine's noise and the re-decode is what makes the judgement the
+decoder's rather than the scheduler's, at the cost of one extra decode on a case that is rare by construction.
+The whole-run watchdog stays a minute: the measurement shows the sample is the bound load does not move, and
+it is what catches a decode that never returns at all.
+
+**To change it later:** the constant and `ReadAgainForTheTime` would come out together; nothing outside this
+test file reads either.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 31.2s (build, fast tests, guard scan) with the PC quiet.
+- The fuzz test with the new bound, under the 24-spinner load: passed, 10,000 cases, 422 pictures decoded,
+  slowest case 4.9 ms.
+- **A case that is genuinely slow is still caught, with its seed.** With a busy spin of 1.2 s added to both
+  the first decode and the re-decode for one drawn case (`source.Length == 7`), the test fails:
+  `the decoder gave no answer in 00:00:01.2000636 and then in 00:00:01.2000550 on 0xC43E4A2C2F0F8A`, with
+  `Set seed: "6eVbHtxJEJ21" or -e CsCheck_Seed=6eVbHtxJEJ21 to reproduce (2 shrinks, 9,322 skipped,
+  10,000 total)`. Reverted after the run.
+- **A decode that never returns is still caught by the watchdog, not by hanging the run.** With
+  `while (true) { }` in place of that spin for the same case, the test fails in 1 minute with
+  `the fuzz run did not finish in 00:01:00; one case is not making progress`. Reverted after the run.
+- **The seeds that failed on a busy machine pass.** `CsCheck_Seed=eRGs4rVxBfQ3`: 10,000 cases, 426 pictures,
+  slowest case 11.0 ms (138 ms quiet) and 15.8 ms under the 8-spinner load (215 ms).
+  `CsCheck_Seed=bAcT_3GAQwz6`: 10,000 cases, 438 pictures, slowest case 11.4 ms (139 ms quiet) and 9.3 ms
+  under load (135 ms).
+- The test is still `[Category("Slow")]` and still runs `Cases = 10_000`, so the fast gate's time is unchanged
+  (31.2 s here against 32.7 s at T9; the gate does not run this test).
+
+### Looked at, not only tested
+
+The test's own output line now carries the slowest case, which is what made every number above readable
+without instrumenting anything: `cases run 10000, pictures decoded 422, slowest case 00:00:00.0048851`. Run
+with `--logger "console;verbosity=detailed"`.
+
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: GREEN in 768.2s (build 20.6s, all tests 744.6s, guard scan
+  2.9s), which is the run the 10,000 cases take part in.
+- CI on the branch head (`7223ecc`): success on Windows, Linux and macOS, plus the ahead-of-time build and the
+  trail comparison, none cancelled.
+- The loaded full-gate run was abandoned, not failed by this change: with 8 spinners still at normal priority
+  the *fast* tier timed out on `NoTestFileButTheSampleDataPacksOwn_NamesOne` (3.9s against its 3s bound) and,
+  on a second attempt, on `Upload_AtTheSmallestPerFrameShare_IsCarriedOverAsManyFramesAsItTakes` (5.6s) while
+  two gates were running at once. Both are the load flake already recorded twice here, in files this goal does
+  not touch, and neither is the fuzz test - which passed under that same load. Eight spinners at normal
+  priority are also a heavier load than the owner's, whose agents run below normal; the per-case evidence
+  above was gathered under the load deliberately, and the gate itself was then run on a quiet PC.
+
+### Follow-ups noticed
+
+- The four other in-memory fuzz targets (`ContentReaderFuzzTests`, `DefSetFuzzTests`, `PackManifestFuzzTests`,
+  `DefResolvingFuzzTests`) bound a case at one or two seconds with no re-decode and report no slowest case, so
+  their headroom is unmeasured. The measurement here suggests a second is enough, but nothing in those tests
+  would show it shrinking. Outside this goal; a follow-up for whoever owns them.
