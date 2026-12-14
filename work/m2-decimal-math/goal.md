@@ -252,10 +252,12 @@ progress.md and the summary. No new verb.
   putting them in the core library with that check switched off for those files: no new library, but a weaker
   check in the place it matters most. The design's list of engine libraries does not have a new one, so either
   way needs your word. Until answered, the research and the accuracy checker go ahead; the functions wait.
+  **Answer:** owner, 2026-12-14: a small new engine library of their own; the core library's check stays as is.
 - **Asked when this goal was drafted, the speed limit.** The starting limit gives each call a little less time
   than the whole-number math functions got: 110,000 calls fit in one frame at 144 frames a second. Agents
   tighten it once they measure. Keep this starting limit, or set your own? Work goes on under it until you
   answer.
+  **Answer:** owner, 2026-12-14: keep the starting limit.
 - loosening any budget, provisional or not; re-recording an existing baseline;
 - any package;
 - anything that weakens a check, including any suppression of the float rule or the banned-symbol list;

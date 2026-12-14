@@ -59,7 +59,7 @@ three constants (the shell-out default included) and hold for the Linux and macO
 Also worth weighing: this goal added two test projects to the fast tier and one 2-minute `dotnet build` of
 econ to the slow tier (`DesktopOnlySdlRuntimesTests`), so the margin those constants have on a hosted runner
 is thinner than before even though the failures predate the goal.
-**Answer:** _(owner)_
+**Answer:** Settled, recorded by the orchestrator with the owner's OK on 2026-12-14: the first option. Child-process timeouts in these tests scale by a CI-only multiplier (`ECONOMICON_CI_TIMEOUT_SCALE`, 9254db7, merged in eeffc3a); the quality tests also run on their own after the rest (d9b99b6).
 
 ## A1 (planning, 2026-12-09): Most steps are marked as waiting until the graphics groundwork lands
 **Question:** Should the tasks that need `Economicon.Platform` be marked blocked now, or left open for the
