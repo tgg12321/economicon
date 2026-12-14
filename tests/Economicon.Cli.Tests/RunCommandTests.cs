@@ -100,6 +100,10 @@ public class RunCommandTests
     [TestCase("""{"formatVersion":2,"name":"test:a","seed":1,"ticks":1,"modules":[{"id":"diag:load","version":"one"}]}""", "modules[0].version", "one", TestName = "Run_WithAModuleVersionThatIsNotThreeNumbers_ExitsTwo")]
     [TestCase("""{"formatVersion":2,"name":"test:a","seed":1,"ticks":1,"modules":[{"id":"diag:load","version":"1.0.0"}],"settings":{"checkpointInterval":0}}""", "checkpointInterval", "0", TestName = "Run_WithASettingOutOfRange_ExitsTwo")]
     [TestCase("""{"formatVersion":2,"name":"test:a","seed":1,"ticks":1,"modules":[{"id":"diag:load","version":"1.0.0"}],"settings":{"maximumEntities":0}}""", "maximumEntities", "0", TestName = "Run_WithAnEntityBoundUnderOne_ExitsTwo")]
+    // The engine's own numbers for a world are content, and only content: a scenario that named one of them
+    // would leave two places setting one value, and nothing to say which of the two a world ran on. The
+    // settings block has no such field, and a file writing one is refused by name (goal.md, T4).
+    [TestCase("""{"formatVersion":2,"name":"test:a","seed":1,"ticks":1,"modules":[{"id":"diag:load","version":"1.0.0"}],"settings":{"chunkSize":64}}""", "chunkSize", TestName = "Run_WithAWorldSettingOnlyContentNames_ExitsTwo")]
     [TestCase("""{"formatVersion":2,"name":"test:a","seed":1,"ticks":1,"modules":[{"id":"diag:load","version":"1.0.0"}],"assertions":[{"select":"diag:widgets/0#1#2/1","expected":1}]}""", "assertions[0].select", "entity", "slot#reuse", TestName = "Run_WithASelectorWhoseEntityIsNotASlotAndAReuse_ExitsTwo")]
     [TestCase("""{"formatVersion":2,"name":"test:a","seed":1,"ticks":1,"modules":[{"id":"diag:load","version":"1.0.0"}],"assertions":[{"tick":0}]}""", "assertions[0]", TestName = "Run_WithAnAssertionThatSelectsNothing_ExitsTwo")]
     [TestCase("""{"formatVersion":2,"name":"test:a","seed":1,"ticks":1,"modules":[{"id":"diag:load","version":"1.0.0"}],"assertions":[{"hash":"0123456789abcdef","select":"diag:widgets/0/1","expected":1}]}""", "assertions[0]", TestName = "Run_WithAnAssertionOfBothAHashAndASelector_ExitsTwo")]
