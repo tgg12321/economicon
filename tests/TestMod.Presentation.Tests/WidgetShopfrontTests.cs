@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Platform;
@@ -26,10 +27,13 @@ public class WidgetShopfrontTests
     private static readonly Rgba ModPackSign = new(224, 160, 32, 255);
     private static readonly Rgba ModPackBanner = new(32, 192, 96, 255);
 
-    // The pictures reach the GPU on the renderer's own upload thread, a bounded share a frame, so the first
-    // frames have nothing to draw from. The cap turns an upload that never finishes into a failed test
-    // rather than a test that hangs.
-    private const int MostUploadFrames = 200;
+    // A picture is read and decoded on the renderer's loading thread and then carried to the GPU over frames,
+    // so neither part of the wait is work the frame loop here does: a count of frames would bound how often
+    // this thread spun rather than how long the other had, and 200 of them ran out while a nested gate had
+    // the machine. The clock bounds both parts, so a busy PC makes the wait longer instead of making the
+    // bound too small (tests/Economicon.Render.Tests/Uploads.cs, work/m4-render-core T14). Measured here at
+    // 32 ms for the whole fixture on an idle PC, so this is some sixty times the work.
+    private static readonly TimeSpan LongestUploadWait = TimeSpan.FromSeconds(2);
 
     private string _packs = string.Empty;
     private ImmutableArray<ContentPack> _loaded;
@@ -56,12 +60,17 @@ public class WidgetShopfrontTests
         _shopfront = new WidgetShopfront(_app, _log, ContentLookup.Of(_loaded));
         _pixels = new byte[WidgetShopfront.Width * WidgetShopfront.Height * OffscreenTarget.BytesPerPixel];
 
-        var frames = 0;
-        while (_shopfront.Paint(_pixels).SpritesDrawn < 2 && ++frames < MostUploadFrames)
+        var waited = Stopwatch.StartNew();
+        FrameReport report;
+        while ((report = _shopfront.Paint(_pixels)).SpritesDrawn < 2)
         {
+            Assert.That(report.TexturesFailed, Is.Zero, "a pack's picture could not be read or decoded");
+            Assert.That(
+                waited.Elapsed,
+                Is.LessThan(LongestUploadWait),
+                $"the packs' pictures never reached the GPU: {report.TexturesPending} still being read, "
+                    + $"{report.TexturesLoaded} handed to the uploader");
         }
-
-        Assert.That(frames, Is.LessThan(MostUploadFrames), "The packs' pictures never reached the GPU.");
     }
 
     [OneTimeTearDown]
