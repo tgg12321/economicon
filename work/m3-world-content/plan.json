@@ -24,7 +24,7 @@
         "Members added to `Economicon.Sim` and `Economicon.Content` are declared in their `PublicAPI.Unshipped.txt` with a one-line reason in progress.md."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
