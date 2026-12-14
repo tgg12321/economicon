@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Platform;
 using Microsoft.Extensions.Logging;
@@ -199,19 +200,18 @@ internal sealed partial class TextureLoads : IDisposable
     // for the caller to read and in the log, and the frames carry on without that texture's sprites.
     private bool LoadOneTexture(ArtTexture art)
     {
+        // Until the source answers, the ID's own pack is the best guess at where the picture was to come
+        // from; after it answers, the pack that held the file is what an error and the log should name.
+        var pack = art.Id.Pack;
         var file = "(none)";
         try
         {
             var artFile = _source(art.Id);
+            pack = artFile.Pack;
             file = artFile.Name;
 
             var started = Stopwatch.GetTimestamp();
-            PngImage picture;
-            using (artFile.Bytes)
-            {
-                picture = _decoder.Read(artFile.Bytes, artFile.Name);
-            }
-
+            var picture = Decode(art.Id, artFile);
             Premultiply(picture.Pixels.Span);
             var decoded = Stopwatch.GetElapsedTime(started);
 
@@ -221,7 +221,7 @@ internal sealed partial class TextureLoads : IDisposable
             TextureLoaded(
                 _logger,
                 art.Id.ToString(),
-                art.Id.Pack,
+                pack,
                 file,
                 picture.Width,
                 picture.Height,
@@ -230,11 +230,36 @@ internal sealed partial class TextureLoads : IDisposable
         }
         catch (Exception failed)
         {
+            // A content fault already says which pack and file it is about, and in a form a caller can read
+            // apart; anything else (the device refusing the texture) is the renderer's own problem.
             art.CouldNotLoad(
-                new InvalidOperationException(
-                    $"Could not load the texture {art.Id} from {file}: {failed.Message}", failed));
-            TextureLoadFailed(_logger, art.Id.ToString(), art.Id.Pack, file, failed.Message);
+                failed is ContentException content
+                    ? content
+                    : new InvalidOperationException(
+                        $"Could not load the texture {art.Id} from {file}: {failed.Message}", failed));
+            TextureLoadFailed(_logger, art.Id.ToString(), pack, file, failed.Message);
             return true;
+        }
+    }
+
+    // The decoder knows nothing of packs, so the one exception it throws for a file it cannot read becomes a
+    // content fault carrying the pack and the file the picture came from (goal.md *Visibility*).
+    private PngImage Decode(NamespacedId id, ArtFile file)
+    {
+        try
+        {
+            using (file.Bytes)
+            {
+                return _decoder.Read(file.Bytes, file.Name);
+            }
+        }
+        catch (PngFormatException unreadable)
+        {
+            throw new ContentException(new ContentError(
+                ContentErrorKind.PictureUnreadable,
+                ContentStage.Reading,
+                new ContentLocation(file.Pack, file.Name, 0, 0),
+                $"Could not load the texture {id} from {file.Name}: {unreadable.Message}"));
         }
     }
 

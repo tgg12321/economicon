@@ -588,3 +588,17 @@ Economicon.Core.ScenarioPublications.ReaderWaits.get -> long
 Economicon.Core.ScenarioPublications.Rows.get -> System.ReadOnlySpan<long>
 Economicon.Core.ScenarioPublications.ScenarioPublications(long[]! copyNanoseconds, long[]! rows, long[]! bytes, int copied, long simWaits, long readerWaits) -> void
 Economicon.Core.ScenarioPublications.SimWaits.get -> long
+Economicon.Core.ReadOnlyMemoryStream
+Economicon.Core.ReadOnlyMemoryStream.ReadOnlyMemoryStream(System.ReadOnlyMemory<byte> bytes) -> void
+override Economicon.Core.ReadOnlyMemoryStream.CanRead.get -> bool
+override Economicon.Core.ReadOnlyMemoryStream.CanSeek.get -> bool
+override Economicon.Core.ReadOnlyMemoryStream.CanWrite.get -> bool
+override Economicon.Core.ReadOnlyMemoryStream.Flush() -> void
+override Economicon.Core.ReadOnlyMemoryStream.Length.get -> long
+override Economicon.Core.ReadOnlyMemoryStream.Position.get -> long
+override Economicon.Core.ReadOnlyMemoryStream.Position.set -> void
+override Economicon.Core.ReadOnlyMemoryStream.Read(byte[]! buffer, int offset, int count) -> int
+override Economicon.Core.ReadOnlyMemoryStream.Read(System.Span<byte> buffer) -> int
+override Economicon.Core.ReadOnlyMemoryStream.Seek(long offset, System.IO.SeekOrigin origin) -> long
+override Economicon.Core.ReadOnlyMemoryStream.SetLength(long value) -> void
+override Economicon.Core.ReadOnlyMemoryStream.Write(byte[]! buffer, int offset, int count) -> void

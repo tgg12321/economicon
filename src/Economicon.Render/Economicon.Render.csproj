@@ -15,6 +15,10 @@
          *Visibility*). Presentation sits above the foundation, so design section 3's dependency rule allows
          it. -->
     <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
+    <!-- A texture's picture comes out of the packs a load has, through the layered lookup every mod goes
+         through (PackArt). Presentation sits above content, so design section 3's dependency rule allows
+         it. -->
+    <ProjectReference Include="../Economicon.Content/Economicon.Content.csproj" />
   </ItemGroup>
   <ItemGroup>
     <ShaderSource Include="Shaders/*.hlsl" />

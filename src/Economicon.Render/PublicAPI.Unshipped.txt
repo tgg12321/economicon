@@ -1,13 +1,18 @@
 #nullable enable
 Economicon.Render.ArtFile
 Economicon.Render.ArtFile.ArtFile() -> void
-Economicon.Render.ArtFile.ArtFile(string! Name, System.IO.Stream! Bytes) -> void
+Economicon.Render.ArtFile.ArtFile(string! Pack, string! Name, System.IO.Stream! Bytes) -> void
 Economicon.Render.ArtFile.Bytes.get -> System.IO.Stream!
 Economicon.Render.ArtFile.Bytes.init -> void
-Economicon.Render.ArtFile.Deconstruct(out string! Name, out System.IO.Stream! Bytes) -> void
+Economicon.Render.ArtFile.Deconstruct(out string! Pack, out string! Name, out System.IO.Stream! Bytes) -> void
 Economicon.Render.ArtFile.Equals(Economicon.Render.ArtFile other) -> bool
 Economicon.Render.ArtFile.Name.get -> string!
 Economicon.Render.ArtFile.Name.init -> void
+Economicon.Render.ArtFile.Pack.get -> string!
+Economicon.Render.ArtFile.Pack.init -> void
+Economicon.Render.PackArt
+Economicon.Render.PackArt.Open(Economicon.Core.NamespacedId id) -> Economicon.Render.ArtFile
+Economicon.Render.PackArt.PackArt(Economicon.Content.ContentLookup! lookup) -> void
 Economicon.Render.ArtSource
 Economicon.Render.ArtTexture
 Economicon.Render.ArtTexture.DecodeTime.get -> System.TimeSpan

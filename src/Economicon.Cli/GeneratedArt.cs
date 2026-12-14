@@ -62,7 +62,7 @@ internal sealed class GeneratedArt : IDisposable
     private ArtFile Open(NamespacedId id)
     {
         var path = PathOf(id);
-        return new ArtFile(path, File.OpenRead(path));
+        return new ArtFile(Pack, path, File.OpenRead(path));
     }
 
     private string PathOf(NamespacedId id) => Path.Combine(_folder, $"{id.Name}.png");

@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text;
 using System.Text.Json;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Platform;
 using Economicon.Testing;
@@ -75,7 +76,7 @@ public class TextureLoadTests
     public void LoadTexture_ReadsAndDecodesTheArtFile_OnAThreadThatIsNotTheOneRunningFrames()
     {
         using var file = new WatchedFile(PictureOf(FileWidth, FileHeight, Numbered()));
-        using var renderer = Reading(_ => new ArtFile("stone.png", file));
+        using var renderer = Reading(_ => new ArtFile("base", "stone.png", file));
         using var target = renderer.CreateOffscreenTarget(FileWidth, FileHeight);
 
         var art = renderer.LoadTexture(Stone);
@@ -154,7 +155,7 @@ public class TextureLoadTests
         using var renderer = Reading(_ =>
         {
             Interlocked.Increment(ref reads);
-            return new ArtFile("stone.png", new MemoryStream(file, writable: false));
+            return new ArtFile("base", "stone.png", new MemoryStream(file, writable: false));
         });
 
         var first = renderer.LoadTexture(Stone);
@@ -179,7 +180,7 @@ public class TextureLoadTests
             // Bounded so a failed assertion below cannot leave the loading thread waiting for a release that
             // never comes, which would hang the renderer's disposal instead of failing the test.
             opened.Wait(LongestBlockedRead);
-            return new ArtFile("stone.png", new MemoryStream(file, writable: false));
+            return new ArtFile("base", "stone.png", new MemoryStream(file, writable: false));
         });
         using var target = renderer.CreateOffscreenTarget(FileWidth, FileHeight);
 
@@ -216,7 +217,7 @@ public class TextureLoadTests
     [Test]
     public void LoadTexture_WithAnArtFileThatIsNotAPicture_LeavesItFailedNamingTheIdAndTheFileAndGoesOnDrawing()
     {
-        using var renderer = Reading(_ => new ArtFile("stone.png", new MemoryStream([1, 2, 3, 4], writable: false)));
+        using var renderer = Reading(_ => new ArtFile("base", "stone.png", new MemoryStream([1, 2, 3, 4], writable: false)));
         using var target = renderer.CreateOffscreenTarget(FileWidth, FileHeight);
 
         var art = renderer.LoadTexture(Stone);
@@ -225,7 +226,7 @@ public class TextureLoadTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(art.Failure, Is.InstanceOf<InvalidOperationException>());
+            Assert.That(art.Failure, Is.InstanceOf<ContentException>());
             Assert.That(art.Failure!.Message, Does.Contain(Stone.ToString()).And.Contain("stone.png"));
             Assert.That(art.IsReady, Is.False);
             Assert.That(ErrorLogged(), Does.Contain(Stone.ToString()).And.Contain("stone.png"));
@@ -242,6 +243,7 @@ public class TextureLoadTests
     {
         const int TooWide = 4097;
         using var renderer = Reading(_ => new ArtFile(
+            "base",
             "wide.png",
             new MemoryStream(
                 PictureOf(TooWide, 1, new byte[TooWide * OffscreenTarget.BytesPerPixel]), writable: false)));
@@ -252,7 +254,7 @@ public class TextureLoadTests
         Assert.Multiple(() =>
         {
             Assert.That(renderer.MaxTargetSize, Is.LessThan(TooWide), "the file has to be over the limit");
-            Assert.That(art.Failure, Is.InstanceOf<InvalidOperationException>());
+            Assert.That(art.Failure, Is.InstanceOf<ContentException>());
             Assert.That(
                 art.Failure!.Message,
                 Does.Contain(renderer.MaxTargetSize.ToString(CultureInfo.InvariantCulture)));
@@ -274,7 +276,7 @@ public class TextureLoadTests
                 opened.Wait(LongestBlockedRead);
             }
 
-            return new ArtFile("stone.png", new MemoryStream(file, writable: false));
+            return new ArtFile("base", "stone.png", new MemoryStream(file, writable: false));
         });
         using var target = renderer.CreateOffscreenTarget(FileWidth, FileHeight);
         var ready = renderer.LoadTexture(Stone);
@@ -347,7 +349,7 @@ public class TextureLoadTests
     private Renderer Reading(ArtSource source) => new(_app, Settings, _log, source);
 
     private static ArtSource FileOf(byte[] file) =>
-        _ => new ArtFile("stone.png", new MemoryStream(file, writable: false));
+        _ => new ArtFile("base", "stone.png", new MemoryStream(file, writable: false));
 
     // The result of the blending m4-render-core recorded, for one channel of a premultiplied source over what
     // the target held (work/m4-render-core/progress.md, T3).

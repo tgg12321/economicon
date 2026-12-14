@@ -7,7 +7,7 @@ namespace Economicon.Core;
 /// array but not a <see cref="ReadOnlyMemory{T}"/>, which is the shape a pack hands a file's bytes on in, and
 /// a decoder that reads a file once needs nothing more than this.
 /// </summary>
-internal sealed class ReadOnlyMemoryStream(ReadOnlyMemory<byte> bytes) : Stream
+public sealed class ReadOnlyMemoryStream(ReadOnlyMemory<byte> bytes) : Stream
 {
     private int _read;
 
