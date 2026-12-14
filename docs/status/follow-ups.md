@@ -20,10 +20,9 @@ goal owns it yet. Items already fixed on `main` are left out. Where things stand
 3. **Empty, default or colliding IDs are accepted at registration** (random streams, table stores, systems,
    parts, command types) (`m1-rng-ids`, `m1-table-stores-hashing`, `m1-world-schedule`,
    `m2-commands-events`). Two mods could silently share state or random draws. Untracked.
-4. **Determinism holes the build does not catch**: a copied `RandomSource` repeats its draws; turning
-   `InvariantGlobalization` off; `Keys.CopyTo` without a sort; some culture calls; `Fixed64.GetHashCode`
-   relying on a runtime detail (`m1-rng-ids`, `m1-determinism-analyzers`, `m1-fixed-math`). Each can make
-   machines disagree with a clean build. Untracked.
+4. **Determinism holes the build does not catch**: turning `InvariantGlobalization` off; `Keys.CopyTo`
+   without a sort; some culture calls (`m1-determinism-analyzers`). Each can make machines disagree with a
+   clean build. Untracked. (A copied `RandomSource` is now ECON0106; `Fixed64.GetHashCode` folds its own bits.)
 5. **Replay's "every checkpoint compared" verdict lives only in the CLI**, and playback always runs with the
    development switches on (`m2-replays`). A game replaying through the public call can miss a mismatch.
    Untracked; `m2-diff-bisect` will call the public replay.
