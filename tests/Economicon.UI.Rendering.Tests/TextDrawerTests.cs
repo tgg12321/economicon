@@ -33,6 +33,13 @@ public class TextDrawerTests
     private const int Size = 16;
     private const int Font = 0;
 
+    // The committed real font is the second font of the library, so every other test keeps font 0.
+    private const int RealFont = 1;
+
+    // Two letters of the real font: one wide and tall, one narrow, so their boxes differ and neither is
+    // the other's. Short enough that they fit one line of the target.
+    private const string TwoRealLetters = "Hi";
+
     private const int PixelBudget = 64 * 1024;
 
     // Enough glyphs that one draw call per glyph would be plain in the frame report, and few enough that a
@@ -51,6 +58,7 @@ public class TextDrawerTests
 
     private App _app;
     private JsonLinesLog _log;
+    private IFontFace _realFace;
     private BoxFontFace _face;
     private Renderer _renderer;
     private OffscreenTarget _target;
@@ -65,6 +73,9 @@ public class TextDrawerTests
     {
         _app = new App();
         _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+
+        // Reading a font file is the same work for every test, and a face holds no state of its own.
+        _realFace = TrueTypeFonts.Read(TestFonts.Syncopate());
     }
 
     [OneTimeTearDown]
@@ -86,7 +97,7 @@ public class TextDrawerTests
         _atlas = new GlyphAtlas(PageSize, Pages, Padding);
         _supply = new GlyphSupply(
             _atlas,
-            BoxFonts.Ready(_log.CreateLogger("engine:text"), new FontFiles(), _face),
+            BoxFonts.Ready(_log.CreateLogger("engine:text"), new FontFiles(), _face, _realFace),
             PixelBudget,
             _log.CreateLogger("engine:text"));
         _drawer = new TextDrawer(_renderer, _supply);
@@ -375,7 +386,54 @@ public class TextDrawerTests
     public void WritePages_ToNoFolder_Throws() =>
         Assert.That(() => _drawer.WritePages(null!), Throws.ArgumentNullException);
 
+    // The box font proves the drawing puts coverage where the layout asked of glyphs that are all solid
+    // blocks. A real font says the same of boxes that differ one letter from the next.
+    [Test]
+    public void Draw_TextFromTheCommittedFont_ChangesPixelsOnlyInsideTheBoxesTheLayoutMeasured()
+    {
+        var glyphs = new LaidOutGlyph[2];
+        var text = TextLayout.Of(TwoRealLetters, _realFace, Size, TargetWidth, glyphs);
+        var boxes = BoxesOf(glyphs);
+
+        var report = DrawUntilThePagesHaveTheGlyphs(
+            glyphs.Length, () => DrawOneFrame(glyphs, White, font: RealFont));
+        var insideTheBoxes = boxes.Sum(PixelsChangedIn);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(text.Lines, Is.EqualTo(1));
+            Assert.That(text.GlyphCount, Is.EqualTo(glyphs.Length));
+            Assert.That(report.GlyphsDrawn, Is.EqualTo(glyphs.Length));
+            Assert.That(insideTheBoxes, Is.GreaterThan(0), "the pixels the letters drew");
+
+            // The boxes do not overlap, so counting them one by one counts every changed pixel exactly once:
+            // as many changed pixels in them as in the whole target means none landed outside a letter's box.
+            Assert.That(
+                Pixels.CountOtherThan(_pixels, ClearColour.Red, ClearColour.Green, ClearColour.Blue, ClearColour.Alpha),
+                Is.EqualTo(insideTheBoxes),
+                "the pixels the text changed");
+        });
+    }
+
     private static int Area(PixelBlock box) => box.Width * box.Height;
+
+    // Where the layout and the font's own metrics say each glyph's coverage goes, which is where the drawing
+    // must put it: the pen and the baseline the layout gave, plus the glyph's bearings, from the origin.
+    private PixelBlock[] BoxesOf(LaidOutGlyph[] glyphs)
+    {
+        var boxes = new PixelBlock[glyphs.Length];
+        for (var index = 0; index < glyphs.Length; index++)
+        {
+            var metrics = _realFace.MetricsOf(glyphs[index].Glyph, Size);
+            boxes[index] = new PixelBlock(
+                (int)Origin.X + glyphs[index].X + metrics.Left,
+                (int)Origin.Y + glyphs[index].Y + metrics.Top,
+                metrics.Width,
+                metrics.Height);
+        }
+
+        return boxes;
+    }
 
     // One letter over and over, spread over the target so the glyphs are real quads rather than a stack of
     // one: every one of them is on the page that letter was rasterized into.
@@ -419,12 +477,12 @@ public class TextDrawerTests
         return default;
     }
 
-    private FrameReport DrawOneFrame(LaidOutGlyph[] glyphs, Rgba tint, int sortKey = 0)
+    private FrameReport DrawOneFrame(LaidOutGlyph[] glyphs, Rgba tint, int sortKey = 0, int font = Font)
     {
         _drawer.StartFrame();
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
         _renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(TargetWidth, TargetHeight));
-        _drawer.Draw(RenderPass.Ui, glyphs, Font, Size, Origin, tint, sortKey);
+        _drawer.Draw(RenderPass.Ui, glyphs, font, Size, Origin, tint, sortKey);
         return _renderer.EndFrame();
     }
 

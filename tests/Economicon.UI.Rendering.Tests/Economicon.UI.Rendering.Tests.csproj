@@ -24,8 +24,15 @@
     <Compile Include="../Economicon.Render.Tests/Pixels.cs" Link="Pixels.cs" />
     <Compile Include="../Economicon.Render.Tests/PixelBlock.cs" Link="PixelBlock.cs" />
     <Compile Include="../Economicon.Render.Tests/Uploads.cs" Link="Uploads.cs" />
+    <!-- The committed real font the drawing is checked against, read from beside the tests. -->
+    <Compile Include="../Economicon.UI.Tests/TestFonts.cs" Link="TestFonts.cs" />
     <!-- Reads a written atlas page back the way the PNG specification says it is laid out, without trusting
          the encoder that wrote it. -->
     <Compile Include="../Economicon.Core.Tests/PngFile.cs" Link="PngFile.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The committed real font, copied beside the tests so a read gets the same bytes on every machine and
+         from a path no checkout layout decides, as Economicon.UI.Tests copies it. -->
+    <Content Include="../../testmods/fonts/**/*" LinkBase="testfonts" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
