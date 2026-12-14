@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 using Economicon.Core;
@@ -536,14 +536,16 @@ public class EngineSuiteTests
             Is.EqualTo((FieldImageWarmUpTicks + FieldImageMeasuredTicks) * onePicture.BytesWritten));
         Assert.That(output.ToString(), Does.Contain($"produced {engine.FieldImageBytesWritten} bytes"));
 
-        // Every scenario of the suite but the rendering one, which the verb left out of this pass: a pass of
-        // the engine's own suite needs no GPU, and the scene that does is reached only by asking for the
-        // rendering suite (questions.md, A5). Were it in this pass, this test would draw a thousand frames of
-        // 100,000 sprites on a machine the suite promises nothing of a GPU on.
+        // Every scenario of the suite but the rendering ones, which the verb left out of this pass: a pass of
+        // the engine's own suite needs no GPU, and the scenes that do are reached only by asking for the
+        // rendering suite (questions.md, A5). Were they in this pass, this test would draw a thousand frames
+        // of 100,000 sprites on a machine the suite promises nothing of a GPU on.
         Assert.That(output.ToString(), Does.Not.Contain($"{EngineSuite.RenderSuiteName}:"));
+        var ofTheEngineSuite = engine.Scenarios()
+            .Count(scenario => scenario.Name.StartsWith($"{EngineSuite.Name}:", StringComparison.Ordinal));
         Assert.That(
             output.ToString(),
-            Does.Contain($"{engine.Scenarios().Length - 1} scenarios: {engine.Scenarios().Length - 1} passed"));
+            Does.Contain($"{ofTheEngineSuite} scenarios: {ofTheEngineSuite} passed"));
 
         // The whole report as the message: a pass that failed on one machine and not another says which
         // scenario and which number it was, without another run to find out (progress.md, T11).
