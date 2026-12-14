@@ -9,7 +9,7 @@ namespace Economicon.UI.Tests;
 internal static class TestFonts
 {
     /// <summary>
-    /// Syncopate Regular (Apache-2.0), the font these tests read: see testmods/fonts/syncopate/README.md
+    /// Syncopate Regular (Apache-2.0), the font these tests read: see src/Economicon.Cli/fonts/syncopate/README.md
     /// for why this one.
     /// </summary>
     public static byte[] Syncopate() => File.ReadAllBytes(

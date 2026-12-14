@@ -19,6 +19,6 @@
     <Compile Include="../Economicon.Render.Tests/Pixels.cs" Link="Pixels.cs" />
     <Compile Include="../Economicon.Render.Tests/PixelBlock.cs" Link="PixelBlock.cs" />
     <!-- The font files the repo commits, copied beside the tests, where TestFonts reads them from. -->
-    <Content Include="../../testmods/fonts/**/*" LinkBase="testfonts" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../src/Economicon.Cli/fonts/**/*" LinkBase="testfonts" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

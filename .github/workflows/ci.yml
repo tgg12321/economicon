@@ -253,8 +253,8 @@ jobs:
         run: dotnet build benchmarks/Economicon.Benchmarks -c Release
       - name: Draw a font's glyphs on both builds
         run: |
-          dotnet benchmarks/Economicon.Benchmarks/bin/Release/net10.0/Economicon.Benchmarks.dll --font-load "$GITHUB_WORKSPACE/testmods/fonts/syncopate/Syncopate-Regular.ttf" > "$RUNNER_TEMP/font-jit.txt"
-          "$RUNNER_TEMP/bench-aot/Economicon.Benchmarks" --font-load "$GITHUB_WORKSPACE/testmods/fonts/syncopate/Syncopate-Regular.ttf" > "$RUNNER_TEMP/font-aot.txt"
+          dotnet benchmarks/Economicon.Benchmarks/bin/Release/net10.0/Economicon.Benchmarks.dll --font-load "$GITHUB_WORKSPACE/src/Economicon.Cli/fonts/syncopate/Syncopate-Regular.ttf" > "$RUNNER_TEMP/font-jit.txt"
+          "$RUNNER_TEMP/bench-aot/Economicon.Benchmarks" --font-load "$GITHUB_WORKSPACE/src/Economicon.Cli/fonts/syncopate/Syncopate-Regular.ttf" > "$RUNNER_TEMP/font-aot.txt"
           cat "$RUNNER_TEMP/font-aot.txt"
       - name: The two glyph outputs are byte-identical
         run: cmp "$RUNNER_TEMP/font-jit.txt" "$RUNNER_TEMP/font-aot.txt"

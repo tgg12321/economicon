@@ -5,7 +5,7 @@ using NUnit.Framework;
 namespace Economicon.UI.Tests;
 
 /// <summary>
-/// The engine's own font reader, over the real TrueType font the repo commits (testmods/fonts/syncopate,
+/// The engine's own font reader, over the real TrueType font the repo commits (src/Economicon.Cli/fonts/syncopate,
 /// Apache-2.0). Every number here is the font's own, so the assertions say what shape a glyph has rather
 /// than its exact pixels: a font file's numbers are its designer's, not this engine's.
 /// </summary>

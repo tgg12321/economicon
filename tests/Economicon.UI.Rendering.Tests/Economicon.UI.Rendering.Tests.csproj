@@ -33,6 +33,6 @@
   <ItemGroup>
     <!-- The committed real font, copied beside the tests so a read gets the same bytes on every machine and
          from a path no checkout layout decides, as Economicon.UI.Tests copies it. -->
-    <Content Include="../../testmods/fonts/**/*" LinkBase="testfonts" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../src/Economicon.Cli/fonts/**/*" LinkBase="testfonts" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
