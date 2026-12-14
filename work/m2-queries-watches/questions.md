@@ -522,4 +522,4 @@ windows-latest, 603.0 ms on macos-latest and 808.2 ms on ubuntu-latest (run 4901
   allocation change at all; this save would go from 7.5 MB to about 36.5 MB, ~4.9x, and so would every
   autosave the owner keeps.
 
-**Answer:** _(owner)_
+**Answer:** (a), by the owner on 2026-12-14. Independently compressed chunks (snapshot form version 2) plus the seam that restores one store from its own chunks, so a page read touches one or two chunks. The owner accepts the per-save background allocation of 32 bytes per chunk: m2-snapshots' A3 ('per-save allocation flat') is reversed for this, and `AutosaveLoadAllocationTests.cs:50` is rewritten to assert a per-chunk bound (allocation per save no more than a fixed amount plus 32 bytes per chunk) instead of a flat one, still failing on any other growth. No other budget moves: the 100 ms query budget stays, and the sim thread and tick workers stay at 0 bytes. Build it inside T9.
