@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Render;
 
 namespace Economicon.Cli;
 
-// The art the art-load scenario loads: PNG files written to a folder of their own before the scene draws its
-// first frame, so nothing an image of is committed to the repository (goal.md, "Load while drawing"). The
-// pixels are the ones the decode was measured on (progress.md, T1): tiles over a gradient, each tile with an
-// alpha of its own, so a file compresses like art rather than like a flat colour.
+// The art the art-load scenario loads: a content pack written to a folder of its own before the scene draws
+// its first frame, so nothing an image of is committed to the repository (goal.md, "Load while drawing") and
+// the scenario's textures are found the way a game's and a mod's are, through the layered lookup. The pixels
+// are the ones the decode was measured on (progress.md, T1): tiles over a gradient, each tile with an alpha
+// of its own, so a file compresses like art rather than like a flat colour.
 internal sealed class GeneratedArt : IDisposable
 {
     // The pack the IDs belong to: the scenario asks for its art as any mod's content is asked for, by its
@@ -21,6 +24,8 @@ internal sealed class GeneratedArt : IDisposable
 
     private readonly string _folder;
     private readonly NamespacedId[] _ids;
+    private readonly ContentPack _pack;
+    private readonly PackArt _art;
 
     /// <summary>Writes the files, which are there from the moment this exists.</summary>
     /// <exception cref="IOException">The folder or one of the files could not be written.</exception>
@@ -28,15 +33,21 @@ internal sealed class GeneratedArt : IDisposable
     {
         var encoder = new PngEncoder();
         _folder = Directory.CreateTempSubdirectory("economicon-bench-art-").FullName;
+        Directory.CreateDirectory(Path.Combine(_folder, "art", Pack));
         _ids = new NamespacedId[textures];
         var pixels = new byte[side * side * OffscreenTarget.BytesPerPixel];
         for (var texture = 0; texture < textures; texture++)
         {
             _ids[texture] = new NamespacedId($"{Pack}:art-{texture}");
             Paint(pixels, side, texture);
-            using var file = File.Create(PathOf(_ids[texture]));
+            using var file = File.Create(Path.Combine(_folder, "art", Pack, $"{_ids[texture].Name}.png"));
             encoder.WriteRgba(file, side, side, pixels);
         }
+
+        var opened = FolderPack.Open(Pack, _folder);
+        _pack = opened.Pack ?? throw new InvalidOperationException(
+            $"The generated art in {_folder} could not be opened as a pack: {opened.Error?.Message}");
+        _art = new PackArt(ContentLookup.Of(ImmutableArray.Create(_pack)));
     }
 
     /// <summary>The IDs of the files, in the order they were written.</summary>
@@ -46,26 +57,19 @@ internal sealed class GeneratedArt : IDisposable
     internal string Folder => _folder;
 
     /// <summary>
-    /// Reads a file by its ID, as a pack's art source will: called on the renderer's loading thread, never on
-    /// the thread drawing frames.
+    /// Reads a texture's file out of the pack by its ID, which is what the renderer's loading thread calls;
+    /// never the thread drawing frames.
     /// </summary>
-    internal ArtSource Source => Open;
+    internal ArtSource Source => _art.Open;
 
     public void Dispose()
     {
+        _pack.Dispose();
         if (Directory.Exists(_folder))
         {
             Directory.Delete(_folder, recursive: true);
         }
     }
-
-    private ArtFile Open(NamespacedId id)
-    {
-        var path = PathOf(id);
-        return new ArtFile(Pack, path, File.OpenRead(path));
-    }
-
-    private string PathOf(NamespacedId id) => Path.Combine(_folder, $"{id.Name}.png");
 
     // A gradient across and down, a colour of the tile's own and an alpha of the tile's own: the gradient
     // keeps neighbouring pixels close without making them equal, and the tiles break the file into bands a
