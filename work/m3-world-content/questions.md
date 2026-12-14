@@ -74,3 +74,32 @@ exactly as `econ content` does, so a pack whose rules name only their own def's 
 registered value is reported as naming a value nothing registered.
 **To change it later:** Both are arguments of the same call; a scenario field for the game version, or a
 module API for rule values (T6 touches tunables), would fill them in with no change to the load path.
+
+## A7 (T5, 2026-12-14): The module that brings the engine's def types is named for all of them, not one
+**Question:** T4 added `WorldSettingsModule` for the one def type the engine brings. T5 brings two more. Does
+each def type get a module, or do they share one?
+**Options:** A module per def type means every host and test that loads engine content grows another entry in
+its module list for each type the engine ever adds, and two of them would register overlapping concerns. One
+module named for the job (`engine:defs`) keeps the host's list the same size however many types arrive.
+Renaming it costs a rename across 19 files once; leaving it named after one def type costs a misleading name
+forever, or the same rename later with more callers.
+**Chosen:** `WorldSettingsModule` became `EngineDefsModule`, its `DefType` became `WorldSettingsType`, and the
+module ID `engine:world-settings-defs` became `engine:defs`. The def type ID `engine:world-settings` is
+deliberately unchanged: it is written in pack files, so moving it would break every pack that names it.
+**To change it later:** A rename, mechanical; the def type IDs it registers are the stable surface and none
+of them moved.
+
+## A8 (T5, 2026-12-14): A default for a tunable no loaded module registered is ignored, not refused
+**Question:** A pack gives a starting value to a tunable that no module of this world registered. Refuse the
+build, or build the world and leave the def unused?
+**Options:** Refusing makes every pack that touches a tunable depend on the module that declares it, so a
+world loaded without that module cannot build at all - and the modules a world builds from are the host's
+choice, not the pack's. The engine's own `econ` runs hand different module sets to the same packs, so this
+is reached by the repo's own use and not only in theory. Ignoring risks a mistyped tunable name doing nothing
+quietly; that is covered instead by refusing a name that is not a `pack:name` at all, which is the typo a
+modder actually makes.
+**Chosen:** The default is read, kept and never asked for. A world starts every tunable it registered, and a
+def for a tunable it did not register changes nothing.
+**To change it later:** The check would have to run after the last module registers rather than during
+registration, because only then is the set of registered tunables known; that is a new pass over the
+defaults plus a test, and it would turn a pack into a thing that names module requirements.

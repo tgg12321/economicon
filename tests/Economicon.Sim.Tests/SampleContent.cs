@@ -19,10 +19,10 @@ internal static class SampleContent
     internal static readonly NamespacedId Spare = new("sample:thing-spare");
 
     /// <summary>
-    /// How many defs the pack holds: seven things, the group that gathers two of them, and the engine's own
-    /// world settings.
+    /// How many defs the pack holds: seven things, the group that gathers two of them, the engine's own
+    /// world settings, and the starting value it gives the engine's one tunable.
     /// </summary>
-    internal const int Defs = 9;
+    internal const int Defs = 10;
 
     /// <summary>The pack on its own: the defs its own files write, with nothing changed about them.</summary>
     internal static DefDatabase Loaded() => Of(BasePack.Folder);

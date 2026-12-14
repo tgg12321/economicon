@@ -12,5 +12,15 @@
     "commandPayloadByteCapacity": 512,
     "commandPayloadByteLimit": 48,
     "eventCapacity": 24
+  },
+  {
+    // A number a module of the game names in its own code and the pack sets: the engine's autosave
+    // module registers how many rows one load step fills, and a world built from this pack starts it
+    // here rather than at the number the module wrote. One def per tunable, so a mod patches exactly
+    // the one it means to.
+    "type": "engine:tunable-default-whole",
+    "id": "sample:autosave-fill-step-default",
+    "tunable": "engine:autosave-fill-step",
+    "value": 11
   }
 ]
