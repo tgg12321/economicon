@@ -1,3 +1,3 @@
-**Now:** Pictures now come out of content packs and a mod can replace one; all eight steps pass
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-14T21:12:04Z
+**Updated:** 2026-12-14T21:40:00Z
