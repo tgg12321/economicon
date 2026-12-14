@@ -45,7 +45,7 @@ public sealed class ModuleCatalog
 
     /// <summary>
     /// The catalog the <c>econ</c> binary runs with: the engine's own synthetic modules, and the one that
-    /// brings the engine's world-settings def type, so that every verb reading content knows a def type the
+    /// brings the engine's own def types, so that every verb reading content knows a def type the
     /// engine itself declares without a game having to name it.
     /// </summary>
     public static ModuleCatalog OfTheEngine { get; } =

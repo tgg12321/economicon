@@ -17,6 +17,9 @@ public class SampleDataModValidateTests
 {
     private static readonly string[] TheBasePackThenTheMod = ["sample", "sample.mod"];
 
+    /// <summary>The def that gives the engine's autosave fill step its starting value.</summary>
+    private const string TheFillStepDefault = "sample:autosave-fill-step-default";
+
     [Test]
     public void ContentValidate_TheSampleBasePackAndTheDataMod_ExitsZero_AndChecksBothPacksInLoadOrder()
     {
@@ -36,6 +39,27 @@ public class SampleDataModValidateTests
         });
     }
 
+    // The bug this catches: a modder with no way to see which pack a balance number came from, who would
+    // have to build a world and read its tunables to find out whether his patch landed.
+    [Test]
+    public void ContentDef_TheTunableDefaultTheModPatched_PrintsTheModsValueAndNamesTheModAsWhereItCameFrom()
+    {
+        var run = Run(["content", "def", "--id", TheFillStepDefault, BasePack.Folder, Folder, "--json"]);
+
+        using var report = JsonDocument.Parse(run.Output);
+        var def = report.RootElement.GetProperty("def");
+        var fields = def.GetProperty("fields").GetProperty("shown");
+        var value = fields.EnumerateArray().Single(field => string.Equals(field.GetProperty("path").GetString(), "value", StringComparison.Ordinal));
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.Zero, run.Error);
+            Assert.That(def.GetProperty("type").GetString(), Is.EqualTo("engine:tunable-default-whole"));
+            Assert.That(def.GetProperty("pack").GetString(), Is.EqualTo("sample"), "where the def was declared");
+            Assert.That(value.GetProperty("value").GetString(), Is.EqualTo("23"));
+            Assert.That(value.GetProperty("pack").GetString(), Is.EqualTo("sample.mod"), "whose value won");
+        });
+    }
+
     /// <summary>
     /// Where the mod's files are: copied beside the tests, as the committed test packs are, so a run reads
     /// the same bytes on every machine from a path no checkout layout decides.
@@ -43,9 +67,11 @@ public class SampleDataModValidateTests
     internal static string Folder =>
         Path.Combine(AppContext.BaseDirectory, "samplepacks", "SampleDataMod", "pack");
 
-    private static (int ExitCode, string Output, string Error) Validate()
+    private static (int ExitCode, string Output, string Error) Validate() =>
+        Run(["content", "validate", BasePack.Folder, Folder, "--json"]);
+
+    private static (int ExitCode, string Output, string Error) Run(string[] arguments)
     {
-        string[] arguments = ["content", "validate", BasePack.Folder, Folder, "--json"];
         using var output = new StringWriter();
         using var error = new StringWriter();
         var exitCode = Program.Run(
