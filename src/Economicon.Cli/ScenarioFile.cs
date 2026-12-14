@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using System.Text.Json;
@@ -18,6 +18,7 @@ internal sealed partial record ScenarioFile(
     string Path,
     NamespacedId Name,
     IReadOnlyList<ScenarioModule> Modules,
+    IReadOnlyList<string> Packs,
     WorldSeed Seed,
     int Ticks,
     int Slots,
@@ -26,11 +27,21 @@ internal sealed partial record ScenarioFile(
     IReadOnlyList<ScenarioAssertion> Assertions)
 {
     /// <summary>
-    /// The format this engine reads. A file says which format it is in before anything else is read, so a
-    /// file written for a later one is refused as a later format and not as a file with strange fields.
-    /// Format 2 added the player slots a scenario has and the commands it scripts.
+    /// The newest format this engine reads, which is the one <c>econ help</c> reports. A file says which
+    /// format it is in before anything else is read, so a file written for a later one is refused as a later
+    /// format and not as a file with strange fields. Format 2 added the player slots a scenario has and the
+    /// commands it scripts; format 3 added the content packs its world is built from.
     /// </summary>
-    public const int Format = 2;
+    public const int Format = 3;
+
+    /// <summary>
+    /// The oldest format this engine still reads. Every format from this one to <see cref="Format"/> reads,
+    /// so a scenario written for an earlier engine keeps running without being rewritten.
+    /// </summary>
+    public const int OldestFormat = 2;
+
+    /// <summary>The format the packs a scenario names came in, which no earlier format reads.</summary>
+    private const int PacksCameInFormat = 3;
 
     // A world hash is 64 bits, which is sixteen hexadecimal digits, as report.json and econ hash-trail write it.
     private const int HexDigitsOfAHash = 16;
@@ -48,8 +59,8 @@ internal sealed partial record ScenarioFile(
         ArgumentNullException.ThrowIfNull(path);
 
         var bytes = BytesOf(path);
-        CheckTheFormat(path, bytes);
-        return Of(path, Read(path, bytes));
+        var format = TheFormatOf(path, bytes);
+        return Of(path, Read(path, bytes), format);
     }
 
     private static ReadOnlyMemory<byte> BytesOf(string path)
@@ -80,8 +91,8 @@ internal sealed partial record ScenarioFile(
     }
 
     // The format version before the fields: the rest of the file is only read once this engine is the one
-    // that reads it.
-    private static void CheckTheFormat(string path, ReadOnlyMemory<byte> bytes)
+    // that reads it, and a field is then read as the format of the file that holds it.
+    private static int TheFormatOf(string path, ReadOnlyMemory<byte> bytes)
     {
         using var document = Parse(path, bytes);
         if (document.RootElement.ValueKind != JsonValueKind.Object)
@@ -93,19 +104,23 @@ internal sealed partial record ScenarioFile(
             || version.ValueKind != JsonValueKind.Number
             || !version.TryGetInt32(out var number))
         {
-            throw CannotRead(
-                path,
-                FormattableString.Invariant(
-                    $"'formatVersion' is missing or is not a whole number. This engine reads format {Format}."));
+            throw CannotRead(path, AndTheFormatsItReads("'formatVersion' is missing or is not a whole number."));
         }
 
-        if (number != Format)
+        if (number < OldestFormat || number > Format)
         {
             throw CannotRead(
                 path,
-                FormattableString.Invariant($"'formatVersion' is {number}, and this engine reads format {Format}."));
+                AndTheFormatsItReads(FormattableString.Invariant($"'formatVersion' is {number}.")));
         }
+
+        return number;
     }
+
+    // Every refusal over the format says which formats this engine does read, so a file written for another
+    // version of the engine says by itself what it would take to read it.
+    private static string AndTheFormatsItReads(string problem) =>
+        FormattableString.Invariant($"{problem} This engine reads formats {OldestFormat} to {Format}.");
 
     private static JsonDocument Parse(string path, ReadOnlyMemory<byte> bytes)
     {
@@ -134,17 +149,54 @@ internal sealed partial record ScenarioFile(
 
     // Field by field in the order the format is written, so a file with more than one thing wrong is refused
     // for the first of them, whichever machine reads it.
-    private static ScenarioFile Of(string path, ScenarioJson read)
+    private static ScenarioFile Of(string path, ScenarioJson read, int format)
     {
         var name = AnId(path, "name", read.Name);
         var modules = ModulesOf(path, read.Modules);
+        var packs = PacksOf(path, read.Packs, format);
         var seed = new WorldSeed(read.Seed ?? throw Missing(path, "seed"));
         var ticks = AtLeast(path, "ticks", read.Ticks, least: 1);
         var slots = AtLeast(path, "slots", read.Slots, least: 1, whenAbsent: OnePlayerSession.SlotCount);
         return new ScenarioFile(
-            path, name, modules, seed, ticks, slots, SettingsOf(path, read.Settings),
+            path, name, modules, packs, seed, ticks, slots, SettingsOf(path, read.Settings),
             CommandsOf(path, read.Commands, ticks, slots),
             AssertionsOf(path, read.Assertions, ticks));
+    }
+
+    /// <summary>
+    /// The packs the world is built from, each resolved against the folder of the scenario file itself: a
+    /// file names a pack where it lies, so a folder of scenarios and packs is moved or checked out anywhere
+    /// and still loads. A path that is already rooted is left as it is.
+    /// </summary>
+    private static string[] PacksOf(string path, string[]? read, int format)
+    {
+        if (read is null)
+        {
+            return [];
+        }
+
+        if (format < PacksCameInFormat)
+        {
+            throw CannotRead(
+                path,
+                FormattableString.Invariant(
+                    $"'packs' came in format {PacksCameInFormat}, and this file says it is format {format}."));
+        }
+
+        var folder = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!;
+        var packs = new string[read.Length];
+        for (var i = 0; i < read.Length; i++)
+        {
+            var source = read[i];
+            if (string.IsNullOrWhiteSpace(source))
+            {
+                throw CannotRead(path, FormattableString.Invariant($"'packs[{i}]' names no pack."));
+            }
+
+            packs[i] = System.IO.Path.GetFullPath(System.IO.Path.Combine(folder, source));
+        }
+
+        return packs;
     }
 
     private static ScenarioAssertion[] AssertionsOf(string path, ScenarioAssertionJson[]? read, int ticks)

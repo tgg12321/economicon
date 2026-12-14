@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text;
 using Economicon.Core;
@@ -84,7 +84,10 @@ public class RunCommandTests
     [TestCase("""{"formatVersion":2,"name":"test:a",,}""", "line 1", "position 35", TestName = "Run_WithTextThatIsNotJson_ExitsTwo")]
     [TestCase("[]", "a scenario is a JSON object", TestName = "Run_WithJsonThatIsNotAnObject_ExitsTwo")]
     [TestCase("""{"name":"test:a","seed":1,"ticks":1,"modules":[]}""", "formatVersion", TestName = "Run_WithNoFormatVersion_ExitsTwo")]
-    [TestCase("""{"formatVersion":3,"name":"test:a","seed":1,"ticks":1,"modules":[]}""", "formatVersion", "3", "2", TestName = "Run_WithAFormatVersionThisEngineDoesNotRead_ExitsTwo")]
+    [TestCase("""{"formatVersion":4,"name":"test:a","seed":1,"ticks":1,"modules":[]}""", "formatVersion", "4", "3", TestName = "Run_WithAFormatVersionThisEngineDoesNotRead_ExitsTwo")]
+    [TestCase("""{"formatVersion":1,"name":"test:a","seed":1,"ticks":1,"modules":[]}""", "formatVersion", "1", "2", TestName = "Run_WithAFormatVersionOlderThanAnyThisEngineReads_ExitsTwo")]
+    [TestCase("""{"formatVersion":2,"name":"test:a","seed":1,"ticks":1,"modules":[{"id":"diag:load","version":"1.0.0"}],"packs":["pack"]}""", "packs", "3", "2", TestName = "Run_WithPacksInAFormatBeforeTheyExisted_ExitsTwo")]
+    [TestCase("""{"formatVersion":3,"name":"test:a","seed":1,"ticks":1,"modules":[{"id":"diag:load","version":"1.0.0"}],"packs":[" "]}""", "packs[0]", TestName = "Run_WithAPackEntryThatNamesNoPack_ExitsTwo")]
     [TestCase("""{"formatVersion":"one","name":"test:a","seed":1,"ticks":1,"modules":[]}""", "formatVersion", TestName = "Run_WithAFormatVersionThatIsNotAWholeNumber_ExitsTwo")]
     [TestCase("""{"formatVersion":2,"name":"test:a","seed":1,"modules":[{"id":"diag:load","version":"1.0.0"}]}""", "ticks", TestName = "Run_WithARequiredFieldMissing_ExitsTwo")]
     [TestCase("""{"formatVersion":2,"name":"test:a","seed":1,"ticks":1,"modules":[{"id":"diag:load","version":"1.0.0"}],"frobnicate":3}""", "frobnicate", TestName = "Run_WithAFieldTheFormatDoesNotHave_ExitsTwo")]

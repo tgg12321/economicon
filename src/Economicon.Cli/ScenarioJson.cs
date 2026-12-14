@@ -20,6 +20,9 @@ internal sealed record ScenarioJson
 
     public ScenarioModuleJson[]? Modules { get; init; }
 
+    /// <summary>The content packs the world is built from, each a path the scenario file's folder holds.</summary>
+    public string[]? Packs { get; init; }
+
     public ulong? Seed { get; init; }
 
     public int? Ticks { get; init; }
