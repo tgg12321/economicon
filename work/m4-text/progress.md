@@ -1886,3 +1886,10 @@ read 788. The same gate was green on the sixth run, in 75.5 s, with nothing chan
 and not on a busy one, which the workflow says a check must not do, but they belong to another goal and this
 goal's work never touches them: a follow-up for whoever owns them, who should prune `bin`/`obj` from that walk
 and read the tree once for all of these tests rather than once per test.
+
+A seventh run, on the same clean tree two minutes after the green one, tipped two tests from other projects
+instead: `TryParse_RulesWrittenFromTheGrammar_AllParseAndPrintBackToTheSameGrouping` (3.4 s) and
+`Advance_WithEveryTicksCommandsRejectedAfterWarmUp_AllocatesNothing` (3.1 s), with the build at 92.9 s against
+its usual 14 s. So the sensitivity is not confined to the scanning family: with the machine loaded about
+sevenfold, any test near a second can cross 3 s, and which one does is chance. The gate's own fast-test limit
+is what the owner may want to look at, not these tests one at a time.
