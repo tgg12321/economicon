@@ -1415,3 +1415,14 @@ exits 0 and reports `"picture": "...\tmp\t9-pictures\engine-render-art-load.png"
 (art load 449,468 bytes, sprites load 474,287 bytes) and open as the scene they should be: the pack's quads
 over the tinted grid, the loaded art tiles across the top. So the default destination still writes real files
 through the CLI; the seam only changes where the bytes go when a caller hands one in.
+
+### CI on the branch head
+
+Run 49404298390 (head `6ba8413`): success on all five jobs, none cancelled — `check (windows-latest)`,
+`check (macos-latest)`, `check (ubuntu-latest)`, `native-aot` and `compare-trails`. Windows is the job where
+the old overlap test failed three times (49394536286, 49015136240, 49028687045), so the seam does what T9
+asked of it.
+
+The fast gate went red once more this session on `SamplePackNamesTests.NoTestFileButTheSampleDataPacksOwn_NamesOne`
+(3.3 s against the 3 s bound) while a release build and the CI poll were running; the same gate was green in
+38.7 s with the machine quiet. Same load flake as the entry above, in a file this goal does not touch.
