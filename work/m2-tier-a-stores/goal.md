@@ -205,6 +205,7 @@ single-machine read and they restore from a snapshot with equal hashes. No engin
   of their own is recommended: this one stays the size approved, and those functions need their own research on
   accuracy and on giving the same result run after run. Adding them here gives the port everything in one goal
   but roughly doubles it.
+  **Answer:** owner, 2026-12-14: a goal of their own, `m2-decimal-math`.
 - loosening any budget or re-recording an existing baseline;
 - any package;
 - anything that weakens a check, including any change to the float rule or a suppression of it;
