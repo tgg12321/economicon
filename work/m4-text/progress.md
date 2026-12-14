@@ -1807,3 +1807,9 @@ followed a *clear*, not every incremental glyph write.
 Ten tasks were planned and five were added here, so the goal has grown by half. From now on only a *Done when*
 item that is not met earns a new task (workflow doc, *Keep the goal the size it was approved at*); all four of
 T11 to T14 are such items, and T15 is the Gates item itself.
+
+The fast gate also went red once in this session on
+`Economicon.Quality.Tests.SamplePackNamesTests.NoTestFileButTheSampleDataPacksOwn_NamesOne` (3.8 s against the
+3 s limit for a fast test) while the full gate was still finishing, and was green on the next run. That is the
+load sensitivity the T2 entry already logged as a follow-up, in a test this branch only inherited through the
+merge from `main`.
