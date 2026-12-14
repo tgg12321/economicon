@@ -131,3 +131,137 @@ other test project was hammering the same disk. Nothing in T1 touched it. Follow
 files to ask four `Contains` questions, so it is I/O-bound by design and will sit near the limit on a busy
 PC again; reading each file once into a span and testing the four names against it, or moving the test to
 the slow tier, would settle it. Left alone here because it is outside this goal.
+
+## 2026-12-14 - T2: one defs database many worlds share, read at no cost, with its references hashed
+
+**What changed.** A world is handed the content its host loaded, and hands it on to its modules:
+`WorldBuilder.Defs` (optional, defaulting to `DefDatabase.None()`) reaches every module through
+`ModuleBuilder.Defs` and is kept on `World.Defs`. A module resolves the slots it starts from while it
+registers and keeps the database, so its systems read defs by slot and by `ContentRef` with no lookup and no
+allocation per tick, on the tick thread and on the workers a chunk job is split over. `DefDatabase.None()`
+is new on `Economicon.Content` for the world that was given no content. Nothing copies the database: eight
+worlds built from one load read the same def objects.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` green. Tests:
+`WorldDefsTests.Build_AWorldHandedALoadedDatabase_HandsThatSameDatabaseToItsModules`,
+`Build_AWorldHandedNoDefs_HandsItsModulesADatabaseOfNoDefs`,
+`Build_EightCoreLoadWorldsFromOneLoadedDatabase_ReadTheSameDefObjects` (eight `core-load` worlds on one
+scheduler read the same eight def objects: the databases are reference-equal and the distinct defs across all
+eight worlds number exactly the eight the pack holds),
+`WorldDefsAllocationTests.Advance_OfASystemReadingDefsBySlotAndByReference_AllocatesNothingOnTheTickThreadOrAnyWorker`
+at 1 and 8 threads (1,000 measured ticks after 100 of warm-up, 0 bytes on the calling thread and 0 on every
+worker), and
+`ContentRefInStateTests.Advance_OfWorldsStockingOneOtherGood_DiffersInTheTrailAtTheStoreAndTheComponentThatHoldIt`
+(a store column and an entity component each holding a reference: changing one reference in each changes the
+hash of exactly those two stores at those ticks, and two runs that do not differ hash the same).
+
+**The allocation test bites.** Adding `+ new long[1].Length` to the count the chunk job writes made it red at
+both thread counts, and at 8 threads it reported bytes on the calling thread *and* on the workers; reverted
+and green again. So the measurement covers real workers, not only the thread the test runs on.
+
+### Decision: how a world and its systems get the content database (T2, 2026-12-14)
+**Options:**
+- *A `Defs` accessor on `SystemContext`, read per tick.* `SystemContext` is a `readonly struct` copied into
+  every chunk a job runs (`src/Economicon.Sim/SystemContext.cs`), and it carries per-tick, per-system facts
+  (tick, seed, system, jobs, chunk size). The database is a per-process fact, so it would ride in every copy
+  for nothing, and a system would re-resolve the slots it starts from on every tick instead of once.
+- *A copy of the defs per world.* What Bevy does today with assets: `Assets<T>` is a per-world resource, and
+  its own design discussion records that assets must currently be **cloned** when they move between worlds,
+  with handle-backed sharing proposed to fix exactly that. Eight worlds would hold eight copies of content
+  nobody changes, and the count test would be eight times the defs.
+- *The database handed to each module while it registers (`ModuleBuilder.Defs`), kept on `World.Defs`.* Unity
+  DOTS treats content the same way: "Blob assets represent immutable binary data... Because blob assets are
+  immutable, it means that you can access them safely in parallel", with no concurrency checks at all because
+  read-only use is what they are for. It is also what this engine already does with a world's other
+  collaborators a module needs (`Log`, `Metrics`, `Profiler` all reach systems through `ModuleBuilder`).
+**Sources:** https://docs.rs/bevy_asset/ , https://github.com/bevyengine/bevy/discussions/18949 (assets are
+cloned between worlds today; `Arc`-backed handles proposed), https://github.com/bevyengine/bevy/issues/11266 ,
+https://docs.unity3d.com/Packages/com.unity.entities@1.3/manual/blob-assets-concept.html (all read this
+session). Measurements: the eight-worlds count test, the two allocation measurements above, and the bench
+numbers below.
+**Chosen:** `ModuleBuilder.Defs`, kept on `World.Defs`.
+
+What that means for each of the four questions T2 asks:
+
+- *How a world builder, and a test that builds a world directly, is given a database.* `WorldBuilder` takes
+  one through an optional `Defs` initializer; a host that loaded content sets it, and the roughly 38 places
+  that build a world without content build unchanged (A1). A mod's module is handed the same database the
+  base game's modules are, through the same property, so there is no path to content that only the base game
+  has.
+- *How a system in a world reads a def.* Its module keeps the database and resolves the slots it starts from
+  inside `Register`, then the system reads `defs.Get<TDef>(slot)` or `defs.Get<TDef>(reference)`. Both are an
+  array index behind a cast: no dictionary, no string, no allocation, and safe from several worlds' threads at
+  once because nothing writes to the database after the load closed it.
+- *What the state hash covers for a content reference.* A `ContentRef` is a dense slot in an 8-byte value, so
+  a table-store column of `ContentRef` and a component holding one are hashed by the same bytes as any other
+  column or component: the test above changes one reference in each and both stores' hashes change at that
+  tick. Dense slots mean nothing outside a run, which is why the hash trail is only ever compared between runs
+  of the same content; the string IDs travel in the ID table beside it.
+- *What a world does when given no database.* It gets `DefDatabase.None()`, an empty database (A4): `Count` is
+  0, every lookup by name fails and every slot read is refused. A module that needs content fails while it
+  registers, with the def's name in the message, rather than reading nothing every tick.
+
+**Speed, on this machine.** AMD Ryzen 9 9950X3D 16-Core Processor, x64, Windows, 16 logical processors, the
+agent job pinned to processors 16-31. `econ bench engine --json`, Release, twice:
+
+| | median | 99th percentile | max | bytes |
+|---|---|---|---|---|
+| `engine:core-load` run 1 | 1,987,700 ns | 2,305,400 ns | 2,455,400 ns | 0 |
+| `engine:core-load` run 2 | 2,008,500 ns | 2,241,200 ns | 2,459,000 ns | 0 |
+| stored baseline | 2,056,900 ns | 2,253,500 ns | 2,424,100 ns | 0 |
+| budget (M1) | 4,000,000 ns | 6,900,000 ns | 13,900,000 ns | 0 |
+
+`core-load` is inside its budget and on its baseline in both runs (median -3.4 % and -2.4 %, 99th percentile
++2.3 % and -0.5 %), with no hitch and nothing allocated: the field a world now carries costs it nothing per
+tick.
+
+Two plain runs of the whole suite disagreed about which *other* scenarios broke their budgets (run 1:
+`hash-load`, `content-read`, `publish-load`; run 2: `content-read`, `publish-load`, `publish-load-no-view`,
+`autosave-load`), which is contention on a shared PC rather than a change: the same build, minutes apart. So
+the branch was judged against `main` the way the comparison is built for (`src/Economicon.Cli/BenchComparison.cs`:
+both builds meet the same background load):
+
+`econ bench engine --against main --json`, base commit `52b50e4`, 12 pairs of alternating passes in separate
+processes, judged on the median pair ratio with a 5 % tolerance: **31 scenarios compared, 31 passed, 0
+failed**, none outside the tolerance. `engine:core-load` is 1.0074 of `main` (interval 0.993 to 1.035; base
+median 1,706,800 ns, head 1,719,500 ns), and the slowest scenario on this branch, `engine:rng-draws`, is
+1.0305 (interval 1.011 to 1.070) - a scenario this task does not touch. Nothing allocated in any of the 31.
+Under that load (24 full-suite passes back to back) individual runs on *both* builds break their own p99 and
+maximum budgets, `core-load` included (one head run of twelve at 9,724,100 ns p99); the quiet runs in the
+table above are what the budget is read from, and the pair ratios are what says the change costs nothing.
+
+**A game repo still builds against this engine, unchanged.** In `../tradegame-game` on `main` with nothing
+modified, `EngineRoot` pointed at this worktree: the gate is green (build 16.5 s, fast tests 6.8 s, guard scan
+0.2 s, 23.7 s total) and `git status --short` is still empty afterwards. The override was confirmed to take
+effect: `dotnet msbuild src/Game/Game.csproj -getProperty:EngineRoot` prints this worktree with the variable
+set and the normal engine checkout without it. So the new world field is optional for a game that loads no
+content yet (A1).
+
+**Looked at through the CLI.** `econ run scenarios/core-load.json --json` passes with the new field in place:
+exit 0, 200 ticks over 13 systems, no assertion failed and no error, and a replay written. `econ content
+validate samples/SampleBasePack/pack --json` is still `"ok":true` with one pack and no fault. `econ content
+ids` and `econ content def --id sample:group-001` over the same pack answer `"defsChecked":false` and "No def
+'sample:group-001' is loaded: the defs of this set were not checked": the engine's own module catalog brings
+no def types (T1), so the CLI reads no def of a game's pack yet. Seeing a world's content from the CLI is
+T3's (a scenario naming its packs) and T9's (the state query over a loaded world); until then the eight-worlds
+count test and the hash-trail test are what show the database inside a world.
+
+**Owner files changed, with reasons.**
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: three members a host and a module need to reach content -
+  `WorldBuilder.Defs` (get and init), `ModuleBuilder.Defs` and `World.Defs`.
+- `src/Economicon.Content/PublicAPI.Unshipped.txt`: `DefDatabase.None()`, the database a world runs on when
+  its host loaded no content.
+- No `.verified.*` golden and no committed hash trail moved: `git diff --name-only origin/main...HEAD` lists
+  none, and the trail tests of worlds built without content still hash as before, because a world handed no
+  database behaves exactly as it did (A1, A4).
+- `benchmarks/baselines.jsonl` is untouched: nothing was re-recorded.
+
+**Notes for review this task added.** The two `PublicAPI.Unshipped.txt` lines above. (The two renamed tests in
+the notes are T1's and have their reason in T1's entry.) One existing test changed with it:
+`DefDatabaseTests.Database_HasNoPublicMemberThatCouldChangeItAfterItIsBuilt` pins the list of what the
+database offers, and the task adds `DefDatabase.None()` to it, so the list names it; the test's point - that
+no public member can change a built database - is unchanged, since `None` is static and returns a new one.
+
+**Follow-ups.** `StockModule` lives in the Sim tests and is the first module there that reads content; when
+T3 gives a scenario its packs, the same module shape is what a scenario-driven world will want, so it may be
+worth moving next to the sample pack rather than copying it.

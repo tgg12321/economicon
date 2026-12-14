@@ -32,3 +32,18 @@ file for no gain.
 **Chosen:** T8 confirms the scenario appears in the job's output and changes `nightly.yml` only if it does
 not, with the evidence either way in progress.md.
 **To change it later:** Adding a step to the workflow is a one-line change with a reason in progress.md.
+
+## A4 (T2, 2026-12-14): A world given no content gets its own empty database, not one shared copy
+**Question:** What does a world built without a content database read from, and where does that empty
+database come from?
+**Options:** A single shared empty database held in a static field reads best and costs nothing, but the
+determinism rule forbids changeable static state in a simulation assembly and the analyzer rejects a static
+field of a class type outright (ECON0102: it cannot prove the object behind it never changes). A method that
+makes a fresh empty database per world costs one small object at build time, never per tick, and matches how
+the rules database already does it (`CompiledRules.None()`). Throwing instead would force all 38 existing
+world-building sites to hand one in, which A1 already ruled out.
+**Chosen:** `DefDatabase.None()`, a method that returns a new empty database, as the builder's default. A
+world given no content reads a database with no defs in it: `Count` is 0 and any lookup by name fails, so a
+system that expects content fails loudly at registration rather than silently reading nothing per tick.
+**To change it later:** If the analyzer ever gains a way to prove an instance frozen, the method can return
+one shared instance with no change to any caller.
