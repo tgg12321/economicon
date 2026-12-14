@@ -1345,3 +1345,6 @@ and per-texture decode and upload times.
   `PublicationAllocationTests.Advance_WithPublicationsSubscribed` as a load flake outside this goal.
 - The macos CI job was cancelled by matrix fail-fast rather than run, so the next green run must be checked
   for all three OS jobs, not two.
+- The fast gate also went red once this session on `SamplePackNamesTests.NoTestFileButTheSampleDataPacksOwn_NamesOne`
+  (5.6 s against the 3 s bound); run alone it takes 111 ms and the next fast gate was green in 44.2 s. The
+  file is not one this goal touches, so it joins the load flakes above.
