@@ -619,6 +619,13 @@ because a game or a mod's module needs to name the def type it is writing defs o
   one fast run on this busy PC and failed the 3 s fast-tier limit; it runs in 67 ms on its own and has nothing
   to do with content. Timing noise, but it is the second-slowest fast test and a candidate for a smaller
   texture.
+- Two fast tests failed the 3 s fast-tier limit on separate runs in this session while the gate ran four
+  projects at once on this busy PC, each an order of magnitude under the limit on its own:
+  `TextureUploadTests.Upload_AtTheSmallestPerFrameShare_...` at 3.1 s against 67 ms, and
+  `tests/Economicon.Cli.WithoutSdl.Tests/WithoutSdlTests.cs`
+  `Verb_ThatDrawsNothing_RunsWithSdlUnloadable("rules","samples")` at 3.2 s against 306 ms. Both passed on
+  a rerun. Neither is slow; what is brittle is measuring a per-test wall clock while the rest of the suite
+  competes for the same cores. Worth a look at how the limit is measured rather than at either test.
 
 ### Decision: what def holds a tunable's default, when a pack's value is applied, and what a world does without one (T5, 2026-12-14)
 **Options:**
