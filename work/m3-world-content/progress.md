@@ -369,3 +369,154 @@ only when given) and `src/Economicon.Content/PackSet.cs:63-90`.
 scenario file is in, at scenario format version 3, with load order left to `PackOrder` and no player order
 handed in. The engine's own scenarios stay at format 2 and name no pack for now, because the engine's modules
 register no def types; T4 is where a shipped scenario first names the sample base pack.
+
+## 2026-12-14 - T4: the engine's own numbers for a world are a def of the base pack
+
+The six numbers a world is built on - how wide a chunk of parallel work is, how often a store is hashed, and
+how large its command, payload-byte and event rings are - are now a def type the engine brings and a pack
+writes the values of. A world built over content runs on the pack's numbers; the sample data mod patches one
+of them and the world runs on the patched value, with neither the host nor the engine knowing the mod is
+there.
+
+**What changed.**
+- `WorldSettingsDef` (in `Economicon.Content`) holds `chunkSize`, `storeHashInterval`, `commandCapacity`,
+  `commandPayloadByteCapacity`, `commandPayloadByteLimit` and `eventCapacity`, every field `required` so a
+  pack that writes the def writes all of it and no field has two possible sources. Every field is `long`
+  because a def file cannot hold an `int` (`DefTypeRegistry.Add` rejects the type); the int range is checked
+  at the content boundary, not on any read path.
+- `WorldSettingsModule` (in `Economicon.Sim`) registers the type as `engine:world-settings` under the
+  reserved `engine` pack ID, through `IModule.RegisterDefTypes` - the same call a mod's module uses. It is in
+  `ModuleCatalog.OfTheEngine`, so every `econ` verb and every scenario that names the engine's modules can
+  bind the def.
+- `WorldBuilder.Defs`'s init accessor finds the def once with the new `DefDatabase.TheOnly<TDef>()` and keeps
+  it; the six settings properties return the def's value when one was found and the host's number when none
+  was. The range check runs there too, so a def naming a chunk size of 0 is refused when the content is
+  handed in, naming the field and saying the loaded content named it.
+- `DefDatabase.TheOnly<TDef>()` scans the slots in load order and returns the single def of that type, null
+  when there is none, and refuses a second one naming both by `pack:name` - "patch the one the base pack
+  declares instead of adding another". T5 needs the same lookup for the tunable defaults.
+- `samples/SampleBasePack/pack/defs/world.json` writes `sample:world` with all six values;
+  `samples/SampleDataMod/pack/defs/changes.json` patches its `chunkSize` to 128 and leaves the rest.
+- `OnePlayerSession.Over` takes the world's command payload byte limit and `PlayedWorld.Of` passes it, so a
+  session's command log is sized for the world the content built and not for the builder's default.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 42.1s** (build 12.5s, tests (fast) 25.5s,
+guard scan 4.1s), after three red rounds whose causes are below. The tests that carry the task:
+- `WorldSettingsContentTests.Builder_HandedTheSampleBasePack_ReadsEverySettingTheDefWritesAndNotTheOnesItsHostNamed`
+  and `...Build_AWorldHandedTheSampleBasePack_CarriesThePacksChunkSizeAndHashInterval` - the pack's 64/3 and
+  not the host's 16/1, so a world over content runs on the pack and never on the builder's constants.
+- `WorldSettingsContentTests.Build_AWorldHandedNoDefs_KeepsEverySettingItsHostNamed` - the fallback.
+- `WorldSettingsContentTests.Build_AWorldWhoseContentNamesAChunkSizeOfNone_IsRefusedSayingContentNamedIt` and
+  `...Builder_HandedContentHoldingTwoWorldSettingsDefs_IsRefusedNamingBoth` - the two refusals.
+- `SampleDataModWorldSettingsTests.Build_AWorldHandedTheBasePackAndThenTheMod_RunsOnTheChunkSizeTheModPatchedIn`
+  - base pack plus data mod gives 128. Its pair, the base pack alone giving 64, is the second test above; the
+  two cannot sit in one file because `SamplePackNamesTests.NoTestFileButTheSampleDataPacksOwn_NamesOne`
+  allows only a file named for the mod to name it.
+- `RunCommandTests.Run_WithAWorldSettingOnlyContentNames_ExitsTwo` - a scenario writing `chunkSize` in its
+  settings block is refused by name. This is the one-source proof: `ScenarioSettingsJson` carries
+  `[JsonUnmappedMemberHandling(Disallow)]` and has no field for any of the six, so no scenario can set one.
+- `SampleDataModDefPrintTests.ContentDef_TheWorldSettingsTheDataModPatched_PrintsEachFieldWhereItsValueCameFrom`
+  - six cases: `chunkSize` 128 from `sample.mod`, `defs/changes.json`, line 60, and the five the mod left
+  alone from `sample`, `defs/world.json`, lines 10-14.
+- `SimStaticStateTests` still finds no static field that could change in `Economicon.Sim.dll`.
+
+**What I looked at, not only the tests.** `econ content validate` over the two sample packs, through the
+catalog that has the sample pack's own module as well as the engine's (`SampleDataModValidateTests`), exits 0
+and reports:
+
+```
+{"ok":true,"gameVersion":null,"gameVersionsChecked":false,"defsChecked":true,"packs":{"total":2,"skipped":0,
+"limit":50,"shown":[{"id":"sample","version":"1.0.0","dependencies":[],"reason":"id-tie-break","follows":null,
+"carriesCode":false},{"id":"sample.mod","version":"1.0.0","dependencies":[{"id":"sample","versions":null}],
+"reason":"follows-dependency","follows":"sample","carriesCode":false}]},"errors":{"total":0,"skipped":0,
+"limit":50,"shown":[]}}
+```
+
+Run through the shipped binary instead -
+`dotnet run --project src/Economicon.Cli -- content validate samples/SampleBasePack/pack samples/SampleDataMod/pack --json`
+- it exits 0 but reports `"ok":false` with 13 `unknown-def-type` errors, every one for `sample:thing` or
+`sample:group`: those types come from the sample pack's own module, which the engine does not ship and which
+only a scenario or a test naming it can supply (A5, T3). **No error names `engine:world-settings`** - the
+engine's own def type binds through the shipped catalog, which is the thing this task adds. And
+`econ content def sample:world --json` over the two packs prints each field with the pack, file and line its
+value came from, which is how an agent or a modder sees that a world's chunk size really came from the mod.
+No `.verified.*` golden covers `content validate` output (those tests parse the JSON), so there was no golden
+to update for it.
+
+**No committed hash trail moved.** `git diff --stat main -- scenarios/` is empty and the only changed
+`.verified.*` file on the branch is T3's `RunRefusedJson.verified.txt`: the engine's shipped scenarios name no
+pack, so none of them reads a world-settings def and none of their hashes could change.
+
+**Three red rounds and what they were.** (1) ~15 CLI tests faulted with `unknown-def-type: engine:world-settings`
+- every catalog that binds defs needs the module, so it went into `ModuleCatalog.OfTheEngine` and the twelve
+CLI test catalogs; three CLI tests had been using `OfTheEngine` as their "no module brings a def type"
+fixture and now needed a catalog of their own. (2) `SimStaticStateTests` found the generated
+`JsonSerializerContext`'s static fields and the module's `static readonly DefType` in `Economicon.Sim.dll` -
+fixed by the placement decision below and by making `DefType` a property. (3) `SamplePackNamesTests` caught
+`tests/Economicon.Sim.Tests/SampleContent.cs` naming `SampleDataMod` - the mod's folder and the test over it
+moved to `SampleDataModWorldSettingsTests.cs`, and `SampleContent.Of(params string[] folders)` stayed generic.
+
+**Notes for review this task added.** Two renamed CLI tests,
+`ContentRules_WithNoDefTypesHandedIn_SaysTheDefsWereNotCheckedAndListsNoRule` and
+`ContentValidate_WithNoDefTypesHandedIn_ExitsZero_AndSaysTheDefsWereNotChecked`: the engine's catalog now
+brings a def type, so "no def types handed in" no longer describes what they set up - they are
+`..._WithNoModuleBringingDefTypes_...` and assert the same behavior over a catalog of one module that
+registers nothing. `src/Economicon.Content/PublicAPI.Unshipped.txt`: `WorldSettingsDef` and
+`DefDatabase.TheOnly`. `src/Economicon.Sim/PublicAPI.Unshipped.txt`: `WorldSettingsModule`, and its `DefType`
+became a get-only property. (`RunRefusedJson.verified.txt` is T3's note, with its reason in that entry.)
+
+**Departure from what T3's entry said.** T3 wrote that the engine's own scenarios would name the sample base
+pack from T4. They do not, and should not: the engine ships no content pack at all (`engine` is a reserved
+pack ID with no files of its own), and the sample packs are test fixtures that are not published beside the
+engine's scenarios. A shipped scenario naming one would tie the engine's own runs to a fixture and move their
+hash trails for no gain. A game's scenarios name the game's base pack; the engine's name none, and the
+builder's numbers stand for them.
+
+**Follow-ups.** A game's base pack is expected to write the world-settings def, but nothing yet tells a game
+maker that the engine's numbers stand when it does not - that belongs with the pack-authoring documentation,
+not here. `checkpointInterval`, `hashTickCapacity` and `timedTickCapacity` stay the host's and are not defs
+(see the decision below); if a game ever wants them in content, they would follow the same shape.
+
+### Decision: which world numbers become defs, where the def type lives, and what a world does without one (T4, 2026-12-14)
+**Options:**
+- **Which numbers.** All nine of the builder's settings, or only the ones that describe the world itself.
+  Chosen: six. `checkpointInterval` is how often *a run* writes a checkpoint, and `hashTickCapacity` and
+  `timedTickCapacity` size the buffers *a host reads back* (`ScenarioRun` pins both to 1) - all three are
+  properties of the program driving the world, not of the world, and a mod has no business setting how often
+  the host you are running under saves. Putting them in content would also give each of them two sources,
+  which is exactly what the goal forbids. The six that stayed all describe the world's own shape and cost.
+- **Where the def type lives.** Beside the world in `Economicon.Sim`, or beside the registry that reads it in
+  `Economicon.Content`. The record and its compiler-written metadata are in Content: `[JsonSerializable]`
+  emits a `JsonSerializerContext` as static fields, and `Economicon.Sim.dll` must hold no static field that
+  could change (`SimStaticStateTests`, the determinism rule). The module stays in Sim, where the world is,
+  with `DefType` a property and not a `static readonly` field for the same reason. Rejected: registering the
+  type from `samples/SampleBasePack`'s own module, which would make the engine's own def type arrive through
+  a pack and register twice whenever both modules load; and relaxing the static-state test, which is the
+  owner's call and would cost the guarantee the whole simulation tier rests on.
+- **What a world does when no loaded pack writes the def.** Refuse the build, or keep the numbers the host
+  named. Chosen: the host's numbers stand. Every world the engine's own scenarios, benchmarks and ~38
+  existing `new WorldBuilder` sites build loads no content at all, and a world that cannot be built without a
+  pack would make the engine unusable without one. For a mod this is the better answer too: it patches the
+  def its game's base pack ships, and where a game ships none, the engine's numbers are what it is patching
+  away from. Refusing would also mean the engine could not run its own scenarios, which is where the
+  departure above comes from.
+- **How the def reaches the world.** Look it up on each read, or resolve it once. Resolved once, in the
+  `Defs` init accessor: one O(slot count) scan in load order per builder, at the moment the host hands the
+  content in, and nothing on any read path. A per-read lookup would put a database scan behind
+  `world.ChunkSize`, which the tick loop reads.
+- **Finding the def among many.** A new `DefDatabase.TheOnly<TDef>()` rather than a first-wins scan. A first
+  wins would silently ignore a second pack's def; `TheOnly` names both and says to patch instead. This is the
+  bug the second refusal test catches: a world reading the engine's settings off the first pack that wrote
+  them would load a mod's patch, resolve it, and then build from somebody else's def.
+
+**Sources:** in this repo, `src/Economicon.Content/DefTypeRegistry.cs` (the field types a def may hold - no
+`int`), `src/Economicon.Testing/StaticState.cs` and `tests/Economicon.Sim.Tests/SimStaticStateTests.cs` (what
+the simulation assembly may hold), `src/Economicon.Cli/ScenarioSettingsJson.cs` (the scenario's settings
+block, `JsonUnmappedMemberHandling.Disallow`, no world-setting field), `src/Economicon.Sim/ScenarioRun.cs`
+(hash and timed tick capacities pinned to 1), and `src/Economicon.Content/PackOrder.cs` (the load order a
+patch and the def it patches are resolved in). The measurements are the tests named above; nothing here
+needed a benchmark, as the resolve happens once per builder and the read path is unchanged.
+
+**Chosen:** six settings as one `engine:world-settings` def, the record in `Economicon.Content` and the module
+in `Economicon.Sim`, resolved once when the content is handed to the builder, with the host's numbers standing
+when no pack wrote the def and a refusal naming the field when a pack wrote one no world can hold.

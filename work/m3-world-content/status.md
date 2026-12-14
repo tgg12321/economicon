@@ -1,3 +1,3 @@
-**Now:** A run can name the content packs its world reads; 3 of 9 steps done
+**Now:** A mod can now change the engine's own numbers for a world; 4 of 9 steps done
 **Health:** on-track
-**Updated:** 2026-12-14T21:09:00Z
+**Updated:** 2026-12-14T22:28:00Z
