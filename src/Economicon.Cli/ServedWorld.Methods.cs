@@ -14,11 +14,22 @@ internal sealed partial class ServedWorld
     private (string Name, ControlMethod Method)[] TheMethodsOverTheRun() =>
     [
         ("host:stop", Stop),
+        ("world:state-hash", StateHash),
         ("world:step", Step),
         ("world:tick", Tick),
     ];
 
     private void Tick(in ControlRequest _, Utf8JsonWriter result) => WriteWhereTheWorldIs(result);
+
+    // How an agent checks that two runs of the same requests left the same world (visibility rule): the hash
+    // of the state as it stands, not of the tick the run last closed, so it answers for a world between ticks.
+    private void StateHash(in ControlRequest _, Utf8JsonWriter result)
+    {
+        result.WriteStartObject();
+        result.WriteNumber("tick"u8, _run.TicksRun);
+        ReportJson.Hash(result, "stateHash", _run.World.StateHashNow());
+        result.WriteEndObject();
+    }
 
     private void Step(in ControlRequest _, Utf8JsonWriter result)
     {

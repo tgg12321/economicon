@@ -30,6 +30,12 @@ internal sealed record ConnectionFile(int FormatVersion, string RunId, string En
     // What FileStream itself takes as a buffer when it is given no size of its own.
     private const int WriteBufferBytes = 4096;
 
+    // The name the file is written under before it is renamed into place: a client watching the run folder
+    // may try to read control.json the moment it appears, and a file that is created and then filled is for
+    // that moment empty and locked against readers. A rename is one step, so the name never names a
+    // half-written file.
+    private const string WhileItIsWritten = Name + ".writing";
+
     /// <summary>A token of this run's own, which no other run of this or any other scenario shares.</summary>
     public static string NewToken() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(TokenBytes));
 
@@ -43,9 +49,16 @@ internal sealed record ConnectionFile(int FormatVersion, string RunId, string En
         ArgumentNullException.ThrowIfNull(folder);
 
         var file = new ConnectionFile(Format, folder.RunId, endpoint, token);
-        using var stream = CreateForTheCurrentUserOnly(folder.PathOf(Name));
-        using var written = new Utf8JsonWriter(stream);
-        JsonSerializer.Serialize(written, file, EconJsonContext.Default.ConnectionFile);
+        var beingWritten = folder.PathOf(WhileItIsWritten);
+        using (var stream = CreateForTheCurrentUserOnly(beingWritten))
+        using (var written = new Utf8JsonWriter(stream))
+        {
+            JsonSerializer.Serialize(written, file, EconJsonContext.Default.ConnectionFile);
+        }
+
+        // The permissions went on at creation and travel with the file, so what appears under the final name
+        // is already closed to other users.
+        File.Move(beingWritten, folder.PathOf(Name));
     }
 
     /// <summary>

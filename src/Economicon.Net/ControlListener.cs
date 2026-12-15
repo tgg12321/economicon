@@ -29,6 +29,10 @@ public sealed class ControlListener : IDisposable
 {
     private const string PipeScheme = "pipe://";
 
+    // Room for a handful of requests or answers of the size a method's arguments and results take, so the
+    // usual exchange never waits on the other side's reads. See NewPipeInstance.
+    private const int BufferBytes = 4096;
+
     // One pipe instance is open at a time so the name exists from Start, with no cap on how many clients a
     // host serves over its life; a client that arrives in the moment between one connection and the next
     // instance is told the pipe is busy and retries, which is what NamedPipeClientStream.ConnectAsync does.
@@ -142,11 +146,18 @@ public sealed class ControlListener : IDisposable
 
     // Byte mode, not message mode: a Unix-domain socket carries no message boundaries, so the parser frames
     // its own requests (T2) and the two operating systems take the same path.
+    //
+    // The buffers are given a size because the default is none: with a pipe of no buffer every write waits
+    // for the other side to read it, so a host answering one request cannot be read while the same client is
+    // writing the next, and a client with two requests in flight deadlocks against its own answer
+    // (work/m2-control-api/progress.md, T3). A loopback socket has the kernel's buffers already.
     private static NamedPipeServerStream NewPipeInstance(string name) =>
         new(
             name,
             PipeDirection.InOut,
             NamedPipeServerStream.MaxAllowedServerInstances,
             PipeTransmissionMode.Byte,
-            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly,
+            BufferBytes,
+            BufferBytes);
 }

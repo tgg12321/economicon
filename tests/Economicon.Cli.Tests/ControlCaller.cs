@@ -17,6 +17,9 @@ internal sealed class ControlCaller : IDisposable
 {
     private const string PipeAddress = "pipe://";
 
+    // Long enough to outlast the publishing of a file, short enough to stay a fast test.
+    private static readonly TimeSpan WhileAServeHoldsIt = TimeSpan.FromSeconds(5);
+
     private readonly Stream _stream;
     private readonly string _token;
 
@@ -29,11 +32,26 @@ internal sealed class ControlCaller : IDisposable
     /// <summary>Connects to the world served out of this run folder.</summary>
     public static ControlCaller ConnectTo(string runFolder)
     {
-        using var file = JsonDocument.Parse(
-            File.ReadAllText(Path.Combine(runFolder, ConnectionFile.Name)));
+        using var file = JsonDocument.Parse(ConnectionFileIn(runFolder));
         return ConnectTo(
             file.RootElement.GetProperty("endpoint").GetString()!,
             file.RootElement.GetProperty("token").GetString()!);
+    }
+
+    /// <summary>
+    /// The text of the connection file in this run folder, waiting out the moment in which a serve that is
+    /// putting it there or taking it away holds it.
+    /// </summary>
+    public static string ConnectionFileIn(string runFolder)
+    {
+        var path = Path.Combine(runFolder, ConnectionFile.Name);
+        string? text = null;
+        if (!SpinWait.SpinUntil(() => (text = TheFileIfItOpens(path)) is not null, WhileAServeHoldsIt))
+        {
+            throw new TimeoutException($"'{path}' stayed unreadable: no world is being served out of it.");
+        }
+
+        return text!;
     }
 
     /// <summary>Connects to an address a connection file named, which may be one no host serves any more.</summary>
@@ -43,8 +61,7 @@ internal sealed class ControlCaller : IDisposable
     /// <summary>The address the connection file in this run folder names.</summary>
     public static string AddressOf(string runFolder)
     {
-        using var file = JsonDocument.Parse(
-            File.ReadAllText(Path.Combine(runFolder, ConnectionFile.Name)));
+        using var file = JsonDocument.Parse(ConnectionFileIn(runFolder));
         return file.RootElement.GetProperty("endpoint").GetString()!;
     }
 
@@ -117,5 +134,21 @@ internal sealed class ControlCaller : IDisposable
         var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
         socket.Connect(new IPEndPoint(IPAddress.Loopback, port));
         return new NetworkStream(socket, ownsSocket: true);
+    }
+
+    // Windows publishes a file by renaming it into place and withdraws it by unlinking it, and for the
+    // moment either takes, the name is there and opening it says the file is in use by another process
+    // (measured: 2,267 of 20,000 reads of a file renamed into place and deleted again, progress.md T3).
+    // A client waits that moment out; so does one that arrives before the serve has written the file at all.
+    private static string? TheFileIfItOpens(string path)
+    {
+        try
+        {
+            return File.ReadAllText(path);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
     }
 }
