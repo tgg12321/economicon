@@ -26,6 +26,12 @@ public class GamepadInputTests
     private JsonLinesLog _log;
     private EventPump _pump;
 
+    // SDL reads the pads the machine itself has, and the owner games on this PC while agents work, so a real
+    // controller may be plugged in while these run. The first frame below takes in whatever the machine
+    // reports and this holds how many of those there were; every count below is the pads the test injected
+    // on top of them, so the fixture reads the same on a PC with a pad and on a build server with none.
+    private int _padsTheMachineReports;
+
     [OneTimeSetUp]
     public void CreateTheAppAHiddenWindowAndThePump()
     {
@@ -34,6 +40,9 @@ public class GamepadInputTests
         _logged = new MemoryStream();
         _log = new JsonLinesLog(_logged, world: 1, LogLevel.Information);
         _pump = new EventPump(_app, _log.CreateLogger("economicon.platform.input"));
+
+        _pump.NextFrame();
+        _padsTheMachineReports = _pump.Input.GamepadCount;
     }
 
     [OneTimeTearDown]
@@ -74,7 +83,7 @@ public class GamepadInputTests
             Assert.That(arrived.Name, Is.EqualTo(PadName));
             Assert.That(arrived.Connected, Is.True);
             Assert.That(arrived.WasAdded, Is.True);
-            Assert.That(_pump.Input.GamepadCount, Is.EqualTo(1));
+            Assert.That(_pump.Input.GamepadCount, Is.EqualTo(_padsTheMachineReports + 1));
         });
     }
 
@@ -85,7 +94,7 @@ public class GamepadInputTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_pump.Input.GamepadCount, Is.Zero);
+            Assert.That(_pump.Input.GamepadCount, Is.EqualTo(_padsTheMachineReports));
             Assert.That(_pump.Input.FindGamepad(pad.Id), Is.Null);
         });
     }
@@ -128,7 +137,7 @@ public class GamepadInputTests
         Assert.Multiple(() =>
         {
             Assert.That(_pump.Input.FindGamepad(pad.Id), Is.Null);
-            Assert.That(_pump.Input.GamepadCount, Is.Zero);
+            Assert.That(_pump.Input.GamepadCount, Is.EqualTo(_padsTheMachineReports));
         });
     }
 
@@ -168,7 +177,7 @@ public class GamepadInputTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_pump.Input.GamepadCount, Is.EqualTo(2));
+            Assert.That(_pump.Input.GamepadCount, Is.EqualTo(_padsTheMachineReports + 2));
             Assert.That(_pump.Input.FindGamepad(one.Id)!.IsButtonHeld(GamepadButton.South), Is.True);
             Assert.That(_pump.Input.FindGamepad(two.Id)!.IsButtonHeld(GamepadButton.South), Is.False);
             Assert.That(_pump.Input.FindGamepad(two.Id)!.Name, Is.EqualTo("Second test pad"));
@@ -342,7 +351,7 @@ public class GamepadInputTests
             Assert.That(said[0], Does.Contain("Economicon test wheel"));
             Assert.That(said[0], Does.Contain(wheel.Id.Number.ToString(CultureInfo.InvariantCulture)));
             Assert.That(_pump.Input.FindGamepad(wheel.Id), Is.Null);
-            Assert.That(_pump.Input.GamepadCount, Is.Zero);
+            Assert.That(_pump.Input.GamepadCount, Is.EqualTo(_padsTheMachineReports));
             Assert.That(LinesLogged()[before.Length..], Has.Length.EqualTo(1), "nothing more in the next frame");
         });
     }

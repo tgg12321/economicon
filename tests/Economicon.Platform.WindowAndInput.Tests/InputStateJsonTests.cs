@@ -39,6 +39,11 @@ public class InputStateJsonTests
     private InjectedInput _injected;
     private InjectedDevice _pad;
 
+    // SDL reads the pads the machine itself has, and the owner games on this PC while agents work, so a real
+    // controller may be plugged in while these run. The first frame below takes in whatever the machine
+    // reports, before the test's own pad is plugged in, and this holds how many of those there were.
+    private int _padsTheMachineReports;
+
     [OneTimeSetUp]
     public void CreateTheAppAHiddenWindowThePumpAndAGamepad()
     {
@@ -46,6 +51,9 @@ public class InputStateJsonTests
         _window = new Window(_app, Title, Width, Height);
         _pump = new EventPump(_app);
         _injected = new InjectedInput(_window);
+        _pump.NextFrame();
+        _padsTheMachineReports = _pump.Input.GamepadCount;
+
         _pad = new InjectedDevice(_app, PadName);
         _pump.NextFrame();
     }
@@ -171,12 +179,12 @@ public class InputStateJsonTests
         using var state = StateOfTheFrame();
 
         var pads = state.RootElement.GetProperty("gamepads");
-        var pad = pads[0];
+        var pad = TheInjectedPad(pads);
         var buttons = pad.GetProperty("buttons");
         var axes = pad.GetProperty("axes");
         Assert.Multiple(() =>
         {
-            Assert.That(pads.GetArrayLength(), Is.EqualTo(1));
+            Assert.That(pads.GetArrayLength(), Is.EqualTo(_padsTheMachineReports + 1));
             Assert.That(pad.GetProperty("id").GetUInt32(), Is.EqualTo(_pad.Id.Number));
             Assert.That(pad.GetProperty("name").GetString(), Is.EqualTo(PadName));
             Assert.That(pad.GetProperty("connected").GetBoolean(), Is.True);
@@ -195,7 +203,9 @@ public class InputStateJsonTests
     {
         using var state = StateOfTheFrame();
 
-        Assert.That(state.RootElement.GetProperty("gamepads").GetArrayLength(), Is.EqualTo(1));
+        Assert.That(
+            state.RootElement.GetProperty("gamepads").GetArrayLength(),
+            Is.EqualTo(_padsTheMachineReports + 1));
     }
 
     // Compact, because a frame report and the control API carry it over a wire and an agent reads it with a
@@ -306,6 +316,11 @@ public class InputStateJsonTests
         InputStateJson.Write(_pump.Input, output);
         return Encoding.UTF8.GetString(output.ToArray());
     }
+
+    // A pad the machine itself has stands in the state beside the injected one, so the test's pad is picked
+    // out by the id it was plugged in under rather than by its place in the list.
+    private JsonElement TheInjectedPad(JsonElement pads) =>
+        pads.EnumerateArray().Single(pad => pad.GetProperty("id").GetUInt32() == _pad.Id.Number);
 
     private static string[] Names(JsonElement of, string set) =>
         [.. of.GetProperty(set).EnumerateArray().Select(name => name.GetString() ?? "")];

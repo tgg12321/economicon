@@ -876,3 +876,34 @@ pins the set exactly and still forbids a fourth engine assembly.
 - `CatalogueModule.WidgetsListed()` builds its two-ID array on each of the three calls the build makes,
   because a sim-tier assembly cannot hold a static array (ECON0102). At two IDs and registration only this is
   the cheapest thing that works.
+
+## 2026-12-14 - the gamepad tests, red because a real controller is plugged into this PC
+
+**What happened.** The fast check went red right after T7 was committed, in an area T7 never touches: five
+tests in `GamepadInputTests` and two in `InputStateJsonTests` (`tests/Economicon.Platform.WindowAndInput.Tests`).
+The same tree was green twenty minutes earlier. `Get-PnpDevice -PresentOnly` lists a present HID game
+controller and the failing state named it: "DualSense Wireless Controller". Both fixtures create
+`new App(createGpuDevice: false, readGamepads: true)`, which reads every pad SDL reports, so the owner's pad
+stood in the input state beside the injected virtual ones. Every failure was exactly one pad too many
+(`GamepadCount` 1 instead of 0, 2 instead of 1, 3 instead of 2; `gamepads` holding 2 entries instead of 1, with
+the real pad first in the list, so `pads[0]` read the DualSense's id, name, buttons and axes).
+
+**The fix.** Both fixtures now count the pads they inject, on top of whatever the machine itself reports: a
+first `NextFrame()` in `[OneTimeSetUp]` takes the machine's pads in and `_padsTheMachineReports` holds how many
+there were, and the counts read `_padsTheMachineReports`, `+ 1` or `+ 2`. In `InputStateJsonTests` the pad is
+also picked out of the JSON by the id it was plugged in under (`TheInjectedPad`) instead of by its place in the
+list, and its own frame is injected after the machine's pads have arrived. Nothing was skipped, deleted or
+loosened: each assertion is still exact, and all five behaviours (a pad arrives, is there only after a frame,
+goes on unplug, is held per pad, and a device that is no gamepad is said once and counted never) still fail if
+the engine breaks them. This is `docs/agents/workflow.md`'s own rule: "Never assume a quiet machine: a check
+that only holds on an idle PC is wrong." A test that passes only while nothing is plugged into the owner's
+gaming PC was wrong.
+
+**Evidence.** `dotnet test tests/Economicon.Platform.WindowAndInput.Tests` - 175 passed, 0 failed, with the
+DualSense still plugged in (before: 7 failed). `pwsh -NoProfile -File scripts/check.ps1` - GREEN in 33.9s
+(build 8.1s, tests (fast) 22.6s, guard scan 3.2s), the same five pre-existing notes and no new one.
+
+**Follow-up.** `econ`'s own headless input replay (`src/Economicon.Cli/InputFrameLoad.cs`) uses the same
+`InjectedDevice` against the same real SDL, so a replay run on a PC with a controller plugged in sees that
+controller in its input state too. Whether a replay should ignore the machine's own devices belongs to the
+input goal, not here.
