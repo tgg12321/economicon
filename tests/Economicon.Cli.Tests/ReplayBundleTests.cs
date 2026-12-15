@@ -21,6 +21,12 @@ public class ReplayBundleTests
     // A run a system threw in is the engine's failure, not a check of the run's, and so is its playback.
     private const int EngineError = 3;
 
+    // A workshop with room for everything the run builds keeps its rule on every tick, and one with room for
+    // a single widget breaks it on the first tick that builds two.
+    private const long RoomToSpare = long.MaxValue;
+    private const long NoRoomAtAll = 1;
+    private const int TheTickTooLittleRoomBreaks = 1;
+
     // The tick the throwing module throws on, which is before the workshop's rule would break.
     private const int TheTickTheSystemThrows = 1;
 
@@ -151,6 +157,54 @@ public class ReplayBundleTests
             Assert.That(met.Invariant.ToString(), Is.EqualTo(fromTheStart.GetProperty("rule").GetString()));
             Assert.That(met.Module.ToString(), Is.EqualTo(fromTheStart.GetProperty("module").GetString()));
             Assert.That(met.Message, Is.EqualTo(fromTheStart.GetProperty("message").GetString()));
+        });
+    }
+
+    /// <summary>
+    /// The bundle of a run whose rule broke, played back where that rule holds: no tick of the playback
+    /// fails, so the verb says the failure did not come back, says how far it played with nothing failing,
+    /// and still leaves the shell a failed check.
+    /// </summary>
+    [Test]
+    public void Replay_OfABundleWhoseFailureDoesNotComeBack_FailsSayingNothingFailedInstead()
+    {
+        TheFailedRunOf(TheWorkshopScenario(), TheCatalog(capacity: Capacity));
+
+        var exitCode = ReplayTheBundle(TheCatalog(capacity: RoomToSpare), out var output, out _);
+
+        var answer = JsonDocument.Parse(output).RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ScenarioFailed), output);
+            Assert.That(answer.GetProperty("matched").GetBoolean(), Is.False);
+            Assert.That(answer.GetProperty("differed").GetString(), Does.Contain("nothing failing"));
+            Assert.That(answer.GetProperty("differed").GetString(), Does.Contain(TheRule));
+        });
+    }
+
+    /// <summary>
+    /// The bundle of a run whose rule broke, played back where the same rule breaks on an earlier tick: the
+    /// verb says the failure did not come back and names both the failure the bundle records and the one it
+    /// met instead, with their ticks.
+    /// </summary>
+    [Test]
+    public void Replay_OfABundleWhoseFailureComesBackDifferently_FailsSayingWhatItMetInstead()
+    {
+        TheFailedRunOf(TheWorkshopScenario(), TheCatalog(capacity: Capacity));
+
+        var exitCode = ReplayTheBundle(TheCatalog(capacity: NoRoomAtAll), out var output, out _);
+
+        var answer = JsonDocument.Parse(output).RootElement;
+        var differed = answer.GetProperty("differed").GetString();
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ScenarioFailed), output);
+            Assert.That(answer.GetProperty("matched").GetBoolean(), Is.False);
+            Assert.That(answer.GetProperty("tick").GetInt64(), Is.EqualTo(TheTickTooLittleRoomBreaks));
+            Assert.That(differed, Does.Contain("records invariant"));
+            Assert.That(differed, Does.Contain("at tick 3"));
+            Assert.That(differed, Does.Contain("met invariant"));
+            Assert.That(differed, Does.Contain("at tick 1"));
         });
     }
 
