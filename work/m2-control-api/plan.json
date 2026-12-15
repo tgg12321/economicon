@@ -37,7 +37,7 @@
         "Economicon.Session's PublicAPI.Unshipped.txt declares the parser and dispatch surface, with the reason in progress.md"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

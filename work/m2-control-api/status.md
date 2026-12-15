@@ -1,3 +1,3 @@
-**Now:** Built where a program connects to a world, reachable only by you on this PC; 1 of 9 steps done
+**Now:** A program can now ask a running world to act, and only with this run's password; 2 of 9 done
 **Health:** on-track
-**Updated:** 2026-12-15T07:23:09Z
+**Updated:** 2026-12-15T08:23:13Z

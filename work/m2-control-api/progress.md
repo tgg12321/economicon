@@ -115,3 +115,96 @@ which is this task's own fifth acceptance item.
   name per run (the run folder's id) rather than a fixed one.
 - A scratch folder `tmp/t1-look` (gitignored) holds the throwaway console app; a safety check blocked deleting
   it from this session.
+
+## 2026-12-15 - T2: the parser, the token check and the dispatch
+
+A client's bytes become a request, or a refusal, in `src/Economicon.Session/`:
+
+- `ControlRequestReader.cs` frames and admits (`TryRead`, `Refusal`, `ContentByteLimit` = 65,536,
+  `HeaderByteLimit` = 256); `ControlRequestReader.Json.cs` reads the JSON-RPC 2.0 content of a request that
+  got past both. The two files are one `partial` class, split when the guard scan called the single file too
+  long (499 lines against the 400 limit): framing is about how much to read and from whom, the JSON half about
+  what the content says, which are the two different things a malformed request can be wrong about.
+- `ControlRequest.cs` is what a well-formed request became: method, id and arguments as ranges into the
+  reader's own buffer, so nothing is copied per request. `ControlRefusal.cs` is the error a refused one
+  becomes, with the JSON-RPC codes and `Unauthorized` = -32001.
+- `ControlMethod.cs` is the one seam a host registers behaviour through: `(in ControlRequest, Utf8JsonWriter)`.
+- `ControlConnection.cs` serves one client: read, run the named method, write a response carrying the
+  request's own id, repeat; a method that throws becomes -32603 and the connection goes on; a refusal is
+  answered with `"id": null` and ends the connection.
+
+**Evidence:** `GREEN in 63.7s` (build 20.3s, fast tests 39.6s, guard scan 3.5s). 54 tests under
+`tests/Economicon.Session.Tests` named `Control*`: `ControlRequestReaderTests` (42) covers the acceptance
+items on framing, the token, the byte limit and malformed input; `ControlConnectionTests` (10) covers the id,
+the arguments, arrival order, an unknown method, a throwing method, and that a wrong token leaves `world.Tick`
+and `StateHashNow()` untouched while the right one advances the world;
+`ControlRequestFuzzTests.Serve_RandomWholeAndLyingRequests_AnswersOrRefusesEachWithoutCrashing` is the fuzz
+run. `tests/Economicon.Quality.Tests/ConstantTimeControlTokenTests` (5) is the constant-time half of item 3.
+
+### Decision: how a request is framed on the stream (T2, 2026-12-15)
+**Question:** how does a reader know where one request ends and the next begins, given that the transport is a
+byte stream (T1 chose byte mode so a pipe and a Unix socket take one path) and that an oversized request must
+be refused without reading the rest of it?
+**Options:** (a) LSP-style ASCII headers: `Content-Length: <n>`, a carriage return and newline, a blank line,
+then the UTF-8 content. StreamJsonRpc's default handler is exactly this, and its own header parsing caps the
+header text and returns "null" at a clean end of stream rather than throwing, which is the behaviour this
+reader copies. The length arrives before the content, so a `Content-Length` over the limit is refused after
+257 bytes. ASCII headers also mean an agent can hand-write a request into a pipe, which the visibility rule
+asks for. (b) a 32-bit length prefix: smallest and simplest to parse, but nothing in the ecosystem speaks it,
+and it cannot be typed by hand or read in a log. (c) newline-delimited JSON: no length at all, so an oversized
+request can only be refused by reading until the newline, which is what item 3 forbids, and a newline inside a
+string has to be escaped by every client.
+**Sources:** https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/
+(base protocol: the header part is ASCII, the content part UTF-8, `Content-Length` is required and the
+specification sets no maximum, which is why the limits here are this engine's),
+https://microsoft.github.io/vs-streamjsonrpc/docs/extensibility.html and
+https://raw.githubusercontent.com/microsoft/vs-streamjsonrpc/main/src/StreamJsonRpc/HeaderDelimitedMessageHandler.cs
+(the default `HeaderDelimitedMessageHandler`, its header buffer cap and its clean-end-of-stream behaviour),
+https://www.jsonrpc.org/specification (sections 4 and 5: the reserved -32768..-32000 range, -32700 parse
+error, -32600 invalid request, -32601 method not found, -32603 internal error, -32000..-32099 left to the
+server, and `"id": null` when the id could not be detected).
+**Chosen:** (a), with the run's token as a second header. The token in the header block is what lets the reader
+check it before any attacker-chosen JSON is parsed, and it never reaches a method.
+
+**Routine choices:** a refusal ends the connection, because bytes the reader could not read leave it unsure
+where the next request starts. `CryptographicOperations.FixedTimeEquals` for the token, which is what the
+framework offers for the job. Depth 16 for the JSON reader, enough for any request this API defines and far
+under what would make the walk expensive.
+
+**What was looked at (not only tests):** `econ serve` and `econ call` are T3 and T4, so a throwaway console
+app in `tmp/t2-look/` (gitignored) hosts a paused world behind a real `ControlListener` and sends it
+hand-typed request frames from a second pipe client. It printed
+`endpoint: pipe://econ-t2-look-61964`, `limited to current user: True`, and these answers in order:
+`{"jsonrpc":"2.0","id":1,"result":0}`, `{"jsonrpc":"2.0","id":2,"result":"e4f564b215f1ab88"}`,
+`{"jsonrpc":"2.0","id":"a-7","result":1}`, `{"jsonrpc":"2.0","id":4,"result":"e4f564b215f1ab88"}`,
+`{"jsonrpc":"2.0","id":5,"error":{"code":-32601,"message":"this host serves no method named world:nope."}}`,
+`{"jsonrpc":"2.0","id":6,"error":{"code":-32603,"message":"the ledger has no row 9."}}`,
+`{"jsonrpc":"2.0","id":7,"result":1}` and, for a request whose last token byte was wrong,
+`{"jsonrpc":"2.0","id":null,"error":{"code":-32001,"message":"the request carried no token, or not this
+run's token."}}`, after which the host closed and the process printed `tick after the run: 1`. So the
+world advanced once, for the one request that asked with the right token, and not for the one that did not.
+Two things that only a real run shows: the responses carry `'` for an apostrophe, because
+`Utf8JsonWriter`'s default encoder escapes it (kept, rather than switching to the relaxed encoder, since a
+client decodes it and nothing in the repo uses the relaxed one); and a client that writes requests while
+reading responses on the same pipe handle must open it with `PipeOptions.Asynchronous`, or Windows serializes
+the two and both sides block. T3's client should do that, and its doc should say so.
+
+**Fuzz numbers:** 100,000 slow cases answered 19,192 requests and refused 80,663; 2,000 fast cases answered 420
+and refused 1,578. No crash, no hang, no unhandled exception. The test asserts both counts stay over a two
+hundredth of the cases, so neither half can go vacuous.
+
+**Notes for review:** `src/Economicon.Session/PublicAPI.Unshipped.txt` declares the parser, the refusal, the
+request, the method delegate and the connection, which is this task's own sixth acceptance item. (The
+`src/Economicon.Net/PublicAPI.Unshipped.txt` note is T1's, already explained in its entry.)
+`tests/Economicon.Quality.Tests/CoreSources.cs` became `EngineSources.cs` and took a project name, so the
+constant-time scan can read `Economicon.Session`'s sources the way the existing scans read
+`Economicon.Core`'s; its three callers changed with it and their tests still pass.
+
+**Follow-ups (not tasks):**
+- `ControlMethod` has no way to refuse: a method that dislikes its arguments can only throw, which becomes
+  -32603 rather than -32602 invalid params. Give the delegate a refusal channel when T5 or T6 needs one.
+- Content of length 0 is refused as -32600 through the "must be one JSON object" branch rather than as a parse
+  error saying the content is empty. The code is right either way and the test row accepts both.
+- The fast gate failed once on this session's first run and once mid-task with
+  `NoTestFileButTheSampleDataPacksOwn_NamesOne` at 4.2s and 3.2s against the 3s per-test limit; alone it takes
+  125ms. Same machine-load flake T1 recorded, no code change, green on the next run.
