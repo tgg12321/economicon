@@ -50,7 +50,10 @@
         "The final state hash after interleaved requests equals the hash of the same requests sent in that order by one client",
         "A stop request ends the serve, closes the listener and leaves the run folder complete, with the documented exit code"
       ],
-      "depends": ["T1", "T2"],
+      "depends": [
+        "T1",
+        "T2"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -63,7 +66,9 @@
         "`econ help --json` lists serve and call with their options and exit codes, out of the one verb table",
         "No running world, an unknown method, or a bad argument each exit with the documented usage or engine code and say which"
       ],
-      "depends": ["T3"],
+      "depends": [
+        "T3"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -77,7 +82,9 @@
         "A field image request draws a grid store's column to a PNG whose pixels match the store's values under the documented colour mapping, and answers with the picture's scale beside it",
         "Two serve sessions sent the same sequence of step, run-to and snapshot requests end at the same state hash"
       ],
-      "depends": ["T4"],
+      "depends": [
+        "T4"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -90,7 +97,9 @@
         "Both land in the run's command log, and `econ replay` of that run gives the same state hash as the serve session",
         "`testmods/TestMod`'s tunable is set through `econ call` and takes effect on the next tick"
       ],
-      "depends": ["T5"],
+      "depends": [
+        "T5"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -103,7 +112,9 @@
         "An allocation test proves the serve host allocates zero bytes per tick with no client connected",
         "A step request's round trip excluding the tick has a median at or under 5 ms over 1,000 requests, with the 99th percentile and the maximum reported"
       ],
-      "depends": ["T6"],
+      "depends": [
+        "T6"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -115,7 +126,9 @@
         "A watch request set in one `econ call` is held by the world, so a later `econ call` reads the watched field's next change with its tick and system",
         "A snapshot taken over the API and queried with `econ inspect` gives the same JSON as the live query at that tick"
       ],
-      "depends": ["T5"],
+      "depends": [
+        "T5"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -126,8 +139,11 @@
         "A test with debug checks on starts a sample scenario under `econ serve` and drives it only through `econ call`: step 1 tick, run to tick 100, query a table store and an entity (default page, total, next page), get a field image of a grid store, watch an entity's field and read its next change in a later call, set a tunable and submit a command and see both take effect on the next tick, and take a snapshot and query it with `econ inspect` for the same JSON as the live query at that tick",
         "Each step asserts its own answer, so the test fails if any one of them stops working, not only if the final state is wrong"
       ],
-      "depends": ["T6", "T8"],
-      "passes": false,
+      "depends": [
+        "T6",
+        "T8"
+      ],
+      "passes": true,
       "blocked_by": null
     }
   ]

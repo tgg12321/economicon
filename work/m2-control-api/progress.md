@@ -689,3 +689,61 @@ entries; this task changed no public API and added no note.
 - `world:query` cannot read a metric series out of a serve yet in practice: the form parses, but no engine
   module registers one to try it against. The test mod's stores cover the store and entity shapes.
 
+
+## 2026-12-15 — T9: drive a served world end to end through `econ call` only
+
+**What changed.** `tests/Economicon.Cli.Tests/DrivingAServedWorldTests.cs`: one test,
+`AWorldDrivenThroughCallAlone_AnswersEachStepOfTheDrive`, starts the test mod's four-module world under
+`econ serve` with debug checks on (`checkpointInterval` past the last tick, `maximumEntities` 16, seed 11) and
+drives it through fifteen `econ call` invocations and one `econ inspect`, touching nothing else: read the tick
+(0, paused), set `testmod:crates-a-tick`, submit `testmod:dispatch` for lane 1, step one tick, read the desk
+table (both took effect), read entity `0#1`, watch `testmod:order/0#1/0`, run to tick 100, read the watch's
+one change (tick 2, `engine:apply-structural-changes`, `engine:entities`, `now` null because the order is
+gone), page `testmod:stock` (total 4, then `--limit 2` giving `next` 2), draw a field image of
+`testmod:floor` and compare every pixel against `FloorModule.WarmthAfter(100)`, take a snapshot and read it
+back with `econ inspect --json`, then `host:stop` and read `invariants.interval` from `report.json` to prove
+the run really checked every tick. Each of the fifteen answers is collected first and asserted inside one
+`Assert.Multiple`, so a step that stops working names itself rather than hiding behind the final state.
+
+The tunable, the command and the first step come **before** running to tick 100 on purpose: after tick 100 the
+desk's lane 0 sits at its ten-crate cap and a later dispatch would be rejected, which would test the cap, not
+the drive.
+
+**A bug the drive found.** `world:field-image` of a store no picture can be drawn of answered with .NET's
+`(Parameter 'store')` suffix — the same leak T8 fixed for `world:query`. Found by driving the real CLI, not by
+a test. `ServedWorld.Methods.cs` now routes `GridStoreImage.Of` through `TheImageOf`, which rethrows through
+T8's `TheRefusalIn`, and `ServedQueryTests` has the two cases that were red before it
+(`FieldImage_OfAStoreNoPictureCanBeDrawnOf_IsRefusedSayingWhatWasWrong`: a table store with no grid shape, and
+a store that is no table at all).
+
+**Evidence.** `check.ps1`: `GREEN in 32.4s` (build 7.6s, fast tests 22.3s, guard scan 2.5s), with only T1's and
+T2's two pre-existing `PublicAPI.Unshipped.txt` notes. `dotnet test --filter FullyQualifiedName~FieldImage`:
+14/14. Three probes, each reverted with `git checkout --`, show the drive fails for the right reason and not
+only at the end:
+- `Step` without its tick: four failures at once — tick 1 → 0, the desk's two lanes → 0, and entity `0#1` not
+  alive in a world with 0 alive.
+- `Watched` paging from one change later: "the change the watch saw while the world ran on — Expected: 1, But
+  was: 0".
+- `FieldRamp.ColourOf(values[cell] + 1, …)`: "every cell of the floor — Values differ at index [1], Expected:
+  1, But was: 2".
+
+**What I looked at.** Served `scenarios/core-load.json` by hand with `--threads 1` and drove it only through
+`econ call`: tick 0 → step → 1; `world:watch engine:core-load-field/0/0` → `{"tick":1,"watched":…,"from":0}`;
+run to 100; `world:watched --limit 2` → total 99, two changes from `engine:core-load-fold` with `was`/`now`
+Fixed64 values and `next` 2; `world:query engine:core-load-field` → total 65,536, 20 rows, `next` 20, and
+`--from 20 --limit 3` → from 20, 3 rows, `next` 23; `world:snapshot` → 1,281,172 bytes over 6 stores, and
+`econ inspect <snapshot> engine:core-load-field --json` byte-identical to the live query's `state`;
+`host:stop` → tick 100, the serve logging "Served 'engine:core-load' to tick 100. Pass." That hand-drive is
+what turned up the field-image leak.
+
+**Routine choices.** The drive stays in the fast tier: measured under the parallel fast suite it takes 1.42s,
+the third slowest fast test behind `Call_OfAMethodItLists_IsAnsweredByAServedWorld("host:stop")` at 1.57s,
+against the 3s limit. It first came in at 3.0s with the scenario checkpointing every 50 ticks, which wrote two
+saves inside the drive; moving `checkpointInterval` past the last tick (the drive tests the API, not
+checkpointing) brought it to 1.42s. Chose one test over one per step: the drive's point is that the steps
+compose in order against one live world, which separate tests would not show.
+
+**Follow-ups (not tasks).**
+- `world:set-tunable` on a world with no tunables answers "…: it has ." — `WhatTheWorldRegistered.Page`
+  renders an empty list as the empty string. Wording only; the message still names the tunable and the reason
+  code.
