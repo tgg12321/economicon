@@ -160,3 +160,21 @@ module and message a solo run's error carries). A refused start prints `PeersRef
 **To change it later:** Writing folders would need a folder layout for N peers and a name per peer; the JSON
 is covered by one golden, so adding a field is a golden update, while renaming one would break tools that
 already read it.
+
+## A13 (T7, 2026-12-15): The four copies in the speed check play the same game, not four different ones
+
+**Question:** Should the four worlds of the new pair of speed checks start from one seed, as peers of one
+game do, or from four different seeds, as the existing eight-world variants do?
+**Options:** (a) One seed on all four. Peers of one game are copies by definition, and the checkpoint
+comparison only means something when they are: it is what lets both halves of the pair end on the same folded
+state hash, which is the evidence that peering changed nothing. The cost is that the per-world rows of the
+report all carry the same name (`world seed 1`), so a reader tells the worlds apart by the counts, not by the
+rows. (b) Four seeds, as `engine:core-load-8-worlds-*` does. The rows would be distinct, but the peered half
+could not be built at all: a peer group whose members simulate different games mismatches at the first
+checkpoint, which is the refusal T2 added.
+**Chosen:** (a), with the solo half built from the same four worlds so the two halves differ in nothing but
+the peering. Both halves report the same `finalStateHash`, and the peered half's counts carry the
+checkpoints compared and the mismatches found.
+**To change it later:** Naming the rows per peer rather than per seed is a change to how the measurement
+reports worlds, which every scenario that measures several worlds shares; the scenario itself would not
+change.

@@ -1,3 +1,3 @@
-**Now:** The stand-in mod's own scenarios run as 2 and 4 copies and agree; 6 of 8 steps done
+**Now:** Four copies playing one game cost no more than four alone; 7 of 8 steps done
 **Health:** on-track
-**Updated:** 2026-12-15T08:52:00Z
+**Updated:** 2026-12-15T09:42:25Z

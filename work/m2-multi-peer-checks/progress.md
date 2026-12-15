@@ -575,3 +575,87 @@ public API files, the peered-run golden) all predate this task and carry their r
   criterion 2's coverage without new engine work.
 - A peer could be handed a module the others do not have at all (not just another version); the refusal path
   for that is covered by the session tests, not from a mod's side.
+
+## 2026-12-15 — T7: the `peers-load` bench scenario, its zero-byte proof and its first baseline
+
+**What changed**
+
+- `src/Economicon.Cli/CoreLoadPeers.cs` (new): four `core-load` worlds on one shared 8-worker pool and one
+  shared profiler, built from one seed, run either as four independent worlds or as a four-peer group at
+  k = 2 (`ScenarioPeers.LongestTurnDelay`). It owns the worlds, the group and their disposal, and exposes the
+  live entity count, the checkpoints compared, the mismatch count, the per-system times and the state hashes.
+- `src/Economicon.Cli/EngineSuite.PeersLoad.cs` (new): the pair `engine:core-load-4-worlds` (the four worlds
+  alone) measured first, then `engine:peers-load` (the same four played as four peers), both 5 warm-up and
+  100 measured ticks, with `AddedCostLimit(engine:core-load-4-worlds, PercentOfItsMedian: 10)` on the peered
+  half. Both halves report `liveEntityCount`, `peerMismatches` and their final state hash; the peered half
+  also reports `checkpointsCompared`.
+- `tests/Economicon.Cli.Tests/PeersLoadScenarioTests.cs` (new, 4 tests, one of them slow-tier): the pair is in
+  the suite in that order, the peered half carries the limit, and an end-to-end JSON run shows both halves
+  ending on the same non-zero hash with 400,000 live entities, 105 checkpoints compared and no mismatch.
+- `tests/Economicon.Cli.Tests/PeersLoadAllocationTests.cs` (new): a peered tick allocates exactly zero bytes on
+  the calling thread and on all eight workers after warm-up, with 120 checkpoints compared and no mismatch.
+- `benchmarks/baselines.jsonl`: two lines for this PC, both written by `econ bench engine --record`, never by
+  hand — the two new scenarios had no baseline, and a missing baseline is a budget failure.
+- `tests/Economicon.Cli.Tests/EngineSuiteTests.cs`: the two new names added to its three scenario lists — a
+  legitimate test change, because this task adds two scenarios to the suite the lists assert over.
+
+**The numbers (owner's PC: AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 16 logical processors
+available to the agent job; Release, `econ bench engine --json`)**
+
+The verification pass, both halves judged against the baselines recorded just before it:
+
+| | median | 99th percentile | maximum | hitches | bytes |
+|---|---|---|---|---|---|
+| four worlds alone | 7,221,300 ns | 9,354,300 ns | 9,663,900 ns | 0 | 0 |
+| the same four as four peers | 6,876,500 ns | 7,941,400 ns | 7,967,800 ns | 0 | 0 |
+
+Ratio 0.95 against the 1.1 the goal allows. Both report `passes: true` with no failure line; both end on
+`0xF4311D0C293E113D`, the peered half after 105 checkpoints compared with no mismatch. The committed baselines
+are 6,895,500 / 9,377,600 / 9,522,600 ns for the four worlds alone and 7,064,300 / 8,120,000 / 8,350,500 ns for
+the peered half (each the median of five separate runs, as `--record` requires).
+
+Across seven Release passes the peered half came in at 0.95 to 1.01 times the four solo worlds in six of them.
+The exception was a single loaded window where the peered half's 99th percentile and maximum spiked to 44 ms
+and 51 ms and its median landed at 1.76 times the solo half. The budget was not loosened and no baseline was
+re-recorded; the goal's allowance holds whenever the PC is not fighting the benchmark for cores.
+
+**Evidence**
+
+- `pwsh -NoProfile -File scripts/check.ps1` — GREEN in 35.0 s (an earlier run, 42.5 s, also green). Two runs
+  during the task were red only on the pre-existing render-smoke and job-measurement timing tests going over
+  the fast tier's 3 s limit on the owner's busy PC; each passed alone in under 50 ms.
+- `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~PeersLoadScenarioTests"` — 4 passed, 17 s.
+- `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~PeersLoadAllocationTests"` — 1 passed,
+  981 ms (zero bytes on the calling thread and on each of the eight workers).
+- Looked at the work, not only the tests: seven Release `econ bench engine --json` reports. The whole suite
+  exits 1 in each of them, and that predates this task: the verification pass reported 26 passed and 7 failed,
+  every failure a pre-existing scenario over its own 99th-percentile or maximum budget on a PC that is never
+  idle (`engine:diag-load` maximum 15,157,800 ns against a 2,000,000 ns budget, `engine:content-read` median
+  379,501,300 ns against 300,000,000 ns, and five more). Neither new scenario has a tick budget of its own, so
+  neither is judged on its absolute time; their only failure line before the baselines existed was the missing
+  baseline.
+
+**Decisions (routine, one line each)**
+
+- Chose 100 measured ticks and 5 warm-up over the suite's longer runs: 100 ticks is the smallest count that
+  gives the nearest-rank 99th percentile a whole tick to name, and it keeps a pass of the pair near 14 s.
+- Chose one seed on all four peers over four different seeds (assumption A13): peers of one game play the
+  same world, which is what the budget is about.
+- Chose no command log on any peer: the budget measures the tick under the checkpoint comparison, and an empty
+  turn still advances the group at k = 2.
+- Chose to let `CoreLoadPeers` build its own worlds rather than reuse `EngineSuite`'s eight-world set: the
+  existing `CoreLoadWorlds` sets the precedent, and the peered half needs worlds it can hand to a peer group.
+
+**Criterion 5 needed no edit:** `.github/workflows/nightly.yml:60` already runs `econ bench engine --against
+"$AGAINST" --json` over the whole suite, so `peers-load` joins the nightly job by being in `Scenarios()`. No
+step was removed or allowed to fail.
+
+**Notes for review added by this change:** none. The gate lists the same four entries as before (the macOS
+gate filter, two declared public API files, the peered-run golden), all with reasons in earlier entries.
+
+**Follow-ups**
+
+- The pair runs only at four peers; the same load at 8 and 16 peers would show how the comparison cost grows,
+  and needs no engine work.
+- The two timing tests that go over the fast tier's 3 s limit on a busy PC are still worth a look; they
+  predate this goal.
