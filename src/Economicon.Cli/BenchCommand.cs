@@ -47,7 +47,13 @@ internal static class BenchCommand
             return ExitCode.UsageError;
         }
 
-        return RunSuite(asked, output, error, time, host, scenarios);
+        return RunSuite(
+            asked,
+            output,
+            error,
+            time,
+            host,
+            scenarios);
     }
 
     // The option asked for that says nothing when --against does the judging, or none when every option
@@ -224,7 +230,8 @@ internal static class BenchCommand
         var measured = new Dictionary<string, ScenarioMeasurement>(ofTheSuite.Count, StringComparer.Ordinal);
         foreach (var scenario in ofTheSuite)
         {
-            if (Measured(scenario, time, error) is not { } measurement)
+            if (Measured(scenario, time, error) is not { } measurement
+                || !ScenarioPictures.Written(scenario, options.Pictures, error))
             {
                 return ExitCode.EngineError;
             }
@@ -336,6 +343,11 @@ internal static class BenchCommand
                 + "the folder econ was run in)"
             : $"baselines: {options.BaselineFilePath}");
         text.WriteLine(TheBaselineIsInformation);
+        if (options.Pictures is { } pictures)
+        {
+            text.WriteLine($"pictures: {pictures}");
+        }
+
         text.WriteLine();
     }
 

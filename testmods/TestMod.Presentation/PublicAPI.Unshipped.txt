@@ -6,9 +6,18 @@ TestMod.Presentation.FloorView
 TestMod.Presentation.FloorView.FloorView(int bufferCount) -> void
 TestMod.Presentation.FloorView.Handover.get -> Economicon.Sim.PublicationHandover<TestMod.Presentation.FloorCell>!
 TestMod.Presentation.FloorView.Subscribe(Economicon.Sim.World! world) -> void
+TestMod.Presentation.FloorView.Write(System.ReadOnlySpan<Economicon.Core.EntityId> ids, System.Span<TestMod.Presentation.FloorCell> rows) -> void
 TestMod.Presentation.FloorView.Write(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values, System.Span<TestMod.Presentation.FloorCell> rows) -> void
 TestMod.Presentation.FloorView.Write(int column, System.ReadOnlySpan<long> values, System.Span<TestMod.Presentation.FloorCell> rows) -> void
-TestMod.Presentation.FloorView.Write(System.ReadOnlySpan<Economicon.Core.EntityId> ids, System.Span<TestMod.Presentation.FloorCell> rows) -> void
+TestMod.Presentation.Nameplate
+TestMod.Presentation.Nameplate.Dispose() -> void
+TestMod.Presentation.Nameplate.Font.get -> Economicon.UI.RegisteredFont
+TestMod.Presentation.Nameplate.LaidOut.get -> Economicon.UI.LaidOutText
+TestMod.Presentation.Nameplate.Nameplate(Economicon.Platform.App! app, Economicon.Core.JsonLinesLog! log, System.ReadOnlyMemory<byte> file) -> void
+TestMod.Presentation.Nameplate.Paint(System.ReadOnlySpan<char> name, Economicon.Render.Rgba ink, System.Span<byte> pixels) -> Economicon.Render.FrameReport!
+TestMod.Presentation.Nameplate.RasterizeAndCarryGlyphs() -> int
+TestMod.Presentation.Nameplate.ReadItsFont() -> int
+TestMod.Presentation.Nameplate.Text.get -> Economicon.UI.TextFrameReport
 TestMod.Presentation.WidgetShopfront
 TestMod.Presentation.WidgetShopfront.Dispose() -> void
 TestMod.Presentation.WidgetShopfront.Paint(System.Span<byte> pixels) -> Economicon.Render.FrameReport!
@@ -17,11 +26,16 @@ TestMod.Presentation.WidgetSign
 TestMod.Presentation.WidgetSign.Dispose() -> void
 TestMod.Presentation.WidgetSign.Paint(int grade, System.Span<byte> pixels) -> Economicon.Render.FrameReport!
 TestMod.Presentation.WidgetSign.WidgetSign(Economicon.Platform.App! app, Economicon.Core.JsonLinesLog! log) -> void
+const TestMod.Presentation.Nameplate.Height = 24 -> int
+const TestMod.Presentation.Nameplate.Margin = 2 -> int
+const TestMod.Presentation.Nameplate.Width = 96 -> int
 const TestMod.Presentation.WidgetShopfront.Height = 8 -> int
 const TestMod.Presentation.WidgetShopfront.SignSide = 8 -> int
 const TestMod.Presentation.WidgetShopfront.Width = 16 -> int
 const TestMod.Presentation.WidgetSign.Height = 8 -> int
 const TestMod.Presentation.WidgetSign.Width = 16 -> int
+static TestMod.Presentation.Nameplate.Background.get -> Economicon.Render.Rgba
+static TestMod.Presentation.Nameplate.FontId.get -> Economicon.Core.NamespacedId
 static TestMod.Presentation.WidgetShopfront.Background.get -> Economicon.Render.Rgba
 static TestMod.Presentation.WidgetShopfront.Banner.get -> Economicon.Core.NamespacedId
 static TestMod.Presentation.WidgetShopfront.Sign.get -> Economicon.Core.NamespacedId

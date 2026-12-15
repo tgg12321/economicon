@@ -10,9 +10,6 @@ Economicon.Render.ArtFile.Name.get -> string!
 Economicon.Render.ArtFile.Name.init -> void
 Economicon.Render.ArtFile.Pack.get -> string!
 Economicon.Render.ArtFile.Pack.init -> void
-Economicon.Render.PackArt
-Economicon.Render.PackArt.Open(Economicon.Core.NamespacedId id) -> Economicon.Render.ArtFile
-Economicon.Render.PackArt.PackArt(Economicon.Content.ContentLookup! lookup) -> void
 Economicon.Render.ArtSource
 Economicon.Render.ArtTexture
 Economicon.Render.ArtTexture.DecodeTime.get -> System.TimeSpan
@@ -49,6 +46,7 @@ Economicon.Render.IRenderer.EndFrame() -> Economicon.Render.FrameReport!
 Economicon.Render.IRenderer.LoadTexture(Economicon.Core.NamespacedId id) -> Economicon.Render.ArtTexture!
 Economicon.Render.IRenderer.MaxTargetSize.get -> int
 Economicon.Render.IRenderer.UseCamera(Economicon.Render.RenderPass pass, in Economicon.Render.OrthographicCamera camera) -> void
+Economicon.Render.IRenderer.WriteTexture(Economicon.Render.Texture! texture, int firstRow, int rows, System.ReadOnlyMemory<byte> pixels) -> void
 Economicon.Render.Material
 Economicon.Render.Material.Deconstruct(out Economicon.Render.TextureFilter Filter) -> void
 Economicon.Render.Material.Equals(Economicon.Render.Material other) -> bool
@@ -70,6 +68,9 @@ Economicon.Render.OrthographicCamera.Position.get -> System.Numerics.Vector2
 Economicon.Render.OrthographicCamera.Position.init -> void
 Economicon.Render.OrthographicCamera.Zoom.get -> float
 Economicon.Render.OrthographicCamera.Zoom.init -> void
+Economicon.Render.PackArt
+Economicon.Render.PackArt.Open(Economicon.Core.NamespacedId id) -> Economicon.Render.ArtFile
+Economicon.Render.PackArt.PackArt(Economicon.Content.ContentLookup! lookup) -> void
 Economicon.Render.PassReport
 Economicon.Render.PassReport.Batches.get -> int
 Economicon.Render.PassReport.Batches.init -> void
@@ -116,6 +117,7 @@ Economicon.Render.Renderer.ThreadThatStagedTheLastTexture.get -> int
 Economicon.Render.Renderer.TimesAFrameBlockedOnTheTextureHandoff.get -> long
 Economicon.Render.Renderer.UseCamera(Economicon.Render.RenderPass pass, in Economicon.Render.OrthographicCamera camera) -> void
 Economicon.Render.Renderer.WaitForEveryTexture() -> void
+Economicon.Render.Renderer.WriteTexture(Economicon.Render.Texture! texture, int firstRow, int rows, System.ReadOnlyMemory<byte> pixels) -> void
 Economicon.Render.RendererSettings
 Economicon.Render.RendererSettings.Deconstruct(out int FramesInFlight, out int SpritesPerFrame, out int UploadBytesPerFrame) -> void
 Economicon.Render.RendererSettings.Equals(Economicon.Render.RendererSettings other) -> bool
@@ -171,9 +173,11 @@ Economicon.Render.TexelRect.Width.init -> void
 Economicon.Render.Texture
 Economicon.Render.Texture.Dispose() -> void
 Economicon.Render.Texture.Height.get -> int
+Economicon.Render.Texture.IsCarryingAWrite.get -> bool
 Economicon.Render.Texture.IsReady.get -> bool
 Economicon.Render.Texture.UploadTime.get -> System.TimeSpan
 Economicon.Render.Texture.Width.get -> int
+Economicon.Render.Texture.WritesFinished.get -> long
 Economicon.Render.TextureFilter
 Economicon.Render.TextureFilter.Linear = 1 -> Economicon.Render.TextureFilter
 Economicon.Render.TextureFilter.Nearest = 0 -> Economicon.Render.TextureFilter

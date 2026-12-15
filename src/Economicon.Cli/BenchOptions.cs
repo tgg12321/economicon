@@ -55,6 +55,7 @@ internal readonly record struct BenchOptions(
                     against = commitish;
                     rest = rest[2..];
                     break;
+
                 default:
                     return null;
             }

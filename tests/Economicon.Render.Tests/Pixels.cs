@@ -22,6 +22,21 @@ internal static class Pixels
         return others;
     }
 
+    /// <summary>How many of two pictures' RGBA pixels are not exactly the same colour.</summary>
+    public static int CountDifferingFrom(ReadOnlySpan<byte> pixels, ReadOnlySpan<byte> others)
+    {
+        var differing = 0;
+        for (var offset = 0; offset < pixels.Length; offset += BytesPerPixel)
+        {
+            if (!pixels.Slice(offset, BytesPerPixel).SequenceEqual(others.Slice(offset, BytesPerPixel)))
+            {
+                differing++;
+            }
+        }
+
+        return differing;
+    }
+
     /// <summary>How many pixels of one block of a picture, whose rows are <paramref name="pictureWidth"/> pixels, are not exactly the given colour.</summary>
     public static int CountOtherThan(
         ReadOnlySpan<byte> pixels, int pictureWidth, PixelBlock block, byte red, byte green, byte blue, byte alpha)

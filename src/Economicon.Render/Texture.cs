@@ -11,22 +11,32 @@ namespace Economicon.Render;
 /// A picture on the GPU that sprites draw parts of, made from RGBA pixels given in code by
 /// <see cref="IRenderer.CreateTexture"/>. Its pixels reach the GPU over the frames after it was made, so it
 /// is drawn once <see cref="IsReady"/>; until then a sprite of it is skipped and counted in the frame's
-/// report. Dispose it once it is ready, and before its <see cref="App"/>.
+/// report. Rows of it can be written again later (<see cref="IRenderer.WriteTexture"/>), which it keeps being
+/// drawn through. Dispose it once it is ready and carrying no write, and before its <see cref="App"/>.
 /// </summary>
 public sealed unsafe class Texture : IDisposable
 {
     private readonly App _app;
 
-    // The pixels the upload thread copies, which the caller leaves unchanged until the texture is ready.
+    // The pixels the upload thread copies, which the caller leaves unchanged until they have reached the GPU.
     private ReadOnlyMemory<byte> _pixels;
 
     private SDL_GPUTexture* _texture;
 
-    // How much of the texture has reached the GPU: the rows the upload thread has copied into staging
-    // memory, which only it touches, and the rows the GPU has copied in, which only a frame touches.
+    // The rows being carried to the GPU: the whole texture when it was made, the written rows afterwards.
+    private int _firstRow;
+    private int _rowsToCarry;
+
+    // How much of them has reached the GPU: the rows the upload thread has copied into staging memory, which
+    // only it touches, and the rows the GPU has copied in, which only a frame touches.
     private int _rowsStaged;
     private int _rowsUploaded;
     private bool _ready;
+
+    // Writes the caller has given, counted by the thread that gives them, and writes a frame has had the GPU
+    // copy in. They differ while one is being carried, which is what keeps a second write from overtaking it.
+    private long _writesGiven;
+    private long _writesFinished;
 
     // When it joined the upload thread's queue, and how long it took from there to be ready: one timestamp
     // and one elapsed time a texture, so a frame that finishes an upload pays no measurable cost for them.
@@ -46,6 +56,7 @@ public sealed unsafe class Texture : IDisposable
         TexelsAcross = 1f / width;
         TexelsDown = 1f / height;
         _pixels = pixels;
+        _rowsToCarry = height;
 
         var texture = new SDL_GPUTextureCreateInfo
         {
@@ -84,13 +95,23 @@ public sealed unsafe class Texture : IDisposable
     public bool IsReady => Volatile.Read(ref _ready);
 
     /// <summary>
+    /// Whether rows written by <see cref="IRenderer.WriteTexture"/> are still on their way to the GPU. The
+    /// texture goes on being drawn while they are, from the pixels it held before them, so a write shows a
+    /// frame or two after it was given; the next write waits until this is false.
+    /// </summary>
+    public bool IsCarryingAWrite => Volatile.Read(ref _writesGiven) != Volatile.Read(ref _writesFinished);
+
+    /// <summary>How many writes have reached the GPU, for a caller that keeps a texture's rows up to date.</summary>
+    public long WritesFinished => Volatile.Read(ref _writesFinished);
+
+    /// <summary>
     /// How long its pixels took to reach the GPU, from joining the upload queue to being ready, or zero
     /// while it is not ready. What a benchmark scene reports for each texture it loaded.
     /// </summary>
     public TimeSpan UploadTime => new(Volatile.Read(ref _uploadTicks));
 
     /// <summary>Releases the texture's GPU memory.</summary>
-    /// <exception cref="InvalidOperationException">Its pixels are still being carried to the GPU.</exception>
+    /// <exception cref="InvalidOperationException">Pixels of it are still being carried to the GPU.</exception>
     public void Dispose()
     {
         if (_texture is null)
@@ -100,10 +121,10 @@ public sealed unsafe class Texture : IDisposable
 
         // The upload thread may be reading these pixels into staging memory right now, and a frame may hold
         // a copy of them for the GPU to run: releasing the texture under either would read freed memory.
-        if (!IsReady)
+        if (!IsReady || IsCarryingAWrite)
         {
             throw new InvalidOperationException(
-                $"The pixels of this {Width} by {Height} texture are still being carried to the GPU: run frames until it is ready before disposing it.");
+                $"Pixels of this {Width} by {Height} texture are still being carried to the GPU: run frames until it is ready and carrying no write before disposing it.");
         }
 
         Release();
@@ -131,7 +152,7 @@ public sealed unsafe class Texture : IDisposable
     internal void QueuedToUpload() => Volatile.Write(ref _queuedToUpload, Stopwatch.GetTimestamp());
 
     /// <summary>Rows whose pixels the upload thread has still to copy into staging memory.</summary>
-    internal int RowsLeftToStage => Height - _rowsStaged;
+    internal int RowsLeftToStage => _rowsToCarry - _rowsStaged;
 
     /// <summary>The next texture waiting for the upload thread, which queues them without allocating.</summary>
     internal Texture? NextWaitingToUpload { get; set; }
@@ -149,10 +170,27 @@ public sealed unsafe class Texture : IDisposable
     /// </summary>
     internal int StageNextRows(Span<byte> staging, int rows)
     {
-        var firstRow = _rowsStaged;
-        _pixels.Span.Slice(firstRow * BytesPerRow, rows * BytesPerRow).CopyTo(staging);
-        _rowsStaged = firstRow + rows;
-        return firstRow;
+        var staged = _rowsStaged;
+        _pixels.Span.Slice(staged * BytesPerRow, rows * BytesPerRow).CopyTo(staging);
+        _rowsStaged = staged + rows;
+        return _firstRow + staged;
+    }
+
+    /// <summary>
+    /// Takes rows to carry to the GPU in place of the ones there, on the thread that runs frames, which has
+    /// seen the texture ready and carrying no write. The renderer has judged the rows and the pixels.
+    /// </summary>
+    internal void Write(int firstRow, int rows, ReadOnlyMemory<byte> pixels)
+    {
+        _pixels = pixels;
+        _firstRow = firstRow;
+        _rowsToCarry = rows;
+        _rowsStaged = 0;
+        _rowsUploaded = 0;
+
+        // Written last: the upload thread is handed the texture after this, and the count is what tells the
+        // caller and Dispose that a write is in flight.
+        Volatile.Write(ref _writesGiven, _writesGiven + 1);
     }
 
     /// <summary>
@@ -167,19 +205,25 @@ public sealed unsafe class Texture : IDisposable
     }
 
     /// <summary>
-    /// Takes the rows a frame has now had the GPU copy in. The texture is ready once they are all in, and its
-    /// pixels are let go: the caller may change or free them from then on.
+    /// Takes the rows a frame has now had the GPU copy in. Once they are all in, the texture is ready (or its
+    /// write has landed) and its pixels are let go: the caller may change or free them from then on.
     /// </summary>
     internal void RowsUploaded(int rows)
     {
         _rowsUploaded += rows;
-        if (_rowsUploaded < Height)
+        if (_rowsUploaded < _rowsToCarry)
         {
             return;
         }
 
         _pixels = default;
-        Volatile.Write(ref _uploadTicks, Stopwatch.GetElapsedTime(Volatile.Read(ref _queuedToUpload)).Ticks);
-        Volatile.Write(ref _ready, true);
+        if (!_ready)
+        {
+            Volatile.Write(ref _uploadTicks, Stopwatch.GetElapsedTime(Volatile.Read(ref _queuedToUpload)).Ticks);
+            Volatile.Write(ref _ready, true);
+            return;
+        }
+
+        Volatile.Write(ref _writesFinished, _writesFinished + 1);
     }
 }

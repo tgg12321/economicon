@@ -25,7 +25,7 @@ internal static class Uploads
 
     private static readonly Rgba Black = new(0, 0, 0, 255);
 
-    /// <summary>Runs empty frames until every texture is ready, and fails the test if they never are.</summary>
+    /// <summary>Runs empty frames until every texture is ready and carrying no write, and fails if they never are.</summary>
     public static void Finish(IRenderer renderer, OffscreenTarget target, params Texture[] textures) =>
         Carry(renderer, target, textures);
 
@@ -46,7 +46,7 @@ internal static class Uploads
         var most = 0;
         var total = 0L;
         var carryingNothing = 0;
-        while (!Array.TrueForAll(textures, texture => texture.IsReady))
+        while (!Array.TrueForAll(textures, texture => texture.IsReady && !texture.IsCarryingAWrite))
         {
             if (renderer is Renderer ours && !ours.WaitUntilATextureChunkIsStaged(LongestWaitForAChunk))
             {
