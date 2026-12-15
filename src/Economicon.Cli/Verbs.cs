@@ -252,6 +252,7 @@ internal static class Verbs
         new("failure.ebun", FailureBundleWriter.Format, "docs/formats/failure-bundle-file.md"),
         new("replay.erpl", ReplayWriter.Format, "docs/formats/replay-file.md"),
         new("report.json", RunReport.Format, "docs/formats/report-file.md"),
+        new("save.esav", SaveWriter.Format, "docs/formats/save-file.md"),
         new("scenario file", ScenarioFile.Format, "docs/formats/scenario-file.md"),
         new("sweep report.json", SweepReport.Format, "docs/formats/sweep-report-file.md"),
     ];
