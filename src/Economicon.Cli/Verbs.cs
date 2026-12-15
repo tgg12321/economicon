@@ -168,6 +168,33 @@ internal static class Verbs
             ],
             (options, host) => RunCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
         new(
+            "serve",
+            "Hosts one scenario file's world for control clients instead of running its ticks: it waits at "
+                + "tick 0 until one of them steps it, and leaves the run folder a run leaves when one of "
+                + "them stops it.",
+            "<scenario>",
+            [
+                VerbOption.Alone(
+                    "--hitches",
+                    "Record every tick over the scenario's hitch budget with its zones, as a serve does by default."),
+                VerbOption.Alone(
+                    "--json",
+                    "Print a bounded summary of the run as JSON when the serve ends, instead of as text."),
+                VerbOption.Alone("--no-hitches", "Record no tick that goes over the scenario's hitch budget."),
+                new("--runs", "folder", "Where the run folder is made, 'runs' by default."),
+                new("--threads", "count", "How many threads the systems may split their work across."),
+                VerbOption.Alone("--trace", "Write trace.json as well, holding every zone of every tick."),
+            ],
+            [
+                VerbExit.Ok("a client stopped the serve and every claim the scenario made held"),
+                new(ExitCode.ScenarioFailed, "a claim the scenario made did not hold"),
+                VerbExit.UsageError(TheCommandLineWasWrong),
+                VerbExit.EngineError(
+                    "a system threw while the world ticked, or the serve stopped listening before a client "
+                        + "stopped it; the report says where"),
+            ],
+            (options, host) => ServeCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
+        new(
             "sweep",
             "Runs one scenario file once per seed of a range, every world in this process on one worker "
                 + "pool, and leaves a run folder holding each world's report and one over all of them.",
@@ -197,6 +224,7 @@ internal static class Verbs
     public static IReadOnlyList<FileFormat> Formats { get; } =
     [
         new("commands.ecmd", CommandLogWriter.Format, "docs/formats/command-log-file.md"),
+        new("control.json", ConnectionFile.Format, "docs/formats/connection-file.md"),
         new("replay.erpl", ReplayWriter.Format, "docs/formats/replay-file.md"),
         new("report.json", RunReport.Format, "docs/formats/report-file.md"),
         new("scenario file", ScenarioFile.Format, "docs/formats/scenario-file.md"),
@@ -234,6 +262,9 @@ internal static class Verbs
 
     /// <summary>The verb <c>econ replay</c>, whose own usage line is the table's entry for it.</summary>
     public static CommandVerb Replay => Named("replay")!;
+
+    /// <summary>The verb <c>econ serve</c>, whose own usage line is the table's entry for it.</summary>
+    public static CommandVerb Serve => Named("serve")!;
 
     /// <summary>The verb <c>econ sweep</c>, whose own usage line is the table's entry for it.</summary>
     public static CommandVerb Sweep => Named("sweep")!;

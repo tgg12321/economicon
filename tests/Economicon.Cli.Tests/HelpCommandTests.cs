@@ -118,6 +118,7 @@ public class HelpCommandTests
         Assert.That(formats, Is.EqualTo(new[]
         {
             ("commands.ecmd", CommandLogWriter.Format, "docs/formats/command-log-file.md"),
+            ("control.json", ConnectionFile.Format, "docs/formats/connection-file.md"),
             ("replay.erpl", ReplayWriter.Format, "docs/formats/replay-file.md"),
             ("report.json", RunReport.Format, "docs/formats/report-file.md"),
             ("scenario file", ScenarioFile.Format, "docs/formats/scenario-file.md"),

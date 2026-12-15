@@ -30,6 +30,13 @@ internal static class RunFiles
     public const string Replay = "replay.erpl";
 
     /// <summary>
+    /// What <c>econ serve</c> writes while it serves a world and deletes as it stops: the address clients
+    /// reach that world on and this run's token (docs/formats/connection-file.md). A run folder holding
+    /// this file is a world being served now; one left by a serve that ended holds everything but this.
+    /// </summary>
+    public const string Control = ConnectionFile.Name;
+
+    /// <summary>
     /// Where the hitches go while the run runs, spliced into the report when it ends and gone with it: the
     /// report keeps its hash trail open from the first tick, so a hitch cannot go straight into it
     /// (progress.md, T5). A run folder a reader sees never holds this file.
