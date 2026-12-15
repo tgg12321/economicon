@@ -1497,3 +1497,52 @@ time:
   so it is the one shape of budget the gate's own parallel tests can push over on a shared PC. Not touched
   (a budget is the owner's). **Follow-up:** that budget may want the same treatment as this task's tests --
   judged on something load cannot stretch, or measured with the rest of the suite held off.
+
+## 2026-12-15 — Adversary round 2
+
+**Verdict: SHIP.** No findings. Round 2 confirmed only round 1's seven fixes (T10-T16) against the commit
+round 1 reviewed (`a0ecf057`); it swept nothing new, as the workflow doc's one-round-per-session rule asks.
+Each fix was reverted in the adversary's own worktree and the covering test went red:
+
+- **T10** — making the baseline loop skip `core-load-served` reproduced round 1's exact symptom
+  (`39 scenarios: 38 passed, 1 failed`); renaming a verb in `Verbs.cs` failed the new ordinal-order test while
+  `UnknownVerb_ExitsTwo_…` stayed green, so neither test can go stale when a scenario or verb is added.
+- **T11** — a bare `File.Delete` lost the run again (`report.json` with no `pass` property); dropping the
+  `UnauthorizedAccessException` catch crashed `econ call` out of `Program.Run`.
+- **T12** — `git checkout a0ecf057 -- ControlRequestReader.cs` failed 3 of 48 with the
+  `ArgumentOutOfRangeException` out of `TryRead`: the by-name refusal test and both boundary fuzz tests.
+- **T13** — reverting the socket arm of `ControlListener.Drain` to a plain `Flush` failed the loopback drain
+  test (the pipe arm passes either way, as the T13 entry records).
+- **T14** — commenting out either `NoDelay = true` failed both no-wait tests. The budget audit is the part
+  that mattered: `git log -p --follow` shows `BudgetNanoseconds = 5_000_000` introduced once and never
+  changed, the assertion is still `LessThanOrEqualTo` over 1,000 requests, the only other change is
+  `[NonParallelizable]`, the new CI step is print-only, and no baseline was re-recorded in `a0ecf057..HEAD`.
+- **T15** — dropping `PipeOptions.CurrentUserOnly` still fails the access-rule test (five SIDs instead of
+  one: Everyone, ANONYMOUS LOGON, SYSTEM, Administrators, the user), so the fix narrowed the lookup rather
+  than widening what the test accepts.
+- **T16** — widening the client's share mode back to `FileShare.Read` failed the fast-tier test, and setting
+  the patience to `TimeSpan.Zero` still fails on `waitedForTheProgram`. The one case the T16 entry says it
+  lost (a withdrawal that succeeds after a refusal) is bracketed by those two, so it does not matter.
+
+**Weakening sweep of `a0ecf057..HEAD`:** no suppressions, no removed or skipped tests, no removed or
+soft-failed CI step, no loosened budget, no re-recorded baseline. The only tier changes are three
+`[Category("Slow")]`, two on new tests and one move reasoned in the T12 entry.
+
+**Follow-ups the round added (not tasks).**
+- `ControlListener.Drain`'s call site in `ServedWorld.ServeOneClient` has no deterministic Windows test: the
+  unit test guards the mechanism, and a Windows pipe does not drop the buffer, so only Unix CI reaches the
+  call site, and only by timing. Already admitted in the T13 entry.
+- The client's share mode is tied to the tests only through the shared `SharedSoTheServeCanWithdrawIt`
+  constant, not an assertion; reverting that one call site left 51 tests green. Reach is near-nil (the client
+  closes its read handle before `host:stop`, and `Remove` retries within its second).
+- `NoTestFileButTheSampleDataPacksOwn_NamesOne` sits right at the 3 s fast-tier cap on a loaded PC (3.0 s in
+  the adversary's first run, 4.4 s under T15). Sample-pack I/O, nothing in this goal reaches it; already
+  logged as a follow-up at T15.
+
+**The local full gate at `34c3fe9f`: `RED in 833.1s` on one test**,
+`SnapshotQueryCostTests.Write_TheLargeStoresDefaultPageFromTheScenariosSnapshotOnDisk_IsInsideTheQueryBudget`
+(108.3 ms against a 100 ms budget) — the same load-sensitive budget as at T16, `m2-queries-watches` code
+already on `main` and not this goal's. It passes alone in Release (396 ms) and passed CI's full gate on
+windows-latest and ubuntu-latest for this branch. Not touched: a budget is the owner's. The follow-up logged
+at T16 stands — that budget is on the *slowest* of the measured queries, so the gate's own parallel tests can
+push it over on a shared PC, and it wants judging on something load cannot stretch.
