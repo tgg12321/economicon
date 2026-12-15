@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using NUnit.Framework;
+
 namespace Economicon.Cli.Tests;
 
 /// <summary>
@@ -65,12 +67,19 @@ internal sealed class Serving : IDisposable
         _problems.Dispose();
     }
 
-    // So a test that failed before it stopped the serve does not leave a world holding its run folder.
+    // So a test that failed before it stopped the serve does not leave a world holding its run folder. A
+    // test that stopped it itself leaves a thread still winding down, and the connection file is already
+    // gone: nothing to reach there is a serve ending, not a failure of this clean-up.
     private void StopIt()
     {
-        using (var client = ControlCaller.ConnectTo(Folder))
+        try
         {
+            using var client = ControlCaller.ConnectTo(Folder);
             _ = client.Call("host:stop", id: int.MaxValue);
+        }
+        catch (Exception alreadyEnding) when (alreadyEnding is TimeoutException or IOException)
+        {
+            TestContext.Out.WriteLine($"Nothing left to stop in '{Folder}': {alreadyEnding.Message}");
         }
 
         _ = _thread.Join(Patience);

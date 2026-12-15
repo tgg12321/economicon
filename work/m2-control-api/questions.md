@@ -68,3 +68,27 @@ wire change; a client that never sends more than the old limit cannot tell.
 and the request's id, and keep serving. The response is written into a second buffer, so a method that threw
 halfway through writing its result leaves no half-written response on the wire.
 **To change it later:** one `catch` in `ControlConnection.cs`.
+
+## A6 (T4, 2026-12-15): Without a run folder named, the newest run being served is the one called
+**Question:** how does `econ call` find a world when the command line names no run?
+**Options:** the newest run folder that holds a connection file, the only one that holds a connection file
+(refusing when there are two), or a file naming the current run. Run folders are named
+`yyyyMMdd-HHmmss-<6 hex>`, so their names already sort by start time, and reading a directory listing costs
+nothing next to the call itself. "The only one" would make two serves on one machine unusable from a shell.
+**Chosen:** the greatest run-folder name by ordinal compare among the runs holding `control.json`, which is
+the newest serve started; `--run <folder>` is the exact answer when that is not what was meant. Two serves
+in the same second are told apart only by the folder's random digits, so `--run` is the honest way to pick
+between them. The tests give two serves fake clocks an hour apart and expect the later one.
+**To change it later:** `ConnectionFile.NewestServedIn`, one method; nothing on the wire depends on it.
+
+## A7 (T4, 2026-12-15): A method name is checked against the client's own list before anything connects
+**Question:** should an unknown method be refused locally or sent for the world to refuse (-32601)?
+**Options:** send it (one list, the host's, and the error comes from the world that would have run it), or
+check it against the list `econ call` prints and exit 2. Sending it means a typo costs a connection and comes
+back as an engine error, which reads as "the world is broken" rather than "you typed it wrong"; and the list
+the verb prints would then be documentation nobody checks.
+**Chosen:** check locally, exit 2 (usage) and name the methods there are. The host's table takes its names
+from that same list (`ServedMethods`), so the two cannot drift. `--json` with a method is accepted and shapes
+nothing, because a method's answer is already JSON.
+**To change it later:** one `if` in `CallCommand.Run`. It would have to go anyway once a mod can register a
+method, since then only the world knows the list (follow-up in progress.md).

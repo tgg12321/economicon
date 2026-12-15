@@ -64,7 +64,7 @@
         "No running world, an unknown method, or a bad argument each exit with the documented usage or engine code and say which"
       ],
       "depends": ["T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

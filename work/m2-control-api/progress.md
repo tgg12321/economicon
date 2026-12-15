@@ -307,3 +307,61 @@ there too); it also failed the nested gates `PublicApiGateTests` runs, which is 
 fail. The other was `EconProcessTests.UnknownVerb_ExitsTwo_...`, which spells the verb list out and so had to
 gain `serve`: a legitimate test change, since this task adds the verb (the test is the usage line). It is a
 slow test, so only CI and `-Full` run it; fixed in `test: expect serve in the usage line`.
+
+## 2026-12-15 — T4: econ call, the client of the control API
+
+`econ call <method>` finds the world an `econ serve` is holding, asks it one thing and prints the response as
+the host wrote it. New: `src/Economicon.Cli/ControlClient.cs` (the shipped client: connects to a
+`pipe://` endpoint or a loopback port, frames `Content-Length` and `Token`, reads one response),
+`CallCommand.cs`, `CallOptions.cs`, `ServedMethod.cs`, `ServedMethods.cs` (the one home of each method name)
+and `MethodListing.cs`. `ConnectionFile` gained `ReadFrom` and `NewestServedIn`; `Verbs` gained the `call`
+entry, so `econ help` and `econ help --json` document it out of the same table `Program` dispatches from; and
+`ServedWorld.Methods.cs` now names its methods out of `ServedMethods`, so the printed list and the served
+table cannot drift.
+
+**Evidence:** fast check green in 30.7 s (build 7.9 s incremental, fast tests 20.7 s, guard scan 2.0 s); the whole
+`Economicon.Cli.Tests` project including the slow tier passed 1,244 of 1,244 in 10 m 19 s. New tests:
+`CallCommandTests` (15, among them `Call_WithNoRunNamed_CallsTheNewestWorldBeingServed`,
+`Call_OfAMethodItLists_IsAnsweredByAServedWorld` over all four methods,
+`Call_WithNoMethod_ListsEveryMethodAServedWorldAnswersAndWhatEachTakes`,
+`Call_OfAMethodNoServedWorldAnswers_NamesTheMethodsThereAre_AndExitsWithTheUsageCode`,
+`Call_WhenTheMethodFailsInTheWorld_PrintsTheRefusalAndExitsWithTheEngineCode`) and
+`HelpCommandTests.Help_WithJson_GivesTheServeAndCallVerbsEveryOptionTheyTake`.
+
+**What I looked at, not only the tests:** an `econ serve` of a diag scenario in a scratch run folder, driven
+from another shell. `call world:tick` → `{"jsonrpc":"2.0","id":1,"result":{"tick":0}}`, `call world:step` →
+tick 1, `call world:state-hash` → `{"tick":1,"stateHash":"e4f564b215f1ab88"}`, `call world:tock` → the four
+method names and exit 2, `call world:tick` against a runs folder with nothing in it → "No world is being
+served out of any run in '...'" and exit 3, `call host:stop` → the serve ended with its own code and the next
+call found no world. `econ call` with no method printed the four methods with what each takes.
+
+**Decisions:** the two with a real choice behind them are A6 (finding the newest served run) and A7 (an
+unknown method is refused locally with the usage code) in questions.md. Routine choices: the response is
+printed through `JsonAnswer.Write` exactly as it arrived rather than parsed and re-serialized, so a tool
+reading the output sees what the host wrote; a response carrying `error` is still printed to output and the
+code and message go to stderr, with exit 3, because the answer is the JSON a tool reads; connect patience is
+1 s and a response is bounded at 1 MiB with a 256-byte header, matching the host's own limits (A4); every
+transport failure the client meets surfaces as one `IOException` so the verb has one thing to catch.
+
+**Notes for review:** none added by this task. (The two `PublicAPI.Unshipped.txt` notes are T1's and T2's: the
+control listener and the request reader are new public API, declared as the analyzer requires.) The test
+refactor that is not a note but is worth a line: `tests/Economicon.Cli.Tests/ControlCaller.cs` was a second,
+hand-written client; it is now a façade that reads the connection file and hands the endpoint and token to
+`ControlClient`, and `Serving` moved out of `ServeCommandTests` into its own file so the call tests share it.
+The serve tests now exercise the client that ships rather than a stand-in.
+
+**A flake the gate caught, and what was wrong:** `Call_OfAMethodItLists_IsAnsweredByAServedWorld("host:stop")`
+failed in two runs of three. The verb was right: the test asks the world to stop, the world stops. `Serving`
+(the test helper) then tried to stop it again from `Dispose`, found the connection file already gone and threw
+out of clean-up. It now treats nothing being there to reach as a serve already ending, says so through the
+test's output and joins the thread. Fifteen of fifteen call tests passed three runs in a row afterwards.
+
+**Follow-ups (not tasks):**
+- A method takes no arguments yet: `ServedMethod.Takes` is null for all four, and `econ call` has no `--arg`.
+  T5's `world:run-to` needs a tick, so that is where argument passing belongs.
+- The method list lives in the client (A7). Once a module or a mod can register a control method, the list has
+  to come from the served world instead - a `host:methods` request the verb asks before it prints or checks.
+  Until then no mod can add one, so nothing is unreachable today.
+- `ConnectionFile.ReadFrom` waits 250 ms for a file that is not there at all, which is the same wait as for
+  one being renamed into place. A client told "no world is being served" pays it; it is imperceptible next to
+  process start, but a `state` field (the T3 follow-up) would let it answer at once.
