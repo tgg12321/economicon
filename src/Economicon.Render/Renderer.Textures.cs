@@ -37,6 +37,12 @@ public sealed unsafe partial class Renderer
     /// </summary>
     public long TimesAFrameBlockedOnTheTextureHandoff => _uploads.TimesAFrameBlockedOnTheHandoff;
 
+    /// <summary>
+    /// Waits, between frames, until the upload thread has staged a chunk for the next frame or has nothing
+    /// left to stage, and says false if the time ran out first; for tests that count frames carrying nothing.
+    /// </summary>
+    internal bool WaitUntilATextureChunkIsStaged(TimeSpan timeout) => _uploads.WaitUntilAChunkIsStaged(timeout);
+
     /// <inheritdoc/>
     public Texture CreateTexture(int width, int height, ReadOnlyMemory<byte> pixels)
     {

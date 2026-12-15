@@ -43,30 +43,56 @@ public class SpriteTests
     [OneTimeSetUp]
     public void CreateTheAppTheTargetAndTheTextures()
     {
-        _app = new App();
-        _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
-        _renderer = new Renderer(_app, Settings, _log);
-        _target = _renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
-        _tiles = _renderer.CreateTexture(TextureWidth, TextureHeight, NumberedTiles());
+        try
+        {
+            _app = new App();
+            _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+            _renderer = new Renderer(_app, Settings, _log);
+            _target = _renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
+            _tiles = _renderer.CreateTexture(TextureWidth, TextureHeight, NumberedTiles());
 
-        // One opaque white texel, so a sprite drawn through it shows its tint and nothing else.
-        _white = _renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
-        _pixels = new byte[TargetWidth * TargetHeight * OffscreenTarget.BytesPerPixel];
+            // One opaque white texel, so a sprite drawn through it shows its tint and nothing else.
+            _white = _renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
+            _pixels = new byte[TargetWidth * TargetHeight * OffscreenTarget.BytesPerPixel];
 
-        // The frames that carry both textures' pixels to the GPU, so every test below draws them rather
-        // than having them skipped (T7).
-        Uploads.Finish(_renderer, _target, _tiles, _white);
+            // The frames that carry both textures' pixels to the GPU, so every test below draws them rather
+            // than having them skipped (T7).
+            Uploads.Finish(_renderer, _target, _tiles, _white);
+        }
+        catch
+        {
+            DisposeTheTexturesTheTargetAndTheApp();
+            throw;
+        }
     }
 
     [OneTimeTearDown]
     public void DisposeTheTexturesTheTargetAndTheApp()
     {
-        _white.Dispose();
-        _tiles.Dispose();
-        _target.Dispose();
-        _renderer.Dispose();
-        _log.Dispose();
-        _app.Dispose();
+        try
+        {
+            try
+            {
+                _white?.Dispose();
+                _tiles?.Dispose();
+                _target?.Dispose();
+            }
+            finally
+            {
+                try
+                {
+                    _renderer?.Dispose();
+                }
+                finally
+                {
+                    _log?.Dispose();
+                }
+            }
+        }
+        finally
+        {
+            _app?.Dispose();
+        }
     }
 
     private static RendererSettings Settings =>

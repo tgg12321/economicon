@@ -39,27 +39,56 @@ public class PictureWriteTests
     [OneTimeSetUp]
     public void CreateTheAppTheTargetsAndTheFolder()
     {
-        _app = new App();
-        _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
-        _renderer = new Renderer(
-            _app,
-            new RendererSettings(
-                RendererSettings.DefaultFramesInFlight, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame),
-            _log);
-        _target = _renderer.CreateOffscreenTarget(SmallWidth, SmallHeight);
-        _pixels = new byte[SmallWidth * SmallHeight * OffscreenTarget.BytesPerPixel];
-        _folder = Path.Combine(Path.GetTempPath(), $"economicon-pictures-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_folder);
+        try
+        {
+            _app = new App();
+            _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+            _renderer = new Renderer(
+                _app,
+                new RendererSettings(
+                    RendererSettings.DefaultFramesInFlight, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame),
+                _log);
+            _target = _renderer.CreateOffscreenTarget(SmallWidth, SmallHeight);
+            _pixels = new byte[SmallWidth * SmallHeight * OffscreenTarget.BytesPerPixel];
+            _folder = Path.Combine(Path.GetTempPath(), $"economicon-pictures-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(_folder);
+        }
+        catch
+        {
+            DisposeTheTargetsAndTheAppAndDeleteTheFolder();
+            throw;
+        }
     }
 
     [OneTimeTearDown]
     public void DisposeTheTargetsAndTheAppAndDeleteTheFolder()
     {
-        _target.Dispose();
-        _renderer.Dispose();
-        _log.Dispose();
-        _app.Dispose();
-        Directory.Delete(_folder, recursive: true);
+        try
+        {
+            try
+            {
+                _target?.Dispose();
+            }
+            finally
+            {
+                try
+                {
+                    _renderer?.Dispose();
+                }
+                finally
+                {
+                    _log?.Dispose();
+                }
+            }
+        }
+        finally
+        {
+            _app?.Dispose();
+        }
+        if (_folder is not null && Directory.Exists(_folder))
+        {
+            Directory.Delete(_folder, recursive: true);
+        }
     }
 
     [Test]

@@ -58,29 +58,55 @@ public class FrameReportTests
     [OneTimeSetUp]
     public void CreateTheAppTheRendererAndTheTarget()
     {
-        _app = new App();
-        _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
-        _renderer = new Renderer(_app, new RendererSettings(RendererSettings.DefaultFramesInFlight, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
-        _target = _renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
-        _white = _renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
+        try
+        {
+            _app = new App();
+            _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+            _renderer = new Renderer(_app, new RendererSettings(RendererSettings.DefaultFramesInFlight, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+            _target = _renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
+            _white = _renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
 
-        // A second texture, so a pass can be made to cut a batch between sprites of one material.
-        _grey = _renderer.CreateTexture(1, 1, new byte[] { 128, 128, 128, 255 });
+            // A second texture, so a pass can be made to cut a batch between sprites of one material.
+            _grey = _renderer.CreateTexture(1, 1, new byte[] { 128, 128, 128, 255 });
 
-        // The frames that carry both textures' pixels to the GPU, so the frames below draw them rather than
-        // having them skipped (T7).
-        Uploads.Finish(_renderer, _target, _white, _grey);
+            // The frames that carry both textures' pixels to the GPU, so the frames below draw them rather than
+            // having them skipped (T7).
+            Uploads.Finish(_renderer, _target, _white, _grey);
+        }
+        catch
+        {
+            DisposeTheTexturesTheTargetTheRendererAndTheApp();
+            throw;
+        }
     }
 
     [OneTimeTearDown]
     public void DisposeTheTexturesTheTargetTheRendererAndTheApp()
     {
-        _grey.Dispose();
-        _white.Dispose();
-        _target.Dispose();
-        _renderer.Dispose();
-        _log.Dispose();
-        _app.Dispose();
+        try
+        {
+            try
+            {
+                _grey?.Dispose();
+                _white?.Dispose();
+                _target?.Dispose();
+            }
+            finally
+            {
+                try
+                {
+                    _renderer?.Dispose();
+                }
+                finally
+                {
+                    _log?.Dispose();
+                }
+            }
+        }
+        finally
+        {
+            _app?.Dispose();
+        }
     }
 
     private static Rgba White => new(255, 255, 255, 255);
