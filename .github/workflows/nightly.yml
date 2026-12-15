@@ -22,6 +22,8 @@ on:
 jobs:
   bench:
     runs-on: ubuntu-latest
+    # Builds and measures two commits; the limit only stops a run that hangs.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
         with:
