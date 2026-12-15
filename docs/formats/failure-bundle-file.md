@@ -123,6 +123,29 @@ Nothing else needs a number: the log lines, the hash trail and the replay are al
 bytes, so none can come to more than the file was allowed to be. The snapshot is the one part that can come
 to more than the bytes that carry it, because it is compressed, which is why it has a number of its own.
 
+## Playing one back
+
+`econ replay <bundle>` plays the bundled failure back. The verb takes a replay or a bundle at the same place
+and tells them apart by the four bytes the file opens with, so nothing on the command line says which it was
+handed. It rebuilds the world from the replay chunks, not from the snapshot: the snapshot is there to be
+looked at, and a playback that starts where the run started re-checks every rule and compares every
+checkpoint the trail holds on the way. The head's check interval and tick count make the playback check its
+rules as the run did and stop where the run stopped.
+
+The answer, as `--json` prints it, opens with `matched`: whether the failure that came back is the failure the
+bundle records. Where it is not, `differed` says what came back instead, in one line, and the rest of the
+answer is the failure actually met. The exit codes are the verb's own:
+
+| Exit | When |
+|------|------|
+| 1 | The bundled failure came back, or it did not come back the same way: either is a run that did not hold |
+| 2 | The bundle was refused: it is not a bundle, it is of another format version, it is cut short or over the caller's limit, or it was recorded on another engine version or another module list, which means nothing here |
+| 3 | The bundled engine error came back as it was recorded |
+
+A refusal names the file and the byte it was refused at, and with `--json` a bundle recorded elsewhere prints
+the same fields a refused replay does: `what`, `recorded` and `here`. No bundle, however damaged, leaves 0
+behind.
+
 ## What it promises
 
 - **A run that holds pays nothing.** No snapshot is taken, no world is played again, and no file is written.

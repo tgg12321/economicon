@@ -118,19 +118,26 @@ internal static class Verbs
         new(
             "replay",
             "Plays a recorded run back from its replay file alone and holds it to the state hash of every "
-                + "checkpoint the recording took, saying the first tick whose hash differs.",
-            "<replay>",
+                + "checkpoint the recording took, saying the first tick whose hash differs. Given the failure "
+                + "bundle a failed run wrote, plays that run's failure back instead and says whether the same "
+                + "failure came back.",
+            "<replay or bundle>",
             [
                 VerbOption.Alone("--json", "Print what the playback found as JSON instead of as text."),
                 new("--threads", "count", "How many threads the systems may split their work across."),
             ],
             [
                 VerbExit.Ok("every checkpoint the recording holds was compared and every hash was equal"),
-                new(ExitCode.ScenarioFailed, "a checkpoint's hash differs, or one of them is at no tick this world hashes"),
+                new(
+                    ExitCode.ScenarioFailed,
+                    "a checkpoint's hash differs, or one of them is at no tick this world hashes; of a "
+                        + "bundle, the failure in it came back, or it did not come back the same way"),
                 VerbExit.UsageError(
-                    "a usage error: an unknown option, a replay this build cannot read, or one recorded on "
-                        + "another engine version or another module list, which means nothing here"),
-                VerbExit.EngineError("a system threw while the replay played back; the message says where"),
+                    "a usage error: an unknown option, a replay or bundle this build cannot read, or one "
+                        + "recorded on another engine version or another module list, which means nothing here"),
+                VerbExit.EngineError(
+                    "a system threw while the replay played back; the message says where. Of a bundle, the "
+                        + "engine error it holds came back as it was recorded"),
             ],
             (options, host) => ReplayCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
         new(
@@ -201,6 +208,7 @@ internal static class Verbs
     public static IReadOnlyList<FileFormat> Formats { get; } =
     [
         new("commands.ecmd", CommandLogWriter.Format, "docs/formats/command-log-file.md"),
+        new("failure.ebun", FailureBundleWriter.Format, "docs/formats/failure-bundle-file.md"),
         new("replay.erpl", ReplayWriter.Format, "docs/formats/replay-file.md"),
         new("report.json", RunReport.Format, "docs/formats/report-file.md"),
         new("scenario file", ScenarioFile.Format, "docs/formats/scenario-file.md"),
