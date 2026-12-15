@@ -23,7 +23,7 @@ namespace Economicon.Cli;
 /// worlds log nowhere, hash at the scenario's checkpoints and keep the latest tick's times alone, so what a
 /// run of four peers costs over a run of one is four worlds' ticks and nothing besides.
 /// </remarks>
-internal sealed class ScenarioPeers : IDisposable
+internal sealed partial class ScenarioPeers : IDisposable
 {
     /// <summary>
     /// The longest turn delay a scenario's scripted orders can be played at. A scenario writes each order as
@@ -204,6 +204,11 @@ internal sealed class ScenarioPeers : IDisposable
                 return false;
             }
         }
+        catch (InvariantFailedException broke)
+        {
+            RecordBrokenRules(tick, broke);
+            return false;
+        }
         catch (Exception failure)
         {
             // The load boundary ScenarioRun has around a tick, over a whole group: what a system of the
@@ -328,6 +333,7 @@ internal sealed class ScenarioPeers : IDisposable
             StartingEntityRows = scenario.Settings.MaximumEntities,
             StartingEntityCommands = scenario.Settings.MaximumEntities,
             TimedTickCapacity = TheLatestTickAlone,
+            CheckInterval = scenario.Settings.CheckInterval,
             CheckpointInterval = scenario.Settings.CheckpointInterval,
             HashTickCapacity = TheLatestTickAlone,
         }.Build();
