@@ -90,8 +90,7 @@ internal static class RunCommand
         catch (SessionStartRefusedException refused)
         {
             // Before InvalidOperationException, which this is one of: a refused start names the peer.
-            error.WriteLine(refused.Message);
-            return ExitCode.EngineError;
+            return TheRefusalOf(refused, line, output, error);
         }
         catch (WorldLoadException cannotLoad)
         {
@@ -113,8 +112,41 @@ internal static class RunCommand
                 // Every tick's own work is the group's: it compares the peers' state at each checkpoint.
             }
 
-            SayOfThePeers(peers, scenario, output);
+            TheAnswerOfThePeers(peers, scenario, line, output);
             return TheCodeEarnedBy(peers);
+        }
+    }
+
+    // A start the engine refused, which is no run at all: the line a person reads on the error stream, and
+    // the refusal's own fields for a tool, as a refused playback gives them (ReplayCommand).
+    private static int TheRefusalOf(
+        SessionStartRefusedException refused, RunOptions line, TextWriter output, TextWriter error)
+    {
+        error.WriteLine(refused.Message);
+        if (line.AnswersInJson)
+        {
+            JsonAnswer.Write(
+                output,
+                JsonSerializer.Serialize(PeersRefused.Of(refused), EconJsonContext.Default.PeersRefused));
+        }
+
+        return ExitCode.EngineError;
+    }
+
+    private static void TheAnswerOfThePeers(
+        ScenarioPeers peers, ScenarioFile scenario, RunOptions line, TextWriter output)
+    {
+        var held = ThePeersAgreedAndTheirClaimsHeld(peers);
+        if (line.AnswersInJson)
+        {
+            JsonAnswer.Write(
+                output,
+                JsonSerializer.Serialize(
+                    PeeredRunSummary.Of(peers, scenario, held), EconJsonContext.Default.PeeredRunSummary));
+        }
+        else
+        {
+            SayOfThePeers(peers, scenario, held, output);
         }
     }
 
@@ -133,6 +165,11 @@ internal static class RunCommand
             : ExitCode.Ok;
     }
 
+    // What a peered run's pass is: every peer played to the end, their state agreed at every checkpoint
+    // compared, and every claim of the scenario held in every peer's world.
+    private static bool ThePeersAgreedAndTheirClaimsHeld(ScenarioPeers peers) =>
+        peers.Errors.Count == 0 && peers.Mismatches.Count == 0 && EveryPeersClaimsHeld(peers);
+
     private static bool EveryPeersClaimsHeld(ScenarioPeers peers)
     {
         for (var peer = 0; peer < peers.PeerCount; peer++)
@@ -146,13 +183,12 @@ internal static class RunCommand
         return true;
     }
 
-    // What the JSON summary of a peered run holds, for a person to read. It names no run folder: a peered
-    // run writes none, so the same file played on two PCs prints the same lines.
-    private static void SayOfThePeers(ScenarioPeers peers, ScenarioFile scenario, TextWriter output)
+    // The same facts the JSON summary holds, for a person to read, and bounded the same way.
+    private static void SayOfThePeers(
+        ScenarioPeers peers, ScenarioFile scenario, bool held, TextWriter output)
     {
         var ticks = FormattableString.Invariant(
             $"{peers.TicksRun} of {scenario.Ticks} ticks of {peers.SystemCount} systems, seed {scenario.Seed.Value}");
-        var held = peers.Errors.Count == 0 && peers.Mismatches.Count == 0 && EveryPeersClaimsHeld(peers);
         output.WriteLine(FormattableString.Invariant(
             $"Ran '{scenario.Name}' as {peers.PeerCount} peers at turn delay {peers.TurnDelay}: {ticks}. {(held ? "Pass" : "Fail")}."));
         output.WriteLine(FormattableString.Invariant(

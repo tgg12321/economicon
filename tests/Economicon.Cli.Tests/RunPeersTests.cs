@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Economicon.Testing;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -228,6 +229,95 @@ public class RunPeersTests
             Assert.That(output, Does.Contain("Engine error on peer 0"));
             Assert.That(output, Does.Contain(SeedWorldModule.SystemId));
             Assert.That(output, Does.Contain(SeedWorldModule.Said));
+        });
+    }
+
+    /// <summary>
+    /// What <c>econ run --peers --json</c> says of a group whose peers agreed, field for field: the scenario,
+    /// how many peers played it at what turn delay, how far they got, how many checkpoints were compared and
+    /// that they agreed, and each peer's claims. It names no run folder and no time: a peered run writes
+    /// none, so the same file played on two PCs prints the same line.
+    /// </summary>
+    [Category("Slow")]
+    [Test]
+    public void Run_WithPeersAndJson_SaysWhatTheGroupFoundFieldForField()
+    {
+        var exitCode = Run(
+            ["run", TheScenario("turn-order"), "--peers", TwoPeers, "--json"], out var output, out var error);
+
+        Assert.That(exitCode, Is.EqualTo(Ok), error);
+        Golden.Verify(output, "RunPeersJson");
+    }
+
+    [Category("Slow")]
+    [Test]
+    public void Run_WithPeersWhoseStatePartsAndJson_HoldsTheMismatchsTickPeerAndStore()
+    {
+        using var scenarios = ScenarioFolder.Create();
+
+        var exitCode = Run(
+            ["run", scenarios.Write(Drifting), "--peers", TwoPeers, "--json"],
+            DriftingPeers(inTheVersion: false),
+            out var output,
+            out var error);
+
+        Assert.That(exitCode, Is.EqualTo(ScenarioFailed), error);
+        Assert.Multiple(() =>
+        {
+            Assert.That(output, Does.Contain("\"pass\":false"));
+            Assert.That(output, Does.Contain("\"checkpointsAgreed\":false"));
+            Assert.That(output, Does.Contain("\"tick\":0"));
+            Assert.That(output, Does.Contain("\"peer\":1"));
+            Assert.That(output, Does.Contain("\"store\":\"driftmod:number\""));
+        });
+    }
+
+    [Category("Slow")]
+    [Test]
+    public void Run_WithPeersWhoseClaimDidNotHoldAndJson_HoldsEveryPeersClaims()
+    {
+        using var scenarios = ScenarioFolder.Create();
+
+        var exitCode = Run(
+            ["run", scenarios.Write(ClaimingWrongly), "--peers", TwoPeers, "--json"],
+            AgreeingPeers(),
+            out var output,
+            out var error);
+
+        Assert.That(exitCode, Is.EqualTo(ScenarioFailed), error);
+        Assert.Multiple(() =>
+        {
+            Assert.That(output, Does.Contain("\"peer\":0"));
+            Assert.That(output, Does.Contain("\"peer\":1"));
+            Assert.That(output, Does.Contain("\"failed\":1"));
+            Assert.That(output, Does.Contain("driftmod:number/0/0"));
+        });
+    }
+
+    /// <summary>
+    /// What <c>econ run --peers --json</c> says of a start it refused: the fields of the refusal itself, so
+    /// a tool reads which peer would have played another game and what of it differed, and not only the
+    /// line a person reads on the error stream.
+    /// </summary>
+    [Category("Slow")]
+    [Test]
+    public void Run_WithPeersClaimingOtherModulesAndJson_HoldsTheRefusalsFields()
+    {
+        using var scenarios = ScenarioFolder.Create();
+
+        var exitCode = Run(
+            ["run", scenarios.Write(Drifting), "--peers", TwoPeers, "--json"],
+            DriftingPeers(inTheVersion: true),
+            out var output,
+            out var error);
+
+        Assert.That(exitCode, Is.EqualTo(EngineError));
+        Assert.That(error, Does.Contain("Peer 1"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(output, Does.Contain("\"pass\":false"));
+            Assert.That(output, Does.Contain("\"peer\":1"));
+            Assert.That(output, Does.Contain("driftmod:mod"));
         });
     }
 
