@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+using Economicon.Platform;
+
+namespace Economicon.Render;
+
+/// <summary>
+/// Draws the engine's frames on one GPU device: it makes the targets a frame draws into and the textures
+/// sprites are drawn from, and runs one frame at a time between <see cref="BeginFrame(OffscreenTarget, Rgba, int)"/> and
+/// <see cref="EndFrame"/>. A game or a mod draws through this and nothing else (design section 10).
+/// </summary>
+public interface IRenderer
+{
+    /// <summary>
+    /// The largest width or height a render target or a texture may have here: the device's where SDL names
+    /// one, and otherwise the largest size all three of SDL's GPU backends guarantee
+    /// (work/m4-render-core/progress.md, T2).
+    /// </summary>
+    public int MaxTargetSize { get; }
+
+    /// <summary>
+    /// A target with no window, whose pixels can be read back to memory. The caller disposes it, before the
+    /// <c>App</c> the renderer was created from.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A side is 0 or below, or over <see cref="MaxTargetSize"/>.
+    /// </exception>
+    public OffscreenTarget CreateOffscreenTarget(int width, int height);
+
+    /// <summary>
+    /// A target that draws on a window and shows what was drawn, in step with the display's refresh. The
+    /// caller disposes it, before the window and the <c>App</c> the renderer was created from.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The window is larger than <see cref="MaxTargetSize"/> pixels on a side.
+    /// </exception>
+    /// <exception cref="PlatformException">SDL could not give the window a swapchain.</exception>
+    public WindowTarget CreateWindowTarget(Window window);
+
+    /// <summary>
+    /// A texture from RGBA pixels, top row first, which sprites draw parts of. A colour that is not opaque is
+    /// premultiplied, as every colour here is (<see cref="Rgba"/>). The caller disposes it, before the
+    /// <c>App</c> the renderer was created from.
+    /// </summary>
+    /// <remarks>
+    /// The pixels are copied to the GPU on a thread of the renderer's own and carried in over the frames
+    /// that follow, so this never holds up a frame (design section 4.2): leave
+    /// <paramref name="pixels"/> unchanged until <see cref="Texture.IsReady"/>, and expect a sprite of the
+    /// texture to be skipped and counted in the frame's report until then.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A side is 0 or below, or over <see cref="MaxTargetSize"/>.
+    /// </exception>
+    /// <exception cref="ArgumentException">The pixels are not the texture's size.</exception>
+    public Texture CreateTexture(int width, int height, ReadOnlyMemory<byte> pixels);
+
+    /// <summary>
+    /// Writes <paramref name="rows"/> rows of a texture that is already on the GPU, from
+    /// <paramref name="firstRow"/> down, from RGBA pixels of those rows alone, top row first. This is how a
+    /// picture a program fills in as it runs - a glyph atlas gaining glyphs - reaches the GPU without sending
+    /// the whole of it again.
+    /// </summary>
+    /// <remarks>
+    /// The pixels go the same way as a new texture's, on the renderer's own thread and over the frames that
+    /// follow, bounded by the same per-frame limit: leave <paramref name="pixels"/> unchanged until
+    /// <see cref="Texture.IsCarryingAWrite"/> is false. The texture goes on being drawn throughout, from the
+    /// pixels it held before the write, so nothing it draws blinks out; what the write puts there appears a
+    /// frame or two later. One write at a time, so a caller with more rows to send waits for the one in
+    /// flight (<see cref="Texture.WritesFinished"/> counts those that have landed).
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The rows are not inside the texture.</exception>
+    /// <exception cref="ArgumentException">The pixels are not those rows' size.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The texture's own pixels have not reached the GPU yet (<see cref="Texture.IsReady"/>), or a write of it
+    /// is still being carried there (<see cref="Texture.IsCarryingAWrite"/>).
+    /// </exception>
+    public void WriteTexture(Texture texture, int firstRow, int rows, ReadOnlyMemory<byte> pixels);
+
+    /// <summary>
+    /// The texture a content pack holds under the <c>pack:name</c> ID <paramref name="id"/>, which the game's
+    /// own content and a mod's reach the same way. The handle comes back at once and the file is read and
+    /// decoded on a thread of the renderer's own, so this never holds up a frame; sprites may be drawn through
+    /// the handle from the moment it exists. The renderer owns the handle and the texture behind it: the same
+    /// ID asked for again gives the same handle, read once.
+    /// </summary>
+    /// <remarks>
+    /// A sprite of a texture still loading, or of one whose file could not be read or decoded
+    /// (<see cref="ArtTexture.Failure"/>), is skipped and counted in
+    /// <see cref="FrameReport.SpritesSkipped"/>; <see cref="FrameReport.TexturesPending"/> and its two
+    /// neighbours say how the loading is going.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The renderer was given no art source to read from.</exception>
+    public ArtTexture LoadTexture(NamespacedId id);
+
+    /// <summary>
+    /// Starts a frame that draws into <paramref name="target"/>, clearing it to
+    /// <paramref name="clearColour"/>. Each clear past the first is work for the GPU and next to none for the
+    /// CPU, which is how a timing test makes a frame GPU-bound.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="clears"/> is 0 or below.</exception>
+    /// <exception cref="InvalidOperationException">A frame is already running.</exception>
+    public void BeginFrame(OffscreenTarget target, Rgba clearColour, int clears);
+
+    /// <summary>
+    /// Starts a frame that draws on <paramref name="target"/>'s window and is shown there when the frame
+    /// ends, at the size the window's pixels are now: a window resized since the last frame is drawn at its
+    /// new size, which <see cref="FrameReport.TargetWidth"/> and <see cref="FrameReport.TargetHeight"/> give.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="clears"/> is 0 or below.</exception>
+    /// <exception cref="InvalidOperationException">A frame is already running.</exception>
+    /// <exception cref="PlatformException">SDL could not make the window's new picture.</exception>
+    public void BeginFrame(WindowTarget target, Rgba clearColour, int clears);
+
+    /// <summary>
+    /// Gives one of the frame's passes the camera it draws through. A pass takes one camera a frame, before
+    /// the first sprite drawn into it.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The pass draws nothing, or the camera's zoom is not above 0 and finite, or its position is not a pair
+    /// of numbers.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// No frame is running, or this frame already gave that pass a camera.
+    /// </exception>
+    public void UseCamera(RenderPass pass, in OrthographicCamera camera);
+
+    /// <summary>
+    /// Takes one sprite for one of the frame's passes, drawn through the camera that pass was given. The frame
+    /// draws its passes in <see cref="RenderPass"/>'s order, and within a pass draws the sprites from the
+    /// lowest <see cref="Sprite.SortKey"/> to the highest, equal keys in the order they were given, however
+    /// it batches them.
+    /// </summary>
+    /// <remarks>
+    /// A sprite whose texture has not finished reaching the GPU (<see cref="Texture.IsReady"/>) is not
+    /// drawn and is counted in <see cref="FrameReport.SpritesSkipped"/>: a frame never waits for an upload.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The pass takes no sprite, the material's filter is not one of the engine's, or the sprite's part of
+    /// its texture is not inside it.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// No frame is running, this frame gave that pass no camera, or the frame already holds as many sprites
+    /// as <see cref="RendererSettings.SpritesPerFrame"/> allows.
+    /// </exception>
+    public void DrawSprite(RenderPass pass, Texture texture, Material material, in Sprite sprite);
+
+    /// <summary>
+    /// Takes one sprite drawn from a texture asked for by its ID (<see cref="LoadTexture"/>), the same as the
+    /// overload above once that texture has loaded.
+    /// </summary>
+    /// <remarks>
+    /// While it is still loading, and if it failed to load, the sprite is skipped and counted in
+    /// <see cref="FrameReport.SpritesSkipped"/>: there is nothing yet to check its part of the texture
+    /// against, so a sprite the loaded texture will not hold is only found once it has loaded.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The pass takes no sprite.</exception>
+    /// <exception cref="InvalidOperationException">No frame is running, or this frame gave that pass no camera.</exception>
+    public void DrawSprite(RenderPass pass, ArtTexture art, Material material, in Sprite sprite);
+
+    /// <summary>
+    /// Draws the frame's passes, hands the frame to the GPU and waits for the GPU to report it finished, so
+    /// the frame time it reports covers the GPU's work and not only the CPU's. The report it gives back is the
+    /// renderer's own, filled again by every frame (<see cref="FrameReport"/>).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No frame is running.</exception>
+    public FrameReport EndFrame();
+}

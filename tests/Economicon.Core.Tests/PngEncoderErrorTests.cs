@@ -42,4 +42,38 @@ public class PngEncoderErrorTests
             Throws.ArgumentException.With.Message
                 .Contains($"needs 18 bytes, three for each pixel; {given} were given"));
     }
+
+    [TestCase(23, TestName = "WriteRgba_PixelsOneByteShort_ThrowsNamingBothLengths")]
+    [TestCase(25, TestName = "WriteRgba_PixelsOneByteLong_ThrowsNamingBothLengths")]
+    [TestCase(18, TestName = "WriteRgba_PixelsWithoutRoomForAlpha_ThrowsNamingBothLengths")]
+    public void WriteRgba_PixelsOfTheWrongLength_ThrowsNamingBothLengths(int given)
+    {
+        using var stream = new MemoryStream();
+
+        Assert.That(
+            () => new PngEncoder().WriteRgba(stream, width: 3, height: 2, new byte[given]),
+            Throws.ArgumentException.With.Message
+                .Contains($"needs 24 bytes, four for each pixel; {given} were given"));
+    }
+
+    [Test]
+    public void WriteRgba_MorePixelsThanTheLimit_ThrowsNamingTheCountAndTheLimit()
+    {
+        using var stream = new MemoryStream();
+
+        Assert.That(
+            () => new PngEncoder().WriteRgba(stream, width: 4097, height: 4096, []),
+            Throws.InstanceOf<ArgumentOutOfRangeException>().With.Message
+                .Contains("holds 16781312 pixels; this encoder writes at most 16777216"));
+    }
+
+    [Test]
+    public void WriteRgba_AZeroWidth_SaysAnImageIsAtLeastOnePixelWide()
+    {
+        using var stream = new MemoryStream();
+
+        Assert.That(
+            () => new PngEncoder().WriteRgba(stream, width: 0, height: 2, []),
+            Throws.InstanceOf<ArgumentOutOfRangeException>().With.Message.Contains("at least one pixel wide"));
+    }
 }

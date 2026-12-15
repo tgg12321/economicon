@@ -98,6 +98,13 @@ public sealed class ModuleCatalog
     }
 
     /// <summary>
+    /// Makes the module of this ID, or answers null where the catalog has none. This is what a replay is
+    /// played back against: a replay names its modules by ID and version, and the version it names is
+    /// judged by the playback itself, which refuses a replay no module of the catalog answers for.
+    /// </summary>
+    internal IModule? New(NamespacedId id) => Array.Find(_modules, module => module.Id == id)?.New();
+
+    /// <summary>
     /// Makes one module for each the scenario names, in the order the scenario names them. A world is built
     /// from modules of its own, so a module is made again for every world and two worlds never share one.
     /// </summary>

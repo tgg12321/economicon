@@ -9,7 +9,7 @@ public class RepoCopyTests
 {
     private const string EngineInfo = "src/Economicon.Core/EngineInfo.cs";
 
-    private static readonly TimeSpan GitTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan GitTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
 
     [Test]
     public async Task Create_CopiesTheTrackedFilesIntoACleanGitRepositoryOutsideTheWorktree()

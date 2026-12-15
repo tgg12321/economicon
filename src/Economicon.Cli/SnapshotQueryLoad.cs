@@ -126,7 +126,7 @@ internal sealed class SnapshotQueryLoad : IDisposable
             // The world does not tick in a pass: every query reads the snapshot on disk, so one tick's times
             // is all the room the builder needs.
             TimedTickCapacity = 1,
-            HashInterval = 1,
+            CheckpointInterval = 1,
             HashTickCapacity = 1,
             ChecksStoreAccess = false,
         }.Build();

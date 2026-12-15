@@ -51,7 +51,7 @@ public class ActionsReachTheSimTests
     [OneTimeSetUp]
     public void CreateTheAppAHiddenWindowThePumpAndInjection()
     {
-        _app = new App(createGpuDevice: false, readGamepads: true);
+        _app = VirtualGamepadApp.Create();
         _window = new Window(_app, Title, Width, Height);
         _pump = new EventPump(_app);
         _injected = new InjectedInput(_window);
@@ -174,7 +174,7 @@ public class ActionsReachTheSimTests
                 ChunkSize = 16,
                 MaximumLiveEntityIds = 16,
                 TimedTickCapacity = 1,
-                HashInterval = 1,
+                CheckpointInterval = 1,
                 HashTickCapacity = 64,
             }.Build();
 

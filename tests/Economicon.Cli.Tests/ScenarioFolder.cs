@@ -36,6 +36,15 @@ internal sealed class ScenarioFolder : IDisposable
         return path;
     }
 
+    /// <summary>Writes a file of these bytes under this name, and answers its path.</summary>
+    public string WriteBytes(string name, byte[] bytes)
+    {
+        var path = System.IO.Path.Combine(Path, name);
+        File.WriteAllBytes(path, bytes);
+        _written.Add(path);
+        return path;
+    }
+
     /// <summary>The path a scenario file of this name would have, whether it was written or not.</summary>
     public string PathOf(string name) => System.IO.Path.Combine(Path, name);
 

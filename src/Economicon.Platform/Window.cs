@@ -98,6 +98,10 @@ public sealed unsafe partial class Window : IDisposable
     // For the pump and for injected events, which name the window an event belongs to.
     internal SDL_WindowID Id => SDL_GetWindowID(Handle);
 
+    // For Economicon.Render alone (InternalsVisibleTo in this project's file): a swapchain is claimed on the
+    // window itself, and no SDL type belongs in the engine's public API (design section 11).
+    internal SDL_Window* ForTheGpu => Handle;
+
     private SDL_Window* Handle
     {
         get

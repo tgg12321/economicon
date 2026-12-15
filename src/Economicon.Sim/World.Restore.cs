@@ -19,9 +19,10 @@ public sealed partial class World
     /// </summary>
     /// <remarks>
     /// Nothing is changed until every store has been checked against its saved bytes, so a restore that is
-    /// refused leaves the world exactly as it was. What the restore does not take back is of the run and not
-    /// of the world: the hash trail, the per-system times, the log and the metrics are what this process
-    /// did, and a loaded world starts its own.
+    /// refused leaves the world exactly as it was. The hash trail is cleared, including ticks at or before
+    /// the saved tick, just as for a fresh world restored from the same state: saved states hold no history.
+    /// Until the next checkpoint, FinalStateHash gives the restored state's hash. The per-system times
+    /// start afresh too; the log and metrics remain records of what this process did.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="saved"/> is null.</exception>
     /// <exception cref="ByteFormatException">
@@ -67,6 +68,8 @@ public sealed partial class World
                 store.Hash();
             }
         }
+
+        HashTrail.ResetTo(saved);
     }
 
     // Everything a restore refuses, before a store, the tick or the queue has moved.

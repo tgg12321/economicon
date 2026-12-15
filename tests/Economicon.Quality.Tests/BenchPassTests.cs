@@ -22,7 +22,7 @@ public class BenchPassTests
     /// case was about (work/bench-ab/progress.md, T14). Thirty seconds is what the two fixtures that measure
     /// a real econ allow.
     /// </summary>
-    private static readonly TimeSpan PassTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan PassTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
 
     /// <summary>
     /// What a run that never ends is given before it is stopped: long enough that it has written its process
@@ -30,7 +30,7 @@ public class BenchPassTests
     /// runtime, and one of them alone outstayed two seconds on CI's Windows runner, so the four seconds this
     /// began as left no margin. The two tests that use it wait it out, so it is the slow tier's cost.
     /// </summary>
-    private static readonly TimeSpan BeforeAStuckPassIsStopped = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan BeforeAStuckPassIsStopped = ChildProcessTimeout.Of(TimeSpan.FromSeconds(10));
 
     private FixtureEcon _econ = null!;
 

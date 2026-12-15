@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Persistence;
+
 namespace Economicon.Cli;
 
 /// <summary>
@@ -32,6 +34,7 @@ internal static class Verbs
                 VerbOption.Alone("--record", "Write this pass's numbers as the stored baseline for this machine."),
                 new("--baselines", "file", "Read and write the baselines in this file instead of the default one."),
                 new("--against", "commit", "Build that commit and judge this build against it over pairs of runs."),
+                new("--pictures", "folder", "Write the pictures each scenario draws of its pass into this folder."),
             ],
             [
                 VerbExit.Ok("every scenario stayed within its budget and allocated nothing per tick"),
@@ -139,6 +142,24 @@ internal static class Verbs
             ],
             (options, host) => InspectCommand.Run(options, host)),
         new(
+            "replay",
+            "Plays a recorded run back from its replay file alone and holds it to the state hash of every "
+                + "checkpoint the recording took, saying the first tick whose hash differs.",
+            "<replay>",
+            [
+                VerbOption.Alone("--json", "Print what the playback found as JSON instead of as text."),
+                new("--threads", "count", "How many threads the systems may split their work across."),
+            ],
+            [
+                VerbExit.Ok("every checkpoint the recording holds was compared and every hash was equal"),
+                new(ExitCode.ScenarioFailed, "a checkpoint's hash differs, or one of them is at no tick this world hashes"),
+                VerbExit.UsageError(
+                    "a usage error: an unknown option, a replay this build cannot read, or one recorded on "
+                        + "another engine version or another module list, which means nothing here"),
+                VerbExit.EngineError("a system threw while the replay played back; the message says where"),
+            ],
+            (options, host) => ReplayCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
+        new(
             "rules",
             "Prints what this build makes of the engine's generated sample rules, compiled and evaluated by "
                 + "the binary that prints them.",
@@ -208,6 +229,8 @@ internal static class Verbs
     /// <summary>The file formats this binary reads and writes, in ordinal order of their names.</summary>
     public static IReadOnlyList<FileFormat> Formats { get; } =
     [
+        new("commands.ecmd", CommandLogWriter.Format, "docs/formats/command-log-file.md"),
+        new("replay.erpl", ReplayWriter.Format, "docs/formats/replay-file.md"),
         new("report.json", RunReport.Format, "docs/formats/report-file.md"),
         new("scenario file", ScenarioFile.Format, "docs/formats/scenario-file.md"),
         new("sweep report.json", SweepReport.Format, "docs/formats/sweep-report-file.md"),
@@ -244,6 +267,9 @@ internal static class Verbs
 
     /// <summary>The verb <c>econ diag</c>, whose own usage line is the table's entry for it.</summary>
     public static CommandVerb Diag => Named("diag")!;
+
+    /// <summary>The verb <c>econ replay</c>, whose own usage line is the table's entry for it.</summary>
+    public static CommandVerb Replay => Named("replay")!;
 
     /// <summary>The verb <c>econ sweep</c>, whose own usage line is the table's entry for it.</summary>
     public static CommandVerb Sweep => Named("sweep")!;

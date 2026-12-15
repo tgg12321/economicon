@@ -77,4 +77,14 @@ public class ProgramTests
         TimeSpan.FromMicroseconds(maximum),
         threadBytes,
         ProcessBytes: 6_192);
+    // A published binary stands outside the checkout, so the font check is given its file rather than
+    // finding one: the flag alone is no run.
+    [Test]
+    public void FontFileToLoad_OnlyWithItsFlagAndAFileBesideIt()
+    {
+        Assert.That(Program.FontFileToLoad([Program.FontLoadFlag, "a.ttf"]), Is.EqualTo("a.ttf"));
+        Assert.That(Program.FontFileToLoad([Program.FontLoadFlag]), Is.Null);
+        Assert.That(Program.FontFileToLoad([Program.SerializeLoadFlag, "a.ttf"]), Is.Null);
+        Assert.That(Program.FontFileToLoad([]), Is.Null);
+    }
 }

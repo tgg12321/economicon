@@ -27,6 +27,8 @@ Economicon.Core.BenchmarkScenario.Counts.get -> System.Func<System.Collections.G
 Economicon.Core.BenchmarkScenario.Counts.init -> void
 Economicon.Core.BenchmarkScenario.Faults.get -> System.Func<System.Collections.Generic.IReadOnlyList<string!>!>?
 Economicon.Core.BenchmarkScenario.Faults.init -> void
+Economicon.Core.BenchmarkScenario.LastTickJson.get -> System.Func<string!>?
+Economicon.Core.BenchmarkScenario.LastTickJson.init -> void
 Economicon.Core.BenchmarkScenario.MayAllocate.get -> bool
 Economicon.Core.BenchmarkScenario.MayAllocate.init -> void
 Economicon.Core.BenchmarkScenario.MeasuredTicks.get -> int
@@ -39,6 +41,8 @@ Economicon.Core.BenchmarkScenario.Produced.get -> System.Func<string!>?
 Economicon.Core.BenchmarkScenario.Produced.init -> void
 Economicon.Core.BenchmarkScenario.Publications.get -> System.Func<Economicon.Core.ScenarioPublications!>?
 Economicon.Core.BenchmarkScenario.Publications.init -> void
+Economicon.Core.BenchmarkScenario.SavePicture.get -> System.Func<string!, string!>?
+Economicon.Core.BenchmarkScenario.SavePicture.init -> void
 Economicon.Core.BenchmarkScenario.Saves.get -> System.Func<System.Collections.Generic.IReadOnlyList<Economicon.Core.ScenarioSave>!>?
 Economicon.Core.BenchmarkScenario.Saves.init -> void
 Economicon.Core.BenchmarkScenario.Start(System.TimeProvider! time) -> System.Action<long>!
@@ -47,6 +51,8 @@ Economicon.Core.BenchmarkScenario.StateHashes.init -> void
 Economicon.Core.BenchmarkScenario.Systems.get -> System.Func<System.Collections.Generic.IReadOnlyList<Economicon.Core.ScenarioSystemTimes!>!>?
 Economicon.Core.BenchmarkScenario.Systems.init -> void
 Economicon.Core.BenchmarkScenario.WarmUpTicks.get -> int
+Economicon.Core.BenchmarkScenario.WritePictures.get -> System.Action<string!>?
+Economicon.Core.BenchmarkScenario.WritePictures.init -> void
 Economicon.Core.ByteFormatAttribute
 Economicon.Core.ByteFormatAttribute.ByteFormatAttribute() -> void
 Economicon.Core.ByteFormatException
@@ -286,6 +292,36 @@ Economicon.Core.ParallelWork.ThreadCount.init -> void
 Economicon.Core.PngEncoder
 Economicon.Core.PngEncoder.PngEncoder() -> void
 Economicon.Core.PngEncoder.Write(System.IO.Stream! destination, int width, int height, System.ReadOnlySpan<byte> pixels) -> void
+Economicon.Core.PngDecoder
+Economicon.Core.PngDecoder.PngDecoder(Economicon.Core.PngLimits? limits = null) -> void
+Economicon.Core.PngDecoder.Read(System.IO.Stream! source, string! name) -> Economicon.Core.PngImage
+Economicon.Core.PngDecoder.Read(System.ReadOnlyMemory<byte> file, string! name) -> Economicon.Core.PngImage
+Economicon.Core.PngEncoder.WriteRgba(System.IO.Stream! destination, int width, int height, System.ReadOnlySpan<byte> pixels) -> void
+Economicon.Core.PngFormatException
+Economicon.Core.PngFormatException.PngFormatException(string! message, System.Exception? inner = null) -> void
+Economicon.Core.PngImage
+Economicon.Core.PngImage.Deconstruct(out int Width, out int Height, out System.Memory<byte> Pixels) -> void
+Economicon.Core.PngImage.Equals(Economicon.Core.PngImage other) -> bool
+Economicon.Core.PngImage.Height.get -> int
+Economicon.Core.PngImage.Height.init -> void
+Economicon.Core.PngImage.Pixels.get -> System.Memory<byte>
+Economicon.Core.PngImage.Pixels.init -> void
+Economicon.Core.PngImage.PngImage() -> void
+Economicon.Core.PngImage.PngImage(int Width, int Height, System.Memory<byte> Pixels) -> void
+Economicon.Core.PngImage.Width.get -> int
+Economicon.Core.PngImage.Width.init -> void
+Economicon.Core.PngLimits
+Economicon.Core.PngLimits.<Clone>$() -> Economicon.Core.PngLimits!
+Economicon.Core.PngLimits.Equals(Economicon.Core.PngLimits? other) -> bool
+Economicon.Core.PngLimits.MaxChunkBytes.get -> int
+Economicon.Core.PngLimits.MaxChunkBytes.init -> void
+Economicon.Core.PngLimits.MaxDimension.get -> int
+Economicon.Core.PngLimits.MaxDimension.init -> void
+Economicon.Core.PngLimits.MaxInflatedBytes.get -> long
+Economicon.Core.PngLimits.MaxInflatedBytes.init -> void
+Economicon.Core.PngLimits.MaxPixels.get -> int
+Economicon.Core.PngLimits.MaxPixels.init -> void
+Economicon.Core.PngLimits.PngLimits() -> void
 Economicon.Core.Profiler
 Economicon.Core.Profiler.Capturing.get -> bool
 Economicon.Core.Profiler.Capturing.set -> void
@@ -306,6 +342,8 @@ Economicon.Core.RandomSource.NextBits() -> ulong
 Economicon.Core.RandomSource.NextFraction() -> Economicon.Core.Fixed64
 Economicon.Core.RandomSource.NextLong(long minimum, long maximum) -> long
 Economicon.Core.RandomSource.RandomSource() -> void
+Economicon.Core.ReadOnlyMemoryStream
+Economicon.Core.ReadOnlyMemoryStream.ReadOnlyMemoryStream(System.ReadOnlyMemory<byte> bytes) -> void
 Economicon.Core.ScenarioPublications
 Economicon.Core.ScenarioPublications.Bytes.get -> System.ReadOnlySpan<long>
 Economicon.Core.ScenarioPublications.Copied.get -> int
@@ -431,6 +469,7 @@ const Economicon.Core.ByteLimits.DefaultCount = 65536 -> int
 const Economicon.Core.ByteLimits.DefaultTextBytes = 4096 -> int
 const Economicon.Core.EngineInfo.ContractVersion = 0 -> int
 const Economicon.Core.EngineInfo.Name = "Economicon" -> string!
+const Economicon.Core.EngineInfo.SimulationVersion = 1 -> int
 const Economicon.Core.EntityId.Form = "slot#reuse" -> string!
 const Economicon.Core.EntityIdAllocator.AllocationsPerSlot = 2147483647 -> int
 const Economicon.Core.FieldRamp.Name = "viridis-9" -> string!
@@ -467,6 +506,22 @@ override Economicon.Core.StateQuery.GetHashCode() -> int
 override Economicon.Core.StateQuery.ToString() -> string!
 override Economicon.Core.StoredValue.GetHashCode() -> int
 override Economicon.Core.StoredValue.ToString() -> string!
+override Economicon.Core.PngImage.GetHashCode() -> int
+override Economicon.Core.PngLimits.Equals(object? obj) -> bool
+override Economicon.Core.PngLimits.GetHashCode() -> int
+override Economicon.Core.PngLimits.ToString() -> string!
+override Economicon.Core.ReadOnlyMemoryStream.CanRead.get -> bool
+override Economicon.Core.ReadOnlyMemoryStream.CanSeek.get -> bool
+override Economicon.Core.ReadOnlyMemoryStream.CanWrite.get -> bool
+override Economicon.Core.ReadOnlyMemoryStream.Flush() -> void
+override Economicon.Core.ReadOnlyMemoryStream.Length.get -> long
+override Economicon.Core.ReadOnlyMemoryStream.Position.get -> long
+override Economicon.Core.ReadOnlyMemoryStream.Position.set -> void
+override Economicon.Core.ReadOnlyMemoryStream.Read(System.Span<byte> buffer) -> int
+override Economicon.Core.ReadOnlyMemoryStream.Read(byte[]! buffer, int offset, int count) -> int
+override Economicon.Core.ReadOnlyMemoryStream.Seek(long offset, System.IO.SeekOrigin origin) -> long
+override Economicon.Core.ReadOnlyMemoryStream.SetLength(long value) -> void
+override Economicon.Core.ReadOnlyMemoryStream.Write(byte[]! buffer, int offset, int count) -> void
 override Economicon.Core.TickBudget.GetHashCode() -> int
 override Economicon.Core.ZoneRecord.GetHashCode() -> int
 static Economicon.Core.AddedCostLimit.operator !=(Economicon.Core.AddedCostLimit? left, Economicon.Core.AddedCostLimit? right) -> bool
@@ -564,6 +619,10 @@ static Economicon.Core.NumberText.TryParseFixed64(System.ReadOnlySpan<char> text
 static Economicon.Core.NumberText.TryParseWhole(System.ReadOnlySpan<char> text, out long value, out Economicon.Core.NumberTextFault fault) -> bool
 static Economicon.Core.ParallelWork.operator !=(Economicon.Core.ParallelWork left, Economicon.Core.ParallelWork right) -> bool
 static Economicon.Core.ParallelWork.operator ==(Economicon.Core.ParallelWork left, Economicon.Core.ParallelWork right) -> bool
+static Economicon.Core.PngImage.operator !=(Economicon.Core.PngImage left, Economicon.Core.PngImage right) -> bool
+static Economicon.Core.PngImage.operator ==(Economicon.Core.PngImage left, Economicon.Core.PngImage right) -> bool
+static Economicon.Core.PngLimits.operator !=(Economicon.Core.PngLimits? left, Economicon.Core.PngLimits? right) -> bool
+static Economicon.Core.PngLimits.operator ==(Economicon.Core.PngLimits? left, Economicon.Core.PngLimits? right) -> bool
 static Economicon.Core.RandomSource.ForChunk(Economicon.Core.WorldSeed seed, Economicon.Core.NamespacedId system, long chunk, long tick) -> Economicon.Core.RandomSource
 static Economicon.Core.RandomSource.ForEntity(Economicon.Core.WorldSeed seed, Economicon.Core.NamespacedId system, Economicon.Core.EntityId entity, long tick) -> Economicon.Core.RandomSource
 static Economicon.Core.RandomSource.ForEntity(Economicon.Core.WorldSeed seed, Economicon.Core.NamespacedId system, long entity, long tick) -> Economicon.Core.RandomSource
@@ -600,6 +659,8 @@ static Economicon.Core.ZoneRecord.operator ==(Economicon.Core.ZoneRecord left, E
 ~override Economicon.Core.FieldImageDescription.ToString() -> string
 ~override Economicon.Core.ParallelWork.Equals(object obj) -> bool
 ~override Economicon.Core.ParallelWork.ToString() -> string
+~override Economicon.Core.PngImage.Equals(object obj) -> bool
+~override Economicon.Core.PngImage.ToString() -> string
 ~override Economicon.Core.ScenarioSave.Equals(object obj) -> bool
 ~override Economicon.Core.ScenarioSave.ToString() -> string
 ~override Economicon.Core.ScenarioStoreHash.Equals(object obj) -> bool

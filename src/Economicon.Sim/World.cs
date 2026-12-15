@@ -21,6 +21,10 @@ public sealed partial class World
 
     private readonly Schedule _schedule;
     private readonly WorldStores _stores;
+
+    // How many ticks apart each store is hashed between checkpoints, one for each store in the order the
+    // world holds them, so a tick reads a store's interval by the place it is at and nothing is looked up.
+    private readonly int[] _storeHashIntervals;
     private readonly WorldPublications _publications;
     private readonly SystemStoreAccess _access;
     private readonly CommandQueue _commandQueue;
@@ -52,6 +56,7 @@ public sealed partial class World
     internal World(
         Schedule schedule,
         WorldStores stores,
+        int[] storeHashIntervals,
         WorldPublications publications,
         SystemStoreAccess access,
         CommandQueue commandQueue,
@@ -82,12 +87,15 @@ public sealed partial class World
         Log = built.Log;
         Metrics = built.Metrics;
         Profiler = built.Profiler;
-        Entities = entityIds.Ids;
+        Entities = new WorldEntityIds(entityIds);
         EntityTables = entities;
         _entityCommands = new EntityCommands(
             entities, entityIds, schedule.StructuralChangesAt, built.StartingEntityCommands, access.Checks);
         WatchedChangeCapacity = built.WatchedChangeCapacity;
-        HashInterval = built.HashInterval;
+        CheckpointInterval = built.CheckpointInterval;
+        StoreHashInterval = built.StoreHashInterval;
+        HashesEveryStoreEveryTick = built.HashesEveryStoreEveryTick;
+        _storeHashIntervals = storeHashIntervals;
         HashTrail = new HashTrail(stores, built.HashTickCapacity);
 
         // Last of the world's series, after the engine's command step made its own: a module's series keep
@@ -99,7 +107,7 @@ public sealed partial class World
     public WorldSeed Seed { get; }
 
     /// <summary>The entity IDs of this world, which no other world shares.</summary>
-    public EntityIdAllocator Entities { get; }
+    public WorldEntityIds Entities { get; }
 
     /// <summary>The archetype tables this world's entities live in, which no other world shares.</summary>
     internal EntityTables EntityTables { get; }

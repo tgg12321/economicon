@@ -10,7 +10,7 @@
 **Name:** Drawing pictures on screen
 **Summary:** The engine gets its drawing core: it draws pictures into a window or into hidden images, fast enough for a hundred thousand moving pictures in well under one frame. It times each frame with the graphics card included and reports what it drew.
 **You'll get:**
-- 100,000 moving pictures, typically in under half a frame at 1440p
+- 100,000 moving pictures, typically in under 60% of a frame at 1440p
 - Pictures drawn into hidden images, so Claude checks them without a window
 - A report for each frame: how long it took and what was drawn
 - Mods draw their own pictures the same way the engine does
@@ -192,7 +192,7 @@ counts. Every frame path allocates exactly 0 bytes after warm-up.
 
 | Scenario | Budget | Where the number comes from |
 |----------|--------|-----------------------------|
-| `sprites-load`: 100,000 sprites from 8 textures, all moving every frame, at least 1,000 frames | median ≤ 3 ms, 99th percentile ≤ 6.9 ms, maximum ≤ 13.9 ms; 0 bytes per frame | provisional (scene); §9 (6.9 / 13.9 ms, allocation) |
+| `sprites-load`: 100,000 sprites from 8 textures, all moving every frame, at least 1,000 frames | median ≤ 4 ms (the owner, 2026-12-12), 99th percentile ≤ 6.9 ms, maximum ≤ 13.9 ms; 0 bytes per frame | provisional (scene); §9 (6.9 / 13.9 ms, allocation) |
 
 The scene's shape within those numbers (sprite sizes on screen, texture sizes, how they move) is the agents'
 choice, recorded with the pixels the sprites cover; `m4-frame-bench` later runs it for at least 10,000 frames.

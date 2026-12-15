@@ -19,7 +19,7 @@ public class ComparisonCommitTests
     private const int NothingOldEnough = 1;
 
     /// <summary>Starting pwsh takes about a second; a minute means something is stuck.</summary>
-    private static readonly TimeSpan RunTimeout = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(1));
 
     /// <summary>How old a commit must be to be compared against, as the nightly job asks for it.</summary>
     private const int ADay = 24;

@@ -123,12 +123,14 @@ public static class CoreLoadTrail
 
             // Every store hashed every tick, which is the load's own shape, and one hash tick held: each tick
             // is written out as it closes, so the world never carries the ticks already written.
-            HashInterval = 1,
+            CheckpointInterval = 1,
             HashTickCapacity = 1,
 
             // The tick a comparison judges is the tick a game runs, which is the one the suite's own world
-            // leaves the store-access check out of (EngineSuite.cs).
+            // leaves the store-access check and the per-store hash out of (EngineSuite.cs). Every tick here
+            // is a checkpoint, so the trail this writes is the same trail either way.
             ChecksStoreAccess = false,
+            HashesEveryStoreEveryTick = false,
         }.Build();
         // Played and not stepped, as every world of this binary but a benchmark scenario's is: one player
         // slot over a loopback transport (principle 6). The section's lines are the world's own store

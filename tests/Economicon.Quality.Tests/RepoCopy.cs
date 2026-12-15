@@ -9,9 +9,9 @@ namespace Economicon.Quality.Tests;
 /// </summary>
 internal sealed class RepoCopy : IDisposable
 {
-    private static readonly TimeSpan GitTimeout = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan GitTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(1));
 
-    private static readonly TimeSpan CheckTimeout = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan CheckTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(5));
 
     private RepoCopy(string root) => Root = root;
 

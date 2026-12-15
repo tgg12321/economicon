@@ -20,6 +20,7 @@ public sealed class HashTrail
     private readonly ulong[] _hashes;
     private int _nextTick;
     private int _ticksHeld;
+    private ulong? _restoredHash;
 
     // Where the hashes of a tick the trail is not recording are gathered to be combined. Taken once with
     // the ring, so a host that asks for the world's hash at such a tick allocates nothing for it either.
@@ -73,11 +74,16 @@ public sealed class HashTrail
     /// eight little-endian bytes, so any xxHash3 tool reaches the same number from the entries the trail
     /// gives (work/m1-table-stores-hashing/progress.md, T8).
     /// </summary>
-    /// <exception cref="InvalidOperationException">The trail holds no hash tick yet.</exception>
+    /// <exception cref="InvalidOperationException">The trail holds no hash tick and no state has been restored.</exception>
     internal ulong HashOfTheLatestTick()
     {
         if (_ticksHeld == 0)
         {
+            if (_restoredHash is { } restored)
+            {
+                return restored;
+            }
+
             throw new InvalidOperationException(
                 "The world has closed no hash tick yet, so it has no state hash: advance it first.");
         }
@@ -86,6 +92,23 @@ public sealed class HashTrail
         // memory is little-endian wherever a world exists: none is built on any other machine.
         var newest = (_nextTick == 0 ? TickCapacity : _nextTick) - 1;
         return StateHash.Of(MemoryMarshal.AsBytes(_hashes.AsSpan(newest * StoreCount, StoreCount)));
+    }
+
+    /// <summary>
+    /// Clears every recorded tick, as for a fresh world restored from the same state: saved states carry no
+    /// hash history. Keeps the restored bytes' combined hash until a checkpoint closes, without hashing the
+    /// live stores and changing their saved written marks.
+    /// </summary>
+    internal void ResetTo(ISavedWorldState saved)
+    {
+        for (var store = 0; store < _now.Length; store++)
+        {
+            _now[store] = StateHash.Of(saved.StoreBytesAt(store));
+        }
+
+        _restoredHash = StateHash.Of(MemoryMarshal.AsBytes(_now.AsSpan()));
+        _nextTick = 0;
+        _ticksHeld = 0;
     }
 
     /// <summary>

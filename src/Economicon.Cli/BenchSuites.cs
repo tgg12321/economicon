@@ -31,14 +31,19 @@ internal static class BenchSuites
             return BenchCommand.Run(options, output, error, time, host, presentation.Scenarios());
         }
 
-        if (string.Equals(suite, EngineSuite.Name, StringComparison.Ordinal))
+        // Both suites out of the one list: the engine declares its own scenarios and the rendering scene
+        // together, and the verb keeps whichever the asked-for name belongs to, so the scene that needs a GPU
+        // is reached only by asking for the rendering suite (questions.md, A5).
+        if (string.Equals(suite, EngineSuite.Name, StringComparison.Ordinal)
+            || string.Equals(suite, EngineSuite.RenderSuiteName, StringComparison.Ordinal))
         {
             using var engine = new EngineSuite { AloneInItsProcess = true };
             return BenchCommand.Run(options, output, error, time, host, engine.Scenarios());
         }
 
-        // Said here, before a suite is made, so the message names both of the engine's suites where the one
-        // that was built could only name its own.
-        return BenchCommand.UnknownSuite(error, suite, $"{EngineSuite.Name}, {PresentationSuite.Name}");
+        // Said here, before a suite is made, so the message names every suite of the engine where the one that
+        // was built could only name its own.
+        return BenchCommand.UnknownSuite(
+            error, suite, $"{EngineSuite.Name}, {EngineSuite.RenderSuiteName}, {PresentationSuite.Name}");
     }
 }

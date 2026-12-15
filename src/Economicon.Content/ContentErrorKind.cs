@@ -195,4 +195,7 @@ public enum ContentErrorKind
 
     /// <summary>A pack adds a def as one that is new under an ID an earlier pack has already declared.</summary>
     DefIdAlreadyDeclared = 57,
+
+    /// <summary>A pack's picture is not a PNG the reader understands, or is larger than it allows.</summary>
+    PictureUnreadable = 58,
 }

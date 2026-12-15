@@ -3,7 +3,6 @@
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Persistence;
-using Economicon.Session;
 using Economicon.Sim;
 using Microsoft.Extensions.Logging;
 
@@ -12,8 +11,8 @@ namespace Economicon.Cli;
 /// <summary>
 /// One run of one scenario into a run folder: it builds the world the scenario names, plays its ticks
 /// inside a one-player session over loopback (<see cref="OnePlayerSession"/>, principle 6), and leaves
-/// <c>report.json</c>, <c>log.jsonl</c>, <c>commands.ecmd</c> and, when it was asked for it,
-/// <c>trace.json</c> (design section 9). What a tick costs it is fixed: the times go into buckets, the
+/// <c>report.json</c>, <c>log.jsonl</c>, <c>commands.ecmd</c>, <c>replay.erpl</c> and, when it was asked for
+/// it, <c>trace.json</c> (design section 9). What a tick costs it is fixed: the times go into buckets, the
 /// metrics into three numbers each, and the report's and the command log's bytes onto their streams as they
 /// are written, so a run of a million ticks holds no more than a run of ten (progress.md, T2 and T5).
 /// </summary>
@@ -114,62 +113,6 @@ internal sealed partial class ScenarioRun : IDisposable
     /// </summary>
     public RunWatches? Watches => _watches;
 
-    /// <summary>How many ticks the run has advanced, which is every one of them unless a tick failed.</summary>
-    public long TicksRun => _world.Tick;
-
-    /// <summary>How many systems the run's world ticks.</summary>
-    public int SystemCount => _world.SystemCount;
-
-    /// <summary>
-    /// The most bytes the run's writers have held at once, which is what shows a run writes its report as it
-    /// goes: the flush bound and the one entry that reached it, however long the run or however many hitches
-    /// it captured (goal.md, Hitch capture).
-    /// </summary>
-    public long MostBytesBuffered => long.Max(_report.MostBytesBuffered, _hitches?.MostBytesBuffered ?? 0);
-
-    /// <summary>
-    /// The session the run's world is played inside (<see cref="PlayedWorld.Session"/>). Nothing but the
-    /// run's own ticks advances it.
-    /// </summary>
-    public PlaySession Session => _played.Session;
-
-    /// <summary>
-    /// Whether the run held: no engine error stopped a tick, and every claim the scenario made was reached
-    /// and true.
-    /// </summary>
-    public bool Passed => _errors.Count == 0 && _claims.Held;
-
-    /// <summary>The claims the scenario made, as far as the run has answered them.</summary>
-    public ReadOnlySpan<JudgedAssertion> Claims => _claims.All;
-
-    /// <summary>How many of the scenario's claims did not hold.</summary>
-    public int FailedClaims
-    {
-        get
-        {
-            var failed = 0;
-            foreach (var claim in _claims.All)
-            {
-                if (!claim.Held)
-                {
-                    failed++;
-                }
-            }
-
-            return failed;
-        }
-    }
-
-    /// <summary>What a whole tick of the run took, tick after tick: the readings the report's three numbers come off.</summary>
-    public TickTimes WholeTickTimes => _tickTimes;
-
-    /// <summary>
-    /// The world the run ticks, for a host that reports what its systems took and what its stores hold -
-    /// which is what a benchmark scenario over this path answers with (<c>EngineSuite</c>). Nothing writes
-    /// to it but the run's own ticks.
-    /// </summary>
-    public World World => _world;
-
     /// <summary>
     /// Builds the world the scenario names and opens the run's files. Nothing has ticked when it returns.
     /// A run that <paramref name="keepsSnapshot"/> asks for writes the world it ends with into its folder
@@ -204,23 +147,24 @@ internal sealed partial class ScenarioRun : IDisposable
         var logFile = folder.CreateFile(RunFiles.Log);
         var log = new JsonLinesLog(logFile, world: 1, LogLevel.Information);
         var metrics = new MetricSampler(TheLatestTickAlone);
-
         var profiler = TheProfilerOf(time, jobs, writesTrace, capturesHitches);
         try
         {
-            // Everything that can refuse the run comes before the report: modules that cannot build a
-            // world, a claim or a watch on state the world has not, an order the world cannot take.
-            // Such a run never had a report to write, and the folder it leaves holds its log alone.
-            // The watches are set here, so the first tick is compared against the world as it was built.
-            var world = BuildTheWorld(scenario, modules, time, jobs, log, metrics, profiler);
+            // The world before the report: a scenario whose modules cannot build a world never had a report
+            // to write, and the folder holds its log alone. The builder is kept: the replay records it.
+            var builder = TheWorldBuilderOf(scenario, modules, time, jobs, log, metrics, profiler);
+            var world = builder.Build();
+
+            // Before the report: a scenario claiming state the world has not is a scenario that cannot run,
+            // and its folder holds its log alone, as one whose modules cannot build a world does.
             var claims = ScenarioAssertions.Over(scenario, world);
             var watching = RunWatches.Over(
                 world, log, watches ?? [], watchesFrom, scenario.Settings.PageSize);
             var scripted = ScriptedCommands.Over(scenario, world);
 
             // After the world, because the log's header names the command types the world's modules
-            // registered, and before the report, which says the run left this file.
-            var played = PlayedWorld.Of(world, folder, scenario.Slots);
+            // registered, and before the report, which says the run left these files.
+            var played = ThePlayedWorldOf(builder, world, modules, folder, scenario.Slots);
             try
             {
                 return new ScenarioRun(
@@ -300,14 +244,21 @@ internal sealed partial class ScenarioRun : IDisposable
     }
 
     /// <summary>
+    /// Writes every command and checkpoint the run has recorded out to its replay file, so a reader can play
+    /// the run back while it is still open. <see cref="Finish"/> does this itself; a caller that plays a run
+    /// back before it ends asks for it here, since finishing closes the run's report.
+    /// </summary>
+    public void FlushTheReplay() => _played.FlushTheReplay();
+
+    /// <summary>
     /// Writes the rest of the report - whether the run passed, the times, the metrics and the errors - and
     /// the trace where one was asked for, and answers the exit code the run earned.
     /// </summary>
     public int Finish()
     {
-        // Before the report, so a reader that opens the report and then the log it names finds every command
-        // of every tick the report counts.
-        _played.FlushTheLog();
+        // Before the report, so a reader that opens the report and then the replay or the command log it
+        // names finds every command of every tick the report counts.
+        _played.FlushTheReplay();
         _report.EndTheHashTrail();
         _report.Pass(Passed);
         _report.Assertions(_claims);
@@ -352,7 +303,22 @@ internal sealed partial class ScenarioRun : IDisposable
         _logFile.Dispose();
     }
 
-    private static World BuildTheWorld(
+    // The two files a run records what happened into, over the world its builder built. The replay names
+    // what the builder was given and the modules the run loaded, in the order the scenario named them and at
+    // the versions it loaded: a replay plays back only against those (design section 6).
+    private static PlayedWorld ThePlayedWorldOf(
+        WorldBuilder builder, World world, IModule[] modules, RunFolder folder, int slots)
+    {
+        var named = new ReplayModule[modules.Length];
+        for (var order = 0; order < modules.Length; order++)
+        {
+            named[order] = new ReplayModule(modules[order].Id, modules[order].Version);
+        }
+
+        return PlayedWorld.Of(world, folder, slots, ReplayWorldInputs.Of(builder), named);
+    }
+
+    private static WorldBuilder TheWorldBuilderOf(
         ScenarioFile scenario, IModule[] modules, TimeProvider time, JobScheduler jobs, JsonLinesLog log,
         MetricSampler metrics, Profiler profiler) =>
         new WorldBuilder(modules)
@@ -376,9 +342,9 @@ internal sealed partial class ScenarioRun : IDisposable
 
             // The world hashes its stores at the scenario's checkpoints and nowhere else, which is what the
             // interval is for; the run's last tick is hashed by World.StateHashNow when it is not one.
-            HashInterval = scenario.Settings.CheckpointInterval,
+            CheckpointInterval = scenario.Settings.CheckpointInterval,
             HashTickCapacity = TheLatestHashTickAlone,
-        }.Build();
+        };
 
     // The hitches were spliced into the report when the run ended, and a run folder a reader sees holds the
     // files the format names and nothing else (docs/formats/report-file.md).
