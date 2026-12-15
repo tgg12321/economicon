@@ -1,3 +1,3 @@
-**Now:** Done: a failed run names the same break everywhere and keeps no broken world
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-15T16:35:00Z
+**Updated:** 2026-12-15T17:05:00Z
