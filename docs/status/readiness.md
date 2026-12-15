@@ -101,6 +101,4 @@ folders; `econ bench` cannot run one scenario alone; the trading game has no CI 
 saves, queries, world content, fingerprint, schema checks, pack art and text have merged).
 
 ## Waiting on the owner
-- `m3-defs-binding`: may generated code for a mod's own def types skip two determinism checks?
-- The older questions on test time limits (`m1-ci-hash-compare`, `m4-platform-input`, `m4-publication`) are
-  settled by later fixes on `main` but are not yet marked answered in their files.
+- Nothing. Every question so far is answered (the last ones on 2026-12-14).
