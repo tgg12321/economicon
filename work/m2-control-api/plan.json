@@ -206,7 +206,7 @@
         "If the evidence says the budget itself is wrong for a hosted runner rather than the code, the budget is not loosened: the finding is parked as a question for the owner with the numbers, and the task reports that instead"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
@@ -217,6 +217,19 @@
         "What the test asserts still proves the goal's *Locked down* item — that nobody but the current user can reach the pipe — rather than being widened to accept whatever Windows wrote: progress.md records what Windows puts in the owner's place for an administrator and why that still limits the pipe to this user",
         "Dropping `PipeOptions.CurrentUserOnly` still fails the test, on both an administrator and a standard account",
         "CI on the branch head is green on windows-latest"
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T16",
+      "title": "Withdraw the connection file on a machine too busy to let go of it in a second",
+      "acceptance": [
+        "`Stop_WhileAClientHoldsTheConnectionFileOpen_FinishesTheRun_AndTakesTheFileWithIt` passes on a machine running the whole suite beside it, not only on an idle one: it failed on windows-latest under the full gate in CI run 49602057488 with `control.json` left behind",
+        "progress.md records why the one-second patience in `ConnectionFile.Remove` was not enough there, measured rather than guessed, and what the withdrawal waits for instead",
+        "A serve still finishes its run and leaves its report and a zero exit code when a reader never lets go of the file at all, with a test for that",
+        "CI on the branch head is green on windows-latest for this test"
       ],
       "depends": [],
       "passes": false,

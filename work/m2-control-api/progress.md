@@ -1175,3 +1175,82 @@ which is internal for the same reason.
   tight.
 - Both ends still frame a message as two writes. Nothing waits on that now, but one write would halve the
   syscalls per message.
+
+### The second half: macOS was measuring the machine, not the control path (T14, 2026-12-15)
+
+With Nagle off, CI run 49602057488 turned ubuntu green and left macOS red at 10,590,848 ns -- the same
+10.6 ms it read before the fix, which looked at first like a second cause in the transport. It is not. The
+new reporting step runs the same test again on its own in the same job, and there macOS read **101,792 ns**.
+One job, one commit, the same test: 10.59 ms under the gate, 0.10 ms on its own.
+
+**What the difference is.** `quality/TestAssemblyInfo.cs:4` makes every test assembly
+`[assembly: Parallelizable(ParallelScope.Fixtures)]`, so this fixture was measuring a wait while however many
+other fixtures held the machine -- 2,030 s of full suite on a three-core hosted macOS runner. Every other
+measuring fixture in the repo is already `[NonParallelizable]` for exactly this reason, each saying so in a
+comment above the attribute (`ServedAllocationTests`, `BenchAddedCostTests` and the rest); the one fixture
+that measures a *latency* was the one that had been left out.
+
+**Measured here too, to be sure it is the parallel fixtures and not macOS.** The same test, in the same
+`dotnet test tests/Economicon.Cli.Tests -c Release` run of the whole assembly, before and after the attribute:
+
+| | median | 99th | maximum |
+|---|---|---|---|
+| beside the assembly's other fixtures | 394,800 ns | 39,321,599 ns | 162,910,900 ns |
+| `[NonParallelizable]`, same whole-assembly run | 205,864 ns | 491,519 ns | 764,600 ns |
+| the fixture alone, for reference | 206,168 ns | 434,175 ns | 860,100 ns |
+
+Twice the median and eighty times the 99th, on a PC with more cores than a hosted macOS runner. The budget
+is on the median, which is why this PC still passed while a three-core runner did not.
+
+**Chosen: `[NonParallelizable]` on the fixture.** It is the repo's own convention for a measuring fixture, it
+costs nothing but the fixture's own two seconds of serial time, and it leaves the budget and the measurement
+untouched -- the test still measures 1,000 real round trips against 5 ms. The alternative, raising the budget
+until a runner under full load fits under it, is the owner's to make and is not warranted: the control path
+is 0.10 ms on the very runner that read 10.59 ms.
+
+**Numbers from CI run 49602057488** (commit 016b9ef8, the reporting step, each over 1,000 requests):
+
+| platform | round trip median | 99th | maximum | control path (median less the median tick) |
+|---|---|---|---|---|
+| ubuntu-latest | 83,967 ns | 209,919 ns | 1,870,838 ns | **83,056 ns** |
+| macos-latest | 103,423 ns | 354,303 ns | 1,418,875 ns | **101,792 ns** |
+| windows-latest | 501,759 ns | 1,622,015 ns | 1,722,900 ns | **496,832 ns** |
+
+All three are under the 5 ms the goal asks for, ubuntu by 60 times and macOS by 49. Before this task ubuntu
+was 82,297,728 ns.
+
+**What the rest of CI run 49602057488 was red on.** windows-latest failed two tests, neither of them the
+budget: `Start_NamesTheCurrentUserAndNobodyElseInItsAccessRulesOrElseReportsItIsLoopbackOnly`, which is T15's
+whole subject (the runner's pipe names `BUILTIN\Administrators`), and
+`Stop_WhileAClientHoldsTheConnectionFileOpen_FinishesTheRun_AndTakesTheFileWithIt`, which left `control.json`
+behind. The second one is new: it is the first completed run to carry T13's fix, and it is the same lesson as
+this task's -- `ConnectionFile.Remove` waits one second for a reader to let go and then deliberately leaves
+the file rather than take down a run that is ending, and a runner busy enough to stretch a 300 ms hold past a
+second reaches that give-up path. A machine under load is an input this goal's own use reaches, so it is a
+new task, **T16**, rather than a follow-up. `compare-trails` fails behind both, as it needs the gate's
+artifacts.
+**Green on all three, measured inside the full gate (CI run 49613161185, commit 18d35a6c).** The budget test
+passed in all three `check` jobs, and the reporting step beside it read, each over 1,000 requests:
+
+| platform | round trip median | 99th | maximum | control path (median less the median tick) |
+|---|---|---|---|---|
+| ubuntu-latest | 96,255 ns | 149,503 ns | 1,062,829 ns | **93,632 ns** |
+| macos-latest | 75,775 ns | 199,679 ns | 687,125 ns | **74,648 ns** |
+| windows-latest | 522,239 ns | 815,103 ns | 2,726,200 ns | **515,712 ns** |
+
+Every median is under the 5 ms the goal asks for, and so is every 99th percentile and every maximum but
+windows' 2.7 ms, which is still half the budget. ubuntu and macOS were 82.3 ms and 10.6 ms when this task
+started. The third acceptance item does not apply: the evidence said the measurement was wrong, not the
+budget, so nothing was loosened.
+
+**What run 49613161185 is still red on** (ubuntu-latest, macos-latest and native-aot are green):
+`Start_NamesTheCurrentUserAndNobodyElseInItsAccessRulesOrElseReportsItIsLoopbackOnly` on windows-latest, which
+is T15's whole subject, and once in the nested gate `Call_CarryingATokenThatIsNotThisRuns_SaysTheTokenWasWhatWasWrong_AndExitsWithTheEngineCode`
+ with `IOException: the process cannot access control.json because it is
+being used by another process` -- the same busy-machine reader race as T16's, on the read side rather than the
+withdrawal side, so T16's session should look at both. `Stop_WhileAClientHoldsTheConnectionFileOpen_...`,
+red in the run before, passed this time: it is a race that a loaded runner loses only sometimes.
+`compare-trails` fails behind windows, as it needs every job's artifact.
+
+**Notes for review this change added.** None new; the `.github/workflows/ci.yml` and two
+`PublicAPI.Unshipped.txt` notes are the ones reasoned above and at T1, T2 and T7.
