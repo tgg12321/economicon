@@ -184,3 +184,5 @@ asks for a fix here only if a shipped scenario reaches the limit.
   number when the CI job runs them.
 - `NoTestFileButTheSampleDataPacksOwn_NamesOne` (content tests) took 4.0 s once on this busy PC and failed the
   3 s fast-tier bound; the immediate re-run was 1.3 s. Unrelated to this task, worth a look if it recurs.
+
+- 2026-12-15 orchestrator: lane restarted fresh on main's lean rules. An earlier, unchecked attempt at T2 (9 files, never green) is saved on branch `wip/m2-multi-peer-checks-t2`; reuse any of it only if it helps, otherwise start T2 clean.
