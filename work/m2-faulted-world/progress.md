@@ -621,3 +621,16 @@ Follow-ups from round 1's notes (none block; none is worth a task of this goal):
   report comparison would.
 - `SnapshotQueryCostTests`' budget asserts the slowest of N queries under 100 ms, which a busy PC can miss.
   Pre-existing and untouched here; worth a median or a `[Category("Slow")]` when that goal's area is next open.
+
+**CI on the round-1 head (`f0469c6f`), run 49594467821: failure, and not this goal's.** The windows job's
+`-Full` went red on `Economicon.Quality.Tests.PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted`,
+which runs the gate nested inside the gate and asserts it exits 0 once the public-API edit is reverted. It
+exited 1 because a different test failed inside that nested run:
+`Economicon.Render.Tests.PictureWriteTests.Frames_WhileAPictureIsStillBeingWritten_AllocateNothingOnTheFrameThread`
+("the picture was written, so the frames measured nothing", `PicturesWritten` 1 against an expected 0) - a
+timing-sensitive render test racing a picture write on a loaded hosted runner. This goal touches no file under
+`Economicon.Render` (`git diff <merge-base>..HEAD --name-only | grep -i render` is empty) and the same gate is
+GREEN twice locally on this head (796.3s here, 712.3s in the adversary's worktree). `compare-trails` then
+failed only because the windows job never produced its trail. Re-run on the next head; a repeat makes it a
+task. Follow-up: that render test is a flake under nested-gate load and wants either a quieter measurement or
+`[Category("Slow")]`, in a goal that owns that area.
