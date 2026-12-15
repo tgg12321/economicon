@@ -1468,3 +1468,62 @@ own, so nothing about it is near the budget; it is a fast test that loses the CP
 
 - `ReplayCommand.Bundle.cs:83-88` still derives its ticks from the head; it is now safe because the head is
   checked at read, but a comment there pointing at the reader's rules would save the next reader the trip.
+
+## Adversary round 2 (2026-12-15)
+
+**Verdict: FIX FIRST.** Round 2 confirmed round 1's fix against the attack round 1 ran, and found that the
+fix is incomplete one step further out. The fast check was green in the adversary's worktree (32.9 s, the four
+pre-existing notes, one unrelated timing flake on the first run: `NoTestFileButTheSampleDataPacksOwn_NamesOne`
+at 3.3 s against the 3 s limit, green on the re-run). This was the second round, so by the finish-goal rule no
+task is added: the finding goes to the owner with the summary.
+
+### What round 2 confirmed (round 1's fix holds where round 1 attacked)
+
+- Reverting the `RefuseAHeadAtOddsWithItself` call turns 6 persistence tests red plus both CLI cases of
+  `Replay_OfABundleWhoseFailingTickWasForged_IsRefusedAtOnceNamingTheField`.
+- Neutering the playback bound turns `PlayTicks_PastTheTicksTheRecordingHolds_RefusesWithoutPlayingATick` red.
+- Restoring the pre-fix empty-trail expression (as in `bc254fca`) turns both first-tick regression tests red,
+  so the bound did not re-break a run that fails in its very first tick.
+- Round 1's own probe shape - a real `econ run` bundle with only the head's failing tick rewritten to 200,000
+  and to `long.MaxValue - 1` - is refused with exit 2 naming the field, empty output, 148 ms for three cases,
+  no `differed`.
+- Forged claim bundles (tick and ticks run both 5, 50, 101 on a failed-claim run) give no false `matched:true`.
+- The departure from T10's literal wording is sound and evidenced: the writer really does produce
+  `failure tick == ticks run` for a non-claim kind (`ScenarioRun.cs:103`), and the literal bound against the
+  replay's checkpoints would refuse valid bundles.
+
+### The remaining finding: a head whose *both* numbers are forged together (for the owner)
+
+`RefuseAHeadAtOddsWithItself` (`FailureBundle.Reading.cs:79`) checks the head's two numbers against each
+other and never against the run the bundle carries. A bundle whose `failure tick` **and** `ticks run` are
+rewritten to the same large value satisfies every rule (both non-negative, `tick <= ticksRun`, equality for a
+non-claim kind) and is read. `ReplayedRun.PlayTicks` then stops the playback at the ticks the recording holds,
+so the denial of service round 1 found is genuinely gone (10 ms, not 56 s), but its
+`ArgumentOutOfRangeException` is caught by `TheFailureMet`'s `catch (Exception failure)`
+(`ReplayCommand.Bundle.cs:74-80`) and reported as the *replayed run's* engine error: `econ replay` prints
+`"kind":"error"` with the engine's internal message (`... (Parameter 'last')`) in the user-facing `message`
+field, a `differed` line, and exits 1 instead of the 2 a damaged bundle gets. Measured at HEAD (`8b5fac71`)
+with a real bundle of the workshop scenario, every chunk byte identical, both numbers rewritten to 200,000 and
+2,000,000: exit 1 in 10 ms each.
+
+The goal's *Untrusted input* line asks that a fuzzed bundle be "refused with a clear error and the documented
+exit code"; this class is neither refused nor given exit 2. The head fuzzer generates exactly this class
+(`ANumberInAHead` draws tick and ticks run independently) and passes it, because the fuzz test only reads a
+bundle and never plays one.
+
+Either of two fixes would close it, both small: cross-check the head against the carried replay in
+`ReplayCommand.TheBundledRun`, where both are in hand, and throw `ByteFormatException` (that path already
+exits 2); or narrow `TheFailureMet`'s blanket catch so a bound from `ReplayedRun` reaches the damaged-bundle
+path instead of being reported as the run's own failure. The second is the smaller change and also covers
+every bound added to `ReplayedRun` later. Round 2's probe test belongs with it.
+
+### Round 2's non-blocking notes
+
+- `TicksTheRecordingHolds` grants up to one checkpoint interval of slack (101 ticks by default), so a modest
+  consistent forgery is still simulated past the recording. Harmless here - any later tick re-breaks the run's
+  rule - but a reader-side cross-check would not need the slack.
+- The playback bound is derived from the replay's own checkpoint interval, itself untrusted and allowed up to
+  16,777,216, so a bundle whose *chunk* bytes are also edited could widen the bound. Nothing in the repo
+  reaches it; it is where this hardening would go next.
+- `TheFailureMet`'s blanket `catch (Exception)` turns any engine-side argument error during playback into a
+  reported engine error of the run. The finding above is one instance of it.
