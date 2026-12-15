@@ -91,7 +91,7 @@ public sealed partial class World
         Log = built.Log;
         Metrics = built.Metrics;
         Profiler = built.Profiler;
-        Entities = new WorldEntityIds(entityIds);
+        Entities = new WorldEntityIds(this, entityIds);
         EntityTables = entities;
         _entityCommands = new EntityCommands(
             entities, entityIds, schedule.StructuralChangesAt, built.StartingEntityCommands, access.Checks);
