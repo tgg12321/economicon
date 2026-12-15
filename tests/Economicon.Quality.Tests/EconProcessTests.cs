@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 using Economicon.Core;
@@ -79,7 +79,7 @@ public class EconProcessTests
         var econ = await RunEconAsync("frobnicate");
 
         var usage = "Unknown command 'frobnicate'. Commands: bench, content, diag, hash-trail, help, info, "
-            + "replay, rules, run, sweep" + Environment.NewLine;
+            + "replay, rules, run, serve, sweep" + Environment.NewLine;
         Assert.That(econ, Is.EqualTo(new CommandResult(UsageError, "", usage)));
     }
 
