@@ -707,9 +707,12 @@ gate filter, two declared public API files, the peered-run golden), all with rea
   It was first proven by accident before the call moved to command mode: launched with `-File`, `-Peers 2,4`
   bound as the single value 24 and every run exited 2 with "Cannot run as 24 peers".
 - CI run on the goal branch, the new job green on all three operating systems:
-  https://github.com/tgg12321/economicon/actions/runs/49513476052 — `multi-peer (windows-latest)`,
-  `multi-peer (ubuntu-latest)` and `multi-peer (macos-latest)` all `success`. The run was pushed again
-  afterwards with the PowerShell preference pinned (below), so a later run of the same job is the newest.
+  https://github.com/tgg12321/economicon/actions/runs/49524016245 — every job `success`, `multi-peer
+  (windows-latest)`, `multi-peer (ubuntu-latest)` and `multi-peer (macos-latest)` among them, beside the full
+  check on all three. The job's own log carries the per-run line the *Risks* section asks for; on the macOS
+  runner, autosave-load 3.4 / 6.2 s, core-load 3.0 / 5.5 s, diag-load 0.5 / 0.4 s and turn-order 0.4 / 0.5 s
+  for 2 / 4 peers — about 20 s of runs, the slowest of the three runners. (An earlier run, 49513476052, had
+  the same three jobs green before the PowerShell preference below was pinned.)
 
 **Reasons for the "Notes for review" this change adds** (both files are `open` in
 `quality/protected-paths.txt`, CI):
