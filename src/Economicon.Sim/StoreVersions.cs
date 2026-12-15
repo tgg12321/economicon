@@ -166,7 +166,7 @@ internal sealed class StoreVersions
             if (steps?[from - 1] is null)
             {
                 throw Refused(store, FormattableString.Invariant(
-                    $"it was saved at version {from} and this build's store is at version {ours}, and its module brings no store up from version {from} to {from + 1}"));
+                    $"it was saved at version {was} and this build's store is at version {ours}, and its module brings no store up from version {from} to {from + 1}"));
             }
         }
     }
