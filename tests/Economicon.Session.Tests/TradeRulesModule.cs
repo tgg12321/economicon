@@ -19,7 +19,13 @@ internal sealed class TradeRulesModule(ModuleVersion version) : IModule
     {
     }
 
-    public NamespacedId Id => TradeRulesId;
+    /// <summary>
+    /// The ID this module claims, the trade rules by default: a test of the largest claim a peer can send
+    /// names each of its modules with an ID as long as an ID may be.
+    /// </summary>
+    internal NamespacedId Named { get; init; } = TradeRulesId;
+
+    public NamespacedId Id => Named;
 
     public ModuleVersion Version => version;
 

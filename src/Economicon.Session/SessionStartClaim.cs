@@ -30,6 +30,19 @@ internal static class SessionStartClaim
     // claim cannot ask for an array larger than the message it came in.
     private const int SmallestModuleBytes = sizeof(uint) + 1 + (3 * sizeof(int));
 
+    // The most one module of a claim takes: an ID as long as an ID may be, with its length and its versions.
+    private const int LargestModuleBytes = sizeof(uint) + NamespacedId.MaxLength + (3 * sizeof(int));
+
+    /// <summary>
+    /// The most bytes a claim can take: the kind byte, the module count and <see cref="MostModules"/>
+    /// modules whose IDs are each as long as an ID may be. A message longer than this is refused before a
+    /// single field of it is read, so what a peer sends is bounded whatever it says about itself; a session
+    /// of the engine's own capacities carries more than this in one message
+    /// (<see cref="PlaySessionBuilder.DefaultMessageByteLimit"/>), which the claim's tests pin.
+    /// </summary>
+    internal const int MostBytes =
+        sizeof(byte) + sizeof(uint) + (MostModules * LargestModuleBytes);
+
     /// <summary>The <paramref name="modules"/> of a peer as the claim it sends, written into <paramref name="into"/>.</summary>
     /// <exception cref="ArgumentException">
     /// More modules than a claim carries. A game of that many is refused where it is built rather than where
@@ -60,13 +73,44 @@ internal static class SessionStartClaim
         }
     }
 
-    /// <summary>The modules <paramref name="message"/> claims, read as untrusted bytes.</summary>
+    /// <summary>
+    /// The modules <paramref name="message"/> claims, read as untrusted bytes. A refusal names
+    /// <paramref name="fromPeer"/> and <paramref name="tick"/>, so an agent reading the error sees which peer
+    /// sent what and when (visibility rule, <em>Errors say where</em>).
+    /// </summary>
     /// <exception cref="ByteFormatException">
-    /// The message is not a session start, claims more modules than <see cref="MostModules"/> or than its own
-    /// bytes hold, carries an ID that is not <c>pack:name</c>, or does not end where its modules do.
+    /// The message takes more than <see cref="MostBytes"/> bytes, is not a session start, claims more modules
+    /// than <see cref="MostModules"/> or than its own bytes hold, carries an ID that is not <c>pack:name</c>
+    /// or a version part below zero, or does not end where its modules do. Nothing else: the bytes are a
+    /// peer's, and every way they can be wrong is this one exception.
     /// </exception>
-    internal static ClaimedModule[] Read(ReadOnlySpan<byte> message)
+    internal static ClaimedModule[] Read(ReadOnlySpan<byte> message, int fromPeer, long tick)
     {
+        try
+        {
+            return ReadClaim(message);
+        }
+        catch (ByteFormatException bad)
+        {
+            throw new ByteFormatException(
+                string.Create(CultureInfo.InvariantCulture, $"Peer {fromPeer} at tick {tick}: {bad.Message}"),
+                bad.Offset,
+                bad.What);
+        }
+    }
+
+    private static ClaimedModule[] ReadClaim(ReadOnlySpan<byte> message)
+    {
+        if (message.Length > MostBytes)
+        {
+            throw new ByteFormatException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"A peer's claim takes at most {MostBytes} bytes, and this one takes {message.Length}."),
+                0,
+                "claim length");
+        }
+
         var reader = new ByteReader(message);
         var kind = reader.ReadByte("message kind");
         if (kind != PeerMessage.SessionStartKind)
@@ -85,14 +129,33 @@ internal static class SessionStartClaim
         for (var module = 0; module < count; module++)
         {
             var id = reader.ReadNamespacedId("claimed module");
-            var major = reader.ReadInt32("claimed module version major");
-            var minor = reader.ReadInt32("claimed module version minor");
-            var patch = reader.ReadInt32("claimed module version patch");
+            var major = ReadVersionPart(ref reader, message.Length, "claimed module version major");
+            var minor = ReadVersionPart(ref reader, message.Length, "claimed module version minor");
+            var patch = ReadVersionPart(ref reader, message.Length, "claimed module version patch");
             claimed[module] = new ClaimedModule(id, new ModuleVersion(major, minor, patch));
         }
 
         reader.ExpectEnd();
         return claimed;
+    }
+
+    // A version a peer parsed cannot be negative, but a version read off damaged bytes can be: ModuleVersion
+    // holds whatever numbers it is given, so the refusal belongs here, where the bytes are untrusted.
+    private static int ReadVersionPart(ref ByteReader reader, int messageBytes, string what)
+    {
+        var part = reader.ReadInt32(what);
+        if (part < 0)
+        {
+            var offset = messageBytes - reader.Remaining - sizeof(int);
+            throw new ByteFormatException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"At byte {offset}, reading {what}: a version part cannot be negative, found {part}."),
+                offset,
+                what);
+        }
+
+        return part;
     }
 
     /// <summary>The same list read off the modules themselves, which is the claim a peer compares against.</summary>

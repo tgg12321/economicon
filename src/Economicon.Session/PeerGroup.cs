@@ -47,7 +47,7 @@ public sealed class PeerGroup
             worlds.Length,
             PlaySessionBuilder.DefaultMessageByteLimit,
             LoopbackNetwork.DefaultInboxByteCapacity);
-        RefusePeersClaimingOtherModules(network, setup.Modules);
+        RefusePeersClaimingOtherModules(network, setup.Modules, worlds[OrderingPeer].Tick);
         _peers = new PlaySession[worlds.Length];
         for (var peer = 0; peer < _peers.Length; peer++)
         {
@@ -257,7 +257,7 @@ public sealed class PeerGroup
     // bounded reader just as it would be off a socket (design section 11). The claims are sent and taken out
     // of the inbox here, before the sessions exist, so no session ever meets a kind byte it does not know.
     private static void RefusePeersClaimingOtherModules(
-        LoopbackNetwork network, IReadOnlyList<IReadOnlyList<IModule>> modules)
+        LoopbackNetwork network, IReadOnlyList<IReadOnlyList<IModule>> modules, long tick)
     {
         var ordering = SessionStartClaim.Of(modules[OrderingPeer]);
         var claim = new ByteWriter(PlaySessionBuilder.DefaultMessageByteLimit);
@@ -275,7 +275,7 @@ public sealed class PeerGroup
         while (inbox.TryReceive(message, out var fromPeer, out var byteCount))
         {
             SessionStartClaim.RefuseADifference(
-                fromPeer, ordering, SessionStartClaim.Read(message.AsSpan(0, byteCount)));
+                fromPeer, ordering, SessionStartClaim.Read(message.AsSpan(0, byteCount), fromPeer, tick));
         }
     }
 
