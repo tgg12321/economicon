@@ -727,3 +727,30 @@ The gate was re-run on the same head for the green the skill asks for; the resul
 below. Follow-up, in a goal that owns the render area: this test's bar is a ratio between two measurements the
 PC's load moves by different amounts, so it needs either the quieter measurement that goal's T5 used or a
 median over several frames.
+
+## 2026-12-15 — CI on 9939d9ba: the macOS gate's snapshot query budget, again
+
+`gh run view 49608710414`: `check (windows-latest)`, `check (ubuntu-latest)` and `native-aot` green;
+`check (macos-latest)` **RED in 2,289.3s** on one test,
+`Economicon.Cli.Tests.SnapshotQueryCostTests.Write_TheLargeStoresDefaultPageFromTheScenariosSnapshotOnDisk_IsInsideTheQueryBudget`
+("Expected: less than 100.0d But was: 233.6012d"); build 138.1s and the guard scan fine, one note (the
+PublicAPI line this goal adds). `compare-trails` then failed only because macOS produced no trail
+("Expected 4 trail files, 3 arrived"); the three that did arrive — linux-x64, linux-x64-aot, windows-x64 —
+are byte-identical, sha256 `D7589B6F…6EF4`, so determinism is unaffected.
+
+Not this goal's, and the same flake adversary round 1 already called out on this branch (it reddened the
+adversary's own first `-Full` run and passed twice in isolation in Release):
+
+- the test is not in this goal's diff; it was last changed by `56411cb9`, and macOS passed it at that very
+  commit on main (`gh run view 49519150707`, `check (macos-latest)` GREEN in 1,695.6s);
+- this goal's diff touches no part of what the test measures. The measured loop is the query of a snapshot
+  file on disk; the world it reads into is built once outside the measurement. The only changed code it could
+  reach is a nullable-field check in `WorldSnapshot.Of`, which cannot cost 130 ms;
+- the macOS runner was plainly slower this time: 2,289.3s against 1,695.6s for the same gate on main, 35 %
+  slower overall before any test ran. main's own most recent run (`49558977586`) had its macOS gate
+  **cancelled** outright, with `compare-trails` failing the same way, so that leg is chronically slow here.
+
+`gh run rerun` is outside the gh commands an agent may run, so this head cannot be re-run in place; the next
+docs commit starts a fresh run, which is what this session watches. The budget was not loosened and no test
+was touched. Follow-up, already listed in the summary: `SnapshotQueryCostTests` wants a median rather than
+the slowest of nine, in a goal that owns the query area.
