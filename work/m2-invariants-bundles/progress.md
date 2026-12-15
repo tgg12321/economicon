@@ -1443,6 +1443,19 @@ run ran 6 ticks, so the run never reached that tick.                            
 No simulation, no `differed`, no `ticks` count out of a forged number. (The wall time of those commands is
 `dotnet run`'s own startup; the refusal itself is the 139 ms the in-process test measures.)
 
+### A bug the playback bound introduced, caught by reading the diff
+
+The first bound refused a replay with no checkpoints outright, and a run whose *very first* tick failed has
+exactly that: a checkpoint is written as a tick closes (`ScenarioRun.AdvanceTick` returns before
+`RecordTheHash` on either failure path), so the run that broke its rule in tick 0 hashed nothing at all. Its
+bundle still asks for tick 0 to be played, so the bound turned a legitimate bug report into an
+`ArgumentOutOfRangeException` out of `econ replay`. The bound now reads the empty trail as a last checkpoint
+of -1, which leaves exactly the unhashed ticks after it playable, the same slack it gives any other run.
+Two tests, both red before the fix: `PlayTicks_OnAReplayOfARunThatFailedInItsFirstTick_PlaysThatTick`
+(Persistence) and `Replay_OfABundleOfARunThatFailedInItsFirstTick_MeetsTheSameFailure` (CLI, a workshop with
+no room at all, which breaks on its first widget: `matched:true`, tick 0, 0 checkpoints, exit 1 - reverting
+the bound gives `matched:false` and a difference).
+
 ### Follow-ups noticed
 
 - `ReplayCommand.Bundle.cs:83-88` still derives its ticks from the head; it is now safe because the head is
