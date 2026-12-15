@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using Economicon.Persistence;
 using Economicon.Session;
 
 namespace Economicon.Cli;
@@ -11,10 +12,19 @@ namespace Economicon.Cli;
 /// </summary>
 internal sealed partial class ServedWorld
 {
+    // The size a snapshot's stores are written in, the one a replay's snapshots already use
+    // (ReplayFormat.SnapshotChunkSizeBytes), so a snapshot out of a serve reads back like any other.
+    private const int SnapshotChunkBytes = 256 * 1024;
+
+    // Kept from one snapshot to the next: a second snapshot of the same world goes into the buffers the
+    // first grew, which is what WorldSnapshot.TakeAgain is for.
+    private WorldSnapshot? _snapshot;
+
     private (string Name, ControlMethod Method)[] TheMethodsOverTheRun() =>
     [
         (ServedMethods.Stop.Name, Stop),
         (ServedMethods.RunTo.Name, RunTo),
+        (ServedMethods.Snapshot.Name, Snapshot),
         (ServedMethods.StateHash.Name, StateHash),
         (ServedMethods.Step.Name, Step),
         (ServedMethods.Tick.Name, Tick),
@@ -50,6 +60,36 @@ internal sealed partial class ServedWorld
         }
 
         WriteWhereTheWorldIs(result);
+    }
+
+    // How an agent keeps a world it can come back to, and how a serve hands one to anything that reads a
+    // saved world. The copy is taken on the host thread, between ticks, which is the only place a world may
+    // be copied at all, and it goes into the run folder beside everything else this run left.
+    private void Snapshot(in ControlRequest _, Utf8JsonWriter result)
+    {
+        if (_snapshot is null)
+        {
+            _snapshot = WorldSnapshot.Of(_run.World);
+        }
+        else
+        {
+            _snapshot.TakeAgain();
+        }
+
+        var file = RunFiles.SnapshotAt(_snapshot.Tick);
+        using (var writing = _run.Folder.CreateFile(file))
+        {
+            _snapshot.WriteTo(writing, SnapshotChunkBytes);
+        }
+
+        var path = _run.Folder.PathOf(file);
+        result.WriteStartObject();
+        result.WriteNumber("tick"u8, _snapshot.Tick);
+        result.WriteString("path"u8, path);
+        result.WriteNumber("bytes"u8, new FileInfo(path).Length);
+        result.WriteNumber("stores"u8, _snapshot.StoreCount);
+        result.WriteNumber("queuedCommands"u8, _snapshot.QueuedCommandCount);
+        result.WriteEndObject();
     }
 
     private void Step(in ControlRequest _, Utf8JsonWriter result)

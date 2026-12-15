@@ -26,6 +26,11 @@ internal static class ServedMethods
         "Runs the world on until it is at the tick asked for and answers that tick; a tick it is already past "
             + "is refused and nothing runs.");
 
+    public static readonly ServedMethod Snapshot = new(
+        "world:snapshot",
+        [],
+        "Writes the world as it stands into this run's folder and answers where that file is and what it holds.");
+
     public static readonly ServedMethod StateHash = new(
         "world:state-hash",
         [],
@@ -42,7 +47,7 @@ internal static class ServedMethods
         "Answers the tick the world is sitting at, without moving it.");
 
     /// <summary>Every method, in the order a request name sorts in, as the host's own table is ordered.</summary>
-    public static readonly IReadOnlyList<ServedMethod> All = [Stop, RunTo, StateHash, Step, Tick];
+    public static readonly IReadOnlyList<ServedMethod> All = [Stop, RunTo, Snapshot, StateHash, Step, Tick];
 
     /// <summary>Every method's name, for naming them all in one line.</summary>
     public static readonly string[] Names = [.. All.Select(method => method.Name)];

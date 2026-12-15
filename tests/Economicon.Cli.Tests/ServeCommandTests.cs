@@ -5,6 +5,7 @@ using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text.Json;
+using Economicon.Persistence;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -32,6 +33,11 @@ public class ServeCommandTests
     // Far enough ahead of a paused world that no step of these tests could have reached it by itself, and
     // few enough ticks that running them is no slower than a step is.
     private const int RunToTick = 5;
+
+    // What a snapshot of one of these worlds is read back within: both are far above the few kilobytes a
+    // test world takes, so a limit is never what a read of one fails on.
+    private const int MaxChunkBytes = 1 << 20;
+    private const int MaxUncompressedBytes = 1 << 20;
 
     // A tick the world has gone by once it has run to RunToTick.
     private const int ATickGoneBy = 2;
@@ -233,6 +239,54 @@ public class ServeCommandTests
         });
     }
 
+    // A snapshot is how an agent keeps a world it can come back to, and the run folder is where everything
+    // else about a run already is, so the answer names the file it wrote and what went into it.
+    [Test]
+    public void Snapshot_WritesTheWorldIntoTheRunFolder_AndAnswersWhereItIsAndWhatItHolds()
+    {
+        using var scenarios = ScenarioFolder.Create();
+        using var serving = StartServing(scenarios.Write(DiagLoad));
+        using var client = ControlCaller.ConnectTo(serving.Folder);
+
+        _ = client.Call("world:run-to", arguments: TheTick(RunToTick));
+        using var answered = JsonDocument.Parse(client.Call("world:snapshot", id: 2));
+
+        var result = answered.RootElement.GetProperty("result");
+        var path = result.GetProperty("path").GetString()!;
+        using var saved = File.OpenRead(path);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.GetProperty("tick").GetInt32(), Is.EqualTo(RunToTick));
+            Assert.That(Path.GetDirectoryName(path), Is.EqualTo(serving.Folder));
+            Assert.That(result.GetProperty("bytes").GetInt64(), Is.EqualTo(new FileInfo(path).Length));
+            Assert.That(result.GetProperty("stores").GetInt32(), Is.GreaterThan(0), "the stores it holds");
+            Assert.That(
+                SavedWorld.ReadFrom(saved, MaxChunkBytes, MaxUncompressedBytes).Tick,
+                Is.EqualTo(RunToTick),
+                "the tick the snapshot can be read back at");
+        });
+    }
+
+    // Two snapshots of one run are two worlds to come back to: a second one does not stand on the first.
+    [Test]
+    public void Snapshot_TakenAtTwoTicks_WritesTheTwoWorldsToTwoFiles()
+    {
+        using var scenarios = ScenarioFolder.Create();
+        using var serving = StartServing(scenarios.Write(DiagLoad));
+        using var client = ControlCaller.ConnectTo(serving.Folder);
+
+        using var first = JsonDocument.Parse(client.Call("world:snapshot"));
+        _ = client.Call("world:run-to", id: 2, arguments: TheTick(RunToTick));
+        using var second = JsonDocument.Parse(client.Call("world:snapshot", id: 3));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ThePathIn(second), Is.Not.EqualTo(ThePathIn(first)));
+            Assert.That(File.Exists(ThePathIn(first)), Is.True, "the snapshot of the world as it started");
+            Assert.That(File.Exists(ThePathIn(second)), Is.True, "the snapshot of the world it ran on to");
+        });
+    }
+
     [Test]
     public void StateHash_AnswersTheTickTheWorldIsAt_AndTheHashOfTheStateThere()
     {
@@ -393,6 +447,9 @@ public class ServeCommandTests
 
     // The arguments of a request naming one tick, as a client writes them.
     private static string TheTick(int tick) => FormattableString.Invariant($$"""{"tick":{{tick}}}""");
+
+    private static string ThePathIn(JsonDocument answered) =>
+        answered.RootElement.GetProperty("result").GetProperty("path").GetString()!;
 
     private static string Answered(int id, string result) =>
         FormattableString.Invariant($$"""{"jsonrpc":"2.0","id":{{id}},"result":{{result}}}""");

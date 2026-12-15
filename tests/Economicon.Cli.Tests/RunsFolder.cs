@@ -55,5 +55,12 @@ internal sealed class RunsFolder : IDisposable
     private bool IsRunFile(string entry) =>
         File.Exists(entry)
         && IsRunFolder(System.IO.Path.GetDirectoryName(entry)!)
-        && RunFiles.Contains(System.IO.Path.GetFileName(entry), StringComparer.Ordinal);
+        && IsARunsFileName(System.IO.Path.GetFileName(entry));
+
+    // A snapshot is named after the tick it holds, so a run folder may hold any number of them under names
+    // this list cannot spell out (RunFiles.SnapshotAt).
+    private static bool IsARunsFileName(string name) =>
+        RunFiles.Contains(name, StringComparer.Ordinal)
+        || (name.StartsWith("snapshot-", StringComparison.Ordinal)
+            && name.EndsWith(".esnap", StringComparison.Ordinal));
 }

@@ -37,6 +37,14 @@ internal static class RunFiles
     public const string Control = ConnectionFile.Name;
 
     /// <summary>
+    /// A snapshot of the world as it stood at one tick, written when a control client asks for one and read
+    /// back the same way a replay's snapshots are (docs/formats/replay-file.md). Named after the tick it
+    /// holds, so a reader can tell the worlds of one run apart without opening them; asking twice at one
+    /// tick writes the same world to the same file again.
+    /// </summary>
+    public static string SnapshotAt(long tick) => FormattableString.Invariant($"snapshot-{tick}.esnap");
+
+    /// <summary>
     /// Where the hitches go while the run runs, spliced into the report when it ends and gone with it: the
     /// report keeps its hash trail open from the first tick, so a hitch cannot go straight into it
     /// (progress.md, T5). A run folder a reader sees never holds this file.
