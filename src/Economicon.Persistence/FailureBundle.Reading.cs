@@ -129,7 +129,7 @@ public sealed partial class FailureBundle
             throw new ByteFormatException(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The failure bundle's failure is at tick {failure.Tick}, and it says the run ran "
+                    $"The failure bundle's failure tick is {failure.Tick}, and it says the run ran "
                     + $"{ticksRun} ticks, so the run never reached that tick."),
                 headEnd,
                 "failure tick");
@@ -141,9 +141,9 @@ public sealed partial class FailureBundle
             throw new ByteFormatException(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The failure bundle's failure of kind '{failure.Kind}' is at tick {failure.Tick}, and "
-                    + $"it says the run ran {ticksRun} ticks: a failure of that kind stops the tick it is "
-                    + $"in, so the run stopped there."),
+                    $"The failure bundle's failure tick is {failure.Tick} for a failure of kind "
+                    + $"'{failure.Kind}', and it says the run ran {ticksRun} ticks: a failure of that kind "
+                    + $"stops the tick it is in, so the run stopped there."),
                 headEnd,
                 "failure tick");
         }

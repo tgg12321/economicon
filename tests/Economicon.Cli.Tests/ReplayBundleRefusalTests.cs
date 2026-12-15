@@ -1,8 +1,12 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Economicon.Core;
+using Economicon.Persistence;
 using NUnit.Framework;
 using static Economicon.Cli.Tests.WorkshopScenario;
 
@@ -27,8 +31,24 @@ public class ReplayBundleRefusalTests
     /// <summary>Which bytes of a bundle say what engine behaviour the run was recorded on.</summary>
     private const int SimulationVersionAt = 5;
 
+    /// <summary>What a bundle's head spends before its first text field: the magic and both versions.</summary>
+    private const int TheOpeningBytes = SimulationVersionAt + sizeof(uint);
+
     /// <summary>The version of the stand-in mod the scenario names, which the bundle records.</summary>
     private const string TheModsVersion = "2.1.0";
+
+    /// <summary>A failing tick far past any run of this scenario, which stops where its rule breaks.</summary>
+    private const long ATickFarPastTheRun = 200_000;
+
+    /// <summary>A failing tick a reader that believed it would be simulating until the sun goes out.</summary>
+    private const long ATickNearTheEndOfTime = long.MaxValue - 1;
+
+    /// <summary>
+    /// How long a refusal of a forged failing tick may take. The run itself plays six ticks in a few hundred
+    /// milliseconds, so a refusal that does not simulate is far inside this; a reader that played the ticks
+    /// the forged head names would need hours. Wide enough to hold while the owner games on the machine.
+    /// </summary>
+    private static readonly TimeSpan LongestARefusalMayTake = TimeSpan.FromSeconds(10);
 
     // A bundle of this run is a few kilobytes: a tenth of it ends inside the head, a third inside the chunks.
     private const int ATenth = 10;
@@ -125,6 +145,62 @@ public class ReplayBundleRefusalTests
             Assert.That(refusal.GetProperty("what").GetString(), Is.EqualTo("module list"));
         });
     }
+
+    /// <summary>
+    /// The adversary's own probe: a bundle <c>econ run</c> wrote, with nothing changed but the failing tick
+    /// its head names. Every chunk is byte for byte the run's own, so only the head's own consistency can
+    /// catch it - and it has to, because the tick is what says how many ticks to play again.
+    /// </summary>
+    [TestCase(ATickFarPastTheRun)]
+    [TestCase(ATickNearTheEndOfTime)]
+    public void Replay_OfABundleWhoseFailingTickWasForged_IsRefusedAtOnceNamingTheField(long forged)
+    {
+        TheFailedRun();
+        ForgeTheFailingTick(forged);
+
+        var started = Stopwatch.GetTimestamp();
+        var exitCode = ReplayTheBundle(TheCatalog(Capacity), out var output, out var error);
+        var took = Stopwatch.GetElapsedTime(started);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError), error);
+            Assert.That(error, Does.Contain("failure tick"));
+            Assert.That(error, Does.Contain(forged.ToString(CultureInfo.InvariantCulture)));
+            Assert.That(
+                error, Does.Contain(TheTickTheRuleBreaks.ToString(CultureInfo.InvariantCulture)));
+            Assert.That(output, Is.Empty, "a bundle that was not read has no failure to report");
+            Assert.That(error, Does.Not.Contain("differed"), "a forged tick is not a difference in a run");
+            Assert.That(took, Is.LessThan(LongestARefusalMayTake), "a refusal never simulates a tick");
+        });
+    }
+
+    // The failing tick sits right after the head's text fields, which the bundle itself says the length of:
+    // the magic, the layout version, the engine version, the run id, the scenario and the failure's kind.
+    private void ForgeTheFailingTick(long forged)
+    {
+        var whole = File.ReadAllBytes(TheBundlePath());
+        FailureBundle bundle;
+        using (var file = File.OpenRead(TheBundlePath()))
+        {
+            bundle = FailureBundle.ReadFrom(file, new FailureBundleReadLimits());
+        }
+
+        var at = TheOpeningBytes
+            + TextBytes(bundle.RunId)
+            + TextBytes(bundle.Scenario)
+            + TextBytes(bundle.Failure.Kind);
+        Assert.That(
+            BinaryPrimitives.ReadInt64LittleEndian(whole.AsSpan(at)),
+            Is.EqualTo(bundle.Failure.Tick),
+            "the failing tick is where the documented layout puts it");
+
+        BinaryPrimitives.WriteInt64LittleEndian(whole.AsSpan(at), forged);
+        File.WriteAllBytes(TheBundlePath(), whole);
+    }
+
+    // A text field is a count of bytes and that many bytes of UTF-8.
+    private static int TextBytes(string text) => sizeof(uint) + Encoding.UTF8.GetByteCount(text);
 
     private static string Text(int version) => version.ToString(null as IFormatProvider);
 
