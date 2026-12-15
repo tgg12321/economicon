@@ -208,3 +208,94 @@ constant-time scan can read `Economicon.Session`'s sources the way the existing 
 - The fast gate failed once on this session's first run and once mid-task with
   `NoTestFileButTheSampleDataPacksOwn_NamesOne` at 4.2s and 3.2s against the 3s per-test limit; alone it takes
   125ms. Same machine-load flake T1 recorded, no code change, green on the next run.
+
+## 2026-12-15 - T3: a paused world hosted by econ serve
+
+`econ serve <scenario>` builds the scenario's world exactly as `econ run` does and then, instead of running
+its ticks, hosts it: `ServeCommand` starts a `ControlListener`, writes the run's connection file, and runs
+every request that arrives on one thread, in arrival order, until a client asks it to stop
+(`src/Economicon.Cli/ServeCommand.cs`, `ServedWorld.cs`, `ServedWorld.Methods.cs`, `ConnectionFile.cs`,
+`docs/formats/connection-file.md`). The world stands at tick 0 until a request moves it. The methods it
+serves so far are `world:tick`, `world:step`, `world:state-hash` and `host:stop`; `world:run-to` and the
+rest arrive with T5 and T6.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` - `GREEN in 35.1s` (build 7.9s, tests (fast) 24.8s,
+guard scan 2.4s). Ten tests in `ServeCommandTests` carry the task's five acceptance items:
+`Serve_WritesAConnectionFileNamingTheAddressItListensOnAndThisRunsToken`,
+`Serve_WritesAConnectionFileNobodyButTheCurrentUserCanRead`,
+`Serve_TwiceOfTheSameScenario_GivesTheTwoRunsDifferentTokens`,
+`Serve_WithNoRequestSent_LeavesTheWorldAtTickZero`,
+`Step_AdvancesTheWorldOneTick_AndAnswersTheTickItIsNowAt`,
+`StateHash_AnswersTheTickTheWorldIsAt_AndTheHashOfTheStateThere`,
+`TwoClientsAtOnce_WithRequestsInFlightFromBoth_AreEachAnsweredTheirOwn_OneRequestAtATime`,
+`TwoClientsAtOnce_TakingTurns_AreAnsweredTheTicksInTheOrderTheirRequestsArrived`,
+`StateHash_AfterInterleavedRequestsFromTwoClients_EqualsTheHashOfTheSameRequestsFromOneClient` and
+`Stop_EndsTheServe_ClosesTheAddress_AndLeavesTheRunFolderAsARunThatEnded`.
+
+**What was looked at (not only tests):** `dotnet run --project src/Economicon.Cli -- serve tmp/t3/diag.json
+--runs tmp/t3/runs3 --threads 1` printed `Serving 'test:diag-load' at pipe://economicon-20261215-092554-1e5b51`
+and the run path. The run folder held a whole `control.json`
+(`{"formatVersion":1,"runId":"20261215-092554-1e5b51","endpoint":"pipe://economicon-...","token":"oMndrB..."}`)
+and no half-written leftover. A PowerShell client of its own then got `world:step` -> `{"tick":1}`,
+`world:state-hash` -> `{"tick":1,"stateHash":"e4f564b215f1ab88"}`, `world:tick` -> `{"tick":1}` and
+`host:stop` -> `{"tick":1}`; after the stop the folder held `commands.ecmd`, `log.jsonl`, `replay.erpl` and
+`report.json` (hash trail, pass true) and no `control.json`, and no `econ` process was left behind. Driving
+the same scenario to ticks 0, 1 and 2 answered the same hash `e4f564b215f1ab88` every time, which is what
+sent the hash-equality test to a scenario whose state actually moves (see the decision below).
+
+### Decision: how the connection file is published and read (T3, 2026-12-15)
+**Options:** (a) create `control.json` and fill it in place - a client that reads it the moment it appears
+finds an empty, exclusively held file; (b) write `control.json.writing` and rename it into place - the final
+name never names a half-written file, and the Windows ACL and the Unix mode both travel with a rename;
+(c) a lock file beside it, which every client would have to know about.
+**Sources:** the fast gate failed twice with `The process cannot access the file '...\control.json' because it
+is being used by another process` while a test read the file a serve was publishing. Experiment
+(`tmp/t3/delete-race.ps1`, this machine): one thread creating `control.json.writing`, renaming it onto
+`control.json` and deleting it again, 20,000 times, against a second thread reading `control.json` - 9,043
+reads, 8,690 "file not found", and **2,267 reads refused with "used by another process"**. So the rename and
+the unlink each have a moment in which the name is there and opening it fails.
+**Chosen:** (b) plus a reader that waits that moment out. `ConnectionFile.Write` renames the file into place,
+and a client reading it treats an `IOException` as "not published yet" and retries until its patience runs
+out (`ControlCaller.ConnectionFileIn`). Neither side can be made atomic for the other on Windows; the retry
+is what makes "the run folder holds a connection file a client can read" true under a real race.
+
+### Decision: whether the state hash is its own method (T3, 2026-12-15)
+**Options:** (a) answer the hash alongside the tick in `world:tick` and `world:step`, so every answer says
+where the world is and what it holds; (b) a `world:state-hash` method a client asks for when it wants it.
+**Sources:** `World.StateHashNow()` walks every store, so its cost grows with world size, while T7's budget
+is a step answered in under a millisecond on a world of the goal's size; `econ run` itself hashes on a
+cadence rather than every tick (`BenchWorldHashCadenceTests`) for the same reason.
+**Chosen:** (b). A step stays cheap, and an agent that wants to compare two runs asks for the hash when it
+wants it. It answers for the world as it stands between ticks, not for the tick a run last closed, so it can
+be asked of a paused world.
+
+**Other choices made here, each cheap to change:** the pipe name is `economicon-<runId>`, so two serves on one
+machine never collide; `control.json` is format 1 and is deleted as the serve ends, so a run folder holding
+one is a world being served now; the token is 32 random bytes as 43 base64url characters; requests are handed
+from the connection threads to the host thread through a `BlockingCollection` and each connection reuses one
+handover, so arrival order is the queue's order; a method that throws becomes -32603 with its message, rethrown
+on the client's thread through `ExceptionDispatchInfo`; a serve that loses its listener before a client stops
+it exits 3 (engine error), while a stop exits with the run's own code; and `econ serve` ignores the `ticks` its
+scenario names, because a served world runs the ticks it is asked for.
+
+**Why the pipe instances now take buffer sizes:** `NamedPipeServerStream`'s five-argument constructor leaves
+both buffers at 0, and a pipe with no buffer makes every write wait for the other side to read it. A client
+with two requests in flight then deadlocks against its own answer, which is exactly what the two-client test
+needs to do. 4,096 bytes each is room for a handful of requests or answers of this API's size
+(`src/Economicon.Net/ControlListener.cs`).
+
+**Notes for review:** `tests/Economicon.Cli.Tests/HelpCommandTests.cs` gained a row for `control.json` in the
+list of formats the CLI documents, because this task adds that format - the test is the list, so a new format
+is a new row. `tests/Economicon.Cli.Tests/RunsFolder.cs` allows `control.json` among the files a run folder
+may hold, for the same reason. (The two `PublicAPI.Unshipped.txt` notes are T1's and T2's.)
+
+**Follow-ups (not tasks):**
+- Nothing here is allocation-tested yet; a request runs through `BlockingCollection`, a `Utf8JsonWriter` and
+  a pooled buffer, and T7 is where the per-request budget and its allocation test belong.
+- Pipelining beyond the transport's buffer needs a client that reads while it writes; the tests' client sends
+  at most a handful of small requests before reading, which fits inside 4,096 bytes.
+- `econ call` (T4) will need the same patient read of the connection file that `ControlCaller` now does;
+  move it into `ConnectionFile` when the real client exists rather than duplicating it.
+- `ServedWorld.Serve` writes the connection file after the listener is open, so a client that finds no file
+  cannot tell a serve that is still starting from one that failed. A `state` field in the file would say,
+  if a client ever needs more than "it is there or it is not".

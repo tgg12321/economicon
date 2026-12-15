@@ -51,7 +51,7 @@
         "A stop request ends the serve, closes the listener and leaves the run folder complete, with the documented exit code"
       ],
       "depends": ["T1", "T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
