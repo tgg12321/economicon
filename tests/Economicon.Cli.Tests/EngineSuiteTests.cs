@@ -130,6 +130,7 @@ public class EngineSuiteTests
     private const string WithNoDiagnostics = EngineSuite.CoreLoadWorldsWithNoDiagnostics;
     private const string WithCaptureOff = EngineSuite.CoreLoadWorldsWithCaptureOff;
     private const string WithCaptureOn = EngineSuite.CoreLoadWorldsWithCaptureOn;
+    private const string FromContent = EngineSuite.CoreLoadWorldsFromContent;
 
     // The scenarios of the suite whose tick advances one world, in the order one pass runs them: every one
     // of them reports the order its systems ran in, their times and its state, and no other scenario does.
@@ -140,7 +141,8 @@ public class EngineSuiteTests
     [
         DiagLoad, ScheduleLoad, EntityLoad, CoreLoad, CommandLoad, CoreLoadInSession, CoreLoadRunReport,
         CoreLoadReplay, WithNoDiagnostics,
-        WithCaptureOff, WithCaptureOn, EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName,
+        WithCaptureOff, WithCaptureOn, FromContent, EngineSuite.PublishLoadNoViewName,
+        EngineSuite.PublishLoadName,
         AutosaveLoad,
     ];
 
@@ -300,7 +302,7 @@ public class EngineSuiteTests
                 SerializeLoad, PackOrder, EntityLoad, ContentRead, RulesLoadName, DefsLookup, ContentLoadName,
                 PatchedContentLoadName, JobsLoadOnOneThread, JobsLoadOnEightThreads, CoreLoad, CommandLoad, CoreLoadInSession,
                 CoreLoadRunReport, CoreLoadReplay, WithNoDiagnostics, WithCaptureOff, WithCaptureOn,
-                SweepLoadSolo, SweepLoad,
+                FromContent, SweepLoadSolo, SweepLoad,
                 EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad, SpritesLoad,
             }));
         Assert.That(Named(scenarios, DiagLoad).WarmUpTicks, Is.EqualTo(WarmUpTicks));
@@ -516,6 +518,7 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, WithNoDiagnostics, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, WithCaptureOff, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, WithCaptureOn, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, FromContent, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, ContentRead, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, RulesLoadName, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, DefsLookup, new ScenarioBaseline(0, 0, 0));
@@ -938,7 +941,8 @@ public class EngineSuiteTests
         var scenarios = engine.Scenarios();
         string[] thatCount =
             [HashLoadScenario, EntityLoad, CoreLoad, CommandLoad, CoreLoadInSession, CoreLoadRunReport,
-                CoreLoadReplay, WithNoDiagnostics, WithCaptureOff, WithCaptureOn, SweepLoadSolo, SweepLoad,
+                CoreLoadReplay, WithNoDiagnostics, WithCaptureOff, WithCaptureOn, FromContent, SweepLoadSolo,
+                SweepLoad,
                 EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad];
 
         var thatCountNothing = scenarios.Where(

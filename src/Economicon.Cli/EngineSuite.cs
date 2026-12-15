@@ -141,7 +141,8 @@ public sealed partial class EngineSuite : IDisposable
         .. ScenariosOnTheTickThread(), .. JobsLoadOnOneThreadAndOnEight(), CoreLoadScenario(),
         CommandLoadScenarioOf(), CoreLoadInSessionScenario(), CoreLoadRunReportScenario(),
         CoreLoadReplayScenario(),
-        .. CoreLoadWorldsVariants(), .. SweepLoadPair(), .. PublishLoadPair(), AutosaveLoadScenario(),
+        .. CoreLoadWorldsVariants(),
+        CoreLoadWorldsFromContentScenario(), .. SweepLoadPair(), .. PublishLoadPair(), AutosaveLoadScenario(),
         SpritesLoadScenario(),
     ];
 

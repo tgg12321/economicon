@@ -127,6 +127,24 @@ public sealed partial class EngineSuite
     // there to be read and a long fill rolls through them as diag-load's ring does.
     private const int SampleCapacity = CoreLoadWorldsWarmUpTicks + CoreLoadWorldsMeasuredTicks;
 
+    // What one tick of the eight worlds built from one loaded database may cost: the epic's per-world budget
+    // eight times over (goal.md, *Performance*, "core-load reading its settings from content stays in its M1
+    // budget: median <= 4 ms, 99th percentile <= 6.9 ms, maximum <= 13.9 ms per tick"). A tick of this
+    // scenario advances all eight on the same pool of eight threads, so eight per-world budgets is the line
+    // the goal's own numbers draw.
+    //
+    // Measured on the owner's PC the eight worlds built on the host's own numbers hold a median of 18.94 ms,
+    // 2.37 ms a world, and a 99th percentile of 23.15 ms (benchmarks/baselines.jsonl, T1 of work/m1-jobs).
+    // The suite's tightening rule - 1.9x the slowest median measured, 2.5x the worst quiet 99th percentile -
+    // would put the median at about 36 ms and the 99th percentile at about 58 ms, both looser than the
+    // owner's own numbers eight times over, so neither can be tightened by that rule, exactly as plain
+    // core-load's could not (CoreLoadBudget). The maximum is the design's ceiling for a frame, eight worlds
+    // over. A budget may be tightened and never loosened (goal.md, *Performance*).
+    private static readonly TickBudget CoreLoadWorldsFromContentBudget = new(
+        Median: CoreLoadBudget.Median * CoreLoadWorlds.Worlds,
+        Percentile99: CoreLoadBudget.Percentile99 * CoreLoadWorlds.Worlds,
+        Maximum: CoreLoadBudget.Maximum * CoreLoadWorlds.Worlds);
+
     // The chunks one tick of the eight worlds cuts its work into, and the pool it cuts them for: each world's
     // ten visit systems split its 100,000 entities, and its fold splits its 65,536-row field store, all at
     // the chunk size the scenario hands in (CoreLoadModule.ScenarioChunkSize).
