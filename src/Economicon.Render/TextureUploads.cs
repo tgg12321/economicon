@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using Economicon.Platform;
 using SDL;
 using static SDL.SDL3;
@@ -134,7 +135,36 @@ internal sealed unsafe partial class TextureUploads : IDisposable
             }
 
             _waitingTail = texture;
-            Monitor.Pulse(_gate);
+
+            // All, because a test may be waiting on the gate beside the upload thread
+            // (WaitUntilAChunkIsStaged), and a single pulse could wake the test instead of the thread.
+            Monitor.PulseAll(_gate);
+        }
+    }
+
+    /// <summary>
+    /// Waits until a chunk is staged for the next frame, nothing is left to stage, or the upload thread has
+    /// stopped, and says false if the time ran out first. Run between frames, when no frame holds a block, it
+    /// lets a test tell a thread that is not staging from one the operating system has not run yet: on a busy
+    /// machine the second can miss any number of short frames (CI, Linux under the nested gate).
+    /// </summary>
+    internal bool WaitUntilAChunkIsStaged(TimeSpan timeout)
+    {
+        var started = Stopwatch.GetTimestamp();
+        lock (_gate)
+        {
+            while (_stagedCount == 0 && _waitingHead is not null && !_stopping)
+            {
+                var left = timeout - Stopwatch.GetElapsedTime(started);
+                if (left <= TimeSpan.Zero)
+                {
+                    return false;
+                }
+
+                Monitor.Wait(_gate, left);
+            }
+
+            return true;
         }
     }
 

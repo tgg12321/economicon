@@ -30,20 +30,46 @@ public class OffscreenTargetTests
     [OneTimeSetUp]
     public void CreateTheAppAndASmallTarget()
     {
-        _app = new App();
-        _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
-        _renderer = new Renderer(_app, new RendererSettings(RendererSettings.DefaultFramesInFlight, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
-        _target = _renderer.CreateOffscreenTarget(SmallWidth, SmallHeight);
-        _pixels = new byte[SmallWidth * SmallHeight * OffscreenTarget.BytesPerPixel];
+        try
+        {
+            _app = new App();
+            _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+            _renderer = new Renderer(_app, new RendererSettings(RendererSettings.DefaultFramesInFlight, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+            _target = _renderer.CreateOffscreenTarget(SmallWidth, SmallHeight);
+            _pixels = new byte[SmallWidth * SmallHeight * OffscreenTarget.BytesPerPixel];
+        }
+        catch
+        {
+            DisposeTheTargetAndTheApp();
+            throw;
+        }
     }
 
     [OneTimeTearDown]
     public void DisposeTheTargetAndTheApp()
     {
-        _target.Dispose();
-        _renderer.Dispose();
-        _log.Dispose();
-        _app.Dispose();
+        try
+        {
+            try
+            {
+                _target?.Dispose();
+            }
+            finally
+            {
+                try
+                {
+                    _renderer?.Dispose();
+                }
+                finally
+                {
+                    _log?.Dispose();
+                }
+            }
+        }
+        finally
+        {
+            _app?.Dispose();
+        }
     }
 
     [Test]

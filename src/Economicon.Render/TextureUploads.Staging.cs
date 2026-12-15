@@ -84,6 +84,9 @@ internal sealed unsafe partial class TextureUploads
                     _waitingTail = null;
                 }
             }
+
+            // Wakes a test waiting for this chunk (WaitUntilAChunkIsStaged); no frame ever waits here.
+            Monitor.PulseAll(_gate);
         }
 
         return true;

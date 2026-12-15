@@ -37,19 +37,39 @@ public class RendererTests
     [OneTimeSetUp]
     public void CreateTheAppAndTheRenderer()
     {
-        _app = new App();
-        _logLines = new MemoryStream();
-        _log = new JsonLinesLog(_logLines, world: 0, LogLevel.Information);
-        _renderer = new Renderer(_app, new RendererSettings(RendererSettings.DefaultFramesInFlight, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        try
+        {
+            _app = new App();
+            _logLines = new MemoryStream();
+            _log = new JsonLinesLog(_logLines, world: 0, LogLevel.Information);
+            _renderer = new Renderer(_app, new RendererSettings(RendererSettings.DefaultFramesInFlight, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        }
+        catch
+        {
+            DisposeTheRendererTheLogAndTheApp();
+            throw;
+        }
     }
 
     [OneTimeTearDown]
     public void DisposeTheRendererTheLogAndTheApp()
     {
-        _renderer.Dispose();
-        _log.Dispose();
-        _logLines.Dispose();
-        _app.Dispose();
+        try
+        {
+            try
+            {
+                _renderer?.Dispose();
+            }
+            finally
+            {
+                _log?.Dispose();
+                _logLines?.Dispose();
+            }
+        }
+        finally
+        {
+            _app?.Dispose();
+        }
     }
 
     // Two colours, each with four different channel values: a buffer left over from the other case, a zeroed
