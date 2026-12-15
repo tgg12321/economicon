@@ -219,7 +219,7 @@
         "CI on the branch head is green on windows-latest"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

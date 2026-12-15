@@ -1254,3 +1254,77 @@ red in the run before, passed this time: it is a race that a loaded runner loses
 
 **Notes for review this change added.** None new; the `.github/workflows/ci.yml` and two
 `PublicAPI.Unshipped.txt` notes are the ones reasoned above and at T1, T2 and T7.
+
+## T15 - Prove the pipe is limited to the current user where that user is an administrator (2026-12-15)
+
+`Start_NamesTheCurrentUserAndNobodyElseInItsAccessRulesOrElseReportsItIsLoopbackOnly` has been red on
+windows-latest since T1 and nowhere else: the test expected the pipe's one access rule to name
+`WindowsIdentity.GetCurrent().Name`, and on the runner it reads `BUILTIN\Administrators`
+(CI run 49613161185: `Expected: < "runnervm97w80\runneradmin" > But was: < "BUILTIN\Administrators" >`,
+one rule either way). The listener now reports the rules' **security identifiers** instead of their account
+names, and the test expects the one identifier Windows itself matches a caller against.
+
+**What Windows puts in the owner's place, and why the pipe is still this user's alone.** `PipeOptions.CurrentUserOnly`
+is not a Win32 flag; .NET builds the descriptor itself. In `NamedPipeServerStream.Create`
+(dotnet/runtime, release/10.0, `NamedPipeServerStream.Windows.cs`) it takes
+`SecurityIdentifier identifier = currentIdentity.Owner!`, adds a single
+`PipeAccessRule(identifier, PipeAccessRights.FullControl, AccessControlType.Allow)` and calls
+`pipeSecurity.SetOwner(identifier)`. The matching client check,
+`NamedPipeClientStream.ValidateRemotePipeUser`, reads the pipe's owner with `GetOwner` and throws
+`UnauthorizedAccessException` unless it equals the client's own `currentIdentity.Owner`. Both sides use
+`Owner`, never `User`: the identity a process *owns what it creates as*, which Windows sets to the account on
+a standard login and to `BUILTIN\Administrators` on an elevated one.
+
+So on the runner the rule names a group, and that still limits the pipe to this user:
+
+- It is the same identity on both sides. A `CurrentUserOnly` client refuses any pipe whose owner is not its
+  own `Owner`, so a serve and a call of the same login reach each other and a login with a different owner
+  reaches neither the pipe nor the name.
+- Where the owner is `BUILTIN\Administrators`, every process that could pass the rule is already elevated on
+  this machine, and an elevated process does not need the pipe: it can take ownership of the connection file,
+  read the token out of the serving process, or debug it. The rule is not what stands between them.
+- A standard login is unaffected: its owner is its own account identifier, so the rule names that account
+  alone, as it did before.
+- The per-run token is a second gate on every request either way (T2), and the connection file carrying it
+  is written for `me.User` - the account, not the owner - with inheritance dropped
+  (`ConnectionFile.CreateAllowingOnlyTheCurrentWindowsUser`), which is why `ServeCommandTests` asks for the
+  account name there and is green on the runner.
+
+The alternative, hand-building a `PipeSecurity` naming `me.User` so the rule reads the account on an elevated
+login too, was rejected: `CurrentUserOnly` throws if a `PipeSecurity` is also given, so taking that road means
+dropping the option on both sides, and with it the client's owner check - the one thing that stops another
+login from squatting the pipe name and answering in the host's place. A narrower-looking rule in exchange for
+no check at all is a worse pipe.
+
+**Measured: dropping the option fails the test, and why it fails on an elevated login too.** With
+`PipeOptions.CurrentUserOnly` taken out of `NewPipeInstance`, the test read five identifiers instead of one
+on this standard account:
+
+| pipe | owner | rules |
+|---|---|---|
+| with `CurrentUserOnly` | the token owner | the token owner: `FullControl` |
+| without it | the token owner | `S-1-1-0` (Everyone) and `S-1-5-7` (ANONYMOUS LOGON): `Read, Synchronize`; SYSTEM, `BUILTIN\Administrators` and the account: full |
+
+The owner is the token's either way, so the owner alone does not tell a limited pipe from an open one - the
+rules do, which is what the test reads. And the open reading cannot become a single rule on an elevated
+login: `Everyone` and `ANONYMOUS LOGON` are not in the process token's own default rules (an event made in
+the same process reads `SYSTEM`, the logon session and the account, measured beside it in `tmp/t15-look`), so
+they come from the fixed descriptor Windows puts on a pipe created with no security attributes, which does
+not vary with the account or its elevation. Dropping the option therefore leaves Everyone able to read the
+pipe - exactly the goal's *Locked down* item - and leaves the test red on any Windows account.
+
+**What was looked at.** `tmp/t1-look`, which starts the real listener and connects a `CurrentUserOnly` client
+to it: `endpoint pipe://economicon-look`, `limitedToCurrentUser True`,
+`accessRuleIdentities [S-1-5-21-192970086-642403924-522199059-1002]`, and the client's bytes arriving. The
+reported value is now an identifier rather than `DESKTOP-IG3NH9D\Trenton`; nothing in `src/` reads the
+property, so only the report changed.
+
+Chose a failure message over a second test: the assertion now carries what Windows says this process is (name,
+account identifier, owner identifier), because the same assertion is read differently on a standard login, an
+elevated one and a build runner, and the next reader should not have to guess which machine wrote the
+identifier. A Windows-only test proving the unprotected reading on the runner was considered and dropped:
+`[Platform]` marks the test skipped elsewhere, and `check.ps1` is red on a skipped test (`scripts/check.ps1:119`)
+and notes `[Platform]` as a review item (`scripts/check.ps1:180`).
+
+Fast check green in 31.0s (build 8.4s, tests 19.8s, guard scan 2.8s). No new "Notes for review": the three
+listed are the ones reasoned at T1, T2, T7 and T14.
