@@ -4,7 +4,8 @@ namespace Economicon.UI.Rendering.Tests;
 
 /// <summary>
 /// A new folder under the machine's temporary folder for the atlas pictures a test writes, removed on
-/// dispose, and only if it holds nothing but page pictures: a recursive delete cannot be undone.
+/// dispose, and only if it holds nothing but page pictures, in it or in folders under it (econ bench gives
+/// each scenario a folder of its own): a recursive delete cannot be undone.
 /// </summary>
 internal sealed class AtlasPagesFolder : IDisposable
 {
@@ -23,7 +24,7 @@ internal sealed class AtlasPagesFolder : IDisposable
     public void Dispose()
     {
         var strangers = Directory.GetFileSystemEntries(Path, "*", SearchOption.AllDirectories)
-            .Where(entry => !IsAPagePicture(entry))
+            .Where(entry => !IsAPagePicture(entry) && !Directory.Exists(entry))
             .ToArray();
         if (strangers.Length > 0)
         {

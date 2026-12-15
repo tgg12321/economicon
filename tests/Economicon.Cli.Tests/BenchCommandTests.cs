@@ -304,16 +304,21 @@ public class BenchCommandTests
         Assert.That(output.ToString(), Is.Empty);
     }
 
-    // The pictures of a pass are written where --pictures says, once, after the pass and before the
+    // The pictures of a pass are written under where --pictures says, once, after the pass and before the
     // scenario's own report is read, so the paths the writing left behind are in that report (goal.md,
-    // *Visibility*). The scenario here writes no picture and only says what it was handed and when: what a
-    // rendering scenario writes there is proved over a real atlas (Economicon.Cli.Rendering.Tests).
+    // *Visibility*). Each scenario gets a folder of its own, named as its ID is: two scenes of one suite
+    // name their pages alike, and in one folder the second pass would write over the first, leaving the
+    // first scenario's report naming pictures of the second's. The scenarios here write no picture and only
+    // say what they were handed and when; what a rendering scenario writes there is proved over a real atlas
+    // (Economicon.Cli.Rendering.Tests).
     [Test]
-    public void Bench_AskedForPictures_HandsEachScenarioTheFolderOnce_BeforeItsReportIsRead()
+    public void Bench_AskedForPictures_HandsEachScenarioAFolderOfItsOwn_BeforeItsReportIsRead()
     {
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath(FileName);
-        BaselineFile.ReadFrom(path).Record(TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
+        var baselines = BaselineFile.ReadFrom(path);
+        baselines.Record(TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
+        baselines.Record(TestBench.Machine, "test:two", new ScenarioBaseline(50_000, 50_000, 50_000));
         var askedFor = new List<string>();
 
         var (exitCode, output, error) = TestBench.Run(
@@ -325,6 +330,7 @@ public class BenchCommandTests
                     "test:one",
                     lastTickJson: () => FormattableString.Invariant($$"""{"picturesWritten":{{askedFor.Count}}}"""),
                     writePictures: askedFor.Add),
+                TestBench.FiftyMicrosecondTicks(clock, "test:two", writePictures: askedFor.Add),
             ]);
 
         Assert.That(error, Is.Empty);
@@ -332,7 +338,14 @@ public class BenchCommandTests
         Assert.Multiple(() =>
         {
             Assert.That(exitCode, Is.Zero);
-            Assert.That(askedFor, Is.EqualTo(new[] { folder.Path }));
+            Assert.That(
+                askedFor,
+                Is.EqualTo(new[]
+                {
+                    Path.Combine(folder.Path, "test", "one"),
+                    Path.Combine(folder.Path, "test", "two"),
+                }));
+            Assert.That(askedFor, Is.All.Matches<string>(Directory.Exists), "the folders are there to write in");
             Assert.That(
                 report.RootElement.GetProperty("scenarios")[0]
                     .GetProperty("lastTick").GetProperty("picturesWritten").GetInt32(),

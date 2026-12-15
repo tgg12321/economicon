@@ -161,8 +161,13 @@ public class TextLoadScenarioTests
             Assert.That(pages, Is.Not.Empty, "the pages the report names");
             Assert.That(
                 pages,
-                Is.EqualTo(Directory.GetFiles(folder.Path, "*.png").Order(StringComparer.Ordinal).ToArray()),
+                Is.EqualTo(Directory.GetFiles(folder.Path, "*.png", SearchOption.AllDirectories)
+                    .Order(StringComparer.Ordinal).ToArray()),
                 "the pictures in the folder");
+            Assert.That(
+                pages,
+                Is.All.StartWith(Path.Combine(folder.Path, "bench-text", "scene") + Path.DirectorySeparatorChar),
+                "each scenario writes under a folder of its own, named as its ID is");
             Assert.That(pictures.Select(page => page.Width), Is.All.Positive);
             Assert.That(
                 pictures[0].Pixels, Has.Some.GreaterThan(0), "the first page holds the glyphs' coverage");
