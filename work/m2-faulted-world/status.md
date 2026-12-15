@@ -1,3 +1,3 @@
-**Now:** Planned in 8 steps; first the world remembers how it broke and refuses to go on
+**Now:** A broken world now says what broke and only runs again after you load a save
 **Health:** on-track
-**Updated:** 2026-12-15T08:05:00Z
+**Updated:** 2026-12-15T14:02:59Z

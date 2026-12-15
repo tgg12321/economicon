@@ -45,3 +45,110 @@ If `m2-saves` lands during this goal, its writer inherits the refusal through `W
 - Ordering: T1 first, then the refusals (T2, T3, T4) and the restore (T5) off it; T6 needs a restored world to
   show a read still works either side of the fault; T7 needs the restore for the run-on hash test; T8 needs
   both the snapshot refusal and the restore.
+
+## 2026-12-15 - T1 + T5: a world whose tick failed is faulted, and a restore is the way off it
+
+A tick that throws now leaves the world faulted: `World.Fault` names the tick, the system, its module and what
+it threw, a second `Advance` is refused with `WorldFaultedException`, and a restore clears the fault. T1 and
+T5 were done in one session because they cannot be separated: the refusal takes away the "the next `Advance`
+runs the failed tick over" behaviour that eleven existing tests pin, and T5's restore is what gives those
+tests a way to run the tick again. Committing T1 alone would have been committing red, which the workflow
+forbids.
+
+**What changed**
+
+- `src/Economicon.Sim/WorldFault.cs` (new): the public read - `Tick`, `Source`, `Module`, `ErrorType`,
+  `ErrorMessage`, and the original exception kept internally for the refusal's inner exception.
+- `src/Economicon.Sim/WorldFaultedException.cs` (new): `InvalidOperationException` carrying `Fault` and
+  `RefusedCall`, with the message the refusal gives.
+- `src/Economicon.Sim/World.Fault.cs` (new): `Fault`, the exception filter `TheFaultOf` that records which
+  system was running, and `RefuseAFaultedWorld(call)`.
+- `src/Economicon.Sim/World.Tick.cs`: `Advance` refuses a faulted world before it runs anything, and wraps
+  `RunTick` in `catch (Exception failure) when (TheFaultOf(tick, failure)) { throw; }`.
+- `src/Economicon.Sim/World.Restore.cs`: `_fault = null` as the last statement, after every refusal, so a
+  refused restore leaves the fault as it was.
+- `tests/Economicon.Sim.Tests/WorldFaultTests.cs` (new, 5 tests), `tests/Economicon.Persistence.Tests/
+  RestoredFaultTests.cs` + `FaultingModule.cs` (new, 4 cases).
+- The eleven tests that retried a failed tick by advancing again now take a snapshot before the failure and
+  restore from it first (`WorldFailedTickTests`, `WorldPublicationTests`, `WorldEntityPublicationTests`,
+  `WorldAllocationTests.FailedTicks`), through a new `SavedWorldState.SnapshotOf` that copies the queue too.
+- `src/Economicon.Sim/EntityCommands.cs`: one doc line corrected - the dropped records are the ones a
+  *restored* world's tick records again, not the next `Advance`'s.
+
+### Decision: the shape of the fault, the exception and the recording (T1, 2026-12-15)
+
+**Options:**
+- *One nullable record, `World.Fault`*, against *a flag plus five fields on `World`*: the record is one field
+  check on the healthy path (`_fault is not null`), keeps the five values together for the serialisers
+  m2-queries-watches and m2-control-api will write, and costs one allocation only on the path that is already
+  throwing. A struct was rejected: two `NamespacedId`s plus a tick and two strings is far more than a field
+  check to copy, and the healthy world has nothing to put in it.
+- *`WorldFaultedException` exposing `Fault`*, against *an exception repeating the five values*: one object
+  means the exception and the read can never disagree, which is what T8's "the run report agrees with the
+  fault read" needs. The engine's existing `InvariantFailedException` / `InvariantThrewException` /
+  `StoreAccessException` are all about one failure each; a faulted world is a state, not a failure, so it
+  reads as a noun (`WorldFault`) with the refusal named separately (`RefusedCall`).
+- *Recording in an exception filter* (`catch (Exception failure) when (TheFaultOf(tick, failure))`), against
+  *a `catch` body* or *the `finally` that already knows the tick failed*: a filter runs in the first pass,
+  before any inner `finally`, so `_running` still names the system that threw. A `catch` body runs after
+  `RunSystem`'s `finally` has cleared `_running`, and a `finally` cannot see the exception at all. The filter
+  returns false, so the original exception propagates untouched - criterion 3.
+- *`engine:tick` for a step outside any system*: T1 gives both `Source` and `Module` that ID when `_running`
+  is `NoSystem`; T2 refines it per engine step. Chosen over inventing per-step IDs here, because T2's tests
+  are what name them.
+
+**Sources:** the runtime's two-pass exception handling (filters run before inner `finally` blocks) was
+confirmed by the test `Fault_OfAWorldWhoseSystemThrew_NamesTheTickTheSystemItsModuleAndWhatItThrew`, which
+reads the system ID off the fault: it is `null` if the filter is turned into a `catch` body.
+
+**Chosen:** all four above.
+
+**The verdict criterion 1 asks for: no step can throw once the tick number has moved.** `RunTick` sets
+`Tick = tick + 1` as its last statement; the only code that runs after it is `Advance`'s `finally`, whose
+`_events.NoPublishing()` is a single field assignment and whose two drop calls are skipped because
+`Tick != tick`. So `Tick == tick` in the filter means the tick really did fail, and the fault's tick is always
+the tick that failed.
+
+### Decision: does a restore have to clear the per-tick buffers too? (T5, 2026-12-15)
+
+No, and it does not. `Advance`'s `finally` already empties the failed tick's events and entity-command records
+(`_events.DropTheFailedTicksEvents`, `_entityCommands.DropTheFailedTicksRecords`) before the exception leaves
+`Advance`, so a faulted world holds no half-tick buffer for `Restore` to clear. What `Restore` does clear is
+the command queue, which it refills from the saved state - the queue is saved state, the buffers are not. A
+successful tick's buffers are consumed within the tick, so there is nothing to clear on the healthy path
+either.
+
+**Evidence**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: green in 51.6s (build 29.6s, fast tests 20.2s, guard scan 1.7s).
+- `dotnet test tests/Economicon.Persistence.Tests --filter RestoredFaultTests`: 4 passed. With `_fault = null`
+  commented out of `World.Restore`, both cases of
+  `RestoreInto_AWorldWhoseTickFailed_ClearsTheFaultAndTheWorldRunsOn` fail and the refusal case still passes,
+  so the test fails when the fix is reverted.
+- The affected classes together (`WorldFailedTickTests`, `WorldPublicationTests`,
+  `WorldEntityPublicationTests`, `WorldFaultTests`, `WorldRestoreTests`, `WorldAllocationTests`,
+  `WorldOverflowTests`): 83 passed.
+- Looked at it running, not only in tests: `econ run scenarios/autosave-load.json --json` - a scenario that
+  loads a world from an autosave, which is the restore path this task changed - exits 0 with
+  `"ticksRun":200`, `"errors":{"total":0}` and `"pass":true`. `econ` has no fault output yet; that is T8.
+- The allocation test is unaffected: `World.Advance`'s filter is inner to the test's own filter, so the
+  `WorldFault` is built before the counted interval starts, and the per-run restore is outside it.
+
+**Notes for review (each line the guard scan prints)**
+
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt : changed (the declared public API)`: the task's fifth criterion
+  is that the read and the exception are declared. Eleven lines, all new public members
+  (`World.Fault`, `WorldFault` and its five getters, `WorldFaultedException` with `Fault`, `RefusedCall` and
+  the constructor Roslynator's RCS1194 requires on a public exception type). Nothing was removed.
+- `tests : test removed or renamed: Advance_AfterATickThatFailedOnTheEventCapacity_RunsTheTickAgainAndReadsItsEvents`:
+  renamed to `Advance_AfterARestoreFollowingATickThatFailedOnTheEventCapacity_RunsTheTickAndReadsItsEvents`,
+  because the behaviour it pins is now a restore followed by the tick, not a bare second `Advance`. It still
+  proves the tick's events are read once. The other ten rewritten tests kept their names and their assertions;
+  only the restore was added.
+
+**Follow-ups**
+
+- `WorldFault.Source` and `Module` are both `engine:tick` for a failure outside any system; T2 gives the
+  engine steps their own IDs.
+- `FaultingModule` in the persistence tests keeps a `bool` so its system throws only the first time: a test
+  module, not sim-tier code, but worth replacing with a tick-aware throw if a later task needs two failures.

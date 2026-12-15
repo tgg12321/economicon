@@ -22,7 +22,7 @@
         "The fault read and the exception type are declared in src/Economicon.Sim/PublicAPI.Unshipped.txt, with the one-line reason in progress.md"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
@@ -76,7 +76,7 @@
         "progress.md records whether Restore also clears the per-tick buffers the failure path already empties, and why"
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
