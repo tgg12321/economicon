@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 using Economicon.Core.Jobs;
@@ -23,11 +23,13 @@ internal static class RunCommand
         }
 
         ScenarioFile scenario;
-        IModule[] modules;
         try
         {
             scenario = ScenarioFile.ReadFrom(line.Scenario);
-            modules = catalog.Build(scenario);
+
+            // Looked up and not made: a scenario naming a module the catalog has not is refused before a
+            // run folder exists, and the run then builds a module of its own for every world it plays.
+            catalog.RefuseWhatItHasNot(scenario);
         }
         catch (InvalidOperationException refused)
         {
@@ -35,11 +37,11 @@ internal static class RunCommand
             return ExitCode.UsageError;
         }
 
-        return RunTheScenario(scenario, modules, line, output, error, time);
+        return RunTheScenario(scenario, catalog, line, output, error, time);
     }
 
     private static int RunTheScenario(
-        ScenarioFile scenario, IModule[] modules, RunOptions line, TextWriter output, TextWriter error,
+        ScenarioFile scenario, ModuleCatalog catalog, RunOptions line, TextWriter output, TextWriter error,
         TimeProvider time)
     {
         using var jobs = new JobScheduler(line.JobThreads ?? scenario.Settings.WorkerThreads ?? JobThreads.Default);
@@ -51,7 +53,7 @@ internal static class RunCommand
         try
         {
             run = ScenarioRun.Start(
-                scenario, modules, folder, time, jobs, line.WritesTrace, line.CapturesHitches);
+                scenario, catalog, folder, time, jobs, line.WritesTrace, line.CapturesHitches);
         }
         catch (WorldLoadException cannotLoad)
         {

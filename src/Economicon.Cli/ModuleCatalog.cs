@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 using Economicon.Sim;
@@ -86,6 +86,20 @@ public sealed class ModuleCatalog
         }
 
         return built;
+    }
+
+    /// <summary>
+    /// Looks up every module the scenario names and makes none, so a scenario naming a module the catalog
+    /// has not is refused before anything of a run exists. A world is built from modules of its own, so a
+    /// host that refuses a scenario this way makes nothing it then throws away.
+    /// </summary>
+    /// <inheritdoc cref="Build" path="/exception"/>
+    internal void RefuseWhatItHasNot(ScenarioFile scenario)
+    {
+        for (var i = 0; i < scenario.Modules.Count; i++)
+        {
+            Find(scenario, scenario.Modules[i]);
+        }
     }
 
     private CatalogedModule Find(ScenarioFile scenario, ScenarioModule named)

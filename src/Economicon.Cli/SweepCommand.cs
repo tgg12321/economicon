@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using System.Text.Json;
@@ -27,10 +27,10 @@ internal static class SweepCommand
         {
             scenario = ScenarioFile.ReadFrom(line.Options.Scenario);
 
-            // The modules once, before a folder is made: a scenario naming a module the catalog has not
-            // could run for no seed, so it is refused as one scenario and not once per world. Each world
-            // then gets modules of its own.
-            catalog.Build(scenario);
+            // Looked up once, before a folder is made: a scenario naming a module the catalog has not could
+            // run for no seed, so it is refused as one scenario and not once per world. Each world then gets
+            // modules of its own.
+            catalog.RefuseWhatItHasNot(scenario);
         }
         catch (InvalidOperationException refused)
         {

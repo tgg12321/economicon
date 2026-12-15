@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace Economicon.Cli.Tests;
 
@@ -10,7 +10,8 @@ namespace Economicon.Cli.Tests;
 internal sealed class RunsFolder : IDisposable
 {
     private static readonly string[] RunFiles =
-        ["commands.ecmd", "log.jsonl", "metrics.json", "replay.erpl", "report.json", "trace.json"];
+        ["commands.ecmd", "failure.ebun", "log.jsonl", "metrics.json", "replay.erpl", "report.json",
+            "trace.json"];
 
     private RunsFolder(string path) => Path = path;
 

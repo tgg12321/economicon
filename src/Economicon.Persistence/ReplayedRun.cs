@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using Economicon.Core;
@@ -154,6 +154,18 @@ public sealed class ReplayedRun
     /// </summary>
     public void PlayToTheEnd() => PlayUpTo(Ticks - 1);
 
+    /// <summary>
+    /// Plays this many ticks on from where the world stands, or stops early at the first checkpoint that
+    /// differs. Unlike <see cref="PlayTo"/> this is not bounded by the checkpoints the replay recorded,
+    /// because a run that failed between two checkpoints logged the commands of every tick it played and
+    /// hashed only the checkpoints it got past: a caller re-simulating such a run asks for the ticks it ran.
+    /// </summary>
+    public void PlayTicks(long ticks)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(ticks);
+        PlayUpTo(World.Tick + ticks - 1);
+    }
+
     // A replay means nothing on an engine or a module list it was not recorded on (design section 6), so it
     // is refused here, before a world is built and therefore before any tick runs.
     private static void RefuseUnlessRecordedHere(Replay replay, IReadOnlyList<ReplayModule>? playing)
@@ -235,6 +247,7 @@ public sealed class ReplayedRun
             StartingEntityRows = inputs.StartingEntityRows,
             StartingEntityCommands = inputs.StartingEntityCommands,
             CheckpointInterval = inputs.CheckpointInterval,
+            CheckInterval = host.ChecksRules ? null : 0,
             CommandCapacity = inputs.CommandCapacity,
             CommandPayloadByteCapacity = inputs.CommandPayloadByteCapacity,
             CommandPayloadByteLimit = inputs.CommandPayloadByteLimit,

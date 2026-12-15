@@ -187,6 +187,8 @@ Economicon.Persistence.ReplayDifference.Tick.get -> long
 Economicon.Persistence.ReplayDifference.Tick.init -> void
 Economicon.Persistence.ReplayWorldHost
 Economicon.Persistence.ReplayWorldHost.<Clone>$() -> Economicon.Persistence.ReplayWorldHost!
+Economicon.Persistence.ReplayWorldHost.ChecksRules.get -> bool
+Economicon.Persistence.ReplayWorldHost.ChecksRules.init -> void
 Economicon.Persistence.ReplayWorldHost.Equals(Economicon.Persistence.ReplayWorldHost? other) -> bool
 Economicon.Persistence.ReplayWorldHost.Jobs.get -> Economicon.Core.Jobs.JobScheduler!
 Economicon.Persistence.ReplayWorldHost.Jobs.init -> void
@@ -214,6 +216,7 @@ Economicon.Persistence.ReplayedRun.FirstDifference.get -> Economicon.Persistence
 Economicon.Persistence.ReplayedRun.LastPlayedHash.get -> ulong
 Economicon.Persistence.ReplayedRun.PlayTo(long tick) -> void
 Economicon.Persistence.ReplayedRun.PlayToTheEnd() -> void
+Economicon.Persistence.ReplayedRun.PlayTicks(long ticks) -> void
 Economicon.Persistence.ReplayedRun.Rejected.get -> int
 Economicon.Persistence.ReplayedRun.Rejections.get -> System.ReadOnlySpan<Economicon.Sim.RejectedCommand>
 Economicon.Persistence.ReplayedRun.Ticks.get -> long

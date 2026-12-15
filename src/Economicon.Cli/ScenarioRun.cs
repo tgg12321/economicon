@@ -32,6 +32,8 @@ internal sealed partial class ScenarioRun : IDisposable
     private const int ChunkSize = JobsLoad.ScenarioChunkSize;
 
     private readonly ScenarioFile _scenario;
+    private readonly ModuleCatalog _catalog;
+    private readonly JobScheduler _jobs;
     private readonly TimeProvider _time;
     private readonly long _timestampFrequency;
     private readonly bool _writesTrace;
@@ -54,11 +56,14 @@ internal sealed partial class ScenarioRun : IDisposable
     private readonly RunMetrics _metricsOfTheRun;
 
     private ScenarioRun(
-        ScenarioFile scenario, RunFolder folder, TimeProvider time, bool writesTrace, bool capturesHitches,
-        int workerThreads, FileStream logFile, JsonLinesLog log, MetricSampler metrics, Profiler profiler,
-        World world, ScenarioAssertions claims, PlayedWorld played, ScriptedCommands scripted)
+        ScenarioFile scenario, ModuleCatalog catalog, RunFolder folder, TimeProvider time, bool writesTrace,
+        bool capturesHitches, JobScheduler jobs, FileStream logFile, JsonLinesLog log, MetricSampler metrics,
+        Profiler profiler, World world, ScenarioAssertions claims, PlayedWorld played,
+        ScriptedCommands scripted)
     {
         _scenario = scenario;
+        _catalog = catalog;
+        _jobs = jobs;
         _claims = claims;
         _scripted = scripted;
         _commands = new CommandTally(scenario.Slots, CommandTally.DefaultRejectedLimit);
@@ -81,7 +86,7 @@ internal sealed partial class ScenarioRun : IDisposable
 
         _metricsOfTheRun = RunMetrics.Over(_metrics);
         _reportFile = folder.CreateFile(RunFiles.Report);
-        _report = RunReport.Opened(_reportFile, scenario, folder, writesTrace, workerThreads);
+        _report = RunReport.Opened(_reportFile, scenario, folder, writesTrace, jobs.ThreadCount);
         _hitches = capturesHitches
             ? new HitchCapture(
                 folder.CreateFile(RunFiles.Hitches, FileAccess.ReadWrite),
@@ -134,21 +139,24 @@ internal sealed partial class ScenarioRun : IDisposable
     /// among them, two share an ID, their constraints form a cycle, or one threw while it registered.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// A claim of the scenario names state the world does not have (<see cref="ScenarioAssertions.Over"/>),
+    /// The scenario names a module the catalog has not or names one at another version
+    /// (<see cref="ModuleCatalog.Build"/>), a claim of the scenario names state the world does not have (<see cref="ScenarioAssertions.Over"/>),
     /// or an order it scripts names a command type the world has not or carries bytes that are not that
     /// type's input (<see cref="ScriptedCommands.Over"/>).
     /// </exception>
     /// <exception cref="IOException">The run folder already holds a file of one of the run's names.</exception>
     public static ScenarioRun Start(
-        ScenarioFile scenario, IModule[] modules, RunFolder folder, TimeProvider time, JobScheduler jobs,
+        ScenarioFile scenario, ModuleCatalog catalog, RunFolder folder, TimeProvider time, JobScheduler jobs,
         bool writesTrace, bool capturesHitches)
     {
         ArgumentNullException.ThrowIfNull(scenario);
-        ArgumentNullException.ThrowIfNull(modules);
+        ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(jobs);
 
+        // The catalog is kept: a run that fails builds its world again from it to bundle the failure.
+        var modules = catalog.Build(scenario);
         var logFile = folder.CreateFile(RunFiles.Log);
         var log = new JsonLinesLog(logFile, world: 1, LogLevel.Information);
         var metrics = new MetricSampler(TheLatestTickAlone);
@@ -160,12 +168,9 @@ internal sealed partial class ScenarioRun : IDisposable
             var builder = TheWorldBuilderOf(scenario, modules, time, jobs, log, metrics, profiler);
             var world = builder.Build();
 
-            // Before the report: a scenario claiming state the world has not is a scenario that cannot run,
-            // and its folder holds its log alone, as one whose modules cannot build a world does.
+            // Both before the report: a scenario claiming state the world has not, or scripting an order the
+            // world cannot take, is a scenario that cannot run, and its folder holds its log alone.
             var claims = ScenarioAssertions.Over(scenario, world);
-
-            // Before the report, as the claims are: an order the world cannot take is wrong with the
-            // scenario file, and the folder it leaves holds its log alone.
             var scripted = ScriptedCommands.Over(scenario, world);
 
             // After the world, because the log's header names the command types the world's modules
@@ -174,7 +179,7 @@ internal sealed partial class ScenarioRun : IDisposable
             try
             {
                 return new ScenarioRun(
-                    scenario, folder, time, writesTrace, capturesHitches, jobs.ThreadCount, logFile, log,
+                    scenario, catalog, folder, time, writesTrace, capturesHitches, jobs, logFile, log,
                     metrics, profiler, world, claims, played, scripted);
             }
             catch
@@ -266,6 +271,10 @@ internal sealed partial class ScenarioRun : IDisposable
         // Before the report, so a reader that opens the report and then the replay or the command log it
         // names finds every command of every tick the report counts.
         _played.FlushTheReplay();
+
+        // After the replay and before the report: the bundle is made out of the replay the run just wrote,
+        // and the report says which bundle the run left and what making it cost.
+        BundleTheFirstFailure();
         _report.EndTheHashTrail();
         _report.Pass(Passed);
         _report.Assertions(_claims);
@@ -276,6 +285,7 @@ internal sealed partial class ScenarioRun : IDisposable
         _report.Invariants(_world);
         _report.BrokenRules(_brokenRules);
         _report.Errors(_errors);
+        _report.Bundle(_bundle);
         _report.Hitches(_hitches);
         _report.Close();
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using System.Text.Json;
@@ -430,7 +430,7 @@ public class SweepCommandTests
 
         var alone = scenario with { Seed = new WorldSeed(Seed) };
         using var run = ScenarioRun.Start(
-            alone, catalog.Build(alone), RunFolder.New(_runs.Path, TimeProvider.System), TimeProvider.System,
+            alone, catalog, RunFolder.New(_runs.Path, TimeProvider.System), TimeProvider.System,
             jobs, writesTrace: false, capturesHitches: true);
         for (var tick = 0; tick < alone.Ticks && run.AdvanceTick(); tick++)
         {

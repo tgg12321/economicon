@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using System.Text.Json;
@@ -320,7 +320,7 @@ public class HitchCaptureTests
         var clock = new FakeClock(Now);
         using var jobs = new JobScheduler(threadCount: 1);
         using var run = ScenarioRun.Start(
-            scenario, CatalogOfSlowTicks(clock, OverTheBudget).Build(scenario),
+            scenario, CatalogOfSlowTicks(clock, OverTheBudget),
             RunFolder.New(runs.Path, clock), clock, jobs, writesTrace: false, capturesHitches: true);
 
         for (var tick = 0; tick < hitches; tick++)
