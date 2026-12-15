@@ -1,3 +1,3 @@
-**Now:** Each copy of the game now checks the others tick by tick and names any that falls out of step
+**Now:** Copies now refuse a wrong kind of system or a different add-on list; 3 of 8 steps done
 **Health:** on-track
-**Updated:** 2026-12-15T06:25:00Z
+**Updated:** 2026-12-15T06:55:32Z

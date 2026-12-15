@@ -256,3 +256,108 @@ that is not declared there fails the build.
 - `WorldHost` (session tests) builds one world per host: two worlds from one host throw on the duplicate metric
   series. Its summary still says two worlds of one host are the same world twice; worth correcting when a task
   next touches that file.
+
+## 2026-12-15 - T3: refuse an authority-tier world or a differing module list at the start
+
+Two checks now run in `PeerGroup`'s constructor, both before a single `PlaySession` exists and so before any
+peer can tick: a world running a system from a tier A assembly is refused naming that system, and a peer whose
+claimed module list is not the ordering peer's is refused naming the module and both versions (or the one
+version, where only one peer has it). Both throw `SessionStartRefusedException`, which carries `Peer`, `What`,
+`Found` and `Expected` beside its message so T5's `--json` can print the refusal as fields rather than prose.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` - GREEN in 35.1s (build 10.1s, tests (fast) 23.1s,
+guard scan 2.0s). `SessionStartCheckTests`: 6 passed, 204 ms -
+`Build_AWorldRunningAnAuthorityTierSystem_RefusesTheGroupNamingTheSystem`,
+`Build_APeerAtAnotherVersionOfAModule_RefusesTheGroupNamingTheModuleAndBothVersions`,
+`Build_APeerMissingAModuleTheOrderingPeerLoaded_RefusesTheGroupNamingTheOneVersion`,
+`Build_APeerLoadingAModuleTheOrderingPeerDidNot_RefusesTheGroupNamingTheOneVersion`,
+`Build_APeerLoadingMoreModulesThanAClaimCarries_RefusesTheGroupNamingTheLimit`,
+`TryAdvance_PeersOfOneModuleListAndNoAuthorityTierSystem_RunsEveryTickOnEveryPeer` (five ticks on both peers,
+no mismatch, equal final state hashes). The whole session suite: 91 passed, 0 failed.
+
+**The tests bite.** Making every peer claim the ordering peer's own list (one line in
+`RefusePeersClaimingOtherModules`) fails 4 of the 6; the two that still pass are the tier A refusal, which
+never reaches the claim, and the run that has nothing to differ over.
+
+**Looked at:** `econ info --json` reports each loaded assembly with its tier (`Economicon.Core` L,
+`Economicon.Sim` L, presentation assemblies null), which is the same stamp read at run time that the new
+`World.GetSystemTier` reads - the CLI loads no tier A assembly, so none is listed. `econ run
+scenarios/turn-order.json --json` still passes (6 ticks, 9 of 10 commands applied) after `ScenarioPeers` was
+changed to keep each peer's module list. A peered run cannot be driven from the CLI until T5 wires
+`econ run --peers`; the refusal's exit code and JSON shape are that task's.
+
+### Decision: where the module-list check runs (T3, 2026-12-15)
+
+**Options:** (a) A session-start message, kind byte 3, from every peer to the ordering peer, carrying each
+module's ID and version; the ordering peer reads it with `ByteReader` and compares it with its own list.
+(b) Compare the lists in `PeerGroup` directly, as T2's hash check reads the worlds in process: both lists are
+in hand, so no message is needed for peers inside one process. (c) Hash each peer's list into one number and
+compare the numbers: one small message, but a difference names no module.
+
+**Sources:** the code opened this session - `src/Economicon.Core/ByteReader.cs` and `ByteWriter.cs` (the
+bounded reader and `ReadCount(name, limit, smallestElementSize)`), `src/Economicon.Session/PeerMessage.cs`
+(kinds 1 and 2 and the layout table), `src/Economicon.Persistence/ReplayedRun.cs`
+(`RefuseUnlessTheseModules`: the two-pass comparison and the wording a replay already refuses with),
+`src/Economicon.Persistence/ReplayReadLimits.cs` (`MaxModules` = 256); goal.md, *Agents decide*, which
+suggests a session-start message to peer 0; plan.json T4, whose acceptance names "the session-start message
+carrying the module list" as definite where it treats checkpoint hashes as conditional.
+
+**Chosen:** (a). On a real network the ordering peer cannot see a remote peer's modules at all, so the list
+has to cross the wire and be read as untrusted bytes; writing that message now is what T4 fuzzes, and T2's
+in-process hash comparison is the one that stays in process because a network session will carry hashes in
+its own messages anyway. (a) also gives `m3-schema-session-checks` the place its content fingerprint belongs:
+the fingerprint joins this same claim, and a claim read whole and compared field by field reports the first
+difference and refuses once, however many parts it grows - two separate checks would refuse twice for one
+mismatched build. (c) is out because the goal asks for an error naming the module and both versions.
+
+### Decision: how a system's tier is read while the game runs (T3, 2026-12-15)
+
+**Options:** (a) Read `SimAssemblyAttribute` off the assembly of the `ISystem` instance a world's schedule
+holds, through a new `World.GetSystemTier(int order)`. (b) Carry the tier in `SystemRegistration` /
+`SystemDeclaration`, so a module states its systems' tier as data. (c) Carry it on the module and take every
+system of a module to be its module's tier.
+
+**Sources:** the code opened this session - `quality/Economicon.props` (which stamps
+`[assembly: SimAssemblyAttribute(SimTier.X)]` into every project that sets `<EconomiconSimTier>`, so the tier
+is already on the assembly and nowhere else), `src/Economicon.Cli/EngineAssembly.cs:28` (`econ info` reads exactly
+that attribute per loaded assembly, and its output this session lists each one's tier), `src/Economicon.Sim/Schedule.cs:44` (`SystemAt`, the instance a world
+holds), `src/Economicon.Sim/SystemDeclaration.cs` and `SystemRegistration.cs` (neither carries an assembly or
+a tier); `.claude/rules/determinism.md` and design section 5 for what tier A means.
+
+**Chosen:** (a). The tier is a fact about the assembly the compiler stamped, and reading it keeps one source:
+(b) and (c) let a module declare a tier its assembly does not have, which is a lie the build cannot catch, and
+both are a public API change modders would have to fill in for a property the compiler already knows. The
+reflection is one attribute lookup per system at session start, never in a tick, and reflection is not banned
+in simulation assemblies. An unstamped assembly reads as null and is allowed: test and CLI modules carry no
+tier, and only tier A is refused.
+
+**Routine choices (one line each).** Took the module lists from the caller as `PeerGroupBuilder.Modules`
+rather than from the worlds, because a `World` keeps its stores and systems and not the modules and versions
+they came from, and because M3's content fingerprint will come from the host for the same reason. Bounded a
+claim at 256 modules, the same bound a replay reads its module list under (`ReplayReadLimits.MaxModules`), and
+refused a larger list where it is written as well as where it is read, so no peer can send a claim no peer
+could take back (workflow doc, *a boundary, not completeness*). Compared IDs and versions and not their order,
+because the order modules register in changes a world's stores and peers whose stores differ are already
+refused one check earlier. Put the tier A module in `testmods/TestMod.Authority/`, beside `TestMod` and
+`TestMod.Presentation`. Gave the module-list tests a content-only module (`TradeRulesModule`, registering no
+store and no system) so a difference in the list is not also a difference in the stores, which the earlier
+check would catch first.
+
+**Owner-open files changed:**
+
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt` - the `World.GetSystemTier` entry, because a public member that
+  is not declared there fails the build.
+- `src/Economicon.Session/PublicAPI.Unshipped.txt` - the `PeerGroupBuilder.Modules` and
+  `SessionStartRefusedException` entries, for the same reason.
+- `.github/macos-gate.slnf` - `TestMod.Authority` added, because `GateSolutionTests` requires the macOS gate
+  filter to hold every project of the solution but the ones that need a GPU.
+- `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs` - `TestMod.Authority` added to the roster
+  of projects held apart from presentation, which is the list that test keeps so a simulation assembly added
+  later cannot go unchecked; the per-project rule now covers it.
+
+**Follow-ups (not tasks):**
+
+- A peer's claim is sent and drained inside `PeerGroup`'s constructor because a `PlaySession` throws on a kind
+  byte it does not know. Once T5 builds real sessions over a socket, the claim belongs in a start handshake
+  the session itself runs, not in the group's constructor.
+- `SessionStartClaim.Read` is called only on messages this process wrote; T4 fuzzes it against arbitrary bytes.

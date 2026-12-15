@@ -98,3 +98,31 @@ so `ScenarioRun` is untouched and `turn-order.json` is untouched.
 **To change it later:** A peered run at k >= 3 would need the scenario format to say which tick an order
 targets rather than which tick it follows - a format change, a golden and every shipped scenario file. Nothing
 in this goal or its parent asks for k above 2 (goal.md runs k = 2).
+
+## A9 (T3, 2026-12-15): Copies tell each other what they have loaded, rather than comparing it on the spot
+**Question:** A session must refuse copies that do not run the same add-ons at the same versions. Should the
+list travel as the start message goal.md suggests, or be compared directly, as T2's hash check reads the
+worlds in process?
+**Options:** (a) A session-start message carrying each add-on's ID and version, read back under the bounded
+reader, compared by the copy that orders the turns. On a real network that is the only way it can know, T4
+already plans to fuzz exactly this message, and `m3-schema-session-checks`' content fingerprint joins the same
+message, so one mismatched build is refused once and not twice. (b) Compare the lists in process: simpler
+today, but nothing of it carries over to a network session, and the fingerprint would then need its own check.
+(c) Compare one number hashed from each list: smallest message, but a difference could not name the add-on or
+the versions, which the goal asks for.
+**Chosen:** (a). The message is `SessionStartClaim` (kind 3), bounded at 256 add-ons, the same bound a replay
+reads its own list under.
+**To change it later:** The comparison itself takes two lists and would be reused as it stands; only who sends
+them would change.
+
+## A10 (T3, 2026-12-15): A system's kind is read from the piece of code it was compiled into
+**Question:** Nothing in a running world says which kind a system is. Where should the session read it from?
+**Options:** (a) The attribute the build stamps on every piece of code that declares its kind, read off the
+system's own assembly through a new `World.GetSystemTier(int order)`: one source, and the build is the thing
+that put it there. (b) Have each add-on declare its systems' kind as data: it could then declare a kind its
+code does not have, which no build step could catch, and every add-on author would have to fill the field in.
+(c) Take every system of an add-on to be the add-on's kind: the same lie, one level up.
+**Chosen:** (a). One attribute lookup per system at the start of a game, never during a tick. Code with no
+stamp (test and command-line add-ons) reads as no kind and is allowed; only the authority kind is refused.
+**To change it later:** A declared kind could be added beside it without removing the read, since the read is
+what would check the declaration.
