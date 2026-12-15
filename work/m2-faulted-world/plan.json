@@ -36,7 +36,7 @@
         "The first fault is kept: a refused Advance, Submit and snapshot taken after it leave the read naming the first failure, with its original type and message"
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

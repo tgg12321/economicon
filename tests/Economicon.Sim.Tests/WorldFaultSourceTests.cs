@@ -35,12 +35,14 @@ public class WorldFaultSourceTests
         Act(world, sequence: 0);
 
         var failed = Assert.Throws<InvalidOperationException>(world.Advance);
+        var refused = Assert.Throws<WorldFaultedException>(world.Advance);
 
         Assert.Multiple(() =>
         {
             Assert.That(failed!.Message, Is.EqualTo(FailingPostingAction.Failure));
             Assert.That(world.Fault!.Source, Is.EqualTo(new NamespacedId(CommandStep)));
             Assert.That(world.Fault.Module, Is.EqualTo(new NamespacedId(CommandModule)));
+            Assert.That(refused!.Message, Does.Contain($"'{CommandStep}' of module '{CommandModule}'"));
         });
     }
 
@@ -115,10 +117,14 @@ public class WorldFaultSourceTests
     [Test]
     public void Fault_OfAWorldWhoseInvariantFailed_NamesTheInvariantAndItsModule()
     {
+        var ran = false;
         using var host = new WorldHost(checkInterval: 1);
-        var world = host.Build([new InvariantsModule(
-            "a:rules",
-            [InvariantsModule.Invariant("a:never-kept", new FailingInvariant("the rule the tick broke"))])]);
+        var world = host.Build([
+            Watching((in SystemContext _) => ran = true),
+            new InvariantsModule(
+                "a:rules",
+                [InvariantsModule.Invariant("a:never-kept", new FailingInvariant("the rule the tick broke"))]),
+        ]);
 
         Assert.Throws<InvariantFailedException>(world.Advance);
 
@@ -126,6 +132,7 @@ public class WorldFaultSourceTests
         {
             Assert.That(world.Fault!.Source, Is.EqualTo(new NamespacedId("a:never-kept")));
             Assert.That(world.Fault.Module, Is.EqualTo(new NamespacedId("a:rules")));
+            Assert.That(ran, Is.True);
             Assert.That(world.Fault.ErrorType, Is.EqualTo(typeof(InvariantFailedException).FullName));
         });
     }
@@ -137,10 +144,12 @@ public class WorldFaultSourceTests
     [Test]
     public void Fault_OfAWorldWhoseInvariantThrew_NamesTheInvariantAndItsModule()
     {
+        var ran = false;
         using var host = new WorldHost(checkInterval: 1);
-        var world = host.Build([new InvariantsModule(
-            "a:rules",
-            [InvariantsModule.Invariant("a:throws", new BrokenInvariant())])]);
+        var world = host.Build([
+            Watching((in SystemContext _) => ran = true),
+            new InvariantsModule("a:rules", [InvariantsModule.Invariant("a:throws", new BrokenInvariant())]),
+        ]);
 
         Assert.Throws<InvariantThrewException>(world.Advance);
 
@@ -148,6 +157,7 @@ public class WorldFaultSourceTests
         {
             Assert.That(world.Fault!.Source, Is.EqualTo(new NamespacedId("a:throws")));
             Assert.That(world.Fault.Module, Is.EqualTo(new NamespacedId("a:rules")));
+            Assert.That(ran, Is.True);
             Assert.That(world.Fault.ErrorType, Is.EqualTo(typeof(InvariantThrewException).FullName));
         });
     }
@@ -183,10 +193,14 @@ public class WorldFaultSourceTests
     [Test]
     public void Fault_OfAWorldWhoseInvariantOverflowed_NamesTheInvariantAndItsModule()
     {
+        var ran = false;
         using var host = new WorldHost(checkInterval: 1);
-        var world = host.Build([new InvariantsModule(
-            "a:rules",
-            [InvariantsModule.Invariant("a:sums-up", new Overflowing(OverflowSource.CheckedLong))])]);
+        var world = host.Build([
+            Watching((in SystemContext _) => ran = true),
+            new InvariantsModule(
+                "a:rules",
+                [InvariantsModule.Invariant("a:sums-up", new Overflowing(OverflowSource.CheckedLong))]),
+        ]);
 
         Assert.Throws<InvariantFailedException>(world.Advance);
 
@@ -194,6 +208,7 @@ public class WorldFaultSourceTests
         {
             Assert.That(world.Fault!.Source, Is.EqualTo(new NamespacedId("a:sums-up")));
             Assert.That(world.Fault.Module, Is.EqualTo(new NamespacedId("a:rules")));
+            Assert.That(ran, Is.True);
         });
     }
 
@@ -219,8 +234,15 @@ public class WorldFaultSourceTests
             Assert.That(world.Fault, Is.SameAs(first));
             Assert.That(world.Fault!.Source, Is.EqualTo(new NamespacedId("a:breaks")));
             Assert.That(world.Fault.ErrorType, Is.EqualTo("System.InvalidOperationException"));
+            Assert.That(world.Fault.ErrorMessage, Is.EqualTo("This system cannot do its work."));
         });
     }
+
+    // A module whose one system runs and does nothing, so a world's invariants are checked after a system
+    // really ran: without it, a fault naming no system would prove nothing about where the fault came from.
+    private static SystemsModule Watching(ContextSystem.Act act) =>
+        new("a:watchers",
+            [new SystemDeclaration(new NamespacedId("a:watches"), SystemPhase.Update, new ContextSystem(act))]);
 
     private static void Act(World world, long sequence) =>
         world.Submit(

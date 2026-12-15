@@ -152,3 +152,45 @@ either.
   engine steps their own IDs.
 - `FaultingModule` in the persistence tests keeps a `bool` so its system throws only the first time: a test
   module, not sim-tier code, but worth replacing with a tick-aware throw if a later task needs two failures.
+
+## 2026-12-15 - T2: every kind of failed tick faults the world, named where it failed
+
+`WorldFaultSourceTests` is the kind-by-kind test: an action that threw applying a command names
+`engine:apply-commands` of `engine:commands`; spawning past the world's live-ID bound names
+`engine:apply-structural-changes` of `engine:entities` and no system, in the read and in the refusal message;
+publishing past the event capacity names the publishing system and its pack; an invariant that reported and
+one that threw name the invariant and its module while a system of the world really ran; overflow names the
+system it overflowed in (three sources as cases) or the invariant that checked; and a world refused twice
+still reads the first failure with its own type and message. Each test asserts the failing call still throws
+its own exception type, so `InvariantFailedException` and `InvariantThrewException` reach a host unchanged.
+
+Two changes make that true. `World.NewFault` reads the source off the failure when no system was running:
+`InvariantThrewException` carries its invariant and module, and `InvariantFailedException.Failures[0].Source`
+carries the invariant that reported or the system that overflowed. And `World.ApplyTheStructuralChanges` wraps
+the one call site of the entity-command apply step in a filter of its own, which names that step; `TheFaultOf`
+now keeps the first fault (`??=`) because the runtime runs that inner filter first.
+
+Evidence: `GREEN in 46.2s` (build, fast tests, guard scan). Red first: the four invariant and engine-step
+tests failed with `engine:tick` as both source and module; the six others passed before the change, which is
+how the two paths that needed work were told from the five that already worked.
+
+Looked at it through the CLI: a copy of the core-load scenario with the entity bound set to 8 still exits 3
+and still prints and writes its one engine error, so nothing about a failing run changed shape
+(`econ run --json`, 0 of 5 ticks, `errors.total` 1).
+
+Notes:
+- There is no entity-command buffer capacity to overrun: the key and command arrays grow by `Array.Resize`.
+  The capacity a tick's recorded spawns can overrun is the world's live-ID bound (`EntityIdAllocator`), which
+  fails inside the apply step, so one test covers both that kind and "an engine step outside any system".
+- `Watches.StructuralChangeStep` and `EntitiesModule` went from private to internal so the fault and the watch
+  error name the step from one place rather than two copies of the string.
+- The three system-overflow cases pass without a line of engine code: an exception filter runs in the first
+  pass, so `Advance`'s filter sees `_running` still set even when `RunSystem`'s catch replaced the exception
+  and its `finally` is about to clear it. Measured, not assumed: the cases were red only for the invariant.
+
+Follow-ups:
+- T3's refusals of `Submit` and the snapshot calls must each assert the fault is still the first failure;
+  T2 could only prove that through a refused `Advance`, because those calls do not refuse yet.
+- `econ run` reports the entity-bound failure as `engine:core-load-churn` of `engine:core-load`, the last
+  system that ran, where the fault now says `engine:apply-structural-changes`. T8 makes the report read the
+  fault, which closes that disagreement.
