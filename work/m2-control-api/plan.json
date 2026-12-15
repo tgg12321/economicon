@@ -104,7 +104,7 @@
         "A step request's round trip excluding the tick has a median at or under 5 ms over 1,000 requests, with the 99th percentile and the maximum reported"
       ],
       "depends": ["T6"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

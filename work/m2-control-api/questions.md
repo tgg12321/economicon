@@ -133,3 +133,20 @@ no second client to submit for them.
 in the run's report and its refusals.
 **To change it later:** one more declared argument, which is the same work as declaring it now, and the
 answer already says which slot the order went in as.
+
+## A11 (T7, 2026-12-15): The wait for a step is timed at the client and the tick taken out by the host's own
+**Question:** what should the measurement of a step's round trip cover, and how should the tick the step runs
+be taken out of it?
+**Options:** clock the call at the client, from the first byte sent to the last byte of the answer, and
+subtract the median tick the host already measures and writes into the run's report; or time a request that
+ticks nothing beside it and call the difference the tick; or have the host report what each request cost in
+its answer. The second attributes the difference between two request paths to the tick, which only holds if
+the paths are otherwise identical, and the two answers are of different lengths. The third is exact per
+request but puts timing of the engine's own answers in the shipping path and a field in every answer nobody
+asked for.
+**Chosen:** the client's clock around send-then-receive, with the tick taken out by the host's own
+`tickTimes` from the run's report. It is what a client actually waits for, it adds nothing to the shipping
+path, and the choice barely matters in the end: the tick measured 803 ns against a 162,815 ns round trip on
+this machine, a thousandth of it.
+**To change it later:** the measurement is a test, so nothing shipped depends on it; a per-request cost in
+the answer would be a new field and a new argument to ask for it.

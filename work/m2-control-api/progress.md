@@ -512,3 +512,98 @@ world now also loads the dispatch desk, the module with a tunable and a command 
 - `ScenarioRun.cs` was one line under the 400-line guard, so `Submit` and `PageSize` went into
   `ScenarioRun.Orders.cs` with the run's other order code. The main partial is at 399 lines: the next thing
   added to it has to split it.
+
+## 2026-12-15 — T7: what a served world costs, and what a client waits for
+
+**What changed.** Two measurements of `econ serve`, and the seam the first one needed.
+
+- `ServedWorld.Serve()` was split so a host other than the shell can drive the ticks: `OpenTheServe()` writes
+  the connection file and starts the listener thread, the queue loop stays in `Serve()`, and
+  `EndTheServe(Thread)` closes what was opened. `ClientCount` answers how many clients are connected.
+  Nothing about the shell's own path changed: `Serve()` is those three in order, as it was.
+- `src/Economicon.Cli/EngineSuite.Served.cs` adds the `engine:core-load-served` scenario: core-load's world,
+  ticking while a serve is open over it and nobody is connected. It reports `clientsConnected` and fails the
+  pass if the serve stopped listening while the pass ran (`Faults`).
+- `tests/Economicon.Cli.Tests/ServedAllocationTests.cs` proves the tick allocates nothing on the thread that
+  runs it while the serve is open with no client.
+- `tests/Economicon.Cli.Tests/ServedRoundTripTests.cs` measures what a client waits for when it steps.
+
+### Decision: what the round trip's clock covers and how the tick is taken out of it (T7, 2026-12-15)
+
+**Options:**
+
+1. *Clock the whole call on the client and subtract the host's own median tick.* `ControlClient.Send` then
+   `Receive`, with the clock around the pair, so the measurement holds exactly what a client waits for:
+   building the header, the pipe in both directions, the host's queue, the tick, and reading the answer back.
+   The tick comes out by the host's own measurement of it — the run's `report.json` writes `tickTimes` from
+   `ScenarioRun.WholeTickTimes`, measured inside the host over the same requests — so what is left is the
+   control path and nothing else. Needs the serve given the machine's clock, not a standing one.
+2. *Use a request that does not tick as the control.* Time `world:tick` round trips beside `world:step` ones
+   and call the difference the tick. Measures two paths and attributes their difference to the tick, which is
+   only true if the rest of the two paths cost the same; `world:tick` also answers a shorter body, so the
+   framing differs.
+3. *Have the host report what each request cost.* Exact per request, but it would mean a measurement field in
+   every answer that no client asked for, and the engine timing its own answers in the shipping path.
+
+**Sources:** the host's existing measurement (`src/Economicon.Cli/ScenarioRun.cs:231-253`, which times a whole
+tick between two `TimeProvider` timestamps and adds it to `WholeTickTimes`), what the report writes from it
+(`src/Economicon.Cli/RunReport.cs:169-178`), and the histogram both sides use (`src/Economicon.Cli/TickTimes.cs`).
+Measured: with option 1 the tick is a thousandth of the round trip on this machine (median 803 ns against
+162,815 ns), so which of the three the tick is taken out by cannot change the verdict by more than 0.5 %.
+
+**Chosen:** option 1. It times the thing the goal names — what a client waits for — with no measurement code
+in the shipping path, and it takes the tick out by the number the engine already publishes for it rather than
+by a second path's cost. Both sides use `TickTimes`, so the round trip's percentiles are read the same way as
+every other time this repo reports.
+
+**Routine choice.** `engine:core-load-served`'s added cost is read against `engine:core-load`
+(`WithinTheRegressionTolerancesOfCoreLoad`: 10 % of its median, 25 % of its 99th percentile), the M1
+regression budget the goal names, because the two scenarios are the same world and the same work and differ
+only in the serve being open. Its own budget stays core-load's `TickBudget` (4 ms / 6.9 ms / 13.9 ms).
+
+**This machine's numbers** (AMD Ryzen 9 9950X3D, 16 logical processors, Windows, under the agent job, Release):
+
+- *The round trip,* `ServedRoundTripTests`, 1,000 `world:step` requests over one connection after 100 that are
+  not counted: median **162,815 ns**, 99th percentile **217,087 ns**, maximum **667,300 ns**. The host's own
+  tick over the same 1,100 ticks: median 803 ns. Round trip less the median tick: **162,012 ns**, that is
+  **0.16 ms against the goal's 5 ms**, 31 times under it. (Debug, for comparison: 183,295 / 252,927 / 424,500 ns,
+  tick median 1,807 ns.)
+- *The tick under a serve nobody is on,* `engine:core-load-served` in a judged `econ bench engine --json` pass
+  where all 32 scenarios passed: median **1,280,300 ns**, 99th percentile **1,554,600 ns**, maximum
+  **1,714,100 ns**, 0 hitches, **0 bytes**, `clientsConnected` 0, `ticksRecorded` 1301, final state hash
+  `0x6CF0D71E08FB928E` — core-load's own hash, so the serve changes nothing about what the world computes.
+  Over `engine:core-load` in that pass (1,263,300 / 1,416,800 / 2,844,300) it adds **17,000 ns** of median
+  against the 126,330 ns it may add, and 137,800 ns of 99th percentile against 364,600 ns. Hosting a serve
+  nobody is on costs about 1.3 % of a tick.
+- *Its first baseline,* the median of five accepted `--record` runs: 1,398,500 / 1,633,600 / 1,909,500 ns. The
+  pass above reads −8.5 % of median and −4.8 % of 99th percentile against it.
+
+**Evidence.** `GREEN in 48.9s` (build 26.1s, tests (fast) 20.4s, guard scan 2.4s). New tests:
+`AdvanceTick_WhileTheWorldIsServedToNobody_AllocatesNothingOnTheThreadThatRunsTheTick` (fast, 120 ms),
+`Scenarios_TheEnginesSuite_HoldCoreLoadUnderAServeNobodyIsOnAtTheRegressionAllowance` (fast),
+`BenchJson_TheServedScenario_HostsEveryTickAtNoAllocationAndReadsAgainstCoreLoad` (slow, 50 s) and
+`Step_OverAThousandRequests_WaitsNoLongerThanTheBudgetOnceItsTickIsTakenOut` (slow, 287 ms). The last one was
+seen red by holding it to 100,000 ns, which failed on the measured 181,488 ns, before the goal's 5 ms went in.
+
+**Looked at it, not only the tests.** Ran the real `econ bench engine --json` from the Release build twice. The
+second pass is the one above: 32 passed, 0 failed. The first pass failed 8 scenarios, and which 8 is the
+answer to whether that was my work: every scenario that touches disk or runs a second thread hitched
+(`command-load` 3 hitches, `core-load-in-session` 40, `core-load-run-report` 1, `core-load-served` 18,
+`core-load-replay` 34, `publish-load` 2, `autosave-load` 17, `sweep-load`), while every pure-compute scenario
+in the same pass, `core-load` included, was clean at 0 hitches. That is an I/O stall on the machine, not a
+regression: the goal's own rule is that a miss on a busy PC is re-measured before it counts, and the clean
+pass is recorded above.
+
+**Notes for review.** `benchmarks/baselines.jsonl` gained one line: the first baseline for the new
+`engine:core-load-served` scenario, recorded by `econ bench engine --record` from five accepted runs. No
+existing baseline was written over, and `git diff --stat` on it reads one insertion.
+
+**Follow-ups.**
+
+- `Economicon.Sim.Tests.PublicationAllocationTests.Advance_WithPublicationsSubscribedAndAReaderOnAnotherThread_AllocatesNothingOnTheSimThread`
+  failed once during this task's gate on `Assert.That(reader.Takes, Is.GreaterThan(0))` and passed when run
+  alone straight after. Its reader thread has to be scheduled at least once inside the measured ticks, which a
+  loaded machine does not guarantee; it is another goal's test and was not touched. The same assertion is the
+  likeliest cause of CI run 49528715291's failure on an older commit.
+- The suite holds each scenario's worlds until the whole suite is disposed, so memory grows across a pass.
+  Pre-existing, and the reason a pass's later scenarios feel a busy machine first.

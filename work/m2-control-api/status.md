@@ -1,3 +1,3 @@
-**Now:** A shell can now change a world's settings and give it orders; 6 of 9 done
+**Now:** The speed checks are in: hosting costs almost nothing and a step answers in a sixth of a millisecond
 **Health:** on-track
-**Updated:** 2026-12-15T12:17:00Z
+**Updated:** 2026-12-15T13:10:05Z
