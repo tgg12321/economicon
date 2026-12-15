@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using Economicon.Core;
@@ -127,7 +127,7 @@ internal sealed class SweepRun : IDisposable
         var ofThisSeed = _scenario with { Seed = new WorldSeed(seed) };
         using var run = ScenarioRun.Start(
             ofThisSeed,
-            _catalog.Build(ofThisSeed),
+            _catalog,
             Folder.Under(FolderNameOf(seed)),
             _time,
             _jobs,

@@ -70,6 +70,13 @@ public sealed partial class EngineSuite : IDisposable
     public bool? DiagLoadChecksStoreAccess => _diagLoadWorld?.ChecksStoreAccess;
 
     /// <summary>
+    /// How many ticks apart the world of the latest pass of <c>diag-load</c> checks its rules; nothing until
+    /// it has started. Never: the switch a debug run has is off in a measured pass, and this scenario asks
+    /// for no interval of its own.
+    /// </summary>
+    public int? DiagLoadCheckInterval => _diagLoadWorld?.CheckInterval;
+
+    /// <summary>
     /// Whether the world of the latest pass of <c>diag-load</c> hashes every store every tick; nothing until
     /// it has started. It does not, for the same reason it leaves the store access check out.
     /// </summary>
@@ -142,8 +149,8 @@ public sealed partial class EngineSuite : IDisposable
         CommandLoadScenarioOf(), CoreLoadInSessionScenario(), CoreLoadRunReportScenario(),
         CoreLoadReplayScenario(),
         .. CoreLoadWorldsVariants(), .. PeersLoadPair(), .. SweepLoadPair(), .. PublishLoadPair(),
-        AutosaveLoadScenario(),
-        SpritesLoadScenario(), ArtLoadScenario(),
+        AutosaveLoadScenario(), .. QueryAndWatchScenarios(),
+        SpritesLoadScenario(), ArtLoadScenario(), .. CoreLoadInvariantsVariants(),
     ];
 
     // The scenarios whose tick runs on the thread that calls it and no other. Apart from the two that hand
@@ -216,8 +223,12 @@ public sealed partial class EngineSuite : IDisposable
         _autosaveLoad?.Dispose();
         DisposeJobsLoad();
         DisposePeersLoad();
+        DisposeCoreLoadInvariants();
         DisposeCoreLoadWorlds();
         this.DisposePublishLoad();
+        this.DisposeLiveQuery();
+        this.DisposeSnapshotQuery();
+        this.DisposeWatchLoad();
         _worldJobs.Dispose();
 
         // Last: the run folders of every pass that wrote any are in it, and their files are closed above.

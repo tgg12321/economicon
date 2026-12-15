@@ -60,7 +60,7 @@ internal static partial class ContentCommand
             return;
         }
 
-        output.WriteLine(Counted(ids.Total, "content id", ids.Skipped, ids.Shown.Length));
+        output.WriteLine(Counted.Line(ids.Total, "content id", ids.Skipped, ids.Shown.Length));
         foreach (var entry in ids.Shown)
         {
             output.WriteLine(FormattableString.Invariant($"  {entry.DenseId} {entry.Id}"));

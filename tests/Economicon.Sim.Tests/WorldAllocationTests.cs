@@ -17,6 +17,9 @@ public class WorldAllocationTests
     // thousand ticks of it run inside the fast tier's second.
     private const int Systems = 20;
 
+    // Enough rules that a byte allocated per rule, rather than per check, shows up ten times over.
+    private const int Invariants = 10;
+
     // Rows a system writes each tick: enough to be a real column, few enough for the fast tier.
     private const int LedgerRows = 64;
 
@@ -68,6 +71,52 @@ public class WorldAllocationTests
         Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns));
         Assert.That(world.SystemCount, Is.EqualTo(Systems + 1));
         Assert.That(host.Profiler.ZonesClosed, Is.EqualTo((long)(WarmUpRuns + MeasuredRuns) * (Systems + 1)));
+    }
+
+    /// <summary>
+    /// What a passing check costs a tick that checks every one of its rules: nothing. An invariant that finds
+    /// nothing broken makes no call and composes no message, the context it is handed is a struct, and the
+    /// list the check collects into is taken once when the world is built and cleared, never grown
+    /// (work/m2-invariants-bundles/progress.md, T1).
+    /// </summary>
+    [Test]
+    public void Advance_CheckingEveryRuleEveryTick_AllocatesNothing()
+    {
+        using var host = new WorldHost(timedTicks: 64, checkInterval: 1);
+        var witnesses = new SameTickWitness[Invariants];
+        var world = host.Build([new ScheduleLoadModule(Systems), .. WitnessedBy(witnesses)]);
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ => world.Advance());
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every tick checked every rule, and every check found the rule kept. The
+        // engine's command step is among the world's systems.
+        Assert.That(world.InvariantCount, Is.EqualTo(Invariants));
+        Assert.That(world.SystemCount, Is.EqualTo(Systems + Invariants + 1));
+        Assert.That(witnesses[0].Checks, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+        Assert.That(witnesses[^1].Checks, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+    }
+
+    /// <summary>
+    /// What a rule that reads the store it declared costs a tick: nothing. Granting the rule the stores it
+    /// declared, asking the world's access check at every read it makes and taking the grants back again are
+    /// all part of a checked tick.
+    /// </summary>
+    [Test]
+    public void Advance_CheckingARuleThatReadsTheStoreItDeclared_AllocatesNothing()
+    {
+        using var host = new WorldHost(timedTicks: 64);
+        var module = new LedgerModule("a:mod", "a:ledger", ruleAccess: LedgerRuleAccess.ReadsWhatItDeclared);
+        var world = host.Build([module]);
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ => world.Advance());
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every tick checked the rule, and the world was checking its store access too.
+        Assert.That(module.Rule!.Checks, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+        Assert.That(world.ChecksStoreAccess, Is.True);
     }
 
     /// <summary>
@@ -651,5 +700,22 @@ public class WorldAllocationTests
         {
             world.Submit(type, sequence % PlayerSlots, targetTick, sequence, in set, SetTunable.Write);
         }
+    }
+
+    // Ten rules, each kept by a witness that is also a system of the tick: the system writes the tick and the
+    // check reads it back, so each check really reads state and finds the rule kept.
+    private static IReadOnlyList<IModule> WitnessedBy(SameTickWitness[] witnesses)
+    {
+        var systems = new SystemDeclaration[witnesses.Length];
+        var invariants = new InvariantDeclaration[witnesses.Length];
+        for (var i = 0; i < witnesses.Length; i++)
+        {
+            witnesses[i] = new SameTickWitness();
+            var name = FormattableString.Invariant($"engine:rule{i}");
+            systems[i] = new SystemDeclaration(new(name), SystemPhase.Update, witnesses[i]);
+            invariants[i] = InvariantsModule.Invariant(name, witnesses[i]);
+        }
+
+        return [new SystemsModule("a:writes", systems), new InvariantsModule("b:rules", invariants)];
     }
 }

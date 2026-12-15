@@ -166,6 +166,21 @@ public abstract partial class Component : IStateStore, IWorldStore
     void IWorldStore.CheckItCanBeRestoredFrom(ReadOnlySpan<byte> bytes) => CheckItCanBeRestoredFrom(bytes);
 
     /// <summary>
+    /// Whether <paramref name="entity"/> is alive in this world and its archetype has the component, which
+    /// is what makes its fields readable. Whatever names state as text asks this before it reads a field, so
+    /// that an entity nothing holds is told apart from one whose field is zero.
+    /// </summary>
+    /// <exception cref="StoreAccessException">
+    /// The world checks store access, and the system now running did not declare the component.
+    /// </exception>
+    internal bool Holds(EntityId entity)
+    {
+        CheckRead();
+
+        return Tables.TryLocate(entity, out var where) && !ValueBytes(where.Table, where.Row).IsEmpty;
+    }
+
+    /// <summary>
     /// Marks the component written, so its next hash hashes it again: when a value is handed out to write,
     /// and when an entity comes to or leaves one of its tables, because the entity IDs are in its bytes.
     /// </summary>

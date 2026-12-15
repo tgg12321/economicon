@@ -16,6 +16,7 @@ public sealed class ModuleBuilder
 {
     private readonly List<SystemRegistration> _systems;
     private readonly List<PartRegistration> _parts;
+    private readonly List<InvariantRegistration> _invariants;
     private readonly List<StoreRegistration> _stores;
     private readonly List<PublicationRegistration> _publications;
     private readonly List<HashIntervalRegistration> _hashIntervals;
@@ -28,6 +29,7 @@ public sealed class ModuleBuilder
         NamespacedId module,
         List<SystemRegistration> systems,
         List<PartRegistration> parts,
+        List<InvariantRegistration> invariants,
         List<StoreRegistration> stores,
         List<PublicationRegistration> publications,
         List<HashIntervalRegistration> hashIntervals,
@@ -42,6 +44,7 @@ public sealed class ModuleBuilder
         Module = module;
         _systems = systems;
         _parts = parts;
+        _invariants = invariants;
         _stores = stores;
         _publications = publications;
         _hashIntervals = hashIntervals;
@@ -217,6 +220,17 @@ public sealed class ModuleBuilder
     {
         ArgumentNullException.ThrowIfNull(part);
         _parts.Add(new PartRegistration(part, Module));
+    }
+
+    /// <summary>
+    /// Adds one of the module's invariants to the world being built: a rule the world must always keep,
+    /// which the world checks every N ticks once it is given a check interval. Where it comes in check order
+    /// is worked out once every module has registered, from its ID.
+    /// </summary>
+    public void AddInvariant(InvariantDeclaration invariant)
+    {
+        ArgumentNullException.ThrowIfNull(invariant);
+        _invariants.Add(new InvariantRegistration(invariant, Module));
     }
 
     /// <summary>

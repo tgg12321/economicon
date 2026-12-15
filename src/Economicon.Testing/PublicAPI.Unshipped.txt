@@ -15,8 +15,18 @@ static Economicon.Testing.AllocatedBytes.operator ==(Economicon.Testing.Allocate
 ~override Economicon.Testing.AllocatedBytes.Equals(object obj) -> bool
 ~override Economicon.Testing.AllocatedBytes.ToString() -> string
 static Economicon.Testing.Allocation.Measure(int warmUpRuns, int measuredRuns, System.Action<int>! run) -> long
+Economicon.Testing.WhileTheCultureIs
+Economicon.Testing.WhileTheCultureIs.Dispose() -> void
+Economicon.Testing.WhileTheCultureIs.WhileTheCultureIs(string! name) -> void
+Economicon.Testing.WhileTheCultureIs.WhileTheCultureIs(System.Globalization.CultureInfo! culture) -> void
+static Economicon.Testing.WhileTheCultureIs.WhereNumbersReadDifferently() -> System.Globalization.CultureInfo!
+const Economicon.Testing.WhileTheCultureIs.Invariant = "" -> string!
 static Economicon.Testing.Allocation.MeasureEveryThread(int warmUpRuns, int measuredRuns, System.Action<int>! run, System.Func<long>! onOtherThreads) -> Economicon.Testing.AllocatedBytes
 Economicon.Testing.Golden
 static Economicon.Testing.Golden.Verify(string! actual, string! name, string! testFile = "") -> void
 Economicon.Testing.StaticState
 static Economicon.Testing.StaticState.FieldsThatCouldChange(string! assemblyFileName) -> System.Collections.Generic.IReadOnlyList<string!>!
+Economicon.Testing.Rendezvous
+Economicon.Testing.Rendezvous.Arrive(int threadNumber) -> void
+Economicon.Testing.Rendezvous.Rendezvous(int threadCount) -> void
+Economicon.Testing.Rendezvous.Reset() -> void

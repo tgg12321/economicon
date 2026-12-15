@@ -1,3 +1,3 @@
-**Now:** Multiplayer checks on one PC are finished; saving a game to a file is next
+**Now:** Broken rules caught and packaged is finished; multiplayer checks on one PC are next
 **Health:** on-track
-**Updated:** 2026-12-15T13:16:00Z
+**Updated:** 2026-12-15T07:20:00Z

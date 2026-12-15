@@ -32,6 +32,12 @@ public sealed partial class EngineSuite
     public bool? ScheduleLoadChecksStoreAccess => _scheduleLoadWorld?.ChecksStoreAccess;
 
     /// <summary>
+    /// How many ticks apart the world of the latest pass of <c>schedule-load</c> checks its rules; nothing
+    /// until it has started. Never, as <c>diag-load</c>'s does not.
+    /// </summary>
+    public int? ScheduleLoadCheckInterval => _scheduleLoadWorld?.CheckInterval;
+
+    /// <summary>
     /// Whether the world of the latest pass of <c>schedule-load</c> hashes every store every tick; nothing
     /// until it has started. It does not, as <c>diag-load</c>'s does not.
     /// </summary>

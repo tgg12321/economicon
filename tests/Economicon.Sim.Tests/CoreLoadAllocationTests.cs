@@ -33,13 +33,22 @@ public class CoreLoadAllocationTests
     // dropping its oldest tick.
     private const int HashTicksKept = 8;
 
-    [TestCase(1)]
-    [TestCase(8)]
-    public void Advance_OfTheCoreLoadWorldAfterWarmUp_AllocatesNothingOnTheTickThreadOrAnyWorker(int threads)
+    // Both counts the goal's speed scenario is measured at: plain core-load, and core-load with its ten
+    // field-bound invariants checked at the end of every tick. A check reads every row of the field store
+    // and reports nothing, so a byte here is a byte every checked tick of a debug run would allocate.
+    [TestCase(1, 0)]
+    [TestCase(8, 0)]
+    [TestCase(1, CoreLoadModule.ScenarioFieldBoundInvariants)]
+    [TestCase(8, CoreLoadModule.ScenarioFieldBoundInvariants)]
+    public void Advance_OfTheCoreLoadWorldAfterWarmUp_AllocatesNothingOnTheTickThreadOrAnyWorker(
+        int threads, int fieldBounds)
     {
         using var jobs = new JobScheduler(threads);
         var workers = new WorkerBytes(jobs, threads);
-        var module = new CoreLoadModule(Entities, ChurnPerTick, FieldRows);
+        var module = new CoreLoadModule(Entities, ChurnPerTick, FieldRows)
+        {
+            FieldBoundInvariants = fieldBounds,
+        };
         using var host = new CoreLoadWorld(
             module, threads, ChunkSize, hashTicks: HashTicksKept, sharedJobs: jobs);
         var world = host.Filled();
@@ -58,6 +67,11 @@ public class CoreLoadAllocationTests
             Assert.That(world.Tick, Is.EqualTo(module.FillTicks + WarmUpTicks + MeasuredTicks));
             Assert.That(world.Entities.LiveCount, Is.EqualTo(Entities));
             Assert.That(world.Entities.ReuseCounters.ToArray(), Is.Not.EqualTo(reusesBeforeTheChurn));
+
+            // The invariants the case asked for were really registered and really checked: a world that
+            // checked nothing would measure zero bytes whatever a check costs.
+            Assert.That(world.InvariantCount, Is.EqualTo(fieldBounds));
+            Assert.That(world.CheckInterval, Is.EqualTo(1));
         });
     }
 }

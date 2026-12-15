@@ -19,6 +19,8 @@ public sealed partial class WorldBuilder
     // (work/m1-table-stores-hashing/progress.md, T7).
     private const int DefaultHashTickCapacity = 256;
 
+    private const int DefaultWatchedChangeCapacity = 256;
+
     // Four ticks of the 1,000 commands a tick the engine is budgeted for, at 16 bytes of payload a command
     // and no command over 1 KB: about 0.4 MB a world (work/m2-commands-events/progress.md, T2).
     private const int DefaultCommandCapacity = 4096;
@@ -30,6 +32,11 @@ public sealed partial class WorldBuilder
 
     // As small as the tables start: a world that spawns a handful a tick pays for a handful.
     private const int DefaultStartingEntityCommands = 16;
+
+    // Every tick of a debug run: a rule broken on the tick that broke it is what a developer or an agent
+    // chasing it needs, and the checks are off in the runs a budget is measured on
+    // (work/m2-invariants-bundles/progress.md, T5).
+    private const int DefaultCheckIntervalOfADebugRun = 1;
 
     private readonly IReadOnlyList<IModule> _modules;
 
@@ -100,6 +107,16 @@ public sealed partial class WorldBuilder
     public required int TimedTickCapacity { get; init; }
 
     /// <summary>
+    /// How many ticks apart the world checks its invariants: every tick at 1, every seventh at 7, and never
+    /// at 0. Whoever builds the world passes it in, so a game or a scenario chooses how often its rules are
+    /// checked without the engine holding a constant. A world built without one checks every tick while it
+    /// checks store access and never otherwise: a debug run is a run that checks both
+    /// (<see cref="ChecksStoreAccess"/>), and a scenario that wants its rules checked in a measured run
+    /// passes an interval in here.
+    /// </summary>
+    public int? CheckInterval { get; init; }
+
+    /// <summary>
     /// Whether the world fails a system that reads or writes a store it did not declare
     /// (<see cref="SystemDeclaration.Reads"/>, <see cref="SystemDeclaration.Writes"/>), and any write to a
     /// store made while no system is running. On unless the host says otherwise, so every test and every
@@ -132,6 +149,13 @@ public sealed partial class WorldBuilder
     public bool HashesEveryStoreEveryTick { get; init; } = true;
 
     /// <summary>
+    /// How many of the latest changes the world's watches keep (<see cref="World.Watch"/>), after which each
+    /// change overwrites the oldest one held. A watch is set in a development run, where the host reads the
+    /// changes as they come, so the world keeps a few hundred of them and never grows the ring.
+    /// </summary>
+    public int WatchedChangeCapacity { get; init; } = DefaultWatchedChangeCapacity;
+
+    /// <summary>
     /// How many of the latest hash ticks the world's <see cref="World.HashTrail"/> keeps every store's hash
     /// for. The world takes the memory for all of them once, 8 bytes a store a hash tick.
     /// </summary>
@@ -157,17 +181,26 @@ public sealed partial class WorldBuilder
     public int EventCapacity { get; init; } = WorldEvents.DefaultCapacity;
 
     /// <summary>
+    /// How many ticks apart the world being built really checks its invariants: what its host asked for, or
+    /// the debug run's default when it asked for nothing. The one switch a debug run has is
+    /// <see cref="ChecksStoreAccess"/>, so the rules are checked exactly where the stores are.
+    /// </summary>
+    internal int CheckIntervalOfTheWorld =>
+        CheckInterval ?? (ChecksStoreAccess ? DefaultCheckIntervalOfADebugRun : 0);
+
+    /// <summary>
     /// Registers every module in dependency order and returns the world they built.
     /// </summary>
     /// <exception cref="WorldLoadException">
     /// Two modules, two systems, two stores, two actions, two command types or two event types share an ID, a system declares a store no module registered, a
     /// module depends on one that was not handed in, the
     /// dependencies or a phase's before/after constraints form a cycle, a constraint names a system no module
-    /// registered or the phase order contradicts it, a module's system takes the engine's own phase, or a
-    /// module threw while it registered, the world cannot keep <see cref="TimedTickCapacity"/> ticks of
-    /// its systems' times or <see cref="HashTickCapacity"/> hash ticks of its stores' hashes, or
-    /// <see cref="CheckpointInterval"/>, <see cref="StoreHashInterval"/>, an interval a module asked for a
-    /// store (<see cref="ModuleBuilder.HashEvery"/>) or <see cref="ChunkSize"/> is under 1, or <see cref="CommandCapacity"/>,
+    /// registered or the phase order contradicts it, a module's system takes the engine's own phase, two
+    /// invariants share an ID, or a module threw while it registered, the world cannot keep
+    /// <see cref="TimedTickCapacity"/> ticks of its systems' times or <see cref="HashTickCapacity"/> hash
+    /// ticks of its stores' hashes, or <see cref="CheckpointInterval"/>, <see cref="StoreHashInterval"/>, an
+    /// interval a module asked for a store (<see cref="ModuleBuilder.HashEvery"/>) or <see cref="ChunkSize"/>
+    /// is under 1, or <see cref="CheckInterval"/>, <see cref="CommandCapacity"/>,
     /// <see cref="CommandPayloadByteCapacity"/>, <see cref="CommandPayloadByteLimit"/> or
     /// <see cref="EventCapacity"/> is negative, or a module reads an event type no module registered.
     /// Nothing is built: the world does not exist to be half-loaded.
@@ -184,6 +217,7 @@ public sealed partial class WorldBuilder
         var systems = new List<SystemRegistration>();
         var parts = new List<PartRegistration>();
         var stores = new List<StoreRegistration>();
+        var invariants = new List<InvariantRegistration>();
         var publications = new List<PublicationRegistration>();
         var hashIntervals = new List<HashIntervalRegistration>();
         var entityIds = new EntityIdStore(new EntityIdAllocator(MaximumLiveEntityIds));
@@ -202,7 +236,8 @@ public sealed partial class WorldBuilder
         var refused = new RejectedCommands(CommandCapacity);
         var entities = new EntityTables(StartingEntityRows, MaximumLiveEntityIds);
         RegisterEveryModule(
-            ordered, systems, parts, stores, publications, hashIntervals, commands, events, tunables, entities);
+            ordered, systems, parts, invariants, stores, publications, hashIntervals, commands, events, tunables,
+            entities);
         tunables.AddToTheWorldBeingBuilt(stores, systems, commands);
         var worldStores = WorldStores.Of(stores, entities.Components, entityIds);
         var worldPublications = WorldPublications.Of(publications, worldStores, entities);
@@ -210,16 +245,17 @@ public sealed partial class WorldBuilder
         var storeHashes = HashIntervalsOf(worldStores, hashIntervals);
 
         var queue = new CommandQueue(CommandCapacity, CommandPayloadByteCapacity, CommandPayloadByteLimit);
-        var schedule = Scheduled(
-            systems, parts, worldPublications, queue, rejections, refused, commands);
+        var schedule = Scheduled(systems, parts, worldPublications, queue, rejections, refused, commands);
 
-        // Last, so a store is checked only once it is a world's: a module fills its stores while it
-        // registers, before any system could have declared anything.
+        // The invariants in check order first: the access check resolves what each of them reads. It is made
+        // last, so a store is checked only once it is a world's and every module has filled its own, before
+        // any system could have declared anything.
+        var checks = Invariants.Of(invariants);
         var access = SystemStoreAccess.Of(
-            schedule, worldStores, worldPublications, commands, ChecksStoreAccess);
+            schedule, worldStores, worldPublications, commands, checks, ChecksStoreAccess);
         return new World(
-            schedule, worldStores, storeHashes, worldPublications, access, queue, commands, refused, events,
-            tunables, entities, entityIds, this);
+            schedule, checks, worldStores, storeHashes, worldPublications, access, queue, commands, refused,
+            events, tunables, entities, entityIds, this);
     }
 
     // The schedule a world runs: every module's systems and the engine's own steps, ordered once they are
@@ -256,6 +292,7 @@ public sealed partial class WorldBuilder
         IReadOnlyList<IModule> ordered,
         List<SystemRegistration> systems,
         List<PartRegistration> parts,
+        List<InvariantRegistration> invariants,
         List<StoreRegistration> stores,
         List<PublicationRegistration> publications,
         List<HashIntervalRegistration> hashIntervals,
@@ -267,8 +304,20 @@ public sealed partial class WorldBuilder
         foreach (var module in ordered)
         {
             var builder = new ModuleBuilder(
-                module.Id, systems, parts, stores, publications, hashIntervals, commands, events, tunables,
-                entities, Log, Metrics, Profiler);
+                module.Id,
+                systems,
+                parts,
+                invariants,
+                stores,
+                publications,
+                hashIntervals,
+                commands,
+                events,
+                tunables,
+                entities,
+                Log,
+                Metrics,
+                Profiler);
             Register(module, builder);
         }
     }
@@ -324,5 +373,4 @@ public sealed partial class WorldBuilder
 
         return seen;
     }
-
 }

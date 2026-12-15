@@ -1,11 +1,11 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace Economicon.Cli;
 
 /// <summary>
 /// What a run folder holds, by name (design section 9): the report, the log, the command log, the replay,
-/// and the trace a run writes only when it is asked for it. Named here once, because the report says which
-/// files the run left and whoever reads a run folder looks for the same names.
+/// the bundle a failed run leaves, and the trace a run writes only when it is asked for it. Named here once,
+/// because the report says which files the run left and whoever reads a run folder looks for the same names.
 /// </summary>
 internal static class RunFiles
 {
@@ -14,6 +14,14 @@ internal static class RunFiles
     public const string Log = "log.jsonl";
 
     public const string Trace = "trace.json";
+
+    /// <summary>
+    /// The world the run ended with, written only when the run was asked to keep it: a later
+    /// <c>econ inspect</c> answers queries on it without the run being played again (design section 9).
+    /// The state kept is the one after the run's last tick and no earlier tick can be asked for
+    /// (work/m2-queries-watches/questions.md, A5).
+    /// </summary>
+    public const string Snapshot = "world.snapshot";
 
     /// <summary>
     /// The run's command log: every command of every turn the session gathered, in the order the ticks
@@ -28,6 +36,14 @@ internal static class RunFiles
     /// a run that failed leaves the replay of everything it played up to the failure.
     /// </summary>
     public const string Replay = "replay.erpl";
+
+    /// <summary>
+    /// The bundle of the run's first failure, written only by a run that failed (design section 9): the
+    /// replay, the snapshot of the world as it stood before the failing tick, the last of the log and the
+    /// hash trail, in one file a reader can hand back for a replay of the failure
+    /// (docs/formats/failure-bundle-file.md).
+    /// </summary>
+    public const string Bundle = "failure.ebun";
 
     /// <summary>
     /// Where the hitches go while the run runs, spliced into the report when it ends and gone with it: the

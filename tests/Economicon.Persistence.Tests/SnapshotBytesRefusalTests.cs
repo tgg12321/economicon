@@ -1,5 +1,6 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers.Binary;
 using Economicon.Core;
 using Economicon.Testing;
 using NUnit.Framework;
@@ -106,7 +107,7 @@ public class SnapshotBytesRefusalTests
         Assert.Multiple(() =>
         {
             Assert.That(refusal.Message, Does.Contain("the snapshot is cut short"));
-            Assert.That(refusal.What, Is.EqualTo("the end marker's compressed bytes"));
+            Assert.That(refusal.What, Is.EqualTo("a chunk's header"));
         });
     }
 
@@ -150,7 +151,28 @@ public class SnapshotBytesRefusalTests
         var refusal = Assert.Throws<ByteFormatException>(
             () => WrittenSnapshot.ReadBack(bytes, MaxChunkBytes, MaxUncompressedBytes));
 
-        Assert.That(refusal.Message, Does.Contain("a snapshot's version is 1, found 99"));
+        Assert.That(refusal.Message, Does.Contain("a snapshot's version is 2, found 99"));
+    }
+
+    /// <summary>
+    /// A store directory that disagrees with the stores behind it is refused. A read of one page trusts the
+    /// directory and goes straight to the bytes it names, so the full read is where a directory that points
+    /// anywhere else has to be caught; the bug this test catches is a reader that takes it on faith.
+    /// </summary>
+    [Test]
+    public void ReadFrom_ASnapshotWhoseDirectoryDisagreesWithItsStores_IsRefusedNamingTheDirectory()
+    {
+        var uncompressed = WrittenSnapshot.Uncompressed(BytesOfAWorld(SmallChunk));
+        BinaryPrimitives.WriteInt64LittleEndian(uncompressed.AsSpan(sizeof(uint)), 7);
+
+        var refusal = Assert.Throws<ByteFormatException>(() => WrittenSnapshot.ReadBack(
+            WrittenSnapshot.ChunkedFrom(uncompressed, SmallChunk), MaxChunkBytes, MaxUncompressedBytes));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal.Message, Does.Contain("entry 0 of the directory puts store"));
+            Assert.That(refusal.What, Is.EqualTo("Snapshot.StoreDirectory"));
+        });
     }
 
     // The read a measurement runs: it is the refusal that is being measured, so the exception is taken here.

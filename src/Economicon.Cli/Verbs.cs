@@ -117,21 +117,53 @@ internal static class Verbs
             ],
             (options, host) => InfoCommand.Run(options, host.Output, host.Error)),
         new(
+            "inspect",
+            "Says what a snapshot file holds: its summary where no query was given, which costs a hash of "
+                + "every store's state, and otherwise the answer to that query, word for word as a running "
+                + "world answers it.",
+            "<snapshot> [<query>]",
+            [
+                VerbOption.Alone("--json", "Print the summary or the answer as JSON instead of as text."),
+                new("--limit", "count", "How many entries of a list to print before the total."),
+                new("--from", "index", "Which entry a list starts at, which an answer's next says."),
+                new("--max-bytes", "count", "The most bytes of state to read out of the snapshot."),
+                new("--entities", "count", "The most entity IDs the world a query is answered on may hold."),
+                new("--image", "file", "Write a picture of the grid store the query names to this file."),
+                new("--column", "index", "Which column of that store the picture is of, 0 where not given."),
+            ],
+            [
+                VerbExit.Ok(NothingWasWrong),
+                new(
+                    ExitCode.NothingInTheSnapshot,
+                    "the snapshot holds no store, row, field, entity or series of the name the query gives, "
+                        + "or the store a picture was asked of is no grid of numbers in that column"),
+                VerbExit.UsageError(TheCommandLineWasWrong),
+                VerbExit.EngineError("the snapshot could not be read; the message says where reading stopped"),
+            ],
+            (options, host) => InspectCommand.Run(options, host)),
+        new(
             "replay",
             "Plays a recorded run back from its replay file alone and holds it to the state hash of every "
-                + "checkpoint the recording took, saying the first tick whose hash differs.",
-            "<replay>",
+                + "checkpoint the recording took, saying the first tick whose hash differs. Given the failure "
+                + "bundle a failed run wrote, plays that run's failure back instead and says whether the same "
+                + "failure came back.",
+            "<replay or bundle>",
             [
                 VerbOption.Alone("--json", "Print what the playback found as JSON instead of as text."),
                 new("--threads", "count", "How many threads the systems may split their work across."),
             ],
             [
                 VerbExit.Ok("every checkpoint the recording holds was compared and every hash was equal"),
-                new(ExitCode.ScenarioFailed, "a checkpoint's hash differs, or one of them is at no tick this world hashes"),
+                new(
+                    ExitCode.ScenarioFailed,
+                    "a checkpoint's hash differs, or one of them is at no tick this world hashes; of a "
+                        + "bundle, the failure in it came back, or it did not come back the same way"),
                 VerbExit.UsageError(
-                    "a usage error: an unknown option, a replay this build cannot read, or one recorded on "
-                        + "another engine version or another module list, which means nothing here"),
-                VerbExit.EngineError("a system threw while the replay played back; the message says where"),
+                    "a usage error: an unknown option, a replay or bundle this build cannot read, or one "
+                        + "recorded on another engine version or another module list, which means nothing here"),
+                VerbExit.EngineError(
+                    "a system threw while the replay played back; the message says where. Of a bundle, the "
+                        + "engine error it holds came back as it was recorded"),
             ],
             (options, host) => ReplayCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
         new(
@@ -151,6 +183,7 @@ internal static class Verbs
                 + "asked for, or plays it as the peers of one game and compares their state as it goes.",
             "<scenario>",
             [
+                new("--from", "index", "Which watch change the printed page of them starts at."),
                 VerbOption.Alone(
                     "--hitches",
                     "Record every tick over the scenario's hitch budget with its zones, as a run does by default."),
@@ -162,19 +195,25 @@ internal static class Verbs
                     "Play the scenario as this many peers of one game in this process, 2 to 8, comparing "
                         + "their state at every checkpoint instead of writing a run folder."),
                 new("--runs", "folder", "Where the run folder is made, 'runs' by default."),
+                VerbOption.Alone(
+                    "--snapshot",
+                    "Keep the world the run ends with as world.snapshot, for econ inspect to answer on."),
                 new("--threads", "count", "How many threads the systems may split their work across."),
                 VerbOption.Alone("--trace", "Write trace.json as well, holding every zone of every tick."),
+                new(
+                    "--watch",
+                    "query",
+                    "Log every change a system makes to this state, once per query watched."),
             ],
             [
-                VerbExit.Ok("every claim the scenario made held, and every peer of a peered run agreed"),
+                VerbExit.Ok("every claim held, the world kept every rule, and every peer of a peered run agreed"),
                 new(
                     ExitCode.ScenarioFailed,
-                    "a claim the scenario made did not hold, or the peers of a peered run did not share a "
-                        + "store's state at a checkpoint"),
+                    "a claim did not hold, the world broke a rule, or peers did not share a store's state at a checkpoint"),
                 VerbExit.UsageError(TheCommandLineWasWrong),
                 VerbExit.EngineError(
-                    "a system threw while the world ticked, or a peered run's start was refused because its "
-                        + "peers would not simulate the same game; the answer says where"),
+                    "a system or an invariant threw, or a peered run's start was refused because its peers "
+                        + "would not simulate the same game; the answer says where"),
             ],
             (options, host) => RunCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
         new(
@@ -195,10 +234,13 @@ internal static class Verbs
                 VerbOption.Alone("--trace", "Write each world's trace.json as well, holding every zone of every tick."),
             ],
             [
-                VerbExit.Ok("every world held: every claim of every seed was true"),
-                new(ExitCode.ScenarioFailed, "a claim did not hold in at least one world; the report says which seeds"),
+                VerbExit.Ok("every world held: every claim of every seed was true and every rule was kept"),
+                new(
+                    ExitCode.ScenarioFailed,
+                    "a claim did not hold or a rule broke in at least one world; the report says which seeds"),
                 VerbExit.UsageError(TheCommandLineWasWrong),
-                VerbExit.EngineError("a system threw while one of the worlds ticked; that world's report says where"),
+                VerbExit.EngineError(
+                    "a system or an invariant threw while one of the worlds ticked; that world's report says where"),
             ],
             (options, host) => SweepCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
     ];
@@ -207,6 +249,7 @@ internal static class Verbs
     public static IReadOnlyList<FileFormat> Formats { get; } =
     [
         new("commands.ecmd", CommandLogWriter.Format, "docs/formats/command-log-file.md"),
+        new("failure.ebun", FailureBundleWriter.Format, "docs/formats/failure-bundle-file.md"),
         new("replay.erpl", ReplayWriter.Format, "docs/formats/replay-file.md"),
         new("report.json", RunReport.Format, "docs/formats/report-file.md"),
         new("scenario file", ScenarioFile.Format, "docs/formats/scenario-file.md"),
@@ -238,6 +281,9 @@ internal static class Verbs
 
     /// <summary>The verb <c>econ info</c>, which is what the binary runs when it is given no verb at all.</summary>
     public static CommandVerb Info => Named("info")!;
+
+    /// <summary>The verb <c>econ inspect</c>, whose own usage line is the table's entry for it.</summary>
+    public static CommandVerb Inspect => Named("inspect")!;
 
     /// <summary>The verb <c>econ diag</c>, whose own usage line is the table's entry for it.</summary>
     public static CommandVerb Diag => Named("diag")!;
