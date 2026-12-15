@@ -42,6 +42,18 @@ public abstract partial class Component
         MarkWritten();
     }
 
+    /// <summary>
+    /// The entity IDs <paramref name="bytes"/> bring for <paramref name="table"/>, one of the component's own
+    /// tables: the rows that table would hold were the component restored from them. Taken from where
+    /// <see cref="CheckItCanBeRestoredFrom"/> left them, so it answers only for bytes already checked, and it
+    /// is what says how the world those bytes were written by grouped its entities (design section 6).
+    /// </summary>
+    internal ReadOnlySpan<EntityId> RestoredIdsIn(ArchetypeTable table, ReadOnlySpan<byte> bytes)
+    {
+        var rows = _restored[_tables.IndexOf(table)];
+        return MemoryMarshal.Cast<byte, EntityId>(bytes.Slice(rows.IdsAt, rows.Count * EntityIdBytes));
+    }
+
     // Everything a read refuses, before a row or a value of the component has moved: the header the
     // registration fixes, then every table's rows, so bytes that go wrong at the last table leave the
     // component as it was. It leaves where each table's rows and values are in _restored, which the read

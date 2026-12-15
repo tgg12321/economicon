@@ -68,7 +68,9 @@ public sealed partial class World
         // was saved beside and each store answers for its own bytes. Both are checked before any store is
         // read, so a save that goes wrong at the last store leaves every store as it was.
         var migrated = _storeVersions.BroughtUpToDate(saved, savedStoreVersions, savedOrder, _stores.All);
-        RefuseStoresThatCannotBeRestoredFrom(saved, migrated, savedOrder);
+        var bytes = new SavedBytes(saved, migrated, savedOrder);
+        RefuseStoresThatCannotBeRestoredFrom(bytes);
+        RefuseEntitiesGroupedIntoOtherArchetypes(bytes);
 
         Tick = saved.Tick;
 
@@ -87,9 +89,9 @@ public sealed partial class World
         for (var at = 0; at < stores.Length; at++)
         {
             var store = stores[at];
-            var bytes = BytesAt(saved, migrated, savedOrder, at);
-            store.ReadBytes(bytes);
-            HashTrail.RestoredFrom(at, bytes);
+            var storeBytes = bytes.Of(at);
+            store.ReadBytes(storeBytes);
+            HashTrail.RestoredFrom(at, storeBytes);
             if (!saved.StoreWrittenMarkAt(savedOrder[at]))
             {
                 // A store read back is marked written, and the saved store was not: hashing it here makes
@@ -175,21 +177,108 @@ public sealed partial class World
         return savedOrder;
     }
 
-    private void RefuseStoresThatCannotBeRestoredFrom(
-        ISavedWorldState saved, ReadOnlyMemory<byte>[]? migrated, ReadOnlySpan<int> savedOrder)
+    private void RefuseStoresThatCannotBeRestoredFrom(SavedBytes bytes)
     {
         var stores = _stores.All;
         for (var at = 0; at < stores.Length; at++)
         {
-            stores[at].CheckItCanBeRestoredFrom(BytesAt(saved, migrated, savedOrder, at));
+            stores[at].CheckItCanBeRestoredFrom(bytes.Of(at));
         }
     }
 
-    // The bytes the store at <paramref name="at"/> of this world is restored from: the saved state's own,
-    // read at the place the save holds that store at, or what its migration steps made of them.
-    private static ReadOnlySpan<byte> BytesAt(
-        ISavedWorldState saved, ReadOnlyMemory<byte>[]? migrated, ReadOnlySpan<int> savedOrder, int at) =>
-        migrated is null || migrated[at].IsEmpty ? saved.StoreBytesAt(savedOrder[at]) : migrated[at].Span;
+    // A saved state carries the rows of every store and nothing about which components an archetype is made
+    // of, so a saved world that grouped the same components into other archetypes than this world's shows only
+    // in the entity IDs its components' rows are under: the components of one archetype hold a row for each of
+    // its entities, and an entity has a row in one archetype alone. Both are checked here, where the rows have
+    // been read out of the bytes and no store has taken them yet, so such a save is refused naming the stores
+    // it parts over rather than loaded into a world holding other entities than the saved one did
+    // (work/m2-saves/progress.md, T4).
+    private void RefuseEntitiesGroupedIntoOtherArchetypes(SavedBytes bytes)
+    {
+        var tables = EntityTables.Tables;
+        foreach (var table in tables)
+        {
+            RefuseAnArchetypeWhoseComponentsHoldOtherEntities(table, bytes);
+        }
+
+        // Each pair of tables once: a pair walks only its own two tables' rows, so the pairs of a world cost
+        // one walk of all its rows for each table it has, not one walk per pair.
+        for (var later = 1; later < tables.Length; later++)
+        {
+            for (var earlier = 0; earlier < later; earlier++)
+            {
+                RefuseAnEntityWithARowInTwoArchetypes(tables[earlier], tables[later], bytes);
+            }
+        }
+    }
+
+    private void RefuseAnArchetypeWhoseComponentsHoldOtherEntities(ArchetypeTable table, SavedBytes bytes)
+    {
+        var components = table.Components;
+        var first = RestoredRowsOf(table, components[0], bytes);
+        for (var at = 1; at < components.Length; at++)
+        {
+            var theirs = RestoredRowsOf(table, components[at], bytes);
+            if (theirs.SequenceEqual(first))
+            {
+                continue;
+            }
+
+            var row = RowTheyPartAt(first, theirs);
+            throw Refused("World.Entities", FormattableString.Invariant(
+                $"stores '{components[0].Id}' and '{components[at].Id}' are components of one archetype of this world, and the saved world holds other entities in the one than in the other: at row {row} the first holds {Shown(first, row)} and the second {Shown(theirs, row)}. The components of an archetype hold a row for each of its entities, so the saved world grouped these components into archetypes this world has not"));
+        }
+    }
+
+    // Both tables' rows are under ascending entity IDs, which reading the bytes checked, so one walk of the
+    // two finds an entity that is in both.
+    private void RefuseAnEntityWithARowInTwoArchetypes(
+        ArchetypeTable earlier, ArchetypeTable later, SavedBytes bytes)
+    {
+        var ours = RestoredRowsOf(earlier, earlier.Components[0], bytes);
+        var theirs = RestoredRowsOf(later, later.Components[0], bytes);
+        var at = 0;
+        var other = 0;
+        while (at < ours.Length && other < theirs.Length)
+        {
+            if (ours[at].Slot == theirs[other].Slot)
+            {
+                throw Refused("World.Entities", FormattableString.Invariant(
+                    $"the saved world holds entity {ours[at]} in the rows of store '{earlier.Components[0].Id}' and in those of store '{later.Components[0].Id}', which are archetypes this world keeps apart: an entity has a row in one archetype of a world, so the saved world grouped these components into archetypes this world has not"));
+            }
+
+            if (ours[at].Slot < theirs[other].Slot)
+            {
+                at++;
+            }
+            else
+            {
+                other++;
+            }
+        }
+    }
+
+    private ReadOnlySpan<EntityId> RestoredRowsOf(ArchetypeTable table, Component component, SavedBytes bytes) =>
+        component.RestoredIdsIn(table, bytes.Of(_stores.OrderOf(component.Id)));
+
+    // The first row the two hold other entities in, or the end of the shorter where one holds rows the other
+    // has not: what the refusal names, so it says where the two part rather than only that they do.
+    private static int RowTheyPartAt(ReadOnlySpan<EntityId> ours, ReadOnlySpan<EntityId> theirs)
+    {
+        var shared = int.Min(ours.Length, theirs.Length);
+        for (var row = 0; row < shared; row++)
+        {
+            if (ours[row] != theirs[row])
+            {
+                return row;
+            }
+        }
+
+        return shared;
+    }
+
+    private static string Shown(ReadOnlySpan<EntityId> rows, int row) =>
+        row < rows.Length ? rows[row].ToString() : "no row";
 
     private void RefuseCommandsThisWorldsQueueCannotTake(ISavedWorldState saved)
     {
@@ -237,6 +326,20 @@ public sealed partial class World
 
     private static string Missing(NamespacedId store, string which) =>
         $"store '{store}' is one {which}: a world is restored from a saved world of the same stores";
+
+    // The bytes a restore reads this world's stores from, passed together because every check of a restore
+    // reads a store's bytes through all three: the saved state, the place it holds each store of this world at
+    // and, for a store saved behind this build, what its migration steps made of the bytes it was saved as.
+    private readonly ref struct SavedBytes(
+        ISavedWorldState saved, ReadOnlyMemory<byte>[]? migrated, ReadOnlySpan<int> savedOrder)
+    {
+        private readonly ReadOnlyMemory<byte>[]? _migrated = migrated;
+        private readonly ReadOnlySpan<int> _savedOrder = savedOrder;
+
+        // The bytes the store at `at` of this world is restored from.
+        internal ReadOnlySpan<byte> Of(int at) =>
+            _migrated is null || _migrated[at].IsEmpty ? saved.StoreBytesAt(_savedOrder[at]) : _migrated[at].Span;
+    }
 
     // A saved state this world cannot take is bytes that are not this world's state, which is the one
     // exception reading bytes back raises (design section 8). The byte is the start of the saved state,
