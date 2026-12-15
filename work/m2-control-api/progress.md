@@ -987,3 +987,66 @@ busy machine, not a test weakened to get green. Fast gate GREEN in 38.6s afterwa
 
 **Follow-ups noticed (not tasks).**
 - None.
+
+## 2026-12-15 — T13: a refusal reaches a client in another process before the connection closes
+
+**What changed.** `ControlListener.Drain(Stream)` sends what the host wrote on its way before the host closes a
+client's connection, and `ServedWorld.ServeOneClient` calls it after `ControlConnection.Serve` returns and
+before the `using (client)` block disposes the transport (`ServedWorld.cs:229`). On a named pipe the drain is
+`WaitForPipeDrain`; on a loopback socket it shuts the sending half down and reads out what the client is still
+sending, bounded at 250 ms, so the close that follows finds nothing unread.
+
+**The diagnosis above was half right, and the measurement says which half.** Round 1 finding 4 (line 786)
+blamed the pipe: "nothing drains it, so the bytes go nowhere and the caller sees `Pipe is broken`". Measured
+with a no-op `Drain` (just `Flush`) in place of the real one, the pipe test passes (122 ms) and the loopback
+test fails (120 ms). `NamedPipeServerStream.Dispose` calls `CloseHandle`, which leaves what is in the pipe's
+buffer readable by a client that reads it later; the data-loss warning in the pipe documentation is about
+`Disconnect`, which the listener never calls. A `NetworkStream` closed while bytes it received sit unread is
+*reset*, and a reset throws away whatever the client had not read — that is the real defect, and it is the one
+Linux and macOS hit, because `ControlListener.Start` binds loopback wherever pipes keep no access rules.
+`Pipe is broken` in the earlier runs came from the client's *write* of a request the host had already refused
+and stopped reading, not from the answer being lost.
+
+**Evidence.**
+- `Drain_OfALoopbackConnectionClosedBeforeTheClientRead_StillDeliversWhatTheHostWrote` fails when the socket
+  arm of `Drain` is reverted to a bare `Flush` and passes with it (111 ms).
+  `Drain_OfAConnectionClosedBeforeTheClientRead_StillDeliversWhatTheHostWrote` is the pipe's half of
+  acceptance 3; it passes with the drain and, on Windows, also without it, for the reason above.
+- `Call_CarryingATokenThatIsNotThisRuns_SaysTheTokenWasWhatWasWrong_AndExitsWithTheEngineCode` (new, in
+  `CallCommandTests`): a real `econ` binary calling a live serve whose connection file carries a token that is
+  not this run's gets exit 3 and the refusal naming the token, not a broken pipe. It is the test that fails
+  when the host-side `Drain` call is reverted — on the loopback platforms, which is where the loss happens, so
+  CI's ubuntu and macos jobs are its red, and this machine's pipe makes it pass either way.
+- `ServedQueryTests` (acceptance 2 and 4): 14 tests in Release pass, including
+  `FieldImage_OfAStoreNoPictureCanBeDrawnOf_IsRefusedSayingWhatWasWrong` for both "no grid shape" and "is not
+  a table store"; 10 Release runs in a row before the fix was wired, all green, so the flake round 1 recorded
+  was already gone with T11's connection-file patience.
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 32.7s (build 8.6s, fast tests 21.3s, guard scan 2.9s).
+
+**Looked at it, not only the tests.** Ran the Release `econ.exe` as a real serve of `scenarios/core-load.json`
+and called it from separate `econ call` processes. With this run's token, `world:tick` answered
+`{"tick":0}`, exit 0. With a token overwritten in `control.json`, the call printed
+`{"jsonrpc":"2.0","id":null,"error":{"code":-32001,"message":"the request carried no token, or not this run's
+token."}}` and `The world refused the request (-32001)`, exit 3. Three more host-raised refusals arrived the
+same way, each with its own message and exit 3: an unknown store (`-32603`, "The world has no store
+'engine:nosuch'."), `world:field-image` of `engine:core-load-total` ("has no grid shape, so its 1 rows are no
+grid"), and of `engine:entity-ids` ("is not a table store") — the last being exactly what `ServedQueryTests`
+once saw as a closed connection. `econ call host:stop` ended the run.
+
+**Chose a static `Drain` on the listener over a draining `Stream` wrapper** returned from `AcceptAsync`: the
+wrapper would hide the concrete transport type every other part of the listener works with and add a layer of
+indirection for one call site, while `Drain` is the transport knowledge the listener already owns. Cheap to
+reverse either way.
+
+**The timeout is a `const int`, not a `TimeSpan`.** `EconomiconNet_HoldsNoStaticStateANetworkCouldReachOrChange`
+fails on any static field that is not a literal or a readonly primitive, and a `static readonly TimeSpan` is
+neither, so the 250 ms bound is `WhileAClientIsStillSendingMs`.
+
+**Notes for review this change added.** `src/Economicon.Net/PublicAPI.Unshipped.txt`: `ControlListener.Drain`
+is declared, because the host that owns a connection needs a way to send what it wrote on its way before it
+closes it, and the host lives in another assembly.
+
+**Follow-ups noticed (not tasks).**
+- The host-side `Drain` call has no test that goes red on Windows, because a Windows pipe keeps its buffer
+  through a close. Making one would mean a way to ask `ServedWorld` for a loopback listener on Windows, which
+  is production code added for a test; CI's Linux and macOS jobs cover it instead.

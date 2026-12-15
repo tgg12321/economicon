@@ -194,7 +194,7 @@
         "`ServedQueryTests` passes in the full gate, and each fix has a test that fails when the fix is reverted"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
