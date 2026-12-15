@@ -40,6 +40,8 @@ internal sealed class SnapshotOpening
     /// <summary>The ID table's store section, which numbers the stores from 0 upwards with no gap.</summary>
     internal IdTableSection Stores { get; }
 
+    internal int StoresAt { get; private init; }
+
     /// <summary>
     /// The opening read from <paramref name="reader"/>, which stands at the start of a snapshot's state of
     /// <paramref name="byteCount"/> bytes and is left standing at the first store's written mark.
@@ -58,7 +60,10 @@ internal sealed class SnapshotOpening
         var seed = new WorldSeed(reader.ReadUInt64("Snapshot.Seed"));
         var ids = IdTable.Read(ref reader, ByteLimits.DefaultCount, ByteLimits.DefaultCount);
         return new SnapshotOpening(
-            directory, tick, seed, ids, StoreSectionOf(ids, byteCount, reader.Remaining));
+            directory, tick, seed, ids, StoreSectionOf(ids, byteCount, reader.Remaining))
+        {
+            StoresAt = byteCount - reader.Remaining,
+        };
     }
 
     /// <summary>
