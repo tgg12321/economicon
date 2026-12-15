@@ -16,7 +16,7 @@ The folder holds:
 | `commands.ecmd` | always | Every command of every turn the run's session gathered, in the order the ticks applied them (the command log's format). A run nobody gave an order to leaves its header alone. |
 | `replay.erpl` | always | What the run's world was built from, the commands its ticks applied and the hash of every checkpoint tick (the replay file's format). A run that failed leaves the replay of everything it played up to the failure. |
 | `trace.json` | with `--trace` | The zones the ticks opened, in the Chrome trace event format Perfetto opens. |
-| `world.snapshot` | with `--snapshot` | The world the run ended with, in the snapshot format: `econ inspect <this file> <query>` answers a query on it. |
+| `world.snapshot` | with `--snapshot`, unless the run's world faulted | The world the run ended with, in the snapshot format: `econ inspect <this file> <query>` answers a query on it. A run whose tick did not finish leaves none, and the report's `snapshot` says why. |
 
 Every world of a run is played inside a session, single-player included: a one-player session over a loopback
 transport at a turn delay of one tick, so a tick runs only once its turn has been gathered and every run
@@ -135,7 +135,8 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
         { "name": "diag:system0", "thread": 0, "startNanoseconds": 1200, "durationNanoseconds": 20980000 }
       ]
     }
-  ]
+  ],
+  "snapshot": { "file": null, "why": null }
 }
 ```
 
@@ -145,7 +146,7 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
 |-------|------------|
 | `formatVersion` | The format the file is written in, read before anything else, as the scenario file's is. This engine writes `1`. |
 | `engine` | The engine's name and the version of the data contract it exposes to games (bumped on breaking changes). |
-| `run` | The run's ID, the folder it wrote into, and the files it holds. `commands` is the run's command log, always written. `trace` is `null` when the run was not asked for one, and `snapshot` is `null` unless the run was asked to keep the world it ended with. |
+| `run` | The run's ID, the folder it wrote into, and the files it holds. `commands` is the run's command log, always written. `trace` is `null` when the run was not asked for one, and `snapshot` is `null` unless the run was asked to keep the world it ended with - the `snapshot` at the end of the report says whether it really left one. |
 | `scenario` | The scenario as the run read it: its `pack:name`, the file it came from, the seed, the tick count, its modules with the exact versions the run used, and the settings that were in force (the file's, or the engine's default where the file was silent). `settings.workerThreads` is the count the run really ran on, which is the verb's `--threads` where it was given, so the times beside it say which threads they were measured on. |
 | `hashTrail` | The world's state as one number at every checkpoint tick and at the run's last tick, oldest first. A checkpoint tick is one whose number is a multiple of `checkpointInterval`, tick 0 first. `hash` is the sixteen lower-case hexadecimal digits of a 64-bit xxHash3 of every store's hash, which is what `econ hash-trail` writes too. |
 | `pass` | Whether the run held: no engine error stopped it, no rule of the world was broken, and every assertion it made was true. |
@@ -162,6 +163,7 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
 | `bundle` | The failure bundle the run left (`failure-bundle-file.md`): `file` is its name in the run's folder, or `null` for a run every tick of which held. `milliseconds` is what writing it cost, `reSimulations` how many worlds the run played again to make it (none for a run that held, exactly one for a run that failed) and `checkpointsCompared` how many of the run's own checkpoints that world reached and matched on the way. `difference` is the first checkpoint it did not match, as the `tick` and the two hashes `recorded` (the run's) and `played` (the world played again), and `null` where it matched every one; a difference means the run's world is not a function of its inputs, and it does not change the run's exit code, which stays what the failure itself earned. |
 | `hitchCapture` | The budget a tick had to pass to be a hitch, how many hitches the report holds in full, how many it holds and how many there were in all. `null` for a run that captured no hitches at all (`--no-hitches`), and then `hitches` is empty. |
 | `hitches` | The ticks that went over the budget, in the order they came, the `limit` earliest of them. |
+| `snapshot` | The world the run kept: `file` is its name in the run's folder and `why` is `null`. Both are `null` for a run that was asked to keep no world. A run whose tick did not finish faulted its world, and a faulted world cannot be read into a snapshot, so a run asked for one keeps none: `file` is `null` and `why` says which tick and which system or engine step it faulted in. The run still ends on the exit code the failure earned, and `errors` still names that tick, system and module. `run.snapshot` in the head says what the run was asked for, before any tick ran; this says what it left. |
 
 ### How the times are taken
 
@@ -288,7 +290,8 @@ checks refused; which slot each came from and which were refused are in the repo
 the world broke. One `econ run` meets at most one engine error, because the tick a system threw on is the
 run's last, and the rules it reports broken are the ones of one check, for the same reason.
 
-`snapshot` names the world the run kept, and is `null` for a run that was not asked to keep one.
+`snapshot` names the world the run kept, and is `null` for a run that was not asked to keep one and for one
+whose world faulted on a tick that did not finish.
 `watches` is `null` unless the run was asked to watch something. Its `logged` is a page of the changes the
 watches saw, the `--from` index onwards: `total` is how many the log holds, `skipped` how many the page starts
 past, `limit` the scenario's `pageSize` and `listed` the changes themselves, each with the tick it happened

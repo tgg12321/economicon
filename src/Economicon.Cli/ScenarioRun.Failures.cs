@@ -77,4 +77,13 @@ internal sealed partial class ScenarioRun
         // of it running, so the error names the tick and what it said and no system at all.
         return new RunError(tick, "", "", failure.Message);
     }
+
+    // Why a run asked for a snapshot kept none: a tick that did not finish faulted the world, and a faulted
+    // world refuses to be read into a snapshot, so the run names the step it broke in instead of ending on
+    // the fault (questions.md, A1). A run asked for no snapshot in the first place has nothing to explain.
+    private string? TheReasonTheWorldWasNotKept() =>
+        _keepsSnapshot && _world.Fault is { } fault
+            ? FormattableString.Invariant(
+                $"The world faulted on tick {fault.Tick} in '{fault.Source}', so there was no world to keep")
+            : null;
 }

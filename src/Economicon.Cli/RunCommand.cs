@@ -73,7 +73,7 @@ internal static class RunCommand
             }
             else
             {
-                Say(run, scenario, line.KeepsSnapshot, output);
+                Say(run, scenario, output);
             }
 
             return exitCode;
@@ -110,16 +110,15 @@ internal static class RunCommand
     }
 
     // The same facts the JSON summary holds, for a person to read, and bounded the same way.
-    private static void Say(
-        ScenarioRun run, ScenarioFile scenario, bool keptASnapshot, TextWriter output)
+    private static void Say(ScenarioRun run, ScenarioFile scenario, TextWriter output)
     {
         var ticks = FormattableString.Invariant(
             $"{run.TicksRun} of {scenario.Ticks} ticks of {run.SystemCount} systems, seed {scenario.Seed.Value}");
         output.WriteLine($"Ran '{scenario.Name}': {ticks}. {(run.Passed ? "Pass" : "Fail")}.");
         output.WriteLine($"Run {run.Folder.RunId} written to {run.Folder.Path}");
-        if (keptASnapshot)
+        if (run.KeptSnapshot is { } snapshot)
         {
-            output.WriteLine($"World kept as {RunFiles.Snapshot}, which econ inspect answers queries on");
+            output.WriteLine($"World kept as {snapshot}, which econ inspect answers queries on");
         }
 
         SayWhatTheWatchesSaw(run.Watches, output);

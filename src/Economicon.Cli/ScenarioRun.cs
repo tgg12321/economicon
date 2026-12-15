@@ -108,9 +108,10 @@ internal sealed partial class ScenarioRun : IDisposable
     public RunFolder Folder { get; }
 
     /// <summary>
-    /// The file the run leaves the world it ended with in, or null where it was not asked to keep one.
+    /// The file the run leaves the world it ended with in, or null where it was not asked to keep one or
+    /// the world it played faulted on a tick that did not finish.
     /// </summary>
-    public string? KeptSnapshot => _keepsSnapshot ? RunFiles.Snapshot : null;
+    public string? KeptSnapshot => _keepsSnapshot && _world.Fault is null ? RunFiles.Snapshot : null;
 
     /// <summary>
     /// The watches the run was asked for and what they have seen, or null where it was asked for none.
@@ -283,6 +284,7 @@ internal sealed partial class ScenarioRun : IDisposable
         _report.Errors(_errors);
         _report.Bundle(_bundle);
         _report.Hitches(_hitches);
+        _report.Snapshot(KeptSnapshot, TheReasonTheWorldWasNotKept());
         _report.Close();
 
         if (_writesTrace)
@@ -292,8 +294,9 @@ internal sealed partial class ScenarioRun : IDisposable
         }
 
         // The world as the last tick left it, kept whether the run passed or not: the state a run that
-        // failed its claims ended with is the state worth looking at.
-        if (_keepsSnapshot)
+        // failed its claims ended with is the state worth looking at. A world that faulted is not one of
+        // those: the report says why the run kept none.
+        if (KeptSnapshot is not null)
         {
             using var snapshotFile = Folder.CreateFile(RunFiles.Snapshot);
             WorldSnapshot.Of(_world).WriteTo(snapshotFile, SnapshotChunkBytes);

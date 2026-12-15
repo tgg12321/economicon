@@ -28,12 +28,13 @@ internal sealed class ModWorld : IDisposable
     private readonly JsonLinesLog _log;
     private readonly JobScheduler _jobs;
 
-    internal ModWorld(int threads = 1, int hashTickCapacity = 64, bool withTheMod = true)
+    internal ModWorld(
+        int threads = 1, int hashTickCapacity = 64, bool withTheMod = true, IModule? alsoLoading = null)
     {
         var time = TimeProvider.System;
         _jobs = new JobScheduler(threads);
         _log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
-        World = new WorldBuilder(withTheMod ? TheModsModules() : [new GamePackModule()])
+        World = new WorldBuilder(withTheMod ? TheModsModules(alsoLoading) : [new GamePackModule()])
         {
             Seed = new WorldSeed(20_261_211),
             Time = time,
@@ -100,13 +101,19 @@ internal sealed class ModWorld : IDisposable
         _written.Dispose();
     }
 
-    // Only the mod's own modules: the stores a snapshot keeps are the ones these registered.
-    private static IModule[] TheModsModules() =>
-    [
-        new DispatchModule(),
-        new OrdersModule(),
-        new FloorModule(),
-        new StockroomModule(),
-        new InspectionModule(WidgetsInspectedATick),
-    ];
+    // The mod's own modules, and any module a test loads beside them the way a mod is loaded: the stores a
+    // snapshot keeps are the ones these registered.
+    private static IModule[] TheModsModules(IModule? alsoLoading)
+    {
+        IModule[] theMods =
+        [
+            new DispatchModule(),
+            new OrdersModule(),
+            new FloorModule(),
+            new StockroomModule(),
+            new InspectionModule(WidgetsInspectedATick),
+        ];
+
+        return alsoLoading is null ? theMods : [.. theMods, alsoLoading];
+    }
 }

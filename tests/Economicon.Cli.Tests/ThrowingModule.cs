@@ -69,13 +69,19 @@ internal sealed class ThrowingModule(int failsAt, bool fromItsRule = false) : IM
 
     private sealed class BreakingSystem(int failsAt, JsonLinesLogger logger) : ISystem
     {
+        // Once only: a world restored from before the failure runs the tick that broke again, and a test of
+        // the restore needs that second run to finish as any tick does (ModFaultTests). A run that is not
+        // restored stops at the first throw either way.
+        private bool _broke;
+
         public void Run(in SystemContext context)
         {
             // Written before the throw, so the failed tick has a line of its own in the log and a test can
             // see whether the log was flushed when the run broke.
             logger.Write(LogLevel.Information, LineWritten, context.Tick);
-            if (context.Tick == failsAt)
+            if (context.Tick == failsAt && !_broke)
             {
+                _broke = true;
                 throw new InvalidOperationException(Said);
             }
         }
