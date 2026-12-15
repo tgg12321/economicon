@@ -1,3 +1,3 @@
-**Now:** Every shipped scenario now plays as 2 and 4 copies on all three systems; 8 of 8 steps done
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-15T11:32:40Z
+**Updated:** 2026-12-15T11:55:00Z
