@@ -14,6 +14,13 @@ namespace Economicon.Session.Tests;
 [TestFixture]
 internal sealed class SessionStartCheckTests
 {
+    private const int ScenarioTicks = 5;
+
+    // One more module than a claim carries (SessionStartClaim.MostModules, internal to the engine).
+    private const int TooManyModules = 257;
+
+    private static readonly ModuleVersion Patched = new(1, 1, 0);
+
     [Test]
     public void Build_AWorldRunningAnAuthorityTierSystem_RefusesTheGroupNamingTheSystem()
     {
@@ -27,10 +34,120 @@ internal sealed class SessionStartCheckTests
         Assert.That(refused!.Message, Does.Contain("authority:warming").And.Contains("tier A"));
     }
 
-    private static PeerGroupBuilder Setup(IReadOnlyList<World> worlds, IReadOnlyList<IReadOnlyList<IModule>> modules) =>
+    [Test]
+    public void Build_APeerAtAnotherVersionOfAModule_RefusesTheGroupNamingTheModuleAndBothVersions()
+    {
+        using var ordering = new WorldHost();
+        using var other = new WorldHost();
+        var setup = Setup(
+            [ordering.Build(new DriftModule(), new TradeRulesModule()),
+             other.Build(new DriftModule(), new TradeRulesModule(Patched))],
+            [[new DriftModule(), new TradeRulesModule()],
+             [new DriftModule(), new TradeRulesModule(Patched)]]);
+
+        var refused = Assert.Throws<SessionStartRefusedException>(() => setup.Build());
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused!.Message, Does.Contain("play:traderules").And.Contains("1.0.0").And.Contains("1.1.0"));
+            Assert.That(refused.Peer, Is.EqualTo(1));
+            Assert.That(refused.Expected, Does.Contain("1.0.0"));
+            Assert.That(refused.Found, Does.Contain("1.1.0"));
+        });
+    }
+
+    [Test]
+    public void Build_APeerMissingAModuleTheOrderingPeerLoaded_RefusesTheGroupNamingTheOneVersion()
+    {
+        using var ordering = new WorldHost();
+        using var other = new WorldHost();
+        var setup = Setup(
+            [ordering.Build(new DriftModule(), new TradeRulesModule()), other.Build(new DriftModule())],
+            [[new DriftModule(), new TradeRulesModule()], [new DriftModule()]]);
+
+        var refused = Assert.Throws<SessionStartRefusedException>(() => setup.Build());
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused!.Expected, Is.EqualTo("module \'play:traderules\' version 1.0.0"));
+            Assert.That(refused.Found, Is.EqualTo("no module \'play:traderules\'"));
+        });
+    }
+
+    [Test]
+    public void Build_APeerLoadingAModuleTheOrderingPeerDidNot_RefusesTheGroupNamingTheOneVersion()
+    {
+        using var ordering = new WorldHost();
+        using var other = new WorldHost();
+        var setup = Setup(
+            [ordering.Build(new DriftModule()), other.Build(new DriftModule(), new TradeRulesModule())],
+            [[new DriftModule()], [new DriftModule(), new TradeRulesModule()]]);
+
+        var refused = Assert.Throws<SessionStartRefusedException>(() => setup.Build());
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused!.Expected, Is.EqualTo("no module \'play:traderules\'"));
+            Assert.That(refused.Found, Is.EqualTo("module \'play:traderules\' version 1.0.0"));
+        });
+    }
+
+    [Test]
+    public void Build_APeerLoadingMoreModulesThanAClaimCarries_RefusesTheGroupNamingTheLimit()
+    {
+        using var ordering = new WorldHost();
+        using var other = new WorldHost();
+        var crowd = ManyTradeRules(TooManyModules);
+        var setup = Setup(
+            [ordering.Build(new DriftModule()), other.Build(new DriftModule())],
+            [[new DriftModule()], crowd]);
+
+        var refused = Assert.Throws<ArgumentException>(() => setup.Build());
+        Assert.That(refused!.Message, Does.Contain("257").And.Contains("256"));
+    }
+
+    [Test]
+    public void TryAdvance_PeersOfOneModuleListAndNoAuthorityTierSystem_RunsEveryTickOnEveryPeer()
+    {
+        using var ordering = new WorldHost();
+        using var other = new WorldHost();
+        var worlds = new[]
+        {
+            ordering.Build(new DriftModule(), new TradeRulesModule()),
+            other.Build(new DriftModule(), new TradeRulesModule()),
+        };
+        var group = Setup(
+            worlds,
+            [[new DriftModule(), new TradeRulesModule()], [new DriftModule(), new TradeRulesModule()]]).Build();
+
+        for (var tick = 0; tick < ScenarioTicks; tick++)
+        {
+            Assert.That(group.TryAdvance(), Is.True);
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(group.PeerAt(0).Tick, Is.EqualTo(ScenarioTicks));
+            Assert.That(group.PeerAt(1).Tick, Is.EqualTo(ScenarioTicks));
+            Assert.That(group.Mismatches, Is.Empty);
+            Assert.That(worlds[1].FinalStateHash(), Is.EqualTo(worlds[0].FinalStateHash()));
+        });
+    }
+
+    // One content module over and over, each at the same version: the count is what the claim refuses, not
+    // what the modules are.
+    private static IModule[] ManyTradeRules(int count)
+    {
+        var modules = new IModule[count];
+        for (var module = 0; module < count; module++)
+        {
+            modules[module] = new TradeRulesModule();
+        }
+
+        return modules;
+    }
+
+    private static PeerGroupBuilder Setup(World[] worlds, IReadOnlyList<IReadOnlyList<IModule>> modules) =>
         new(worlds)
         {
-            SlotCount = worlds.Count,
+            SlotCount = worlds.Length,
             TurnDelay = 2,
             CommandTypes = [],
             Modules = modules,
