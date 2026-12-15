@@ -1,6 +1,8 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers;
 using System.Globalization;
+using System.IO.Compression;
 using Economicon.Sim;
 using NUnit.Framework;
 
@@ -18,9 +20,6 @@ public class SnapshotBytesTests
     private const int SmallestChunk = 64;
     private const int MiddlingChunk = 256;
     private const int WholeWorldChunk = 1 << 20;
-
-    /// <summary>How many bytes closing the compressor's stream can take: Brotli's final block is a byte or two.</summary>
-    private const int MostBytesThatCloseTheStream = 16;
 
     [Test]
     [TestCase(SmallestChunk)]
@@ -40,6 +39,35 @@ public class SnapshotBytesTests
         var loaded = loading.Build(new TradeModule());
         read.RestoreInto(loaded);
         Assert.That(WorldLook.StateHashOf(loaded), Is.EqualTo(saved.FinalStateHash()));
+    }
+
+    /// <summary>
+    /// Every chunk is compressed on its own, so a reader that wants one store's bytes decodes the chunks
+    /// they sit in and no others (questions.md, Q26's answer). The bug it catches is one compressor driven
+    /// across the chunks and only flushed between them, which makes every chunk depend on the whole stream
+    /// before it: chunk 1 then comes back as invalid data.
+    /// </summary>
+    [Test]
+    public void WriteTo_AChunkAfterTheFirst_DecompressesOnItsOwn()
+    {
+        using var host = new SnapshotHost();
+        var bytes = WrittenSnapshot.BytesOf(Advanced(host, FewTicks), MiddlingChunk);
+        var chunk = WrittenSnapshot.ChunkAt(bytes, 1);
+        var into = new byte[chunk.UncompressedBytes];
+        var decoder = new BrotliDecoder();
+
+        using (decoder)
+        {
+            var status = decoder.Decompress(
+                bytes.AsSpan(chunk.At, chunk.CompressedBytes), into, out var taken, out var written);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(status, Is.EqualTo(OperationStatus.Done));
+                Assert.That(taken, Is.EqualTo(chunk.CompressedBytes));
+                Assert.That(written, Is.EqualTo(chunk.UncompressedBytes));
+            });
+        }
     }
 
     /// <summary>
@@ -68,8 +96,8 @@ public class SnapshotBytesTests
             Assert.That(summary.ChunkCount, Is.GreaterThan(1), "this world's bytes take more than one chunk");
             Assert.That(
                 bytes.Length - ChunkBytes(summary) - Framing(summary.ChunkCount),
-                Is.InRange(1, MostBytesThatCloseTheStream),
-                "the bytes written are the chunks, the form's own framing and the few that close the compressor");
+                Is.Zero,
+                "the bytes written are the chunks and the form's own framing, and nothing besides");
         });
     }
 

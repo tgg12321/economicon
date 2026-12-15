@@ -33,6 +33,28 @@ internal static class WrittenSnapshot
     internal static SavedWorld ReadBack(byte[] bytes, int maxChunkBytes, int maxUncompressedBytes) =>
         SavedWorld.ReadFrom(new MemoryStream(bytes, writable: false), maxChunkBytes, maxUncompressedBytes);
 
+    /// <summary>
+    /// Where chunk <paramref name="index"/>'s compressed bytes begin in <paramref name="bytes"/> and how
+    /// many uncompressed and compressed bytes it carries, found by walking the headers from the first.
+    /// </summary>
+    internal static (int At, int UncompressedBytes, int CompressedBytes) ChunkAt(byte[] bytes, int index)
+    {
+        var at = FirstChunkHeader;
+        for (var chunk = 0; ; chunk++)
+        {
+            var uncompressed = (int)BinaryPrimitives.ReadUInt32LittleEndian(
+                bytes.AsSpan(at + UncompressedByteCount));
+            var compressed = (int)BinaryPrimitives.ReadUInt32LittleEndian(
+                bytes.AsSpan(at + CompressedByteCount));
+            if (chunk == index)
+            {
+                return (at + ChunkHeaderBytes, uncompressed, compressed);
+            }
+
+            at += ChunkHeaderBytes + compressed;
+        }
+    }
+
     /// <summary>The same bytes with the 32-bit number at <paramref name="offset"/> set to something else.</summary>
     internal static byte[] WithTheNumberAt(byte[] bytes, int offset, uint value)
     {

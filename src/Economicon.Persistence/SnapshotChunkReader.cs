@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers;
 using System.Buffers.Binary;
@@ -15,8 +15,8 @@ namespace Economicon.Persistence;
 /// </summary>
 internal sealed class SnapshotChunkReader
 {
-    // Where the closing bytes of the compressor's stream are read into: it has no output of its own, and a
-    // byte of room lets the decompressor say so rather than ask for more room.
+    // Where a decompressor asked for one byte past a chunk's bytes writes: a chunk that is what it says has
+    // none to give, and a byte of room lets it say so rather than ask for more room.
     private readonly byte[] _nothingToWrite = new byte[1];
 
     private readonly Stream _from;
@@ -59,29 +59,21 @@ internal sealed class SnapshotChunkReader
     {
         RefuseAVersionThatIsNotOurs();
         var sizes = new List<int>();
-        var decoder = new BrotliDecoder();
-        try
+        while (true)
         {
-            while (true)
+            var began = _at;
+            var header = TakeExactly(_header, "a chunk's header");
+            var uncompressedBytes = BinaryPrimitives.ReadUInt32LittleEndian(header);
+            var compressedBytes = BinaryPrimitives.ReadUInt32LittleEndian(header[sizeof(uint)..]);
+            var hash = BinaryPrimitives.ReadUInt64LittleEndian(header[(sizeof(uint) + sizeof(uint))..]);
+            if (uncompressedBytes == 0)
             {
-                var began = _at;
-                var header = TakeExactly(_header, "a chunk's header");
-                var uncompressedBytes = BinaryPrimitives.ReadUInt32LittleEndian(header);
-                var compressedBytes = BinaryPrimitives.ReadUInt32LittleEndian(header[sizeof(uint)..]);
-                var hash = BinaryPrimitives.ReadUInt64LittleEndian(header[(sizeof(uint) + sizeof(uint))..]);
-                if (uncompressedBytes == 0)
-                {
-                    CloseTheStream(ref decoder, began, compressedBytes, hash);
-                    break;
-                }
-
-                ReadOneChunk(ref decoder, began, uncompressedBytes, compressedBytes, hash);
-                sizes.Add((int)compressedBytes);
+                CheckTheEndMarker(began, compressedBytes, hash);
+                break;
             }
-        }
-        finally
-        {
-            decoder.Dispose();
+
+            ReadOneChunk(began, uncompressedBytes, compressedBytes, hash);
+            sizes.Add((int)compressedBytes);
         }
 
         RefuseBytesAfterTheEnd();
@@ -103,8 +95,7 @@ internal sealed class SnapshotChunkReader
     // Every bound judged before the bytes it speaks of are taken: the chunk's uncompressed bytes against
     // the limit for one chunk and against what is left of the limit for the whole snapshot, and its
     // compressed bytes against the most a chunk of that size can come to.
-    private void ReadOneChunk(
-        ref BrotliDecoder decoder, long began, uint uncompressedBytes, uint compressedBytes, ulong hash)
+    private void ReadOneChunk(long began, uint uncompressedBytes, uint compressedBytes, ulong hash)
     {
         if (uncompressedBytes > (uint)_maxChunkBytes)
         {
@@ -127,7 +118,16 @@ internal sealed class SnapshotChunkReader
 
         RoomForOneMoreChunk((int)uncompressedBytes, (int)compressedBytes);
         TakeExactly(_compressed.AsSpan(0, (int)compressedBytes), "a chunk's compressed bytes");
-        Decompressed(ref decoder, began, (int)uncompressedBytes, (int)compressedBytes);
+        var decoder = new BrotliDecoder();
+        try
+        {
+            Decompressed(ref decoder, began, (int)uncompressedBytes, (int)compressedBytes);
+        }
+        finally
+        {
+            decoder.Dispose();
+        }
+
 
         var bytes = _uncompressed.AsSpan(_filled, (int)uncompressedBytes);
         if (StateHash.Of(bytes) != hash)
@@ -141,7 +141,8 @@ internal sealed class SnapshotChunkReader
     }
 
     // The chunk's compressed bytes into room for exactly the bytes it states, so a chunk that really holds
-    // more is refused by the decompressor running out of room rather than by taking that memory.
+    // more is refused by the decompressor running out of room rather than by taking that memory. The
+    // decompressor is the chunk's own: each chunk was compressed on its own and needs no chunk before it.
     private void Decompressed(ref BrotliDecoder decoder, long began, int uncompressedBytes, int compressedBytes)
     {
         var status = decoder.Decompress(
@@ -177,25 +178,15 @@ internal sealed class SnapshotChunkReader
         }
     }
 
-    // The end marker: no uncompressed bytes of its own, the bytes that close the compressor's stream, and
-    // the hash of every chunk hash in order, which refuses a chunk dropped, repeated or out of order.
-    private void CloseTheStream(ref BrotliDecoder decoder, long began, uint compressedBytes, ulong hash)
+    // The end marker: no uncompressed bytes and no compressed bytes, since each chunk closed its own
+    // compressor and there is no stream left to close, and the hash of every chunk hash in order, which
+    // refuses a chunk dropped, repeated or out of order.
+    private void CheckTheEndMarker(long began, uint compressedBytes, ulong hash)
     {
-        var bound = SnapshotChunks.CompressedBoundOf(0);
-        if (compressedBytes > (uint)bound)
+        if (compressedBytes != 0)
         {
             throw Refused(began, "the end marker's compressed byte count", FormattableString.Invariant(
-                $"the bytes that close a snapshot's compressed stream come to at most {bound}, and the marker states {compressedBytes}"));
-        }
-
-        RoomForOneMoreChunk(0, (int)compressedBytes);
-        TakeExactly(_compressed.AsSpan(0, (int)compressedBytes), "the end marker's compressed bytes");
-        var status = decoder.Decompress(
-            _compressed.AsSpan(0, (int)compressedBytes), _nothingToWrite, out var taken, out var written);
-        if (status != OperationStatus.Done || written != 0 || taken != compressedBytes)
-        {
-            throw Refused(began, "the end marker's compressed bytes", FormattableString.Invariant(
-                $"they do not close the snapshot's compressed stream: '{status}' with {written} bytes left to read back"));
+                $"a snapshot's end marker carries no compressed bytes, and this one states {compressedBytes}"));
         }
 
         var chunks = StateHash.Of(_chunkHashes.AsSpan(0, _chunkCount * sizeof(ulong)));

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 using Economicon.Testing;
@@ -106,7 +106,7 @@ public class SnapshotBytesRefusalTests
         Assert.Multiple(() =>
         {
             Assert.That(refusal.Message, Does.Contain("the snapshot is cut short"));
-            Assert.That(refusal.What, Is.EqualTo("the end marker's compressed bytes"));
+            Assert.That(refusal.What, Is.EqualTo("a chunk's header"));
         });
     }
 
@@ -150,7 +150,7 @@ public class SnapshotBytesRefusalTests
         var refusal = Assert.Throws<ByteFormatException>(
             () => WrittenSnapshot.ReadBack(bytes, MaxChunkBytes, MaxUncompressedBytes));
 
-        Assert.That(refusal.Message, Does.Contain("a snapshot's version is 1, found 99"));
+        Assert.That(refusal.Message, Does.Contain("a snapshot's version is 2, found 99"));
     }
 
     // The read a measurement runs: it is the refusal that is being measured, so the exception is taken here.

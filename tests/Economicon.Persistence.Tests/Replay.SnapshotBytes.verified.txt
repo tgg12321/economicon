@@ -1,5 +1,5 @@
 head: 80 bytes
-snapshot section: form version 1
+snapshot section: form version 2
   world chunk: 425 bytes, hash 033d288e4008e643
   end marker: 0 bytes, hash bdf8c7e25448c5a1
 command log chunk: 23 bytes

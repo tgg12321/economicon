@@ -1,29 +1,30 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace Economicon.Persistence;
 
 /// <summary>
 /// The form a snapshot is written and read as: a version, then chunks, then an end marker. Each chunk
-/// carries a fixed number of the snapshot's uncompressed bytes, compressed on its own stretch of one
-/// compressor, so no buffer has to hold a whole large store compressed (design section 6).
+/// carries a fixed number of the snapshot's uncompressed bytes, compressed on its own, so no buffer has to
+/// hold a whole large store compressed (design section 6).
 /// </summary>
 /// <remarks>
 /// <para>
 /// The bytes: the version as an unsigned 32-bit number, then each chunk as its uncompressed byte count, its
 /// compressed byte count, the hash of its uncompressed bytes and that many compressed bytes. A chunk of no
-/// uncompressed bytes is the end marker: its compressed bytes close the compressor's stream and its hash is
-/// the hash of every chunk hash before it, so a chunk dropped, repeated or put out of order is refused.
+/// uncompressed bytes is the end marker: it carries no compressed bytes, and its hash is the hash of every
+/// chunk hash before it, so a chunk dropped, repeated or put out of order is refused.
 /// </para>
 /// <para>
-/// One compressor writes every chunk, flushed at each chunk's end: that is what keeps the managed bytes a
-/// save allocates to one compressor whatever the world's size, and a chunk's compressed bytes still read
-/// back to exactly its own uncompressed bytes (work/m2-snapshots/progress.md, T6).
+/// Each chunk gets a compressor of its own, closed with the chunk, so any one chunk reads back without the
+/// chunks before it and a reader can answer a query from the chunks a store's page sits in
+/// (work/m2-queries-watches/questions.md, Q26). The cost is a compressor per chunk rather than one a save,
+/// which the owner took over whole-file reads on every query.
 /// </para>
 /// </remarks>
 internal static class SnapshotChunks
 {
     /// <summary>The version of the chunked form, in front of the chunks and read before anything else.</summary>
-    internal const uint FormVersion = 1;
+    internal const uint FormVersion = 2;
 
     internal const int VersionBytes = sizeof(uint);
 
