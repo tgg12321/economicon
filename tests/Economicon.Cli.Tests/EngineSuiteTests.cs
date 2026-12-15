@@ -119,7 +119,11 @@ public class EngineSuiteTests
     private const string SimEventsPublished = "simEventsPublished";
     private const string SimEventsRead = "simEventsRead";
 
+    // The clients connected during a pass of core-load-served: none, which is what that scenario measures.
+    private const string ClientsConnected = "clientsConnected";
+
     private const string CoreLoadRunReport = EngineSuite.CoreLoadRunReportName;
+    private const string CoreLoadServed = EngineSuite.CoreLoadServedName;
     private const string CoreLoadReplay = EngineSuite.CoreLoadReplayName;
     private const string SweepLoadSolo = EngineSuite.SweepLoadSoloName;
     private const string SweepLoad = EngineSuite.SweepLoadName;
@@ -140,7 +144,7 @@ public class EngineSuiteTests
     private static readonly string[] WorldScenarios =
     [
         DiagLoad, ScheduleLoad, EntityLoad, CoreLoad, CommandLoad, CoreLoadInSession, CoreLoadRunReport,
-        CoreLoadReplay, WithNoDiagnostics,
+        CoreLoadServed, CoreLoadReplay, WithNoDiagnostics,
         WithCaptureOff, WithCaptureOn, EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName,
         AutosaveLoad,
     ];
@@ -300,7 +304,8 @@ public class EngineSuiteTests
                 DiagLoad, FixedMath, DMath, RngDraws, EntityIds, ScheduleLoad, HashLoadScenario, FieldImage,
                 SerializeLoad, PackOrder, EntityLoad, ContentRead, RulesLoadName, DefsLookup, ContentLoadName,
                 PatchedContentLoadName, JobsLoadOnOneThread, JobsLoadOnEightThreads, CoreLoad, CommandLoad, CoreLoadInSession,
-                CoreLoadRunReport, CoreLoadReplay, WithNoDiagnostics, WithCaptureOff, WithCaptureOn,
+                CoreLoadRunReport, CoreLoadServed, CoreLoadReplay, WithNoDiagnostics, WithCaptureOff,
+                WithCaptureOn,
                 SweepLoadSolo, SweepLoad,
                 EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad, SpritesLoad,
                 ArtLoad,
@@ -942,7 +947,7 @@ public class EngineSuiteTests
         var scenarios = engine.Scenarios();
         string[] thatCount =
             [HashLoadScenario, EntityLoad, CoreLoad, CommandLoad, CoreLoadInSession, CoreLoadRunReport,
-                CoreLoadReplay, WithNoDiagnostics, WithCaptureOff, WithCaptureOn, SweepLoadSolo, SweepLoad,
+                CoreLoadServed, CoreLoadReplay, WithNoDiagnostics, WithCaptureOff, WithCaptureOn, SweepLoadSolo, SweepLoad,
                 EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad, ArtLoad];
 
         var thatCountNothing = scenarios.Where(
@@ -1931,6 +1936,94 @@ public class EngineSuiteTests
         // The bytes of every thread that ran the tick, the tick thread's and the eight pool threads'
         // (goal.md, *Done when*, "Hitch capture": exactly 0 bytes a tick with the recording and the capture
         // on).
+        Assert.That(scenario.GetProperty("allocatedBytes").GetInt64(), Is.Zero);
+
+        // Its median and 99th percentile are read against plain core-load's of this same pass.
+        Assert.That(
+            scenario.GetProperty("addedCost").GetProperty("overScenario").GetString(), Is.EqualTo(CoreLoad));
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    // core-load's own world and ticks under a serve of its own - the connection file written, the thread
+    // that accepts clients up - with nobody connected, and the M1 regression allowance over core-load's
+    // median in the same run (goal.md, *Performance*).
+    [Test]
+    public void Scenarios_TheEnginesSuite_HoldCoreLoadUnderAServeNobodyIsOnAtTheRegressionAllowance()
+    {
+        using var engine = new EngineSuite();
+
+        var scenario = Named(engine.Scenarios(), CoreLoadServed);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                (scenario.WarmUpTicks, scenario.MeasuredTicks),
+                Is.EqualTo((CoreLoadWarmUpTicks, CoreLoadMeasuredTicks)));
+
+            // The goal gives the host no allowance of its own: hosting a world nobody is asking anything of
+            // has to stay inside the regression tolerances of core-load itself, read in the same run.
+            Assert.That(
+                scenario.AddedCostLimit,
+                Is.EqualTo(new AddedCostLimit(CoreLoad, PercentOfItsMedian: 10) { PercentOfItsPercentile99 = 25 }));
+
+            // And its own three times are core-load's, unchanged.
+            Assert.That(scenario.Budget, Is.EqualTo(new TickBudget(
+                Median: TimeSpan.FromMilliseconds(4),
+                Percentile99: TimeSpan.FromMilliseconds(6.9),
+                Maximum: TimeSpan.FromMilliseconds(13.9))));
+
+            // The same world as core-load's underneath, so the same chunks go to the same eight threads.
+            Assert.That(scenario.ParallelWork?.ThreadCount, Is.EqualTo(CoreLoadThreads));
+        });
+    }
+
+    // The scenario that runs core-load under a serve of its own with no client ever connected, handed to the
+    // verb after plain core-load, which its allowance is read against (goal.md, *Performance*). Being
+    // reachable costs the world no byte a tick, nobody was on it, and its times are reported as a difference
+    // from core-load's of the same pass.
+    // Slow: the two passes between them run 2,700 ticks of a world of 100,000 entities.
+    [Test]
+    [Category("Slow")]
+    public void BenchJson_TheServedScenario_HostsEveryTickAtNoAllocationAndReadsAgainstCoreLoad()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+        var baselines = BaselineFile.ReadFrom(path);
+        baselines.Record(TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, CoreLoadServed, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var scenarios = engine.Scenarios();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--json", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [Named(scenarios, CoreLoad), Named(scenarios, CoreLoadServed)]);
+
+        using var report = JsonDocument.Parse(output.ToString());
+        var scenario = report.RootElement.GetProperty("scenarios")[1];
+        var counts = scenario.GetProperty("counts");
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(scenario.GetProperty("scenario").GetString(), Is.EqualTo(CoreLoadServed));
+
+        // Every tick of the pass ran with the serve up, warm-up and measured alike, and the world it ticked
+        // is the load's.
+        Assert.That(
+            counts.GetProperty(TicksRecorded).GetInt64(),
+            Is.EqualTo(CoreLoadWarmUpTicks + CoreLoadMeasuredTicks));
+        Assert.That(scenario.GetProperty("finalStateHash").GetString(), Is.Not.Empty);
+
+        // What the scenario measures: nobody ever connected, so its ticks cost what being reachable costs
+        // and nothing more. A serve that fell over mid-pass is a fault of its own and fails it.
+        Assert.That(counts.GetProperty(ClientsConnected).GetInt64(), Is.Zero);
+
+        // The bytes of every thread that ran the tick, the tick thread's and the eight pool threads'
+        // (goal.md, *Done when*, "Speed": zero allocations a tick under econ serve with no client).
         Assert.That(scenario.GetProperty("allocatedBytes").GetInt64(), Is.Zero);
 
         // Its median and 99th percentile are read against plain core-load's of this same pass.
