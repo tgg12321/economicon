@@ -328,3 +328,56 @@ static Economicon.Persistence.FailureBundleContents.operator ==(Economicon.Persi
 static Economicon.Persistence.FailureBundleReadLimits.operator !=(Economicon.Persistence.FailureBundleReadLimits? left, Economicon.Persistence.FailureBundleReadLimits? right) -> bool
 static Economicon.Persistence.FailureBundleReadLimits.operator ==(Economicon.Persistence.FailureBundleReadLimits? left, Economicon.Persistence.FailureBundleReadLimits? right) -> bool
 static Economicon.Persistence.FailureBundleWriter.Write(System.IO.Stream! output, Economicon.Persistence.FailureBundleContents! contents) -> void
+Economicon.Persistence.SaveContents
+Economicon.Persistence.SaveContents.<Clone>$() -> Economicon.Persistence.SaveContents!
+Economicon.Persistence.SaveContents.Equals(Economicon.Persistence.SaveContents? other) -> bool
+Economicon.Persistence.SaveContents.Modules.get -> System.Collections.Generic.IReadOnlyList<Economicon.Persistence.SavedModule>!
+Economicon.Persistence.SaveContents.Modules.init -> void
+Economicon.Persistence.SaveContents.SaveContents() -> void
+Economicon.Persistence.SaveContents.Session.get -> Economicon.Persistence.SaveSession?
+Economicon.Persistence.SaveContents.Session.init -> void
+Economicon.Persistence.SaveContents.Snapshot.get -> Economicon.Persistence.WorldSnapshot!
+Economicon.Persistence.SaveContents.Snapshot.init -> void
+Economicon.Persistence.SaveContents.Stores.get -> System.Collections.Generic.IReadOnlyList<Economicon.Persistence.SavedStoreVersion>!
+Economicon.Persistence.SaveContents.Stores.init -> void
+Economicon.Persistence.SaveSession
+Economicon.Persistence.SaveSession.NextSequenceFor(int playerSlot) -> long
+Economicon.Persistence.SaveSession.SaveSession(System.ReadOnlySpan<long> nextSequencePerSlot, System.ReadOnlySpan<byte> turn) -> void
+Economicon.Persistence.SaveSession.SlotCount.get -> int
+Economicon.Persistence.SaveSession.Turn.get -> System.ReadOnlySpan<byte>
+Economicon.Persistence.SaveWriter
+Economicon.Persistence.SavedModule
+Economicon.Persistence.SavedModule.Deconstruct(out Economicon.Core.NamespacedId Id, out Economicon.Sim.ModuleVersion Version) -> void
+Economicon.Persistence.SavedModule.Equals(Economicon.Persistence.SavedModule other) -> bool
+Economicon.Persistence.SavedModule.Id.get -> Economicon.Core.NamespacedId
+Economicon.Persistence.SavedModule.Id.init -> void
+Economicon.Persistence.SavedModule.SavedModule() -> void
+Economicon.Persistence.SavedModule.SavedModule(Economicon.Core.NamespacedId Id, Economicon.Sim.ModuleVersion Version) -> void
+Economicon.Persistence.SavedModule.Version.get -> Economicon.Sim.ModuleVersion
+Economicon.Persistence.SavedModule.Version.init -> void
+Economicon.Persistence.SavedStoreVersion
+Economicon.Persistence.SavedStoreVersion.Deconstruct(out Economicon.Core.NamespacedId Id, out int Version) -> void
+Economicon.Persistence.SavedStoreVersion.Equals(Economicon.Persistence.SavedStoreVersion other) -> bool
+Economicon.Persistence.SavedStoreVersion.Id.get -> Economicon.Core.NamespacedId
+Economicon.Persistence.SavedStoreVersion.Id.init -> void
+Economicon.Persistence.SavedStoreVersion.SavedStoreVersion() -> void
+Economicon.Persistence.SavedStoreVersion.SavedStoreVersion(Economicon.Core.NamespacedId Id, int Version) -> void
+Economicon.Persistence.SavedStoreVersion.Version.get -> int
+Economicon.Persistence.SavedStoreVersion.Version.init -> void
+const Economicon.Persistence.SaveWriter.Format = 1 -> int
+override Economicon.Persistence.SaveContents.Equals(object? obj) -> bool
+override Economicon.Persistence.SaveContents.GetHashCode() -> int
+override Economicon.Persistence.SaveContents.ToString() -> string!
+override Economicon.Persistence.SavedModule.GetHashCode() -> int
+override Economicon.Persistence.SavedStoreVersion.GetHashCode() -> int
+static Economicon.Persistence.SaveContents.operator !=(Economicon.Persistence.SaveContents? left, Economicon.Persistence.SaveContents? right) -> bool
+static Economicon.Persistence.SaveContents.operator ==(Economicon.Persistence.SaveContents? left, Economicon.Persistence.SaveContents? right) -> bool
+static Economicon.Persistence.SaveWriter.Write(System.IO.Stream! output, Economicon.Persistence.SaveContents! contents) -> void
+static Economicon.Persistence.SavedModule.operator !=(Economicon.Persistence.SavedModule left, Economicon.Persistence.SavedModule right) -> bool
+static Economicon.Persistence.SavedModule.operator ==(Economicon.Persistence.SavedModule left, Economicon.Persistence.SavedModule right) -> bool
+static Economicon.Persistence.SavedStoreVersion.operator !=(Economicon.Persistence.SavedStoreVersion left, Economicon.Persistence.SavedStoreVersion right) -> bool
+static Economicon.Persistence.SavedStoreVersion.operator ==(Economicon.Persistence.SavedStoreVersion left, Economicon.Persistence.SavedStoreVersion right) -> bool
+~override Economicon.Persistence.SavedModule.Equals(object obj) -> bool
+~override Economicon.Persistence.SavedModule.ToString() -> string
+~override Economicon.Persistence.SavedStoreVersion.Equals(object obj) -> bool
+~override Economicon.Persistence.SavedStoreVersion.ToString() -> string
