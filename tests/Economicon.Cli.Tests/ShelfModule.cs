@@ -9,9 +9,10 @@ namespace Economicon.Cli.Tests;
 
 /// <summary>
 /// A test-only module that puts on a shelf what the database its builder handed it holds: how many defs there
-/// are, and what one named thing's def says it counts. A scenario that names the pack those defs come from
-/// can then claim both numbers, and the same scenario naming no pack claims the zeroes a world with no
-/// content holds. No engine file names it: a test hands it in through the catalog, as a mod's is handed in.
+/// are, what one named thing's def says it counts, and what the thing a pack loaded after that one patches
+/// says it counts. A scenario that names the packs those defs come from can then claim the numbers, and the
+/// same scenario naming no pack claims the zeroes a world with no content holds. No engine file names it: a
+/// test hands it in through the catalog, as a mod's is handed in.
 /// </summary>
 internal sealed class ShelfModule : IModule
 {
@@ -26,8 +27,18 @@ internal sealed class ShelfModule : IModule
     /// <summary>The column holding what <see cref="Thing"/>'s def counts, or zero where there is no such def.</summary>
     public const int ThingCountColumn = 1;
 
+    /// <summary>
+    /// The column holding what <see cref="PatchedThing"/>'s def counts: a pack loaded over the one that
+    /// declared it patches that number, so a world of both packs shelves a different number here than a
+    /// world of the first pack alone.
+    /// </summary>
+    public const int PatchedCountColumn = 2;
+
     /// <summary>The thing whose def the system reads, as the sample base pack's own file names it.</summary>
     public static readonly NamespacedId Thing = new("sample:thing-002");
+
+    /// <summary>The thing a later pack's patch reaches, as the pack that declared it names it.</summary>
+    public static readonly NamespacedId PatchedThing = new("sample:thing-001");
 
     public NamespacedId Id { get; } = new(Named);
 
@@ -39,7 +50,8 @@ internal sealed class ShelfModule : IModule
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        var stock = builder.AddTableStore(new NamespacedId(Stock), rowCount: 1, typeof(long), typeof(long));
+        var stock = builder.AddTableStore(
+            new NamespacedId(Stock), rowCount: 1, typeof(long), typeof(long), typeof(long));
         builder.AddSystem(
             new SystemDeclaration(
                 new NamespacedId("shelf:stocking"), SystemPhase.Update, new Stocking(stock, builder.Defs))
@@ -55,10 +67,15 @@ internal sealed class ShelfModule : IModule
             ? defs.Get<ThingDef>(slot).Count
             : 0L;
 
+        private readonly long _patched = defs.TryGetSlot(PatchedThing, out var slot)
+            ? defs.Get<ThingDef>(slot).Count
+            : 0L;
+
         public void Run(in SystemContext context)
         {
             stock.Write<long>(DefCountColumn)[0] = defs.Count;
             stock.Write<long>(ThingCountColumn)[0] = _counted;
+            stock.Write<long>(PatchedCountColumn)[0] = _patched;
         }
     }
 }
