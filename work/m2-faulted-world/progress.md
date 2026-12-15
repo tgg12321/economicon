@@ -666,3 +666,42 @@ looked at in T8 and is unchanged here; `econ run` never restores a faulted world
 has no CLI surface of its own.
 
 No follow-ups beyond those already listed under round 1.
+
+## 2026-12-15 — Adversary round 2
+
+**Verdict: SHIP.** No findings. Round 2 confirmed round 1's one finding is closed and swept nothing new, as the
+round-2 rule says. Its own fast check came back GREEN in 35.4s with the same three pre-existing notes and none
+added since round 1.
+
+**The fix holds, proven both ways.** In its own detached worktree the adversary ran
+`tests/Economicon.Session.Tests` unmodified (`Failed: 0, Passed: 66`), applied round 1's exact mutation —
+`_world.ThrowIfFaulted(nameof(TryAdvance))` moved below `ReceiveUpToATurn()` in `src/Economicon.Session/PlaySession.cs` —
+and got `Failed: 1, Passed: 65`, the one failure being
+`TryAdvance_OfAFaultedWorld_IsRefusedWithTheFaultAndLeavesTheTurnWaiting` and the only failing assertion the new
+line 49 (`Expected is <System.String[1]>, actual is <System.String[0]>`); reverting the mutation gave
+`Passed: 66` again. The counts match T9's progress entry exactly, and no other test moved, so the assertion is
+specific rather than a blanket trip-wire. It also checked the assertion is not vacuous: `Plays.TurnsSentTo`
+drains the transport through `TryReceive` and `HeldTransport.HoldsTheTurn` is already `false` by then, so the
+line really reads whether the session left the turn unread.
+
+**The "records a command" half is pinned too.** A stronger mutation of its own — the throw moved all the way
+down to just before `_world.Advance()`, past `SubmitTheTurn` and `RecordTheCommandsOf` — turns both
+faulted-world tests red (`Failed: 2, Passed: 64`): `RefusedCall` comes back `"Submit"` because the world
+refuses the submission itself, and the restore test loses the turn it kept. So the whole *Done when* claim,
+refused before it takes a turn off the session **or** records a command, is covered.
+
+**Nothing was weakened to get there.** `git diff f0469c6f..HEAD -- tests/` is additions only (one assertion, the
+`TheTurnOfTheFailingTick` helper, the `Held` accessor, a reworded comment); every earlier assertion of that test
+survives, no test was removed, skipped, loosened or renamed, and the diff adds no suppression, budget change or
+re-recorded baseline. No source file changed since round 1, which is what round 1 asked for — it said the
+shipped code was already correct and only the test was missing. status.md reads as the owner layer requires.
+
+Round 2's own non-blocking notes, added to the follow-up list:
+- Its first (cold-worktree) `check.ps1` was red on
+  `Economicon.Quality.Tests.SamplePackNamesTests.NoTestFileButTheSampleDataPacksOwn_NamesOne` at 4.3s against the
+  3s fast-test budget; the test comes from `0c454aec`, already on `main`, and is not in this goal's diff. The
+  immediate re-run was green. Cold-build and load sensitivity outside this goal, like the two flakes round 1 saw.
+- `TheTurnOfFailingTick`'s expected line hard-codes `49 bytes`, so a peer wire-format change fails here first and
+  may read as unrelated. That literal is also what catches a partially read turn, so it stays.
+- Commit `7eb95f28`'s message says "second review round" while the `**Now:**` line it wrote still says the goal is
+  in final review. Both true; not a finding.
