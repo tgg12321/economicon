@@ -120,6 +120,19 @@
       "depends": ["T3", "T5"],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Pin that a faulted session's refusal takes nothing off the transport",
+      "acceptance": [
+        "A test in tests/Economicon.Session.Tests/FaultedWorldSessionTests.cs asserts that PlaySession.TryAdvance of a faulted world leaves the turn on the transport: with a held transport, a refused poll, the world's own failing Advance and then a refused TryAdvance, the ordering peer has still been sent exactly the one turn for the failing tick",
+        "The test fails when World.ThrowIfFaulted is moved below ReceiveUpToATurn in PlaySession.TryAdvance and passes with it where it is, shown in progress.md by running it both ways",
+        "The command log and the world's tick and stores are still asserted unchanged by the refusal, so the Done when item's whole claim - refused before it takes a turn off the session or records a command - is pinned",
+        "scripts/check.ps1 is green"
+      ],
+      "depends": ["T4"],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

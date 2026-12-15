@@ -574,3 +574,50 @@ Follow-ups:
 - No shipped module throws on purpose or breaks a rule, so the only fault an `econ run` of a published
   scenario can reach is an engine bound. A scenario that means to fail would make the faulted paths
   demonstrable without a hand-edited file; worth one if a later goal needs it.
+
+## 2026-12-15 — Adversary round 1
+
+**Verdict: FIX FIRST.** One finding, one risk the adversary itself filed as out of scope, seven notes.
+Its own `check.ps1 -Full` came back GREEN in 712.3s with the same three notes; a first run of it was red on
+`Economicon.Cli.Tests.SnapshotQueryCostTests.Write_TheLargeStoresDefaultPageFromTheScenariosSnapshotOnDisk_IsInsideTheQueryBudget`
+(slowest query 116.6 ms against a 100 ms budget), a test this goal does not touch (last changed by `56411cb9`
+on `goal/m2-queries-watches`) that passed twice in isolation in Release - a load-sensitive flake of the busy
+PC, not this goal's. The gate on this head in this session was GREEN in 796.3s.
+
+**Finding 1 (untested, accepted as task T9).** `src/Economicon.Session/PlaySession.cs:197` - goal.md's *Done
+when* item that `PlaySession.TryAdvance` is "refused before it takes a turn off the session or records a
+command" is not pinned. The adversary moved `_world.ThrowIfFaulted(nameof(TryAdvance))` to after
+`ReceiveUpToATurn()` and `tests/Economicon.Session.Tests` stayed green, 66 passed, both `FaultedWorldSessionTests`
+tests included: the existing assertions pass either way, because `WaitingOnTurnForTick` already names the
+failing tick from the earlier refused poll and `_turnByteCount` keeps the turn inside the same session. The
+file's own doc comment claims "before it has taken the turn off the transport" and nothing checks it. Its
+probe (`TryAdvance_OfAFaultedWorld_LeavesTheTurnOnTheTransport`, asserting `Plays.TurnsSentTo(held)` still has
+the one turn) fails under the mutation and passes on this head. The shipped code is correct; only the test is
+missing. T9 adds it.
+
+**Risk the adversary filed as a follow-up, not a finding, and we agree.** A session whose world faults inside
+its own `TryAdvance` cannot be resumed after a restore: the turn for that tick is already consumed and the
+ordering peer will not gather it again (`LastGatheredTurnTick == tick`), so every later poll returns false.
+Proven in its worktree with a loopback one-player session and `FaultingModule(2)`. Nothing in the repo reaches
+it (`econ run` keeps no snapshot of a faulted world and never restores one into a session), and goal.md puts
+multi-peer recovery out of scope. A follow-up, not a task - but it means "restore and carry on" is not yet
+true at the session layer, which the next session goal should close.
+
+Follow-ups from round 1's notes (none block; none is worth a task of this goal):
+- `report.json`'s head still says `"run": { "snapshot": "world.snapshot" }` on a faulted run where the tail
+  says `"snapshot": { "file": null, ... }`. The split is documented (`docs/formats/report-file.md:19,149,166`)
+  and decided in T8, but a reader of the head alone is told about a file that is not there.
+- `econ run --json` answers `"snapshot": null` with no `why`; the reason is only in `report.json`.
+- The public `WorldFaultedException(string, Exception?)` constructor (RCS1194 requires it) leaves `Fault` null
+  and `RefusedCall` empty, so a host that catches the type must null-check `Fault` even though every engine
+  throw sets it.
+- `WorldFault.Cause` is internal: the thrown exception's inner exception still carries the original, but
+  `World.Fault` alone gives a tool outside the assembly no stack trace. Worth opening when the control API
+  needs it.
+- A watch that throws in `_watches?.AfterSystem(order, tick)` is named `engine:tick` for both source and
+  module rather than the watch step; T1's accepted fallback.
+- `WorldFault.ErrorMessage` carries framework exception text, which the CLR localizes, so `report.json`'s
+  error text differs on a non-English machine. Not state, not hashed, so no run diverges; a cross-machine
+  report comparison would.
+- `SnapshotQueryCostTests`' budget asserts the slowest of N queries under 100 ms, which a busy PC can miss.
+  Pre-existing and untouched here; worth a median or a `[Category("Slow")]` when that goal's area is next open.
