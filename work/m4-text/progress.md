@@ -2105,3 +2105,44 @@ now hold both kinds, so the sentence names which tests read which. No test or ex
 fast check went red the moment the owner plugged a pad in mid-session; they now read only the devices they
 plugged in themselves (`fix: read only the pads a test plugged in, not the PC's`, this session). The scratch
 folders `tmp/t14-metrics`, `tmp/t14-font-chewy` and `tmp/t14-font-ultra` are git-ignored and can be removed.
+
+## 2026-12-15 - T15: the game repo's full gate is green against this worktree
+
+No code changed: this task is evidence. `pwsh scripts/check.ps1 -Full` was run with its working directory in
+`../tradegame-game` and the engine pointed at this worktree through `EngineRoot`, twice:
+
+1. this worktree's gate script, with `$env:EngineRoot =
+   'C:/Users/Trenton/source/repos/economicon--m4-text/'`: `GREEN in 14.7s` (build 10.1s, tests (all) 4.5s,
+   guard scan 0.2s), exit 0, no notes for review - a fresh Release build of `Economicon.Core` out of this
+   worktree.
+2. the game repo's own `scripts/check.ps1 -Full` (which forwards to the gate script in the `economicon`
+   checkout beside it) with the same `EngineRoot`: `GREEN in 5.3s` (build 1.7s, incremental over the first
+   run's output, tests (all) 3.4s, guard scan 0.1s), exit 0.
+
+`git status --short` in `../tradegame-game` is empty after both runs, so no file in that repo changed (the
+`bin/` and `obj/` folders the build leaves are git-ignored). The repo was on `main` and clean before the runs.
+
+**The engine really was this worktree.** `dotnet msbuild src/Game/Game.csproj -getProperty:EngineRoot
+-getItem:ProjectReference` answers `EngineRoot: C:/Users/Trenton/source/repos/economicon--m4-text/`, and both
+project references it brings in - the analyzers (through `quality/Economicon.props`) and
+`src/Economicon.Core/Economicon.Core.csproj` - resolve under that path. `Economicon.Core.dll` sits in
+`src/Game/bin/Release/net10.0/` and `tests/Game.Tests/bin/Release/net10.0/`.
+
+**Machine.** The owner's PC (Ryzen 9 9950X3D, RTX 3090, Windows 11), the owner not playing, no other lane
+running; the engine's own fast check in this worktree immediately before was `GREEN in 35.5s` (build 8.6s,
+fast tests 22.7s, guard scan 4.0s) with the notes for review unchanged from the start of the session.
+
+**Nothing failed, so no task and no fix.** The goal's effect on that repo is nil by construction: the game
+references only `Economicon.Core`, which this branch does not touch, and `quality/Packages.props` changed only
+by adding two package versions (`git diff main -- quality/Packages.props` is six added lines: the two
+`FontStashSharp` entries and their comment), neither of which `Economicon.Core` references
+(`Microsoft.CodeAnalysis.PublicApiAnalyzers` and `Microsoft.Extensions.Logging.Abstractions` are all it has).
+
+**Follow-up for the game repo** (not this goal's, not a task here): `../tradegame-game/Directory.Packages.props:5`
+imports the engine's `quality/Packages.props` by walking up to the `economicon` checkout beside the repo
+instead of going through `$(EngineRoot)`, so an `EngineRoot` override points the build and the project
+reference at a worktree but leaves the central package versions coming from the main checkout. It did not
+matter here (the two files differ only by the additive entries above, and the game resolves neither), but a
+worktree that changes a version the game does use would be checked against the wrong one. The one-line fix
+belongs to whichever goal owns that repo's build wiring; goal.md:186 forbids any change to `tradegame-game`
+from here.

@@ -1,3 +1,3 @@
-**Now:** Text now draws with a font that came from a content pack, and a mod can replace that font
+**Now:** The game built on the engine passes its own full check against this work
 **Health:** on-track
-**Updated:** 2026-12-15T00:52:00Z
+**Updated:** 2026-12-15T00:58:02Z

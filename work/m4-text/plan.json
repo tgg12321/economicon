@@ -258,7 +258,7 @@
       "depends": [
         "T10"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "goal.md *Gates*, the item no task recorded evidence for; the adversary could not run it from its own worktree (progress.md, 2026-12-14). The game picks its engine through `EngineRoot` in `../tradegame-game/Directory.Build.props`, which defaults to the `economicon` checkout beside it, so this needs an override rather than any edit in that repo. The game references only `Economicon.Core`, which this branch does not touch, and `quality/Packages.props` changed additively, so a green run is expected - the point is the evidence."
     }
