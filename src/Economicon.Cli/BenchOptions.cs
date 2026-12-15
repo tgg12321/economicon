@@ -9,7 +9,8 @@ internal readonly record struct BenchOptions(
     bool TheDefaultBaselineFile,
     bool Json,
     bool Record,
-    string? Against)
+    string? Against,
+    string? PicturesFolder)
 {
     /// <summary>The file the baselines are read from when <c>--baselines</c> names none.</summary>
     internal static readonly string DefaultBaselineFile = Path.Combine("benchmarks", "baselines.jsonl");
@@ -22,6 +23,7 @@ internal readonly record struct BenchOptions(
         var json = false;
         var record = false;
         string? against = null;
+        string? pictures = null;
         var baselineFile = DefaultBaselineFile;
         var theDefaultBaselineFile = true;
         var rest = afterTheSuite.AsSpan();
@@ -49,11 +51,18 @@ internal readonly record struct BenchOptions(
                     against = commitish;
                     rest = rest[2..];
                     break;
+
+                // A word starting with '-' in the folder's place is a missing folder for the same reason: no
+                // folder this verb would write pictures into is named with one.
+                case ["--pictures", var folder, ..] when !folder.StartsWith('-'):
+                    pictures = folder;
+                    rest = rest[2..];
+                    break;
                 default:
                     return null;
             }
         }
 
-        return new BenchOptions(suite, baselineFile, theDefaultBaselineFile, json, record, against);
+        return new BenchOptions(suite, baselineFile, theDefaultBaselineFile, json, record, against, pictures);
     }
 }

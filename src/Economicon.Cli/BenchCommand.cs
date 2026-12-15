@@ -47,7 +47,47 @@ internal static class BenchCommand
             return ExitCode.UsageError;
         }
 
-        return RunSuite(asked, output, error, time, host, scenarios);
+        if (WhatIsWrongWithThePicturesAskedFor(asked) is { } wrong)
+        {
+            error.WriteLine(wrong);
+            return ExitCode.UsageError;
+        }
+
+        return RunSuite(
+            // The folder is made absolute here and nowhere else, as the baseline file's path is: a reader of
+            // the report then has the path the pictures are at, and not one that only means something from
+            // the folder econ happened to be run in.
+            asked.PicturesFolder is { } folder ? asked with { PicturesFolder = Path.GetFullPath(folder) } : asked,
+            output,
+            error,
+            time,
+            host,
+            scenarios);
+    }
+
+    // Why --pictures cannot be honoured as asked, or null when it can. Said before anything is measured, so a
+    // run that cannot write its pictures costs nothing (goal.md, *Visibility*).
+    private static string? WhatIsWrongWithThePicturesAskedFor(BenchOptions asked)
+    {
+        if (asked.PicturesFolder is not { } folder)
+        {
+            return null;
+        }
+
+        // Against another build, each build measures the suite in a process of its own (BenchComparison), so
+        // both passes would write their pictures into the one folder with nothing to tell them apart.
+        if (asked.Against is { } otherBuild)
+        {
+            return $"econ bench --against {otherBuild} measures both builds in processes of their own, which "
+                + "would write their pictures over each other, so '--pictures' cannot be asked for in this "
+                + "mode. Nothing was measured.";
+        }
+
+        // The folder is not made here: a mistyped path would then leave a folder behind instead of saying so.
+        return Directory.Exists(folder)
+            ? null
+            : $"econ bench --pictures '{folder}' writes into a folder that is already there, and that one is "
+                + "not. Nothing was measured.";
     }
 
     // Said the same way wherever it is found: by the verb, when nothing handed in belongs to the suite, and
@@ -61,7 +101,8 @@ internal static class BenchCommand
     private static int Usage(TextWriter error, string[] options)
     {
         error.WriteLine(
-            $"Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>]. "
+            $"Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>] "
+            + "[--pictures <folder>]. "
             + "Got: econ bench "
             + string.Join(' ', options));
 
@@ -206,7 +247,8 @@ internal static class BenchCommand
         var measured = new Dictionary<string, ScenarioMeasurement>(ofTheSuite.Count, StringComparer.Ordinal);
         foreach (var scenario in ofTheSuite)
         {
-            if (Measured(scenario, time, error) is not { } measurement)
+            if (Measured(scenario, time, error) is not { } measurement
+                || !WrotePictures(scenario, options.PicturesFolder, error))
             {
                 return ExitCode.EngineError;
             }
@@ -239,6 +281,31 @@ internal static class BenchCommand
         }
 
         return ReportTheSuite(options, host, scenarios, output, text);
+    }
+
+    // The pictures a scenario can draw of the pass it has just run, written where --pictures said. Asked for
+    // after the pass and before anything of the scenario's own report is read, so the paths the writing left
+    // behind are in that report and nothing the writing costs is measured. A scenario's own code writes them,
+    // and it may be a mod's, so what it throws is caught here as what its pass throws is (Measured).
+    private static bool WrotePictures(BenchmarkScenario scenario, string? folder, TextWriter error)
+    {
+        if (folder is null || scenario.WritePictures is not { } writePictures)
+        {
+            return true;
+        }
+
+        try
+        {
+            writePictures(folder);
+            return true;
+        }
+        catch (Exception threw)
+        {
+            error.WriteLine(
+                $"Scenario '{scenario.Name}' threw {threw.GetType().Name} writing its pictures into "
+                + $"'{folder}': '{threw.Message}'.");
+            return false;
+        }
     }
 
     // A scenario that limits its median to a share of another's, or allows it to add a share of another's,
@@ -314,6 +381,11 @@ internal static class BenchCommand
                 + "the folder econ was run in)"
             : $"baselines: {options.BaselineFilePath}");
         text.WriteLine(TheBaselineIsInformation);
+        if (options.PicturesFolder is { } pictures)
+        {
+            text.WriteLine($"pictures: {pictures}");
+        }
+
         text.WriteLine();
     }
 

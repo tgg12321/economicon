@@ -197,6 +197,17 @@ public sealed class BenchmarkScenario
     /// </summary>
     public Func<ScenarioPublications>? Publications { get; init; }
 
+    /// <summary>
+    /// Writes the pictures the scenario can draw of what its latest pass left behind, into the folder it is
+    /// handed: a scenario that drew text writes its glyph atlas's pages there, so whoever reads the report
+    /// can open them and see what was cached (work/m4-text/goal.md, <c>Visibility</c>).
+    /// <c>econ bench --pictures &lt;folder&gt;</c> asks for them once, after the pass and before it reads
+    /// <see cref="LastTickJson"/>, so the paths the writing left behind are in what the scenario reports and
+    /// nothing the writing costs is measured. The folder is there already, and the names of the files in it
+    /// are the scenario's own. None for a scenario with no picture to draw, which is the default.
+    /// </summary>
+    public Action<string>? WritePictures { get; init; }
+
     /// <summary>Makes the scenario new for one pass and returns its tick.</summary>
     public Action<long> Start(TimeProvider time) => _start(time);
 }

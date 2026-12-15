@@ -546,3 +546,5 @@ Economicon.Core.ScenarioPublications.ReaderWaits.get -> long
 Economicon.Core.ScenarioPublications.Rows.get -> System.ReadOnlySpan<long>
 Economicon.Core.ScenarioPublications.ScenarioPublications(long[]! copyNanoseconds, long[]! rows, long[]! bytes, int copied, long simWaits, long readerWaits) -> void
 Economicon.Core.ScenarioPublications.SimWaits.get -> long
+Economicon.Core.BenchmarkScenario.WritePictures.get -> System.Action<string!>?
+Economicon.Core.BenchmarkScenario.WritePictures.init -> void

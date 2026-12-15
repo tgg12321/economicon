@@ -1,5 +1,6 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
 using Economicon.Core;
 using NUnit.Framework;
 
@@ -21,7 +22,8 @@ public class BenchCommandTests
     private const int EngineError = 3;
 
     private const string UsageLine =
-        "Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>]. "
+        "Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>] "
+        + "[--pictures <folder>]. "
         + "Got: econ bench ";
 
     /// <summary>
@@ -300,6 +302,85 @@ public class BenchCommandTests
                 .And.Contain($"'{option}' says nothing in this mode")
                 .And.Contain("Nothing was measured."));
         Assert.That(output.ToString(), Is.Empty);
+    }
+
+    // The pictures of a pass are written where --pictures says, once, after the pass and before the
+    // scenario's own report is read, so the paths the writing left behind are in that report (goal.md,
+    // *Visibility*). The scenario here writes no picture and only says what it was handed and when: what a
+    // rendering scenario writes there is proved over a real atlas (Economicon.Cli.Rendering.Tests).
+    [Test]
+    public void Bench_AskedForPictures_HandsEachScenarioTheFolderOnce_BeforeItsReportIsRead()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
+        var askedFor = new List<string>();
+
+        var (exitCode, output, error) = TestBench.Run(
+            ["bench", "test", "--json", "--baselines", path, "--pictures", folder.Path],
+            clock =>
+            [
+                TestBench.FiftyMicrosecondTicks(
+                    clock,
+                    "test:one",
+                    lastTickJson: () => FormattableString.Invariant($$"""{"picturesWritten":{{askedFor.Count}}}"""),
+                    writePictures: askedFor.Add),
+            ]);
+
+        Assert.That(error, Is.Empty);
+        using var report = JsonDocument.Parse(output);
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.Zero);
+            Assert.That(askedFor, Is.EqualTo(new[] { folder.Path }));
+            Assert.That(
+                report.RootElement.GetProperty("scenarios")[0]
+                    .GetProperty("lastTick").GetProperty("picturesWritten").GetInt32(),
+                Is.EqualTo(1));
+        });
+    }
+
+    // A scenario is handed a folder it can write into: the writing is the scenario's own code, and a folder
+    // that is not there would fail it part way through a pass that cost the whole run.
+    [Test]
+    public void Bench_AskedForPicturesInAFolderThatIsNotThere_ExitsTwo_NamingIt_AndMeasuresNothing()
+    {
+        using var folder = BaselinesFolder.Create();
+        var missing = Path.Combine(folder.Path, "pictures");
+
+        var (exitCode, output, error) = TestBench.Run(
+            ["bench", "test", "--baselines", folder.FilePath(FileName), "--pictures", missing],
+            clock => [TestBench.FiftyMicrosecondTicks(clock, "test:one")]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+            Assert.That(error, Does.Contain(missing).And.Contain("Nothing was measured."));
+            Assert.That(output, Is.Empty);
+        });
+    }
+
+    // Against another build, each build measures the suite in a process of its own (BenchComparison), so two
+    // passes would write their pictures over each other in the one folder with nothing to tell them apart.
+    [Test]
+    public void Bench_AgainstACommitTogetherWithPictures_ExitsTwo_AndMeasuresNothing()
+    {
+        using var folder = BaselinesFolder.Create();
+
+        var (exitCode, output, error) = TestBench.Run(
+            ["bench", "test", "--against", "HEAD~1", "--pictures", folder.Path],
+            clock => [TestBench.FiftyMicrosecondTicks(clock, "test:one")]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+            Assert.That(
+                error,
+                Does.Contain("econ bench --against HEAD~1")
+                    .And.Contain("'--pictures'")
+                    .And.Contain("Nothing was measured."));
+            Assert.That(output, Is.Empty);
+        });
     }
 
     // The one line --against adds to the verb itself: with it, nothing is measured in this process at all,
