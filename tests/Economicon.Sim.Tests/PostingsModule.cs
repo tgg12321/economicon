@@ -13,6 +13,9 @@ internal sealed class PostingsModule(
 {
     internal const string Ledger = "a:ledger";
 
+    /// <summary>The ID of the module itself, which the systems it declares are listed under.</summary>
+    internal const string Module = "a:postings";
+
     /// <summary>The ID of the posting action, and of the command type that runs it.</summary>
     internal const string Post = "a:post";
 
@@ -36,7 +39,7 @@ internal sealed class PostingsModule(
     /// <summary>The one column the ledger has.</summary>
     internal const int Column = 0;
 
-    public NamespacedId Id => new("a:postings");
+    public NamespacedId Id => new(Module);
 
     public ModuleVersion Version => new(1, 0, 0);
 
