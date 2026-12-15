@@ -1977,3 +1977,67 @@ on the frame thread through `Volatile`, so the frame never waits and nothing all
 refill is invisible for as many frames as its upload takes, so a scene that thrashes its atlas drops a third
 of its glyphs a frame. Drawing the glyph from the page's *previous* contents is not an option, but sending the
 rows a refilled page's live glyphs occupy before the rest of the page would shorten the gap.
+
+## 2026-12-15 - T13: econ bench --pictures writes the atlas pages and names them
+
+**What changed.** `BenchmarkScenario` gained one public hook, `Action<string>? WritePictures`: the pictures a
+scenario can draw of what its latest pass left behind, written into the folder it is handed. `econ bench`
+gained `--pictures` with a folder (`BenchOptions`, `Verbs`, usage line), and `ScenarioPictures` asks each
+scenario for them right after its pass and before `LastTickJson` is read, so the paths the writing left behind
+are in the report the scenario hands out and nothing the writing costs is measured. The text scene answers
+through `TextLoad.WriteAtlasPages`, which queues the write as a pass of its own work thread (off the frame
+thread, with nothing rasterizing beside it) and then re-reads the drawer's report. `TextLoad`'s report surface
+moved to `TextLoad.Report.cs` and the picture plumbing out of `BenchCommand.cs` into `ScenarioPictures.cs`, to
+stay under the 400-line file limit.
+
+**Evidence.** `GREEN in 46.4s` (build 21.1s, tests (fast) 21.5s, guard scan 3.8s). Fast:
+`Bench_AskedForPictures_HandsEachScenarioAFolderOfItsOwn_BeforeItsReportIsRead`,
+`Bench_AskedForPicturesInAFolderThatIsNotThere_ExitsTwo_NamingIt_AndMeasuresNothing`,
+`Bench_AgainstACommitTogetherWithPictures_ExitsTwo_AndMeasuresNothing`. Slow, over a real atlas:
+`BenchJson_AskedForPictures_WritesEveryAtlasPageAndNamesItUnderTheLastTick`,
+`TextLoadScenario_AskedForItsPictures_WritesTheAtlasPagesAndNamesThemInItsReport`
+(`dotnet test tests/Economicon.Cli.Rendering.Tests --filter "FullyQualifiedName~TextLoad"` -> 16 passed, 3 s).
+A run that does not ask writes nothing and names nothing:
+`BenchJson_OverTheTextScene_CarriesItsTextFieldsUnderTheLastTick` now asserts `atlasPages` is empty.
+
+**Looked at (the real CLI).** `dotnet run -c Release --project src/Economicon.Cli -- bench presentation --json
+--pictures <a scratch folder>` on the owner's PC (Ryzen 9 9950X3D, allowed processors 16-31, direct3d12, RTX
+3090): 3 scenarios, 3 passed. `presentation:text-load` median 1,214,000 ns, p99 1,839,800 ns, max 3,833,800 ns,
+0 bytes, and its `lastTick.text.atlasPages` held the absolute path of the page picture under its own folder
+(23,230 bytes; atlas 1 page, 114 glyphs cached). `presentation:text-load-refill` median 1,032,800 ns, p99
+1,889,500 ns, max 2,270,400 ns, naming its own page picture (11,021 bytes; 480 refills, 18,990 evicted).
+`presentation:input-frame`, which draws no picture, named none. All three came in under their baselines
+(text-load median -16.6 %, refill median -42.3 %). Both pictures opened as PNGs with the glyphs' coverage in
+them.
+
+### Decision: how `econ` is asked for the atlas pages as pictures (T13, 2026-12-15)
+**Options:** (a) a new top-level verb that builds a scene and writes its pages - goal.md asks for no new verb,
+and it would rasterize a second atlas that no measured run ever saw; (b) write inside the last measured tick -
+the tick runs on the frame thread, where `GlyphSupply` refuses to rasterize and `TextDrawer.WritePages` may
+not be called, and the cost would land in the measurement; (c) write after `BenchCommand.Run` returns - the
+report JSON has been emitted by then, so the paths could not be in it; (d) a hook on `BenchmarkScenario` that
+`econ bench` with `--pictures` calls between the pass and the reading of `LastTickJson`.
+**Sources:** the engine's own code and an experiment: `GlyphSupply` claims the frame thread's id and throws
+when asked to rasterize there (`tests/Economicon.UI.Rendering.Tests/GlyphSupplyTests.cs`); the run above,
+whose `allocatedBytes: 0` for `presentation:text-load` shows the writing stays outside what is measured.
+**Chosen:** (d). It is the only place where the pictures can hold what the measured pass cached *and* be named
+in that pass's own report, it costs a run that does not ask nothing (the hook is not called), and because it
+is a hook on the public `BenchmarkScenario` a mod's own scenario can answer `--pictures` the same way the
+engine's text scene does. `--pictures` is refused together with `--against` (each build measures in a process
+of its own, so both would write over each other) and refuses a folder that is not already there (a mistyped
+path should say so, not leave a folder behind).
+
+**Fixed before finishing (found by looking at the real run).** Both text scenarios name their pages alike, so
+in one folder the second pass wrote over the first and `presentation:text-load`'s report named a picture of
+what the refill scene had cached. Each scenario now gets a folder of its own under the one asked for, nested
+as its ID is (pack folder, then name folder), which cannot collide and holds no colon. The test helper
+`BaselinesFolder` allows empty folders in its cleanup guard for the same reason, and `AtlasPagesFolder` allows
+page pictures in folders under it; both still refuse to delete a folder holding anything else.
+
+**Reasons for the notes for review.** `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares the new
+`BenchmarkScenario.WritePictures` hook, which is public because a mod's scenario answers `--pictures` through
+it. `tests/Economicon.Cli.Tests/BenchJsonReportTests.cs`: its usage-line constant had to grow the new option,
+because this task changes what `econ bench` prints for a usage error.
+
+**Follow-up noticed** (not a task): the refill scenario still reports `allocatedBytes` of about 69 MB under
+`MayAllocate`; the pictures hook adds nothing to it, but the figure is the refill path's, not the writing's.

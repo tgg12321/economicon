@@ -226,7 +226,7 @@
       "depends": [
         "T10"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 4 (progress.md, 2026-12-14). Three goal.md items need it: :137 (pages written as PNG through the shared writer, off the frame thread, paths in the report), :263 (Claude opens them to see what is cached) and the owner's check step :324 (open the atlas PNG the summary names). `TextDrawer.WritePages` (`src/Economicon.UI/TextDrawer.cs:184`) already does the writing and is called only from its own tests; `text.atlasPages` is always empty today. goal.md:285 forbids a new top-level verb."
     },
