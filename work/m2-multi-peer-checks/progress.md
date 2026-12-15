@@ -186,3 +186,73 @@ asks for a fix here only if a shipped scenario reaches the limit.
   3 s fast-tier bound; the immediate re-run was 1.3 s. Unrelated to this task, worth a look if it recurs.
 
 - 2026-12-15 orchestrator: lane restarted fresh on main's lean rules. An earlier, unchecked attempt at T2 (9 files, never green) is saved on branch `wip/m2-multi-peer-checks-t2`; reuse any of it only if it helps, otherwise start T2 clean.
+
+## 2026-12-15 - T2: compare every peer's state hashes at each checkpoint
+
+A group now checks itself as it ticks. After every tick `PeerGroup.TryAdvance` compares, store by store, the
+hash each peer's world just recorded against peer 0's (the ordering peer, design section 8), counts the
+checkpoints it compared in `CheckpointsCompared`, and lists the first checkpoint at which a peer differed in
+`Mismatches` as a `PeerHashMismatch` (tick, peer, store as `pack:name`, expected and found hash). A peer whose
+world holds a different list of stores is refused when the group is built, naming the peer and the store, since
+no checkpoint of such a world could be compared store by store. `ScenarioPeers` passes both figures through, so
+a scenario run can be asked the same questions; printing them is T5's.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` -> `[ok] build 13.6s, [ok] tests (fast) 22.6s,
+[ok] guard scan 2.0s, GREEN in 38.2s`. New fast tests (`PeerHashCheckTests`, 7 passing in 108 ms):
+`TryAdvance_EveryPeerAgreeing_ReportsNoMismatchAndCountsEveryCheckpoint`,
+`TryAdvance_BetweenTwoCheckpoints_ComparesTheCheckpointTicksAlone`,
+`TryAdvance_OnePeersTableStoreDrifting_NamesTheTickThePeerAndTheStore`,
+`TryAdvance_OnePeersComponentDrifting_NamesTheTickThePeerAndTheStore`,
+`TryAdvance_FourPeersAndOneDrifting_NamesNoPeerThatAgrees`,
+`Build_WorldsOfDifferentStores_RefusesTheGroup` and
+`TryAdvance_AtACheckpointAfterWarmUp_AllocatesNothingOnTheTickThreadOrAnyWorker` (100 warm-up + 1000 measured
+ticks of two peers: 0 bytes on the tick thread and 0 on the workers of both peers' pools). New slow test
+`ScenarioPeersTests.Run_AtTurnDelayTwo_ComparesEveryCheckpointAndFindsNoMismatch` at 2 and 4 peers (2 passing
+in 62 ms): `turn-order` hashes every tick, so its six ticks are six checkpoints compared with no mismatch.
+
+**Looked at:** `econ run scenarios/turn-order.json --json` -> `"pass":true, "ticksRun":6`, and the run's
+`report.json` `hashTrail`, which holds one hash for each of ticks 0 to 5 - the same six checkpoints the peered
+run compares, there per store rather than combined. No verb shows a peered run yet; that is T5.
+
+### Decision: do checkpoint hashes cross the transport as messages, or are they read in-process? (T2, 2026-12-15)
+
+**Options:**
+(a) Read each peer's `World.HashTrail` in-process. The group already holds every peer's world, and after a tick
+the latest `StoreCount` entries of each trail are that tick's hashes, in ordinal store-id order, each with its
+store id (`src/Economicon.Sim/HashTrail.cs`, `src/Economicon.Sim/World.Tick.cs:79`). A checkpoint costs
+`(N - 1) x StoreCount` `ulong` comparisons and no allocation: the mismatch list is taken at `N - 1` when the
+group is built.
+(b) Send the hashes over the loopback transport as a new message kind. The report has to name the differing
+store by `pack:name`, so a peer would have to send every store's hash each checkpoint (not one combined hash),
+or send one hash and then be asked for the stores on a second round trip. Either way it is a new message kind
+with its own writer, bounded reader and fuzz surface (T4), and a peer's answer arrives a tick or more after the
+checkpoint it describes, so the group would report a mismatch later than the tick it happened on.
+
+**Sources:** the code opened this session - `src/Economicon.Sim/HashTrail.cs` (tick-major ring, store id per
+entry), `src/Economicon.Sim/World.Tick.cs:55-95` (every store's hash recorded at a checkpoint tick),
+`src/Economicon.Session/PeerGroup.cs` (holds the worlds already) - and the measurement in the allocation test
+above: 1000 compared checkpoints of two peers allocate nothing on any thread.
+
+**Chosen:** (a). The check is for peers in one process, which is what this goal runs; a real network session
+will carry hashes in its own messages, and that message is T4's and T5's business, not this check's. Nothing
+of (a) has to be undone for it: the comparison itself takes two trails and is reused as it stands. Reading
+in-process also names the store for free and reports at the tick of the drift.
+
+**Routine choices (one line each).** Compared store by store rather than through `FinalStateHash()`: one walk
+both finds the drift and names the store, and a combined hash would need a second walk to say which store.
+Stopped after the first differing checkpoint, as `ReplayDifference` does: every later tick follows from drifted
+state, and a fixed list keeps the comparison allocation-free. Took peer 0 as the reference because it already
+orders the turns (design section 8), which is what makes acceptance 5 - the three peers that agree are never
+named - a property of the check and not of the test.
+
+**Owner-open file changed:** `src/Economicon.Session/PublicAPI.Unshipped.txt` - the `PeerGroup`
+`CheckpointsCompared` and `Mismatches` entries and the `PeerHashMismatch` record struct, because a public type
+that is not declared there fails the build.
+
+**Follow-ups (not tasks):**
+
+- A world may hold two stores of one id only if the world builder allows it; the refusal compares the ordinal
+  lists pairwise, which is all a group needs. The richer refusal - different module lists, same stores - is T3.
+- `WorldHost` (session tests) builds one world per host: two worlds from one host throw on the duplicate metric
+  series. Its summary still says two worlds of one host are the same world twice; worth correcting when a task
+  next touches that file.
