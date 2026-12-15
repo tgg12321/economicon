@@ -30,6 +30,19 @@ public class ScenarioPackTests
     // pack, pack.json inside it and the line, and no path of the machine it was read on.
     private const string TheManifestThatStops = """{ "id": "broken", """;
 
+    // The def of the sample base pack that another of its defs names in a field of its own, and the change a
+    // pack loaded after it makes to take that def away: the reference is then to a def no pack of the load
+    // leaves, which is a fault of the pack that holds the reference.
+    private const string ThePackTheRemovalIsAbout = "sample";
+
+    private const string TheDefThatRefersToTheRemovedOne = "sample:thing-001";
+
+    private const string TheRemovalOfADefStillReferredTo = """
+        [
+          { "type": "sample:thing", "id": "sample:thing-002", "remove": { } }
+        ]
+        """;
+
     private static readonly DateTimeOffset Now = new(2026, 12, 14, 18, 0, 0, TimeSpan.Zero);
 
     private RunsFolder _runs = null!;
@@ -145,6 +158,44 @@ public class ScenarioPackTests
         Golden.Verify(output, "RunRefusedJson");
     }
 
+    /// <summary>
+    /// A pack that removes a def the pack before it still refers to: the load is refused with the fault that
+    /// names the pack and the file the reference is written in, the line it is on, and the def that holds it,
+    /// so a modder is told which of his defs to look at and not only which field. Nothing of the run is
+    /// written: the world is never built.
+    /// </summary>
+    [Test]
+    public void Run_WithAScenarioNamingAPackThatRemovesADefStillReferredTo_NamesTheReferringDef_AndBuildsNoWorld()
+    {
+        using var packs = PackFolder.Create();
+        using var scenarios = ScenarioFolder.Create();
+        var cutter = packs.Pack(
+            "cutter",
+            PackFolder.Manifest("cutter", dependencies: ThePackTheRemovalIsAbout),
+            ("defs/removes.json", TheRemovalOfADefStillReferredTo));
+        var path = scenarios.Write(ShelfScenario(
+            format: 3,
+            packs: $"{Named(BasePack.Folder)}, {Named(cutter)}",
+            defCount: DefsOfTheSamplePack,
+            thingCount: CountOfTheThing));
+
+        var exitCode = RunScenario(path, out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ContentFaults));
+            Assert.That(
+                error,
+                Does.Contain("missing-reference")
+                    .And.Contain(ThePackTheRemovalIsAbout)
+                    .And.Contain("things.json")
+                    .And.Contain(TheDefThatRefersToTheRemovedOne),
+                "the pack, the file, and the def whose field refers to what is gone");
+            Assert.That(output, Is.Empty);
+            Assert.That(TheFilesWrittenUnder(_runs), Is.Empty, "no world was built, so no run wrote anything");
+        });
+    }
+
     // A scenario file names a pack where it lies, so a folder of scenarios and packs is moved or checked out
     // anywhere and still loads (progress.md, the decision of this task).
     private static string RelativeToTheScenario(ScenarioFolder scenarios, string pack) =>
@@ -154,6 +205,11 @@ public class ScenarioPackTests
     // escape JSON reads a backslash as.
     private static string Named(string pack) =>
         FormattableString.Invariant($"\"{pack.Replace('\\', '/')}\"");
+
+    // Every file under the runs folder, however deep: a refused run leaves a folder of its own behind and
+    // nothing in it, so this is empty whenever no world was built.
+    private static string[] TheFilesWrittenUnder(RunsFolder runs) =>
+        [.. Directory.GetFiles(runs.Path, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)];
 
     /// <summary>
     /// A scenario of the sample pack's module and the shelf module, claiming the two numbers the shelf module
