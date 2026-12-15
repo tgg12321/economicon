@@ -57,14 +57,17 @@ the content fingerprint saves and replays carry), `m3-schema-session-checks` (6 
 **Missing:** rules running inside a world, hot reload, save remapping after a mod changes, a mod loader for
 C# mods (milestone 6). The command line cannot check a pack's defs yet (it reports "not checked").
 
-## Rendering (milestone 4: 4 of 12 child goals finished)
+## Rendering (milestone 4: 5 of 12 child goals finished)
 **Works and is tested**
 - Drawing through SDL's GPU layer (`SDL_gpu`) on all three systems and in the shipped build.
 - The renderer (`IRenderer`): 100,000 moving pictures at 1440p in about 3.5 ms against a 4 ms limit, with
   nothing allocated per frame; hidden images read back to pixels so tests and Claude can check them.
 - Publication: the sim hands 100,000 rows to the screen in about 0.4 ms and neither side waits.
 
-**In progress:** `m4-pack-art` (6 of 8: pictures from packs, PNG files). **New:** `m4-frame-pacing` (the
+- Pictures from content packs: mods replace or add pictures by name, loaded in the background with no
+  stutter; any drawn image saves as a picture file (`m4-pack-art`).
+
+**New:** `m4-frame-pacing` (the
 next frame starts while the graphics card draws the last; today the two take turns).
 
 **Missing:** the game host (the loop a real game runs), meshes and materials, the sample, the full frame
