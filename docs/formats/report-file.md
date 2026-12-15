@@ -108,6 +108,13 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
   },
   "brokenRules": [],
   "errors": [],
+  "bundle": {
+    "file": "failure.ebun",
+    "milliseconds": 6,
+    "reSimulations": 1,
+    "checkpointsCompared": 3,
+    "difference": null
+  },
   "hitchCapture": { "budgetMicroseconds": 13900, "limit": 64, "captured": 1, "total": 1 },
   "hitches": [
     {
@@ -141,6 +148,7 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
 | `invariants` | The rules the world is held to: `interval` is how many ticks apart it checked them (0 for a world that never did), `checks` is how many checks ran, the one that found a broken rule included, `total` is how many rules it has, and `registered` lists every one with its ID and the module that registered it, in the world's check order. `settings.checkInterval` says what the scenario asked for, which may be nothing; `interval` is what the world really did. |
 | `brokenRules` | The rules the world broke, in the check order of the check that found them: `invariant` is the rule's ID, `source` the part of the world it came out of, `module` that part's module, `tick` the tick, and `message` what was said. A number a tick could not hold is here as the engine's own rule `engine:overflow` broken, with the system it came out of as its `source` and the operation's own message (design section 5); the original exception is the inner one of the failure the world threw. A run with any of these and no error exits 1. |
 | `errors` | The engine errors the run met, each with the tick, the system, that system's module and what the exception said. A bug inside an invariant is one of these, and then `system` is that invariant's ID. A run with any of these exits 3. |
+| `bundle` | The failure bundle the run left (`failure-bundle-file.md`): `file` is its name in the run's folder, or `null` for a run every tick of which held. `milliseconds` is what writing it cost, `reSimulations` how many worlds the run played again to make it (none for a run that held, exactly one for a run that failed) and `checkpointsCompared` how many of the run's own checkpoints that world reached and matched on the way. `difference` is the first checkpoint it did not match, as the `tick` and the two hashes `recorded` (the run's) and `played` (the world played again), and `null` where it matched every one; a difference means the run's world is not a function of its inputs, and it does not change the run's exit code, which stays what the failure itself earned. |
 | `hitchCapture` | The budget a tick had to pass to be a hitch, how many hitches the report holds in full, how many it holds and how many there were in all. `null` for a run that captured no hitches at all (`--no-hitches`), and then `hitches` is empty. |
 | `hitches` | The ticks that went over the budget, in the order they came, the `limit` earliest of them. |
 
