@@ -186,6 +186,68 @@ public class CallCommandTests
         });
     }
 
+    // The whole point of an argument: one call puts the world where an agent wants to look at it.
+    [Test]
+    public void Call_OfRunTo_RunsTheServedWorldOnToTheTickItNames()
+    {
+        using var scenarios = ScenarioFolder.Create();
+        using var serving = StartServing(scenarios.Write(ChunkedSum), Now);
+
+        var exitCode = TheBinary(
+            ["call", ServedMethods.RunTo.Name, "--tick", "3", "--runs", _runs.Path], out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(Ok), error);
+            Assert.That(TheTickIn(output), Is.EqualTo(TickRunTo));
+            Assert.That(TheTickOf(serving), Is.EqualTo(TickRunTo));
+        });
+    }
+
+    // A method's arguments are checked here, not by the world: a call that cannot be answered is a mistake in
+    // the command line, and the shell is told what the method takes rather than left with a refusal.
+    [Test]
+    public void Call_OfAMethodWithoutTheArgumentItTakes_PrintsItsUsageLineAndExitsWithTheUsageCode()
+    {
+        var exitCode = TheBinary(["call", ServedMethods.RunTo.Name], out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+            Assert.That(error, Does.Contain("--tick").And.Contain(Verbs.Call.Usage));
+            Assert.That(output, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void Call_OfAMethodWithAnArgumentItDoesNotTake_PrintsItsUsageLineAndExitsWithTheUsageCode()
+    {
+        var exitCode = TheBinary(
+            ["call", ServedMethods.Tick.Name, "--tick", "3"], out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+            Assert.That(error, Does.Contain("--tick").And.Contain(Verbs.Call.Usage));
+            Assert.That(output, Is.Empty);
+        });
+    }
+
+    // A whole number is read before anything is connected to, so '--tick later' never reaches a world.
+    [Test]
+    public void Call_OfAMethodWithAnArgumentThatIsNotAWholeNumber_ExitsWithTheUsageCode()
+    {
+        var exitCode = TheBinary(
+            ["call", ServedMethods.RunTo.Name, "--tick", "later"], out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+            Assert.That(error, Does.Contain("later"));
+            Assert.That(output, Is.Empty);
+        });
+    }
+
     [Test]
     public void Call_WithNoMethod_ListsEveryMethodAServedWorldAnswersAndWhatEachTakes()
     {
@@ -237,7 +299,7 @@ public class CallCommandTests
         using var scenarios = ScenarioFolder.Create();
         using var serving = StartServing(scenarios.Write(ChunkedSum), Now);
 
-        var exitCode = TheBinary(["call", method, "--runs", _runs.Path], out var output, out var error);
+        var exitCode = TheBinary([.. TheCallOf(method), "--runs", _runs.Path], out var output, out var error);
 
         Assert.Multiple(() =>
         {
@@ -245,6 +307,25 @@ public class CallCommandTests
             Assert.That(TheResultIn(output).TryGetProperty("tick", out _), Is.True, output);
         });
     }
+
+    // One value per argument any served method takes, so every method in the list can really be asked for
+    // one. A method whose argument is not here fails the listing test rather than going untested.
+    private static readonly Dictionary<string, string> AValueFor = new(StringComparer.Ordinal)
+    {
+        [ServedMethods.TickToRunTo.Name] = "1",
+    };
+
+    // The command line that asks for this method, with a value for each argument it declares.
+    private static string[] TheCallOf(string method) =>
+    [
+        "call",
+        method,
+        .. ServedMethods.Named(method)!.Takes
+            .SelectMany(argument => new[] { $"--{argument.Name}", AValueFor[argument.Name] }),
+    ];
+
+    // Far enough on that a call reaching the wrong tick cannot pass for the right one.
+    private const int TickRunTo = 3;
 
     private const int FailsOnTheFirstTick = 0;
 

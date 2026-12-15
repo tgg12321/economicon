@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -27,6 +28,13 @@ public class ServeCommandTests
     // of them is a world nothing is advancing. Counted rather than timed, so the test asks the same of a
     // busy machine as of an idle one.
     private const int RequestsEnoughForATickToHaveRun = 12;
+
+    // Far enough ahead of a paused world that no step of these tests could have reached it by itself, and
+    // few enough ticks that running them is no slower than a step is.
+    private const int RunToTick = 5;
+
+    // A tick the world has gone by once it has run to RunToTick.
+    private const int ATickGoneBy = 2;
 
     // The only tick a world nothing has stepped was ever seen at.
     private static readonly int[] TickZeroAlone = [0];
@@ -147,6 +155,81 @@ public class ServeCommandTests
         {
             Assert.That(stepped, Is.EqualTo(Answered(1, """{"tick":1}""")));
             Assert.That(client.Call("world:tick", id: 2), Is.EqualTo(Answered(2, """{"tick":1}""")));
+        });
+    }
+
+    // A run-to is how an agent gets a world to the tick it wants to look at without sending a step a tick,
+    // so the tick it answers is the one it was asked for and not one more or one less.
+    [Test]
+    public void RunTo_ATickAheadOfTheWorld_RunsItOnToThatTickAndAnswersIt()
+    {
+        using var scenarios = ScenarioFolder.Create();
+        using var serving = StartServing(scenarios.Write(DiagLoad));
+        using var client = ControlCaller.ConnectTo(serving.Folder);
+
+        var ran = client.Call("world:run-to", arguments: TheTick(RunToTick));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ran, Is.EqualTo(Answered(1, $$"""{"tick":{{RunToTick}}}""")));
+            Assert.That(client.Call("world:tick", id: 2), Is.EqualTo(Answered(2, $$"""{"tick":{{RunToTick}}}""")));
+        });
+    }
+
+    // The world the request names is where it already is: the answer says so and nothing ran, which is what
+    // lets a script ask for a tick it may already have reached.
+    [Test]
+    public void RunTo_TheTickTheWorldIsAt_AnswersThatTickAndRunsNothing()
+    {
+        using var scenarios = ScenarioFolder.Create();
+        using var serving = StartServing(scenarios.Write(DiagLoad));
+        using var client = ControlCaller.ConnectTo(serving.Folder);
+
+        _ = client.Call("world:run-to", arguments: TheTick(RunToTick));
+        var again = client.Call("world:run-to", id: 2, arguments: TheTick(RunToTick));
+
+        Assert.That(again, Is.EqualTo(Answered(2, $$"""{"tick":{{RunToTick}}}""")));
+    }
+
+    // A world runs forward only: a tick behind it could be reached only by building the world again, so the
+    // request is refused and the world is left where it was rather than run on by mistake.
+    [Test]
+    public void RunTo_ATickTheWorldIsPast_IsRefused_AndLeavesTheWorldWhereItWas()
+    {
+        using var scenarios = ScenarioFolder.Create();
+        using var serving = StartServing(scenarios.Write(DiagLoad));
+        using var client = ControlCaller.ConnectTo(serving.Folder);
+
+        _ = client.Call("world:run-to", arguments: TheTick(RunToTick));
+        using var refused = JsonDocument.Parse(client.Call("world:run-to", id: 2, arguments: TheTick(ATickGoneBy)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                refused.RootElement.GetProperty("error").GetProperty("message").GetString(),
+                Does.Contain(ATickGoneBy.ToString(CultureInfo.InvariantCulture))
+                    .And.Contain(RunToTick.ToString(CultureInfo.InvariantCulture)));
+            Assert.That(client.Call("world:tick", id: 3), Is.EqualTo(Answered(3, $$"""{"tick":{{RunToTick}}}""")));
+        });
+    }
+
+    // Any client may send a request, so a run-to that names no tick is answered with what was wrong with it
+    // and not with a world that moved somewhere nobody asked for.
+    [Test]
+    public void RunTo_WithNoTickNamed_IsRefused_AndLeavesTheWorldWhereItWas()
+    {
+        using var scenarios = ScenarioFolder.Create();
+        using var serving = StartServing(scenarios.Write(DiagLoad));
+        using var client = ControlCaller.ConnectTo(serving.Folder);
+
+        using var refused = JsonDocument.Parse(client.Call("world:run-to"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                refused.RootElement.GetProperty("error").GetProperty("message").GetString(),
+                Does.Contain("tick"));
+            Assert.That(client.Call("world:tick", id: 2), Is.EqualTo(Answered(2, """{"tick":0}""")));
         });
     }
 
@@ -307,6 +390,9 @@ public class ServeCommandTests
 
         return [.. seen.Distinct()];
     }
+
+    // The arguments of a request naming one tick, as a client writes them.
+    private static string TheTick(int tick) => FormattableString.Invariant($$"""{"tick":{{tick}}}""");
 
     private static string Answered(int id, string result) =>
         FormattableString.Invariant($$"""{"jsonrpc":"2.0","id":{{id}},"result":{{result}}}""");

@@ -49,7 +49,7 @@ internal static class Verbs
             "call",
             "Asks the world an econ serve is holding to do one thing and prints the JSON it answered. With "
                 + "no method named, lists every method a served world answers and what each of them takes.",
-            "[<method>]",
+            "[<method> [--<argument> <value>]...]",
             [
                 VerbOption.Alone("--json", "Print the list of methods as JSON instead of as text."),
                 new("--run", "folder", "The run folder of the world to call, instead of the newest one being served."),

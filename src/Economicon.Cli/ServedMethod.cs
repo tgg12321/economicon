@@ -8,6 +8,6 @@ namespace Economicon.Cli;
 /// answers and a method <c>econ call</c> names cannot come apart.
 /// </summary>
 /// <param name="Name">The method name a request carries.</param>
-/// <param name="Takes">What the request's params must hold, or null where the method takes nothing.</param>
+/// <param name="Takes">The arguments the request's params must hold, in the order they are printed in.</param>
 /// <param name="Means">What asking for it does, in one line, and what the world answers.</param>
-internal sealed record ServedMethod(string Name, string? Takes, string Means);
+internal sealed record ServedMethod(string Name, IReadOnlyList<ServedArgument> Takes, string Means);

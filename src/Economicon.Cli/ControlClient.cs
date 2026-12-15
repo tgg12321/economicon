@@ -53,18 +53,22 @@ internal sealed class ControlClient : IDisposable
         new(Connect(endpoint, millisecondsToWait), token);
 
     /// <summary>Sends this request and reads the response to it, as the text of its JSON.</summary>
+    /// <param name="method">The method name the request carries.</param>
+    /// <param name="id">The id the response comes back under.</param>
+    /// <param name="arguments">The JSON object the request's params holds, or null for a method that takes nothing.</param>
     /// <exception cref="IOException">The exchange failed, or the host framed something that is not a response.</exception>
-    public string Call(string method, int id = 1)
+    public string Call(string method, int id = 1, string? arguments = null)
     {
-        Send(method, id);
+        Send(method, id, arguments);
         return Receive();
     }
 
     /// <summary>Sends a request without waiting for its response, so two clients can have one in flight at once.</summary>
-    public void Send(string method, int id)
+    public void Send(string method, int id, string? arguments = null)
     {
+        var parameters = arguments is null ? string.Empty : $",\"params\":{arguments}";
         var content = Encoding.UTF8.GetBytes(FormattableString.Invariant(
-            $$"""{"jsonrpc":"2.0","id":{{id}},"method":"{{method}}"}"""));
+            $$"""{"jsonrpc":"2.0","id":{{id}},"method":"{{method}}"{{parameters}}}"""));
         var header = Encoding.UTF8.GetBytes(FormattableString.Invariant(
             $"{LengthHeader}{content.Length}\r\nToken: {_token}\r\n\r\n"));
         _stream.Write(header);

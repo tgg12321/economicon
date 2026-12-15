@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers;
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 
 namespace Economicon.Cli;
@@ -23,13 +26,26 @@ internal static class CallCommand
         // not name is a mistake in the command line rather than a request a world would refuse.
         if (asked.Method.Length == 0)
         {
+            if (asked.Arguments.Count > 0)
+            {
+                error.WriteLine(
+                    $"'--{asked.Arguments[0].Name}' is an argument of a method, and no method was named. "
+                        + $"Usage: {Verbs.Call.Usage}.");
+                return ExitCode.UsageError;
+            }
+
             return ListTheMethods(asked.Json, output);
         }
 
-        if (ServedMethods.Named(asked.Method) is null)
+        if (ServedMethods.Named(asked.Method) is not { } method)
         {
             error.WriteLine(
                 $"No served world answers '{asked.Method}'. The methods are: {string.Join(", ", ServedMethods.Names)}.");
+            return ExitCode.UsageError;
+        }
+
+        if (!TheRequestsArguments(method, asked.Arguments, error, out var arguments))
+        {
             return ExitCode.UsageError;
         }
 
@@ -47,7 +63,7 @@ internal static class CallCommand
             return ExitCode.EngineError;
         }
 
-        return AskIt(folder, served, asked.Method, output, error);
+        return AskIt(folder, served, method.Name, arguments, output, error);
     }
 
     private static int ListTheMethods(bool asJson, TextWriter output)
@@ -62,17 +78,108 @@ internal static class CallCommand
 
         foreach (var method in ServedMethods.All)
         {
-            output.WriteLine($"{method.Name,-18} takes {method.Takes ?? "nothing"}");
+            output.WriteLine($"{method.Name,-18} takes {WhatItTakes(method)}");
             output.WriteLine($"  {method.Means}");
+            foreach (var argument in method.Takes)
+            {
+                output.WriteLine($"  --{argument.Name} <{argument.Kind}>: {argument.Means}");
+            }
         }
 
         return ExitCode.Ok;
+    }
+
+    private static string WhatItTakes(ServedMethod method) =>
+        method.Takes.Count == 0 ? "nothing" : string.Join(", ", method.Takes.Select(argument => "--" + argument.Name));
+
+    // Writes the params of the request to send out of what the command line gave, against what the method
+    // declares it takes, so a request only reaches a world when it is one that world can answer. False, with
+    // what was wrong on the error stream, where the command line did not give the method what it takes.
+    private static bool TheRequestsArguments(
+        ServedMethod method,
+        IReadOnlyList<(string Name, string Value)> given,
+        TextWriter error,
+        out string? arguments)
+    {
+        arguments = null;
+        foreach (var (name, _) in given)
+        {
+            if (!method.Takes.Any(argument => string.Equals(argument.Name, name, StringComparison.Ordinal)))
+            {
+                error.WriteLine(
+                    $"'{method.Name}' does not take '--{name}'; it takes {WhatItTakes(method)}. "
+                        + $"Usage: {Verbs.Call.Usage}.");
+                return false;
+            }
+        }
+
+        if (method.Takes.Count == 0)
+        {
+            return true;
+        }
+
+        var written = new ArrayBufferWriter<byte>();
+        using var writer = new Utf8JsonWriter(written);
+        writer.WriteStartObject();
+        foreach (var argument in method.Takes)
+        {
+            if (TheValueGivenFor(argument, given) is not { } value)
+            {
+                error.WriteLine(
+                    $"'{method.Name}' needs '--{argument.Name}': {argument.Means} Usage: {Verbs.Call.Usage}.");
+                return false;
+            }
+
+            if (!WriteTheValue(writer, argument, value, error))
+            {
+                return false;
+            }
+        }
+
+        writer.WriteEndObject();
+        writer.Flush();
+        arguments = Encoding.UTF8.GetString(written.WrittenSpan);
+        return true;
+    }
+
+    private static string? TheValueGivenFor(
+        ServedArgument argument, IReadOnlyList<(string Name, string Value)> given)
+    {
+        foreach (var (name, value) in given)
+        {
+            if (string.Equals(name, argument.Name, StringComparison.Ordinal))
+            {
+                return value;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool WriteTheValue(
+        Utf8JsonWriter writer, ServedArgument argument, string value, TextWriter error)
+    {
+        if (argument.Kind == ServedArgumentKind.Text)
+        {
+            writer.WriteString(argument.Name, value);
+            return true;
+        }
+
+        if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
+        {
+            error.WriteLine($"'--{argument.Name}' takes a whole number, and '{value}' is not one.");
+            return false;
+        }
+
+        writer.WriteNumber(argument.Name, number);
+        return true;
     }
 
     private static int AskIt(
         string folder,
         ConnectionFile served,
         string method,
+        string? arguments,
         TextWriter output,
         TextWriter error)
     {
@@ -80,7 +187,7 @@ internal static class CallCommand
         try
         {
             using var client = ControlClient.ConnectTo(served.Endpoint, served.Token);
-            response = client.Call(method);
+            response = client.Call(method, arguments: arguments);
         }
         catch (IOException cannotBeReached)
         {

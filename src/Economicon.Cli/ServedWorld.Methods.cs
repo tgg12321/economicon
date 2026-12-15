@@ -14,6 +14,7 @@ internal sealed partial class ServedWorld
     private (string Name, ControlMethod Method)[] TheMethodsOverTheRun() =>
     [
         (ServedMethods.Stop.Name, Stop),
+        (ServedMethods.RunTo.Name, RunTo),
         (ServedMethods.StateHash.Name, StateHash),
         (ServedMethods.Step.Name, Step),
         (ServedMethods.Tick.Name, Tick),
@@ -31,15 +32,29 @@ internal sealed partial class ServedWorld
         result.WriteEndObject();
     }
 
-    private void Step(in ControlRequest _, Utf8JsonWriter result)
+    // How an agent gets a world to the tick it wants to look at without sending a step a tick. A world runs
+    // forward only, so a tick already gone by cannot be reached from here and is refused rather than
+    // answered with a world that moved: the tick it is at is the tick it was asked for, or nothing changed.
+    private void RunTo(in ControlRequest request, Utf8JsonWriter result)
     {
-        if (!_run.AdvanceTick())
+        var tick = ControlArguments.WholeNumber(request, ServedMethods.TickToRunTo);
+        if (tick < _run.TicksRun)
         {
-            var failed = _run.Errors[^1];
             throw new InvalidOperationException(FormattableString.Invariant(
-                $"the world stopped at tick {failed.Tick}, in system '{failed.System}' of module '{failed.Module}': {failed.Message}"));
+                $"tick {tick} is behind the world, which is at tick {_run.TicksRun}; a world only runs forward."));
         }
 
+        while (_run.TicksRun < tick)
+        {
+            RunOneTick();
+        }
+
+        WriteWhereTheWorldIs(result);
+    }
+
+    private void Step(in ControlRequest _, Utf8JsonWriter result)
+    {
+        RunOneTick();
         WriteWhereTheWorldIs(result);
     }
 
@@ -49,6 +64,20 @@ internal sealed partial class ServedWorld
         // the tick the world stopped at, and nothing is served after that.
         _stopping = true;
         WriteWhereTheWorldIs(result);
+    }
+
+    // A tick that failed ends the request, not the serve: the client is told where the world stopped and
+    // the world stays there (.claude/rules/visibility.md: an error says which world, tick, system and module).
+    private void RunOneTick()
+    {
+        if (_run.AdvanceTick())
+        {
+            return;
+        }
+
+        var failed = _run.Errors[^1];
+        throw new InvalidOperationException(FormattableString.Invariant(
+            $"the world stopped at tick {failed.Tick}, in system '{failed.System}' of module '{failed.Module}': {failed.Message}"));
     }
 
     private void WriteWhereTheWorldIs(Utf8JsonWriter result)

@@ -8,6 +8,12 @@ internal sealed record CallOptions
     /// <summary>The method to ask for, or empty when the command line named none and asks for the list.</summary>
     public required string Method { get; init; }
 
+    /// <summary>
+    /// Every <c>--&lt;name&gt; &lt;value&gt;</c> the command line gave that is not an option of the verb
+    /// itself, in the order it gave them, to be read against what the method takes.
+    /// </summary>
+    public required IReadOnlyList<(string Name, string Value)> Arguments { get; init; }
+
     public required bool Json { get; init; }
 
     /// <summary>The run folder to call, or null to call the newest world being served.</summary>
@@ -38,6 +44,7 @@ internal sealed record CallOptions
     /// </summary>
     private sealed class Draft
     {
+        private readonly List<(string Name, string Value)> _arguments = [];
         private string _method = string.Empty;
         private bool _json;
         private string? _run;
@@ -73,27 +80,30 @@ internal sealed record CallOptions
                 return false;
             }
 
-            var value = options[at + 1];
+            Set(option, options[at + 1]);
             at += 2;
-            return Set(option, value);
+            return true;
         }
 
         /// <summary>The whole command line that was read.</summary>
         public CallOptions Whole() =>
-            new() { Method = _method, Json = _json, Run = _run, RunsFolder = _runsFolder };
+            new() { Method = _method, Arguments = _arguments, Json = _json, Run = _run, RunsFolder = _runsFolder };
 
-        private bool Set(string option, string value)
+        private void Set(string option, string value)
         {
             switch (option)
             {
                 case "--run":
                     _run = value;
-                    return true;
+                    break;
                 case "--runs":
                     _runsFolder = value;
-                    return true;
+                    break;
                 default:
-                    return false;
+                    // An option the verb itself does not take is an argument of the method, which is checked
+                    // against what that method declares once the command line has been read through.
+                    _arguments.Add((option[2..], value));
+                    break;
             }
         }
     }
