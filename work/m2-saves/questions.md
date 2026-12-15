@@ -66,3 +66,55 @@ sound and whose world is damaged lists like any other, and is refused when it is
 **Chosen:** The metadata read stops where the world's bytes begin. A damaged world is a refusal of the load,
 not of the listing.
 **To change it later:** Nothing would have to be undone: a caller that wants both already has the load.
+
+## A6 (T3, 2026-12-15): A module declares a store's version and registers one step per version it migrates
+**Question:** Which public calls does a module use to give a store a version and to register its migrations?
+**Options:** A version argument on the store-adding call with a single migration callback that branches on the
+old version (Realm's shape), or a separate version declaration plus one registered step per version (Room's
+shape). The first is one call but threads a version through four overloads and leaves every mod writing the
+same version-walking branch; the second lets the engine walk the chain and own the refusals, so a mod's step
+only knows the one shape change it makes. The full comparison and sources are the decision record in
+progress.md.
+**Chosen:** `VersionStore(store, version)` and `MigrateStore(store, fromVersion, migration)` on the module
+builder, beside `HashEvery`. A store nobody versions is at version 1, and the engine runs the steps oldest
+first.
+**To change it later:** Both calls are declared public API, so reshaping either is a public API change. The
+save format would not change: the head records the version each store was saved at, not the path it took to
+come up to date.
+
+## A7 (T3, 2026-12-15): A migration step takes the saved table and gives back the next version's table
+**Question:** What does a migration step receive and return?
+**Options:** Bytes in and bytes out would make every mod hand-parse the store's byte form. Handing the step the
+old table and the world's own store would let it write straight into the destination, but then a store two
+versions behind cannot be expressed, because the middle version has no store to write into. Handing it the old
+table and taking a table back lets steps chain, and the engine builds the first table from the saved bytes'
+self-describing header.
+**Chosen:** `TableStore StoreMigration(TableStore from)`. Each step's returned table is handed to the next, and
+the world's own store reads the last one's bytes, so the store itself is the final shape check and names itself
+when a step gives back the wrong shape. A step that gives back nothing is refused naming the store and the
+step.
+**To change it later:** The delegate is public API. The parameter is `TableStore` rather than `IStateStore`, so
+widening it to another kind of store later is a compatible change; narrowing it would not be.
+
+## A8 (T3, 2026-12-15): Migrations run inside the world's restore, behind a new restore call
+**Question:** Where do the saved versions reach the migration, given a snapshot's byte form carries none?
+**Options:** A member on the saved-state interface would mean every snapshot carries versions, and the snapshot
+reader is public and used by the CLI with no save head to read them from. A wrapper in the persistence assembly
+that migrated the bytes before handing them on would put the refusals outside the world, which is where every
+other store refusal lives and which has to refuse before any store changes.
+**Chosen:** A second public `World.Restore` overload that also takes one version per saved store; the one-argument
+call means the saved stores are at this world's own versions. The migration and its refusals live with the
+stores, so a refused restore still leaves the world exactly as it was.
+**To change it later:** The overload is public API. A snapshot file alone still carries no versions, so only a
+save migrates; adding them to the snapshot form would bump that format and re-record its goldens.
+
+## A9 (T3, 2026-12-15): A save's head is checked against the stores of the world it holds
+**Question:** How is a recorded version kept attached to the store it was saved beside?
+**Options:** The version list and the snapshot's store list are two lists written side by side, matched by
+position. Either a reader trusts the positions, or it checks the two lists against each other before using
+them.
+**Chosen:** Reading a save refuses a head whose store list disagrees with the stores of the world the save
+holds, by count or by position, naming both stores or both counts. The versions are only used after that
+check, so a version can never be applied to the store beside the one it belongs to.
+**To change it later:** Nothing would have to be undone; the check is one method of the save reader with its
+own two tests.

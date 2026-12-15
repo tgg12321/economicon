@@ -253,3 +253,124 @@ out parameter for the session: a value with two named properties reads better at
   `On_ASmallTarget_ReportsTheSdlTheBackendTheDeviceAndTheSize` at 3.3s, each in a different run, each passing
   on the next; the gate was green three times out of six. The same ceiling problem T1's entry already notes,
   now across three more projects. None of them touches this task.
+
+## 2026-12-15 — T3: a store's version, and running a mod's own migration
+
+Every store a module registers now carries a version, a save records one per store, and a module registers a
+migration from one version to the next through the same public call the engine uses. A save whose store is
+behind the running build is brought up to date by that module's own steps before the world reads the bytes.
+
+- `ModuleBuilder.VersionStore(IStateStore, int)` and `ModuleBuilder.MigrateStore(TableStore, int fromVersion,
+  StoreMigration)` are the two new public calls; `StoreMigration` is a delegate taking the saved table and
+  giving back the table of the next version. A store nobody versions is at version 1.
+- `StoreVersions` (internal, `src/Economicon.Sim/StoreVersions.cs`) holds the declared version per store and the
+  steps per store indexed by the version each reads, refuses what no world can be built from at build time, and
+  brings the saved bytes up to date at restore. `World.Restore(ISavedWorldState, ReadOnlySpan[int])` is the new
+  public overload the versions arrive through; `Restore(saved)` means "the saved stores are at this world's own
+  versions".
+- `TableStore.OfTheFormIn(id, bytes)` rebuilds a table from the saved bytes' own self-describing header, so a
+  step is handed a real `TableStore` and gives one back. Both `TableStore` constructors are public, so a mod can
+  build the reshaped table its step needs.
+- `SavedStoreVersion.AllOf(World)` is what a save writer asks for the version list, and `Save.Read` now refuses
+  a head whose store list disagrees with the stores of the world the save holds, by count or by position, so a
+  version is never applied to the store beside it.
+- `testmods/TestMod`'s stockroom is version 2: one column at version 1, two at version 2 (crates, and what each
+  shelf took in), with a step from version 1 that fills the new column from the crates it finds. The module's
+  `StoreVersion` init property keeps every existing TestMod test and golden at version 1.
+
+### Decision: How a store declares its version and how its migrations are registered and run (T3, 2026-12-15)
+**Options:**
+- *A version argument on `AddTableStore`, and one callback per store branching on the old version*, the shape
+  Realm/Atlas Device SDKs use: the schema version sits in the configuration and a single `MigrationCallback`
+  receives `oldSchemaVersion` and walks it with `if (oldSchemaVersion` under `2) …`. One registration call, but
+  the version has to be threaded through all four `AddTableStore` overloads and every call site, and every mod
+  rewrites the same version-walking `if` chain; two mods' stores cannot be versioned by the same helper.
+- *A separate declaration call plus a chain of one-step migrations*, the shape Room uses: the version is one
+  number on the database and each `Migration` "explicitly defines a migration path between a `startVersion` and
+  an `endVersion`", registered with `.addMigrations(MIGRATION_1_2, MIGRATION_2_3)`. The engine walks the chain;
+  a step only has to know the one shape change it makes. Room refuses a save with no path (an
+  `IllegalStateException`) rather than guessing, and its only alternative, `fallbackToDestructiveMigration()`,
+  "permanently deletes all data" — not an option for a save file.
+
+**Sources:** https://developer.android.com/training/data-storage/room/migrating-db-versions (Room: version on
+`@Database`, `addMigrations`, a path between a start and an end version, refusal when none exists, destructive
+fallback). https://www.mongodb.com/docs/atlas/device-sdks/sdk/dotnet/model-data/change-an-object-model.md
+(Realm .NET: schema version in the configuration, one `MigrationCallback` branching on `oldSchemaVersion`,
+"Migrations must update a realm to a higher schema version", the dev-only `ShouldDeleteIfMigrationNeeded`).
+
+**Chosen:** Room's shape, as two calls beside `HashEvery`: `VersionStore(store, version)` and
+`MigrateStore(store, fromVersion, migration)`. A step is one function of one shape change, which is what a mod
+author can write and test on its own, and the engine owns the walking, so the refusals (a version newer than
+this build's, a gap in the chain) are the engine's and are the same for the base game and a mod. The chain runs
+oldest step first, each step's returned table handed to the next with no serialization in between, and the
+world's own store does the final shape check when it reads the bytes — so a step that returns the wrong shape
+is refused by the store it was for, naming it. Refusals come before any table is built, so a save that cannot
+be brought up leaves the world exactly as it was, as the rest of `Restore` already promises.
+**Cost of changing it later:** `VersionStore` and `MigrateStore` are declared public API, so dropping or
+reshaping either is a public API change. Moving from a chain to a single branching callback would keep the
+declaration call and change only the migration one; the save format does not change either way, because the
+head records a version per store and not the path it took.
+
+**Evidence.** `GREEN in 48.5s` (`[ok] build 25.6s`, `[ok] tests (fast) 20.5s`, `[ok] guard scan 2.3s`). Tests,
+by acceptance item:
+- *Declaring a version through the module API* — `StoreVersionTests` (6): a store nobody versions is at 1, a
+  versioned one reports its number, and a world refuses two versions for one store, a version under 1, and a
+  version or a migration for a store no module registered.
+- *Running the chain* — `StoreMigrationTests` (8), notably
+  `Restore_OfAStoreTwoVersionsBehind_RunsBothStepsInOrder`, whose two steps are "times ten" then "plus one" so
+  the expected values come out only in that order and only when both run — swapping them or dropping either
+  fails it. `Restore_OfAStoreWhoseStepGivesBackAnotherShape_IsRefusedByTheStoreItself` proves the world's own
+  store is the final shape check.
+- *Refusals naming the store and both versions* —
+  `Restore_OfAStoreSavedAtANewerVersionThanTheBuilds_IsRefusedNamingBothVersions` and
+  `Restore_OfAStoreWithAStepOfItsChainMissing_IsRefusedNamingBothVersions`, one test each, as the item asks.
+  The second was mutation-checked: it was red first because the message named the loop's step rather than the
+  version the save holds.
+- *A save records every store's version* — `SaveStoreVersionTests` (4):
+  `AllOf_TheStoresOfAWorld_GivesEachAtTheVersionItsModuleDeclared`,
+  `Load_OfASaveWhoseStoreIsAVersionBehind_RunsTheModulesMigration`, and the two head/world disagreement
+  refusals (another store, fewer stores).
+- *A mod's own store, through the public API alone* — `tests/Economicon.Cli.Tests/StockroomSaveTests.cs`:
+  `Load_OfASaveOfTheModsStockroomAVersionBehind_RunsTheModsOwnMigration` writes a save of a world of
+  `StockroomModule` at version 1 advanced to tick 7 (three deliveries, crates 3, 6, 9, 12), loads it with
+  `SaveReader.Load` into a world whose `StockroomModule` is at version 2, and asserts both columns hold what
+  the mod's step defines and the save's head still records version 1.
+  `Advance_OfAWorldLoadedFromASaveAVersionBehind_DeliversIntoTheMigratedStore` then runs the loaded world on to
+  its next delivery and asserts both columns grow, so the migrated bytes really are in the world's own store
+  and not in a scratch table.
+
+**Looked at, not only tested.** `econ run scenarios/core-load.json --snapshot` ("Ran 'engine:core-load': 200 of
+200 ticks of 13 systems, seed 1. Pass.") and then `econ inspect` on the run's `world.snapshot` with `--json`,
+which lists the six stores in the world's store order: `engine:core-load-extent`, `-field`, `-level`, `-total`,
+`-weight`, `engine:entity-ids`. That order is the order a save's version list is written in, which is exactly
+what the new head check guards, so the list an agent reads and the list a save records cannot drift apart
+silently. No verb loads a save and `econ inspect` takes a snapshot, not a save (goal.md puts save queries and a
+loading verb in other goals), so store versions have no CLI surface of their own in this goal;
+`StockroomSaveTests` is the in-process stand-in, and it drives the mod through nothing but the public API.
+
+**Reasons for the notes for review.**
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: the task's second item asks for the module API to declare a
+  version and register a migration, so `VersionStore`, `MigrateStore`, `StoreMigration`,
+  `World.StoreVersionAt` and the `World.Restore` overload that takes the versions are declared public API.
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt`: one line, `SavedStoreVersion.AllOf(World)`, the call a
+  save writer asks for the version list of a world (it replaces a test-only helper that hard-coded version 1).
+- `tests/Economicon.Persistence.Tests/Save.Bytes.verified.txt` is T2's note, already reasoned in T2's entry;
+  this task did not touch it.
+
+**Routine choices.** `TableStore` rather than `IStateStore` as the parameter of `MigrateStore`: only a table
+store's byte form can be rebuilt into a table today, so taking the narrower type refuses the rest at compile
+time instead of at load. An init property `StoreVersion` on `StockroomModule` over a second module: existing
+TestMod tests and goldens stay at version 1 untouched. Two `SnapshotHost`s per persistence test that builds two
+worlds: one host's metric sampler refuses a second world of the same series names.
+
+**Follow-ups (not tasks).**
+- A snapshot file on its own carries no store versions (they live in the save's head), so only an `.esav` save
+  migrates. A snapshot restored directly is taken to be at this build's versions. Adding versions to the
+  snapshot byte form would bump its format and re-record its goldens; T4's ID table work is where that would be
+  decided if it is ever wanted.
+- Nothing checks that the module declaring a version or a migration is the module that registered the store, so
+  one mod could version another's store. goal.md puts "a mod removing or replacing another module's migration"
+  out of scope, so ownership is left for whoever adds mod permissions.
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt` had been re-sorted wholesale by the tooling in the third
+  commit; `b3b43b81` put it back in its own order with only the one new line added, so the file's diff is one
+  line.
