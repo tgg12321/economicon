@@ -15,7 +15,9 @@ Input: `work/$ARGUMENTS/goal.md`, written by the owner. Never edit goal.md.
    made* and *Approach*; what goal.md lists under *Owner decides* is never decided by an agent.
 3. Split the work into **6 to 8 tasks** (a goal that truly needs more may have up to 10; say why in
    progress.md). A task is a coherent piece of behavior one session finishes in about 30 to 45 minutes: up to
-   five acceptance criteria, related changes grouped together. Every task pays a fixed cost (a fresh session,
+   five acceptance criteria, related changes grouped together. A small task (one or two criteria, about 15
+   minutes) is fine when it stands on its own; the session may pair it with the next small task in the same
+   area, so order such tasks next to each other. Every task pays a fixed cost (a fresh session,
    reading the goal, the checks), so a task that is only a test, a doc record or a single helper belongs
    inside the task whose behavior it proves. Fold the recurring pieces in too: measuring a new speed scenario
    and recording its first baseline go with the work they measure, a spike goes with the first task that uses
