@@ -91,7 +91,7 @@
         "`testmods/TestMod`'s tunable is set through `econ call` and takes effect on the next tick"
       ],
       "depends": ["T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

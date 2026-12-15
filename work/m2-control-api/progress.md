@@ -442,3 +442,73 @@ chunked sum, because a picture needs a grid store and that scenario has none. Ne
   write; a `--summary-only` argument would be a line, but no caller wants it yet.
 - The two colour mappings a field image can use are not selectable over the API: the request draws with the
   rasterizer's default. When a mod can register a mapping, the request should take its name.
+
+## 2026-12-15 — T6: setting a tunable and submitting a command over the API
+
+Two requests that change a served world, both down the one command path the run already records:
+
+- `world:set-tunable --tunable <pack:name> --type whole|rate --value <n>` builds the engine's own
+  `engine:set-tunable` command (`SetTunable.Of`) and submits it, so the next tick applies it before the systems
+  that read the tunable run.
+- `world:submit-command --command <pack:name> --payload <hex>` submits one command of a type the world
+  registered, with its payload in the same hexadecimal a scenario file writes one in.
+- Both answer `{"tick", "queuedForTick", "slot", "sequence"}`: where the world is, the tick that will apply the
+  order, and the slot and sequence the run's report and its refusals name it by. `tick` keeps meaning "where the
+  world is", as every other served method uses it.
+- Both refuse up front, in the engine's own words: an unknown tunable (`engine:no-such-tunable`), the wrong kind
+  of value (`engine:tunable-wrong-type`), a value outside the range (`engine:tunable-out-of-range`), a command
+  type no module registered, bytes that are not that type's input, and text that is not hexadecimal. A command
+  rejected inside a tick is a silent no-op, so a request the world would reject a tick later is answered now.
+- `ScenarioRun.Submit` is the one way an outside order reaches the run: it submits through the session and
+  counts the order in the run's tally, so `report.json`'s `commands.submitted` stays right whoever sent it.
+  `PlaySession.Submit` now returns the tick it sent for, rather than the serve duplicating its private
+  `TargetTick()`.
+- `WhatTheWorldRegistered` holds the registration lookups the scenario file's scripted orders and the control
+  client's requests both need (`ScriptedCommands`' private copies are deleted). Its two list methods are
+  bounded by the scenario's page size and say how many there are in all.
+
+**Evidence.** `GREEN in 36.1s` (build 11.1s, tests (fast) 22.5s, guard scan 2.5s). New tests in
+`tests/Economicon.Cli.Tests/ServedOrdersTests.cs` (9, all passing):
+`SetTunable_OfTheModsTunable_ChangesWhatTheNextTickDoes`,
+`SetTunable_OfWhatTheWorldWouldRefuse_IsRefusedWithTheEnginesOwnReason` (3 cases),
+`SubmitCommand_OfTheModsCommandType_LandsInTheNextTick_WhichAppliesIt`,
+`SubmitCommand_OfWhatTheWorldCannotApply_IsRefused_AndNothingIsQueued` (3 cases), and
+`TheOrdersAClientSends_AreInTheRunsRecording_WhichPlaysBackToTheSameState`, which sets the mod's tunable,
+submits its dispatch, steps, asks for the state hash, then replays the run's recording and compares `finalHash`
+to it.
+
+**Looked at it, not only the tests.** Served `engine:autosave-load` and `engine:turn-order` from a real
+`econ serve` (the two engine modules that register a tunable and a command type; `testmods/TestMod` is reachable
+only from a test catalog until the mod loader exists, M6) and drove the real `econ call`:
+
+- `world:set-tunable --tunable engine:autosave-fill-step --type whole --value 13` →
+  `{"tick":0,"queuedForTick":0,"slot":0,"sequence":0}`, exit 0.
+- the three refusals → exit 3 each, e.g. `9999999 is outside tunable 'engine:autosave-fill-step', which holds 1
+  to 1000000 (engine:tunable-out-of-range).`
+- `world:submit-command --command engine:turn-order-mark --payload 03000000` →
+  `{"tick":0,"queuedForTick":0,"slot":0,"sequence":1}`; an unknown type names what the world does register
+  (`engine:turn-order-mark, engine:set-tunable`), `0300` is refused as 2 bytes, `zz` as not hexadecimal.
+- `world:step` → tick 1, `world:state-hash` → `f9b666bd289c80f6`, `report.json`'s tally
+  `submitted: 2, applied: 2, rejected: 0`, and `econ replay replay.erpl --threads 1 --json` →
+  `"pass": true, "finalHash": "f9b666bd289c80f6"`. The serve and the replay of its own recording agree.
+
+**Routine choices.** Chose a hexadecimal payload over a JSON object per command type: a scenario file already
+writes one that way (`ScenarioFile.Commands`), and nothing can read a type's fields until command types carry a
+text form. Chose refusing up front over queuing and letting the tick reject: a queued order's rejection reaches
+the run's report, not the client that asked. Chose growing `ScenarioRun.Submit` over exposing its command tally:
+the tally stays inside the run, so no caller can submit without being counted.
+
+**Notes for review.** `src/Economicon.Session/PublicAPI.Unshipped.txt` changed because `PlaySession.Submit`
+now returns the tick it sent for, which is what the answer tells the client; existing callers are unaffected.
+`tests/Economicon.Cli.Tests/CallCommandTests.cs` changed because its one serve asks every listed method, so its
+world now also loads the dispatch desk, the module with a tunable and a command type the two new methods need.
+(`src/Economicon.Net/PublicAPI.Unshipped.txt` is T1's, already explained in its entry.)
+
+**Follow-ups.**
+
+- A `rate` tunable can be set, but no module in the repo registers one, so only the wrong-kind refusal is
+  tested. When one exists, add the happy path. The client sends a rate as its raw fixed-point number (A9).
+- Orders always come from the first player slot (A10). A serve that hosts more than one client needs `--slot`.
+- `ScenarioRun.cs` was one line under the 400-line guard, so `Submit` and `PageSize` went into
+  `ScenarioRun.Orders.cs` with the run's other order code. The main partial is at 399 lines: the next thing
+  added to it has to split it.
