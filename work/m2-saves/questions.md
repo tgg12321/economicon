@@ -118,3 +118,56 @@ holds, by count or by position, naming both stores or both counts. The versions 
 check, so a version can never be applied to the store beside the one it belongs to.
 **To change it later:** Nothing would have to be undone; the check is one method of the save reader with its
 own two tests.
+
+## A10 (T4, 2026-12-15): Owner review: a save whose world grouped its entities differently is refused
+
+**Question:** A save holds the same stores as the running world but its world grouped those components into
+other archetypes (one archetype of two components where this world has two of one each, or the reverse). Load
+it by moving the rows between tables, refuse it, or record the grouping in the save so the two can be compared?
+
+**Options:**
+- *Refuse it, reading the grouping off the entity IDs the rows already carry* (chosen). The save records no
+  table layout, but each component's rows come under their entity IDs, and two rules hold for any world: the
+  components of one archetype hold a row for each of its entities, and an entity has a row in one archetype
+  only. Checking both over the bytes a restore has already read catches every regrouping of a non-empty
+  archetype, needs no byte added to the format and no new allocation, and names the stores it parts over.
+- *Move the rows between tables.* A remap would have to rebuild each table from rows scattered over several
+  saved components, re-sort them, re-point every entity's location and keep the spawn order the run had, all
+  while the save says nothing about which world the rows came from. It would also quietly change what a load
+  means: a world with other systems over other archetypes would be fed rows its systems never wrote.
+- *Record the archetype layout in the save.* Exact and would let a future build remap, but it adds a block to
+  a format this goal froze in T1, re-records the save golden and the snapshot goldens, and widens the saved
+  state interface that `World.Restore` reads.
+
+**Chosen:** refuse, with the layout recovered from the entity IDs. The refusal names both stores it parts over
+and says which rule it broke, so a modder who splits or merges an archetype between versions is told what
+happened rather than given a world holding other entities than the one that was saved.
+
+**To change it later:** recording the layout stays open and would be additive: a new block in the save, the
+goldens re-recorded, and these two checks replaced by a comparison against what the save records. The refusals
+themselves are tested by behaviour, not by message, so a later remap would delete two tests, not rewrite the
+rest.
+
+## A11 (T4, 2026-12-15): Matching stores by name is proven with a stand-in save, not a hand-built file
+
+**Question:** T4 asks for a test where a world's dense store IDs differ from the save's. No build of the engine
+can write such a save: `WorldStores.Of` sorts stores by their string IDs, so two worlds with the same stores
+number them alike, and `WorldSnapshot` builds the save's ID table from the writing world's own store order.
+Where should the differing numbering come from?
+
+**Options:**
+- *A saved state whose store order the test sets, at the `ISavedWorldState` boundary the remap reads*
+  (chosen). `SavedWorldState.Reversed()` hands `World.Restore` the same stores under the opposite numbers,
+  which is exactly what a save from another build or another sort order would look like.
+- *Byte surgery on a real save.* Rewriting the ID table section and reordering the store blocks of a written
+  `.esav`, past the head's own checks, would test the surgery as much as the remap, and would have to be
+  rewritten whenever the format grows.
+
+**Chosen:** the boundary. `SavedWorld` takes each store's name from the save's ID table section
+(`section.NameAt`), so the names the remap pairs on are the ID table's; a real save written and read back
+through `SaveWriter`/`SaveReader` then checks the whole chain store for store
+(`Load_IntoAFreshlyBuiltWorldOfTheSameModules_GivesTheSavedWorldsStateHash`), and the reordered cases are
+driven through the interface that chain feeds.
+
+**To change it later:** if a build ever writes stores in another order, the same tests apply unchanged; only a
+save fixture would be added.

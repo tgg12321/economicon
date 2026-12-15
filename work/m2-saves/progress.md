@@ -374,3 +374,124 @@ worlds: one host's metric sampler refuses a second world of the same series name
 - `src/Economicon.Persistence/PublicAPI.Unshipped.txt` had been re-sorted wholesale by the tooling in the third
   commit; `b3b43b81` put it back in its own order with only the one new line added, so the file's diff is one
   line.
+
+## 2026-12-15 — T4: Remap a save through its ID table into a world that registers the same stores differently
+
+**What changed.** A restore no longer trusts the place a store sits at. `World.Restore` now pairs the world's
+stores with the saved state's by name (`SavedOrderOfThisWorldsStores` in `src/Economicon.Sim/World.Restore.cs`,
+a reused `int[] _savedOrder` holding, per store of this world, where the saved state keeps it), and every read
+of the restore goes through that map: the bytes, the written marks, the store versions
+(`StoreVersions.BroughtUpToDate`) and the hash trail. `HashTrail.ResetTo(saved)` was by place too and is
+replaced by `RestoredFrom(order, bytes)` plus `ResetToWhatWasRestored()`, so a reordered or migrated save
+hashes the bytes each store actually took. A save naming a store this world has not, naming one twice, or
+missing one the world has is still refused naming that store.
+
+On top of that, a restore now refuses a save whose world grouped the same components into other archetypes
+(`RefuseEntitiesGroupedIntoOtherArchetypes`), the case `m2-snapshots` left as a follow-up ("accepted silently
+... this is the case m2-saves has to refuse"). See the decision below.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` → `GREEN in 48.2s` (build 24.8s, tests (fast) 21.0s,
+guard scan 2.4s). Tests, red before each fix and green after:
+- `tests/Economicon.Sim.Tests/WorldRestoreRemapTests.cs` (new, 7):
+  `GetStore_OfWorldsWhoseModulesRegisteredTheSameStoresInOppositeOrders_NumbersThemAlike`,
+  `Restore_OfAStateWhoseStoresComeInAnotherOrder_LeavesEveryStoresHashTheOneItWasSavedUnder` (checked right
+  after the restore, before any tick), `..._LeavesTheStateHashTheSavedWorldsOwn`, the three refusals
+  (`...NamingAStoreTheWorldHasNot`, `...WithoutAStoreTheWorldHas`, `...NamingOneStoreTwice`) and
+  `Restore_OfAStateWhoseStoresComeInAnotherOrderAfterWarmUp_AllocatesWhatAnInOrderLoadDoes`.
+- `tests/Economicon.Sim.Tests/StoreMigrationTests.cs`:
+  `Restore_OfAStoreOneVersionBehind_LeavesTheStateHashTheMigratedStoresOwn` caught the second by-place bug
+  (the trail hashed the pre-migration bytes); reverting the `HashTrail` fix alone makes it fail
+  (`Failed: 1, Passed: 15`).
+- `tests/Economicon.Sim.Tests/WorldRestoreGroupingTests.cs` (new, 3): the merge direction
+  (`Restore_OfAStateWhoseArchetypesThisWorldHasAsOne_IsRefusedNamingBothStores`), the split direction
+  (`..._OfAStateWhoseArchetypeThisWorldHasAsTwo_...`) and the world that groups them alike loading as before
+  (`Restore_OfAStateOfTheSameArchetypes_LeavesTheWorldTheSavedWorldsEntities`). Before the fix both refusal
+  tests failed with "Expected: ByteFormatException But was: null" — the save was accepted silently.
+- `tests/Economicon.Persistence.Tests/SaveReaderTests.cs`:
+  `Load_IntoAFreshlyBuiltWorldOfTheSameModules_GivesTheSavedWorldsStateHash` now also asserts every store's
+  hash store for store (`WorldLook.HashesOfTheStores`), so the real save path — ID table section →
+  `SavedWorld.StoreIdAt` → the remap — is checked by name and not only by the one hash the world comes to.
+- The restore, migration and snapshot tests together: `Failed: 0, Passed: 43` after the change.
+
+**Allocation.** The remap allocates nothing of its own: `_savedOrder` is one array per world, reused by every
+restore, and the grouping checks walk spans. The allocation test compares a reversed load against an in-order
+load and asserts the two are equal rather than asserting zero, because a load allocates ~96 bytes in
+`EntityIdAllocator.ReasonTheFreeSlotsAreNotTheEvenOnes` (a `new bool[]` per call, documented there as a cost a
+restore, never a tick, may pay). That is the load's stated bound, and the remap stays inside it.
+
+### Decision: how a save whose entities are grouped into other archetypes is handled (T4, 2026-12-15)
+
+**Options:**
+- *Refuse it, with the grouping read off the entity IDs the rows already carry.* The snapshot records no table
+  layout (goal.md, Risks: "The snapshot records no table layout"), but each component's rows come under their
+  entity IDs, and `Component.CheckItCanBeRestoredFrom` has already read where those IDs sit by the time the
+  stores are written. Two rules hold of any world the engine can build (design section 6): the components of
+  one archetype hold a row for each of its entities, and an entity has a row in exactly one archetype. Checking
+  both over the bytes catches every regrouping whose archetypes hold a row — the merge direction fails the
+  first rule (two components of one table bring different ID spans), the split direction fails the second (an
+  entity has a row in the rows of two tables this world keeps apart). Cost: O(T·R) over a world of T tables and
+  R rows, since each pair of tables walks only its own two tables' rows; no array, no allocation.
+- *Move the rows between tables (a remap).* Would have to rebuild each table from rows scattered over several
+  saved components, re-sort them, re-point every entity's location and preserve spawn order, with nothing in
+  the save saying which world the rows came from. It also changes what a load means: a world whose systems
+  query other archetypes would be fed rows its systems never wrote.
+- *Record the archetype layout in the save.* Exact, and would leave a later remap open, but it adds a block to
+  the format T1 froze, re-records `Save.Bytes.verified.txt` and the snapshot goldens, and widens
+  `ISavedWorldState`.
+- *Rejected outright: "rows must equal the live entity count".* `m1-entities` has a known orphan-ID case
+  (32 live IDs, 4 rows) that `m2-snapshots` deliberately round-trips, so such a rule would refuse valid saves.
+
+**Sources:** the repo itself, read this session — `src/Economicon.Sim/EntityTables.cs` (tables sorted by their
+components' IDs, `Restore(ArchetypeTable, ReadOnlySpan<EntityId>)` taking the IDs from whichever component is
+read first and never checking the rest), `src/Economicon.Sim/Component.ReadBytes.cs` (`RestoredRows` already
+holding each table's row count and the offset of its IDs), `src/Economicon.Persistence/WorldSnapshot.cs:45-55`
+(the ID table built from the writing world's store order, nothing about archetypes) and
+`work/m2-snapshots/progress.md:2325` (the follow-up naming this as the case to refuse). The experiment was the
+TDD cycle itself: both directions were accepted silently before the change and refused after it.
+
+**Chosen:** refuse, reading the layout off the entity IDs. It costs no format change, no allocation and no new
+saved state, and it turns a silent wrong load into a refusal that names both stores and the rule it broke. The
+one case it cannot see is a regrouping where every regrouped archetype is empty, and there the two states are
+equal anyway: no rows move. Recording the layout stays available later and would be additive
+(questions.md A10).
+
+**Acceptance item 2's premise.** The item asks for a test-only module whose registration order gives a world
+different dense store IDs from the save's. No such world exists: `WorldStores.Of` sorts the stores by their
+string IDs, so registration order cannot change a dense store ID, and `WorldSnapshot` numbers a save's stores
+as the writing world did. The item is met in two parts instead —
+`GetStore_OfWorldsWhoseModulesRegisteredTheSameStoresInOppositeOrders_NumbersThemAlike` proves the premise
+false (the two worlds number the stores alike), and the remap is proven against a saved state whose own
+numbering is the opposite of the world's, handed in at the `ISavedWorldState` boundary that `SavedWorld`
+implements over the save's ID table (questions.md A11).
+
+**Looked at, not only tested.** `econ run scenarios/core-load.json --snapshot --runs tmp/t4-look` ("Ran
+'engine:core-load': 200 of 200 ticks of 13 systems, seed 1. Pass.") and then `econ inspect` on that run's
+`world.snapshot` with `--json`, which lists each store by its string ID with its hash
+(`engine:core-load-extent 0xB64A5150E88553C0`, `-field`, `-level`, `-total`, `-weight`,
+`engine:entity-ids 0xD896D6612BBA3B1D`) and, under `idSections`, the one section `engine:stores` with its six
+names. That is the pairing the remap now does, visible from the CLI: the names a save carries beside the hash
+each store must come back at. No verb loads a save (goal.md leaves a loading verb to another goal), so the
+refusals have no CLI surface in this goal; their messages name the stores and the rule, which the tests assert.
+
+**Reasons for the notes for review.** All three are T1–T3's and were reasoned in those entries; this task
+touched none of them (`src/Economicon.Sim/PublicAPI.Unshipped.txt` and
+`src/Economicon.Persistence/PublicAPI.Unshipped.txt` are T3's declared API, and
+`tests/Economicon.Persistence.Tests/Save.Bytes.verified.txt` is T1/T2's golden). T4 added no public API: the
+remap and both grouping checks are internal to the restore.
+
+**Routine choices.** A `ref struct SavedBytes` parameter object over passing `(saved, migrated, savedOrder)` to
+every check: three checks now read a store's bytes the same way, and one type says why they travel together.
+`Component.RestoredIdsIn(table, bytes)` reading the rows `CheckItCanBeRestoredFrom` already measured, over a
+second pass of the bytes: the offsets are there, so the checks are a span cast.
+`internal ReadOnlySpan<ArchetypeTable> EntityTables.Tables` over exposing `_tables`: the restore needs the
+tables in visit order and nothing else.
+
+**Follow-ups (not tasks).**
+- The grouping checks cannot see a regrouping in which every regrouped archetype is empty. Benign: with no
+  rows to move, the saved and the running state are equal.
+- `tests/Economicon.RenderSmoke.Tests/SmokeRunTests.cs` had two tests over the 3 s fast-test limit (3.4 s,
+  4.3 s) on the first check of this session, on untouched `main` commits; re-running that project alone gave
+  `Passed: 9, Duration: 840 ms` and every check since has been green. A cold-start device-init flake on a busy
+  PC, worth watching if it comes back.
+- A load allocates ~96 bytes in `EntityIdAllocator.ReasonTheFreeSlotsAreNotTheEvenOnes`. Deliberate and
+  documented, but if the load budget in T10 ever needs it, that array could be a reused field.
