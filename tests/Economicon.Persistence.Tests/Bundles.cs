@@ -1,6 +1,7 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers.Binary;
+using System.Text;
 
 namespace Economicon.Persistence.Tests;
 
@@ -22,6 +23,9 @@ internal static class Bundles
     /// version, which is where a refusal reads them from.
     /// </summary>
     internal const int SimulationVersionAt = VersionAt + sizeof(byte);
+
+    /// <summary>The kind byte a chunk of the run's own replay carries, the first chunk a bundle holds.</summary>
+    internal const byte ReplayChunkKind = 1;
 
     /// <summary>The run every bundle these tests write is of.</summary>
     internal const string RunId = "20261214-120000-abcdef";
@@ -52,6 +56,25 @@ internal static class Bundles
     /// <summary>The failure every bundle these tests write was written for.</summary>
     internal static readonly BundledFailure BrokenRule = new(
         "invariant", Tick: 2, "a:never-negative", "a:ledger", "a:trade", "row 0 holds -1");
+
+    /// <summary>
+    /// Where the first chunk starts, which is where the head ends: added up from the layout rather than
+    /// taken from the writer, so a field added to the head fails a test rather than moving this quietly.
+    /// </summary>
+    internal static readonly int FirstChunkAt =
+        SimulationVersionAt
+        + sizeof(uint)
+        + TextBytes(RunId)
+        + TextBytes(Scenario)
+        + TextBytes(BrokenRule.Kind)
+        + sizeof(long)
+        + TextBytes(BrokenRule.Rule)
+        + TextBytes(BrokenRule.Source)
+        + TextBytes(BrokenRule.Module)
+        + TextBytes(BrokenRule.Message)
+        + sizeof(long)
+        + sizeof(int)
+        + sizeof(long);
 
     /// <summary>The bytes of a bundle of that run, carrying <paramref name="replay"/>.</summary>
     internal static byte[] BytesOf(
@@ -92,4 +115,7 @@ internal static class Bundles
         BinaryPrimitives.WriteUInt32LittleEndian(changed.AsSpan(offset), value);
         return changed;
     }
+
+    // A text field is a count of bytes and that many bytes of UTF-8.
+    private static int TextBytes(string text) => sizeof(uint) + Encoding.UTF8.GetByteCount(text);
 }
