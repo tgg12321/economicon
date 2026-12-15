@@ -1,0 +1,81 @@
+# Questions for the owner
+
+Nothing is parked for the owner, and no task is blocked. Every choice this plan made is an assumption below;
+the owner reads the list at the end of the goal and may reverse any of them. goal.md says of its own open
+points that no choice here clears the owner's bar, and planning turned up none that does.
+
+## A1 (plan, 2026-12-14): Proof that needs your PC or the build server is recorded output, not a test
+**Question:** Several *Done when* clauses cannot be proven by a test in the suite: the budget's numbers and its
+committed baseline on the owner's PC, the gate in `../tradegame-game`, the `git grep` output and CI green on
+the goal branch. What counts as proof?
+**Options:** (a) Run the command and record its output, the machine and the CI run link in progress.md (T6, T7,
+T8), as `m2-play-sessions` (A1) and `m1-table-stores-hashing` (A1) did. (b) Tests that reach into the sibling
+repo, call GitHub or assert a real time: they fail on CI runners and for anyone without that checkout, and the
+epic says CI never judges a time on a shared runner.
+**Chosen:** (a). The owner can repeat each step from goal.md, *How the owner will check it*.
+**To change it later:** Nothing to redo.
+
+## A2 (plan, 2026-12-14): A player slot belongs to the peer its number lands on when counted round the peers
+**Question:** goal.md, *Agents decide*: which peer owns which player slot when there are more slots than peers.
+`turn-order.json` has 4 slots and is run at 2 and at 4 peers, so the mapping must cover both.
+**Options:** (a) Slot s belongs to peer s mod N, the example goal.md gives: every peer owns at least one slot
+at N = 2 and N = 4, it needs no table, and it is a pure function of (slot, N) so every peer computes the same
+answer without a message. (b) A caller-supplied map: an extra public parameter, a new thing to validate and
+agree on across peers, with no caller in this goal that wants a different split.
+**Chosen:** (a), recorded in T1's decision record with the measurement of what each peer ends up submitting.
+**To change it later:** Cheap. The mapping is one function; (b) is adding a parameter that defaults to it.
+
+## A3 (plan, 2026-12-14): Up to eight copies can be run at once, and asking for more is a mistake in the command
+**Question:** goal.md, *Agents decide*: the largest N `econ run --peers` accepts, and the refusal's exit code
+within design section 9.
+**Options:** (a) 2 to 8, with anything outside it exit 2 (usage error, design section 9: "wrong arguments"),
+and a session-start refusal exit 3 (engine error), which is what goal.md's own exit list says. 8 is twice the
+4 the CI job and the budget use and matches the pool of 8 workers the performance table names, so the limit is
+a guard against a typo rather than a design limit. (b) No upper limit: `--peers 10000` builds ten thousand
+worlds and ends as an out-of-memory crash, which the visibility rule's "errors say where" forbids.
+**Chosen:** (a).
+**To change it later:** Cheap, and the goldens record it: raising the limit is one constant and one golden.
+
+## A4 (plan, 2026-12-14): The budget compares against four separate games, a new measurement this goal adds
+**Question:** goal.md, *Performance*, judges `peers-load` against "four solo worlds on the same pool", but the
+only multi-world bench scenarios in the repo are eight-world variants. Where does the comparison come from?
+**Options:** (a) T7 adds a four-solo-world scenario beside `peers-load` and sets the budget as the existing
+added-cost limit of 10 percent on its median, the mechanism `core-load-in-session` already uses. Both numbers
+are then measured on the same machine in the same run, which is what the 1.1 ratio needs. (b) Compare against
+four times `core-load`'s own median: it ignores what sharing one pool of 8 workers costs, which is the thing
+the ratio is meant to measure.
+**Chosen:** (a). The new pair gets one baseline line each on the owner's PC (progress.md).
+**To change it later:** The pair is a bench scenario; dropping it would mean dropping the budget's comparison.
+
+## A5 (plan, 2026-12-14): A game that cannot pass a turn on is only fixed here if a shipped scenario reaches it
+**Question:** goal.md, *Risks*, names a turn that never arrives (a full inbox) and says to fix it here only if
+a scenario the repo ships reaches it; *Agents decide* says what a session does then is this goal's call.
+**Options:** (a) T1 sizes the inbox for N = 4 and the largest turn a shipped scenario can produce and records
+the numbers; T8's sweep runs every shipped scenario at 2 and 4 peers, so a scenario that reaches it fails
+visibly, and a task is appended for the session failing with the peer and the tick named instead of waiting.
+(b) Build the refusal now: `m2-play-sessions` already made an unsendable turn a survivable refusal, so without
+a scenario that reaches the inbox limit there is no test that would fail first (test-driven rule).
+**Chosen:** (a).
+**To change it later:** Cheap; the appended task is the same work, done when something needs it.
+
+## A6 (plan, 2026-12-14): The refusal for the wrong kind of system is proved with a new test-only piece of code
+**Question:** T3 must refuse a session whose world has a tier A system, so a test needs such a system; no
+assembly in the repo is stamped tier A today.
+**Options:** (a) A new test-only assembly stamped tier A under that tier's analyzer rules, as goal.md's *Risks*
+expects. (b) Re-stamp an existing project: it would change what the determinism rules let that project's code
+do, for every other test that uses it.
+**Chosen:** (a). The project file's tier line is a settings change the work needs, with its reason in
+progress.md.
+**To change it later:** Nothing depends on it but T3's test.
+
+## A7 (plan, 2026-12-14): Two choices your goal leaves open are made by the work, not by this plan
+**Question:** goal.md, *Agents decide*, leaves whether checkpoint hashes travel between copies as messages or
+are read directly, and how a system's kind is read while the game runs. Should the plan pick them now?
+**Options:** (a) Leave them to T2 and T3, whose first acceptance criterion is the decision record with the
+options, the measurements and the choice (workflow doc, *Decide with evidence*). Both depend on what the code
+can actually do: the one place a system's kind could be read today is the assembly its module came from, which
+no part of a running world carries. (b) Pick now from reading alone: a guess with no measurement behind it,
+and the plan would be the record instead of the task that proves it.
+**Chosen:** (a). T4 covers the reader and the fuzz test for whatever T2's choice puts on the wire, so either
+answer is already planned for.
+**To change it later:** Nothing to redo; the records arrive with the tasks.

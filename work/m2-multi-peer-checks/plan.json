@@ -1,0 +1,144 @@
+{
+  "goal": "m2-multi-peer-checks",
+  "outcomes": [
+    "**Several peers in one process.** A public call in `Economicon.Session` builds N peers over one loopback\ntransport, each with its own world built from the same scenario and seed, with peer 0 ordering every\nturn and k passed in by the caller. Each peer submits the scenario's commands for the player slots it\nowns for tick T+k; peer 0 orders each turn by (player slot, sequence) and sends it to every peer; no\npeer simulates a tick before its turn arrives. Tests with k = 2 and N = 2 and 4 on `core-load`,\n`autosave-load` and `scenarios/turn-order.json` show every peer applying the same commands, rejected\nones included, in the same order, and the scenario's assertions passing on every peer.",
+    "**Hashes compared at every checkpoint.** At every checkpoint of the scenario all peers' state hashes are\ncompared. A test that alters one value in one table store of one peer's world (and one that alters one\nentity component's value) makes the check fail at that checkpoint, naming the tick, the peer and the\nstore by `pack:name`; peers that do not differ never report a mismatch.",
+    "**Session-start refusals.** Before any tick is simulated:\n- a session whose world has a tier A system is refused with an error naming that system;\n- a peer whose module list differs is refused with an error naming the module and both versions (a\n  module present on one peer and missing on another names the module and the one version);\n- each refusal is tested, and a session that passes both checks starts normally.",
+    "**`econ run --peers N`.** `econ run <scenario> --peers N` runs the scenario as N in-process peers at\nk = 2 and exits 0 when every checkpoint agrees and the assertions pass, 1 on a hash mismatch or a failed\nassertion (naming tick, peer and store), 3 on a session-start refusal or engine error, 2 for an N below\n2 or above the limit the goal sets. `--json` prints the peer count, k, the number of checkpoints\ncompared and their result, and any mismatch or refusal with its fields. The verb's entry in\n`econ help --json` lists the option. Without `--peers` `econ run` behaves as today.",
+    "**The multi-peer CI job.** A new CI job runs every scenario file the repo ships under `scenarios/` as 2\nand as 4 peers with `econ run --peers` on Windows x64, Linux x64 and macOS ARM64 on every push. The job\nfinds the files itself, so a scenario file added later joins with no change to the workflow; it fails\nif any run exits non-zero or if it finds no scenario file. The slow test tier runs the same set\nin-process, TestMod's scenarios included (see **A mod can use it**).",
+    "**The `peers-load` budget.** `econ bench` has `peers-load` (see *Performance*). On the owner's PC in\nRelease it exits 0 within budget, with a newly committed baseline for that PC; the numbers are in\nprogress.md. Every per-tick path allocates exactly zero bytes after warm-up on the sim thread and the\ntick workers of every peer (allocation tests). The scenario joins the nightly CI benchmark job.",
+    "**Peer messages are untrusted input.** Every message this goal adds that crosses the transport (for\nexample a session-start message carrying the module list, or checkpoint hashes, if they travel as bytes)\nis read with the bounds-checked reader under a size limit; truncated, oversized and corrupted messages\nare refused with the format exception and never throw anything else; a CsCheck fuzz test of each runs\n100,000+ cases in the slow tier.",
+    "**A mod can use it.** Tests run in-process with TestMod in the module catalog, through the public API\nalone, and show:\n- each of TestMod's shipped scenarios runs as 2 and as 4 peers with equal hashes at every checkpoint,\n  its scripted commands from two player slots applied identically on every peer;\n- a peer whose catalog holds TestMod at another version is refused, naming TestMod and both versions.\n\nNo engine file names TestMod (`git grep` in the summary).",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against\nthis worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs, the\nNativeAOT job, the hash comparison job and the new multi-peer job."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Build N peers over one loopback transport in Economicon.Session",
+      "acceptance": [
+        "progress.md holds the decision record for the public shape of the call and for the slot-to-peer mapping when there are more player slots than peers (workflow doc, *Decide with evidence*; goal.md, *Agents decide*): the options, what each costs, the choice and why.",
+        "A public call in `Economicon.Session` builds N peers over one `LoopbackNetwork`, each with its own world built from the same scenario and seed, peer 0 ordering every turn and k passed in by the caller; it is declared in `src/Economicon.Session/PublicAPI.Unshipped.txt` (an owner-open file; one-line reason in progress.md).",
+        "Each peer submits the scenario's commands only for the player slots it owns for tick T+k, peer 0 orders each turn by (player slot, sequence) and sends it to every peer, and a test shows no peer advancing a tick before its turn arrives (its tick stays put while the turn is withheld).",
+        "Tests at k = 2 with N = 2 and N = 4 on `core-load`, `autosave-load` and `scenarios/turn-order.json` show every peer applying the same commands, rejected ones included, in the same order.",
+        "The same tests show the scenario's assertions passing on every peer."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Compare every peer's state hashes at each checkpoint",
+      "acceptance": [
+        "progress.md holds the decision record for whether checkpoint hashes cross the transport as messages or are read in-process (goal.md, *Agents decide*): the options, their cost per checkpoint, the choice and why. If they cross the transport, T4 covers the new message.",
+        "At every checkpoint of the scenario (the world's checkpoint interval) all peers' state hashes are compared, and a run where they all agree reports no mismatch and its count of checkpoints compared.",
+        "A test that alters one value in one table store of one peer's world makes the check fail at that checkpoint, naming the tick, the peer and the store by `pack:name`.",
+        "A test that alters one entity component's value in one peer's world fails the same way, naming the tick, the peer and the store by `pack:name`.",
+        "With N = 4 and one altered peer, the three peers that do not differ never report a mismatch."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Refuse a session at start for a tier A system or a differing module list",
+      "acceptance": [
+        "progress.md holds the decision record for where the module-list check runs (goal.md, *Agents decide*), placed so `m3-schema-session-checks`' content fingerprint can sit beside it without a second refusal for one difference, and for how a system's tier is read at run time (`SystemRegistration` carries no assembly today; `econ info` reads `SimAssemblyAttribute` from the module's assembly).",
+        "A session whose world has a system from a tier A assembly is refused before any tick is simulated, with an error naming that system; the test's tier A system comes from a new test-only assembly stamped `<EconomiconSimTier>A</EconomiconSimTier>` that passes that tier's analyzer rules.",
+        "A peer whose module list differs is refused before any tick, with an error naming the module and both versions.",
+        "A module present on one peer and missing on another is refused naming the module and the one version.",
+        "A session that passes both checks starts normally and runs its scenario to the end on every peer."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Read every new peer message with the bounded reader and fuzz it",
+      "acceptance": [
+        "Every message this goal adds that crosses the transport (the session-start message carrying the module list, and checkpoint hashes if T2 sends them) is read with the bounds-checked `ByteReader` under a size limit that the largest legal message of each kind fits, with a test at the largest N `econ run --peers` accepts.",
+        "Truncated, oversized and corrupted messages of each new kind are refused with `ByteFormatException` and never throw anything else (a test per kind per fault).",
+        "A CsCheck fuzz test of each new message runs 100,000+ cases in the slow tier (`[Category(\"Slow\")]`) and produces no exception other than `ByteFormatException`.",
+        "A refusal names the peer the message came from and the tick, so an agent can see which peer sent what (visibility rule, *Errors say where*)."
+      ],
+      "depends": [
+        "T2",
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Add `econ run --peers N` with its exit codes, JSON and help entry",
+      "acceptance": [
+        "`econ run <scenario> --peers N` runs the scenario as N in-process peers at k = 2 and exits 0 when every checkpoint agrees and the scenario's assertions pass.",
+        "It exits 1 on a hash mismatch or a failed assertion, naming the tick, the peer and the store; 3 on a session-start refusal or an engine error; and 2 for an N below 2 or above the maximum this goal sets (the maximum and the refusal's exit code are recorded as an assumption in questions.md, goal.md *Agents decide*).",
+        "`--json` prints the peer count, k, the number of checkpoints compared and their result, and any mismatch or refusal with its fields; the `.verified.*` golden for `econ run --peers --json` is added or updated (an owner-open file; one-line reason in progress.md).",
+        "The verb's entry in `econ help --json` lists the option, and that golden is updated.",
+        "Without `--peers`, `econ run` behaves exactly as today: its existing tests and goldens pass unchanged."
+      ],
+      "depends": [
+        "T2",
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Run TestMod's scenarios as 2 and 4 peers through the public API alone",
+      "acceptance": [
+        "In-process tests with TestMod in the module catalog, using the public API alone, run each of TestMod's shipped scenarios (found under `testmods/TestMod/scenarios/`, not listed by hand) as 2 and as 4 peers with equal hashes at every checkpoint.",
+        "The same tests show TestMod's scripted commands from two player slots applied identically on every peer, in the same order.",
+        "A peer whose catalog holds TestMod at another version is refused, naming TestMod and both versions.",
+        "progress.md holds the `git grep` output showing no engine file names TestMod."
+      ],
+      "depends": [
+        "T2",
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Add the `peers-load` bench scenario, its zero-byte proof and its first baseline",
+      "acceptance": [
+        "`econ bench` has `peers-load`: `core-load` as 4 in-process peers at k = 2 on one pool of 8 workers for 100 ticks, paired with a scenario of four solo `core-load` worlds on the same pool (only 8-world variants exist today, so the pair is added here) whose median the budget is judged against.",
+        "The budget is an `AddedCostLimit` of 10 percent on the paired solo scenario's median (goal.md, *Performance*: total time at most 1.1 times four solo worlds); on the owner's PC in Release `econ bench` exits 0 within budget, and progress.md records both medians, their ratio, the 99th percentile and maximum, and the machine.",
+        "A newly committed baseline for the owner's PC is in `benchmarks/baselines.jsonl` for the new scenarios (an owner-open file, this PC only; one-line reason in progress.md). A miss is parked as an owner question with the numbers and the budget is never loosened.",
+        "Allocation tests show exactly zero bytes per tick after warm-up on the sim thread and on the tick workers of every peer.",
+        "`peers-load` joins the nightly CI benchmark job in `.github/workflows/nightly.yml` (an owner-open file; one-line reason in progress.md), with no existing step removed or allowed to fail."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Add the multi-peer CI job and the slow-tier run of every shipped scenario",
+      "acceptance": [
+        "A new job in `.github/workflows/ci.yml` (an owner-open file; one-line reason in progress.md) runs every scenario file under `scenarios/` as 2 and as 4 peers with `econ run --peers` on Windows x64, Linux x64 and macOS ARM64 on every push, finding the files itself as the NativeAOT job's existing loop does, so a file shipped later joins with no change to the workflow.",
+        "The job fails if any run exits non-zero, and fails if it finds no scenario file; progress.md holds the output of the no-file guard run locally against an empty folder.",
+        "The job prints each run's scenario, peer count and elapsed time, so the growth goal.md's *Risks* names can be seen per push.",
+        "A slow-tier test runs the same set in-process - every file under `scenarios/` and TestMod's scenarios, as 2 and as 4 peers - discovering the files itself.",
+        "progress.md holds the CI run link on the goal branch showing the new job green on all three operating systems."
+      ],
+      "depends": [
+        "T5",
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
+    }
+  ]
+}
