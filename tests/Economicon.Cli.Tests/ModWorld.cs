@@ -34,7 +34,8 @@ internal sealed class ModWorld : IDisposable
         var time = TimeProvider.System;
         _jobs = new JobScheduler(threads);
         _log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
-        World = new WorldBuilder(withTheMod ? TheModsModules(alsoLoading) : [new GamePackModule()])
+        Modules = withTheMod ? TheModsModules(alsoLoading) : [new GamePackModule()];
+        World = new WorldBuilder(Modules)
         {
             Seed = new WorldSeed(20_261_211),
             Time = time,
@@ -55,6 +56,12 @@ internal sealed class ModWorld : IDisposable
     }
 
     internal World World { get; }
+
+    /// <summary>
+    /// The modules this world was built from, which are what a peer of it claims to the others at the start
+    /// of a session: a claim is of the modules a world holds, not of the catalog a host picked them from.
+    /// </summary>
+    internal IReadOnlyList<IModule> Modules { get; }
 
     internal void Advance(int ticks)
     {

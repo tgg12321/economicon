@@ -455,6 +455,7 @@ Economicon.Sim.World.GetRejectedCommand(int index) -> Economicon.Sim.RejectedCom
 Economicon.Sim.World.GetStore(Economicon.Core.NamespacedId id) -> Economicon.Sim.IStateStore!
 Economicon.Sim.World.GetStore(int order) -> Economicon.Sim.IStateStore!
 Economicon.Sim.World.GetSystem(int order) -> Economicon.Core.NamespacedId
+Economicon.Sim.World.GetSystemTier(int order) -> Economicon.Core.SimTier?
 Economicon.Sim.World.GetSystemTime(int order, int timedTick) -> long
 Economicon.Sim.World.GetTunable(int index) -> Economicon.Sim.TunableSetting
 Economicon.Sim.World.GetWatchedChange(int index) -> Economicon.Sim.WatchedChange

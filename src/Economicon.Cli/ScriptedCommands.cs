@@ -87,6 +87,23 @@ internal sealed class ScriptedCommands
         }
     }
 
+    /// <summary>
+    /// Submits every order the scenario scripted after <paramref name="tick"/> through
+    /// <paramref name="peers"/>, which hands each to the peer that owns its player slot, so an order is
+    /// submitted by the peer a game's own player would submit it from (<see cref="PeerGroup.Submit"/>).
+    /// </summary>
+    public void SubmitThoseAfter(long tick, PeerGroup peers)
+    {
+        ArgumentNullException.ThrowIfNull(peers);
+
+        while (_submitted < _inSubmitOrder.Length && _commands[_inSubmitOrder[_submitted]].AfterTick == tick)
+        {
+            var command = _commands[_inSubmitOrder[_submitted]];
+            peers.Submit(command.Slot, command.Type, command.Payload);
+            _submitted++;
+        }
+    }
+
     private static ScenarioCommand Resolved(ScenarioFile scenario, int order, World world)
     {
         var command = scenario.Commands[order];

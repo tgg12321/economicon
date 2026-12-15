@@ -20,7 +20,7 @@ public class HelpCommandTests
 
     // Every option econ run takes, in the order its usage line writes them.
     private static readonly string[] TheRunVerbsOptions = [
-        "--from", "--hitches", "--json", "--no-hitches", "--runs", "--snapshot", "--threads", "--trace",
+        "--from", "--hitches", "--json", "--no-hitches", "--peers", "--runs", "--snapshot", "--threads", "--trace",
         "--watch",
     ];
 
