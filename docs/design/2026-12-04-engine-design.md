@@ -438,6 +438,11 @@ failure, 2 usage error, 3 engine error):
 | `econ content schema` | Write a JSON Schema for every def type |
 | `econ help --json` | Self-describing command and schema list |
 
+For a non-paired `econ bench <suite>`, the exit code reflects the worst scenario outcome: 0 when every
+scenario passes, 1 when a scenario fails its checks, and 3 when a scenario cannot run because of an engine
+error, even if an earlier scenario failed its checks. An invalid command line exits 2. Text and `--json`
+output use the same exit codes.
+
 **Run artifacts** — every run writes `runs/<id>/`: `report.json` (pass/fail, assertions, timings per system,
 metrics summary, hash trail, errors with tick/system), `log.jsonl`, optional `trace.json`, optional snapshots.
 On any failure: a **failure bundle** (replay + snapshot before failure + last log lines + hash trail) reproducible

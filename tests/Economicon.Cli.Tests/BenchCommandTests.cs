@@ -58,6 +58,58 @@ public class BenchCommandTests
         "Cannot read the CPU model on linux arm64: an x86 processor answers CPUID and macOS answers sysctl, "
         + "and this machine is neither.";
 
+    [TestCase(false, false, 0)]
+    [TestCase(true, false, 0)]
+    [TestCase(false, true, ScenarioFailed)]
+    [TestCase(true, true, ScenarioFailed)]
+    public void Bench_ASuiteWithAScenarioFault_ExitsWithTheWorstOutcome(
+        bool json, bool hasFault, int expectedExitCode)
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        var baselines = BaselineFile.ReadFrom(path);
+        baselines.Record(TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
+        baselines.Record(TestBench.Machine, "test:two", new ScenarioBaseline(50_000, 50_000, 50_000));
+        string[] faults = hasFault ? ["the scenario's claim did not hold"] : [];
+        string[] options = json ? ["--json"] : [];
+
+        var (exitCode, output, error) = TestBench.Run(
+            ["bench", "test", "--baselines", path, .. options],
+            clock =>
+            [
+                new BenchmarkScenario(
+                    "test:one", TestBench.WarmUpTicks, TestBench.MeasuredTicks, TestBench.Budget,
+                    _ => _ => clock.Advance(49)) { Faults = () => faults },
+                TestBench.FiftyMicrosecondTicks(clock, "test:two"),
+            ]);
+
+        Assert.That(exitCode, Is.EqualTo(expectedExitCode));
+        Assert.That(error, Is.Empty);
+        Assert.That(output, Does.Contain("test:one").And.Contain("test:two"));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void Bench_AScenarioThrowsAfterAFailedScenario_ExitsThree(bool json)
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        string[] options = json ? ["--json"] : [];
+
+        var (exitCode, _, error) = TestBench.Run(
+            ["bench", "test", "--baselines", path, .. options],
+            clock =>
+            [
+                TestBench.ScenarioOf(clock, "test:slow", static _ => 3_000),
+                new BenchmarkScenario(
+                    "test:throws", TestBench.WarmUpTicks, TestBench.MeasuredTicks, TestBench.Budget,
+                    static _ => throw new InvalidOperationException("cannot run the scenario")),
+            ]);
+
+        Assert.That(exitCode, Is.EqualTo(EngineError));
+        Assert.That(error, Does.Contain("test:throws").And.Contain("cannot run the scenario"));
+    }
+
     [Test]
     public void Bench_ASuiteOfTwoScenariosWithinTheirBudgetsAndBaselines_PrintsEachOnesNumbers_AndExitsZero()
     {
