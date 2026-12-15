@@ -155,6 +155,22 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Refuse a failure bundle whose head disagrees with the run it carries",
+      "acceptance": [
+        "A bundle whose head's `failure tick` is inconsistent with the run the bundle carries is refused at read with a `ByteFormatException` naming the field and both numbers, and the CLI exits 2 as a damaged bundle does: for a kind other than `claim` the failure tick must be the last tick the run played (`ticksRun - 1`), for any kind `ticksRun` must not exceed the ticks the carried replay recorded, and neither may be negative, with a test of each.",
+        "The adversary's probe is a refusal test: a valid bundle written by `econ run` with only the head's failure tick rewritten (to 200,000, and to a value near `long.MaxValue`) is refused in milliseconds with exit 2 and a message naming the field, never simulated and never reported as a difference.",
+        "`ReplayedRun.PlayUpTo` is bounded by the ticks the recorded replay holds as a second line of defence, so no head field can make the playback run past the run it replays, with a test that calls it past that bound directly.",
+        "The fuzzing covers the head's numeric fields, not only the bytes: `FailureBundleFuzzTests` generates heads whose fields are valid as bytes but disagree with each other and shows each is refused with the documented exit code, with no crash, no unbounded allocation and no unbounded simulation (the test bounds the time a refusal may take).",
+        "progress.md records the consistency rules the reader now enforces and why they belong at read rather than at playback, and `pwsh scripts/check.ps1 -Full` is green."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

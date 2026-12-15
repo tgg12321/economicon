@@ -1,3 +1,3 @@
-**Now:** In final review before it comes to you
-**Health:** on-track
-**Updated:** 2026-12-15T03:50:00Z
+**Now:** Fixing one problem the final review found in how a damaged package is refused
+**Health:** slowed
+**Updated:** 2026-12-15T05:35:00Z

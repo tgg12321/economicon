@@ -1285,3 +1285,69 @@ at scenario build, and the declared public API of `Economicon.Persistence`, `Eco
   the bundle's own buffer would remove it.
 - The verb reports `milliseconds` from the host clock, so on a busy PC the figure includes whatever else the
   machine was doing. It is a hint for a bug report, not a budget.
+
+## Adversary round 1 (2026-12-15)
+
+**Verdict: FIX FIRST.** One blocking finding, with the full gate green in the adversary's own worktree at
+`cc2c4e93` (1,107.4 s) and CI run 49457891669 green on all five jobs (windows, ubuntu, macos, native-aot,
+compare-trails).
+
+### The blocking finding: a bundle's head tick is trusted (-> T10)
+
+`ReplayCommand.Bundle.cs:83-88` takes the number of ticks to play straight from the bundle head's failure
+tick, an untrusted `long`, and nothing bounds it. `FailureBundle.Reading.cs:78,112` reads `failure tick` and
+`ticks run` with no cross-check between them or against the replay the bundle actually carries, and
+`ReplayedRun.PlayUpTo` is not bounded by the recorded run's length. So a bundle whose tick field is damaged by
+one bit is not refused: the verb simulates up to the claimed tick and then prints a *false* `differed`, which
+reads as a determinism bug in the engine rather than a damaged file.
+
+The adversary's probe rewrote only the head's kind and tick of a real 1,098-byte bundle of a 10-tick run,
+leaving every chunk byte identical:
+
+| forged tick | exit | time | what it printed |
+|---|---|---|---|
+| 5 (the real one) | 1 | 305 ms | matched, 6 ticks |
+| 200,000 | 1 | 5,242 ms | `differed`, 200,001 ticks, 6 checkpoints compared |
+| 2,000,000 | 1 | 56,145 ms | `differed`, 2,000,001 ticks, 6 checkpoints compared |
+| 20,000,000 (kind `error`) | killed at 120 s | - | no output |
+
+Time is linear in the claimed tick (~35,700 ticks/s on the owner's PC), so a flip of bit 40 of that field is
+~8,700 hours of CPU. The `claim` kind is no safer: its clamp `long.Min(tick + 1, bundle.TicksRun)` takes its
+bound from `ticksRun`, which is the same untrusted head. `FailureBundleFuzzTests` fuzzes only `ReadFrom`, so
+the class of head fields that are *valid as bytes but inconsistent with each other* is untested, and
+`ReplayBundleRefusalTests` covers only truncation, engine version and a missing module.
+
+This is the *One command reproduces a failure* item's **Untrusted input** line ("Truncated, oversized and
+fuzzed (CsCheck) bundles are refused with a clear error and the documented exit code, never with a crash or an
+unbounded allocation"), so it earns a task rather than a follow-up: a bundle is untrusted input by the goal's
+own words, and this is the goal's own use of it. **T10** added.
+
+### Findings recorded as follow-ups (the goal's own use does not reach them)
+
+- `econ run`'s printed summary and `--json` never name the bundle; only `report.json` does, so an agent has to
+  open a file to learn a bundle exists. Worth a line of output in a later goal.
+- `BundleTheFirstFailure` has no boundary of its own and `Program.Dispatch` has no top-level catch, so a throw
+  at bundle time (a message over the 64 KiB head limit, a replay over `MaxReplayBytes`) would leave a stack
+  trace instead of exit 3. Unreachable today: IDs cap at 128 characters and no mod can yet ship a failure
+  message that large.
+- `TheLastOfTheLog` allocates `new string[bundleLogLines]` eagerly with no cap on the scenario setting, so a
+  silly setting is an out-of-memory at bundle time - the same shape as the existing `hitchLimit`.
+- Two surviving mutations in `ScenarioRun.Bundle.cs`: `TheEarlierOf`'s `<` -> `<=` (line 152), whose only
+  effect is which of several claims failing in the *same* tick the head names, and dropping
+  `long.Min(failure.Tick, TicksRun)` (line 55), which is defensive code for an input the CLI already refuses
+  ("'assertions[0].tick' is 50, and the run's ticks are 0 to 9"). Neither is reachable from the CLI.
+- A per-invariant interval would mean rewriting `Invariants.Check` and `World.CheckTheRulesAt`; one global
+  `CheckInterval` is baked into both. A new failure kind is cheap (the head's kind is a string, deliberately).
+
+### Findings the record answers rather than changes
+
+- The adversary read the `engine:schedule-load` record above as overstating the overflow handler's cost at
+  "exactly 1.000"; its own `--against` pass measured 1.051 (interval 1.025-1.074, 11,800 -> 12,400 ns). Both
+  are faithful records of their own runs and both are far inside the suite's tolerance and the scenario's
+  1 ms budget; the figure is run-to-run spread on a PC with other lanes building, not an overstatement. The
+  second measurement is recorded here beside the first so the owner sees the range.
+- The bundle keeps the run's *last* log lines, so for a failed claim that does not stop the run they can come
+  from after the failure. goal.md asks for "the last log lines", which is what it does.
+- A failed-claim bundle's replay never re-judges the claim (`met is null && played.FirstDifference is null`
+  stands in for it), so `matched:true` for a claim is a state match rather than a re-judgement. That is A9's
+  recorded choice, taken because a bundle carries no scenario to judge a claim by.
