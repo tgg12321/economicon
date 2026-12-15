@@ -90,7 +90,7 @@
         "The XML docs of the reads say they show the partial state of the failed tick, and Advance's docs and the failed-tick comment in World.Tick.cs say the world is faulted instead of that a retry runs"
       ],
       "depends": ["T1", "T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

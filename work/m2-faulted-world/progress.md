@@ -343,3 +343,66 @@ Follow-ups:
   that would put a fault check in the per-write path, which the performance rule forbids; the store access
   checks already refuse a write from outside a declared writer. Worth a line in the fault documentation T6
   writes.
+
+## 2026-12-15 — T6: Every read of a faulted world answers, and the docs say what it shows
+
+The refusals T1 to T5 put in are all in front of calls that would run a world on; nothing was in front of a
+read. This task proves that, read by read, and writes down what each read shows once a tick has failed.
+
+**Tests** (`tests/Economicon.Sim.Tests/WorldFaultedReadsTests.cs`, seven, all new): the world is a ledger
+module whose Update system writes the ledger and then throws on tick 2, a places module with a publication and
+a tunables module, with one command the failed tick refused and one queued for the tick it never reached.
+
+- `Reads_OfAFaultedWorld_EachAnswerAndShowWhatTheFailedTickLeft`: `Tick`, the ledger through `GetStore` with
+  its bytes and its hash, `StoreCount`/`GetStore(int)`, `StateHashNow` (not the last finished tick's hash),
+  the schedule with its phases and modules, `TimedTickCount` and `GetSystemTime`, the queued and the refused
+  commands, the tunables, the publication list, `CopyCountOf` and the rows the last finished tick handed the
+  reader - all in one test, because a host reading one of them reads the rest in the same breath.
+- `Log_OfAFaultedWorld_HoldsTheFailedTicksLinesAndStillFlushes`: the flushed log holds, in order, each tick's
+  system line and both of the failed tick's - the engine's line about the command it refused and the system's
+  own line before it threw.
+- `Profiler_OfAFaultedWorld_HoldsTheClosedZoneOfTheSystemThatThrew`,
+  `Metrics_OfAFaultedWorld_HoldASampleOfEveryFinishedTickAndNoneOfTheFailedOne` (see A5),
+  `HashTrail_OfAFaultedWorld_EndsAtTheLastFinishedTickWhoseHashFinalStateHashGives`,
+  `Subscribe_OfAFaultedWorld_IsTakenAndHandsOverNothingUntilARestoredWorldTicks`,
+  `Unsubscribe_OfAFaultedWorld_IsTakenAndTheNextTickOfARestoredWorldHandsOverNothing`.
+
+**No engine behavior changed.** Every criterion but the documentation one held already; the tests are what
+pins it. The only engine edits are XML docs and one comment:
+
+- `World.Fault.cs`, the file's summary: the paragraph that says only the calls that would run a world on are
+  refused, that every read answers and shows the partial state of the failed tick, and that a host which casts
+  a store from `GetStore` to its own type can still write its rows (T4's follow-up: a check per row is what the
+  performance rule forbids).
+- `World.Tick` (the tick that failed stays the next tick), `GetStore(NamespacedId)` (the partial state),
+  `HashTrail` (a failed tick records nothing, so the trail ends at the last finished tick), `FinalStateHash`
+  (the last finished tick's hash) and `StateHashNow` (the partial state), the two refused-command reads (the
+  refusals are the failed tick's own), `QueuedCommandCount` (the ticks the failed one never reached) and
+  `Subscribe` (taken, and hands over nothing until a restored world ticks).
+- `PublishStep.Run`: the comment said `World.Advance` runs a failed tick over again. It does not any more; the
+  reason the step copies everything before handing anything over is unchanged, so the comment now gives it as
+  the restore that runs that tick's number again.
+
+`Advance`'s own `<exception cref="WorldFaultedException">` and the failed tick's `finally` comment already said
+the world is faulted and refuses to run on (T1), so criterion 5's second half needed nothing.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 29.7s (build 7.6s, fast tests 20.0s, guard
+scan 2.0s). The three notes it lists are T2's and T3's, with their reasons in those entries; this task added
+none.
+
+**Looked at:** `econ run scenarios/diag-load.json --json --snapshot` then `econ inspect <snapshot> --json`,
+which prints each store with its bytes and its hash - the same `IStateStore` reads the test makes of a faulted
+world. The CLI has no view of a fault itself yet; that is T8, which makes the run report agree with the fault
+read.
+
+Chose one test over seven separate worlds for the reads: a host that reads a broken world reads its state, its
+schedule, its commands and its publications together, and one `Assert.Multiple` reports every read that stopped
+answering rather than the first.
+
+Named `PostingsModule.Module` (it had the ID inline) so the test asserts on the module the schedule lists
+against the module's own constant.
+
+Follow-ups:
+- `scripts/check.ps1` failed once on `NoTestFileButTheSampleDataPacksOwn_NamesOne` taking 3.4s of its 3s
+  budget, then passed on the next run with the same code. Nothing in this task touches it; if it fails again on
+  a busy machine it wants either less work or `[Category("Slow")]`.

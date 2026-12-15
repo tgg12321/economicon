@@ -48,3 +48,24 @@ world now begins with it: `Advance`, both `Submit` overloads, `WorldSnapshot.Of`
 and `SnapshotWriter.TrySave`.
 **To change it later:** The member would have to come out of the public API and each caller be given another
 way in; the exception, the fault and the tests do not depend on the choice.
+
+## A5 (T6, 2026-12-15): A broken tick leaves no speed sample of its own, only the finished ticks' ones
+**Question:** The goal asks that the metrics of a faulted world hold the failed tick's samples. A tick's sample
+is published where the tick closes (`MetricSampler.EndTick`, called at the end of `World.RunTick`), and the
+failed tick never reaches that, for the same reason it records no hash. Should the failed tick be closed on the
+sampler so its counters become a sample, or should the metrics hold only the ticks that finished?
+**Options:** Closing the failed tick on the sampler would publish a sample under a tick number no tick ever
+finished in, so every tool that reads the series (`econ run --json`, a game's own graph) would show a tick that
+did not happen beside the ones that did, and two peers that fault at different points would disagree on the
+series - the same objection that keeps a failed tick out of the hash trail
+(`src/Economicon.Sim/World.Tick.cs`, the failed tick's `finally`). Holding only the finished ticks' samples
+keeps the series what it has always been, and what a host wants of the failed tick - which system was running,
+what it threw, how far it got - it reads off `World.Fault`, the log and the profiler, all of which do hold the
+failed tick: the log keeps its lines (both the engine's refusal of a command and the system's own), and the
+profiler keeps the closed zone of the system that threw, because `World.RunSystem` opens that zone in a
+`using`.
+**Chosen:** The metrics hold a sample of every tick that finished and none of the failed one, tested by
+`Metrics_OfAFaultedWorld_HoldASampleOfEveryFinishedTickAndNoneOfTheFailedOne`; the log and the profiler do
+hold the failed tick, tested beside it. No engine change.
+**To change it later:** A call to close the tick on the sampler inside the failed tick's `finally`, and the
+hash trail's reason for leaving the tick out would have to be reconciled with it.
