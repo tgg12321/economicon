@@ -160,3 +160,96 @@ came out of `ReplayTests`, whose two goldens are unchanged and whose 25 tests st
   on the next run (the gate was green three times out of five), and neither touches this task. Worth making
   them faster or moving them to the slow tier, since the rule is that a check which only holds on an idle PC
   is wrong; loosening the ceiling itself would be the owner's call.
+
+## 2026-12-15 — T2: reading a save's head, and loading one into a world
+
+**What changed.** `SaveReader.ReadMetadata(Stream, SaveReadLimits)` gives what a save says about itself -
+format version, simulation version, tick, content fingerprint, pack count, the modules with their versions and
+every store with the version its module declares it at - by parsing the head and stopping there, with no world
+built and no snapshot decompressed. `SaveReader.Load(Stream, World, SaveReadLimits)` restores a save into a
+world the caller built, and gives back a `LoadedSave` holding that metadata and the save's session part. The
+head gained an `i64 tick` after the simulation version (decision below), so the format's document, its byte
+layout comment and its golden all moved by eight bytes; the load compares the head's tick against the one
+inside the snapshot and refuses a save whose two disagree. `Save` kept the parse and now holds a
+`SaveMetadata` instead of seven head properties; `SaveReadLimits` replaces the two loose numbers `Save.Read`
+took. `WholeFile.Of` came out of `Replay`, which read a whole file into memory the same way.
+
+### Decision: how a reader gives a save's tick without restoring anything (T2, 2026-12-15)
+**Options:**
+- **The tick in the head.** A metadata read becomes a parse of the file's first 151 bytes. Costs 8 bytes a save
+  and one number written twice, so the load must cross-check them.
+- **Un-frame the snapshot chunks and read the snapshot's opening.** Nothing written twice, but a metadata read
+  costs the whole file: a folder of twenty 36 MB saves would be 720 MB read to show twenty ticks.
+  `SnapshotChunkIndex` cannot be pointed at a save either - it assumes the snapshot runs to the end of the
+  stream, while a save re-frames those bytes into its own `kind + length` chunks and may follow them with a
+  session chunk.
+- **A seekable stream that un-frames the snapshot chunks on the fly.** Would also remove the whole-file copy
+  the load makes today, but it is 80 to 100 lines of new machinery against the two-pass copy the replay reader
+  beside it already uses, and there is no measurement yet saying the copy costs anything (T10's bench is what
+  would produce one).
+**Sources:** OpenTTD's savegame format - a 4-byte compression tag, a 2-byte savegame version, 2 ignorable
+bytes, then a compressed blob, so the version is the *only* thing readable without decompressing, and the
+counter-example here (https://raw.githubusercontent.com/OpenTTD/OpenTTD/master/docs/savegame_format.md).
+OpenRCT2's save format, whose header carries the offsets of the chunks that follow
+(https://www.mintlify.com/OpenRCT2/OpenRCT2/development/save-format). Dead Cells' saves, a fixed header in
+front of a Zlib payload (https://n3rdl0rd.github.io/ModDocCE/files/save). ScummVM's Stark engine, which keeps a
+256-byte metadata block for exactly this listing job
+(https://sources.debian.org/src/scummvm/2.9.0%2Bdfsg-1/engines/stark/savemetadata.h). In this repo,
+`ReplayFormat`'s head already carries every scalar a reader needs up front.
+**Chosen:** The tick in the head. The save's own document already promises a refusal needs only the opening
+bytes, and every other number a reader refuses on is there; the tick is what a browser shows beside them. The
+duplication is paid for by `Save.RefuseAHeadTheWorldDisagreesWith`, which names both ticks and has its own
+test. The format version has not shipped, so no save in the wild had to be migrated.
+
+**Evidence.** `GREEN in 43.8s` (`[ok] build 12.8s`, `[ok] tests (fast) 28.4s`, `[ok] guard scan 2.6s`). Tests:
+`ReadMetadata_OfASaveOnDisk_GivesEveryPartOfTheHeadAndReadsNothingOfTheWorld` (reads a save written to a temp
+folder, checks every field, and asserts the file is left standing at byte 151 where the world's bytes begin,
+with no world built for the read at all), `Load_IntoAFreshlyBuiltWorldOfTheSameModules_GivesTheSavedWorldsStateHash`
+(the loaded world's state hash equals the saved world's, taken before the loaded world runs a tick, and the
+queued commands and the session's sequence numbers and turn come back),
+`Load_IntoAWorldThatHasAlreadyRunTicks_RestoresTheSavedStateAndCarriesOnFromIt` (a world advanced to tick 12 is
+loaded back to tick 4 and its next four ticks hash exactly as the saved run's did - the `m2-snapshots`
+follow-up that held when probed but had no committed test),
+`Load_OfASaveOfOtherStores_RefusesNamingTheStoreAndLeavesTheWorldAsItWas`, and
+`Load_OfASaveWhoseHeadAndWorldDisagreeOnTheTick_RefusesNamingBothTicks`. The two refusal tests were
+mutation-checked: replacing the tick comparison with one that is never true fails
+`Load_OfASaveWhoseHeadAndWorldDisagreeOnTheTick_RefusesNamingBothTicks` and nothing else.
+
+**Looked at, not only tested.** `econ help --json` still lists `save.esav` at `formatVersion` 1 with
+`docs/formats/save-file.md`; the head grew a field but not a version, as intended. Printed the metadata a read
+of a save on disk gives, which is what a save browser would show:
+`format=1 sim=1 tick=4 fingerprint=0B packs=0 modules=[a:trade 1.0.0] stores=[a:heights 1, a:ledger 1, a:tons 1,
+engine:entity-ids 1, engine:tunables 1] headBytes=151 fileBytes=491` - 151 of 491 bytes read, and the stores in
+the world's store order. Read both refusal messages as a caller sees them:
+`Restoring a world, reading World.Stores: store 'b:stock' is one the saved world has not: a world is restored
+from a saved world of the same stores.` and `The save's head says the world is at tick 77, and the world it
+holds is at tick 4.` No verb loads a save (goal.md, *Agents decide*), so there is nothing further to see from
+the CLI until the parent epic adds one.
+
+**Reasons for the notes for review.**
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt`: the task declares the metadata reader and the load call
+  as public API (`SaveReader`, `SaveMetadata`, `LoadedSave`, `SaveReadLimits`), which its fourth *Done when*
+  item asks for.
+- `tests/Economicon.Persistence.Tests/Save.Bytes.verified.txt`: the head gained the `i64 tick` field above, so
+  the golden was re-recorded. The change is exactly eight bytes inserted at offset 8 (`04 00 00 00 00 00 00 00`,
+  the tick the test's world is at) and the rest of the file shifted by eight; nothing else differs.
+
+**Routine choices.** `WholeFile` over copying `Replay.WholeOf`: the two readers want the same bounded
+whole-file read, and the replay's tests cover it already. `LoadedSave` over returning `SaveMetadata` and an
+out parameter for the session: a value with two named properties reads better at the call site.
+
+**Follow-ups (not tasks).**
+- `ReadMetadata` leaves a non-seekable stream wherever the head's parse ended, since it cannot seek back; the
+  call is documented that way. A caller that wants both the metadata and the world of a stream it cannot seek
+  has to load it instead.
+- The load still copies the whole save into memory before parsing it, as the replay reader does. T10's bench
+  is what would say whether that copy is worth removing with a stream that un-frames the snapshot's chunks.
+- `SaveMetadata.Modules` and `Stores` are arrays behind `IReadOnlyList`, so a caller cannot ask for one store
+  by ID without walking them. T5 refuses on the module list and will say whether a lookup is worth it.
+- Three more fast tests went over the 3s ceiling once each while the owner gamed on this PC (Chrome, MSI
+  Afterburner, Discord, the Jagex launcher and two Scapewatch processes were the top CPU users):
+  `SamplePackNamesTests.NoTestFileButTheSampleDataPacksOwn_NamesOne` at 4.6s,
+  `RunTick_OfFourCoreLoadWorldsPlayedAsFourPeers_AllocatesNothingOnAnyThread` at 3.5s and
+  `On_ASmallTarget_ReportsTheSdlTheBackendTheDeviceAndTheSize` at 3.3s, each in a different run, each passing
+  on the next; the gate was green three times out of six. The same ceiling problem T1's entry already notes,
+  now across three more projects. None of them touches this task.
