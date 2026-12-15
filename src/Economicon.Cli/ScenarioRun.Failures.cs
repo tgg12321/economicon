@@ -52,8 +52,8 @@ internal sealed partial class ScenarioRun
     /// </summary>
     public IReadOnlyList<InvariantFailure> BrokenRules => _brokenRules;
 
-    // The error reads the running system before the watches write their changes. Both the changes and
-    // every log line from the failed tick are flushed before the run ends.
+    // Both the changes the watches saw and every log line from the failed tick are flushed before the run
+    // ends, so a reader of the folder sees the tick that broke as fully as any other.
     private bool TheFailedTick(long tick, Exception failure)
     {
         _errors.Add(TheErrorOf(tick, failure));
@@ -62,32 +62,19 @@ internal sealed partial class ScenarioRun
         return false;
     }
 
-    // Which system was running: the one whose ID the world set on the log when it started it, which it
-    // leaves there when the system throws.
+    // What failed, read off the world itself: a tick that did not finish faulted the world, and the fault
+    // names the tick, the system or engine step that was running and the module it belongs to, so the report
+    // and the world's own read cannot disagree (goal.md, Hosts and the CLI agree with the world).
     private RunError TheErrorOf(long tick, Exception failure)
     {
-        // A bug inside an invariant is an engine error like any other, but no system was running when it
-        // threw, so the invariant and its module are what the report has to name.
-        if (failure is InvariantThrewException threw)
+        if (_world.Fault is { } fault)
         {
-            return new RunError(tick, threw.Invariant.ToString(), threw.Module.ToString(), failure.Message);
+            return new RunError(fault.Tick, fault.Source.ToString(), fault.Module.ToString(), fault.ErrorMessage);
         }
 
-        var system = _log.System;
-        return new RunError(tick, system, ModuleOf(system), failure.Message);
-    }
-
-    private string ModuleOf(string system)
-    {
-        for (var order = 0; order < _world.SystemCount; order++)
-        {
-            if (string.Equals(_world.GetSystem(order).ToString(), system, StringComparison.Ordinal))
-            {
-                return _world.GetModule(order).ToString();
-            }
-        }
-
-        // A line written between two ticks belongs to no system, so neither does what failed there.
-        return "";
+        // A tick is more than the world's own: the session gathers its turn, records it and applies it back.
+        // A failure there - a replay the disk would not take, say - leaves the world unfaulted and no system
+        // of it running, so the error names the tick and what it said and no system at all.
+        return new RunError(tick, "", "", failure.Message);
     }
 }
