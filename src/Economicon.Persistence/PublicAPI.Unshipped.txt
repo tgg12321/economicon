@@ -80,6 +80,7 @@ Economicon.Persistence.CommandLogWriter.RecordedCommandCount.get -> long
 const Economicon.Persistence.CommandLogWriter.DefaultBufferByteCapacity = 65536 -> int
 Economicon.Persistence.SavedWorldStateJson
 static Economicon.Persistence.SavedWorldStateJson.Write(Economicon.Persistence.SavedWorld! saved, Economicon.Sim.World! into, Economicon.Core.StateQuery query, Economicon.Core.StatePage page, System.IO.Stream! output) -> void
+static Economicon.Persistence.SavedWorldStateJson.WriteFrom(System.IO.Stream! snapshot, int maxChunkBytes, int maxUncompressedBytes, Economicon.Sim.World! into, Economicon.Core.StateQuery query, Economicon.Core.StatePage page, System.IO.Stream! output) -> long
 Economicon.Persistence.ReplayModule
 Economicon.Persistence.ReplayModule.Deconstruct(out Economicon.Core.NamespacedId Id, out Economicon.Sim.ModuleVersion Version) -> void
 Economicon.Persistence.ReplayModule.Equals(Economicon.Persistence.ReplayModule other) -> bool

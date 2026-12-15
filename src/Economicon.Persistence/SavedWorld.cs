@@ -157,37 +157,13 @@ public sealed class SavedWorld : ISavedWorldState
     private static SavedWorld Parsed(byte[] bytes, int byteCount, int[] chunkByteCounts)
     {
         var reader = new ByteReader(bytes.AsSpan(0, byteCount));
-        var directory = ReadTheStoreDirectory(ref reader);
-        var tick = reader.ReadInt64("Snapshot.Tick");
-        if (tick < 0)
-        {
-            throw Refused(byteCount, reader.Remaining, "Snapshot.Tick", FormattableString.Invariant(
-                $"a world's tick is never negative, found {tick}"));
-        }
-
-        var seed = new WorldSeed(reader.ReadUInt64("Snapshot.Seed"));
-        var ids = IdTable.Read(ref reader, ByteLimits.DefaultCount, ByteLimits.DefaultCount);
-        var stores = ReadTheStores(ref reader, byteCount, StoreSectionOf(ids, byteCount, reader.Remaining));
-        CheckTheStoreDirectory(directory, stores, byteCount, reader.Remaining);
+        var opening = SnapshotOpening.ReadFrom(ref reader, byteCount);
+        var stores = ReadTheStores(ref reader, byteCount, opening.Stores);
+        CheckTheStoreDirectory(opening.Directory, stores, byteCount, reader.Remaining);
         var commands = ReadTheCommands(ref reader, byteCount);
         reader.ExpectEnd();
-        return new SavedWorld(bytes, byteCount, chunkByteCounts, tick, seed, ids, stores, commands);
-    }
-
-    // The directory in front of everything else: where each store's bytes sit, so a reader after one page
-    // can go to the chunks that hold it without reading the stores before it (questions.md, Q26).
-    private static StoreBytesAt[] ReadTheStoreDirectory(ref ByteReader reader)
-    {
-        var directory = new StoreBytesAt[reader.ReadCount(
-            "Snapshot.StoreDirectoryCount", ByteLimits.DefaultCount, SnapshotChunks.StoreDirectoryEntryBytes)];
-        for (var at = 0; at < directory.Length; at++)
-        {
-            var offset = reader.ReadInt64("Snapshot.StoreDirectoryOffset");
-            var length = reader.ReadInt32("Snapshot.StoreDirectoryLength");
-            directory[at] = new StoreBytesAt(offset, length);
-        }
-
-        return directory;
+        return new SavedWorld(
+            bytes, byteCount, chunkByteCounts, opening.Tick, opening.Seed, opening.Ids, stores, commands);
     }
 
     // The directory is what a partial read trusts, so a snapshot read in full holds it to the stores it
@@ -196,7 +172,7 @@ public sealed class SavedWorld : ISavedWorldState
     {
         if (directory.Length != stores.Length)
         {
-            throw Refused(byteCount, left, "Snapshot.StoreDirectory", FormattableString.Invariant(
+            throw SnapshotOpening.Refused(byteCount, left, "Snapshot.StoreDirectory", FormattableString.Invariant(
                 $"a snapshot's directory has an entry for each of its stores, and this one has {directory.Length} for {stores.Length} stores"));
         }
 
@@ -204,32 +180,10 @@ public sealed class SavedWorld : ISavedWorldState
         {
             if (directory[at].At != stores[at].Offset || directory[at].Length != stores[at].Length)
             {
-                throw Refused(byteCount, left, "Snapshot.StoreDirectory", FormattableString.Invariant(
+                throw SnapshotOpening.Refused(byteCount, left, "Snapshot.StoreDirectory", FormattableString.Invariant(
                     $"entry {at} of the directory puts store '{stores[at].Id}' at byte {directory[at].At} over {directory[at].Length} bytes, and it was read at byte {stores[at].Offset} over {stores[at].Length}"));
             }
         }
-    }
-
-    // The section that names the stores, which must number them from 0 upwards with no gap: that is what
-    // lets the stores themselves carry no ID (work/m2-snapshots/questions.md, A2).
-    private static IdTableSection StoreSectionOf(IdTable ids, int byteCount, int left)
-    {
-        if (!ids.TryGetSection(IdTable.StoreSection, out var section) || section is null)
-        {
-            throw Refused(byteCount, left, "Snapshot.Ids", FormattableString.Invariant(
-                $"a snapshot's ID table names its stores in a '{IdTable.StoreSection}' section, and this one has none"));
-        }
-
-        for (var at = 0; at < section.Count; at++)
-        {
-            if (section.DenseIdAt(at) != at)
-            {
-                throw Refused(byteCount, left, "Snapshot.Ids", FormattableString.Invariant(
-                    $"a snapshot numbers its stores from 0 upwards with no gap, and entry {at} of the store section is {section.DenseIdAt(at)}"));
-            }
-        }
-
-        return section;
     }
 
     private static SavedStore[] ReadTheStores(ref ByteReader reader, int byteCount, IdTableSection section)
@@ -270,12 +224,4 @@ public sealed class SavedWorld : ISavedWorldState
 
         return commands;
     }
-
-    // The byte the refused value ends at, counted from the snapshot's own start: the reader gives what is
-    // left of its input and not where it is in it.
-    private static ByteFormatException Refused(int byteCount, int left, string what, string reason) =>
-        new(
-            FormattableString.Invariant($"At byte {byteCount - left} of the snapshot's state, reading {what}: {reason}."),
-            byteCount - left,
-            what);
 }
