@@ -232,7 +232,7 @@
         "CI on the branch head is green on windows-latest for this test"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

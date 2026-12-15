@@ -1474,3 +1474,26 @@ seam that reports the withdrawal's attempts.
 reason is this entry -- T16 changes that behavior (a client no longer blocks the unlink, so the test's
 subject is another program) and the structure it was written in cannot survive a busy machine, which is the
 whole task.
+
+**CI on the branch head (run 49656283684, commit `15586ee1`, 2026-12-15): windows-latest green**, and so are
+ubuntu-latest and the NativeAOT job. The fourth acceptance item is met: the full gate, with the whole suite
+beside it, took the connection file with it on the system where it had been left behind. macos-latest was
+cancelled by the hosted queue, which `compare-trails` then had no fourth artifact to compare, as at T14 and
+T15; nothing on it failed.
+
+**Two local red runs that are not the branch's.** Both are worth writing down because they cost this session
+time:
+- `dotnet test tests/Economicon.Quality.Tests` run directly (not through the gate) fails
+  `PublicApiGateTests` on this PC: `check.ps1` exports `ECON_GATE_NESTED=1` around the tests it runs, so a
+  gate a test starts does not judge the 3 s fast-test limit; started from `dotnet test` the variable is not
+  there, the nested gate judges it, and `NoTestFileButTheSampleDataPacksOwn_NamesOne` (3.3 s, the T15
+  follow-up: it is I/O-bound) makes the nested gate red. 192 of 193 passed. The faithful local run of that
+  project is `check.ps1 -Full`.
+- `check.ps1 -Full`: `RED in 704.1s` on `SnapshotQueryCostTests.Write_TheLargeStoresDefaultPage...` --
+  105.1 ms against its 100 ms budget. Not this goal's code (the snapshot query is `m2-queries-watches`, on
+  main) and not reproducible: the test passes on its own (858 ms) and passed in the full
+  `Economicon.Cli.Tests` run for this task (1,454 passed, 19 m 24 s) and on CI's full gate on both
+  windows-latest and ubuntu-latest for this commit. The budget is on the *slowest* of the measured queries,
+  so it is the one shape of budget the gate's own parallel tests can push over on a shared PC. Not touched
+  (a budget is the owner's). **Follow-up:** that budget may want the same treatment as this task's tests --
+  judged on something load cannot stretch, or measured with the rest of the suite held off.
