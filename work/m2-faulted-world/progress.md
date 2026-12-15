@@ -705,3 +705,25 @@ Round 2's own non-blocking notes, added to the follow-up list:
   may read as unrelated. That literal is also what catches a partially read turn, so it stays.
 - Commit `7eb95f28`'s message says "second review round" while the `**Now:**` line it wrote still says the goal is
   in final review. Both true; not a finding.
+
+## 2026-12-15 — The finishing gate's first run, and the render timing flake under it
+
+`scripts/check.ps1 -Full` on the round-2 head (`4b03029d`) came back RED in 735.9s on one test,
+`Economicon.Render.Tests.FrameReportTests.EndFrame_OfAFrameWhoseGpuWorkIsHeavy_ReportsAFrameTimeFarAboveItsCpuTime`
+("Expected: greater than 112.0072d But was: 27.9022d"), and nothing else; build and guard scan were fine and the
+three notes were the usual ones. Not this goal's: the test is `[Category("Slow")]` from `m4-render-core`, last
+touched by `27cd0349`, which is on `main`, and this goal's diff against the merge base touches no file under
+`Economicon.Render` at all.
+
+It is a load flake of the busy PC. The test asserts a GPU-heavy frame's frame time is at least 8 times the CPU
+time it took to submit it; under the gate's parallel load the submit measured about 3.5 ms (112 / 8) against a
+27.9 ms frame, so the CPU side was inflated far more than the GPU side and the factor collapsed to 3.5. Run
+twice in isolation in Release on this head it passes, printing
+`300 sprites over 1024x1024: frame 2.585 ms, CPU to submit 0.104 ms` — a factor of 25, three times the bar.
+This is the third such test in two days (round 1 saw the picture-write allocation test redden CI and round 2
+the sample-pack naming test redden a cold check), all of them timing-sensitive and outside this goal.
+
+The gate was re-run on the same head for the green the skill asks for; the result is in the finishing entry
+below. Follow-up, in a goal that owns the render area: this test's bar is a ratio between two measurements the
+PC's load moves by different amounts, so it needs either the quieter measurement that goal's T5 used or a
+median over several frames.
