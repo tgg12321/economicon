@@ -153,6 +153,14 @@ and `main` is merged into this branch.
 - `NoTestFileButTheSampleDataPacksOwn_NamesOne` sits right at the 3 s fast-tier cap on a loaded PC (sample-pack I/O, nothing this goal reaches).
 - The fast tier's 3 s per-test cap does not survive two agent sessions testing on this PC at once, which is now normal.
 
+### Fixed after the review, at the finish
+
+The fast gate went red on `ServeCommandTests.Serve_WritesAConnectionFileNamingTheAddressItListensOnAndThisRunsToken`
+with `control.json ... is being used by another process` — the T3 race on the read side: the test harness took
+`File.Exists` for "a client can read the connection file", so a loaded gate let it read the file in the moment
+the publishing rename takes. `Serving.TheServedFolderIn` now waits for a file that *opens*, as a client does.
+Test harness only; no production code and no test's claim changed. Fast gate green (31.8s).
+
 ### The check
 
 **CI on the branch head (`90c42302`, run 49671997948): green on every job** — `native-aot`, the full gate on

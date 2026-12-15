@@ -1546,3 +1546,23 @@ already on `main` and not this goal's. It passes alone in Release (396 ms) and p
 windows-latest and ubuntu-latest for this branch. Not touched: a budget is the owner's. The follow-up logged
 at T16 stands — that budget is on the *slowest* of the measured queries, so the gate's own parallel tests can
 push it over on a shared PC, and it wants judging on something load cannot stretch.
+
+## 2026-12-15 — The gate caught the read side of the connection-file race at finish
+
+The fast gate went red at the end of the finishing session on
+`ServeCommandTests.Serve_WritesAConnectionFileNamingTheAddressItListensOnAndThisRunsToken`:
+`The process cannot access the file '...\control.json' because it is being used by another process`. It is the
+race measured at T3, on the read side: `Serving.Start` took `File.Exists` for "a serve has published its
+connection file", so a test read the file in the moment the publishing rename takes, when the name is there
+and the open fails. T15's CI entry noted this side was still open and left it to T16, which fixed only the
+withdrawal side. Alone the test passes (five runs, 88-99 ms); it needs the loaded gate to lose the race.
+
+**Fix (test harness only):** `Serving.TheServedFolderIn` now waits for a connection file that *opens*, which
+is what a client waits for (`ConnectionFile.ReadFrom`), instead of one that exists. Every test that reads the
+file after `StartServing` is then past the rename; the unlink moment comes at stop, after those reads. No
+production code changed, and no test's claim changed. Fast gate: `GREEN in 31.8s`; the serve and call
+fixtures: 48 passed.
+
+**Why no probe test:** the red step here was the gate itself. A deterministic probe would have to drive the
+rename moment from a second thread, which tests the harness rather than the engine; the T3 decision record
+already holds the measurement of that moment (2,267 reads of 20,000).

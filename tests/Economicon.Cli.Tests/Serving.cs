@@ -97,6 +97,22 @@ internal sealed class Serving : IDisposable
     }
 
     private static string? TheServedFolderIn(RunsFolder runs, HashSet<string> before) =>
-        runs.Runs().FirstOrDefault(
-            run => !before.Contains(run) && File.Exists(Path.Combine(run, ConnectionFile.Name)));
+        runs.Runs().FirstOrDefault(run => !before.Contains(run) && TheConnectionFileOpensIn(run));
+
+    // A serve publishes its connection file by renaming it into place, and for the moment the rename takes,
+    // the name is there and opening it says the file is in use by another process (progress.md T3). A client
+    // waits that moment out (ConnectionFile.ReadFrom), so a test must too: taking File.Exists for "a client
+    // can read it" let a test read the file mid-rename and fail under the loaded gate.
+    private static bool TheConnectionFileOpensIn(string run)
+    {
+        try
+        {
+            using var file = File.OpenRead(Path.Combine(run, ConnectionFile.Name));
+            return true;
+        }
+        catch (Exception notYet) when (notYet is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
 }
