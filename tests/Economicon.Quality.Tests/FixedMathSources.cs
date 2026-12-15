@@ -10,8 +10,8 @@ internal static class FixedMathSources
 {
     private static readonly string[] Declarations = ["partial struct Fixed64", "partial class DMath"];
 
-    public static IReadOnlyList<string> Paths { get; } = CoreSources.Declaring(Declarations);
+    public static IReadOnlyList<string> Paths { get; } = EngineSources.Declaring("Economicon.Core", Declarations);
 
     public static IReadOnlyList<FloatingPointUse> FloatingPointUses() =>
-        [.. Paths.SelectMany(path => FloatingPointUse.In(path, CoreSources.Text(path)))];
+        [.. Paths.SelectMany(path => FloatingPointUse.In(path, EngineSources.Text(path)))];
 }
