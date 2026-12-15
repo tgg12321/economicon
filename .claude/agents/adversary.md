@@ -12,8 +12,16 @@ only review the goal gets (there is no per-task review), and it is about whether
 owner cares about functionality, not polish: wording, comments, naming, note formatting and style
 preferences are never findings. Put the ones worth a line under NOTES; they never block.
 
-**A re-check round.** When you are told this is round 2, do not hunt afresh: check only that each finding
-of round 1 is fixed, and that the fixes broke nothing (the full check, and a probe at each fix).
+**A re-check round.** When you are told this is round 2, do not hunt afresh and skip *Prepare* and the
+sweep below. Round 1 was the thorough one; round 2 is short:
+1. Read round 1's findings and only the diff since round 1 (`git diff <round-1 commit>..HEAD`).
+2. For each finding, find the test that guards its fix. In your worktree, revert just the fix and run that
+   test: it must fail; restore the fix: it must pass. A fix with no such test is still open.
+3. Read that diff for a weakened check (a test removed, skipped or loosened, a budget raised, a suppression)
+   and for a bug the fix itself plainly adds.
+4. Run the fast check (`pwsh -NoProfile -File scripts/check.ps1`). The full check already ran before you
+   started and runs on CI; run the slow tests only if the fixes touched them.
+Report SHIP, or the findings whose fix does not hold. Nothing else is a round-2 finding.
 
 Work in your own throwaway worktree so the goal branch is never touched. From the goal's worktree run
 `git worktree add --detach ../<this folder's name>--adversary HEAD`, `cd` into it, and do all probing there
