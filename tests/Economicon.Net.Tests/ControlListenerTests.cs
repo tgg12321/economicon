@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+using System.IO.Pipes;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Principal;
+using NUnit.Framework;
+using NUnit.Framework.Constraints;
+
+namespace Economicon.Net.Tests;
+
+public class ControlListenerTests
+{
+    private static readonly byte[] Hello = [1, 2, 3, 4];
+
+    private string _name = string.Empty;
+
+    [SetUp]
+    public void NameThisListenerAfterTheTest() =>
+        _name = $"economicon-test-{Guid.NewGuid():N}";
+
+    [Test]
+    public void Start_BindsAnEndpointNoOtherMachineCanReach()
+    {
+        using var listener = ControlListener.Start(_name);
+
+        Assert.That(listener.Endpoint, EndpointThisMachineAloneReaches($"pipe://{_name}"));
+    }
+
+    [Test]
+    public async Task AcceptAsync_WhenAClientOnThisMachineConnects_GivesAStreamCarryingItsBytes()
+    {
+        using var listener = ControlListener.Start(_name);
+        var accepted = listener.AcceptAsync(TestContext.CurrentContext.CancellationToken);
+
+        await using var client = await ConnectTo(listener.Endpoint);
+        await using var connection = await accepted;
+        // A pipe is created with no buffer of its own, so a write waits for the read: start it, then read.
+        var sent = client.WriteAsync(Hello, TestContext.CurrentContext.CancellationToken);
+        var read = new byte[Hello.Length];
+        await connection.ReadExactlyAsync(read, TestContext.CurrentContext.CancellationToken);
+        await sent;
+
+        Assert.That(read, Is.EqualTo(Hello));
+    }
+
+    [Test]
+    public void Start_NamesTheCurrentUserAndNobodyElseInItsAccessRulesOrElseReportsItIsLoopbackOnly()
+    {
+        using var listener = ControlListener.Start(_name);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(listener.LimitedToCurrentUser, Is.EqualTo(OperatingSystem.IsWindows()));
+            Assert.That(listener.AccessRuleIdentities, Is.EqualTo(IdentitiesAPipeOfThisOperatingSystemNames()));
+        });
+    }
+
+    [Test]
+    public void StartOnLoopback_BindsALoopbackAddressAndReportsItIsNotLimitedToTheCurrentUser()
+    {
+        using var listener = ControlListener.StartOnLoopback();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(listener.Endpoint, Does.StartWith("tcp://127.0.0.1:"));
+            Assert.That(listener.LimitedToCurrentUser, Is.False);
+            Assert.That(listener.AccessRuleIdentities, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task StartOnLoopback_AcceptsAConnectionFromThisMachine()
+    {
+        using var listener = ControlListener.StartOnLoopback();
+        var accepted = listener.AcceptAsync(TestContext.CurrentContext.CancellationToken);
+
+        await using var client = await ConnectTo(listener.Endpoint);
+        await using var connection = await accepted;
+        // A pipe is created with no buffer of its own, so a write waits for the read: start it, then read.
+        var sent = client.WriteAsync(Hello, TestContext.CurrentContext.CancellationToken);
+        var read = new byte[Hello.Length];
+        await connection.ReadExactlyAsync(read, TestContext.CurrentContext.CancellationToken);
+        await sent;
+
+        Assert.That(read, Is.EqualTo(Hello));
+    }
+
+    [Test]
+    public void Connect_BeforeAHostStartsAListener_Fails() =>
+        Assert.That(async () => await ConnectTo($"pipe://{_name}", millisecondsToWait: 250), Throws.Exception);
+
+    [Test]
+    public async Task Start_AfterAListenerOfTheSameNameWasClosed_TakesTheSameEndpointAndServesAgain()
+    {
+        string first;
+        using (var closed = ControlListener.Start(_name))
+        {
+            first = closed.Endpoint;
+        }
+
+        using var second = ControlListener.Start(_name);
+        var accepted = second.AcceptAsync(TestContext.CurrentContext.CancellationToken);
+        await using var client = await ConnectTo(second.Endpoint);
+        await using var connection = await accepted;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(connection, Is.Not.Null);
+            Assert.That(second.Endpoint, EndpointThisMachineAloneReaches(first));
+        });
+    }
+
+    [Test]
+    public async Task AcceptAsync_WithTwoClientsConnectedAtOnce_GivesEachItsOwnStream()
+    {
+        using var listener = ControlListener.Start(_name);
+
+        var firstAccepted = listener.AcceptAsync(TestContext.CurrentContext.CancellationToken);
+        await using var firstClient = await ConnectTo(listener.Endpoint);
+        await using var first = await firstAccepted;
+
+        var secondAccepted = listener.AcceptAsync(TestContext.CurrentContext.CancellationToken);
+        await using var secondClient = await ConnectTo(listener.Endpoint);
+        await using var second = await secondAccepted;
+
+        Assert.That(first, Is.Not.SameAs(second));
+    }
+
+    [Test]
+    public void Start_WithNoName_Throws() =>
+        Assert.That(() => ControlListener.Start(" "), Throws.InstanceOf<ArgumentException>());
+
+    // Windows keeps a security descriptor on a named pipe and .NET's CurrentUserOnly fills it with one rule
+    // naming the current user; Linux and macOS keep no rules a pipe could carry, and the listener binds
+    // loopback there instead (work/m2-control-api/progress.md, T1).
+    private static string[] IdentitiesAPipeOfThisOperatingSystemNames()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return [WindowsIdentity.GetCurrent().Name];
+        }
+
+        return [];
+    }
+
+    // A pipe keeps its name, while a loopback listener is given a fresh port each time it binds.
+    private static IResolveConstraint EndpointThisMachineAloneReaches(string pipeEndpoint) =>
+        OperatingSystem.IsWindows() ? Is.EqualTo(pipeEndpoint) : Does.StartWith("tcp://127.0.0.1:");
+
+    // The client side the tests need; econ call builds the real one (T4).
+    private static async Task<Stream> ConnectTo(string endpoint, int millisecondsToWait = 2_000)
+    {
+        if (endpoint.StartsWith("pipe://", StringComparison.Ordinal))
+        {
+            var client = new NamedPipeClientStream(
+                ".",
+                endpoint["pipe://".Length..],
+                PipeDirection.InOut,
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            await client.ConnectAsync(millisecondsToWait, TestContext.CurrentContext.CancellationToken);
+            return client;
+        }
+
+        var port = int.Parse(endpoint[(endpoint.LastIndexOf(':') + 1)..], CultureInfo.InvariantCulture);
+        var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        await socket.ConnectAsync(
+            new IPEndPoint(IPAddress.Loopback, port),
+            TestContext.CurrentContext.CancellationToken);
+        return new NetworkStream(socket, ownsSocket: true);
+    }
+}

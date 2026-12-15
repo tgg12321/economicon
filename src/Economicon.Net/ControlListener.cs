@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+using System.IO.Pipes;
+using System.Net;
+using System.Net.Sockets;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
+
+namespace Economicon.Net;
+
+/// <summary>
+/// The address the control API answers on, for this machine alone (design section 9): a named pipe whose
+/// access rules name the current user and nobody else where the operating system keeps access rules on a
+/// pipe, and a loopback socket on a port the operating system picks where it does not. Nothing listens until
+/// a host calls <see cref="Start"/>, and disposing the listener gives the address back.
+/// </summary>
+/// <remarks>
+/// Windows keeps a security descriptor on a named pipe, and .NET's <see cref="PipeOptions.CurrentUserOnly"/>
+/// builds one naming the current user as its only owner with full control, which
+/// <see cref="AccessRuleIdentities"/> reads back. On Linux and macOS a named pipe is a Unix-domain socket
+/// whose file mode comes from the process umask through .NET 10, so the pipe's own rules cannot be narrowed
+/// to one user there; the listener binds loopback instead and says so through
+/// <see cref="LimitedToCurrentUser"/>, where the per-run token is what refuses another user on the machine.
+/// The sources are in work/m2-control-api/progress.md (T1).
+/// </remarks>
+public sealed class ControlListener : IDisposable
+{
+    private const string PipeScheme = "pipe://";
+
+    // One pipe instance is open at a time so the name exists from Start, with no cap on how many clients a
+    // host serves over its life; a client that arrives in the moment between one connection and the next
+    // instance is told the pipe is busy and retries, which is what NamedPipeClientStream.ConnectAsync does.
+    private readonly string? _pipeName;
+    private readonly TcpListener? _socket;
+    private NamedPipeServerStream? _waitingPipe;
+    private bool _closed;
+
+    private ControlListener(string pipeName, NamedPipeServerStream waitingPipe, IReadOnlyList<string> identities)
+    {
+        _pipeName = pipeName;
+        _waitingPipe = waitingPipe;
+        Endpoint = PipeScheme + pipeName;
+        LimitedToCurrentUser = true;
+        AccessRuleIdentities = identities;
+    }
+
+    private ControlListener(TcpListener socket)
+    {
+        _socket = socket;
+        var bound = (IPEndPoint)socket.LocalEndpoint;
+        Endpoint = string.Create(CultureInfo.InvariantCulture, $"tcp://{bound.Address}:{bound.Port}");
+        LimitedToCurrentUser = false;
+        AccessRuleIdentities = [];
+    }
+
+    /// <summary>Where a client on this machine reaches the listener: <c>pipe://name</c> or <c>tcp://127.0.0.1:port</c>.</summary>
+    public string Endpoint { get; }
+
+    /// <summary>
+    /// Whether the endpoint's own access rules admit the current user and nobody else. False where the
+    /// operating system keeps no such rules on a pipe: the listener is then loopback only, every user on the
+    /// machine can reach the address, and the per-run token is what refuses them.
+    /// </summary>
+    public bool LimitedToCurrentUser { get; }
+
+    /// <summary>
+    /// The identities the endpoint's access rules name, for a host to report and a test to read back; empty
+    /// when <see cref="LimitedToCurrentUser"/> is false.
+    /// </summary>
+    public IReadOnlyList<string> AccessRuleIdentities { get; }
+
+    /// <summary>
+    /// Starts listening under <paramref name="name"/>, as a named pipe of that name where the operating
+    /// system limits one to the current user and as a loopback socket where it does not.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty or only whitespace.</exception>
+    public static ControlListener Start(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        return OperatingSystem.IsWindows() ? StartOnPipe(name) : StartOnLoopback();
+    }
+
+    /// <summary>Starts listening on a loopback address, whatever the operating system does with pipes.</summary>
+    internal static ControlListener StartOnLoopback()
+    {
+        var socket = new TcpListener(IPAddress.Loopback, port: 0);
+        socket.Start();
+        return new ControlListener(socket);
+    }
+
+    /// <summary>
+    /// Waits for the next client on this machine and gives the stream that carries its bytes, which the
+    /// caller owns and disposes. Several may be waited for and held at once.
+    /// </summary>
+    public async Task<Stream> AcceptAsync(CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (_socket is not null)
+        {
+            var accepted = await _socket.AcceptSocketAsync(cancellationToken).ConfigureAwait(false);
+            return new NetworkStream(accepted, ownsSocket: true);
+        }
+
+        var connecting = _waitingPipe!;
+        await connecting.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
+        _waitingPipe = NewPipeInstance(_pipeName!);
+        return connecting;
+    }
+
+    /// <summary>Stops listening and gives the address back, so another host may take the same one.</summary>
+    public void Dispose()
+    {
+        _closed = true;
+        _waitingPipe?.Dispose();
+        _waitingPipe = null;
+        _socket?.Dispose();
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static ControlListener StartOnPipe(string name)
+    {
+        var pipe = NewPipeInstance(name);
+        return new ControlListener(name, pipe, IdentitiesAllowedBy(pipe));
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static List<string> IdentitiesAllowedBy(NamedPipeServerStream pipe)
+    {
+        var rules = pipe.GetAccessControl()
+            .GetAccessRules(includeExplicit: true, includeInherited: true, typeof(NTAccount));
+        var identities = new List<string>(rules.Count);
+        foreach (AuthorizationRule rule in rules)
+        {
+            identities.Add(rule.IdentityReference.Value);
+        }
+
+        return identities;
+    }
+
+    // Byte mode, not message mode: a Unix-domain socket carries no message boundaries, so the parser frames
+    // its own requests (T2) and the two operating systems take the same path.
+    private static NamedPipeServerStream NewPipeInstance(string name) =>
+        new(
+            name,
+            PipeDirection.InOut,
+            NamedPipeServerStream.MaxAllowedServerInstances,
+            PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+}

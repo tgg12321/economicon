@@ -1,4 +1,10 @@
 #nullable enable
+Economicon.Net.ControlListener
+Economicon.Net.ControlListener.AcceptAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.IO.Stream!>!
+Economicon.Net.ControlListener.AccessRuleIdentities.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Economicon.Net.ControlListener.Dispose() -> void
+Economicon.Net.ControlListener.Endpoint.get -> string!
+Economicon.Net.ControlListener.LimitedToCurrentUser.get -> bool
 Economicon.Net.ITransport
 Economicon.Net.ITransport.LocalPeer.get -> int
 Economicon.Net.ITransport.MessageByteLimit.get -> int
@@ -9,3 +15,4 @@ Economicon.Net.LoopbackNetwork
 Economicon.Net.LoopbackNetwork.LoopbackNetwork(int peerCount, int messageByteLimit, int inboxByteCapacity) -> void
 Economicon.Net.LoopbackNetwork.PeerAt(int peer) -> Economicon.Net.ITransport!
 const Economicon.Net.LoopbackNetwork.DefaultInboxByteCapacity = 1048576 -> int
+static Economicon.Net.ControlListener.Start(string! name) -> Economicon.Net.ControlListener!
