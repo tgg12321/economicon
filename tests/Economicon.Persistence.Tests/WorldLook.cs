@@ -130,6 +130,22 @@ internal static class WorldLook
     }
 
     /// <summary>
+    /// Every store of the world by ID with its hash as it stands, in the world's store order: what a load
+    /// has to leave each store at, store for store, rather than only in the one hash the whole world comes to.
+    /// </summary>
+    internal static string[] HashesOfTheStores(World world)
+    {
+        var hashes = new string[world.StoreCount];
+        for (var at = 0; at < hashes.Length; at++)
+        {
+            var store = world.GetStore(at);
+            hashes[at] = string.Create(CultureInfo.InvariantCulture, $"{store.Id} {store.Hash():X16}");
+        }
+
+        return hashes;
+    }
+
+    /// <summary>
     /// Every store of the world by ID with how many bytes its form takes and the hash of those bytes: what
     /// a snapshot's summary reports, read straight off the world instead.
     /// </summary>

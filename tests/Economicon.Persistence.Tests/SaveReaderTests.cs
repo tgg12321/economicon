@@ -63,8 +63,10 @@ public class SaveReaderTests
         }
     }
 
-    // A world loaded from a save is the world that was saved: the same state hash, taken right after the load
-    // and before the loaded world runs a tick of its own.
+    // A world loaded from a save is the world that was saved: the same state hash and the same hash store for
+    // store, taken right after the load and before the loaded world runs a tick of its own. The stores are
+    // paired with the save's by the names its ID table carries, so the per-store check is what catches a load
+    // that reads a store's bytes into another store of the same shape (work/m2-saves, T4).
     [Test]
     public void Load_IntoAFreshlyBuiltWorldOfTheSameModules_GivesTheSavedWorldsStateHash()
     {
@@ -82,6 +84,10 @@ public class SaveReaderTests
         {
             Assert.That(loaded.Tick, Is.EqualTo(world.Tick));
             Assert.That(WorldLook.StateHashOf(loaded), Is.EqualTo(world.FinalStateHash()));
+            Assert.That(
+                WorldLook.HashesOfTheStores(loaded),
+                Is.EqualTo(WorldLook.HashesOfTheStores(world)),
+                "every store is left at the hash it was saved under");
             Assert.That(WorldLook.Queued(loaded), Is.EqualTo(WorldLook.Queued(world)));
             Assert.That(load.Metadata.Tick, Is.EqualTo(world.Tick));
             Assert.That(Saves.SequencesOf(load.Session!), Is.EqualTo(Saves.NextSequencePerSlot));
