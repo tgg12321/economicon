@@ -153,6 +153,10 @@ came out of `ReplayTests`, whose two goldens are unchanged and whose 25 tests st
   one shared value is worth it.
 - `Save.Read` takes the last session chunk when a file holds two; T6 bounds the reader and should refuse a
   repeat instead.
-- `SamplePackNamesTests.NoTestFileButTheSampleDataPacksOwn_NamesOne` took 3.8s on the first gate run of this
-  session (build 47.7s in the same run, so the PC was busy) and 1.4s on the next; it sits close to the 3s
-  fast-tier ceiling on a loaded machine. Nothing to do with this task.
+- Two pre-existing fast tests brush the 3s fast-tier ceiling while the owner games on this PC (Jagex,
+  Scapewatch, Chrome and Discord were the top processes by CPU during this session):
+  `SamplePackNamesTests.NoTestFileButTheSampleDataPacksOwn_NamesOne` at 3.8s in one run, and
+  `Draw_AFontAModReplaces_LaysOutAndDrawsWithTheModsFileAndNotTheBasePacks` at 3.0s in another. Both passed
+  on the next run (the gate was green three times out of five), and neither touches this task. Worth making
+  them faster or moving them to the slow tier, since the rule is that a check which only holds on an idle PC
+  is wrong; loosening the ceiling itself would be the owner's call.
