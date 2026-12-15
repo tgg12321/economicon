@@ -62,6 +62,18 @@ internal sealed partial class ServedWorld : IDisposable
     /// <summary>Where clients reach this world, as the connection file says it.</summary>
     public string Endpoint => _listener.Endpoint;
 
+    /// <summary>How many clients are connected to this world right now.</summary>
+    public int ClientCount
+    {
+        get
+        {
+            lock (_clients)
+            {
+                return _connected.Count;
+            }
+        }
+    }
+
     /// <summary>
     /// What went wrong with the serve itself, or null where nothing did: a serve that stopped listening
     /// before a client asked it to ends as an engine error and not as a run that was asked to stop.
@@ -74,9 +86,7 @@ internal sealed partial class ServedWorld : IDisposable
     /// </summary>
     public void Serve()
     {
-        ConnectionFile.Write(_run.Folder, _listener.Endpoint, _tokenText);
-        var listening = new Thread(AcceptClients) { IsBackground = true, Name = "econ serve listener" };
-        listening.Start();
+        var listening = OpenTheServe();
 
         while (!_stopping && _arrived.TryTake(out var request, Timeout.Infinite))
         {
@@ -86,6 +96,21 @@ internal sealed partial class ServedWorld : IDisposable
         EndTheServe(listening);
     }
 
+    /// <summary>
+    /// Opens the serve - the connection file clients find this world by, and the thread that accepts them -
+    /// and answers that thread, which <see cref="EndTheServe"/> takes back. For a host that drives the
+    /// world's ticks itself instead of waiting to be asked: what a tick of a served world costs while no
+    /// client is connected is measured that way (<c>engine:core-load-served</c>, ServedAllocationTests).
+    /// </summary>
+    /// <exception cref="IOException">The connection file cannot be written.</exception>
+    public Thread OpenTheServe()
+    {
+        ConnectionFile.Write(_run.Folder, _listener.Endpoint, _tokenText);
+        var listening = new Thread(AcceptClients) { IsBackground = true, Name = "econ serve listener" };
+        listening.Start();
+        return listening;
+    }
+
     public void Dispose()
     {
         _listener.Dispose();
@@ -93,8 +118,14 @@ internal sealed partial class ServedWorld : IDisposable
         _arrived.Dispose();
     }
 
-    private void EndTheServe(Thread listening)
+    /// <summary>
+    /// Closes what <see cref="OpenTheServe"/> opened: no more requests are taken, the address goes back to
+    /// the operating system, every client still connected is let go and the connection file is removed.
+    /// </summary>
+    public void EndTheServe(Thread listening)
     {
+        ArgumentNullException.ThrowIfNull(listening);
+
         StopTakingRequests();
         _accepting.Cancel();
 
