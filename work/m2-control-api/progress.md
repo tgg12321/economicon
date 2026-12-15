@@ -1014,9 +1014,12 @@ and stopped reading, not from the answer being lost.
   acceptance 3; it passes with the drain and, on Windows, also without it, for the reason above.
 - `Call_CarryingATokenThatIsNotThisRuns_SaysTheTokenWasWhatWasWrong_AndExitsWithTheEngineCode` (new, in
   `CallCommandTests`): a real `econ` binary calling a live serve whose connection file carries a token that is
-  not this run's gets exit 3 and the refusal naming the token, not a broken pipe. It is the test that fails
-  when the host-side `Drain` call is reverted — on the loopback platforms, which is where the loss happens, so
-  CI's ubuntu and macos jobs are its red, and this machine's pipe makes it pass either way.
+  not this run's gets exit 3 and the refusal naming the token, not a broken pipe. It passes on this machine
+  with the host-side `Drain` call and without it, because a Windows pipe keeps its buffer through a close;
+  no test here goes red on the host-side call alone. The measured red for the drain itself is the loopback
+  `ControlListener` test above. Note that the CI run before this fix (49593476843) saw no `ServedQueryTests`
+  failure on ubuntu either, so on a hosted Linux runner the client happens to read before the host closes;
+  the loss is real (the loopback test proves it) but not reliably timed by the CLI tests.
 - `ServedQueryTests` (acceptance 2 and 4): 14 tests in Release pass, including
   `FieldImage_OfAStoreNoPictureCanBeDrawnOf_IsRefusedSayingWhatWasWrong` for both "no grid shape" and "is not
   a table store"; 10 Release runs in a row before the fix was wired, all green, so the flake round 1 recorded
@@ -1050,3 +1053,11 @@ closes it, and the host lives in another assembly.
 - The host-side `Drain` call has no test that goes red on Windows, because a Windows pipe keeps its buffer
   through a close. Making one would mean a way to ask `ServedWorld` for a loopback listener on Windows, which
   is production code added for a test; CI's Linux and macOS jobs cover it instead.
+
+**CI at the push before this one (49593476843, the full gate) was red on T14 and T15, not on anything T13
+touches.** ubuntu-latest failed only `Step_OverAThousandRequests_WaitsNoLongerThanTheBudgetOnceItsTickIsTakenOut`
+(82,297,728 ns against a 5,000,000 ns budget), which is T14's whole subject. windows-latest failed only
+`Start_NamesTheCurrentUserAndNobodyElseInItsAccessRulesOrElseReportsItIsLoopbackOnly`, where the runner's pipe
+names `BUILTIN\Administrators` instead of `runnervm97w80\runneradmin` because the runner's user is an
+administrator — T15's whole subject. `compare-trails` failed behind them. Both are planned tasks still to come,
+so nothing there is for this task to fix.
