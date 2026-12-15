@@ -120,3 +120,21 @@ message itself. It also makes the two reference faults read the same way as the 
 nearest neighbour in the same loader.
 **To change it later:** One string in `DefReferences.NamesNothing` and the expectation in the CLI test that
 asserts the referring def. No format, file or ID depends on the wording.
+
+## A10 (T7, 2026-12-14): The stand-in mod now also sees the stand-in base game, as a real mod does
+**Question:** How does a mod read a def of the base game's own kind, which the engine knows nothing about?
+**Options:**
+- Let the stand-in mod reference the stand-in base game, the way a real mod references the game it is a mod
+  of. The database hands out a def by its own type (`DefDatabase.Get<TDef>`), and `AllOf<TDef>()` is internal
+  (`src/Economicon.Content/DefDatabase.cs:154`), so following a reference into the base game's content needs
+  the assembly that declares that content's type.
+- Keep the mod engine-only and read the referenced def through printed fields
+  (`Economicon.Content.PrintedDefField`), which is the path `econ content show` takes. It answers strings for
+  a reader outside the world; no game module would read its content that way on a tick.
+- Keep the mod engine-only and have it refer only to its own def types, which proves nothing about a
+  reference reaching content the mod did not bring - the thing this task is about.
+**Chosen:** The first. `testmods/TestMod/TestMod.csproj` now also references `samples/SampleBasePack`, and the
+two reference pins in `tests/Economicon.Cli.Tests/TestModTests.cs` (`WhatAModDeclares`, `WhatAModReferences`)
+list it. Those pins still say a fourth *engine* assembly never appears, which is what they were guarding.
+**To change it later:** Drop the project reference, take `SampleBasePack` back out of the two pins, and remove
+`CatalogueModule`'s `MadeInCountColumn` with the assertions that read it.

@@ -800,3 +800,79 @@ two `ContentRules_/ContentValidate_WithNoDefTypesHandedIn_` tests removed in T1,
 - The sample packs still cannot be loaded by the shipped `econ` binary (T3/A5). A sample module in the CLI's
   catalogue, or a `--module` flag, would let an agent read the mod's effect from a shell instead of a test
   host. Out of this goal's scope.
+
+## 2026-12-14, T7: a mod reaches def types, world defs and tunable defaults through the public API alone
+
+**What changed.** The stand-in mod now has a module that lives in a world, not only a def type that loads:
+`testmods/TestMod/CatalogueModule.cs` registers a table store (`testmod:listing`, one row per widget the mod's
+pack declares), a tunable (`testmod:batches-ordered`, its own default 3) and a system (`testmod:cataloguing`)
+that writes three numbers per widget each tick: the widget's own `Batch`, the `Count` of the base pack's
+`ThingDef` its `MadeIn` reference names, and what the tunable is set to. Slots are resolved once while the
+world is built, as `ShelfModule` does, so a tick asks the database for nothing.
+`testmods/TestMod/WidgetPack.cs` gained `FirstWidget` and `SecondWidget`, the two IDs the mod's own content
+has. `testmods/TestMod/TestMod.csproj` references `samples/SampleBasePack` (see A10), and the two reference
+pins in `tests/Economicon.Cli.Tests/TestModTests.cs` list it; they still pin that no fourth *engine* assembly
+appears, which is the guardrail they were written for.
+
+**Which criteria this task had to add.** 1 and 4 were already met by `TestModDefsTests` from T1
+(`Load_ThePacksDefOfTheModsOwnType_HasTheValueItsFileWroteForEveryFieldKind`,
+`...HasThePackFileAndLineOfEveryValueWrittenForIt`, `ContentValidate_...`, and the ten-case `EveryDefFault`
+parity table, which reports a fault in a mod's def with pack, file and line exactly as an engine type's).
+2, 3 and 5 are what this task built.
+
+**Evidence.** Fast check GREEN in 34.3s (`[ok] build 11.0s`, `[ok] tests (fast) 19.5s`, `[ok] guard scan 3.8s`).
+Key tests, all in `tests/Economicon.Cli.Tests/TestModWorldDefsTests.cs`:
+- `Run_WithAScenarioNamingTheBasePackAndTheModsPack_ListsTheModsOwnDefsAndTheBaseDefsTheyName` (criterion 2):
+  five assertions in the scenario file read the listing out of the built world.
+- `Run_WithAScenarioNamingADataModOverTheModsPack_StartsTheModsTunableAtThePatchedValue` (criterion 3).
+- `Run_WithAScenarioNamingTheBasePackAlone_ListsNothingForTheWidgetsAndTheModsOwnStartingValue`: the other
+  side of both, so neither number above is one the module would have held anyway.
+
+The three numbers are deliberately distinct - 12 from the mod's pack, 29 from the data mod's patch, 3 from the
+mod's own code - so each run says where the value came from. The two widgets also point at each other's thing
+(the first at `sample:thing-002`, count 2; the second at `sample:thing-001`, count 1), so a listing that
+followed the wrong reference cannot hold the right pair.
+
+**The bugs these catch.** A world that hands a mod's module a database its own defs are missing from; a
+reference of a mod's def type that cannot be followed into content the mod did not bring; a patch of a
+tunable's default that reaches the loaded defs but not the world built from them. Each would leave a mod
+reading nothing while every load stayed green.
+
+**Criterion 5, the naming grep.** `git grep -il -e "testmod" -- src`:
+
+```
+(no output; 0 files)
+```
+
+No engine file names the stand-in mod. The one hit anywhere outside `testmods` and `tests` is a comment in
+`samples/SampleBasePack/SampleBasePack.csproj` saying the sample builds under the same determinism bans a mod
+does; the sample is not the engine. `EngineSourcesNameNoModTests` keeps this true as a test.
+
+**What was looked at, not only the tests.** The same three worlds run through `econ run --json` in-process with
+the mod's modules in the catalogue (the route T3-T6 used; the shipped binary still carries no sample or mod
+module, T3/A5). Asserting an impossible `-1` for all five selectors makes the report print what the world
+actually held:
+
+```
+pack-only      listing/0/0 7, /0/1 2, /1/0 5, /1/1 1, /0/2 12
+with-data-mod  listing/0/0 7, /0/1 2, /1/0 5, /1/1 1, /0/2 29
+base-only      listing/0/0 0, /0/1 0, /1/0 0, /1/1 0, /0/2 3
+```
+
+That is the mod's own def values, the base pack's counts reached through its reference, its pack's tunable
+value, the data mod's patch of it, and its own code default when none of its content is loaded. The scratch
+test and its `tmp/t7` folder were deleted afterwards.
+
+**Notes for review.** This change added none: the fast check lists the same five it listed before (the two
+`...WithNoDefTypesHandedIn_` tests removed in T1, the two `PublicAPI.Unshipped.txt` files and
+`RunRefusedJson.verified.txt`), each with a reason in the T1-T3 entries. The reference-pin edit in
+`TestModTests.cs` is a test the task's own behaviour changed, reasoned in A10, not a weakened check: it still
+pins the set exactly and still forbids a fourth engine assembly.
+
+**Follow-ups.**
+- The catalogue system has no allocation test. Its per-tick work is three span writes over cached arrays and
+  nothing else, and neither of the stand-in mod's existing systems (`StockroomModule`, `WorkshopModule`) has
+  one. If mod systems ever get an allocation test, all three want it together.
+- `CatalogueModule.WidgetsListed()` builds its two-ID array on each of the three calls the build makes,
+  because a sim-tier assembly cannot hold a static array (ECON0102). At two IDs and registration only this is
+  the cheapest thing that works.
