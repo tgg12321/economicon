@@ -29,6 +29,7 @@ public class GamepadInputTests
     [OneTimeSetUp]
     public void CreateTheAppAHiddenWindowAndThePump()
     {
+        OnlyInjectedPads.ShutOutThePadsTheMachineItselfHas();
         _app = new App(createGpuDevice: false, readGamepads: true);
         _window = new Window(_app, Title, Width, Height);
         _logged = new MemoryStream();

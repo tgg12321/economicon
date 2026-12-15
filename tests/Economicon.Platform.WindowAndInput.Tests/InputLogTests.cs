@@ -32,6 +32,7 @@ public class InputLogTests
     [OneTimeSetUp]
     public void CreateTheAppTheLogAHiddenWindowAndThePump()
     {
+        OnlyInjectedPads.ShutOutThePadsTheMachineItselfHas();
         _app = new App(createGpuDevice: false, readGamepads: true);
         _output = new MemoryStream();
         _log = new JsonLinesLog(_output, world: 1, Default);

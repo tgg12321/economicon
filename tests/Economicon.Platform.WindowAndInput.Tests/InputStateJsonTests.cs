@@ -42,6 +42,7 @@ public class InputStateJsonTests
     [OneTimeSetUp]
     public void CreateTheAppAHiddenWindowThePumpAndAGamepad()
     {
+        OnlyInjectedPads.ShutOutThePadsTheMachineItselfHas();
         _app = new App(createGpuDevice: false, readGamepads: true);
         _window = new Window(_app, Title, Width, Height);
         _pump = new EventPump(_app);

@@ -51,6 +51,7 @@ public class ActionsReachTheSimTests
     [OneTimeSetUp]
     public void CreateTheAppAHiddenWindowThePumpAndInjection()
     {
+        OnlyInjectedPads.ShutOutThePadsTheMachineItselfHas();
         _app = new App(createGpuDevice: false, readGamepads: true);
         _window = new Window(_app, Title, Width, Height);
         _pump = new EventPump(_app);
