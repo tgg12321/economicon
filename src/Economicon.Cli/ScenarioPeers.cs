@@ -58,6 +58,9 @@ internal sealed class ScenarioPeers : IDisposable
     private readonly ScriptedCommands _scripted;
     private readonly PeerGroup _peers;
 
+    // One engine error ends the run, as it ends a single world's (ScenarioRun), so the list holds the one.
+    private readonly List<PeerError> _errors = new(1);
+
     private ScenarioPeers(
         int turnDelay, JsonLinesLog[] logs, MetricSampler[] metrics, World[] worlds,
         ScenarioAssertions[] claims, MemoryStream[]? recorded, CommandLogWriter[]? recorders,
@@ -103,6 +106,12 @@ internal sealed class ScenarioPeers : IDisposable
     /// and nothing at all while the peers agree (<see cref="PeerGroup.Mismatches"/>).
     /// </summary>
     public IReadOnlyList<PeerHashMismatch> Mismatches => _peers.Mismatches;
+
+    /// <summary>
+    /// The engine error that ended the run, with the peer whose world met it, and nothing at all while no
+    /// system of any peer has thrown.
+    /// </summary>
+    public IReadOnlyList<PeerError> Errors => _errors;
 
     /// <summary>
     /// Builds <paramref name="peerCount"/> worlds of <paramref name="scenario"/> from
@@ -188,8 +197,19 @@ internal sealed class ScenarioPeers : IDisposable
     public bool AdvanceTick()
     {
         var tick = TicksRun;
-        if (!_peers.TryAdvance())
+        try
         {
+            if (!_peers.TryAdvance())
+            {
+                return false;
+            }
+        }
+        catch (Exception failure)
+        {
+            // The load boundary ScenarioRun has around a tick, over a whole group: what a system of the
+            // engine or of a mod threw is this run's engine error, named with the peer it happened in and
+            // where in that peer, and never a stack trace a shell has to read.
+            _errors.Add(TheErrorOf(tick, failure));
             return false;
         }
 
@@ -230,6 +250,25 @@ internal sealed class ScenarioPeers : IDisposable
     }
 
     public void Dispose() => CloseThePeersOpened(_recorders, _recorded, _metrics, _logs);
+
+    // Which peer broke: the group plays the peers in order and a world that threw never left the tick it
+    // was running, so the first peer still on that tick is the one whose system threw. Its log is put on
+    // its file here, so every line that peer's failed tick wrote is in it (ScenarioRun.AdvanceTick).
+    private PeerError TheErrorOf(long tick, Exception failure)
+    {
+        for (var peer = 0; peer < _worlds.Length; peer++)
+        {
+            if (_worlds[peer].Tick == tick)
+            {
+                _logs[peer].Flush();
+                return new PeerError(peer, RunError.Of(tick, _worlds[peer], _logs[peer], failure));
+            }
+        }
+
+        // Every peer got past the tick, so what threw was the group's own work between the ticks rather
+        // than a system of any one world.
+        return new PeerError(PeerGroup.OrderingPeer, new RunError(tick, "", "", failure.Message));
+    }
 
     // Whatever the run did, nothing it had opened is left open: the worlds hold no handle of their own, the
     // writers go before the streams they write, and the logs' own threads end with them

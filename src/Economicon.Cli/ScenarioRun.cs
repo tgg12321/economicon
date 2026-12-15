@@ -375,25 +375,5 @@ internal sealed partial class ScenarioRun : IDisposable
         File.Delete(Folder.PathOf(RunFiles.Hitches));
     }
 
-    // Which system was running: the one whose ID the world set on the log when it started it, which it
-    // leaves there when the system throws.
-    private RunError TheErrorOf(long tick, Exception failure)
-    {
-        var system = _log.System;
-        return new RunError(tick, system, ModuleOf(system), failure.Message);
-    }
-
-    private string ModuleOf(string system)
-    {
-        for (var order = 0; order < _world.SystemCount; order++)
-        {
-            if (string.Equals(_world.GetSystem(order).ToString(), system, StringComparison.Ordinal))
-            {
-                return _world.GetModule(order).ToString();
-            }
-        }
-
-        // A line written between two ticks belongs to no system, so neither does what failed there.
-        return "";
-    }
+    private RunError TheErrorOf(long tick, Exception failure) => RunError.Of(tick, _world, _log, failure);
 }

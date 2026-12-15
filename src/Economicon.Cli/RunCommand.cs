@@ -118,10 +118,20 @@ internal static class RunCommand
         }
     }
 
-    // The heavier answer first, as one run and a sweep of them both give it (design section 9): a state the
-    // peers do not share is this run's own failure, as a claim that did not hold is.
-    private static int TheCodeEarnedBy(ScenarioPeers peers) =>
-        peers.Mismatches.Count > 0 || !EveryPeersClaimsHeld(peers) ? ExitCode.ScenarioFailed : ExitCode.Ok;
+    // The heavier answer first, as one run and a sweep of them both give it (design section 9): a system
+    // that threw is the engine's own error, while a state the peers do not share is this run's failure, as
+    // a claim that did not hold is.
+    private static int TheCodeEarnedBy(ScenarioPeers peers)
+    {
+        if (peers.Errors.Count > 0)
+        {
+            return ExitCode.EngineError;
+        }
+
+        return peers.Mismatches.Count > 0 || !EveryPeersClaimsHeld(peers)
+            ? ExitCode.ScenarioFailed
+            : ExitCode.Ok;
+    }
 
     private static bool EveryPeersClaimsHeld(ScenarioPeers peers)
     {
@@ -142,11 +152,31 @@ internal static class RunCommand
     {
         var ticks = FormattableString.Invariant(
             $"{peers.TicksRun} of {scenario.Ticks} ticks of {peers.SystemCount} systems, seed {scenario.Seed.Value}");
-        var held = peers.Mismatches.Count == 0 && EveryPeersClaimsHeld(peers);
+        var held = peers.Errors.Count == 0 && peers.Mismatches.Count == 0 && EveryPeersClaimsHeld(peers);
         output.WriteLine(FormattableString.Invariant(
             $"Ran '{scenario.Name}' as {peers.PeerCount} peers at turn delay {peers.TurnDelay}: {ticks}. {(held ? "Pass" : "Fail")}."));
         output.WriteLine(FormattableString.Invariant(
             $"Compared {peers.CheckpointsCompared} checkpoints of every peer's state: {(peers.Mismatches.Count == 0 ? "they agree" : "they do not agree")}."));
+        foreach (var mismatch in peers.Mismatches)
+        {
+            // Bounded by the group itself: it holds one mismatch per peer and compares nothing after the
+            // first, so this list is never longer than the peers asked for.
+            output.WriteLine(FormattableString.Invariant(
+                $"State differs at tick {mismatch.Tick} in store '{mismatch.Store}': peer {mismatch.Peer} holds {StoreHashReport.Text(mismatch.Found)} where peer {PeerGroup.OrderingPeer} holds {StoreHashReport.Text(mismatch.Expected)}."));
+        }
+
+        for (var peer = 0; peer < peers.PeerCount; peer++)
+        {
+            SayWhatDidNotHold(peers.ClaimsOf(peer).All, peer, scenario.Settings.PageSize, output);
+        }
+
+        foreach (var met in peers.Errors)
+        {
+            var where = FormattableString.Invariant(
+                $"tick {met.Error.Tick} in system '{met.Error.System}' of module '{met.Error.Module}'");
+            output.WriteLine(FormattableString.Invariant(
+                $"Engine error on peer {met.Peer} at {where}: {met.Error.Message}"));
+        }
     }
 
     private static int RunTheScenario(
@@ -208,7 +238,7 @@ internal static class RunCommand
             $"{run.TicksRun} of {scenario.Ticks} ticks of {run.SystemCount} systems, seed {scenario.Seed.Value}");
         output.WriteLine($"Ran '{scenario.Name}': {ticks}. {(run.Passed ? "Pass" : "Fail")}.");
         output.WriteLine($"Run {run.Folder.RunId} written to {run.Folder.Path}");
-        SayWhatDidNotHold(run, scenario.Settings.PageSize, output);
+        SayWhatDidNotHold(run.Claims, peer: null, scenario.Settings.PageSize, output);
         foreach (var error in run.Errors)
         {
             var where = FormattableString.Invariant(
@@ -220,10 +250,14 @@ internal static class RunCommand
     // Bounded (.claude/rules/visibility.md): a page of the claims that did not hold and then how many there
     // were in all, so a scenario of a thousand claims does not fill a shell with them. Every claim is in
     // report.json whatever is printed.
-    private static void SayWhatDidNotHold(ScenarioRun run, int pageSize, TextWriter output)
+    private static void SayWhatDidNotHold(
+        ReadOnlySpan<JudgedAssertion> claims, int? peer, int pageSize, TextWriter output)
     {
+        // The same claims judged once per peer, so each line says whose they are; one world's run has no
+        // peer to name and reads as it always has.
+        var whose = peer is { } which ? FormattableString.Invariant($"of peer {which} ") : string.Empty;
         var failed = 0;
-        foreach (var claim in run.Claims)
+        foreach (var claim in claims)
         {
             if (claim.Held)
             {
@@ -233,14 +267,14 @@ internal static class RunCommand
             failed++;
             if (failed <= pageSize)
             {
-                output.WriteLine($"Claim '{claim.Selector}' {Said(claim)}");
+                output.WriteLine($"Claim {whose}'{claim.Selector}' {Said(claim)}");
             }
         }
 
         if (failed > 0)
         {
             output.WriteLine(FormattableString.Invariant(
-                $"{failed} of {run.Claims.Length} claims did not hold, {int.Min(failed, pageSize)} of them listed."));
+                $"{failed} of {claims.Length} claims {whose}did not hold, {int.Min(failed, pageSize)} of them listed."));
         }
     }
 

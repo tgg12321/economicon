@@ -18,6 +18,7 @@ namespace Economicon.Cli.Tests;
 public class RunPeersTests
 {
     private const int Ok = 0;
+    private const int ScenarioFailed = 1;
     private const int UsageError = 2;
     private const int EngineError = 3;
     private const string TwoPeers = "2";
@@ -32,6 +33,31 @@ public class RunPeersTests
           "seed": 7,
           "ticks": 3,
           "settings": { "checkpointInterval": 1 }
+        }
+        """;
+
+    // A scenario of the module that throws on the second tick of the world of the seed it was built with.
+    private const string Breaking = """
+        {
+          "formatVersion": 2,
+          "name": "test:peer-break",
+          "modules": [{ "id": "seedmod:mod", "version": "1.0.0" }],
+          "seed": 7,
+          "ticks": 3,
+          "settings": { "checkpointInterval": 1 }
+        }
+        """;
+
+    // The same scenario claiming a value of the store that no peer of it holds.
+    private const string ClaimingWrongly = """
+        {
+          "formatVersion": 2,
+          "name": "test:peer-drift",
+          "modules": [{ "id": "driftmod:mod", "version": "1.0.0" }],
+          "seed": 7,
+          "ticks": 3,
+          "settings": { "checkpointInterval": 1 },
+          "assertions": [{ "select": "driftmod:number/0/0", "expected": 99 }]
         }
         """;
 
@@ -137,6 +163,74 @@ public class RunPeersTests
         Assert.That(error, Does.Contain("driftmod:nothing"));
     }
 
+    [Category("Slow")]
+    [Test]
+    public void Run_WithPeersWhoseStateParts_SaysTheTickPeerAndStoreAndExitsOne()
+    {
+        using var scenarios = ScenarioFolder.Create();
+
+        var exitCode = Run(
+            ["run", scenarios.Write(Drifting), "--peers", TwoPeers],
+            DriftingPeers(inTheVersion: false),
+            out var output,
+            out var error);
+
+        Assert.That(exitCode, Is.EqualTo(ScenarioFailed), error);
+        Assert.Multiple(() =>
+        {
+            Assert.That(output, Does.Contain("Fail."));
+            Assert.That(output, Does.Contain("they do not agree"));
+            Assert.That(output, Does.Contain("tick 0"));
+            Assert.That(output, Does.Contain("peer 1"));
+            Assert.That(output, Does.Contain("driftmod:number"));
+        });
+    }
+
+    [Category("Slow")]
+    [Test]
+    public void Run_WithPeersWhoseClaimDidNotHold_SaysWhichPeerAndExitsOne()
+    {
+        using var scenarios = ScenarioFolder.Create();
+
+        var exitCode = Run(
+            ["run", scenarios.Write(ClaimingWrongly), "--peers", TwoPeers],
+            AgreeingPeers(),
+            out var output,
+            out var error);
+
+        Assert.That(exitCode, Is.EqualTo(ScenarioFailed), error);
+        Assert.Multiple(() =>
+        {
+            Assert.That(output, Does.Contain("Fail."));
+            Assert.That(output, Does.Contain("they agree"));
+            Assert.That(output, Does.Contain("of peer 0"));
+            Assert.That(output, Does.Contain("of peer 1"));
+            Assert.That(output, Does.Contain("driftmod:number/0/0"));
+        });
+    }
+
+    [Category("Slow")]
+    [Test]
+    public void Run_WithPeersWhoseSystemThrew_NamesThePeerAndExitsThree()
+    {
+        using var scenarios = ScenarioFolder.Create();
+
+        // Built to break on the seed the scenario names, so every peer's world throws on the same tick.
+        var exitCode = Run(
+            ["run", scenarios.Write(Breaking), "--peers", TwoPeers],
+            new ModuleCatalog(() => new SeedWorldModule(breaksOnSeed: 7)),
+            out var output,
+            out var error);
+
+        Assert.That(exitCode, Is.EqualTo(EngineError), error);
+        Assert.Multiple(() =>
+        {
+            Assert.That(output, Does.Contain("Engine error on peer 0"));
+            Assert.That(output, Does.Contain(SeedWorldModule.SystemId));
+            Assert.That(output, Does.Contain(SeedWorldModule.Said));
+        });
+    }
+
     [Test]
     public void Run_WithAPeerCountThatIsNoNumber_PrintsTheUsage()
     {
@@ -153,6 +247,9 @@ public class RunPeersTests
         var built = 0;
         return new ModuleCatalog(() => new PeerDriftModule(built++, inTheVersion));
     }
+
+    // The same module in every peer, so their state agrees and only what the scenario claims of it is wrong.
+    private static ModuleCatalog AgreeingPeers() => new(() => new PeerDriftModule(number: 0));
 
     private static string TheScenario(string name) =>
         Path.Combine(AppContext.BaseDirectory, "scenarios", name + ".json");
