@@ -26,6 +26,10 @@ namespace Economicon.Persistence;
 /// </remarks>
 public sealed class SnapshotWriter : IDisposable
 {
+    /// <summary>What a world faulted since the writer was built names as the call it refused.</summary>
+    private const string TrySaveCall = nameof(SnapshotWriter) + "." + nameof(TrySave);
+
+    private readonly World _world;
     private readonly WorldSnapshot[] _pool;
     private readonly Stream?[] _destinations;
     private readonly SaveProgressCounter _progress = new();
@@ -65,6 +69,7 @@ public sealed class SnapshotWriter : IDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(pooledCopyCount, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(chunkSizeBytes, SnapshotChunks.SmallestChunkBytes);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(chunkSizeBytes, SnapshotChunks.LargestChunkBytes);
+        _world = world;
         _chunkSizeBytes = chunkSizeBytes;
         _destinations = new Stream?[pooledCopyCount];
         _pool = new WorldSnapshot[pooledCopyCount];
@@ -102,12 +107,20 @@ public sealed class SnapshotWriter : IDisposable
     /// </remarks>
     /// <param name="to">Where the save's bytes go. The host owns it, and nothing here closes it.</param>
     /// <exception cref="ArgumentNullException"><paramref name="to"/> is null.</exception>
+    /// <exception cref="Economicon.Sim.WorldFaultedException">
+    /// A tick of the world failed: its stores hold half of a tick that did not happen, so no save is taken
+    /// of them and <see cref="SavesRefused"/> does not count the refusal.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
     /// The world is not at a tick boundary (<see cref="WorldSnapshot.Of"/>).
     /// </exception>
     public bool TrySave(Stream to)
     {
         ArgumentNullException.ThrowIfNull(to);
+
+        // Before the pool is looked at: a faulted world is a program error and never the ordinary refusal a
+        // host reads off SavesRefused, however many copies happen to be waiting to be written.
+        _world.ThrowIfFaulted(TrySaveCall);
         if (_stopped || _taken - Volatile.Read(ref _written) == _pool.Length)
         {
             _refused++;

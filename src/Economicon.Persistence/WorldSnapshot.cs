@@ -27,6 +27,10 @@ public sealed partial class WorldSnapshot : ISavedWorldState
     private const int FirstCommands = 16;
     private const int FirstPayloadBytes = 256;
 
+    /// <summary>What a world faulted at the time names as the call it refused, by the call it was.</summary>
+    private const string OfCall = nameof(WorldSnapshot) + "." + nameof(Of);
+    private const string TakeAgainCall = nameof(WorldSnapshot) + "." + nameof(TakeAgain);
+
     private readonly World _world;
 
     // One buffer a store, in the world's store order, kept from snapshot to snapshot: a store's bytes go
@@ -92,7 +96,7 @@ public sealed partial class WorldSnapshot : ISavedWorldState
     {
         ArgumentNullException.ThrowIfNull(world);
         var snapshot = new WorldSnapshot(world);
-        snapshot.Take();
+        snapshot.Take(OfCall);
         return snapshot;
     }
 
@@ -125,7 +129,7 @@ public sealed partial class WorldSnapshot : ISavedWorldState
     /// the snapshot held before is replaced.
     /// </summary>
     /// <exception cref="InvalidOperationException">As <see cref="Of"/>.</exception>
-    public void TakeAgain() => Take();
+    public void TakeAgain() => Take(TakeAgainCall);
 
     /// <summary>
     /// The snapshot's <paramref name="index"/>th store, in the world's own store order, which is the order
@@ -162,8 +166,12 @@ public sealed partial class WorldSnapshot : ISavedWorldState
             _payloads.AsSpan(queued.PayloadOffset, queued.PayloadLength));
     }
 
-    private void Take()
+    // The call is named by the caller: Of and TakeAgain copy the world the same way, and a host refused one
+    // of them wants to read which it asked for off the fault. Both names are constants because a save of a
+    // healthy world allocates nothing (BackgroundSaveAllocationTests).
+    private void Take(string refusedCall)
     {
+        _world.ThrowIfFaulted(refusedCall);
         RefuseAWorldThatIsNotAtATickBoundary(_world);
         Tick = _world.Tick;
         Seed = _world.Seed;
