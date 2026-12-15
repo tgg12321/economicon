@@ -61,21 +61,6 @@ internal static class Saves
         return sequences;
     }
 
-    /// <summary>
-    /// Every store of the world at the version its module declares it at, which is 1 until a module can say
-    /// otherwise (work/m2-saves, T3).
-    /// </summary>
-    internal static SavedStoreVersion[] StoresOf(World world)
-    {
-        var stores = new SavedStoreVersion[world.StoreCount];
-        for (var at = 0; at < stores.Length; at++)
-        {
-            stores[at] = new SavedStoreVersion(world.GetStore(at).Id, Version: 1);
-        }
-
-        return stores;
-    }
-
     internal static World Advanced(SnapshotHost host, int ticks)
     {
         var world = host.Build(new TradeModule());

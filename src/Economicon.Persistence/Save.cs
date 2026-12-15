@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using Economicon.Core;
+using Economicon.Sim;
 
 namespace Economicon.Persistence;
 
@@ -28,6 +29,25 @@ internal sealed class Save
     internal SaveSession? Session { get; }
 
     /// <summary>
+    /// The version each store of <see cref="World"/> was saved at, in the world's store order: the head
+    /// carries them and the snapshot does not, so they are read out of the head once the two are known to
+    /// name the same stores.
+    /// </summary>
+    internal int[] StoreVersions
+    {
+        get
+        {
+            var versions = new int[Metadata.Stores.Count];
+            for (var at = 0; at < versions.Length; at++)
+            {
+                versions[at] = Metadata.Stores[at].Version;
+            }
+
+            return versions;
+        }
+    }
+
+    /// <summary>
     /// Reads a save from <paramref name="bytes"/>. Every number is bounds-checked, so bytes that are not a
     /// save of this version are refused rather than read as one.
     /// </summary>
@@ -42,6 +62,7 @@ internal sealed class Save
             limits.MaxChunkBytes,
             limits.MaxSnapshotBytes);
         RefuseAHeadTheWorldDisagreesWith(metadata, world);
+        RefuseAHeadWhoseStoresAreNotTheWorldsOwn(metadata, world);
         return new Save(metadata, world, chunks.Session);
     }
 
@@ -58,6 +79,38 @@ internal sealed class Save
                     + $"at tick {world.Tick}."),
                 SaveFormat.TickAt,
                 "tick");
+        }
+    }
+
+    // Each store's version travels in the head and the snapshot carries none, so a version is matched to
+    // its store by position. A head and a snapshot that name different stores, or different numbers of them,
+    // would therefore run one store's migrations over another store's bytes: refuse the save instead.
+    private static void RefuseAHeadWhoseStoresAreNotTheWorldsOwn(SaveMetadata metadata, SavedWorld world)
+    {
+        var saved = (ISavedWorldState)world;
+        if (metadata.Stores.Count != saved.StoreCount)
+        {
+            throw new ByteFormatException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The save's head names {metadata.Stores.Count} stores and the world it holds has "
+                    + $"{saved.StoreCount} stores."),
+                metadata.StoresAt,
+                "stores");
+        }
+
+        for (var at = 0; at < metadata.Stores.Count; at++)
+        {
+            if (metadata.Stores[at].Id != saved.StoreIdAt(at))
+            {
+                throw new ByteFormatException(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The save's head names store '{metadata.Stores[at].Id}' where the world it holds "
+                        + $"has store '{saved.StoreIdAt(at)}'."),
+                    metadata.StoresAt,
+                    "stores");
+            }
         }
     }
 

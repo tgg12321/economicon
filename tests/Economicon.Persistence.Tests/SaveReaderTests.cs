@@ -31,7 +31,7 @@ public class SaveReaderTests
     {
         using var host = new SnapshotHost();
         var world = Saves.Advanced(host, Saves.FewTicks);
-        var stores = Saves.StoresOf(world);
+        var stores = SavedStoreVersion.AllOf(world);
         var folder = Directory.CreateTempSubdirectory("economicon-save-reader-tests-");
         try
         {
@@ -72,7 +72,7 @@ public class SaveReaderTests
         var world = Saves.Advanced(host, Saves.FewTicks);
         Post(world, tick: Saves.FewTicks + 2, slot: 1, sequence: 9, row: 1, amount: 50);
         using var saved = new MemoryStream(
-            Saves.BytesOf(WorldSnapshot.Of(world), Saves.StoresOf(world), Saves.SessionOfThreeSlots()));
+            Saves.BytesOf(WorldSnapshot.Of(world), SavedStoreVersion.AllOf(world), Saves.SessionOfThreeSlots()));
         using var loading = new SnapshotHost();
         var loaded = loading.Build(new TradeModule());
 
@@ -99,7 +99,7 @@ public class SaveReaderTests
         using var host = new SnapshotHost();
         var world = Saves.Advanced(host, Saves.FewTicks);
         using var saved = new MemoryStream(
-            Saves.BytesOf(WorldSnapshot.Of(world), Saves.StoresOf(world), session: null));
+            Saves.BytesOf(WorldSnapshot.Of(world), SavedStoreVersion.AllOf(world), session: null));
         var trailOfTheSavedRun = TrailOf(world, Saves.FewTicks);
         using var loading = new SnapshotHost();
         var loaded = Saves.Advanced(loading.Build(new TradeModule()), Saves.FewTicks * 3);
@@ -121,7 +121,7 @@ public class SaveReaderTests
         using var host = new SnapshotHost();
         var world = Saves.Advanced(host, Saves.FewTicks);
         using var saved = new MemoryStream(
-            Saves.BytesOf(WorldSnapshot.Of(world), Saves.StoresOf(world), session: null));
+            Saves.BytesOf(WorldSnapshot.Of(world), SavedStoreVersion.AllOf(world), session: null));
         using var loading = new SnapshotHost();
         var other = Saves.Advanced(loading.Build(new TradeModule(), new ExtraStoreModule()), Saves.FewTicks);
         var hashBefore = other.FinalStateHash();
@@ -144,7 +144,7 @@ public class SaveReaderTests
     {
         using var host = new SnapshotHost();
         var world = Saves.Advanced(host, Saves.FewTicks);
-        var bytes = Saves.BytesOf(WorldSnapshot.Of(world), Saves.StoresOf(world), session: null);
+        var bytes = Saves.BytesOf(WorldSnapshot.Of(world), SavedStoreVersion.AllOf(world), session: null);
         BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(TickAt), AnotherTick);
         using var saved = new MemoryStream(bytes);
         using var loading = new SnapshotHost();

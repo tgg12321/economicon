@@ -70,7 +70,7 @@ public static class SaveReader
 
         using var whole = WholeFile.Of(from, limits.MaxSaveBytes, "the save");
         var save = Save.Read(whole.GetBuffer().AsSpan(0, (int)whole.Length), limits);
-        save.World.RestoreInto(into);
+        into.Restore(save.World, save.StoreVersions);
         return new LoadedSave(save.Metadata, save.Session);
     }
 }

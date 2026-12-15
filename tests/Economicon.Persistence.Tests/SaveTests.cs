@@ -25,7 +25,7 @@ public class SaveTests
         using var host = new SnapshotHost();
         var world = Saves.Advanced(host, Saves.FewTicks);
         Post(world, tick: Saves.FewTicks + 2, slot: 1, sequence: 9, row: 1, amount: 50);
-        var stores = Saves.StoresOf(world);
+        var stores = SavedStoreVersion.AllOf(world);
         var bytes = Saves.BytesOf(WorldSnapshot.Of(world), stores, Saves.SessionOfThreeSlots());
 
         var save = Save.Read(bytes, Saves.Limits);
@@ -59,7 +59,7 @@ public class SaveTests
     {
         using var host = new SnapshotHost();
         var world = Saves.Advanced(host, Saves.FewTicks);
-        var bytes = Saves.BytesOf(WorldSnapshot.Of(world), Saves.StoresOf(world), session: null);
+        var bytes = Saves.BytesOf(WorldSnapshot.Of(world), SavedStoreVersion.AllOf(world), session: null);
 
         var save = Save.Read(bytes, Saves.Limits);
 
@@ -80,7 +80,7 @@ public class SaveTests
         {
             Snapshot = snapshot,
             Modules = Saves.Modules,
-            Stores = Saves.StoresOf(world),
+            Stores = SavedStoreVersion.AllOf(world),
             Session = Saves.SessionOfThreeSlots(),
         };
         var worker = new Thread(() => SaveWriter.Write(written, contents)) { Name = "test save worker" };
@@ -113,7 +113,7 @@ public class SaveTests
         using var host = new SnapshotHost();
         var world = Saves.Advanced(host, Saves.FewTicks);
 
-        var bytes = Saves.BytesOf(WorldSnapshot.Of(world), Saves.StoresOf(world), Saves.SessionOfThreeSlots());
+        var bytes = Saves.BytesOf(WorldSnapshot.Of(world), SavedStoreVersion.AllOf(world), Saves.SessionOfThreeSlots());
 
         Golden.Verify(DescribedSections(bytes), "Save.Bytes");
     }

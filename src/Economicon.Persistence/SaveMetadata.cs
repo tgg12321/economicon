@@ -20,7 +20,8 @@ public sealed class SaveMetadata
         byte[] contentFingerprint,
         int packCount,
         SavedModule[] modules,
-        SavedStoreVersion[] stores)
+        SavedStoreVersion[] stores,
+        int storesAt)
     {
         FormatVersion = formatVersion;
         SimulationVersion = simulationVersion;
@@ -29,6 +30,7 @@ public sealed class SaveMetadata
         PackCount = packCount;
         Modules = modules;
         Stores = stores;
+        StoresAt = storesAt;
     }
 
     /// <summary>The version of the layout the save was written in.</summary>
@@ -52,6 +54,9 @@ public sealed class SaveMetadata
     /// <summary>The world's stores with their versions, in the world's own store order.</summary>
     public IReadOnlyList<SavedStoreVersion> Stores { get; }
 
+    /// <summary>Which byte of the save the store list starts at, for a refusal that says where.</summary>
+    internal int StoresAt { get; }
+
     /// <summary>
     /// Reads the head of a save. Every number is bounds-checked against <paramref name="limits"/> and
     /// against the bytes really there, so bytes that are not a save of this version are refused rather than
@@ -60,6 +65,7 @@ public sealed class SaveMetadata
     /// <exception cref="ByteFormatException">The bytes are not the head of a save this build reads.</exception>
     internal static SaveMetadata ReadFrom(ref ByteReader reader, SaveReadLimits limits)
     {
+        var bytesBeforeTheHead = reader.Remaining;
         RefuseWhatIsNotASave(ref reader);
         var formatVersion = reader.ReadByte("format version");
         RefuseAnotherVersion(formatVersion);
@@ -68,6 +74,7 @@ public sealed class SaveMetadata
         var fingerprint = reader.ReadBlock("content fingerprint", ByteLimits.DefaultBlockBytes).ToArray();
         var packCount = reader.ReadCount("pack count", limit: 0, smallestElementSize: 1);
         var modules = ModulesIn(ref reader, limits.MaxModules);
+        var storesAt = bytesBeforeTheHead - reader.Remaining;
         var stores = StoresIn(ref reader, limits.MaxStores);
         return new SaveMetadata(
             formatVersion,
@@ -76,7 +83,8 @@ public sealed class SaveMetadata
             fingerprint,
             packCount,
             modules,
-            stores);
+            stores,
+            storesAt);
     }
 
     private static void RefuseWhatIsNotASave(ref ByteReader reader)
