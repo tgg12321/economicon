@@ -91,7 +91,7 @@ public sealed partial class World
         Log = built.Log;
         Metrics = built.Metrics;
         Profiler = built.Profiler;
-        Entities = entityIds.Ids;
+        Entities = new WorldEntityIds(entityIds);
         EntityTables = entities;
         _entityCommands = new EntityCommands(
             entities, entityIds, schedule.StructuralChangesAt, built.StartingEntityCommands, access.Checks);
@@ -110,7 +110,7 @@ public sealed partial class World
     public WorldSeed Seed { get; }
 
     /// <summary>The entity IDs of this world, which no other world shares.</summary>
-    public EntityIdAllocator Entities { get; }
+    public WorldEntityIds Entities { get; }
 
     /// <summary>The archetype tables this world's entities live in, which no other world shares.</summary>
     internal EntityTables EntityTables { get; }

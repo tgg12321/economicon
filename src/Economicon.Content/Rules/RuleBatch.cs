@@ -114,8 +114,11 @@ internal ref struct RuleBatch<TValues>
             case RuleOperation.Round:
                 Each<RuleUnaryOperations.Round>(value, target);
                 break;
-            default:
+            case RuleOperation.Truncate:
                 Each<RuleUnaryOperations.Truncate>(value, target);
+                break;
+            default:
+                ThrowUnsupportedOperation(operation);
                 break;
         }
     }
@@ -187,8 +190,11 @@ internal ref struct RuleBatch<TValues>
             case RuleOperation.Equal:
                 Each<RuleBinaryOperations.Equal>(left, right, target);
                 break;
-            default:
+            case RuleOperation.NotEqual:
                 Each<RuleBinaryOperations.NotEqual>(left, right, target);
+                break;
+            default:
+                ThrowUnsupportedOperation(operation);
                 break;
         }
     }
@@ -272,6 +278,12 @@ internal ref struct RuleBatch<TValues>
             CultureInfo.InvariantCulture,
             $"The value access handed back {given} rows of '{value.Name}' where {asked} rows were asked for."));
 
+    [DoesNotReturn]
+    private static void ThrowUnsupportedOperation(RuleOperation operation) =>
+        throw new InvalidOperationException(string.Create(
+            CultureInfo.InvariantCulture,
+            $"The rule operation '{operation}' is not supported for these operands."));
+
     private readonly void Operate(RuleStep step, RuleStepFailures failures)
     {
         var target = Out(step.Target);
@@ -294,8 +306,11 @@ internal ref struct RuleBatch<TValues>
                 }
 
                 break;
-            default:
+            case 3 when step.Operation == RuleOperation.Clamp:
                 Clamp(In(step.Operands[0]), In(step.Operands[1]), In(step.Operands[2]), target, failures);
+                break;
+            default:
+                ThrowUnsupportedOperation(step.Operation);
                 break;
         }
     }

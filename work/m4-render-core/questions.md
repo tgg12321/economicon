@@ -70,7 +70,7 @@ no-loosening rule wants. (b) Raise `BytesAllocatedWhateverTheInput` or `BytesAll
 loosened budget, which is the owner's call and the reason this is parked rather than decided. (c) Leave it:
 every push on every branch stays red at random, and this goal's *Gates* item ("CI on the goal branch is green:
 the three OS jobs and the NativeAOT job") cannot be met as written.
-**Answer:** _(owner)_
+**Answer:** (a), by the owner on 2026-12-14. Make reading leaner: find what the `Record` reader allocates past the bound on that input and remove it. The bound stays as it is. Done as a separate fix on main, since this goal has merged.
 
 ## A3 (T6, 2026-12-10): A picture carries one whole number that says what is drawn over what
 **Question:** Sprites in a pass are drawn in sort-key order. How wide is that key, and what does a sprite
