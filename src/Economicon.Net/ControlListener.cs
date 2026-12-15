@@ -18,8 +18,11 @@ namespace Economicon.Net;
 /// </summary>
 /// <remarks>
 /// Windows keeps a security descriptor on a named pipe, and .NET's <see cref="PipeOptions.CurrentUserOnly"/>
-/// builds one naming the current user as its only owner with full control, which
-/// <see cref="AccessRuleIdentities"/> reads back. On Linux and macOS a named pipe is a Unix-domain socket
+/// builds one whose sole access rule grants full control to the identity this process owns what it creates
+/// as, and makes that identity the pipe's owner; <see cref="AccessRuleIdentities"/> reads the rule back. A
+/// client asking for the same option refuses to speak to a pipe owned by anyone else, so the two sides agree
+/// on one identity: the account on a standard login, and BUILTIN\Administrators where the login is elevated
+/// and so already reaches everything on the machine. On Linux and macOS a named pipe is a Unix-domain socket
 /// whose file mode comes from the process umask through .NET 10, so the pipe's own rules cannot be narrowed
 /// to one user there; the listener binds loopback instead and says so through
 /// <see cref="LimitedToCurrentUser"/>, where the per-run token is what refuses another user on the machine.
@@ -75,8 +78,8 @@ public sealed class ControlListener : IDisposable
     public bool LimitedToCurrentUser { get; }
 
     /// <summary>
-    /// The identities the endpoint's access rules name, for a host to report and a test to read back; empty
-    /// when <see cref="LimitedToCurrentUser"/> is false.
+    /// The security identifiers the endpoint's access rules name, for a host to report and a test to read
+    /// back; empty when <see cref="LimitedToCurrentUser"/> is false.
     /// </summary>
     public IReadOnlyList<string> AccessRuleIdentities { get; }
 
@@ -199,11 +202,15 @@ public sealed class ControlListener : IDisposable
         return new ControlListener(name, pipe, IdentitiesAllowedBy(pipe));
     }
 
+    // Security identifiers, not account names: the identifier is what Windows matches a caller against, and
+    // the name it shows for one depends on the machine and on what the account is called there. An elevated
+    // process owns what it creates as BUILTIN\Administrators rather than under its own account name, so the
+    // name says little about whether the pipe is limited (work/m2-control-api/progress.md, T15).
     [SupportedOSPlatform("windows")]
     private static List<string> IdentitiesAllowedBy(NamedPipeServerStream pipe)
     {
         var rules = pipe.GetAccessControl()
-            .GetAccessRules(includeExplicit: true, includeInherited: true, typeof(NTAccount));
+            .GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier));
         var identities = new List<string>(rules.Count);
         foreach (AuthorizationRule rule in rules)
         {

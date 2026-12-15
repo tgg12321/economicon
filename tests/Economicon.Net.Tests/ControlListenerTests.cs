@@ -57,7 +57,10 @@ public class ControlListenerTests
         Assert.Multiple(() =>
         {
             Assert.That(listener.LimitedToCurrentUser, Is.EqualTo(OperatingSystem.IsWindows()));
-            Assert.That(listener.AccessRuleIdentities, Is.EqualTo(IdentitiesAPipeOfThisOperatingSystemNames()));
+            Assert.That(
+                listener.AccessRuleIdentities,
+                Is.EqualTo(TheOnlyIdentityAPipeOfThisOperatingSystemAdmits()),
+                WhoWindowsSaysThisProcessIs());
         });
     }
 
@@ -167,16 +170,35 @@ public class ControlListenerTests
         Assert.That(() => ControlListener.Start(" "), Throws.InstanceOf<ArgumentException>());
 
     // Windows keeps a security descriptor on a named pipe and .NET's CurrentUserOnly fills it with one rule
-    // naming the current user; Linux and macOS keep no rules a pipe could carry, and the listener binds
-    // loopback there instead (work/m2-control-api/progress.md, T1).
-    private static string[] IdentitiesAPipeOfThisOperatingSystemNames()
+    // granting full control to this process token's owner, which is the account on a standard login and
+    // BUILTIN\Administrators on an elevated one; that owner is also the identity a CurrentUserOnly client
+    // demands of the pipe before it will speak to it, so it is what the rules must name and nothing else.
+    // Linux and macOS keep no rules a pipe could carry, and the listener binds loopback there instead
+    // (work/m2-control-api/progress.md, T1 and T15).
+    private static string[] TheOnlyIdentityAPipeOfThisOperatingSystemAdmits()
     {
         if (OperatingSystem.IsWindows())
         {
-            return [WindowsIdentity.GetCurrent().Name];
+            return [WindowsIdentity.GetCurrent().Owner!.Value];
         }
 
         return [];
+    }
+
+    // A failure here is about who Windows thinks this process is, which differs between a standard account,
+    // an elevated one and a build runner, so the failure says it rather than leaving the next reader to
+    // guess from a bare pair of identifiers.
+    private static string WhoWindowsSaysThisProcessIs()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return "This operating system keeps no access rules on a pipe.";
+        }
+
+        var identity = WindowsIdentity.GetCurrent();
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"Windows runs this process as {identity.Name} ({identity.User}), owning what it creates as {identity.Owner}.");
     }
 
     // A pipe keeps its name, while a loopback listener is given a fresh port each time it binds.
