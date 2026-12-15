@@ -34,6 +34,24 @@ internal static class ControlRequests
             content,
         ]);
 
+    /// <summary>
+    /// A whole request whose header block is exactly <paramref name="headerBlockBytes"/> long, padded out with
+    /// the spaces a client may leave between a header's colon and its value, for the header limit's own tests.
+    /// </summary>
+    public static byte[] FramedInHeaderBlockOf(int headerBlockBytes, string json) =>
+        ClaimingInHeaderBlockOf(headerBlockBytes, Encoding.UTF8.GetByteCount(json), Encoding.UTF8.GetBytes(json));
+
+    /// <summary>
+    /// A request whose header block is exactly <paramref name="headerBlockBytes"/> long and says
+    /// <paramref name="contentLength"/> however long the content is: the framing the two limits' tests draw from.
+    /// </summary>
+    public static byte[] ClaimingInHeaderBlockOf(int headerBlockBytes, int contentLength, byte[] content)
+    {
+        var block = FormattableString.Invariant($"Content-Length:{contentLength}\r\n{TokenLine}\r\n");
+        var padded = block.Insert("Content-Length:".Length, new string(' ', headerBlockBytes - block.Length));
+        return Joined([Encoding.ASCII.GetBytes(padded), content]);
+    }
+
     /// <summary>A request with <paramref name="headerBlock"/> written out as it is, for the header's own tests.</summary>
     public static byte[] Headed(string headerBlock, string json) =>
         Joined([Encoding.ASCII.GetBytes(headerBlock), Encoding.UTF8.GetBytes(json)]);

@@ -180,3 +180,18 @@ over the API as off a snapshot.
 **To change it later:** the numbering is in the answers of two methods and in nothing stored, so it is a
 change to this host alone; a client that remembered a number across the change would read the wrong page.
 
+
+## A14 (T12, 2026-12-15): Every fuzz run proves it reached both edges, instead of trusting one fixed seed
+**Question:** How does the limits fuzz test prove it actually reached the header and content boundaries, which
+the task asks for "from fixed seeds"?
+**Options:** (a) pin `CsCheck_Seed` to a seed observed to cover both edges, so the run is reproducible and the
+coverage is whatever that seed happened to draw; (b) let CsCheck draw its own seeds and assert the coverage at
+the end of the run: every header-block size in [254, 258] and every content size in [65534, 65538] drawn at
+least once, at least one case answered and at least one refused. A pinned seed stops being evidence the moment
+the generator changes — it would still pass while silently covering less — and it tests one sample of a
+property test built to take many; the asserted coverage fails loudly instead, and a failure still prints the
+seed that found it, so any failing case is reproducible on demand (`axNVADTvTl21` is the one that reproduces
+the bug this task fixed, against the reverted fix).
+**Chosen:** (b). 300 cases in the fast tier, 5,000 in the slow one; the coverage assertion holds on every run.
+**To change it later:** add `CsCheck_Seed` to the test's `Sample` call and drop the coverage asserts; nothing
+else depends on either.

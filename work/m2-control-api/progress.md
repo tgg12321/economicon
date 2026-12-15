@@ -935,3 +935,48 @@ reasoned at T1, T2 and T7.
   owned by another user would deny the connect with `UnauthorizedAccessException` and `econ call` would print
   a stack trace. Nothing the repo reaches does that today (T15 covers who may open the pipe), and T11 is
   scoped to the connection file, not the connection.
+
+## 2026-12-15 — T12: a maximal request is answered and an oversized header block is refused
+
+**What changed.** `ControlRequestReader.HeaderBlockLength` refused a header block only when a *fill* had
+brought in more than `HeaderByteLimit` bytes without finding a blank line, and it filled up to
+`HeaderByteLimit + 1` (257) bytes, so a block whose blank line ended at exactly 257 was accepted. The buffer is
+`HeaderByteLimit + ContentByteLimit` (65792) bytes, so a 257-byte block with content at the 65536-byte limit
+made `TryFillContent` ask `Stream.Read` for bytes at offset 65793 — an `ArgumentOutOfRangeException` thrown out
+of `TryRead`, whose documented contract is that it never throws. The check now tests where the block *ends*
+(`blankLine > HeaderByteLimit`, or no end at all within the limit), before accepting it, so the longest block
+the reader will accept is 256 bytes and no read can run past the buffer. A refusal names the limit, as the
+content-length refusal beside it does.
+
+**Evidence.**
+- Red first: `TryRead_AHeaderBlockOneByteOverItsLimit_IsRefusedByName` failed with
+  `System.ArgumentOutOfRangeException (Parameter 'count')` from `MemoryStream.Read` ← `Fill` ← `TryFillContent`
+  ← `TryRead`; `TryRead_AHeaderBlockAndContentBothAtTheirLimits_IsRead` (header block 256, content 65536)
+  passed already, and both pass now. 46 `ControlRequest*` tests green in 563 ms.
+- `Serve_OfRequestsAtTheHeaderAndContentLimits_AnswersEachInsideThemAndRefusesEachPast` (fast, 300 cases) and
+  its `Slow` twin (5,000 cases) serve each drawn request through a real `ControlConnection`: header block in
+  [254, 258] bytes, content in [65534, 65538] bytes, a wrong `Content-Length` one case in five, and the shared
+  `MessageDamage` on top. Each case must be answered or refused, exactly one response, `result` only inside both
+  limits. Both green (139 ms and, with the other slow fuzz test, 1 s).
+- The fuzz test fails against the reverted fix: CsCheck shrank to exactly `header block 257, content 65535,
+  length error 0, as framed True`, seed `axNVADTvTl21` (`-e CsCheck_Seed=axNVADTvTl21`); with the fix back, the
+  same seed passes in 94 ms.
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 53.9s (build 12.5s, fast tests 32.9s, guard scan 8.4s),
+  with the two `PublicAPI.Unshipped.txt` notes reasoned at T1, T2 and T7 and nothing new.
+
+**Looked at it, not only the tests.** Served `scenarios/diag-load.json` over a real named pipe and sent three
+requests straight down the pipe (`world:set-tunable` with a padded tunable name), reading each answer:
+header block 256 + content 65536 (65792 bytes, the largest request there is) was answered with a 65628-byte
+response; header block 257 came back `{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"the header
+block is over its limit of 256 bytes."` and content 65537 came back with the matching content refusal. The
+serve logged `Lost a control client: Pipe is broken.` for the two refused ones, because the host refuses on the
+first 257 bytes and closes while the client is still writing the rest — the refusal reached the client first.
+`econ call host:stop` then ended the run with `Pass`.
+
+**Notes for review this change added.** None.
+
+**Follow-ups noticed (not tasks).**
+- `AWorldDrivenThroughCallAlone_AnswersEachStepOfTheDrive` took 3.2 s in one fast-gate run and failed the 3 s
+  fast-test cap; alone it runs in 533 ms and the next gate run was green. It is a real end-to-end serve, so it
+  sits closer to the cap than the rest of the fast tier and will flake again on a loaded PC. Worth either a
+  `Slow` category or fewer steps.

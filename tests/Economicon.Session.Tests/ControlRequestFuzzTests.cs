@@ -37,6 +37,20 @@ public class ControlRequestFuzzTests
 
     private const int MostRandomBytes = 64;
 
+    // How far either side of a limit a boundary case draws: a request just inside it, exactly at it, and just
+    // past it. Two is as far as either limit can be missed by, since both are counted in whole bytes.
+    private const int RoundALimit = 2;
+
+    // A few hundred requests at the limits, each carrying tens of kilobytes, for a fast test.
+    private const int FastBoundaryCases = 300;
+
+    private const int SlowBoundaryCases = 5_000;
+
+    // A request of nothing but an echo of one long argument, so content of any length over its own is a
+    // request the host answers, and the longest the reader takes is answered rather than refused.
+    private const string EchoBefore = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"play:echo\",\"params\":{\"a\":\"";
+    private const string EchoAfter = "\"}}";
+
     // Deep enough either way to reach the reader's nesting cap of 16 from both sides.
     private const int DeepestArguments = 24;
 
@@ -87,6 +101,15 @@ public class ControlRequestFuzzTests
     public void Serve_OfManyRandomAndDamagedRequests_AnswersOrRefusesEachAndNothingElse() =>
         AssertEveryRequestIsAnsweredOrRefused(SlowCases);
 
+    [Test]
+    public void Serve_OfRequestsAtTheHeaderAndContentLimits_AnswersEachInsideThemAndRefusesEachPast()
+        => AssertEveryRequestAtTheLimitsIsAnsweredOrRefused(FastBoundaryCases);
+
+    [Test]
+    [Category("Slow")]
+    public void Serve_OfManyRequestsAtTheHeaderAndContentLimits_AnswersEachInsideThemAndRefusesEachPast()
+        => AssertEveryRequestAtTheLimitsIsAnsweredOrRefused(SlowBoundaryCases);
+
     private static void AssertEveryRequestIsAnsweredOrRefused(int cases)
     {
         var answered = 0;
@@ -119,6 +142,87 @@ public class ControlRequestFuzzTests
             Assert.That(refused, Is.GreaterThan(cases / 200));
         });
     }
+
+    // Every case at the limits: no exception out of Serve, a response to every request, and for a request sent
+    // as it was framed, a result exactly when both its lengths are within the limits and its Content-Length is
+    // true. The counts afterwards say the draw reached both sides of both limits.
+    private static void AssertEveryRequestAtTheLimitsIsAnsweredOrRefused(int cases)
+    {
+        var headerBlocks = new int[(2 * RoundALimit) + 1];
+        var contents = new int[(2 * RoundALimit) + 1];
+        var answered = 0;
+        var refused = 0;
+
+        Boundaries.Sample(
+            plan =>
+            {
+                headerBlocks[plan.HeaderBlockBytes - ControlRequestReader.HeaderByteLimit + RoundALimit]++;
+                contents[plan.ContentBytes - ControlRequestReader.ContentByteLimit + RoundALimit]++;
+
+                using var client = ControlRequests.ClientSending(BytesOf(in plan));
+                using var connection = new ControlConnection(client, ControlRequests.TokenBytes, Served);
+
+                connection.Serve();
+
+                var responses = ControlRequests.ResponsesTo(client);
+                Assert.That(responses, Is.Not.Empty, "every request is answered or refused");
+                if (!plan.AsFramed)
+                {
+                    return;
+                }
+
+                var within = plan.HeaderBlockBytes <= ControlRequestReader.HeaderByteLimit
+                    && plan.ContentBytes <= ControlRequestReader.ContentByteLimit
+                    && plan.LengthError == 0;
+                Assert.That(responses, Has.Count.EqualTo(1));
+                Assert.That(responses[0], Does.Contain(within ? "\"result\"" : "\"error\""));
+                answered += within ? 1 : 0;
+                refused += within ? 0 : 1;
+            },
+            iter: cases,
+            threads: 1,
+            print: Text);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(answered, Is.GreaterThan(0));
+            Assert.That(refused, Is.GreaterThan(0));
+            Assert.That(headerBlocks, Has.None.Zero, "every header block length round the limit was drawn");
+            Assert.That(contents, Has.None.Zero, "every content length round the limit was drawn");
+        });
+    }
+
+    private static Gen<Boundary> Boundaries =>
+        Gen.Select(
+            Gen.Int[
+                ControlRequestReader.HeaderByteLimit - RoundALimit,
+                ControlRequestReader.HeaderByteLimit + RoundALimit],
+            Gen.Int[
+                ControlRequestReader.ContentByteLimit - RoundALimit,
+                ControlRequestReader.ContentByteLimit + RoundALimit],
+            Gen.Frequency((4, Gen.Const(0)), (1, Gen.Int[-RoundALimit, RoundALimit])),
+            Gen.Frequency((4, Gen.Const(true)), (1, Gen.Const(false))),
+            MessageDamage.Any,
+            Gen.Int[0, int.MaxValue],
+            Gen.Byte.Array[1, MessageDamage.MostBytesAddedOrLost],
+            static (headerBlockBytes, contentBytes, lengthError, asFramed, damage, where, with) =>
+                new Boundary(headerBlockBytes, contentBytes, lengthError, asFramed, damage, where, with));
+
+    private static byte[] BytesOf(in Boundary plan)
+    {
+        var content = Encoding.UTF8.GetBytes(
+            EchoBefore + new string('p', plan.ContentBytes - EchoBefore.Length - EchoAfter.Length) + EchoAfter);
+        var whole = ControlRequests.ClaimingInHeaderBlockOf(
+            plan.HeaderBlockBytes, content.Length + plan.LengthError, content);
+        return plan.AsFramed ? whole : plan.Damage(whole, plan.Where, plan.With);
+    }
+
+    private static string Text(Boundary plan) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"header block {plan.HeaderBlockBytes}, content {plan.ContentBytes}, length error "
+            + $"{plan.LengthError}, as framed {plan.AsFramed}, damaged at {plan.Where} with "
+            + $"{Convert.ToHexString(plan.With)}");
 
     private static Gen<Case> Cases =>
         Gen.Select(
@@ -174,6 +278,17 @@ public class ControlRequestFuzzTests
             + $"{plan.Extra}, depth {plan.Depth}, token {plan.Token}, length error {plan.LengthError}, "
             + $"damaged at {plan.Where} with {Convert.ToHexString(plan.With)}, over "
             + $"{Convert.ToHexString(plan.RandomBytes)}");
+
+    // What one boundary case sends: how long its header block and its content are, how far its Content-Length
+    // is out, and whether it goes on the wire as framed or damaged first.
+    private readonly record struct Boundary(
+        int HeaderBlockBytes,
+        int ContentBytes,
+        int LengthError,
+        bool AsFramed,
+        MessageDamage.Damage Damage,
+        int Where,
+        byte[] With);
 
     // What one case sends: the shape of the request, which member of each kind it carries, how it is framed,
     // and the damage done to it afterwards.

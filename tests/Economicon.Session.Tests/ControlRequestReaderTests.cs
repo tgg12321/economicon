@@ -13,6 +13,15 @@ public class ControlRequestReaderTests
 {
     private const string WellFormed = """{"jsonrpc":"2.0","id":7,"method":"step","params":{"ticks":3}}""";
 
+    // What a request of nothing but a method name takes besides the name itself, so a test can pad a method
+    // name out to content of exactly the limit.
+    private const int WrapperBytes = 36;
+
+    // Content of exactly the limit: the longest request a client may send, as the reader's own documentation
+    // has it.
+    private static readonly string ContentOfTheLimit =
+        $$"""{"jsonrpc":"2.0","id":1,"method":"{{new string('p', ControlRequestReader.ContentByteLimit - WrapperBytes)}}"}""";
+
     [Test]
     public void TryRead_AWellFormedRequest_GivesItsMethodArgumentsAndId()
     {
@@ -195,6 +204,34 @@ public class ControlRequestReaderTests
             Assert.That(reader.TryRead(out _), Is.False);
             Assert.That(reader.Refusal?.Code, Is.EqualTo(ControlRefusal.InvalidRequest));
             Assert.That(reader.Refusal?.Message, Does.Contain("header block"));
+        });
+    }
+
+    [Test]
+    public void TryRead_AHeaderBlockOneByteOverItsLimit_IsRefusedByName()
+    {
+        var reader = ControlRequests.ReaderOver(
+            ControlRequests.FramedInHeaderBlockOf(ControlRequestReader.HeaderByteLimit + 1, ContentOfTheLimit));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(reader.TryRead(out _), Is.False);
+            Assert.That(reader.Refusal?.Code, Is.EqualTo(ControlRefusal.InvalidRequest));
+            Assert.That(reader.Refusal?.Message, Does.Contain("header block"));
+        });
+    }
+
+    [Test]
+    public void TryRead_AHeaderBlockAndContentBothAtTheirLimits_IsRead()
+    {
+        var reader = ControlRequests.ReaderOver(
+            ControlRequests.FramedInHeaderBlockOf(ControlRequestReader.HeaderByteLimit, ContentOfTheLimit));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(reader.TryRead(out var request), Is.True);
+            Assert.That(request.Method, Has.Length.EqualTo(ContentOfTheLimit.Length - WrapperBytes));
+            Assert.That(reader.Refusal, Is.Null);
         });
     }
 

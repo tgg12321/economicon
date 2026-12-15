@@ -1,3 +1,3 @@
-**Now:** Fixed 3 of the 6 problems from the review; a stop no longer loses the run's report
+**Now:** The biggest request the engine allows is now answered instead of crashing the connection
 **Health:** slowed
-**Updated:** 2026-12-15T16:26:00Z
+**Updated:** 2026-12-15T16:41:00Z

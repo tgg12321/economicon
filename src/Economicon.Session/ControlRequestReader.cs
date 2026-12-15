@@ -102,6 +102,16 @@ public sealed partial class ControlRequestReader
         while (true)
         {
             var blankLine = BlankLineEnd(scanned);
+            if (blankLine > HeaderByteLimit || (blankLine < 0 && _filled > HeaderByteLimit))
+            {
+                // Either the block ends past the limit or there is no end to it within the limit. A block the
+                // buffer holds no room for would leave the content it describes no room either.
+                Refuse(
+                    ControlRefusal.InvalidRequest,
+                    FormattableString.Invariant($"the header block is over its limit of {HeaderByteLimit} bytes."));
+                return 0;
+            }
+
             if (blankLine > 0)
             {
                 return blankLine;
@@ -109,13 +119,6 @@ public sealed partial class ControlRequestReader
 
             // A blank line can straddle two fills, so rescan the last three bytes of what is already here.
             scanned = _filled < 3 ? 0 : _filled - 3;
-            if (_filled > HeaderByteLimit)
-            {
-                Refuse(
-                    ControlRefusal.InvalidRequest,
-                    FormattableString.Invariant($"the header block is over its limit of {HeaderByteLimit} bytes."));
-                return 0;
-            }
 
             if (!Fill(HeaderByteLimit + 1))
             {
