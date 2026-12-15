@@ -1,3 +1,3 @@
-**Now:** Every step is done and checked by hand; ready for the final review
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-15T08:30:46Z
+**Updated:** 2026-12-15T08:34:00Z
