@@ -103,6 +103,24 @@ public class ControlListenerTests
     public Task Drain_OfALoopbackConnectionClosedBeforeTheClientRead_StillDeliversWhatTheHostWrote() =>
         AssertWhatTheHostWroteArrivesThoughItClosedFirst(ControlListener.StartOnLoopback());
 
+    // Nagle's algorithm holds a small write back until the other side acknowledges the one before it, and
+    // Linux acknowledges a loopback segment as much as 40 ms late. A request written as a header and then
+    // its content, answered the same way, waits a late acknowledgement in each direction: 88 ms a round trip
+    // against 0.14 ms with Nagle off, measured on Linux in work/m2-control-api/progress.md (T14). A control
+    // connection carries one short exchange at a time and never fills a segment, so it has nothing to gain
+    // from holding a write back and sends at once.
+    [Test]
+    public async Task AcceptAsync_OfALoopbackConnection_GivesOneThatSendsWithoutWaitingToBeAcknowledged()
+    {
+        using var listener = ControlListener.StartOnLoopback();
+        var accepted = listener.AcceptAsync(TestContext.CurrentContext.CancellationToken);
+
+        await using var client = await ConnectTo(listener.Endpoint);
+        await using var connection = await accepted;
+
+        Assert.That(((NetworkStream)connection).Socket.NoDelay, Is.True);
+    }
+
     [Test]
     public void Connect_BeforeAHostStartsAListener_Fails() =>
         Assert.That(async () => await ConnectTo($"pipe://{_name}", millisecondsToWait: 250), Throws.Exception);

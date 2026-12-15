@@ -150,6 +150,16 @@ public sealed class ControlListener : IDisposable
         if (_socket is not null)
         {
             var accepted = await _socket.AcceptSocketAsync(cancellationToken).ConfigureAwait(false);
+
+            // Nagle's algorithm holds a small write back until the one before it is acknowledged, so that
+            // the bytes after it travel in the same segment. An answer framed as a header and then its
+            // content gives it two writes and nothing to coalesce them with, and Linux acknowledges a
+            // loopback segment up to 40 ms late: 88 ms a round trip, against 0.14 ms with this off
+            // (work/m2-control-api/progress.md, T14). A control connection carries one short exchange at a
+            // time, so there is never a second write for it to wait for. The client sets the same
+            // (ControlClient): with only one end sending at once the round trip still pays one late
+            // acknowledgement.
+            accepted.NoDelay = true;
             return new NetworkStream(accepted, ownsSocket: true);
         }
 

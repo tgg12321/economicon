@@ -167,11 +167,18 @@ internal sealed class ControlClient : IDisposable
         return client;
     }
 
-    private static NetworkStream TheLoopbackPortAt(string endpoint)
+    // Internal, as ControlListener.StartOnLoopback is: on Windows the client takes the pipe, so this is the
+    // only way a test here reaches the path Linux and macOS take.
+    internal static NetworkStream TheLoopbackPortAt(string endpoint)
     {
         var port = int.Parse(endpoint[(endpoint.LastIndexOf(':') + 1)..], CultureInfo.InvariantCulture);
         var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
         socket.Connect(new IPEndPoint(IPAddress.Loopback, port));
+
+        // Send at once, as the host's end does (ControlListener.AcceptAsync, which says why): a request goes
+        // out as a header and then its content, and Nagle's algorithm would hold the content back until the
+        // header is acknowledged, which on Linux is up to 40 ms later.
+        socket.NoDelay = true;
         return new NetworkStream(socket, ownsSocket: true);
     }
 }
