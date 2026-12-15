@@ -139,6 +139,21 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Refuse peers whose worlds have different checkpoint intervals",
+      "acceptance": [
+        "A probe test builds a peer group through the public `PeerGroupBuilder` from two worlds with the same module and the same commands but `CheckpointInterval` 1 and 5, advances six ticks, and shows today's code reporting a mismatch at a tick where both worlds' trails agree (adversary round 1, finding 1).",
+        "`PeerGroup`'s constructor refuses worlds whose `CheckpointInterval` differs, beside `RefuseWorldsOfDifferentStores` and in the same shape, with a message naming the peer and both intervals; the probe above, inverted, asserts that refusal.",
+        "Worlds that share one interval are unaffected: every existing Session, CLI and bench test passes unchanged, and `TheFirstStoreThatDiffers` is not loosened to skip a comparison.",
+        "`pwsh -NoProfile -File scripts/check.ps1` is green."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

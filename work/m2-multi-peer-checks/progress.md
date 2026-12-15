@@ -760,3 +760,61 @@ minutes with no step run — GitHub could not assign a macOS runner. The macOS e
 - The job builds `econ` with `dotnet build` and runs it on `dotnet`; running the published NativeAOT binary
   instead would also prove the peer loop in the build games ship as, and needs no engine work.
 - The sweep plays every file at 2 and 4 peers only; the 8-peer ceiling is exercised by the unit tests alone.
+
+## Adversary round 1 (2026-12-15, commit cbf50c34)
+
+**Verdict: FIX FIRST.** One blocking finding, seven non-blocking notes, three risks. The reviewer ran the full
+gate in its own worktree at cbf50c34: green in 707.6 s, all six "Notes for review" lines with a reason here.
+
+**Finding 1 (bug, becomes T9).** `PeerGroup` accepts peers whose worlds have different `CheckpointInterval`
+and then reports a false mismatch between two provably identical worlds. `CompareTheStateHashesOf` gates on
+`tick % _worlds[OrderingPeer].CheckpointInterval`, and `TheFirstStoreThatDiffers` compares each peer's last
+`StoreCount` trail entries without ever checking `HashTrailEntry.Tick`, so a peer with a longer interval has a
+stale tick at the tail and peer 0's tick-N entry is compared against its tick-M entry. The reviewer's probe
+(two worlds, same module, same commands, intervals 1 and 5) reported "mismatch tick 1 peer 1 store play:stock"
+where both worlds agreed at every tick both had recorded. Agreed, and it is a *Done when* item 2 breach
+("peers that do not differ never report a mismatch"): a false positive stops the run at exit 1 and tells the
+owner a drift happened where none did. Nothing in the repo hits it (the CLI and the bench give every peer one
+interval), but `PeerGroupBuilder` is public and goal.md's *Moddability* section promises exactly that path, so
+it is in the goal's own use. Fixed as a refusal at construction beside `RefuseWorldsOfDifferentStores`, not as
+a silent skip inside the comparison, which would quietly narrow item 2.
+
+**Risk 1 answered.** CI on the branch head cbf50c34 (run 49531059652) is green on every job: `check` and
+`multi-peer` on Windows, Linux and macOS, `native-aot` and `compare-trails`. The sibling-repo gate that
+*Done when* item 9 also asks for is run in the finishing session, after T9.
+
+**Follow-ups from the round (not tasks: the goal's own use does not reach them)**
+
+- `scenarios/diag-load.json` has 10 ticks at `checkpointInterval: 100`, so the peered sweep hash-compares only
+  its tick 0; the other three shipped scenarios compare every tick.
+- Peered `econ run --json` carries no `finalStateHash` and no command counts, so a peered run cannot be
+  compared with a solo run from the CLI alone (the bench's `finalStateHash` and `compare-trails` do cover it).
+- `RunCommand` never asserts `peers.TicksRun == scenario.Ticks`; `EveryScenarioAsPeersTests` does, so an
+  out-of-process transport that could stall short would have no CLI-level guard.
+- Turn delay is fixed at 2 for peered CLI runs and is not a scenario setting; a k other than 2 would need a
+  field threaded through `ScenarioPeers`.
+- `SessionStartClaim.Read` does not reject duplicate module IDs within one claim; harmless today because every
+  claim is compared element-wise against peer 0's.
+- Nothing exercises a peer that is late, drops a message or sends a turn out of order over a real transport:
+  the lockstep guarantees proven are the in-process ones.
+
+**A pre-existing flake seen under two concurrent gates**
+
+The first full gate of this session ran while the reviewer's own full gate ran on the same PC, and was red on
+`PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted`;
+inside its nested gate the failure was
+`PublicationAllocationTests.Advance_WithPublicationsSubscribedAndAReaderOnAnotherThread_AllocatesNothingOnTheSimThread`
+asserting `reader.Takes > 0` and finding 0. Neither file is touched by this goal (both are in `main`): the
+test needs its reader thread to be scheduled at least once during the measured ticks, which a saturated
+machine does not guarantee. A follow-up for whoever owns that test, not a task here.
+
+**The gate and CI at review time**
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` on the owner's PC at cbf50c34: green in 631.1 s (build 53.7 s,
+tests 573.5 s, guard scan 4.0 s), with the same six "Notes for review" lines. Two earlier runs this session were
+red only under machine load: the first (871.8 s) while the reviewer's own full gate ran beside it, and the stop
+hook's fast check on `SamplePackNamesTests.NoTestFileButTheSampleDataPacksOwn_NamesOne` taking 3.5 s against the
+3 s fast-tier limit while the full gate still held the machine. Neither test is touched by this goal.
+CI on cbf50c34 (run 49531059652): green on `check`, `multi-peer`, `native-aot` and `compare-trails`, the first
+two on Windows, Linux and macOS. The `../tradegame-game` gate that *Done when* item 9 also asks for has not
+been run yet; it belongs to the finishing session after T9.

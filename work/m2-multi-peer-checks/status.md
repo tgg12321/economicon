@@ -1,3 +1,3 @@
-**Now:** In final review before it comes to you
+**Now:** Fixing one problem the final review found: a false drift warning between copies
 **Health:** on-track
-**Updated:** 2026-12-15T11:55:00Z
+**Updated:** 2026-12-15T12:30:00Z
