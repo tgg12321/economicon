@@ -7,7 +7,7 @@ namespace Economicon.Sim.Tests;
 
 /// <summary>
 /// A saved world's state a test builds by hand: the state of a world as it stands, which the test then
-/// changes a piece of to see what <see cref="World.Restore"/> refuses. The snapshot in
+/// changes a piece of to see what <see cref="World.Restore(ISavedWorldState)"/> refuses. The snapshot in
 /// <c>Economicon.Persistence</c> is the real one; this one lets a test hand a world a queue, a tick or a seed
 /// no snapshot of a world would hold.
 /// </summary>

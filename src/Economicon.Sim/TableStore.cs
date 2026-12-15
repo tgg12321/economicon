@@ -273,10 +273,14 @@ public sealed partial class TableStore : IStateStore, IWorldStore
         return type == typeof(ContentRef) ? new ContentRef[rowCount] : null;
     }
 
+    // The header in front of the columns: the fixed fields, a type code per column, then zeros up to the
+    // next block.
+    private static int HeaderBytes(int columns) =>
+        (TypeCodesOffset + columns + BlockAlignment - 1) / BlockAlignment * BlockAlignment;
+
     private byte[] Header()
     {
-        var unpadded = TypeCodesOffset + _columns.Length;
-        var header = new byte[(unpadded + BlockAlignment - 1) / BlockAlignment * BlockAlignment];
+        var header = new byte[HeaderBytes(_columns.Length)];
         BinaryPrimitives.WriteUInt32LittleEndian(header, FormVersion);
         BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(ColumnCountOffset), (uint)_columns.Length);
         BinaryPrimitives.WriteUInt64LittleEndian(header.AsSpan(RowCountOffset), (ulong)RowCount);

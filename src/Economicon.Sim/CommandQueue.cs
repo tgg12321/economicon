@@ -108,7 +108,7 @@ internal sealed class CommandQueue
 
     /// <summary>
     /// Takes every queued command off the queue: what a restore does before it queues the saved world's
-    /// commands, so the loaded world waits for exactly those (<see cref="World.Restore"/>).
+    /// commands, so the loaded world waits for exactly those (<see cref="World.Restore(ISavedWorldState)"/>).
     /// </summary>
     internal void Clear() => RemoveFirst(Count);
 

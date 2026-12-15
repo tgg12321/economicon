@@ -52,7 +52,7 @@ public static class SaveReader
     /// <remarks>
     /// A save that cannot be restored is refused before any store of <paramref name="into"/> is written, so
     /// a world a load refuses is the world it was: the stores and the queued commands are checked against
-    /// the save first (<see cref="World.Restore"/>).
+    /// the save first (<see cref="World.Restore(ISavedWorldState)"/>).
     /// </remarks>
     /// <param name="from">Where the save is read from, at the first of its bytes.</param>
     /// <param name="into">The world the save is restored into.</param>

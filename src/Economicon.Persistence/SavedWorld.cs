@@ -94,7 +94,7 @@ public sealed class SavedWorld : ISavedWorldState
 
     /// <summary>
     /// Restores <paramref name="world"/> from this saved world, as the snapshot it was written from would
-    /// (<see cref="World.Restore"/>): refused without changing anything when the world's stores are not
+    /// (<see cref="World.Restore(ISavedWorldState)"/>): refused without changing anything when the world's stores are not
     /// the saved world's.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="world"/> is null.</exception>

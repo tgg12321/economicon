@@ -31,16 +31,35 @@ public sealed partial class World
     /// random root, or commands this world's queue cannot take.
     /// </exception>
     /// <exception cref="InvalidOperationException">A tick of the world is running: a world is restored between two ticks.</exception>
-    public void Restore(ISavedWorldState saved)
+    public void Restore(ISavedWorldState saved) => Restore(saved, []);
+
+    /// <summary>
+    /// Restores the world from <paramref name="saved"/>, whose stores were saved at the versions
+    /// <paramref name="savedStoreVersions"/> gives, one per store in the saved state's own store order. A
+    /// store saved at a version behind this world's is brought up to it by the migration steps its module
+    /// registered before the world reads it. An empty span says the saved stores are at this world's own
+    /// versions, which is every saved state written by this build.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="saved"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="savedStoreVersions"/> is neither empty nor one version per store of the saved state.
+    /// </exception>
+    /// <exception cref="ByteFormatException">
+    /// What <see cref="Restore(ISavedWorldState)"/> refuses, and a store saved at a version this build cannot
+    /// bring up: one newer than this build's store, one under 1, or one a step of the chain is missing for.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">A tick of the world is running: a world is restored between two ticks.</exception>
+    public void Restore(ISavedWorldState saved, ReadOnlySpan<int> savedStoreVersions)
     {
         ArgumentNullException.ThrowIfNull(saved);
-        if (_running != NoSystem)
-        {
-            throw new InvalidOperationException(FormattableString.Invariant(
-                $"System '{_schedule.IdAt(_running)}' asked to restore its world while tick {Tick} runs: a world is restored between two ticks, where no tick has half happened."));
-        }
-
+        RefuseARestoreTheWorldCannotStart(saved, savedStoreVersions);
         RefuseASavedStateThatIsNotOfThisWorld(saved);
+
+        // The IDs line up now, so each version belongs to the store it was saved beside and each store
+        // answers for its own bytes. Both are checked before any store is read, so a save that goes wrong at
+        // the last store leaves every store as it was.
+        var migrated = _storeVersions.BroughtUpToDate(saved, savedStoreVersions, _stores.All);
+        RefuseStoresThatCannotBeRestoredFrom(saved, migrated);
 
         Tick = saved.Tick;
 
@@ -59,7 +78,7 @@ public sealed partial class World
         for (var at = 0; at < stores.Length; at++)
         {
             var store = stores[at];
-            store.ReadBytes(saved.StoreBytesAt(at));
+            store.ReadBytes(BytesAt(saved, migrated, at));
             if (!saved.StoreWrittenMarkAt(at))
             {
                 // A store read back is marked written, and the saved store was not: hashing it here makes
@@ -70,6 +89,26 @@ public sealed partial class World
         }
 
         HashTrail.ResetTo(saved);
+    }
+
+    // What is wrong with the call itself rather than with the saved state: the world is mid-tick, or the
+    // versions given are not one per saved store.
+    private void RefuseARestoreTheWorldCannotStart(ISavedWorldState saved, ReadOnlySpan<int> savedStoreVersions)
+    {
+        var versionsGiven = savedStoreVersions.Length;
+        if (_running != NoSystem)
+        {
+            throw new InvalidOperationException(FormattableString.Invariant(
+                $"System '{_schedule.IdAt(_running)}' asked to restore its world while tick {Tick} runs: a world is restored between two ticks, where no tick has half happened."));
+        }
+
+        if (versionsGiven != 0 && versionsGiven != saved.StoreCount)
+        {
+            throw new ArgumentException(
+                FormattableString.Invariant(
+                    $"The saved world holds {saved.StoreCount} stores and {versionsGiven} versions were given for them: a restore is given one version per saved store, or none at all."),
+                nameof(savedStoreVersions));
+        }
     }
 
     // Everything a restore refuses, before a store, the tick or the queue has moved.
@@ -111,14 +150,20 @@ public sealed partial class World
                     ours < theirs ? Missing(ours, "the saved world has not") : Missing(theirs, "this world has not"));
             }
         }
+    }
 
-        // The IDs line up, so each store answers for its own bytes. Checked before any of them is read, so
-        // bytes that go wrong at the last store leave every store as it was.
+    private void RefuseStoresThatCannotBeRestoredFrom(ISavedWorldState saved, ReadOnlyMemory<byte>[]? migrated)
+    {
+        var stores = _stores.All;
         for (var at = 0; at < stores.Length; at++)
         {
-            stores[at].CheckItCanBeRestoredFrom(saved.StoreBytesAt(at));
+            stores[at].CheckItCanBeRestoredFrom(BytesAt(saved, migrated, at));
         }
     }
+
+    // The bytes a store is restored from: the saved state's own, or what its migration steps made of them.
+    private static ReadOnlySpan<byte> BytesAt(ISavedWorldState saved, ReadOnlyMemory<byte>[]? migrated, int at) =>
+        migrated is null || migrated[at].IsEmpty ? saved.StoreBytesAt(at) : migrated[at].Span;
 
     private void RefuseCommandsThisWorldsQueueCannotTake(ISavedWorldState saved)
     {

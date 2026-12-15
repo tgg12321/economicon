@@ -16,7 +16,7 @@ internal interface IWorldStore : IStateStore
     /// <summary>
     /// Refuses <paramref name="bytes"/> if they are not this store's byte form, changing nothing: what lets
     /// a world check every store of a saved state before it restores any of them, so a restore it refuses
-    /// leaves the world as it was (<see cref="World.Restore"/>).
+    /// leaves the world as it was (<see cref="World.Restore(ISavedWorldState)"/>).
     /// </summary>
     /// <exception cref="ByteFormatException">
     /// <paramref name="bytes"/> are not this store's byte form, naming the store and what differs.

@@ -5,7 +5,7 @@ using Economicon.Core;
 namespace Economicon.Sim;
 
 /// <summary>
-/// A saved world's state as the world that takes it back reads it (<see cref="World.Restore"/>): every
+/// A saved world's state as the world that takes it back reads it (<see cref="World.Restore(ISavedWorldState)"/>): every
 /// store's byte form with its written mark, and the state that lives outside the stores - the tick, the
 /// random root and the commands queued for ticks the saved world had not run (design section 6).
 /// </summary>

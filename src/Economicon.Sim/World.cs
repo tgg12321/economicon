@@ -27,6 +27,9 @@ public sealed partial class World
     // How many ticks apart each store is hashed between checkpoints, one for each store in the order the
     // world holds them, so a tick reads a store's interval by the place it is at and nothing is looked up.
     private readonly int[] _storeHashIntervals;
+
+    // What version each store holds its values at and the steps that bring an older save's store up to it.
+    private readonly StoreVersions _storeVersions;
     private readonly WorldPublications _publications;
     private readonly SystemStoreAccess _access;
     private readonly CommandQueue _commandQueue;
@@ -60,6 +63,7 @@ public sealed partial class World
         Invariants invariants,
         WorldStores stores,
         int[] storeHashIntervals,
+        StoreVersions storeVersions,
         WorldPublications publications,
         SystemStoreAccess access,
         CommandQueue commandQueue,
@@ -101,6 +105,7 @@ public sealed partial class World
         StoreHashInterval = built.StoreHashInterval;
         HashesEveryStoreEveryTick = built.HashesEveryStoreEveryTick;
         _storeHashIntervals = storeHashIntervals;
+        _storeVersions = storeVersions;
         HashTrail = new HashTrail(stores, built.HashTickCapacity);
 
         // Last of the world's series, after the engine's command step made its own: a module's series keep

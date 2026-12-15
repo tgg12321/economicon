@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 
 namespace Economicon.Sim;
@@ -152,4 +153,85 @@ public sealed partial class TableStore
     private ByteFormatException Refused(int length, int left, string what, string reason) =>
         ByteForm.Refused(Id, length - left, what, reason);
 
+    /// <summary>
+    /// A new table of the shape <paramref name="bytes"/> name, holding the values they hold. The form says
+    /// its own column count, row count and column types, so a store's saved values are read back without
+    /// the shape that store had then being written down anywhere else: it is what a migration from an older
+    /// version of a store is handed (work/m2-saves/progress.md, T3).
+    /// </summary>
+    /// <exception cref="ByteFormatException">
+    /// <paramref name="bytes"/> are not the byte form of any table, naming the store and what differs.
+    /// </exception>
+    internal static TableStore OfTheFormIn(NamespacedId id, ReadOnlySpan<byte> bytes)
+    {
+        var reader = new ByteReader(bytes);
+        var version = reader.ReadUInt32("TableStore.Version");
+        if (version != FormVersion)
+        {
+            throw ByteForm.Refused(id, 0, "TableStore.Version", FormattableString.Invariant(
+                $"a table store's byte form is version {FormVersion}, and these bytes are version {version}"));
+        }
+
+        var columns = reader.ReadUInt32("TableStore.ColumnCount");
+
+        // Bounded against the input before an array of that many columns is asked for: the count comes from
+        // bytes written outside this program, and one out of nowhere would otherwise be allocated for before
+        // the type codes it claims were found to be missing.
+        if (columns > reader.Remaining)
+        {
+            throw ByteForm.Refused(id, ColumnCountOffset, "TableStore.ColumnCount", FormattableString.Invariant(
+                $"these bytes name {columns} columns and hold {reader.Remaining} bytes after it, too few for a type code each"));
+        }
+
+        var rows = reader.ReadUInt64("TableStore.RowCount");
+        if (rows > int.MaxValue)
+        {
+            throw ByteForm.Refused(id, RowCountOffset, "TableStore.RowCount", FormattableString.Invariant(
+                $"these bytes name {rows} rows, and a table holds at most {int.MaxValue}"));
+        }
+
+        var types = ColumnTypesIn(id, ref reader, columns, bytes.Length);
+
+        // The whole form's length before any column is allocated, for the reason the column count is
+        // bounded: a row count is only as good as the values that follow it. The first comparison is what
+        // keeps the second from overflowing on a row count these bytes could never hold.
+        var header = HeaderBytes(types.Length);
+        var values = (long)rows * types.Length;
+        if (values > (bytes.Length - header) / ValueBytes
+            || header + (values * ValueBytes) != bytes.Length)
+        {
+            throw ByteForm.Refused(id, RowCountOffset, "TableStore.RowCount", FormattableString.Invariant(
+                $"these bytes name {types.Length} columns of {rows} rows, and a table of those writes more bytes than these {bytes.Length}"));
+        }
+
+        var table = new TableStore(id, (int)rows, types);
+        table.ReadBytes(bytes);
+        return table;
+    }
+
+    // The column types the header names, one code each, and the zeros that pad the header to the next block.
+    private static Type[] ColumnTypesIn(NamespacedId id, ref ByteReader reader, uint columns, int length)
+    {
+        var types = new Type[columns];
+        for (var column = 0; column < types.Length; column++)
+        {
+            var code = reader.ReadByte("TableStore.ColumnType");
+            types[column] = TypeOf(code) ?? throw ByteForm.Refused(
+                id, TypeCodesOffset + column, "TableStore.ColumnType", FormattableString.Invariant(
+                    $"type code {code} is not one a column holds: {LongCode} is {typeof(long)}, {Fixed64Code} is {typeof(Fixed64)}, {ContentRefCode} is {typeof(ContentRef)}"));
+        }
+
+        ByteForm.ReadTheZerosAfter(
+            id, ref reader, length, TypeCodesOffset + types.Length, "TableStore.HeaderPadding");
+        return types;
+    }
+
+    // The inverse of CodeOf: null for a code that is no column type's.
+    private static Type? TypeOf(byte code) => code switch
+    {
+        LongCode => typeof(long),
+        Fixed64Code => typeof(Fixed64),
+        ContentRefCode => typeof(ContentRef),
+        _ => null,
+    };
 }

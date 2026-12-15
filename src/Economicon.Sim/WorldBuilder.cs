@@ -208,10 +208,7 @@ public sealed partial class WorldBuilder
     /// <exception cref="PlatformNotSupportedException">The machine is big-endian.</exception>
     public World Build()
     {
-        RefuseABigEndianMachine();
-
-        // Before any module runs: what the host itself got wrong is not worth running a mod's code for.
-        RefuseSettingsNoWorldCanHave();
+        RefuseWhatNoWorldCanBeBuiltFrom();
 
         var ordered = ModuleOrder.Of(_modules);
         var systems = new List<SystemRegistration>();
@@ -220,6 +217,8 @@ public sealed partial class WorldBuilder
         var invariants = new List<InvariantRegistration>();
         var publications = new List<PublicationRegistration>();
         var hashIntervals = new List<HashIntervalRegistration>();
+        var storeVersions = new List<StoreVersionRegistration>();
+        var storeMigrations = new List<StoreMigrationRegistration>();
         var entityIds = new EntityIdStore(new EntityIdAllocator(MaximumLiveEntityIds));
 
         // Before the modules register: a command type that names an entity asks the allocator whether the
@@ -236,13 +235,14 @@ public sealed partial class WorldBuilder
         var refused = new RejectedCommands(CommandCapacity);
         var entities = new EntityTables(StartingEntityRows, MaximumLiveEntityIds);
         RegisterEveryModule(
-            ordered, systems, parts, invariants, stores, publications, hashIntervals, commands, events, tunables,
-            entities);
+            ordered, systems, parts, invariants, stores, publications, hashIntervals, storeVersions,
+            storeMigrations, commands, events, tunables, entities);
         tunables.AddToTheWorldBeingBuilt(stores, systems, commands);
         var worldStores = WorldStores.Of(stores, entities.Components, entityIds);
         var worldPublications = WorldPublications.Of(publications, worldStores, entities);
         RefuseWhatTheModulesGotWrong(worldStores, entities, commands, events);
         var storeHashes = HashIntervalsOf(worldStores, hashIntervals);
+        var versions = StoreVersions.Of(worldStores, storeVersions, storeMigrations);
 
         var queue = new CommandQueue(CommandCapacity, CommandPayloadByteCapacity, CommandPayloadByteLimit);
         var schedule = Scheduled(systems, parts, worldPublications, queue, rejections, refused, commands);
@@ -254,8 +254,8 @@ public sealed partial class WorldBuilder
         var access = SystemStoreAccess.Of(
             schedule, worldStores, worldPublications, commands, checks, ChecksStoreAccess);
         return new World(
-            schedule, checks, worldStores, storeHashes, worldPublications, access, queue, commands, refused,
-            events, tunables, entities, entityIds, this);
+            schedule, checks, worldStores, storeHashes, versions, worldPublications, access, queue, commands,
+            refused, events, tunables, entities, entityIds, this);
     }
 
     // The schedule a world runs: every module's systems and the engine's own steps, ordered once they are
@@ -296,6 +296,8 @@ public sealed partial class WorldBuilder
         List<StoreRegistration> stores,
         List<PublicationRegistration> publications,
         List<HashIntervalRegistration> hashIntervals,
+        List<StoreVersionRegistration> storeVersions,
+        List<StoreMigrationRegistration> storeMigrations,
         RegisteredCommands commands,
         WorldEvents events,
         WorldTunables tunables,
@@ -311,6 +313,8 @@ public sealed partial class WorldBuilder
                 stores,
                 publications,
                 hashIntervals,
+                storeVersions,
+                storeMigrations,
                 commands,
                 events,
                 tunables,
