@@ -655,6 +655,10 @@ public class WorldAllocationTests
     // read on either side of the unwinding. The exception is the tick's own and says nothing about the reset.
     private sealed class FailedTicks(World world)
     {
+        // A failed tick faults the world and every later call is refused, so each run puts the world back
+        // where the tick began: the restore is outside the counted interval, which starts at the throw.
+        private readonly SavedWorldState _beforeTheThrow = SavedWorldState.Of(world);
+
         private long _atTheThrow;
 
         public long BytesAfterTheThrow { get; private set; }
@@ -677,6 +681,8 @@ public class WorldAllocationTests
                     ThrowsCounted++;
                 }
             }
+
+            world.Restore(_beforeTheThrow);
         }
 
         // The filter runs in the runtime's first pass, which has built the exception's stack trace and run no

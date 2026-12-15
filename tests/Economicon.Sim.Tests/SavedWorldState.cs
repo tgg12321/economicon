@@ -54,6 +54,23 @@ internal sealed class SavedWorldState : ISavedWorldState
         return new SavedWorldState(ids, bytes, marks, world.Tick, world.Seed);
     }
 
+    /// <summary>
+    /// The whole state of <paramref name="world"/> as it stands, its queue and all: what a real snapshot of
+    /// the world holds, for a test that puts a world back where it was and runs it on.
+    /// </summary>
+    internal static SavedWorldState SnapshotOf(World world)
+    {
+        var saved = Of(world);
+        for (var at = 0; at < world.QueuedCommandCount; at++)
+        {
+            var queued = world.GetQueuedCommand(at);
+            saved._commands.Add(
+                (queued.Type, queued.PlayerSlot, queued.TargetTick, queued.Sequence, queued.Payload.ToArray()));
+        }
+
+        return saved;
+    }
+
     public NamespacedId StoreIdAt(int index) => _ids[index];
 
     public ReadOnlySpan<byte> StoreBytesAt(int index) => _bytes[index];
