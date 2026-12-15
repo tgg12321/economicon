@@ -22,7 +22,7 @@
         "Economicon.Net's PublicAPI.Unshipped.txt declares the listener's public surface (an open file: give the one-line reason in progress.md)"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
