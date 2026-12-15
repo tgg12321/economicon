@@ -41,7 +41,7 @@ public class ConstantTimeControlTokenTests
     private static readonly string[] TheComparisonOnLineSeven =
         ["Reader.cs:7: public bool Carries(ReadOnlySpan<byte> token) => token.SequenceEqual(_token);"];
 
-    private static readonly string[] TheOneSourceFile = ["ControlRequestReader.cs"];
+    private static readonly string[] TheReadersFiles = ["ControlRequestReader.cs", "ControlRequestReader.Json.cs"];
 
     private static IReadOnlyList<string> Sources { get; } =
         EngineSources.Declaring("Economicon.Session", Declarations);
@@ -63,13 +63,13 @@ public class ConstantTimeControlTokenTests
     {
         Assert.That(
             Sources.Select(EngineSources.Text),
-            Has.All.Contain("CryptographicOperations.FixedTimeEquals"));
+            Has.Exactly(1).Contain("CryptographicOperations.FixedTimeEquals"));
     }
 
     [Test]
     public void ControlRequestReaderSources_AreFoundByTheDeclarationRatherThanListed()
     {
-        Assert.That(Sources.Select(Path.GetFileName), Is.EqualTo(TheOneSourceFile));
+        Assert.That(Sources.Select(Path.GetFileName), Is.EquivalentTo(TheReadersFiles));
     }
 
     [Test]
