@@ -34,6 +34,7 @@ internal static class Verbs
                 VerbOption.Alone("--record", "Write this pass's numbers as the stored baseline for this machine."),
                 new("--baselines", "file", "Read and write the baselines in this file instead of the default one."),
                 new("--against", "commit", "Build that commit and judge this build against it over pairs of runs."),
+                new("--pictures", "folder", "Write the pictures each scenario draws of its pass into this folder."),
             ],
             [
                 VerbExit.Ok("every scenario stayed within its budget and allocated nothing per tick"),

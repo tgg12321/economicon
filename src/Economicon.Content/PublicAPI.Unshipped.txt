@@ -64,6 +64,9 @@ Economicon.Content.ContentError.Stage.get -> Economicon.Content.ContentStage
 Economicon.Content.ContentError.Stage.init -> void
 Economicon.Content.ContentError.Where.get -> Economicon.Content.ContentLocation
 Economicon.Content.ContentError.WriteJson(System.Text.Json.Utf8JsonWriter! writer) -> void
+Economicon.Content.ContentException
+Economicon.Content.ContentException.ContentException(Economicon.Content.ContentError! error) -> void
+Economicon.Content.ContentException.Error.get -> Economicon.Content.ContentError!
 Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.ArchiveCorrupt = 34 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.ArchiveTooLarge = 35 -> Economicon.Content.ContentErrorKind
@@ -97,6 +100,7 @@ Economicon.Content.ContentErrorKind.ParentCycle = 54 -> Economicon.Content.Conte
 Economicon.Content.ContentErrorKind.ParentChainTooLong = 55 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.OperationOnMissingDef = 56 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.DefIdAlreadyDeclared = 57 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.PictureUnreadable = 58 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.MissingValue = 6 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.NestingTooDeep = 17 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.None = 0 -> Economicon.Content.ContentErrorKind

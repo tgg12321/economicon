@@ -57,23 +57,26 @@ the content fingerprint saves and replays carry), `m3-schema-session-checks` (6 
 **Missing:** rules running inside a world, hot reload, save remapping after a mod changes, a mod loader for
 C# mods (milestone 6). The command line cannot check a pack's defs yet (it reports "not checked").
 
-## Rendering (milestone 4: 4 of 12 child goals finished)
+## Rendering (milestone 4: 6 of 12 child goals finished)
 **Works and is tested**
 - Drawing through SDL's GPU layer (`SDL_gpu`) on all three systems and in the shipped build.
 - The renderer (`IRenderer`): 100,000 moving pictures at 1440p in about 3.5 ms against a 4 ms limit, with
   nothing allocated per frame; hidden images read back to pixels so tests and Claude can check them.
 - Publication: the sim hands 100,000 rows to the screen in about 0.4 ms and neither side waits.
 
-**In progress:** `m4-pack-art` (6 of 8: pictures from packs, PNG files). **New:** `m4-frame-pacing` (the
+- Pictures from content packs: mods replace or add pictures by name, loaded in the background with no
+  stutter; any drawn image saves as a picture file (`m4-pack-art`).
+
+**New:** `m4-frame-pacing` (the
 next frame starts while the graphics card draws the last; today the two take turns).
 
 **Missing:** the game host (the loop a real game runs), meshes and materials, the sample, the full frame
 benchmark, screenshots of a running game. The sprites budget has little room left on a busy PC.
 
 ## Text
-**On main:** nothing yet.
-**In progress:** `m4-text` (9 of 10): fonts from packs, our own glyph atlas and layout, drawn through the
-renderer; one speed task left.
+**Works and is tested** (`m4-text`): fonts from packs (mods replace or add fonts), our own glyph atlas and
+layout (wrapping, line breaks, kerning), drawn through the renderer; 20,000 letters a frame inside budget.
+**Owner check left:** take its speed numbers once on a quiet PC.
 
 ## Platform and input
 **Works and is tested:** a window that opens, resizes and closes on all three systems; keyboard, mouse and
@@ -98,6 +101,4 @@ folders; `econ bench` cannot run one scenario alone; the trading game has no CI 
 saves, queries, world content, fingerprint, schema checks, pack art and text have merged).
 
 ## Waiting on the owner
-- `m3-defs-binding`: may generated code for a mod's own def types skip two determinism checks?
-- The older questions on test time limits (`m1-ci-hash-compare`, `m4-platform-input`, `m4-publication`) are
-  settled by later fixes on `main` but are not yet marked answered in their files.
+- Nothing. Every question so far is answered (the last ones on 2026-12-14).

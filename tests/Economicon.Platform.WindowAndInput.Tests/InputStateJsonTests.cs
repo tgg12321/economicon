@@ -42,8 +42,7 @@ public class InputStateJsonTests
     [OneTimeSetUp]
     public void CreateTheAppAHiddenWindowThePumpAndAGamepad()
     {
-        OnlyInjectedPads.ShutOutThePadsTheMachineItselfHas();
-        _app = new App(createGpuDevice: false, readGamepads: true);
+        _app = VirtualGamepadApp.Create();
         _window = new Window(_app, Title, Width, Height);
         _pump = new EventPump(_app);
         _injected = new InjectedInput(_window);
@@ -171,13 +170,11 @@ public class InputStateJsonTests
 
         using var state = StateOfTheFrame();
 
-        var pads = state.RootElement.GetProperty("gamepads");
-        var pad = pads[0];
+        var pad = ThePadThisFixturePluggedIn(state);
         var buttons = pad.GetProperty("buttons");
         var axes = pad.GetProperty("axes");
         Assert.Multiple(() =>
         {
-            Assert.That(pads.GetArrayLength(), Is.EqualTo(1));
             Assert.That(pad.GetProperty("id").GetUInt32(), Is.EqualTo(_pad.Id.Number));
             Assert.That(pad.GetProperty("name").GetString(), Is.EqualTo(PadName));
             Assert.That(pad.GetProperty("connected").GetBoolean(), Is.True);
@@ -196,7 +193,10 @@ public class InputStateJsonTests
     {
         using var state = StateOfTheFrame();
 
-        Assert.That(state.RootElement.GetProperty("gamepads").GetArrayLength(), Is.EqualTo(1));
+        Assert.That(
+            ThePadThisFixturePluggedIn(state).GetProperty("connected").GetBoolean(),
+            Is.True,
+            "the pad is still in the state in a frame that said nothing about it");
     }
 
     // Compact, because a frame report and the control API carry it over a wire and an agent reads it with a
@@ -306,6 +306,20 @@ public class InputStateJsonTests
         using var output = new MemoryStream();
         InputStateJson.Write(_pump.Input, output);
         return Encoding.UTF8.GetString(output.ToArray());
+    }
+
+    // The one gamepad in the state with this fixture's pad's id. The state holds every pad the system
+    // reports, and a real pad plugged into the PC the tests run on is one of them: the owner games on this
+    // PC while agents work.
+    private JsonElement ThePadThisFixturePluggedIn(JsonDocument state)
+    {
+        var matching = state.RootElement.GetProperty("gamepads")
+            .EnumerateArray()
+            .Where(each => each.GetProperty("id").GetUInt32() == _pad.Id.Number)
+            .ToArray();
+
+        Assert.That(matching, Has.Length.EqualTo(1), "the pad this fixture plugged in, once");
+        return matching[0];
     }
 
     private static string[] Names(JsonElement of, string set) =>

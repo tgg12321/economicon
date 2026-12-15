@@ -32,8 +32,7 @@ public class InputLogTests
     [OneTimeSetUp]
     public void CreateTheAppTheLogAHiddenWindowAndThePump()
     {
-        OnlyInjectedPads.ShutOutThePadsTheMachineItselfHas();
-        _app = new App(createGpuDevice: false, readGamepads: true);
+        _app = VirtualGamepadApp.Create();
         _output = new MemoryStream();
         _log = new JsonLinesLog(_output, world: 1, Default);
         var logger = _log.CreateLogger("economicon.platform.input");

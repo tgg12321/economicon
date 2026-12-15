@@ -19,6 +19,12 @@
     <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
     <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
     <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
+    <!-- The engine's fonts, text layout and text drawing, reached exactly as the engine's own code reaches
+         them: this mod registers its font under its own ID and draws the glyphs the engine lays out. -->
+    <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
+    <!-- The packs a load has, which the mod hands the renderer so its pictures come out of content by ID,
+         through the same layered lookup any other pack's art goes through (WidgetShopfront). -->
+    <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
     <!-- The mod's own simulation side, for the ID of the publication it registers and the size of its floor.
          The reference runs this way only: a simulation assembly never reaches presentation (design section 3). -->
     <ProjectReference Include="../TestMod/TestMod.csproj" />
