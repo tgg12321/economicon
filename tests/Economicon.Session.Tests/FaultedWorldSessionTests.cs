@@ -44,7 +44,9 @@ public class FaultedWorldSessionTests
             Assert.That(play.World.Fault, Is.SameAs(fault));
             Assert.That(TheStateOf(play.World), Is.EqualTo(before));
 
-            // Nothing of the turn was spent: no command was recorded and the session still waits on the tick.
+            // Nothing of the turn was spent: the turn is still on the transport, unread, no command was
+            // recorded and the session still waits on the tick.
+            Assert.That(Plays.TurnsSentTo(play.Held), Is.EqualTo(TheTurnOfTheFailingTick));
             Assert.That(play.Log.RecordedCommandCount, Is.Zero);
             Assert.That(play.Session.WaitingOnTurnForTick, Is.EqualTo(FailingTick));
         });
@@ -77,6 +79,15 @@ public class FaultedWorldSessionTests
                 Is.EqualTo(new[] { TheCommandOfTheTurn }));
         });
     }
+
+    // The one turn the ordering peer gathered and sent for the failing tick, as it still stands on the
+    // transport: one command, the posted order, in the bytes the peer put on the wire.
+    private static string[] TheTurnOfTheFailingTick =>
+    [
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"turn for tick {FailingTick} with 1 commands in 49 bytes"),
+    ];
 
     private static string TheCommandOfTheTurn => string.Create(
         CultureInfo.InvariantCulture,
@@ -121,6 +132,8 @@ public class FaultedWorldSessionTests
         }
 
         internal OrdersModule Orders { get; }
+
+        internal HeldTransport Held => _held;
 
         internal World World { get; }
 

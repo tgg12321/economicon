@@ -131,7 +131,7 @@
         "scripts/check.ps1 is green"
       ],
       "depends": ["T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

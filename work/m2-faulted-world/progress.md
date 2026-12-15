@@ -634,3 +634,35 @@ GREEN twice locally on this head (796.3s here, 712.3s in the adversary's worktre
 failed only because the windows job never produced its trail. Re-run on the next head; a repeat makes it a
 task. Follow-up: that render test is a flake under nested-gate load and wants either a quieter measurement or
 `[Category("Slow")]`, in a goal that owns that area.
+
+## 2026-12-15 — T9: pin that a faulted session's refusal takes nothing off the transport
+
+Extended `TryAdvance_OfAFaultedWorld_IsRefusedWithTheFaultAndLeavesTheTurnWaiting`
+(`tests/Economicon.Session.Tests/FaultedWorldSessionTests.cs:46`) with the assertion its own name promised and
+nothing checked: after the refused poll, the world's failing `Advance` and the refused `TryAdvance`,
+`Plays.TurnsSentTo(play.Held)` is still exactly `["turn for tick 0 with 1 commands in 49 bytes"]` — the one
+turn the ordering peer gathered for the failing tick, unread on the transport. `FaultedPlay` exposes its
+`HeldTransport` as `Held` for it. The test's other assertions (the fault read, `TheStateOf(play.World)` for
+tick, stores, trail and queued commands, `RecordedCommandCount` zero, `WaitingOnTurnForTick`) are untouched,
+so the *Done when* claim — refused before it takes a turn off the session or records a command — is now
+pinned whole in one test.
+
+Chose extending that test over a second one beside it: the arrangement (`FaultedPlay`) and the behavior are
+the same single refusal, and a new test would have been a near-duplicate of it (tests rule).
+
+**Evidence.** `dotnet test tests/Economicon.Session.Tests`: 66 passed. `scripts/check.ps1` GREEN in 31.1s,
+with the same three pre-existing notes and none added by this change.
+
+**The mutation, run both ways.** With `_world.ThrowIfFaulted(nameof(TryAdvance))` moved below
+`ReceiveUpToATurn()` in `src/Economicon.Session/PlaySession.cs:197`, the suite is red on exactly this test and
+nothing else — `Failed: 1, Passed: 65`, `Expected is <System.String[1]>, actual is <System.String[0]>`: the
+poll had taken the turn off the transport before it refused. With the throw back where it is, `Passed: 66`.
+That closes the round-1 finding: before this test the same mutation left all 66 green.
+
+**Looked at.** The mutation run is the look: it shows the turn count on the wire going from one to zero the
+moment the refusal moves after the receive, which is the behavior goal.md names and the only thing a
+session's caller can observe about it. The faulted world's CLI-visible side (`econ run`, `report.json`) was
+looked at in T8 and is unchanged here; `econ run` never restores a faulted world into a session, so this path
+has no CLI surface of its own.
+
+No follow-ups beyond those already listed under round 1.
