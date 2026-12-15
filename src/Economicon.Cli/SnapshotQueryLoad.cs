@@ -77,14 +77,13 @@ internal sealed class SnapshotQueryLoad : IDisposable
     {
         _answer.SetLength(0);
         using var from = File.OpenRead(_file);
-        var saved = SavedWorld.ReadFrom(from, _saving.MaxChunkBytes, _saving.MaxUncompressedBytes);
-        BytesRead = from.Position;
-        SavedWorldStateJson.Write(saved, _world, _query, _page, _answer);
+        BytesRead = SavedWorldStateJson.WriteFrom(
+            from, _saving.MaxChunkBytes, _saving.MaxUncompressedBytes, _world, _query, _page, _answer);
     }
 
     /// <summary>
     /// The page the last query answered, the rows the store holds, and what the query read of the file: a
-    /// reader of the report sees the pass queried the world it says and paid for the whole file.
+    /// reader of the report sees the pass queried the world it says and paid for the page, not the file.
     /// </summary>
     public string WhatItAnswered()
     {

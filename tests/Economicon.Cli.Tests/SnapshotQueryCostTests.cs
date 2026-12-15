@@ -80,7 +80,6 @@ public class SnapshotQueryCostTests
         var worldMilliseconds = Stopwatch.GetElapsedTime(builtTheWorldAt).TotalMilliseconds;
 
         var milliseconds = new double[MeasuredQueries];
-        var readMilliseconds = new double[MeasuredQueries];
         var json = string.Empty;
         var fileBytes = new FileInfo(file).Length;
         var bytesRead = 0L;
@@ -88,20 +87,16 @@ public class SnapshotQueryCostTests
         {
             var startedAt = Stopwatch.GetTimestamp();
             using var answer = new MemoryStream();
-            var read = TimeSpan.Zero;
             using (var from = File.OpenRead(file))
             {
-                var saved = SavedWorld.ReadFrom(from, ChunkBytes, MaxUncompressedBytes);
-                read = Stopwatch.GetElapsedTime(startedAt);
-                bytesRead = from.Position;
-                SavedWorldStateJson.Write(saved, reading.World, query, page, answer);
+                bytesRead = SavedWorldStateJson.WriteFrom(
+                    from, ChunkBytes, MaxUncompressedBytes, reading.World, query, page, answer);
             }
 
             var took = Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
             if (at >= WarmUpQueries)
             {
                 milliseconds[at - WarmUpQueries] = took;
-                readMilliseconds[at - WarmUpQueries] = read.TotalMilliseconds;
             }
 
             json = Encoding.UTF8.GetString(answer.ToArray());
@@ -111,7 +106,7 @@ public class SnapshotQueryCostTests
         TestContext.Out.WriteLine(FormattableString.Invariant(
             $"Snapshot file {fileBytes} bytes, of which the query read {bytesRead}. World built in {worldMilliseconds:F1} ms."));
         TestContext.Out.WriteLine(FormattableString.Invariant(
-            $"Whole query: {Listed(milliseconds)} ms, of which reading the file back: {Listed(readMilliseconds)} ms."));
+            $"Whole query: {Listed(milliseconds)} ms."));
         TestContext.Out.WriteLine(FormattableString.Invariant(
             $"Collections while querying: {GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}."));
         TestContext.Out.WriteLine(json);
@@ -126,9 +121,9 @@ public class SnapshotQueryCostTests
             Assert.That(answered.GetProperty("rows").GetArrayLength(), Is.EqualTo(scenario.Settings.PageSize));
             Assert.That(answered.GetProperty("next").GetInt32(), Is.EqualTo(scenario.Settings.PageSize));
 
-            // Every byte of the file: the reader reads chunk after chunk to the end of the stream, which is
-            // what the record prices (progress.md, T5).
-            Assert.That(bytesRead, Is.EqualTo(fileBytes));
+            // The page's own chunks and the snapshot's chunk headers, not the file: a page read decompresses
+            // the opening and the one or two chunks the rows sit in (progress.md, T9).
+            Assert.That(bytesRead, Is.LessThan(fileBytes / 10));
         });
     }
 
