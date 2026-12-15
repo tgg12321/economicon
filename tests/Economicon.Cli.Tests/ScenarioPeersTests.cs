@@ -64,6 +64,26 @@ public class ScenarioPeersTests
         });
     }
 
+    [Category("Slow")]
+    [TestCase("turn-order", 2)]
+    [TestCase("turn-order", 4)]
+    public void Run_AtTurnDelayTwo_ComparesEveryCheckpointAndFindsNoMismatch(string scenario, int peerCount)
+    {
+        using var jobs = new JobScheduler(threadCount: 1);
+        var file = ScenarioFile.ReadFrom(PathOf(scenario));
+
+        using var peers = RunOf(scenario, peerCount, jobs);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(peers.Mismatches, Is.Empty, "the peers whose state differed from peer 0's");
+
+            // This scenario hashes every tick, so each of its ticks is a checkpoint the run compared.
+            Assert.That(peers.CheckpointsCompared, Is.EqualTo(file.Ticks), "the checkpoints compared");
+            Assert.That(file.Settings.CheckpointInterval, Is.EqualTo(1), "a checkpoint at every tick");
+        });
+    }
+
     [TestCase(0)]
     [TestCase(3)]
     public void Start_ATurnDelayNoScriptedOrderCouldReach_RefusesTheRun(int turnDelay)

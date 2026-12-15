@@ -77,6 +77,18 @@ internal sealed class ScenarioPeers : IDisposable
     public long TicksRun => _worlds[PeerGroup.OrderingPeer].Tick;
 
     /// <summary>
+    /// How many of the scenario's checkpoints the run has compared across every peer
+    /// (<see cref="PeerGroup.CheckpointsCompared"/>), at the checkpoint interval the scenario's settings name.
+    /// </summary>
+    public long CheckpointsCompared => _peers.CheckpointsCompared;
+
+    /// <summary>
+    /// The first checkpoint at which a peer's state differed from peer 0's, one entry per peer that differed,
+    /// and nothing at all while the peers agree (<see cref="PeerGroup.Mismatches"/>).
+    /// </summary>
+    public IReadOnlyList<PeerHashMismatch> Mismatches => _peers.Mismatches;
+
+    /// <summary>
     /// Builds <paramref name="peerCount"/> worlds of <paramref name="scenario"/> from
     /// <paramref name="catalog"/>, each with its own modules at the scenario's seed, and puts them in one
     /// peer group at <paramref name="turnDelay"/>. Where <paramref name="recordsCommands"/> is set every

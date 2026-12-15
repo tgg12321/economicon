@@ -27,10 +27,18 @@ public sealed class PeerGroup
     public const int FewestPeers = 2;
 
     private readonly PlaySession[] _peers;
+    private readonly World[] _worlds;
+
+    // Room from the start for every peer but the one they are compared against, so a checkpoint that finds a
+    // mismatch allocates nothing on the tick path (.claude/rules/performance.md).
+    private readonly List<PeerHashMismatch> _mismatches;
 
     internal PeerGroup(World[] worlds, PeerGroupBuilder setup)
     {
         RefuseLogsThatAreNotOnePerPeer(worlds.Length, setup);
+        RefuseWorldsOfDifferentStores(worlds);
+        _worlds = worlds;
+        _mismatches = new List<PeerHashMismatch>(worlds.Length - 1);
         SlotCount = setup.SlotCount;
         TurnDelay = setup.TurnDelay;
         var network = new LoopbackNetwork(
@@ -59,6 +67,21 @@ public sealed class PeerGroup
 
     /// <summary>How many ticks ahead a submitted command targets: k of design section 8.</summary>
     public int TurnDelay { get; }
+
+    /// <summary>
+    /// How many checkpoints of the run every peer's store hashes have been compared at: the ticks a world of
+    /// the group records every store's hash at (<see cref="World.CheckpointInterval"/>). A run whose
+    /// <see cref="Mismatches"/> is empty held one world on every peer at this many ticks of it.
+    /// </summary>
+    public long CheckpointsCompared { get; private set; }
+
+    /// <summary>
+    /// Every peer whose world differs from the peer that gathers the turns, at the first checkpoint any peer
+    /// differed at: empty while the peers agree. Later checkpoints are not compared, because every tick after
+    /// a drift runs on the drifted state and would differ again (as a replay's differences are read,
+    /// src/Economicon.Persistence/ReplayDifference.cs).
+    /// </summary>
+    public IReadOnlyList<PeerHashMismatch> Mismatches => _mismatches;
 
     /// <summary>The session <paramref name="peer"/> plays its own world in.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The group has no such peer.</exception>
@@ -102,6 +125,7 @@ public sealed class PeerGroup
     /// </exception>
     public bool TryAdvance()
     {
+        var tick = _worlds[OrderingPeer].Tick;
         if (!_peers[OrderingPeer].TryAdvance())
         {
             return false;
@@ -118,7 +142,93 @@ public sealed class PeerGroup
             }
         }
 
+        CompareTheStateHashesOf(tick);
         return true;
+    }
+
+    // Reads the hashes the worlds recorded in process rather than sending them as messages: a peer's trail
+    // names every store it holds, which is what a mismatch report needs, and no new message kind is added to
+    // the protocol for it (work/m2-multi-peer-checks/progress.md, T2).
+    private void CompareTheStateHashesOf(long tick)
+    {
+        if (_mismatches.Count > 0 || tick % _worlds[OrderingPeer].CheckpointInterval != 0)
+        {
+            return;
+        }
+
+        CheckpointsCompared++;
+        for (var peer = 0; peer < _worlds.Length; peer++)
+        {
+            if (peer != OrderingPeer && TheFirstStoreThatDiffers(peer, tick, out var mismatch))
+            {
+                _mismatches.Add(mismatch);
+            }
+        }
+    }
+
+    // Store by store rather than by the worlds' combined hashes: equal store hashes are an equal combined
+    // hash, and the walk that finds they are equal is the walk that names the store when they are not.
+    private bool TheFirstStoreThatDiffers(int peer, long tick, out PeerHashMismatch mismatch)
+    {
+        var ordering = _worlds[OrderingPeer].HashTrail;
+        var trail = _worlds[peer].HashTrail;
+        var ours = ordering.Count - ordering.StoreCount;
+        var theirs = trail.Count - trail.StoreCount;
+        for (var store = 0; store < ordering.StoreCount; store++)
+        {
+            var expected = ordering[ours + store];
+            var found = trail[theirs + store];
+            if (found.Hash != expected.Hash)
+            {
+                mismatch = new PeerHashMismatch(tick, peer, expected.Store, expected.Hash, found.Hash);
+                return true;
+            }
+        }
+
+        mismatch = default;
+        return false;
+    }
+
+    // The comparison walks the peers' trails store by store, in the one order every world lists its stores
+    // in, so a group of worlds holding other stores would compare one store against another. Which modules a
+    // peer runs is checked where a session starts (T3); here it is the trails being readable side by side.
+    private static void RefuseWorldsOfDifferentStores(World[] worlds)
+    {
+        var ordering = worlds[OrderingPeer];
+        for (var peer = 0; peer < worlds.Length; peer++)
+        {
+            if (peer == OrderingPeer)
+            {
+                continue;
+            }
+
+            var theirs = worlds[peer];
+            var shared = ordering.StoreCount < theirs.StoreCount ? ordering.StoreCount : theirs.StoreCount;
+            for (var store = 0; store < shared; store++)
+            {
+                if (ordering.GetStore(store).Id != theirs.GetStore(store).Id)
+                {
+                    throw new ArgumentException(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"The world of peer {peer} holds store '{theirs.GetStore(store).Id}' where the "
+                            + $"world of peer {OrderingPeer} holds '{ordering.GetStore(store).Id}', so no "
+                            + $"checkpoint of theirs could be compared store by store."),
+                        nameof(worlds));
+                }
+            }
+
+            if (ordering.StoreCount != theirs.StoreCount)
+            {
+                throw new ArgumentException(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The world of peer {peer} holds {theirs.StoreCount} stores where the world of peer "
+                        + $"{OrderingPeer} holds {ordering.StoreCount}, so no checkpoint of theirs could be "
+                        + $"compared store by store."),
+                    nameof(worlds));
+            }
+        }
     }
 
     private static void RefuseLogsThatAreNotOnePerPeer(int peerCount, PeerGroupBuilder setup)
