@@ -78,7 +78,19 @@ internal static class Bundles
 
     /// <summary>The bytes of a bundle of that run, carrying <paramref name="replay"/>.</summary>
     internal static byte[] BytesOf(
-        byte[] replay, WorldSnapshot? snapshot = null, ReplayDifference? difference = null)
+        byte[] replay, WorldSnapshot? snapshot = null, ReplayDifference? difference = null) =>
+        BytesOf(BrokenRule, TicksRun, replay, snapshot, difference);
+
+    /// <summary>
+    /// The bytes of a bundle whose head says <paramref name="failure"/> and <paramref name="ticksRun"/>,
+    /// which a test of the head's own consistency sets to numbers that disagree.
+    /// </summary>
+    internal static byte[] BytesOf(
+        BundledFailure failure,
+        long ticksRun,
+        byte[] replay,
+        WorldSnapshot? snapshot = null,
+        ReplayDifference? difference = null)
     {
         using var into = new MemoryStream();
         using var from = new MemoryStream(replay, writable: false);
@@ -88,9 +100,9 @@ internal static class Bundles
             {
                 RunId = RunId,
                 Scenario = Scenario,
-                Failure = BrokenRule,
+                Failure = failure,
                 CheckInterval = CheckInterval,
-                TicksRun = TicksRun,
+                TicksRun = ticksRun,
                 Replay = from,
                 Snapshot = snapshot,
                 LogLines = LogLines,

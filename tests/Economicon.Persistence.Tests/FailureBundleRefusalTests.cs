@@ -19,6 +19,9 @@ public class FailureBundleRefusalTests
     /// <summary>A length no chunk of a bundle this small can really carry.</summary>
     private const uint MoreBytesThanAnyBundleHas = 0x7FFF_FFFF;
 
+    /// <summary>A tick no run these tests record ever reaches.</summary>
+    private const long ATickFarPastAnyRun = 200_000;
+
     /// <summary>A layout version this build does not read.</summary>
     private const uint AVersionFromTheFuture = 2;
 
@@ -171,6 +174,99 @@ public class FailureBundleRefusalTests
             Assert.That(refusal.Recorded, Is.EqualTo(elsewhere.ToString(CultureInfo.InvariantCulture)));
             Assert.That(
                 refusal.Here, Is.EqualTo(EngineInfo.SimulationVersion.ToString(CultureInfo.InvariantCulture)));
+        });
+    }
+
+    [Test]
+    public void ReadFrom_OfABundleWhoseFailureTickIsNegative_IsRefusedNamingTheFieldAndTheNumber()
+    {
+        var bytes = Bundles.BytesOf(
+            Bundles.BrokenRule with { Tick = -1 }, Bundles.TicksRun, RecordedRuns.BytesOf(ticks: 2));
+
+        var refusal = Assert.Throws<ByteFormatException>(() => Bundles.ReadBack(bytes));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal!.What, Is.EqualTo("failure tick"));
+            Assert.That(refusal.Message, Does.Contain("-1"));
+        });
+    }
+
+    [Test]
+    public void ReadFrom_OfABundleWhoseTicksRunIsNegative_IsRefusedNamingTheFieldAndTheNumber()
+    {
+        var bytes = Bundles.BytesOf(Bundles.BrokenRule, ticksRun: -1, RecordedRuns.BytesOf(ticks: 2));
+
+        var refusal = Assert.Throws<ByteFormatException>(() => Bundles.ReadBack(bytes));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal!.What, Is.EqualTo("ticks run"));
+            Assert.That(refusal.Message, Does.Contain("-1"));
+        });
+    }
+
+    [Test]
+    public void ReadFrom_OfABundleWhoseFailureIsPastTheTicksTheRunRan_IsRefusedNamingBothNumbers()
+    {
+        var bytes = Bundles.BytesOf(
+            Bundles.BrokenRule with { Kind = BundledFailure.FailedClaim, Tick = ATickFarPastAnyRun },
+            Bundles.TicksRun,
+            RecordedRuns.BytesOf(ticks: 2));
+
+        var refusal = Assert.Throws<ByteFormatException>(() => Bundles.ReadBack(bytes));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal!.What, Is.EqualTo("failure tick"));
+            Assert.That(
+                refusal.Message,
+                Does.Contain(ATickFarPastAnyRun.ToString(CultureInfo.InvariantCulture)));
+            Assert.That(
+                refusal.Message, Does.Contain(Bundles.TicksRun.ToString(CultureInfo.InvariantCulture)));
+        });
+    }
+
+    [TestCase(BundledFailure.BrokenRule)]
+    [TestCase(BundledFailure.EngineError)]
+    public void ReadFrom_OfABundleWhoseRunCarriedOnPastTheFailingTick_IsRefusedNamingBothNumbers(string kind)
+    {
+        // A broken rule and an engine error stop the tick they happen in, so the run goes no further: a head
+        // saying the run ran on is about some other run than the one it carries.
+        var bytes = Bundles.BytesOf(
+            Bundles.BrokenRule with { Kind = kind, Tick = Bundles.TicksRun - 1 },
+            Bundles.TicksRun,
+            RecordedRuns.BytesOf(ticks: 2));
+
+        var refusal = Assert.Throws<ByteFormatException>(() => Bundles.ReadBack(bytes));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal!.What, Is.EqualTo("failure tick"));
+            Assert.That(refusal.Message, Does.Contain(kind));
+            Assert.That(
+                refusal.Message, Does.Contain((Bundles.TicksRun - 1).ToString(CultureInfo.InvariantCulture)));
+            Assert.That(
+                refusal.Message, Does.Contain(Bundles.TicksRun.ToString(CultureInfo.InvariantCulture)));
+        });
+    }
+
+    [Test]
+    public void ReadFrom_OfABundleOfAClaimOnAnEarlierTickThanTheRunsLast_ReadsItBack()
+    {
+        // A run whose rules all held plays every tick it was given, so the claim it failed is on an earlier
+        // tick than the last one. Only a claim may be: the other kinds stop the run.
+        var bytes = Bundles.BytesOf(
+            Bundles.BrokenRule with { Kind = BundledFailure.FailedClaim, Tick = 0 },
+            Bundles.TicksRun,
+            RecordedRuns.BytesOf(ticks: 2));
+
+        var bundle = Bundles.ReadBack(bytes);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(bundle.Failure.Tick, Is.Zero);
+            Assert.That(bundle.TicksRun, Is.EqualTo(Bundles.TicksRun));
         });
     }
 

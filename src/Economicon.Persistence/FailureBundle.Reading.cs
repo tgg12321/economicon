@@ -76,6 +76,7 @@ public sealed partial class FailureBundle
         var logLineTotal = reader.ReadInt64("log lines in all");
         var checkInterval = reader.ReadInt32("check interval");
         var ticksRun = reader.ReadInt64("ticks run");
+        RefuseAHeadAtOddsWithItself(failure, ticksRun, bundle.Length - reader.Remaining);
         var parts = ChunksIn(ref reader, limits);
         return new FailureBundle(
             version,
@@ -91,6 +92,61 @@ public sealed partial class FailureBundle
             logLineTotal,
             parts.HashTrail,
             parts.Difference);
+    }
+
+    /// <summary>
+    /// Refuses a head whose numbers describe no run the bundle could carry, before a chunk of it is read.
+    /// The head travels beside the run rather than inside it, so a bundle out of a bug report can name a
+    /// failing tick the run never reached, and a reader that believes it re-simulates ticks that were never
+    /// recorded. The three rules below are what the writer always holds to: neither number is negative, a
+    /// failure is at a tick the run reached, and a broken rule or an engine error is at the run's last tick,
+    /// because the tick it happened in is the tick the run stopped in.
+    /// </summary>
+    private static void RefuseAHeadAtOddsWithItself(BundledFailure failure, long ticksRun, int headEnd)
+    {
+        if (failure.Tick < 0)
+        {
+            throw new ByteFormatException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The failure bundle's failure tick is {failure.Tick}, and a run has no tick before 0."),
+                headEnd,
+                "failure tick");
+        }
+
+        if (ticksRun < 0)
+        {
+            throw new ByteFormatException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The failure bundle says the run ran {ticksRun} ticks, which is no run."),
+                headEnd,
+                "ticks run");
+        }
+
+        if (failure.Tick > ticksRun)
+        {
+            throw new ByteFormatException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The failure bundle's failure is at tick {failure.Tick}, and it says the run ran "
+                    + $"{ticksRun} ticks, so the run never reached that tick."),
+                headEnd,
+                "failure tick");
+        }
+
+        if (!string.Equals(failure.Kind, BundledFailure.FailedClaim, StringComparison.Ordinal)
+            && failure.Tick != ticksRun)
+        {
+            throw new ByteFormatException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The failure bundle's failure of kind '{failure.Kind}' is at tick {failure.Tick}, and "
+                    + $"it says the run ran {ticksRun} ticks: a failure of that kind stops the tick it is "
+                    + $"in, so the run stopped there."),
+                headEnd,
+                "failure tick");
+        }
     }
 
     private static void RefuseWhatIsNotABundle(ref ByteReader reader)
