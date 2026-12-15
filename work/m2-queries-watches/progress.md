@@ -1514,3 +1514,79 @@ its reason above.
   test covers the module, so nothing is unproved, but the CLI's own line could assert both.
 - The run this session left in `runs/` (`20261215-082327-717ca3`, 36.5 MB) and `tmp/t10/` are scratch; `runs/`
   and `tmp/` are ignored, so nothing of them is committed.
+
+## Adversary round 1 (2026-12-15, commit cc397412)
+
+**Verdict: SHIP.** No finding: no goal item unmet, no wrong answer for an input the goal's use reaches, no
+broken budget, no divergence between runs, nothing a mod cannot reach, nothing an agent cannot see, no crossed
+guardrail. It ran `check.ps1 -Full` itself in a detached worktree at `cc397412` on a quiet PC: **GREEN in
+557.8s** (build 10.8s, tests (all) 543.6s, guard scan 3.4s).
+
+What it proved for itself, beyond re-reading the tests: the snapshot-query budget (quiet median 3.9 ms,
+slowest 5.6 ms against 100 ms, reading 410,196 of the 7,459,683-byte snapshot, so the per-chunk read really
+is a page's worth and not the file); the watch cost in three alternating pairs of real `econ run core-load`
+runs (medians 1.4418/1.4336, 1.4254/1.4254, 1.4172/1.4254 ms, within noise of each other); determinism of the
+watch log across `--threads 1 / 4 / 16` (byte-identical, 400 lines, equal hashes) and an unchanged `hashTrail`
+with a watch set; three mutations reverted one at a time, each killed by a named test; all six committed
+scenario files still `pass:true`; the `econ inspect` bounds (`--limit 0`, `--limit 1001`, `--limit abc`,
+`--from -1`, `--from 2147483648` exit 2; `--from 65536` exits 1 naming the row count); thirteen malformed
+queries each exiting 2 naming the wrong part; the 300-watch overflow draining cleanly (51,200 lines, 256 a
+tick, no crash, no duplicate); and `git grep -il testmod -- src/` finding no engine file.
+
+**Its gate run under load, like ours.** Its first `check.ps1 -Full` - taken while its own Release build and
+million-row CLI probes competed for the machine - was red on `SnapshotQueryCostTests` (108.76 ms) and the
+pre-existing `BaseBuildCacheTests` child-build timeout; both passed alone on a quiet PC. This session saw the
+same thing from the other side: our `-Full` ran at the same time as the adversary's and came back red on four
+tests, every one of them a clock or a child process losing the machine - `SnapshotQueryCostTests` at 138.45 ms
+(3.8 to 5.6 ms quiet), `PublicationAllocationTests.Advance_...AllocatesNothingOnTheSimThread` with its reader
+thread never scheduled (`reader.Takes` 0), `Replace_OfTextTheFileDoesNotHold_Throws` with `git add --all`
+stopped at 60 s, and `Of_ACommitWithTheCacheFolderReachedThroughALink_...` with its base build stopped at
+120 s. None of the four is in code this goal touches except the snapshot-query assert, and the quiet re-run is
+the one quoted under *Evidence* below. Nothing was changed and no budget was moved.
+
+**Findings:** none to act on. Its nine non-blocking notes and three risks become follow-ups, below; no task is
+added and no question is parked.
+
+### Follow-ups from round 1 (not tasks)
+
+- **The snapshot-query assert has no tolerance.** `SnapshotQueryCostTests` judges the *slowest* of nine
+  file-backed queries against the flat 100 ms budget. Quiet it runs at 3.8 to 5.6 ms (a 25x margin), but both
+  this session and the adversary pushed it over 100 ms purely by loading the PC, so it is the fast-gate assert
+  most likely to go red while the engine is fine. The repo's own `hitchLimit` pattern tolerates outliers;
+  judging the median, or allowing one outlier, would cost nothing. Not done here: judging a budget by a
+  different statistic is the owner's call (workflow doc, *Stop for the owner*), and this session is a review
+  session. Listed for him in the summary.
+- **`econ run` cannot raise `WorldBuilder.WatchedChangeCapacity`** (256). With 300 watches on changing rows,
+  `report.json` honestly reports `changes 60000, logged 51200`, but nothing says which 8,800 were dropped or
+  on which ticks (the earliest 44 of each tick's 300). A host or mod sets the capacity through the public
+  builder, so this is a CLI convenience only.
+- **Change attribution assumes stores are written inside systems.** A watch's values are compared after each
+  writing system, so a write between ticks would be blamed on the next tick's first writing system. Nothing in
+  the engine or the CLI writes a store between ticks today, so nothing reaches it; `m2-control-api`, which may
+  add such a path, should carry the test.
+- **Zero-padded row indexes normalize**: `engine:autosave-grid/007` answers `"query":"engine:autosave-grid/7"`.
+  Consistent, and worth knowing when answers are diffed as text.
+- `econ inspect <snapshot> <query>` still restores the whole world before answering
+  (`src/Economicon.Cli/InspectCommand.cs:150`); the cheap `SavedWorldStateJson.WriteFrom` seam is used by the
+  bench scenario and the tests. Already recorded above as a follow-up; `inspect` is a human-speed command and
+  no goal item asks it to be fast.
+
+The adversary also confirmed what this goal already recorded: the guard notes each have their reason (lines
+1097 and 1352-1358), no `quality/`, `.claude/`, `scripts/`, `.github/` or licensing file is touched anywhere
+in the diff, four new baselines are added with no existing one re-recorded, and the owner-facing text in
+goal.md and status.md carries no ids, paths, code identifiers or test jargon.
+
+### The finishing gates (2026-12-15)
+
+- `check.ps1 -Full` at `cc397412`, quiet PC: **GREEN in 669.0s** (build 35.9s, tests (all) 629.5s, guard scan
+  3.5s), with the seven notes above. Its first run, taken while the adversary's own gate and probes held the
+  machine, was red on four clock-and-child-process tests; see *Adversary round 1*.
+- **Before and after** (goal.md, *Developer loop*): the same gate at the merge base with `main` (`113355a6`), in
+  a detached worktree on the same quiet PC, had `tests (all)` at **629.1s** against this branch's **629.5s** -
+  the goal's new tests cost the full gate nothing measurable. Its build was 50.8s cold against 35.9s warm, which
+  is the cold worktree. That base run was itself red on
+  `Saves_OfAWorldSixteenTimesTheSize_AllocateNoMoreOnTheWritingThreadPerSave` (256 bytes against 32), a
+  pre-existing allocation measurement CI passes on `main` at that commit and that this branch rewrites under
+  Q26; it does not touch the timing. The worktree was removed afterwards.
+- **CI on the branch head** `cc397412`, run 49498465248: **success** - `check (windows-latest)`,
+  `check (ubuntu-latest)`, `check (macos-latest)`, `native-aot` and `compare-trails`.

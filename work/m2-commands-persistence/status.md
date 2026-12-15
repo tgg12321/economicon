@@ -1,3 +1,3 @@
-**Now:** Exact replays of any run is finished; multiplayer checks on one PC are next
+**Now:** Looking inside a world is finished; Claude driving a running world is next
 **Health:** on-track
-**Updated:** 2026-12-12T19:48:00Z
+**Updated:** 2026-12-15T09:28:00Z
