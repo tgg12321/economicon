@@ -1344,3 +1344,133 @@ Follow-up noticed (not T15's): the fast check went red once on this loaded PC wi
 89.8s against 10.3s when the machine was quiet, and the test passed in the re-run). The test reads the sample
 packs off disk, so it is I/O-bound and will trip the budget again whenever the owner is playing; it belongs in
 `[Category("Slow")]` or should stop touching disk. Nothing in this goal reaches it.
+
+## 2026-12-15 — T16: a client cannot hold up the connection file's withdrawal
+
+**What changed.** A client now opens `control.json` sharing its deletion
+(`ConnectionFile.SharedSoTheServeCanWithdrawIt` = `FileShare.ReadWrite | FileShare.Delete`, used by
+`TheFileIfItOpens`), so the serve's unlink takes at once however long the client holds the file, and the
+client goes on reading the bytes it opened. The one-second patience stays, renamed
+`WhileAnotherProgramHoldsIt`, for the only reader that can still block an unlink: a program that opened the
+file some other way (an editor, a scanner, the owner reading it). `docs/formats/connection-file.md` records
+the share mode as part of the contract, since any client in any language reading the file has to hold it that
+way or leave the file behind.
+
+**Why the one second was not enough, measured rather than guessed.** T11 chose the second on the reasoning
+that "load makes the serve slower to reach the delete, never slower to let go". The second half is wrong: the
+thing that has to let go is the *reader*, and a reader that means to hold the file for 300 ms holds it for as
+long as the machine takes to run its continuation. `tmp/t16-look` measures exactly that — a reader opens the
+file, `await Task.Delay(300 ms)`, closes it, while a thread beside it withdraws the file with the production
+spin and patience, 20 rounds per row, on this 16-core PC with N busy tasks spinning:
+
+| busy tasks | median hold | longest hold | holds past the second | `control.json` left behind |
+|---|---|---|---|---|
+| 0 | 311 ms | 326 ms | 0/20 | 0/20 |
+| 16 | 357 ms | 658 ms | 0/20 | 0/20 |
+| 32 | 695 ms | 863 ms | 0/20 | 0/20 |
+| 64 | 770 ms | 1,049 ms | 2/20 | 0/20 |
+| 128 | 813 ms | 1,163 ms | 2/20 | 1/20 |
+| 256 | 821 ms | 1,541 ms | 6/20 | 3/20 |
+
+That is the CI failure reproduced on this machine: a 300 ms hold stretched to 1,541 ms and the withdrawal gave
+up with the file still there, which is what windows-latest reported in run 49602057488. No patience fixes it,
+because the number it would have to cover is the reader's scheduling on a two-core runner under the whole
+suite, not anything the serve knows. Raising it also makes the opposite case worse: the patience is exactly
+how long a serve lingers when a reader never lets go at all.
+
+**What the withdrawal waits for instead: nothing a client does.** Windows refuses `DeleteFile` on a file whose
+readers did not share deletion, and allows it at once when they did — and since Windows 10 1709 the name
+disappears with the call (NTFS POSIX delete) instead of lingering until the last handle closes. Measured here
+(`Microsoft Windows NT 10.0.26300.0`, same harness):
+
+| the reader holds it | delete while it is open | name gone at once | reader goes on reading |
+|---|---|---|---|
+| `FileShare.Read` | `IOException`, in use by another process | — | — |
+| `FileShare.ReadWrite \| FileShare.Delete` | succeeds | yes | yes |
+
+and under load, with the reader sharing deletion, 0 of 20 rounds left the file behind at 128 and 256 busy
+tasks — including 13 of 20 rounds whose hold ran past the whole patience. The hold stops being a quantity the
+serve has to beat. Unix never had the problem: `unlink` takes while readers hold the file open.
+
+### Decision: how a client stops blocking the withdrawal (T16, 2026-12-15)
+**Options:**
+- *The client shares the file's deletion.* One share mode on the read side; the withdrawal is unconditional
+  against any client, and the patience shrinks to its real job (another program's handle). Any program may
+  still open and read `control.json` however it likes, including `Get-Content` and `cat` — it just blocks the
+  unlink, as it does today.
+- *The serve holds the file open with `FileOptions.DeleteOnClose` from the moment it publishes it.* Windows
+  unlinks it when the serving process exits whatever any reader does, which also covers a serve that is
+  killed. Rejected: the serve's handle then carries `DELETE` access, and Windows refuses any later open whose
+  share mode does not include `FileShare.Delete` — so `Get-Content control.json`, `cat`, an editor and every
+  client not written for this engine would be refused the file outright. That trades the visibility rule
+  (`.claude/rules/visibility.md`: an agent sees what a developer sees) for a case the run folder already
+  tolerates.
+- *A longer patience.* Rejected on the measurement above: the number is the reader's, not the serve's, and it
+  is also how long a serve lingers for a reader that never lets go.
+**Sources:** `tmp/t16-look`, the two tables above, run on this PC in this session; .NET's own read path
+(`File.ReadAllText` opens `FileShare.Read`) is what made the old reader block.
+**Chosen:** the client shares the file's deletion. Cheap to reverse: one constant and the share mode it names.
+
+**Tests.** The red step was the acceptance test made deterministic: holding the file 1,500 ms instead of
+300 ms failed exactly as CI did (`control.json` left behind, `EconProcessTests.cs:159`). Green:
+- `Stop_WhileAClientHoldsTheConnectionFileOpen_FinishesTheRun_AndTakesTheFileWithIt` now holds the file the
+  way a client holds it, across the serve's whole shutdown, and asserts the file is gone *while the handle is
+  still open* and that the client reads on through the withdrawal. There is no delay and no margin left in
+  it, so no load can make it late. Five runs of the fixture with 24 busy spinners on this 16-core PC: green
+  five times, 10 s per run against 1 s idle, so the machine was in fact loaded.
+- `Stop_WhileAReaderNeverLetsGoOfTheConnectionFile_StillFinishesTheRun` (new) holds the file `FileShare.Read`
+  through the serve's exit and asserts the run still ends with exit code 0 and a passing report. It asserts
+  nothing about the file, which is platform-dependent; its claim is that the run is never lost to a reader.
+- `Remove_WhileAClientHasTheFileOpenTheWayAClientReadsIt_TakesTheFileWithoutWaitingForIt` (new, unit) is the
+  same property one level down; the two existing `Remove_` tests keep covering the other-program reader,
+  waiting and then giving up.
+The link between the share mode the tests hold the file with and the one the client uses is the one constant
+both name, not an assertion: a client's read is microseconds long, so no test can catch a real `ReadFrom`
+mid-read.
+
+**What was looked at.** A real serve driven through the CLI (`tmp/t16-look/runs`): `econ serve
+scenarios/diag-load.json`, the connection file opened the way a client opens it, `econ call host:stop --run`
+answered `{"jsonrpc":"2.0","id":1,"result":{"tick":0}}` and exited 0, the serve printed `Served
+'engine:diag-load' to tick 0. Pass.` and exited 0, `control.json` was already gone while the handle was still
+open, the handle still read `{"formatVersion":1,"runI`, `report.json` says `pass: True`, and the run folder
+holds `commands.ecmd, log.jsonl, replay.erpl, report.json` and nothing else.
+
+**Notes for review this change added.** None new; the three listed (`ci.yml` and the two
+`PublicAPI.Unshipped.txt`) are the ones reasoned at T1, T2, T7 and T14.
+
+**CI on the fix (run 49647836329, 2026-12-15).** The subject test passed on all three systems; the run was
+still red, in one place on windows-latest and macos-latest: the *nested* gate `PublicApiGateTests` runs
+inside the full gate, whose fast tier failed on the sibling test
+`Remove_WhileAReaderHoldsTheFileOpen_WaitsForTheReader_AndTakesTheFileOnceItLetsGo`
+(`stillWaitingForTheReader` was false and the file was still there). That is this task's own defect in the
+test rather than in the code, and the same mistake one level up: the test held the file, started the
+withdrawal on the thread pool and gave it `removing.Wait(200 ms)` to prove it was still waiting.
+`Task.Wait(timeout)` answers whether the task has finished *by the time the waiter is scheduled again*, so a
+waiter that is 800 ms late on a two-core runner under the whole suite comes back to a withdrawal that has
+already waited its second out and given up — false, and the reader is only released afterwards, so the file
+stays. The test's own comment ("a busy machine only makes a withdrawal wait longer, never finish sooner, so
+the margin is one way") was wrong for the reason T11's reasoning was wrong: the late clock is the observer's.
+This is the intermittent `PublicApiGateTests` failure noted at T11 and T13 and seen again in the local
+`-Full` at T13; it is not new, and T16 is where it is fixed. It also reproduced locally in the full
+`Economicon.Quality.Tests` run for this task (1 failed, 192 passed, 10 m 34 s), with the same assertion.
+
+**What replaced it.** The two tests for a program that holds the file became one,
+`Remove_WhileAnotherProgramHoldsTheFileOpen_WaitsItsMomentOut_AndThenLeavesTheFile` (slow tier), which holds
+the file `FileShare.Read` and calls `Remove` on its own thread: the only clock is the withdrawal's own, and
+load can only lengthen it. It asserts the withdrawal waited (longer than an unlink of a free file by a wide
+margin -- 500 ms against a 1 s patience and a microsecond unlink) and then left the file, both compared
+against `AnOpenFileCannotBeUnlinkedHere` so Unix, which unlinks the name under the reader, asserts the
+opposite. Red proven: with the patience at `TimeSpan.Zero` it fails on `waitedForTheProgram` (1 failed,
+59 ms); restored, it passes. Three runs with 24 busy spinners on this 16-core PC: green three times.
+What no test covers any more is a withdrawal that succeeds *after* a refusal -- a holder that lets go inside
+the second. Proving that needs a state change during the call, which is exactly the race that cannot be timed
+from outside; a withdrawal that never deletes is caught everywhere else (every serve test ends with no
+`control.json`), and one that gives up at first refusal is caught above. Follow-up if it is ever worth it: a
+seam that reports the withdrawal's attempts.
+
+**Notes for review this change added.** The guard scan may list the renamed test
+(`Remove_WhileAReaderHoldsTheFileOpen_WaitsForTheReader_AndTakesTheFileOnceItLetsGo` and
+`Remove_WhileAReaderHoldsTheFileOpenThroughout_GivesUpWithoutThrowing` are now the one test above): the
+reason is this entry -- T16 changes that behavior (a client no longer blocks the unlink, so the test's
+subject is another program) and the structure it was written in cannot survive a busy machine, which is the
+whole task.

@@ -26,6 +26,11 @@ The serve writes the file as it starts listening and deletes it as it stops, so 
 world being served now. A serve killed outright leaves the file behind; a client that cannot connect to the
 address in it has found such a folder, and the world it named is gone.
 
+On Windows a client opens the file sharing its deletion (`FILE_SHARE_DELETE` beside read and write), so that
+the serve can withdraw it in the middle of a read: Windows refuses to unlink a file a reader holds any other
+way, and a client that blocks the unlink is a client that leaves `control.json` in the folder of a run that
+has ended. The read goes on returning the bytes it opened after the name is gone.
+
 ## Who can read it
 
 The token in the file is what lets a client drive the world, so the file is written readable by nobody but
