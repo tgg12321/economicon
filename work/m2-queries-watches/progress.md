@@ -1389,3 +1389,128 @@ similar amounts, which is two builds' processes sharing 16 processors and not th
 - `engine:content-read`, `engine:rules-load` and `engine:serialize-load` missed their own budgets in the
   loaded verification pass (1.133 s against 0.300 s, 3.07 ms against 2.90 ms, 28.5 ms maximum against 0.3 ms)
   and came back clean on the quiet one. Pre-existing and untouched by this goal.
+
+## 2026-12-15 - T10 done: a mod reaches the queries, the image and the watches, looked at by hand
+
+`tests/Economicon.Cli.Tests/TestModQueryAndWatchTests.cs` (new, 10 cases, 87 ms) proves on the stand-in mod
+what the goal promises a mod, through the public API alone and with nothing of the engine's knowing the mod:
+
+- **Criterion 1, the same bytes live and from a snapshot.** `Write_AQueryOfTheModsOwnState_GivesTheSameBytes
+  LiveAndFromItsSnapshot` runs the mod's five modules two ticks, writes a snapshot in 256-byte chunks, reads
+  it back under the bounded reader into a second world, and asserts `SavedWorldStateJson.Write` gives the same
+  UTF-8 bytes as `WorldStateJson.Write` on the live world, for eight queries by `pack:name`: a page, a row and
+  a field of the mod's table store (`testmod:desk`), a page of its stockroom (`testmod:stock`), a page of its
+  grid store (`testmod:floor`), and every component, the mod's own component and one field of that component
+  of the mod's first entity (`0#1`). `Write_AQueryOfTheModsStockroom_IsThePageOfItsShelvesWithItsTotalAndNext
+  Page` pins the JSON itself, so the two sides cannot agree on something wrong: `{"query":"testmod:stock",
+  "shape":"store","store":"testmod:stock","columns":["long"],"total":4,"from":0,"rows":[[1],[2]],"next":2}` -
+  the mod's four shelves, its own page limit of two, and the next page's index.
+- **Criterion 3, the watch names the mod's system and the mod's module.** `Watch_OfAFieldOfTheModsStore_Logs
+  TheChangeItsOwnSystemMadeNamingTheSystemAndItsModule` watches `testmod:stock/0/0`, advances one tick, and
+  reads one change: tick 0, system `StockroomModule.System`, module `StockroomModule.Named`, the watched query
+  back unchanged, 0 before and 1 after - which is the mod's delivery system putting shelf+1 crates on shelf 0.
+  `RunWatchTests` already proves the same through `econ run --watch`'s `log.jsonl`; this one is the in-process
+  public API a game or a tool would use.
+- **Criterion 2 was already proved and is not duplicated.** `InspectImageTests.cs:54` (T8) writes a snapshot
+  holding the mod's grid store, runs `econ inspect testmod:floor --image`, reads the PNG back with the test
+  side's own decoder and asserts every pixel equals what the public mapping gives that cell
+  (`PixelsOf(FloorModule.WarmthAfter(FewTicks))`). A second test of the same thing would be the near-duplicate
+  `.claude/rules/tests.md` forbids, so this criterion is met by citing it.
+
+**The new tests catch a real bug, shown by breaking the code.** Two mutations, one in each half of what they
+cover: in `src/Economicon.Sim/Watches.cs` the module handed to `Compare` became the entities module instead of
+`_world.GetModule(order)`, and in `src/Economicon.Persistence/SavedWorldStateJson.cs:51` the restored world
+took one extra tick before being queried. The filtered run went from `Passed: 10` to **`Failed: 8, Passed: 2`**
+- every byte-equality case and the watch case - and came back to 10 green when both mutations were reverted
+(`git checkout --`, no stash). So the file fails on a watch that names the wrong module and on a snapshot
+query that answers from a world one tick off, which is exactly what it is for.
+
+**Criterion 4, no engine file names the mod.** Both commands print nothing and exit 1 (no match):
+
+```
+$ git grep -In -i testmod -- src/
+exit=1
+$ git ls-files src/ | grep -i testmod
+exit=1
+```
+
+The mod lives in `testmods/TestMod` and is reached only by the test projects and the CLI's test catalog;
+`tests/Economicon.Quality.Tests/EngineSourcesNameNoModTests.cs` keeps it that way on every run.
+
+**Criterion 4, the game repo's gate against this worktree.** Run from `../tradegame-game` with `EngineRoot`
+pointed at this checkout (its `Directory.Build.props` is written for exactly that), so the game built against
+this goal's engine and not against `main`'s:
+
+```
+$ EngineRoot=".../economicon--m2-queries-watches/" pwsh -NoProfile -File .../economicon--m2-queries-watches/scripts/check.ps1 -Full
+[ok  ] build            12.3s
+[ok  ] tests (all)       9.0s
+[ok  ] guard scan        0.2s
+GREEN in 21.4s
+$ git -C ../tradegame-game status --porcelain      # prints nothing
+```
+
+Nothing in that repo changed: its only engine reference is `$(EngineRoot)src/Economicon.Core`, and this
+goal's public API additions are all additive, so a game that never asked for a query, an image or a watch
+still builds and passes untouched.
+
+**Criterion 5, the owner's five check steps, run by hand on this PC (2026-12-15).**
+
+1. `econ run scenarios/autosave-load.json --snapshot --json` - **exit 0**, run `20261215-082327-717ca3`,
+   `"pass":true`, 200 ticks, 13 systems, 4 of 4 assertions, 0 errors, and the run folder names the file it
+   kept: `"snapshot":"world.snapshot"` beside `report.json` and `replay.erpl`.
+2. `econ inspect runs/20261215-082327-717ca3/world.snapshot --json` - **exit 0**: `"tick":200`,
+   36,524,945 uncompressed bytes, 8 stores listed with their bytes and hashes (`engine:autosave-grid` is
+   32,000,024 of them), 140 chunks and the `engine:stores` id section with its 8 names.
+3. The same snapshot with a query, `... world.snapshot engine:autosave-grid --json` - **exit 0**:
+   `"total":1000000`, four `long` columns, the default page of 20 rows (`[0,1,2,3]`, `[7,8,9,10]`, ... ) and
+   `"next":20`. That is a page of a million-row store read out of a 36.5 MB snapshot at human speed.
+4. The same store as a picture, `... engine:autosave-grid --image tmp/t10/out.png --json` - **exit 0**, and
+   the description it printed: 1000x1000, `"elementType":"long"`, minimum 0, maximum 6,999,993, mapping
+   `viridis-9` with its nine stops. **The PNG, opened and looked at:** a 1000x1000 image, 9,614 bytes, that is
+   a smooth vertical ramp - deep purple at the top through blue, teal and green to yellow along the bottom
+   edge - and flat from left to right. That is the store itself: its value rises by 7 along a row and by about
+   7,000 down a column, so the colour has to change a thousand times faster down than across, and it does.
+5. `econ bench engine --json` in Release on a quiet PC - **exit 0, 35 scenarios, 35 passed, 0 failed**, on the
+   16-core Ryzen 9 9950X3D, processors 16-31. The four lines the goal's budgets are about:
+
+   | scenario | median | 99th | maximum | bytes | budget |
+   |---|---|---|---|---|---|
+   | `engine:live-query` | 2,600 ns | 3,600 ns | 5,700 ns | 542,976 of 620,544 allowed | query <= 100 ms |
+   | `engine:snapshot-query` | 3,701,700 ns | 3,732,800 ns | 3,732,800 ns | 7,300,608 | query <= 100 ms |
+   | `engine:watch-load-no-watch` | 1,581,500 ns | 1,761,400 ns | 2,041,600 ns | 0 | - |
+   | `engine:watch-load` | 1,581,500 ns | 1,802,200 ns | 1,948,100 ns | 0 | one watch <= 5 % |
+
+   A default page of a million-row store is **0.0026 ms live and 3.7 ms from the snapshot**, both about 1/27
+   of the 100 ms budget, and each is faster than its own baseline (-39.5 % and -3.3 %). **One watch costs
+   nothing measurable: the two watch medians are the same 1,581,500 ns**, i.e. 0.0 % of the 5 % allowed, with
+   the watch run's 99th percentile 2.3 % above the other's and its maximum 4.6 % below - the spread of two
+   runs of the same world. `engine:core-load`, the world the watch pair is built on, is -30.1 % against its
+   baseline in the same run.
+
+**A benchmark run on a loaded PC is not evidence.** The first `econ bench engine --json` of this session ran
+while the Stop hook's own `check.ps1` was building and testing on the same machine: it reported 16 of 35
+scenarios failing their budgets, with `engine:core-load`'s 99th percentile at 34.6 ms against a 6.9 ms budget
+(+1,434 % against its baseline) and `engine:defs-lookup`'s maximum at 179 ms. The goal's own four scenarios
+passed even there (`snapshot-query` -0.9 %, `live-query` -37.2 %, the watch pair -17.1 % and -14.7 %), and the
+quiet re-run above has all 35 green with nothing touched in between. Nothing was changed and no budget was
+moved; the quiet run is the one quoted. Same with the fast check: the Stop hook's run during the benchmark
+failed two unrelated tests on time only (`UseCamera_FrameAfterFrameWithACameraThatMoves_AllocatesNothing`
+3.5 s, `Bench_AScenarioWhoseChunksAllocateOnItsWorkers_FailsOnThoseBytes_AndExitsOne` 3.3 s), and the quiet
+run has them green. An earlier cold-start run failed
+`Draw_AFontAModReplaces_LaysOutAndDrawsWithTheModsFileAndNotTheBasePacks` the same way (3.9 s, 111 ms when run
+alone); it comes from commit `2153d8e3`, an ancestor of `main`, so it is not this goal's.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` - `[ok] build 7.8s`, `[ok] tests (fast) 21.1s`,
+`[ok] guard scan 3.3s`, **GREEN in 32.1s**. `dotnet test tests/Economicon.Cli.Tests --filter
+"FullyQualifiedName~TestModQueryAndWatchTests"` - `Passed: 10, Total: 10, Duration: 87 ms`.
+
+**Notes for review added by this task:** none. The seven the check lists are T7 to T9's and each already has
+its reason above.
+
+### Follow-ups (not tasks)
+
+- `RunWatchTests` checks the system id in `log.jsonl` but not the `module` field beside it; the new in-process
+  test covers the module, so nothing is unproved, but the CLI's own line could assert both.
+- The run this session left in `runs/` (`20261215-082327-717ca3`, 36.5 MB) and `tmp/t10/` are scratch; `runs/`
+  and `tmp/` are ignored, so nothing of them is committed.

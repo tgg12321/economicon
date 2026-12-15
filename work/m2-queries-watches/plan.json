@@ -157,7 +157,7 @@
         "The owner's own check steps are run by hand and quoted in progress.md: `econ run` with the option that keeps a snapshot on the autosave-load scenario, `econ inspect` on the snapshot it left with a query and with `--image`, the PNG described, and `econ bench engine --json`'s query and watch lines."
       ],
       "depends": ["T7", "T8", "T9"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "goal.md *Done when* items for a mod and *How the owner will check it*, plus the visibility rule (look at the result through these tools and say what you looked at). testmods/TestMod already has a table store, entity components, systems and a grid store (FloorModule.cs, StockroomModule.cs, InspectionModule.cs); work/m2-field-images/plan.json T9 and work/m2-snapshots/plan.json T9 are the pattern for this task. The game-repo gate is goal.md's *Gates* item; check.ps1 -Full here and CI on the branch are finish-goal's."
     }
