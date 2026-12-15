@@ -14,10 +14,18 @@ internal static class ControlArguments
 {
     /// <summary>The whole number this argument carries.</summary>
     /// <exception cref="InvalidOperationException">The request carries no such argument, or not a whole number.</exception>
-    public static long WholeNumber(in ControlRequest request, ServedArgument argument)
+    public static long WholeNumber(in ControlRequest request, ServedArgument argument) =>
+        WholeNumberOrNone(request, argument) ?? throw NoneGiven(argument);
+
+    /// <summary>The whole number this argument carries, or null where the request leaves it out.</summary>
+    /// <exception cref="InvalidOperationException">The request carries the argument, but not as a whole number.</exception>
+    public static long? WholeNumberOrNone(in ControlRequest request, ServedArgument argument)
     {
-        var reader = TheArgumentsOf(request, argument);
-        MoveToTheValueOf(ref reader, argument);
+        if (!TryMoveToTheValueOf(request, argument, out var reader))
+        {
+            return null;
+        }
+
         if (reader.TokenType != JsonTokenType.Number || !reader.TryGetInt64(out var number))
         {
             throw NotWhatItTakes(argument, "a whole number");
@@ -30,25 +38,29 @@ internal static class ControlArguments
     /// <exception cref="InvalidOperationException">The request carries no such argument, or not text.</exception>
     public static string Text(in ControlRequest request, ServedArgument argument)
     {
-        var reader = TheArgumentsOf(request, argument);
-        MoveToTheValueOf(ref reader, argument);
+        if (!TryMoveToTheValueOf(request, argument, out var reader))
+        {
+            throw NoneGiven(argument);
+        }
+
         return reader.TokenType == JsonTokenType.String
             ? reader.GetString()!
             : throw NotWhatItTakes(argument, "text");
     }
 
-    // A request that carries no params at all reads as nothing, which a reader refuses to start on: it is
-    // the same mistake as params that leave the argument out, and is answered the same way.
-    private static Utf8JsonReader TheArgumentsOf(in ControlRequest request, ServedArgument argument) =>
-        request.Arguments.IsEmpty ? throw NoneGiven(argument) : new Utf8JsonReader(request.Arguments.Span);
-
-    // Leaves the reader on the value of the named argument. The params of a request are a small object
-    // written by hand or by econ call, so reading it through once per argument costs nothing worth saving.
-    private static void MoveToTheValueOf(ref Utf8JsonReader reader, ServedArgument argument)
+    // Leaves the reader on the value of the named argument, or answers false where the request does not carry
+    // it: params that are nothing at all, or are not an object, carry no argument either. The params of a
+    // request are a small object written by hand or by econ call, so reading it through once per argument
+    // costs nothing worth saving.
+    private static bool TryMoveToTheValueOf(
+        in ControlRequest request,
+        ServedArgument argument,
+        out Utf8JsonReader reader)
     {
-        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+        reader = new Utf8JsonReader(request.Arguments.Span);
+        if (request.Arguments.IsEmpty || !reader.Read() || reader.TokenType != JsonTokenType.StartObject)
         {
-            throw NoneGiven(argument);
+            return false;
         }
 
         while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
@@ -57,13 +69,13 @@ internal static class ControlArguments
             reader.Read();
             if (itIsTheOne)
             {
-                return;
+                return true;
             }
 
             reader.Skip();
         }
 
-        throw NoneGiven(argument);
+        return false;
     }
 
     private static InvalidOperationException NoneGiven(ServedArgument argument) =>

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
+
 namespace Economicon.Cli;
 
 /// <summary>
@@ -57,6 +59,50 @@ internal static class ServedMethods
         ServedArgumentKind.Text,
         "The command's input as hexadecimal, two digits a byte, as a scenario file writes a payload.");
 
+    /// <summary>The state <c>world:query</c> reads.</summary>
+    public static readonly ServedArgument StateToQuery = new(
+        "query",
+        ServedArgumentKind.Text,
+        $"What to read, as '{StateQuery.Form}', '{StateQuery.EntityForm}' or '{StateQuery.SeriesForm}'.");
+
+    /// <summary>Which row of that state <c>world:query</c> answers from.</summary>
+    public static readonly ServedArgument RowToStartAt = new(
+        "from",
+        ServedArgumentKind.WholeNumber,
+        "Which row, component or sample to answer from, numbered from 0; left out, the answer starts at 0.",
+        Optional: true);
+
+    /// <summary>How many of them <c>world:query</c> answers at once.</summary>
+    public static readonly ServedArgument RowsInThePage = new(
+        "limit",
+        ServedArgumentKind.WholeNumber,
+        "How many to answer at once; left out, the scenario's own page size, and never more than this host "
+            + "reads at once.",
+        Optional: true);
+
+    /// <summary>The state <c>world:watch</c> watches.</summary>
+    public static readonly ServedArgument StateToWatch = new(
+        "query",
+        ServedArgumentKind.Text,
+        $"The one value to watch, as '{StateQuery.Form}' or '{StateQuery.EntityForm}/field': a whole store or "
+            + "a value the world does not hold cannot be watched.");
+
+    /// <summary>Which change <c>world:watched</c> answers from.</summary>
+    public static readonly ServedArgument ChangeToStartAt = new(
+        "from",
+        ServedArgumentKind.WholeNumber,
+        "Which change to answer from, counted from the first this world ever saw, as the call that set the "
+            + "watch answered; left out, the oldest the world still holds.",
+        Optional: true);
+
+    /// <summary>How many changes <c>world:watched</c> answers at once.</summary>
+    public static readonly ServedArgument ChangesInThePage = new(
+        "limit",
+        ServedArgumentKind.WholeNumber,
+        "How many changes to answer at once; left out, the scenario's own page size, and never more than this "
+            + "host reads at once.",
+        Optional: true);
+
     public static readonly ServedMethod Stop = new(
         "host:stop",
         [],
@@ -67,6 +113,12 @@ internal static class ServedMethods
         [StoreToDraw, ColumnToDraw],
         "Draws one column of a grid store into this run's folder as a picture and answers where that picture "
             + "is and the scale its colours stand for.");
+
+    public static readonly ServedMethod Query = new(
+        "world:query",
+        [StateToQuery, RowToStartAt, RowsInThePage],
+        "Answers a page of the world's state as it stands: what was asked for, its shape, how much of it there "
+            + "is in all and which row the next page starts at. State the world does not hold is refused.");
 
     public static readonly ServedMethod RunTo = new(
         "world:run-to",
@@ -101,6 +153,18 @@ internal static class ServedMethods
         "Submits one command for the next tick to run and answers where it landed; a command type this world "
             + "does not register, or input that type cannot read, is refused.");
 
+    public static readonly ServedMethod Watch = new(
+        "world:watch",
+        [StateToWatch],
+        "Has the world watch one value from the next tick on, for as long as the run lasts, and answers which "
+            + "change world:watched starts at to read only what this watch sees.");
+
+    public static readonly ServedMethod Watched = new(
+        "world:watched",
+        [ChangeToStartAt, ChangesInThePage],
+        "Answers a page of the changes this world's watches have seen, each with the tick and the system that "
+            + "made it, what the value was and what it became.");
+
     public static readonly ServedMethod Tick = new(
         "world:tick",
         [],
@@ -108,7 +172,20 @@ internal static class ServedMethods
 
     /// <summary>Every method, in the order a request name sorts in, as the host's own table is ordered.</summary>
     public static readonly IReadOnlyList<ServedMethod> All =
-        [Stop, FieldImage, RunTo, SetTunable, Snapshot, StateHash, Step, SubmitCommand, Tick];
+    [
+        Stop,
+        FieldImage,
+        Query,
+        RunTo,
+        SetTunable,
+        Snapshot,
+        StateHash,
+        Step,
+        SubmitCommand,
+        Tick,
+        Watch,
+        Watched,
+    ];
 
     /// <summary>Every method's name, for naming them all in one line.</summary>
     public static readonly string[] Names = [.. All.Select(method => method.Name)];

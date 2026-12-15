@@ -324,6 +324,12 @@ public class CallCommandTests
         [ServedMethods.ValueToSet.Name] = "1",
         [ServedMethods.CommandToSubmit.Name] = "testmod:dispatch",
         [ServedMethods.PayloadToSubmit.Name] = "000000000100000000000000",
+
+        // The one value the desk's store holds, which is a query to read and a value to watch alike; the
+        // watch and the read name their argument the same, so one value here answers for both.
+        [ServedMethods.StateToQuery.Name] = "testmod:desk/0/0",
+        [ServedMethods.RowToStartAt.Name] = "0",
+        [ServedMethods.RowsInThePage.Name] = "1",
     };
 
     // The world every listed method is asked for over: the stand-in mod's floor, the one scenario here with a

@@ -10,4 +10,13 @@ namespace Economicon.Cli;
 /// <param name="Name">The member name the request's params holds, and the option name on the command line.</param>
 /// <param name="Kind">The kind of value it carries.</param>
 /// <param name="Means">What the method does with it, in one line.</param>
-internal sealed record ServedArgument(string Name, ServedArgumentKind Kind, string Means);
+/// <param name="Optional">
+/// Whether a request may leave it out, in which case the method falls back to what it says in
+/// <paramref name="Means"/>. <c>econ call</c> prints an optional argument in brackets and passes it on only
+/// when it was given.
+/// </param>
+internal sealed record ServedArgument(
+    string Name,
+    ServedArgumentKind Kind,
+    string Means,
+    bool Optional = false);

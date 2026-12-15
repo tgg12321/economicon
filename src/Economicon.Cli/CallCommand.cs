@@ -90,7 +90,11 @@ internal static class CallCommand
     }
 
     private static string WhatItTakes(ServedMethod method) =>
-        method.Takes.Count == 0 ? "nothing" : string.Join(", ", method.Takes.Select(argument => "--" + argument.Name));
+        method.Takes.Count == 0
+            ? "nothing"
+            : string.Join(", ", method.Takes.Select(argument => argument.Optional
+                ? $"[--{argument.Name}]"
+                : $"--{argument.Name}"));
 
     // Writes the params of the request to send out of what the command line gave, against what the method
     // declares it takes, so a request only reaches a world when it is one that world can answer. False, with
@@ -125,6 +129,11 @@ internal static class CallCommand
         {
             if (TheValueGivenFor(argument, given) is not { } value)
             {
+                if (argument.Optional)
+                {
+                    continue;
+                }
+
                 error.WriteLine(
                     $"'{method.Name}' needs '--{argument.Name}': {argument.Means} Usage: {Verbs.Call.Usage}.");
                 return false;
