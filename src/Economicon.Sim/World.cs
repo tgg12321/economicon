@@ -92,7 +92,7 @@ public sealed partial class World
         Log = built.Log;
         Metrics = built.Metrics;
         Profiler = built.Profiler;
-        Entities = new WorldEntityIds(entityIds);
+        Entities = new WorldEntityIds(this, entityIds);
         EntityTables = entities;
         _entityCommands = new EntityCommands(
             entities, entityIds, schedule.StructuralChangesAt, built.StartingEntityCommands, access.Checks);
@@ -134,7 +134,8 @@ public sealed partial class World
 
     /// <summary>
     /// The number of the tick <see cref="Advance"/> runs next, which is also how many ticks this world has
-    /// run: 0 for a world that has not advanced.
+    /// run: 0 for a world that has not advanced. The tick that failed stays the next tick of a faulted
+    /// world, because nothing closed it (<see cref="Fault"/>).
     /// </summary>
     public long Tick { get; private set; }
 

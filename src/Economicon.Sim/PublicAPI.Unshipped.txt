@@ -443,6 +443,7 @@ Economicon.Sim.World.CopyCountOf(Economicon.Core.NamespacedId publication) -> lo
 Economicon.Sim.World.Entities.get -> Economicon.Sim.WorldEntityIds!
 Economicon.Sim.World.EntityCommandBufferIsEmpty.get -> bool
 Economicon.Sim.World.EventQueueIsEmpty.get -> bool
+Economicon.Sim.World.Fault.get -> Economicon.Sim.WorldFault?
 Economicon.Sim.World.FinalStateHash() -> ulong
 Economicon.Sim.World.GetCommandType(int order) -> Economicon.Core.NamespacedId
 Economicon.Sim.World.GetInvariant(int order) -> Economicon.Sim.RegisteredInvariant
@@ -477,6 +478,7 @@ Economicon.Sim.World.Submit(in Economicon.Sim.Command command) -> void
 Economicon.Sim.World.Submit<TInput>(Economicon.Core.NamespacedId type, int playerSlot, long targetTick, long sequence, in TInput input, Economicon.Sim.CommandPayloadWriter<TInput>! write) -> void
 Economicon.Sim.World.Subscribe(Economicon.Core.NamespacedId publication, Economicon.Sim.Publication! reader) -> void
 Economicon.Sim.World.SystemCount.get -> int
+Economicon.Sim.World.ThrowIfFaulted(string! refusedCall) -> void
 Economicon.Sim.World.Tick.get -> long
 Economicon.Sim.World.TimedTickCapacity.get -> int
 Economicon.Sim.World.TimedTickCount.get -> int
@@ -552,6 +554,16 @@ Economicon.Sim.WorldEvent<T>.Id.get -> Economicon.Core.NamespacedId
 Economicon.Sim.WorldEvent<T>.OutboundLastTick.get -> System.ReadOnlySpan<T>
 Economicon.Sim.WorldEvent<T>.Publish(in Economicon.Sim.SystemContext publisher, in T payload) -> void
 Economicon.Sim.WorldEvent<T>.PublishedThisTick.get -> System.ReadOnlySpan<T>
+Economicon.Sim.WorldFault
+Economicon.Sim.WorldFault.ErrorMessage.get -> string!
+Economicon.Sim.WorldFault.ErrorType.get -> string!
+Economicon.Sim.WorldFault.Module.get -> Economicon.Core.NamespacedId
+Economicon.Sim.WorldFault.Source.get -> Economicon.Core.NamespacedId
+Economicon.Sim.WorldFault.Tick.get -> long
+Economicon.Sim.WorldFaultedException
+Economicon.Sim.WorldFaultedException.Fault.get -> Economicon.Sim.WorldFault?
+Economicon.Sim.WorldFaultedException.RefusedCall.get -> string!
+Economicon.Sim.WorldFaultedException.WorldFaultedException(string! message, System.Exception? innerException = null) -> void
 Economicon.Sim.WorldLoadException
 Economicon.Sim.WorldLoadException.WorldLoadException(string! message, System.Exception? innerException = null) -> void
 Economicon.Sim.WorldPartBuilder

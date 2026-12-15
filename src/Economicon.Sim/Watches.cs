@@ -22,8 +22,12 @@ internal sealed class Watches
     // schedule: the engine's own step applies it, named the way the command step names itself (CommandStep).
     // Read once per world rather than held statically: nothing in a sim assembly is static and mutable, and
     // what a NamespacedId holds inside it can change (the determinism rule).
-    private const string StructuralChangeStep = "engine:apply-structural-changes";
-    private const string EntitiesModule = "engine:entities";
+    /// <summary>
+    /// The ID of the step of the tick that applies what the tick's systems recorded, and of the module the
+    /// engine registers it under: what a watch error and a fault of that step both name.
+    /// </summary>
+    internal const string StructuralChangeStep = "engine:apply-structural-changes";
+    internal const string EntitiesModule = "engine:entities";
 
     private readonly NamespacedId _structuralChangeStep = new(StructuralChangeStep);
     private readonly NamespacedId _entitiesModule = new(EntitiesModule);

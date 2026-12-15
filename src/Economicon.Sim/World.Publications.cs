@@ -58,7 +58,9 @@ public sealed partial class World
     /// <paramref name="publication"/>: from the next <see cref="SystemPhase.Publish"/> on, the tick's
     /// columns are copied into its rows and handed over (design section 4.2). Called from the reader's own
     /// thread while the world advances, and it never waits: the sim takes the subscription up at the next
-    /// copy. One view at a time, so a second subscription to one ID replaces the first.
+    /// copy. One view at a time, so a second subscription to one ID replaces the first. A faulted world
+    /// takes a subscription and hands the view nothing, because it copies nothing until it is restored and
+    /// runs a tick (<see cref="Fault"/>).
     /// </summary>
     /// <exception cref="ArgumentException">
     /// No module registered a publication under <paramref name="publication"/>, or
