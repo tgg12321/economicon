@@ -13,6 +13,7 @@ namespace Economicon.Persistence;
 ///   "ESAV"                         the four opening bytes
 ///   u8    format version           this layout's own version
 ///   u32   simulation version       the engine behaviour the world was saved on
+///   i64   tick                     the tick the world was at, so a browser needs only the head
 ///   u32 + bytes                    the content fingerprint, no bytes until M3 computes one
 ///   u32   pack count               0 until M3 loads packs; a count above 0 is refused by this version
 ///   u32   module count             then, for each module in registration order:
@@ -34,8 +35,10 @@ namespace Economicon.Persistence;
 /// </code>
 /// The snapshot already carries the ID table and the commands received for ticks not yet run, so a save
 /// names them through its snapshot rather than writing a second copy that could disagree with it. The store
-/// directory in the head is the one deliberate second naming, because it carries versions the snapshot has
-/// not.
+/// directory and the tick in the head are the two deliberate second namings: the directory carries versions
+/// the snapshot has not, and the tick is what a save browser lists, which must not cost the decompression of
+/// a world. A reader refuses a save whose head and world disagree on the tick
+/// (<c>Save.RefuseAHeadTheWorldDisagreesWith</c>).
 /// <para>
 /// A chunk says how long it is before it says anything else, so a reader can step over a kind it does not
 /// know: a later build may add a kind without raising the format version, and only a change that breaks a
@@ -46,6 +49,12 @@ internal static class SaveFormat
 {
     /// <summary>The version of this layout, raised when a change breaks a reader of the version before.</summary>
     internal const int Version = 1;
+
+    /// <summary>
+    /// Which byte of the head says what tick the world is at: right after the opening bytes, the layout
+    /// version and the simulation version, where a refusal reads it from.
+    /// </summary>
+    internal const int TickAt = 4 + sizeof(byte) + sizeof(uint);
 
     /// <summary>A chunk of the world snapshot's own bytes.</summary>
     internal const byte SnapshotChunk = 1;

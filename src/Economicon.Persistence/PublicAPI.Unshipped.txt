@@ -381,3 +381,36 @@ static Economicon.Persistence.SavedStoreVersion.operator ==(Economicon.Persisten
 ~override Economicon.Persistence.SavedModule.ToString() -> string
 ~override Economicon.Persistence.SavedStoreVersion.Equals(object obj) -> bool
 ~override Economicon.Persistence.SavedStoreVersion.ToString() -> string
+Economicon.Persistence.SaveReader
+static Economicon.Persistence.SaveReader.ReadMetadata(System.IO.Stream! from, Economicon.Persistence.SaveReadLimits! limits) -> Economicon.Persistence.SaveMetadata!
+static Economicon.Persistence.SaveReader.Load(System.IO.Stream! from, Economicon.Sim.World! into, Economicon.Persistence.SaveReadLimits! limits) -> Economicon.Persistence.LoadedSave!
+Economicon.Persistence.SaveMetadata
+Economicon.Persistence.SaveMetadata.ContentFingerprint.get -> System.ReadOnlyMemory<byte>
+Economicon.Persistence.SaveMetadata.FormatVersion.get -> int
+Economicon.Persistence.SaveMetadata.Modules.get -> System.Collections.Generic.IReadOnlyList<Economicon.Persistence.SavedModule>!
+Economicon.Persistence.SaveMetadata.PackCount.get -> int
+Economicon.Persistence.SaveMetadata.SimulationVersion.get -> uint
+Economicon.Persistence.SaveMetadata.Stores.get -> System.Collections.Generic.IReadOnlyList<Economicon.Persistence.SavedStoreVersion>!
+Economicon.Persistence.SaveMetadata.Tick.get -> long
+Economicon.Persistence.LoadedSave
+Economicon.Persistence.LoadedSave.Metadata.get -> Economicon.Persistence.SaveMetadata!
+Economicon.Persistence.LoadedSave.Session.get -> Economicon.Persistence.SaveSession?
+Economicon.Persistence.SaveReadLimits
+Economicon.Persistence.SaveReadLimits.<Clone>$() -> Economicon.Persistence.SaveReadLimits!
+Economicon.Persistence.SaveReadLimits.Equals(Economicon.Persistence.SaveReadLimits? other) -> bool
+Economicon.Persistence.SaveReadLimits.MaxChunkBytes.get -> int
+Economicon.Persistence.SaveReadLimits.MaxChunkBytes.init -> void
+Economicon.Persistence.SaveReadLimits.MaxModules.get -> int
+Economicon.Persistence.SaveReadLimits.MaxModules.init -> void
+Economicon.Persistence.SaveReadLimits.MaxSaveBytes.get -> int
+Economicon.Persistence.SaveReadLimits.MaxSaveBytes.init -> void
+Economicon.Persistence.SaveReadLimits.MaxSnapshotBytes.get -> int
+Economicon.Persistence.SaveReadLimits.MaxSnapshotBytes.init -> void
+Economicon.Persistence.SaveReadLimits.MaxStores.get -> int
+Economicon.Persistence.SaveReadLimits.MaxStores.init -> void
+Economicon.Persistence.SaveReadLimits.SaveReadLimits() -> void
+override Economicon.Persistence.SaveReadLimits.Equals(object? obj) -> bool
+override Economicon.Persistence.SaveReadLimits.GetHashCode() -> int
+override Economicon.Persistence.SaveReadLimits.ToString() -> string!
+static Economicon.Persistence.SaveReadLimits.operator !=(Economicon.Persistence.SaveReadLimits? left, Economicon.Persistence.SaveReadLimits? right) -> bool
+static Economicon.Persistence.SaveReadLimits.operator ==(Economicon.Persistence.SaveReadLimits? left, Economicon.Persistence.SaveReadLimits? right) -> bool

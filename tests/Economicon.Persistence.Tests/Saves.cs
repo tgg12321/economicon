@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+using Economicon.Sim;
+
+namespace Economicon.Persistence.Tests;
+
+/// <summary>
+/// What the save tests share: the world a save is written of, the parts a writer is given beside its
+/// snapshot, and where the head of such a save ends.
+/// </summary>
+internal static class Saves
+{
+    /// <summary>
+    /// Where a save of a world of one module whose ID is seven characters long, and the five stores such a
+    /// world holds, has its first chunk: what the head's documented bytes come to, written out by hand so a
+    /// change to the layout fails a test rather than hiding behind it.
+    /// </summary>
+    internal const int HeadBytesOfSuchASave = 151;
+
+    /// <summary>How many ticks the world a save is written of has run.</summary>
+    internal const int FewTicks = 4;
+
+    /// <summary>The one module the world is built of, as the head names it.</summary>
+    internal static readonly SavedModule[] Modules =
+    [
+        new(new NamespacedId("a:trade"), new ModuleVersion(1, 0, 0)),
+    ];
+
+    /// <summary>The sequence number each slot's next command will carry, as a session hands it over.</summary>
+    internal static readonly long[] NextSequencePerSlot = [4, 0, 9];
+
+    /// <summary>The turn as a session hands it over: bytes the save carries and gives back unread.</summary>
+    internal static readonly byte[] Turn = [0x07, 0x00, 0x00, 0x00];
+
+    /// <summary>What a game reads a save under, where a test is not about the limits themselves.</summary>
+    internal static SaveReadLimits Limits => new();
+
+    internal static byte[] BytesOf(
+        WorldSnapshot snapshot,
+        IReadOnlyList<SavedStoreVersion> stores,
+        SaveSession? session)
+    {
+        using var written = new MemoryStream();
+        SaveWriter.Write(
+            written,
+            new SaveContents { Snapshot = snapshot, Modules = Modules, Stores = stores, Session = session });
+        return written.ToArray();
+    }
+
+    internal static SaveSession SessionOfThreeSlots() => new(NextSequencePerSlot, Turn);
+
+    internal static long[] SequencesOf(SaveSession session)
+    {
+        var sequences = new long[session.SlotCount];
+        for (var slot = 0; slot < sequences.Length; slot++)
+        {
+            sequences[slot] = session.NextSequenceFor(slot);
+        }
+
+        return sequences;
+    }
+
+    /// <summary>
+    /// Every store of the world at the version its module declares it at, which is 1 until a module can say
+    /// otherwise (work/m2-saves, T3).
+    /// </summary>
+    internal static SavedStoreVersion[] StoresOf(World world)
+    {
+        var stores = new SavedStoreVersion[world.StoreCount];
+        for (var at = 0; at < stores.Length; at++)
+        {
+            stores[at] = new SavedStoreVersion(world.GetStore(at).Id, Version: 1);
+        }
+
+        return stores;
+    }
+
+    internal static World Advanced(SnapshotHost host, int ticks)
+    {
+        var world = host.Build(new TradeModule());
+        return Advanced(world, ticks);
+    }
+
+    internal static World Advanced(World world, int ticks)
+    {
+        for (var tick = 0; tick < ticks; tick++)
+        {
+            world.Advance();
+        }
+
+        return world;
+    }
+}

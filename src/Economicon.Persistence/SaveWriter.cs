@@ -48,6 +48,10 @@ public static class SaveWriter
         head.WriteByte(SaveFormat.Version);
         head.WriteUInt32(EngineInfo.SimulationVersion);
 
+        // The snapshot carries the tick too; the head names it so that listing a folder of saves costs their
+        // first bytes rather than the decompression of every world in it (SaveFormat).
+        head.WriteInt64(contents.Snapshot.Tick);
+
         // No bytes and no packs until M3 loads content packs and hashes them into a fingerprint; the slots
         // are written now so that filling them is not a change a reader of this version has to be told about.
         head.WriteBlock([]);

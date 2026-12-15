@@ -30,6 +30,7 @@ head, once, identity first so a refusal needs only the opening bytes
   bytes  "ESAV", the four bytes a save starts with
   u8     format version, 1
   u32    simulation version, the engine behaviour the world ran on
+  i64    the tick the world was at, so listing a folder of saves costs only their heads
   u32 + bytes  content fingerprint, no bytes until content packs are loaded
   u32    how many content packs, 0 until content packs are loaded
   u32    how many modules the world loaded, then that many in registration order
@@ -109,6 +110,14 @@ cannot migrate to the versions it declares, and it refuses it from the head, bef
 before a tick of it runs. From a verb that is **exit code 3**, an engine error: the save is a file the engine
 cannot work with, not a command line the caller got wrong.
 
+Reading a save's metadata reads the head and stops there: the format version, the simulation version, the
+tick, the content fingerprint, the pack count, the modules with their versions and the stores with theirs,
+with no world built and no snapshot decompressed. A save browser lists a folder for the cost of each file's
+first bytes. Loading one restores it into a world the caller built of the same modules; the world is left
+exactly as it was when the save cannot be restored, because the stores are checked before any of them is
+written. The tick is the one number the head and the snapshot both carry, so a load compares them and refuses
+a save whose two ticks disagree, naming both.
+
 ## What it promises
 
 - **The same world gives the same bytes.** Nothing about timing, the machine or the thread count reaches
@@ -116,4 +125,5 @@ cannot work with, not a command line the caller got wrong.
 - **A tick costs it nothing.** Taking the snapshot copies the world's stores on its own thread; the head, the
   compressing and the writing all happen on the saving thread.
 - **A save says what it needs.** Every part a build has to have to load the world - the engine behaviour, the
-  modules, the packs, the stores and their versions - is in the head, in bytes a reader can refuse on.
+  modules, the packs, the stores and their versions - and the tick it was taken at are in the head, in bytes
+  a reader can refuse on without reading the world.

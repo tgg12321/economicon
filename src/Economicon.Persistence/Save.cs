@@ -2,53 +2,24 @@
 
 using System.Globalization;
 using Economicon.Core;
-using Economicon.Sim;
 
 namespace Economicon.Persistence;
 
 /// <summary>
-/// A save read back from its bytes (<see cref="SaveFormat"/>): what the world was built from, the world
+/// A save read back from its bytes (<see cref="SaveFormat"/>): what the save says about itself, the world
 /// itself, and the state of the session that was playing it.
 /// </summary>
 internal sealed class Save
 {
-    private Save(
-        int formatVersion,
-        uint simulationVersion,
-        byte[] contentFingerprint,
-        int packCount,
-        SavedModule[] modules,
-        SavedStoreVersion[] stores,
-        SavedWorld world,
-        SaveSession? session)
+    private Save(SaveMetadata metadata, SavedWorld world, SaveSession? session)
     {
-        FormatVersion = formatVersion;
-        SimulationVersion = simulationVersion;
-        ContentFingerprint = contentFingerprint;
-        PackCount = packCount;
-        Modules = modules;
-        Stores = stores;
+        Metadata = metadata;
         World = world;
         Session = session;
     }
 
-    /// <summary>The version of the layout the save was written in.</summary>
-    internal int FormatVersion { get; }
-
-    /// <summary>The engine behaviour the world was saved on.</summary>
-    internal uint SimulationVersion { get; }
-
-    /// <summary>The fingerprint of the content the world was built from; empty until M3 computes one.</summary>
-    internal ReadOnlyMemory<byte> ContentFingerprint { get; }
-
-    /// <summary>How many content packs the save names; 0 until M3 loads packs.</summary>
-    internal int PackCount { get; }
-
-    /// <summary>The world's modules with their versions, in registration order.</summary>
-    internal IReadOnlyList<SavedModule> Modules { get; }
-
-    /// <summary>The world's stores with their versions, in the world's own store order.</summary>
-    internal IReadOnlyList<SavedStoreVersion> Stores { get; }
+    /// <summary>What the save says about itself, read from its head.</summary>
+    internal SaveMetadata Metadata { get; }
 
     /// <summary>The world the save holds, read from the snapshot bytes the save carries.</summary>
     internal SavedWorld World { get; }
@@ -61,88 +32,33 @@ internal sealed class Save
     /// save of this version are refused rather than read as one.
     /// </summary>
     /// <exception cref="ByteFormatException">The bytes are not a save this build reads.</exception>
-    internal static Save Read(ReadOnlySpan<byte> bytes, int maxChunkBytes, int maxUncompressedBytes)
+    internal static Save Read(ReadOnlySpan<byte> bytes, SaveReadLimits limits)
     {
         var reader = new ByteReader(bytes);
-        RefuseWhatIsNotASave(ref reader);
-        var formatVersion = reader.ReadByte("format version");
-        RefuseAnotherVersion(formatVersion);
-        var simulationVersion = reader.ReadUInt32("simulation version");
-        var fingerprint = reader.ReadBlock("content fingerprint", ByteLimits.DefaultBlockBytes).ToArray();
-        var packCount = reader.ReadCount("pack count", limit: 0, smallestElementSize: 1);
-        var modules = ModulesIn(ref reader);
-        var stores = StoresIn(ref reader);
-        var chunks = ChunksIn(ref reader, maxChunkBytes);
+        var metadata = SaveMetadata.ReadFrom(ref reader, limits);
+        var chunks = ChunksIn(ref reader, limits.MaxChunkBytes);
         var world = SavedWorld.ReadFrom(
             new MemoryStream(chunks.Snapshot, writable: false),
-            maxChunkBytes,
-            maxUncompressedBytes);
-        return new Save(
-            formatVersion,
-            simulationVersion,
-            fingerprint,
-            packCount,
-            modules,
-            stores,
-            world,
-            chunks.Session);
+            limits.MaxChunkBytes,
+            limits.MaxSnapshotBytes);
+        RefuseAHeadTheWorldDisagreesWith(metadata, world);
+        return new Save(metadata, world, chunks.Session);
     }
 
-    private static void RefuseWhatIsNotASave(ref ByteReader reader)
+    // The head names the tick so a browser needs no more than the head, and the world carries its own, so a
+    // save whose two disagree is refused rather than listed as one tick and loaded as another.
+    private static void RefuseAHeadTheWorldDisagreesWith(SaveMetadata metadata, SavedWorld world)
     {
-        var magic = reader.ReadRawBytes("the opening bytes", SaveFormat.Magic.Length);
-        if (!magic.SequenceEqual(SaveFormat.Magic))
-        {
-            throw new ByteFormatException(
-                $"A save starts with the bytes '{Convert.ToHexString(SaveFormat.Magic)}', and this one "
-                + $"starts with '{Convert.ToHexString(magic)}'.",
-                0,
-                "the opening bytes");
-        }
-    }
-
-    private static void RefuseAnotherVersion(byte formatVersion)
-    {
-        if (formatVersion != SaveFormat.Version)
+        if (metadata.Tick != world.Tick)
         {
             throw new ByteFormatException(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The save is of format version {formatVersion}, and this build reads version "
-                    + $"{SaveFormat.Version}."),
-                SaveFormat.Magic.Length,
-                "format version");
+                    $"The save's head says the world is at tick {metadata.Tick}, and the world it holds is "
+                    + $"at tick {world.Tick}."),
+                SaveFormat.TickAt,
+                "tick");
         }
-    }
-
-    private static SavedModule[] ModulesIn(ref ByteReader reader)
-    {
-        var count = reader.ReadCount("modules", ByteLimits.DefaultCount, sizeof(uint) + 1 + (3 * sizeof(int)));
-        var modules = new SavedModule[count];
-        for (var at = 0; at < count; at++)
-        {
-            var id = reader.ReadNamespacedId("module");
-            var version = new ModuleVersion(
-                reader.ReadInt32("module version major"),
-                reader.ReadInt32("module version minor"),
-                reader.ReadInt32("module version patch"));
-            modules[at] = new SavedModule(id, version);
-        }
-
-        return modules;
-    }
-
-    private static SavedStoreVersion[] StoresIn(ref ByteReader reader)
-    {
-        var count = reader.ReadCount("stores", ByteLimits.DefaultCount, sizeof(uint) + 1 + sizeof(int));
-        var stores = new SavedStoreVersion[count];
-        for (var at = 0; at < count; at++)
-        {
-            var id = reader.ReadNamespacedId("store");
-            stores[at] = new SavedStoreVersion(id, reader.ReadInt32("store version"));
-        }
-
-        return stores;
     }
 
     // Two passes over the chunks: the first adds up what the snapshot comes to, so the array it is copied
