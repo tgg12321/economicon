@@ -15,10 +15,28 @@ internal static class ServedMethods
         ServedArgumentKind.WholeNumber,
         "The tick to run the world on to, which cannot be one it has already gone by.");
 
+    /// <summary>The grid store <c>world:field-image</c> draws a column of.</summary>
+    public static readonly ServedArgument StoreToDraw = new(
+        "store",
+        ServedArgumentKind.Text,
+        "The pack:name of the store to draw, which is a table store registered with a width and a height.");
+
+    /// <summary>Which column of that store <c>world:field-image</c> draws.</summary>
+    public static readonly ServedArgument ColumnToDraw = new(
+        "column",
+        ServedArgumentKind.WholeNumber,
+        "Which of the store's columns to draw, numbered from 0 in the order its module registered them.");
+
     public static readonly ServedMethod Stop = new(
         "host:stop",
         [],
         "Ends the serve: the world answers the tick it is at, and nothing is served out of this run after that.");
+
+    public static readonly ServedMethod FieldImage = new(
+        "world:field-image",
+        [StoreToDraw, ColumnToDraw],
+        "Draws one column of a grid store into this run's folder as a picture and answers where that picture "
+            + "is and the scale its colours stand for.");
 
     public static readonly ServedMethod RunTo = new(
         "world:run-to",
@@ -47,7 +65,7 @@ internal static class ServedMethods
         "Answers the tick the world is sitting at, without moving it.");
 
     /// <summary>Every method, in the order a request name sorts in, as the host's own table is ordered.</summary>
-    public static readonly IReadOnlyList<ServedMethod> All = [Stop, RunTo, Snapshot, StateHash, Step, Tick];
+    public static readonly IReadOnlyList<ServedMethod> All = [Stop, FieldImage, RunTo, Snapshot, StateHash, Step, Tick];
 
     /// <summary>Every method's name, for naming them all in one line.</summary>
     public static readonly string[] Names = [.. All.Select(method => method.Name)];

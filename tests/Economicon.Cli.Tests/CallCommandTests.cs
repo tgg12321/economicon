@@ -3,6 +3,7 @@
 using System.Text.Json;
 using Economicon.Session;
 using NUnit.Framework;
+using TestMod;
 
 namespace Economicon.Cli.Tests;
 
@@ -297,7 +298,8 @@ public class CallCommandTests
     public void Call_OfAMethodItLists_IsAnsweredByAServedWorld(string method)
     {
         using var scenarios = ScenarioFolder.Create();
-        using var serving = StartServing(scenarios.Write(ChunkedSum), Now);
+        using var serving = StartServing(
+            scenarios.Write(FloorWorld), Now, new ModuleCatalog(() => new FloorModule()));
 
         var exitCode = TheBinary([.. TheCallOf(method), "--runs", _runs.Path], out var output, out var error);
 
@@ -313,7 +315,21 @@ public class CallCommandTests
     private static readonly Dictionary<string, string> AValueFor = new(StringComparer.Ordinal)
     {
         [ServedMethods.TickToRunTo.Name] = "1",
+        [ServedMethods.StoreToDraw.Name] = FloorModule.Floor.ToString(),
+        [ServedMethods.ColumnToDraw.Name] = "0",
     };
+
+    // The world every listed method is asked for over: the stand-in mod's floor, the one scenario here with a
+    // grid store, which a picture needs and which the others do not mind.
+    private const string FloorWorld = """
+        {
+          "formatVersion": 2,
+          "name": "test:workshop-floor",
+          "modules": [{ "id": "testmod:workshop-floor", "version": "1.0.0" }],
+          "seed": 7,
+          "ticks": 3
+        }
+        """;
 
     // The command line that asks for this method, with a value for each argument it declares.
     private static string[] TheCallOf(string method) =>

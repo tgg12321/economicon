@@ -57,10 +57,13 @@ internal sealed class RunsFolder : IDisposable
         && IsRunFolder(System.IO.Path.GetDirectoryName(entry)!)
         && IsARunsFileName(System.IO.Path.GetFileName(entry));
 
-    // A snapshot is named after the tick it holds, so a run folder may hold any number of them under names
-    // this list cannot spell out (RunFiles.SnapshotAt).
+    // A snapshot and a picture are named after what a client asked for, so a run folder may hold any number
+    // of them under names this list cannot spell out (RunFiles.SnapshotAt, RunFiles.FieldImageOf).
     private static bool IsARunsFileName(string name) =>
         RunFiles.Contains(name, StringComparer.Ordinal)
-        || (name.StartsWith("snapshot-", StringComparison.Ordinal)
-            && name.EndsWith(".esnap", StringComparison.Ordinal));
+        || IsNamed(name, "snapshot-", ".esnap")
+        || IsNamed(name, "field-", ".png");
+
+    private static bool IsNamed(string name, string start, string end) =>
+        name.StartsWith(start, StringComparison.Ordinal) && name.EndsWith(end, StringComparison.Ordinal);
 }

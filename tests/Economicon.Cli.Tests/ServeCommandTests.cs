@@ -5,8 +5,10 @@ using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text.Json;
+using Economicon.Core;
 using Economicon.Persistence;
 using NUnit.Framework;
+using TestMod;
 
 namespace Economicon.Cli.Tests;
 
@@ -39,6 +41,22 @@ public class ServeCommandTests
     private const int MaxChunkBytes = 1 << 20;
     private const int MaxUncompressedBytes = 1 << 20;
 
+    // A pack:name no module of this world registered a store under.
+    private const string NoSuchStore = "testmod:no-such-store";
+
+    // What a picture read back holds a pixel: red, green, blue and an alpha every pixel of a field image has
+    // at the full (PngImage).
+    private const int BytesAPixelRead = 4;
+    private const byte Opaque = 255;
+
+    // Ticks of heating before the floor is drawn: enough that the stove's own cell and the far corner are
+    // not the same warmth, so a picture that coloured every cell alike would not pass for this one.
+    private const int TicksOfHeating = 2;
+
+    // Where the sequence of requests below leaves the world: past the tick the floor is hashed at
+    // (FloorModule.HashedEvery is 4), so the hash it ends on is one the ticks really reached.
+    private const int TicksOfTheSequence = 6;
+
     // A tick the world has gone by once it has run to RunToTick.
     private const int ATickGoneBy = 2;
 
@@ -52,6 +70,18 @@ public class ServeCommandTests
     // Request ids a client picks itself; these two bands say at a glance which client an answer belongs to.
     private const int FirstClient = 10;
     private const int SecondClient = 20;
+
+    // A world with a grid store, which a picture is drawn from: the stand-in mod's floor, registered with a
+    // width and a height through the public API as any mod's grid store is (testmods/TestMod, FloorModule).
+    private const string FloorWorld = """
+        {
+          "formatVersion": 2,
+          "name": "test:workshop-floor",
+          "modules": [{ "id": "testmod:workshop-floor", "version": "1.0.0" }],
+          "seed": 7,
+          "ticks": 3
+        }
+        """;
 
     private const string DiagLoad = """
         {
@@ -287,6 +317,60 @@ public class ServeCommandTests
         });
     }
 
+    // Grids can be pictures (.claude/rules/visibility.md): a client asks for one column of a grid store and
+    // gets a picture of the world's own cells, with the scale that says what its colours stand for.
+    [Test]
+    public void FieldImage_OfAGridStoresColumn_DrawsItsCellsIntoTheRunFolder_AndAnswersTheScaleBesideIt()
+    {
+        using var scenarios = ScenarioFolder.Create();
+        using var serving = StartServing(scenarios.Write(FloorWorld), TheMod);
+        using var client = ControlCaller.ConnectTo(serving.Folder);
+
+        _ = client.Call("world:run-to", arguments: TheTick(TicksOfHeating));
+        using var answered = JsonDocument.Parse(client.Call("world:field-image", id: 2, arguments: TheColumnOf(FloorModule.Floor.ToString(), FloorModule.WarmthColumn)));
+
+        var result = answered.RootElement.GetProperty("result");
+        var path = result.GetProperty("path").GetString()!;
+        var drawn = new PngDecoder().Read(File.ReadAllBytes(path), path);
+        var scale = result.GetProperty("image");
+        var warmth = FloorModule.WarmthAfter(TicksOfHeating);
+        Assert.Multiple(() =>
+        {
+            Assert.That(Path.GetDirectoryName(path), Is.EqualTo(serving.Folder));
+            Assert.That(result.GetProperty("tick").GetInt32(), Is.EqualTo(TicksOfHeating));
+            Assert.That(drawn.Width, Is.EqualTo(FloorModule.Width));
+            Assert.That(drawn.Height, Is.EqualTo(FloorModule.Height));
+            Assert.That(drawn.Pixels.ToArray(), Is.EqualTo(TheColoursOf(warmth)), "every cell of the floor");
+            Assert.That(scale.GetProperty("store").GetString(), Is.EqualTo(FloorModule.Floor.ToString()));
+            Assert.That(scale.GetProperty("column").GetInt32(), Is.EqualTo(FloorModule.WarmthColumn));
+            Assert.That(scale.GetProperty("minimum").GetInt64(), Is.EqualTo(warmth.Min()));
+            Assert.That(scale.GetProperty("maximum").GetInt64(), Is.EqualTo(warmth.Max()));
+            Assert.That(scale.GetProperty("mapping").GetString(), Is.EqualTo(FieldRamp.Name));
+        });
+    }
+
+    // A store a world has not, or one that is no grid, is the client's mistake and not the world's: it is
+    // told which store it asked for, and the serve goes on holding a world that drew nothing.
+    [Test]
+    public void FieldImage_OfAStoreTheWorldHasNot_IsRefused_AndDrawsNothing()
+    {
+        using var scenarios = ScenarioFolder.Create();
+        using var serving = StartServing(scenarios.Write(FloorWorld), TheMod);
+        using var client = ControlCaller.ConnectTo(serving.Folder);
+
+        using var refused = JsonDocument.Parse(
+            client.Call("world:field-image", arguments: TheColumnOf(NoSuchStore, FloorModule.WarmthColumn)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                refused.RootElement.GetProperty("error").GetProperty("message").GetString(),
+                Does.Contain(NoSuchStore));
+            Assert.That(Directory.GetFiles(serving.Folder, "*.png"), Is.Empty, "the pictures it drew");
+            Assert.That(client.Call("world:tick", id: 2), Is.EqualTo(Answered(2, """{"tick":0}""")));
+        });
+    }
+
     [Test]
     public void StateHash_AnswersTheTickTheWorldIsAt_AndTheHashOfTheStateThere()
     {
@@ -399,6 +483,32 @@ public class ServeCommandTests
         });
     }
 
+    // What a control client is for: a sequence of requests drives a world the same way twice, on this machine
+    // and on anyone else's. Looking at a world must not change it, so the snapshots and the picture in the
+    // sequence leave the same state behind as the steps and run-tos alone.
+    [Test]
+    public void TheSameSequenceOfRequests_SentToTwoServes_LeavesBothWorldsAtTheSameStateHash()
+    {
+        using var scenarios = ScenarioFolder.Create();
+        var scenario = scenarios.Write(FloorWorld);
+
+        var (hashOfTheFirst, tickOfTheFirst) = TheStateAfterTheSequence(scenario);
+        var (hashOfTheSecond, _) = TheStateAfterTheSequence(scenario);
+
+        using var untouched = StartServing(scenario, TheMod);
+        using var looking = ControlCaller.ConnectTo(untouched.Folder);
+        var beforeAnything = StateHashOf(looking);
+        Assert.Multiple(() =>
+        {
+            Assert.That(hashOfTheSecond, Is.EqualTo(hashOfTheFirst));
+            Assert.That(tickOfTheFirst, Is.EqualTo(TicksOfTheSequence), "the tick the sequence left the world at");
+            Assert.That(
+                hashOfTheFirst,
+                Is.Not.EqualTo(beforeAnything),
+                "the sequence moved the state, so the two hashes agreeing says something");
+        });
+    }
+
     [Test]
     public void Stop_EndsTheServe_ClosesTheAddress_AndLeavesTheRunFolderAsARunThatEnded()
     {
@@ -448,6 +558,29 @@ public class ServeCommandTests
     // The arguments of a request naming one tick, as a client writes them.
     private static string TheTick(int tick) => FormattableString.Invariant($$"""{"tick":{{tick}}}""");
 
+    // The arguments of a request naming one column of one store.
+    private static string TheColumnOf(string store, int column) =>
+        FormattableString.Invariant($$"""{"store":"{{store}}","column":{{column}}}""");
+
+    // What the cells of a grid look like drawn, pixel by pixel through the public mapping: the colour of the
+    // cell in row y * width + x, as four bytes, which is what a picture read back holds (PngImage).
+    private static byte[] TheColoursOf(long[] cells)
+    {
+        var lowest = cells.Min();
+        var highest = cells.Max();
+        var pixels = new byte[cells.Length * BytesAPixelRead];
+        for (var cell = 0; cell < cells.Length; cell++)
+        {
+            var colour = FieldRamp.ColourOf(cells[cell], lowest, highest);
+            pixels[cell * BytesAPixelRead] = colour.Red;
+            pixels[(cell * BytesAPixelRead) + 1] = colour.Green;
+            pixels[(cell * BytesAPixelRead) + 2] = colour.Blue;
+            pixels[(cell * BytesAPixelRead) + 3] = Opaque;
+        }
+
+        return pixels;
+    }
+
     private static string ThePathIn(JsonDocument answered) =>
         answered.RootElement.GetProperty("result").GetProperty("path").GetString()!;
 
@@ -479,6 +612,28 @@ public class ServeCommandTests
     }
 
     private static int[] IdsOf(int client) => [.. Enumerable.Range(client + 1, StepsEach)];
+
+    // One serve driven through the same sequence of requests: step, snapshot, run-to, a picture, step. The
+    // world ends at TicksOfTheSequence, and the hash and the tick it ends at are what the caller compares.
+    private (string Hash, int Tick) TheStateAfterTheSequence(string scenario)
+    {
+        using var serving = StartServing(scenario, TheMod);
+        using var client = ControlCaller.ConnectTo(serving.Folder);
+
+        _ = client.Call("world:step");
+        _ = client.Call("world:snapshot", id: 2);
+        _ = client.Call("world:run-to", id: 3, arguments: TheTick(TicksOfTheSequence - 1));
+        _ = client.Call(
+            "world:field-image",
+            id: 4,
+            arguments: TheColumnOf(FloorModule.Floor.ToString(), FloorModule.WarmthColumn));
+        _ = client.Call("world:step", id: 5);
+        _ = client.Call("world:snapshot", id: 6);
+
+        using var answered = JsonDocument.Parse(client.Call("world:state-hash", id: 7));
+        var result = answered.RootElement.GetProperty("result");
+        return (result.GetProperty("stateHash").GetString()!, result.GetProperty("tick").GetInt32());
+    }
 
     private static string StateHashOf(ControlClient client)
     {
@@ -516,6 +671,8 @@ public class ServeCommandTests
         OperatingSystem.IsWindows()
             ? [WindowsIdentity.GetCurrent().Name]
             : [nameof(UnixFileMode.UserRead)];
+
+    private static ModuleCatalog TheMod => new(() => new FloorModule());
 
     private Serving StartServing(string scenario) => StartServing(scenario, ModuleCatalog.OfTheEngine);
 
