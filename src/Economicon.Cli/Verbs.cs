@@ -46,6 +46,24 @@ internal static class Verbs
                 ? BenchCommand.Run(options, host.Output, host.Error, host.Time, machine, host.BenchScenarios)
                 : BenchSuites.Bench(options, host.Output, host.Error, host.Time, BenchmarkHost.OfThisProcess)),
         new(
+            "call",
+            "Asks the world an econ serve is holding to do one thing and prints the JSON it answered. With "
+                + "no method named, lists every method a served world answers and what each of them takes.",
+            "[<method>]",
+            [
+                VerbOption.Alone("--json", "Print the list of methods as JSON instead of as text."),
+                new("--run", "folder", "The run folder of the world to call, instead of the newest one being served."),
+                new("--runs", "folder", "Where run folders are looked for, 'runs' by default."),
+            ],
+            [
+                VerbExit.Ok("the world answered the request"),
+                VerbExit.UsageError(TheCommandLineWasWrong),
+                VerbExit.EngineError(
+                    "no world is being served out of that run folder, or the world answered that the "
+                        + "request failed; the answer says which"),
+            ],
+            (options, host) => CallCommand.Run(options, host.Output, host.Error)),
+        new(
             "content",
             "Loads a set of content packs through the API a game uses and shows what it found: the load "
                 + "order, where one path comes from, the rules the defs carry, and every fault with its place.",
@@ -265,6 +283,9 @@ internal static class Verbs
 
     /// <summary>The verb <c>econ serve</c>, whose own usage line is the table's entry for it.</summary>
     public static CommandVerb Serve => Named("serve")!;
+
+    /// <summary>The verb <c>econ call</c>, whose own usage line is the table's entry for it.</summary>
+    public static CommandVerb Call => Named("call")!;
 
     /// <summary>The verb <c>econ sweep</c>, whose own usage line is the table's entry for it.</summary>
     public static CommandVerb Sweep => Named("sweep")!;

@@ -22,10 +22,6 @@ public class ServeCommandTests
     // (RunCommandTests says the same of a run).
     private const string OneThread = "1";
 
-    // Long enough that a busy machine is not called a failure, short enough to stay a fast test: nothing
-    // here waits for it unless the serve is broken.
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
-
     // Requests enough that the host went round its loop a dozen times, each a round trip through two
     // threads and far longer than a tick of this scenario (microseconds): a world answering 0 to every one
     // of them is a world nothing is advancing. Counted rather than timed, so the test asks the same of a
@@ -117,12 +113,12 @@ public class ServeCommandTests
         string first;
         using (var serving = StartServing(path))
         {
-            first = TokenOf(serving.Folder);
+            first = ControlCaller.TokenOf(serving.Folder);
         }
 
         using var second = StartServing(path);
 
-        Assert.That(TokenOf(second.Folder), Is.Not.EqualTo(first));
+        Assert.That(ControlCaller.TokenOf(second.Folder), Is.Not.EqualTo(first));
     }
 
     // The owner's paused start (goal.md, Decisions already made): a served world is built and then waits.
@@ -292,7 +288,7 @@ public class ServeCommandTests
                 Is.False,
                 "the connection file of a serve that ended is gone");
             Assert.That(
-                () => ControlCaller.ConnectTo(address, "whatever", millisecondsToWait: 250),
+                () => ControlClient.ConnectTo(address, "whatever", millisecondsToWait: 250),
                 Throws.Exception,
                 "nothing answers at the address any more");
         });
@@ -300,7 +296,7 @@ public class ServeCommandTests
 
     // Every tick the world was seen at while it was asked and asked again, each once: one entry, 0, is a
     // world that stood still.
-    private static int[] TheTicksAnsweredOver(ControlCaller client, int requests)
+    private static int[] TheTicksAnsweredOver(ControlClient client, int requests)
     {
         var seen = new int[requests];
         for (var request = 0; request < requests; request++)
@@ -316,7 +312,7 @@ public class ServeCommandTests
         FormattableString.Invariant($$"""{"jsonrpc":"2.0","id":{{id}},"result":{{result}}}""");
 
     // Alternating sends, nothing read in between, so the host is holding requests from both at once.
-    private static void SendStepsInTurns(ControlCaller first, ControlCaller second, int each)
+    private static void SendStepsInTurns(ControlClient first, ControlClient second, int each)
     {
         for (var turn = 1; turn <= each; turn++)
         {
@@ -325,7 +321,7 @@ public class ServeCommandTests
         }
     }
 
-    private static (int[] Ids, int[] Ticks) AnswersTo(ControlCaller client, int howMany)
+    private static (int[] Ids, int[] Ticks) AnswersTo(ControlClient client, int howMany)
     {
         var ids = new int[howMany];
         var ticks = new int[howMany];
@@ -341,16 +337,10 @@ public class ServeCommandTests
 
     private static int[] IdsOf(int client) => [.. Enumerable.Range(client + 1, StepsEach)];
 
-    private static string StateHashOf(ControlCaller client)
+    private static string StateHashOf(ControlClient client)
     {
         using var hashed = JsonDocument.Parse(client.Call("world:state-hash", id: int.MaxValue - 1));
         return hashed.RootElement.GetProperty("result").GetProperty("stateHash").GetString()!;
-    }
-
-    private static string TokenOf(string runFolder)
-    {
-        using var file = JsonDocument.Parse(ControlCaller.ConnectionFileIn(runFolder));
-        return file.RootElement.GetProperty("token").GetString()!;
     }
 
     // Windows keeps a list of rules on the file; Linux and macOS keep a mode, which is read back as the
@@ -388,88 +378,4 @@ public class ServeCommandTests
 
     private Serving StartServing(string scenario, ModuleCatalog catalog) => Serving.Start(
         ["serve", scenario, "--runs", _runs.Path, "--threads", OneThread], _runs, new FakeClock(Now), catalog);
-
-    /// <summary>
-    /// One <c>econ serve</c> running on a thread of its own, as it runs in a shell: a test drives it as a
-    /// client and reads its exit code once a stop request has ended it.
-    /// </summary>
-    private sealed class Serving : IDisposable
-    {
-        private readonly Thread _thread;
-        private readonly StringWriter _written = new();
-        private readonly StringWriter _problems = new();
-        private int _exitCode = -1;
-
-        private Serving(string[] options, TimeProvider time, ModuleCatalog catalog) =>
-            _thread = new Thread(() =>
-                _exitCode = Program.Run(options, _written, _problems, time, catalog))
-            {
-                IsBackground = true,
-                Name = "econ serve under test",
-            };
-
-        /// <summary>The run folder this serve wrote its connection file into.</summary>
-        public string Folder { get; private set; } = string.Empty;
-
-        public string Problems => _problems.ToString();
-
-        public static Serving Start(string[] options, RunsFolder runs, TimeProvider time, ModuleCatalog catalog)
-        {
-            // The run folders that were there already: a second serve in the same runs folder has to find
-            // the run it started itself, not the one a serve before it left behind.
-            var before = runs.Runs().ToHashSet(StringComparer.Ordinal);
-            var serving = new Serving(options, time, catalog);
-            serving._thread.Start();
-            serving.Folder = serving.WaitForTheConnectionFile(runs, before);
-            return serving;
-        }
-
-        /// <summary>The exit code the serve left, once the stop request it was sent has ended it.</summary>
-        public int WaitForItToEnd()
-        {
-            if (!_thread.Join(Patience))
-            {
-                throw new TimeoutException($"econ serve did not end. It said: {_problems}");
-            }
-
-            return _exitCode;
-        }
-
-        public void Dispose()
-        {
-            if (_thread.IsAlive)
-            {
-                StopIt();
-            }
-
-            _written.Dispose();
-            _problems.Dispose();
-        }
-
-        // So a test that failed before it stopped the serve does not leave a world holding its run folder.
-        private void StopIt()
-        {
-            using (var client = ControlCaller.ConnectTo(Folder))
-            {
-                _ = client.Call("host:stop", id: int.MaxValue);
-            }
-
-            _ = _thread.Join(Patience);
-        }
-
-        private string WaitForTheConnectionFile(RunsFolder runs, HashSet<string> before)
-        {
-            string? folder = null;
-            if (!SpinWait.SpinUntil(() => (folder = TheServedFolderIn(runs, before)) is not null, Patience))
-            {
-                throw new TimeoutException($"econ serve wrote no connection file. It said: {_problems}");
-            }
-
-            return folder!;
-        }
-
-        private static string? TheServedFolderIn(RunsFolder runs, HashSet<string> before) =>
-            runs.Runs().FirstOrDefault(
-                run => !before.Contains(run) && File.Exists(Path.Combine(run, ConnectionFile.Name)));
-    }
 }

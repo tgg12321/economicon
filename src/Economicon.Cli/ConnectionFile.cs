@@ -36,8 +36,47 @@ internal sealed record ConnectionFile(int FormatVersion, string RunId, string En
     // half-written file.
     private const string WhileItIsWritten = Name + ".writing";
 
+    // Windows publishes a file by renaming it into place and withdraws it by unlinking it, and for the
+    // moment either takes, the name is there and opening it says the file is in use by another process
+    // (measured: 2,267 of 20,000 reads of a file renamed into place and deleted again, progress.md T3). A
+    // reader waits that moment out, and no longer: a name that stays unreadable is a world not being served,
+    // which a client is told at once rather than after a wait.
+    private static readonly TimeSpan WhileAServeHoldsIt = TimeSpan.FromMilliseconds(250);
+
     /// <summary>A token of this run's own, which no other run of this or any other scenario shares.</summary>
     public static string NewToken() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(TokenBytes));
+
+    /// <summary>
+    /// The file in this run folder, or null when there is none to read: no world is being served out of it.
+    /// </summary>
+    /// <exception cref="JsonException">The file is there but is not this format.</exception>
+    public static ConnectionFile? ReadFrom(string runFolder)
+    {
+        var path = Path.Combine(runFolder, Name);
+        string? text = null;
+        return SpinWait.SpinUntil(() => (text = TheFileIfItOpens(path)) is not null, WhileAServeHoldsIt)
+            ? JsonSerializer.Deserialize(text!, EconJsonContext.Default.ConnectionFile)
+            : null;
+    }
+
+    /// <summary>
+    /// The run folder of the newest world being served out of <paramref name="runsFolder"/>, or null when
+    /// none of its runs holds a connection file. Run folders are named for the second their run started, so
+    /// the greatest name is the newest run; two serves of the same second are told apart by the folder's own
+    /// random digits, and by naming the run folder outright.
+    /// </summary>
+    public static string? NewestServedIn(string runsFolder)
+    {
+        if (!Directory.Exists(runsFolder))
+        {
+            return null;
+        }
+
+        return Directory.EnumerateDirectories(runsFolder)
+            .Where(run => File.Exists(Path.Combine(run, Name)))
+            .OrderByDescending(Path.GetFileName, StringComparer.Ordinal)
+            .FirstOrDefault();
+    }
 
     /// <summary>
     /// Writes the file into <paramref name="folder"/>, readable by nobody but the user serving the world:
@@ -70,6 +109,18 @@ internal sealed record ConnectionFile(int FormatVersion, string RunId, string En
         ArgumentNullException.ThrowIfNull(folder);
 
         File.Delete(folder.PathOf(Name));
+    }
+
+    private static string? TheFileIfItOpens(string path)
+    {
+        try
+        {
+            return File.ReadAllText(path);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
     }
 
     private static FileStream CreateForTheCurrentUserOnly(string path)

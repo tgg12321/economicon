@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+using System.IO.Pipes;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+
+namespace Economicon.Cli;
+
+/// <summary>
+/// The client side of the control API: it connects to the address a connection file names, sends one
+/// request carrying that run's token and reads the response the host framed back
+/// (docs/design/2026-12-04-engine-design.md, section 9). <see cref="CallCommand"/> is how a shell reaches it.
+/// </summary>
+internal sealed class ControlClient : IDisposable
+{
+    /// <summary>
+    /// How long to wait for the address to answer. The listener is already accepting when its connection
+    /// file appears, so a wait here means the file outlived the serve that wrote it; a second is far longer
+    /// than a connection to a listening endpoint takes, even on a loaded machine.
+    /// </summary>
+    public const int ConnectPatienceMilliseconds = 1_000;
+
+    private const string PipeAddress = "pipe://";
+
+    // The response header is the one Content-Length line, as the request's is (ControlRequestReader).
+    private const int HeaderByteLimit = 256;
+
+    // A bound on what the client will allocate for one answer, so a length a host never meant to send is
+    // refused rather than reserved. Far above any answer the served methods give (tens of bytes) and above a
+    // bounded listing of a store (.claude/rules/visibility.md), which is what grows this.
+    private const int ContentByteLimit = 1 << 20;
+
+    private const string LengthHeader = "Content-Length: ";
+
+    private readonly Stream _stream;
+    private readonly string _token;
+
+    private ControlClient(Stream stream, string token)
+    {
+        _stream = stream;
+        _token = token;
+    }
+
+    /// <summary>
+    /// Connects to this address, which may be one no host serves any more: a connection file is left behind
+    /// by a serve that died without clearing up.
+    /// </summary>
+    /// <exception cref="IOException">Nothing answered at the address, or the connection failed.</exception>
+    public static ControlClient ConnectTo(
+        string endpoint, string token, int millisecondsToWait = ConnectPatienceMilliseconds) =>
+        new(Connect(endpoint, millisecondsToWait), token);
+
+    /// <summary>Sends this request and reads the response to it, as the text of its JSON.</summary>
+    /// <exception cref="IOException">The exchange failed, or the host framed something that is not a response.</exception>
+    public string Call(string method, int id = 1)
+    {
+        Send(method, id);
+        return Receive();
+    }
+
+    /// <summary>Sends a request without waiting for its response, so two clients can have one in flight at once.</summary>
+    public void Send(string method, int id)
+    {
+        var content = Encoding.UTF8.GetBytes(FormattableString.Invariant(
+            $$"""{"jsonrpc":"2.0","id":{{id}},"method":"{{method}}"}"""));
+        var header = Encoding.UTF8.GetBytes(FormattableString.Invariant(
+            $"{LengthHeader}{content.Length}\r\nToken: {_token}\r\n\r\n"));
+        _stream.Write(header);
+        _stream.Write(content);
+        _stream.Flush();
+    }
+
+    /// <summary>Reads one framed response, as the text of its JSON.</summary>
+    public string Receive()
+    {
+        var content = new byte[TheContentLength(TheHeader())];
+        _stream.ReadExactly(content);
+        return Encoding.UTF8.GetString(content);
+    }
+
+    public void Dispose() => _stream.Dispose();
+
+    private string TheHeader()
+    {
+        var header = new StringBuilder();
+        while (!header.ToString().EndsWith("\r\n\r\n", StringComparison.Ordinal))
+        {
+            if (header.Length == HeaderByteLimit)
+            {
+                throw new IOException(
+                    $"The host's answer had no header in its first {HeaderByteLimit} bytes: '{header}'.");
+            }
+
+            header.Append((char)OneByte());
+        }
+
+        return header.ToString();
+    }
+
+    private static int TheContentLength(string header)
+    {
+        var line = header.Split("\r\n", StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault(line => line.StartsWith(LengthHeader, StringComparison.Ordinal))
+            ?? throw new IOException($"The host's answer carried no length: '{header.ReplaceLineEndings(" ")}'.");
+
+        if (!int.TryParse(line[LengthHeader.Length..], CultureInfo.InvariantCulture, out var length)
+            || length < 0
+            || length > ContentByteLimit)
+        {
+            throw new IOException(
+                $"The host's answer claimed a length of '{line[LengthHeader.Length..]}', "
+                + $"which is not a length up to {ContentByteLimit} bytes.");
+        }
+
+        return length;
+    }
+
+    private byte OneByte()
+    {
+        var read = _stream.ReadByte();
+        if (read < 0)
+        {
+            throw new EndOfStreamException("The served world closed the connection before it answered.");
+        }
+
+        return (byte)read;
+    }
+
+    // The two addresses a listener binds: a named pipe on Windows, loopback on Linux and macOS (T1). Every
+    // way the connection can fail is answered as one IOException, because the caller tells a shell the same
+    // thing however it failed: nothing is being served there now.
+    private static Stream Connect(string endpoint, int millisecondsToWait)
+    {
+        try
+        {
+            return endpoint.StartsWith(PipeAddress, StringComparison.Ordinal)
+                ? ThePipeAt(endpoint, millisecondsToWait)
+                : TheLoopbackPortAt(endpoint);
+        }
+        catch (TimeoutException nobodyAnswered)
+        {
+            throw new IOException(
+                $"Nothing answered at '{endpoint}' within {millisecondsToWait} ms.", nobodyAnswered);
+        }
+        catch (SocketException refused)
+        {
+            throw new IOException($"Nothing answered at '{endpoint}': {refused.Message}", refused);
+        }
+    }
+
+    private static NamedPipeClientStream ThePipeAt(string endpoint, int millisecondsToWait)
+    {
+        // Asynchronous, or Windows serializes a write against a read on the same handle and both sides
+        // of an in-flight request block (work/m2-control-api/progress.md, T2).
+        var client = new NamedPipeClientStream(
+            ".",
+            endpoint[PipeAddress.Length..],
+            PipeDirection.InOut,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        client.Connect(millisecondsToWait);
+        return client;
+    }
+
+    private static NetworkStream TheLoopbackPortAt(string endpoint)
+    {
+        var port = int.Parse(endpoint[(endpoint.LastIndexOf(':') + 1)..], CultureInfo.InvariantCulture);
+        var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        socket.Connect(new IPEndPoint(IPAddress.Loopback, port));
+        return new NetworkStream(socket, ownsSocket: true);
+    }
+}
