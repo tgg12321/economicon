@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Economicon.Core;
+
+/// <summary>What a <see cref="StateQuery"/> names, which is what answering it reads.</summary>
+public enum StateQueryShape
+{
+    /// <summary>Every row of one store, a page at a time.</summary>
+    Store,
+
+    /// <summary>One row of a store, named by its index or by the entity whose component it is.</summary>
+    Row,
+
+    /// <summary>One field of one row, which is the one shape that names a single value.</summary>
+    Field,
+
+    /// <summary>One entity, in every component it is in.</summary>
+    Entity,
+
+    /// <summary>One metric series, over the ticks that were sampled.</summary>
+    Series,
+}

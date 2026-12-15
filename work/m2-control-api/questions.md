@@ -14,7 +14,7 @@
 - **Wait for `main`** (recommended): the owner merges `goal/m2-queries-watches` (after answering its own parked question); T8 and T9 then merge `main` into this branch and build on reviewed code. Cost: T8 and T9 idle until then; T1-T7 cover the other six *Done when* items meanwhile.
 - **Merge `goal/m2-queries-watches` into `goal/m2-control-api`**: unblocks immediately, but carries another goal's unreviewed, owner-unapproved work into this branch, so this goal's adversary round and pull request would cover both, and a later change to that work on `main` would have to be reconciled.
 - **Drop query, watch and the `econ inspect` cross-check from this goal**: breaks the epic's item 13 and the goal's headline *Done when*, and the methods would need a follow-up goal. Not recommended.
-**Answer:** Wait for main (recommended), decided by the orchestrator 2026-12-15 under the owner's order to decide and log rather than wait on him. m2-queries-watches is finishing now; the orchestrator merges it to main and then merges main into this branch. Keep T8/T9 blocked until main has it; work the other tasks meanwhile.
+**Answer:** Wait for main (recommended), decided by the orchestrator 2026-12-15 under the owner's order to decide and log rather than wait on him. m2-queries-watches is finishing now; the orchestrator merges it to main and then merges main into this branch. Keep T8/T9 blocked until main has it; work the other tasks meanwhile. **Resolved 2026-12-15:** m2-queries-watches is on main and main is merged into this branch; T8/T9 unblocked.
 
 ## A1 (T2, 2026-12-15): A request is framed by a length header, and carries its token there too
 **Question:** what frames a request on the stream, and where does the run's token travel?

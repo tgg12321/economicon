@@ -100,6 +100,19 @@ internal static class ReportJson
     {
         writer.WriteStartObject("settings");
         writer.WriteNumber("checkpointInterval", settings.CheckpointInterval);
+
+        // What the file said, which may be nothing: the interval the world really checked at is in the
+        // report's own invariants section, where the count of the checks that ran is.
+        if (settings.CheckInterval is { } interval)
+        {
+            writer.WriteNumber("checkInterval", interval);
+        }
+        else
+        {
+            writer.WriteNull("checkInterval");
+        }
+
+        writer.WriteNumber("bundleLogLines", settings.BundleLogLines);
         writer.WriteNumber("hitchBudgetMicroseconds", settings.HitchBudgetMicroseconds);
         writer.WriteNumber("hitchLimit", settings.HitchLimit);
         writer.WriteNumber("pageSize", settings.PageSize);

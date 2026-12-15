@@ -92,17 +92,7 @@ public sealed partial class WorldBuilder
                 $"A world's chunk size must be 1 element or more, not {ChunkSize}."));
         }
 
-        if (CheckpointInterval < 1)
-        {
-            throw new WorldLoadException(FormattableString.Invariant(
-                $"A world must record its stores' hashes every 1 or more ticks, not {CheckpointInterval}."));
-        }
-
-        if (StoreHashInterval < 1)
-        {
-            throw new WorldLoadException(FormattableString.Invariant(
-                $"A world must take a store's hash every 1 or more ticks, not {StoreHashInterval}."));
-        }
+        RefuseIntervalsNoWorldCanHave();
 
         if (StartingEntityRows < 0)
         {
@@ -122,6 +112,12 @@ public sealed partial class WorldBuilder
                 $"A world's hash trail must keep at least one hash tick, not {HashTickCapacity}."));
         }
 
+        if (WatchedChangeCapacity < 1)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world's watches must keep at least one change, not {WatchedChangeCapacity}."));
+        }
+
         if (EventCapacity < 0)
         {
             throw new WorldLoadException(FormattableString.Invariant(
@@ -129,6 +125,28 @@ public sealed partial class WorldBuilder
         }
 
         RefuseACommandQueueNoWorldCanHave();
+    }
+
+    // How often the world checks its rules, records its checkpoints and hashes a store.
+    private void RefuseIntervalsNoWorldCanHave()
+    {
+        if (CheckInterval is < 0)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world's check interval is a number of ticks, 0 for one that never checks, not {CheckInterval}."));
+        }
+
+        if (CheckpointInterval < 1)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world must record its stores' hashes every 1 or more ticks, not {CheckpointInterval}."));
+        }
+
+        if (StoreHashInterval < 1)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world must take a store's hash every 1 or more ticks, not {StoreHashInterval}."));
+        }
     }
 
     // None is a queue too: a world built to take no commands refuses every one as it would a full queue's.

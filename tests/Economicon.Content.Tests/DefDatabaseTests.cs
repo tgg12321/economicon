@@ -8,7 +8,6 @@ using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using Economicon.Core;
-using Economicon.Core.Tests;
 using Economicon.Core.Tests.Jobs;
 using Economicon.Testing;
 using NUnit.Framework;

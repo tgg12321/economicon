@@ -20,7 +20,10 @@ public class HelpCommandTests
     private const int EngineError = 3;
 
     // Every option econ run takes, in the order its usage line writes them.
-    private static readonly string[] TheRunVerbsOptions = ["--hitches", "--json", "--no-hitches", "--runs", "--threads", "--trace"];
+    private static readonly string[] TheRunVerbsOptions = [
+        "--from", "--hitches", "--json", "--no-hitches", "--runs", "--snapshot", "--threads", "--trace",
+        "--watch",
+    ];
 
     private static readonly string[] TheServeVerbsOptions =
         ["--hitches", "--json", "--no-hitches", "--runs", "--threads", "--trace"];
@@ -122,6 +125,30 @@ public class HelpCommandTests
     }
 
     /// <summary>
+    /// The options a picture of a store's column is asked for with, each with the argument it takes and the
+    /// exit code a store or a column no picture can be drawn from leaves: what an agent reads before it
+    /// draws one (.claude/rules/visibility.md).
+    /// </summary>
+    [Test]
+    public void Help_WithJson_GivesTheInspectVerbThePictureOptionsAndWhatARefusalExitsWith()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        var inspect = TheVerbNamed(output, "inspect");
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                inspect.GetProperty("options").EnumerateArray()
+                    .Where(option => option.GetProperty("name").GetString() is "--image" or "--column")
+                    .Select(option => (
+                        option.GetProperty("name").GetString(), option.GetProperty("argument").GetString())),
+                Is.EqualTo(new[] { ("--image", "file"), ("--column", "index") }));
+            Assert.That(ExitCodesOf(inspect), Does.Contain(ExitCode.NothingInTheSnapshot));
+            Assert.That(MeaningOf(inspect, ExitCode.NothingInTheSnapshot), Does.Contain("picture"));
+        });
+    }
+
+    /// <summary>
     /// The file formats this goal defines, each with the version its files carry, so a tool that reads a run
     /// knows which format it is about to read before it opens one.
     /// </summary>
@@ -140,11 +167,41 @@ public class HelpCommandTests
         {
             ("commands.ecmd", CommandLogWriter.Format, "docs/formats/command-log-file.md"),
             ("control.json", ConnectionFile.Format, "docs/formats/connection-file.md"),
+            ("failure.ebun", FailureBundleWriter.Format, "docs/formats/failure-bundle-file.md"),
             ("replay.erpl", ReplayWriter.Format, "docs/formats/replay-file.md"),
             ("report.json", RunReport.Format, "docs/formats/report-file.md"),
             ("scenario file", ScenarioFile.Format, "docs/formats/scenario-file.md"),
             ("sweep report.json", SweepReport.Format, "docs/formats/sweep-report-file.md"),
         }));
+    }
+
+    /// <summary>
+    /// Every form a state query takes, so an agent writing a claim or a query learns them from the binary
+    /// itself rather than from the code (.claude/rules/visibility.md).
+    /// </summary>
+    [Test]
+    public void Help_WithJson_ListsEveryFormAStateQueryTakesAndWhereTheyAreDocumented()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        var query = TheAnswer(output).GetProperty("stateQuery");
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                query.GetProperty("forms").EnumerateArray().Select(form => form.GetString()),
+                Is.EqualTo(StateQuery.Forms));
+            Assert.That(
+                query.GetProperty("documented").GetString(), Is.EqualTo("docs/formats/state-query.md"));
+        });
+    }
+
+    // A person reading plain help sees the same forms, beside the file formats they are written in.
+    [Test]
+    public void Help_WithoutJson_PrintsEveryFormAStateQueryTakes()
+    {
+        TheBinary(["help"], out var output, out _);
+
+        Assert.That(output, Does.Contain(StateQuery.Form).And.Contain(StateQuery.SeriesForm));
     }
 
     // Without --json the same facts are printed for a person to read: every verb with its options and the
@@ -214,6 +271,32 @@ public class HelpCommandTests
         Assert.That(means, Does.Contain("engine version").And.Contain("module list"));
     }
 
+    /// <summary>
+    /// <c>econ replay</c> takes a failure bundle as well as a replay, so help says so where a reader looks
+    /// for what the verb takes, and says what each end of a bundled failure leaves the shell: the failure
+    /// coming back as it did, and the engine error that was bundled.
+    /// </summary>
+    [Test]
+    public void Help_WithJson_SaysReplayAlsoPlaysAFailureBundleBack()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        var replay = TheVerbNamed(output, "replay");
+        var failed = MeansOf(replay, ExitCode.ScenarioFailed);
+        Assert.Multiple(() =>
+        {
+            Assert.That(replay.GetProperty("takes").GetString(), Does.Contain("bundle"));
+            Assert.That(replay.GetProperty("summary").GetString(), Does.Contain("bundle"));
+            Assert.That(failed, Does.Contain("bundle"));
+            Assert.That(MeansOf(replay, ExitCode.EngineError), Does.Contain("bundle"));
+        });
+    }
+
+    private static string MeansOf(JsonElement verb, int code) => verb.GetProperty("exitCodes")
+        .EnumerateArray()
+        .Single(entry => entry.GetProperty("code").GetInt32() == code)
+        .GetProperty("means").GetString()!;
+
     private static JsonElement TheVerbNamed(string json, string verb) => VerbsOf(json)
         .Single(entry => string.Equals(entry.GetProperty("name").GetString(), verb, StringComparison.Ordinal));
 
@@ -227,6 +310,12 @@ public class HelpCommandTests
         .. TheVerbNamed(json, verb)
             .GetProperty("options").EnumerateArray().Select(option => option.GetProperty("name").GetString()!),
     ];
+
+    // What the verb says it leaves this code behind for.
+    private static string MeaningOf(JsonElement verb, int code) =>
+        verb.GetProperty("exitCodes").EnumerateArray()
+            .Single(listed => listed.GetProperty("code").GetInt32() == code)
+            .GetProperty("means").GetString()!;
 
     private static int[] ExitCodesOf(JsonElement verb) =>
         [.. verb.GetProperty("exitCodes").EnumerateArray().Select(code => code.GetProperty("code").GetInt32())];

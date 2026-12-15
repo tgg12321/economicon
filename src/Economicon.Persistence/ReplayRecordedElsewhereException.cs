@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
+
 namespace Economicon.Persistence;
 
 /// <summary>
@@ -36,4 +38,11 @@ public sealed class ReplayRecordedElsewhereException(string message, Exception? 
             Recorded = recorded,
             Here = here,
         };
+
+    /// <summary>The refusal of a run recorded on engine behaviour this build does not have.</summary>
+    internal static ReplayRecordedElsewhereException OfTheEngineVersion(int recorded, int here) =>
+        Of(
+            "engine version",
+            recorded.ToString(CultureInfo.InvariantCulture),
+            here.ToString(CultureInfo.InvariantCulture));
 }

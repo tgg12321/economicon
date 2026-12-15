@@ -13,11 +13,13 @@ namespace Economicon.Persistence;
 /// (work/m2-snapshots/questions.md, A1).
 /// </summary>
 /// <remarks>
-/// The parts, in the order a writer of this snapshot writes them: the tick, the world seed, the ID table,
-/// every store in the world's own store order (each as its ID, its written mark and its byte form), then the
-/// queued commands in apply order (each as its type, player slot, target tick, sequence and payload bytes).
-/// The stores come after the table because the table names them, and the queued commands last because they
-/// are the only part whose length a tick changes.
+/// The parts, in the order a writer of this snapshot writes them: the store directory (where each store's
+/// byte form sits and how long it is), the tick, the world seed, the ID table, every store in the world's own
+/// store order (each as its written mark, its length and its byte form), then the queued commands in apply
+/// order (each as its type, player slot, target tick, sequence and payload bytes). The directory comes first
+/// because the ID table behind it carries no total length, so the first store's offset is what tells a reader
+/// how far the parts in front of the stores go. The stores come after the table because the table names them,
+/// and the queued commands last because they are the only part whose length a tick changes.
 /// </remarks>
 public sealed partial class WorldSnapshot : ISavedWorldState
 {

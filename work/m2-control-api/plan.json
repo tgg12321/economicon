@@ -117,7 +117,7 @@
       ],
       "depends": ["T5"],
       "passes": false,
-      "blocked_by": "Q1"
+      "blocked_by": null
     },
     {
       "id": "T9",
@@ -128,7 +128,7 @@
       ],
       "depends": ["T6", "T8"],
       "passes": false,
-      "blocked_by": "Q1"
+      "blocked_by": null
     }
   ]
 }

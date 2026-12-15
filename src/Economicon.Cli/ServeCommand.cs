@@ -24,11 +24,12 @@ internal static class ServeCommand
         }
 
         ScenarioFile scenario;
-        IModule[] modules;
         try
         {
             scenario = ScenarioFile.ReadFrom(line.Scenario);
-            modules = catalog.Build(scenario);
+            // Looked up and not made: a scenario naming a module the catalog has not is refused before a
+            // run folder exists, as econ run refuses it.
+            catalog.RefuseWhatItHasNot(scenario);
         }
         catch (InvalidOperationException refused)
         {
@@ -36,11 +37,11 @@ internal static class ServeCommand
             return ExitCode.UsageError;
         }
 
-        return ServeTheScenario(scenario, modules, line, output, error, time);
+        return ServeTheScenario(scenario, catalog, line, output, error, time);
     }
 
     private static int ServeTheScenario(
-        ScenarioFile scenario, IModule[] modules, RunOptions line, TextWriter output, TextWriter error,
+        ScenarioFile scenario, ModuleCatalog catalog, RunOptions line, TextWriter output, TextWriter error,
         TimeProvider time)
     {
         using var jobs = new JobScheduler(line.JobThreads ?? scenario.Settings.WorkerThreads ?? JobThreads.Default);
@@ -52,7 +53,7 @@ internal static class ServeCommand
         try
         {
             run = ScenarioRun.Start(
-                scenario, modules, folder, time, jobs, line.WritesTrace, line.CapturesHitches);
+                scenario, catalog, folder, time, jobs, line.WritesTrace, line.CapturesHitches);
         }
         catch (WorldLoadException cannotLoad)
         {

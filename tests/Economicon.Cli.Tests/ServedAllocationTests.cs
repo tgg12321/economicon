@@ -40,7 +40,7 @@ public class ServedAllocationTests
         using var jobs = new JobScheduler(threadCount: 1);
         using var error = new StringWriter();
         using var run = ScenarioRun.Start(
-            scenario, ModuleCatalog.OfTheEngine.Build(scenario), RunFolder.New(runs.Path, TimeProvider.System),
+            scenario, ModuleCatalog.OfTheEngine, RunFolder.New(runs.Path, TimeProvider.System),
             TimeProvider.System, jobs, writesTrace: false, capturesHitches: false);
         using var served = new ServedWorld(run, error);
         var listening = served.OpenTheServe();
