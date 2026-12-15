@@ -12,6 +12,12 @@ namespace Economicon.Cli;
 /// </summary>
 internal sealed record RunError(long Tick, string System, string Module, string Message)
 {
+    /// <summary>The world's fault, or a host failure outside the world's tick.</summary>
+    public static RunError Of(long tick, World world, Exception failure) =>
+        world.Fault is { } fault
+            ? new RunError(fault.Tick, fault.Source.ToString(), fault.Module.ToString(), fault.ErrorMessage)
+            : new RunError(tick, "", "", failure.Message);
+
     /// <summary>
     /// What a system of <paramref name="world"/> threw on <paramref name="tick"/>. Which system that was is
     /// the one whose ID the world set on <paramref name="log"/> when it started it, which it leaves there
