@@ -126,3 +126,34 @@ run's rules. The report file is the complete record either way, as its format al
 `metrics`.
 **To change it later:** `RunInvariants` and `RunBrokenRules` would take a skip count, and `RunOptions` an
 option to carry it. No report field would move.
+
+## A8 (T8, 2026-12-14): A bundle names its failure in four plain strings and a tick, not a closed kind
+**Question:** goal.md asks that a bundle hold "the failure" without saying what a failure is in the file.
+Invariants, claims and engine errors each carry different fields (`InvariantFailure` has a rule, a source and
+a module; a claim has a selector, an expected and an actual value; an error has a system and a message).
+What does the bundle's head hold?
+**Options:** (a) a chunk kind per sort of failure, each with its own fields, which is exact but needs a new
+chunk kind and a new reader branch for every later sort; (b) one shape for all three - a kind string, the
+tick, a name, a source, a module and a message (`BundledFailure`) - with the names empty where a sort has
+none, which costs a claim's expected and actual values their own fields (they go in the message, as the
+report already prints them) and makes the kind open.
+**Chosen:** (b). The kind is a string and not an enum, so a later sort of failure needs no format change and
+no reader change, which is the same rule the moddability guidance puts on content; the head is also fixed in
+shape, so a reader that refuses a bundle reads only its opening bytes. The run's `report.json` remains the
+complete record of every failure with every field, and the bundle's head is the one failure it was made for.
+**To change it later:** a new chunk kind holding the extra fields, written beside the head and ignored by an
+older reader. No existing field would move.
+
+## A9 (T8, 2026-12-14): Playing a run back checks its rules unless the bundler turns them off
+**Question:** the world re-simulated at bundle time plays the very ticks whose rule broke. Checking the rules
+again would break them again, and the exception would escape the bundler. Should playback check rules?
+**Options:** (a) make `ReplayWorldHost` never check rules, which would make `econ replay` unable to prove a
+replayed run breaks the same rules the recorded one did - the thing a replay is for; (b) keep checking by
+default and let the bundler alone turn it off (`ReplayWorldHost.ChecksRules`, default true, with the check
+interval forced to never where it is false), so the re-simulation reaches the tick before the failure and
+takes the world's hashes from the same arithmetic the run used.
+**Chosen:** (b). The hashes a bundle compares are the state hashes, not the checks, so turning the checks off
+changes nothing a bundle reads, and a test shows the re-simulated hashes equal the run's at every checkpoint
+up to the failure.
+**To change it later:** one init property on `ReplayWorldHost` and the line in `ScenarioRun.Bundle.cs` that
+sets it. No file format would move.

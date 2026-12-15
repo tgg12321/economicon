@@ -1059,3 +1059,121 @@ git-ignored `tmp/t7/` and is not committed.
 binary reader, and none of that is on `main` yet (there is no `replay` verb in `Verbs.cs` and
 `Economicon.Persistence` holds no code). Every task that needs nothing new now passes, so the goal waits on
 those sibling lanes landing rather than on anything here.
+
+## T8 - Failure bundles from `econ run` and `econ sweep` (2026-12-14)
+
+`origin/main` with the replay, snapshot and bounds-checked byte reader work was merged in first (see the
+merge note above), which is what unblocked this task. A run that fails in a tick now leaves one file beside
+its report holding everything needed to look at that failure again, and each failed world of a sweep leaves
+its own.
+
+**The bundle's file layout and name** (acceptance 1). The file is `failure.ebun` in the run's own folder
+(`RunFiles.Bundle`), beside `replay.erpl`, `log.jsonl`, `commands.ecmd` and `report.json`. It is written with
+the binary format's own writer, `Economicon.Core`'s `ByteWriter`, through `FailureBundleWriter.Write`, and
+read back with `ByteReader` through `FailureBundle.ReadFrom`. Little-endian; `u32 + bytes` is a byte count
+then that many, which is how `ByteWriter` writes a string:
+
+```
+head, once, identity first so a refusal needs only the opening bytes
+  bytes        "EBUN"
+  u8           format version, 1
+  u32          simulation version
+  u32 + bytes  run ID (the folder's name)
+  u32 + bytes  scenario, as pack:name
+  u32 + bytes  failure kind: "invariant", "claim" or "error"
+  i64          the tick it happened in
+  u32 + bytes  the rule, the claim's selector or the system that failed
+  u32 + bytes  where it was registered
+  u32 + bytes  the module it belongs to
+  u32 + bytes  what the failure said
+  i64          how many lines the run's log held in all
+then chunks to the end of the file, each
+  u8           kind: 1 replay stretch, 2 snapshot stretch, 3 one log line, 4 one checkpoint,
+               5 the difference a re-simulation found
+  u32 + bytes  the chunk's bytes
+```
+
+Replay chunks joined in order are `replay.erpl` byte for byte; snapshot chunks joined in order are the bytes
+a `SavedWorld` reads from; a log chunk is one line without its newline; a checkpoint chunk is an `i64` tick
+and a `u64` hash; a difference chunk is an `i64` tick and two `u64` hashes, the run's then the
+re-simulation's, written only where they parted. The writer copies the replay and the snapshot at 256 KiB a
+chunk, a size of its own and not the caller's. The full format doc is `docs/formats/failure-bundle-file.md`,
+beside the replay's; `docs/formats/report-file.md` and `sweep-report-file.md` gained the bundle each of them
+now names.
+
+**What changed.** `Economicon.Persistence` gained the format itself (`FailureBundleFormat`,
+`FailureBundleWriter`, `FailureBundle`, `FailureBundleContents`, `BundledFailure`, `FailureBundleReadLimits`)
+and `FileChunks`, which is the chunked copy both the writer and the reader use. `Economicon.Cli` gained
+`ScenarioRun.Bundle.cs`, which picks the run's first failure (lowest tick; claims, then broken rules, then
+errors on a tie), re-simulates the world before it and writes the file, plus `BundledRun` and
+`RunReport.Bundle.cs` for what `report.json` says of it. The sweep carries each world's bundle through
+`SweptWorld`, counts them in `SweepTotals.Bundled` and names them in each world row of the page.
+
+**The world in the bundle is played again, not kept** (acceptance 3 and 4). `TheWorldBeforeTheFailure` builds
+a fresh world from the run's own replay and plays exactly the ticks before the failing one, with
+`ReplayWorldHost.ChecksRules = false` so a rule that broke is not broken a second time, then snapshots it. A
+failure on tick 0 plays no ticks and bundles the world as built. The run itself keeps no snapshot, so a run
+that never fails pays nothing: `_reSimulations` is 0 for a passing run and 1 for a failing one, and
+`report.json` carries it.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: **green in 66.8 s** (build 29.0 s, fast tests 30.1 s,
+guard scan 7.7 s). Key tests: `FailureBundleTests`
+`ReadFrom_OfABundleOfAFailedRun_GivesBackEveryPartThatWasPutIn` reads the replay, the snapshot, the log lines
+with their total and the hash trail back out of a written bundle, beside
+`ReadFrom_OfABundleOfAFailureAtTickZero_HoldsTheWorldAsItWasBuilt` and
+`ReadFrom_OfABundleWhoseRunWasNotReSimulatedAlike_SaysSoWithBothHashes`. `RunBundleTests`
+`Run_OfAScenarioWhoseRuleBreaks_BundlesTheBrokenRuleWithTheRunItBelongsTo`,
+`Run_OfAScenarioFailingAClaimBeforeItsRuleBroke_BundlesTheClaim_AndReportsBothFailures`,
+`Report_OfARunWhoseRuleBroke_NamesTheBundleAndWhatItCost`,
+`Run_OfAScenarioThatHeld_WritesNoBundle_AndReSimulatesNothing`,
+`Run_OfAScenarioHashedEveryTick_BundlesTheWorldTheFailingTickWasHanded`,
+`Run_OfAScenarioWhoseFirstTickBreaksItsRule_BundlesTheWorldAsItWasBuilt`,
+`Run_OfAModuleThatDriftsOnItsSecondBuild_SaysSoInTheBundle_AndKeepsTheRunsOwnExitCode` (a test-only
+`DriftingModule` whose system writes `context.Tick + offset` into a store, with a different offset on the
+second build), and `SweepCommandTests`
+`Sweep_WhoseWorldsFailedTheirClaims_BundlesEachOfThem_AndSaysSoInThePage`. 56 of 56 `Economicon.Cli.Tests`
+fast tests pass.
+
+**What was looked at through the CLI.** A throwaway scenario in git-ignored `tmp/t8-look/` claiming a state
+hash of zeros at tick 2 of a 5-tick run: `econ run` printed `Ran 'look:breaks': 5 of 5 ticks of 11 systems,
+seed 1. Fail.` with `Claim 'hash' at tick 2: expected 0000000000000000, was e4f564b215f1ab88`, and left a
+3,304-byte `failure.ebun` beside the other four files, with `report.json` carrying
+`"bundle": {"file": "failure.ebun", "milliseconds": 57, "reSimulations": 1, "checkpointsCompared": 2,
+"difference": null}`. The same scenario with no claims left no `failure.ebun` at all and a bundle of
+`{"file": null, "milliseconds": 0, "reSimulations": 0, ...}`. `econ sweep --seeds 1..3 --json` printed
+`"totals":{"worlds":3,"passed":0,"failed":3,"errored":0,"bundled":3,"pass":false}` with `"bundle":
+"failure.ebun"` on each listed world and `"worlds":{"total":3,"skipped":0,"limit":20}`, and all three
+`seed-N/failure.ebun` files were on disk. The scratch folder was deleted afterwards.
+
+**A red gate that was not this task's, fixed first** (`eb15d8ae`). The seven gamepad fixtures of
+`Economicon.Platform.WindowAndInput.Tests` were red on this PC and green on CI: they read SDL's process-wide
+device list, so the DualSense plugged into the owner's machine arrived in the input state beside the pad the
+fixture injected. Each fixture now turns off the backends that read a real pad before its `App` starts SDL
+(`OnlyInjectedPads`). It has to happen per `App` and not once per process, which a probe measured: disposing
+the last `App` calls `SDL_Quit`, which clears every hint SDL holds, so a second `App` in one process lists
+the DualSense again. 94 of 94 input tests pass with the controller still plugged in.
+
+**Notes for review.**
+
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt` changed: the bundle's own public surface
+  (`FailureBundle`, `FailureBundleWriter`, `FailureBundleContents`, `BundledFailure`,
+  `FailureBundleReadLimits`, `FailureBundleFormat`) is declared, which is the format a game or a tool reads a
+  bundle with.
+- `tests/Economicon.Cli.Tests/RunsFolder.cs` changed: its `Dispose` refused to delete a run folder holding a
+  file it did not know, and `failure.ebun` is a new one.
+- `tests/Economicon.Cli.Tests/RunReportTests.cs` changed: the report's field list gained `bundle`, which this
+  task adds to `report.json`.
+- A test was renamed: `Scenarios_ThatRunAWorld_BuildItNotToCheckStoreAccess` is gone because `ScenarioRun`
+  now takes a `ModuleCatalog` rather than built modules (so the run and the re-simulation build the same
+  modules from one list), and the behaviour it checked is covered where the catalog is handed over.
+
+**Follow-ups noticed** (none earns a task):
+
+- If a re-simulation throws rather than drifting - a module that fails only on its second build -
+  `BundleTheFirstFailure` throws out of `Finish`, so the run reports an engine error instead of its own
+  failure. Nothing in the repo reaches that: a module that throws on the second build and not the first does
+  not exist, and the drift case acceptance 5 names is tested. Catching it and saying so in the bundle would
+  be the shape.
+- `FailureBundle.ReadFrom` reads the whole bundle, including every replay and snapshot byte, into memory. A
+  reader that only wants the failure and the trail pays for the world too. T9 reads bundles from the CLI and
+  is where a header-only read would pay off, if it needs one.

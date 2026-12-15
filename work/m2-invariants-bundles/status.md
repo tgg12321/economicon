@@ -1,3 +1,3 @@
-**Now:** A broken rule stops a run with a clear report; packaging a failure waits on other work
-**Health:** slowed
-**Updated:** 2026-12-11T05:10:00Z
+**Now:** A failed run now leaves one file holding everything needed to look at that failure again
+**Health:** on-track
+**Updated:** 2026-12-15T02:07:05Z
