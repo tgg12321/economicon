@@ -2217,3 +2217,22 @@ stands.
   clock while this was written, on the same GPU the scenario renders on). Rather than record a number taken
   under that load, the summary asks the owner to run the one command himself once he is not playing. No task:
   the budget is provisional by goal.md's own rule and its quiet measurement already passes.
+
+### Follow-up noticed at finish: a sixth test still reads the PC's own pad
+
+The fast check the stop gate runs at the end of this session went red once on
+`InputBindingTests.Action_BoundToAGamepadAxisThatIsMoved_ReadsHowFarItIsPushed`: it pushed its injected pad's
+left stick to -1 and read 1, exactly full travel the other way. `InputBindings.ReadInto` resolves an axis
+binding over every pad in the frame's state and keeps the furthest pushed, so the owner's real controller,
+held hard right in his game, answered for the action. The test passed on its own immediately afterwards
+(`dotnet test --filter Action_BoundToAGamepadAxisThatIsMoved`: 1 passed, 111 ms), and the full gate that this
+goal finished on was green over the whole suite.
+
+`fix: read only the pads a test plugged in, not the PC's` (this session, earlier) fixed the five tests of
+`GamepadInputTests` and `InputStateJsonTests` that counted pads; this one cannot be fixed the same way,
+because it asserts on a value that `InputBindings.Resolve` merges across pads before the test can see it. The
+options are a test-side way to keep real devices out of the fixture's SDL (hints or environment variables per
+Windows backend - fragile, platform-specific, and only verifiable while the owner happens to be pushing a
+stick) or a seam that resolves bindings from one device. The second is how the engine behaves for players
+(local co-op, who drives a bound action), so it is the owner's call, not this goal's: recorded as a follow-up
+for the input goal, not a task here. Nothing in m4-text's *Done when* reaches it.

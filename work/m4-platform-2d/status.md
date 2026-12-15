@@ -1,3 +1,3 @@
-**Now:** Drawing pictures on screen is with you; pictures that mods can replace is next
+**Now:** Text on screen is with you too; shapes in bulk and their colours are next
 **Health:** on-track
-**Updated:** 2026-12-12T17:05:00Z
+**Updated:** 2026-12-15T01:40:00Z
