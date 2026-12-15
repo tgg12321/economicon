@@ -1328,3 +1328,19 @@ and notes `[Platform]` as a review item (`scripts/check.ps1:180`).
 
 Fast check green in 31.0s (build 8.4s, tests 19.8s, guard scan 2.8s). No new "Notes for review": the three
 listed are the ones reasoned at T1, T2, T7 and T14.
+
+CI on the branch head (run 49637028785, commit ddf3df3e) confirms the fix on an elevated runner:
+`Start_NamesTheCurrentUserAndNobodyElseInItsAccessRulesOrElseReportsItIsLoopbackOnly` no longer appears among
+the windows-latest failures, and neither does `Call_CarryingATokenThatIsNotThisRuns_SaysTheTokenWasWhatWasWrong_AndExitsWithTheEngineCode`,
+which had raced on `control.json` in run 49613161185. ubuntu-latest and native-aot are green; macos-latest was
+cancelled by the hosted queue. The one remaining windows-latest failure is T16's subject,
+`Stop_WhileAClientHoldsTheConnectionFileOpen_FinishesTheRun_AndTakesTheFileWithIt`
+(`control.json` still on disk after the run, `tests/Economicon.Quality.Tests/EconProcessTests.cs:159`), and
+`compare-trails` fails only because it needs every job's artifact. So acceptance item 4 is met for this test and
+the job turns green when T16 lands.
+
+Follow-up noticed (not T15's): the fast check went red once on this loaded PC with
+`NoTestFileButTheSampleDataPacksOwn_NamesOne` at 4.4s against the 3s fast-tier budget (the same run built in
+89.8s against 10.3s when the machine was quiet, and the test passed in the re-run). The test reads the sample
+packs off disk, so it is I/O-bound and will trip the budget again whenever the owner is playing; it belongs in
+`[Category("Slow")]` or should stop touching disk. Nothing in this goal reaches it.
