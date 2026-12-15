@@ -27,9 +27,16 @@ public class RunBundleTests
     // Hashed every tick, so the run records a checkpoint of every tick the world it bundles played.
     private const string EveryTick = "\"checkpointInterval\": 1";
 
+    // The run failed in a tick, which is what it leaves the shell whether or not its bundle came out whole.
+    private const int ScenarioFailed = 1;
+
     private const string TheMod = "testmod:mod";
     private const string TheRule = "testmod:within-capacity";
     private const string TheScenario = "test:bundles";
+
+    // The drifting module as a scenario names it, beside the two the workshop scenario already has.
+    private const string TheDriftingModule =
+        ",\n    { \"id\": \"" + DriftingModule.Named + "\", \"version\": \"1.0.0\" }";
 
     // A hash no world of this scenario reaches, so the claim about it is a failure of the tick it names.
     private const string NoWorldsHash = "0000000000000000";
@@ -212,6 +219,39 @@ public class RunBundleTests
         });
     }
 
+    /// <summary>
+    /// A run whose world does not come out the same twice: the bundle says which checkpoint the world
+    /// played again did not match and both hashes of it, while the run's own exit code stays what the run
+    /// itself came to. What an agent must not get is a run reported as an engine error because bundling it
+    /// found the drift.
+    /// </summary>
+    [Test]
+    public void Run_OfAModuleThatDriftsOnItsSecondBuild_SaysSoInTheBundle_AndKeepsTheRunsOwnExitCode()
+    {
+        var path = _scenarios.Write(TheWorkshopScenario(settings: EveryTick, modules: TheDriftingModule));
+        var builds = 0;
+
+        var exitCode = RunTheVerb(path, TheDriftingCatalog(() => builds++), out _, out _);
+
+        var bundle = TheBundle();
+        var difference = TheBundleOfTheReport().GetProperty("difference");
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ScenarioFailed), "the run's own exit code");
+            Assert.That(bundle.Failure.Tick, Is.EqualTo(TheTickTheRuleBreaks), "the failure it is a bundle of");
+            Assert.That(bundle.Difference?.Tick, Is.Zero, "the first checkpoint that did not match");
+            Assert.That(
+                bundle.Difference?.Recorded,
+                Is.Not.EqualTo(bundle.Difference?.Played),
+                "the run's hash of it beside the hash the world played again reached");
+            Assert.That(difference.GetProperty("tick").GetInt64(), Is.Zero, "the same tick in the report");
+            Assert.That(
+                difference.GetProperty("recorded").GetString(),
+                Is.Not.EqualTo(difference.GetProperty("played").GetString()).And.Not.Null,
+                "and the same two hashes");
+        });
+    }
+
     private static ulong TheRunsHashAt(FailureBundle bundle, long tick) =>
         bundle.HashTrail.Single(entry => entry.Tick == tick).Hash;
 
@@ -223,19 +263,28 @@ public class RunBundleTests
             () => new DiagModule(),
             () => new TestMod.WorkshopModule { Capacity = capacity });
 
+    // The workshop's catalog with the drifting module beside it, built with whatever offset the test's own
+    // count of the builds hands it: the run's world gets one offset and the world bundling plays again gets
+    // the next.
+    private static ModuleCatalog TheDriftingCatalog(Func<long> offset) =>
+        new(
+            () => new DiagModule(),
+            () => new TestMod.WorkshopModule { Capacity = Capacity },
+            () => new DriftingModule(offset()));
+
     private static string TheHashClaim(int tick) =>
         $$"""{ "hash": "{{NoWorldsHash}}", "tick": {{tick.ToString(null as IFormatProvider)}} }""";
 
     // The mod's workshop beside the engine module it depends on, with whichever claims and settings the
     // test needs.
-    private static string TheWorkshopScenario(string claims = "", string settings = "") =>
+    private static string TheWorkshopScenario(string claims = "", string settings = "", string modules = "") =>
         $$"""
         {
           "formatVersion": 2,
           "name": "{{TheScenario}}",
           "modules": [
             { "id": "diag:load", "version": "1.0.0" },
-            { "id": "{{TheMod}}", "version": "2.1.0" }
+            { "id": "{{TheMod}}", "version": "2.1.0" }{{modules}}
           ],
           "seed": 7,
           "ticks": {{Ticks}},
