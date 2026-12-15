@@ -1,3 +1,3 @@
-**Now:** Planned in 10 steps; starting with the save file's own shape
+**Now:** The save file's shape is settled and a world writes one; 1 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-15T20:13:10Z
+**Updated:** 2026-12-15T20:48:39Z

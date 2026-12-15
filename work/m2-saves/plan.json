@@ -24,7 +24,7 @@
         "The save's byte form is frozen in a `.verified.*` golden, `econ help --json` lists the save format among the file formats with its version, and that golden is updated too; both golden changes have a one-line reason in progress.md."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
