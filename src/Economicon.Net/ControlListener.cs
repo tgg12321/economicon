@@ -92,7 +92,8 @@ public sealed class ControlListener : IDisposable
 
     /// <summary>
     /// Waits for the next client on this machine and gives the stream that carries its bytes, which the
-    /// caller owns and disposes. Several may be waited for and held at once.
+    /// caller owns and disposes. Connections stay open alongside each other, but one host waits for one client
+    /// at a time: a second call before the first finishes would take the same pipe instance as the first.
     /// </summary>
     public async Task<Stream> AcceptAsync(CancellationToken cancellationToken)
     {
