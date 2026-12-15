@@ -141,3 +141,22 @@ test against.
 two tests build a group of exactly that many peers each claiming the largest module list a claim can carry.
 **To change it later:** One constant and the inbox capacity beside it. Raising it past 28 needs the claims to
 be drained as they arrive rather than after all are sent, which the T5 handshake would do anyway.
+
+## A12 (T5, 2026-12-15): A run of several copies answers on screen and writes no run folder
+**Question:** goal.md leaves what a peered run answers with to the agents. What does `econ run --peers` write,
+what happens to the options that name a run folder, and what fields does its JSON carry?
+**Options:** (a) Answer only on the output stream and write no run folder: the point of the mode is comparing
+the peers' state as they go, not keeping one peer's artefacts, and there is no honest single folder for N
+worlds. `--runs` and `--hitches` then only name where a folder would go and are ignored, while `--trace` asks
+for a file that folder would hold and is refused as a usage error (exit 2). (b) Write one run folder per peer:
+N folders per run, a naming scheme to invent, and nothing in the goal reads them. (c) Write the ordering
+peer's folder only: looks like a solo run's output but silently drops the other peers, which is exactly the
+thing a peered run exists to show.
+**Chosen:** (a). The JSON is `PeeredRunSummary`: scenario, pass, peers, turnDelay, seed, ticksRun, ticks,
+systems, checkpointsCompared, checkpointsAgreed, mismatches (tick, peer, store, expected, found), claims (one
+entry per peer holding the same `RunClaims` a solo run prints) and errors (the peer plus the tick, system,
+module and message a solo run's error carries). A refused start prints `PeersRefused` instead, opening with
+`pass: false`, as a refused playback does.
+**To change it later:** Writing folders would need a folder layout for N peers and a name per peer; the JSON
+is covered by one golden, so adding a field is a golden update, while renaming one would break tools that
+already read it.

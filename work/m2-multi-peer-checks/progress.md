@@ -425,3 +425,73 @@ job threads; the diag run wrote `20261215-071512-a8f659`).
   `SessionStartClaim.MostBytes` would do: the buffer is four times the largest claim, once per peer at start.
 - Draining each claim as it arrives instead of after all are sent would lift `MostPeers` past the inbox's 28;
   the T5 handshake is where that belongs, with the T3 follow-up about moving the claim out of the constructor.
+
+## 2026-12-15 - T5: econ run --peers, its exit codes, JSON and help entry
+
+`econ run <scenario> --peers N` plays the scenario as N in-process peers of one game at turn delay 2,
+comparing every peer's state hashes store by store at each checkpoint, instead of writing a run folder.
+`ScenarioPeers` gained `MostPeers = 8` (A3), `TurnDelay`, `SystemCount` and an error boundary: a system that
+throws ends the group's run and is reported as `PeerError` (the peer, then the tick, system, module and
+message that `ScenarioRun` already reports for a single world, through a shared `RunError.Of`). The peer is
+found as the first world still on the tick that was running, since a world that threw never left it.
+`RunCommand` parses `--peers`, refuses a count outside 2 to 8 before reading the file (exit 2) and `--trace`
+with it (exit 2, a peered run writes no run folder to hold a trace), then prints either lines for a person or
+`PeeredRunSummary` for a tool: scenario, pass, peers, turn delay, seed, ticks run, systems, checkpoints
+compared, whether they agreed, the mismatches (tick, peer, store, expected, found), every peer's claims and
+any engine errors. A start the engine refuses prints its line on the error stream and `PeersRefused` on the
+output stream, as a refused playback does, and exits 3. `SayWhatDidNotHold` now takes an optional peer, so a
+solo run's output is byte-identical to before.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` - GREEN in 75.9s (build 46.0s, tests (fast) 27.9s,
+guard scan 2.0s). `dotnet test tests/Economicon.Cli.Tests` (whole project, slow tests included): Passed! -
+Failed: 0, Passed: 1251, Skipped: 0, Total: 1251, 14 m 44 s - which is criterion 5, that `econ run` without
+`--peers` behaves exactly as today, including its goldens. `RunPeersTests`: 16 passed, 172 ms, covering each
+criterion - `Run_WithPeers_PlaysTheScenarioAsThatManyPeers` (exit 0 when every checkpoint agrees),
+`Run_WithPeersWhoseStateParts_FailsNamingTheTickPeerAndStore` (exit 1),
+`Run_WithPeersWhoseClaimDidNotHold_Fails` (exit 1), `Run_WithPeersWhoseSystemThrew_SaysWhereAndStops`
+(exit 3), `Run_WithPeersClaimingOtherModules_RefusesTheRun` (exit 3), `Run_WithTooFewPeers_` /
+`Run_WithTooManyPeers_SaysWhatOneRunPlays` (exit 2), `Run_WithPeersAndTrace_RefusesBoth` (exit 2), and four
+`--json` tests ending in the golden `RunPeersJson`. `HelpCommandTests`: 29 passed - the run verb's option list
+now holds `--peers`.
+
+**The tests bite.** Dropping the peer from `PeerError` fails the engine-error test on which peer is named;
+returning 1 instead of 3 for an engine error fails it on the code; printing the refusal only to the error
+stream fails the refusal's JSON test; leaving `--trace` through writes a run folder a peered run has no path
+for and fails the trace test; adding `--peers` without the `Verbs.cs` entry fails
+`Help_WithJson_GivesTheRunVerbEveryOptionItTakes`.
+
+**Looked at:** `econ run scenarios/turn-order.json --peers 4` - `Ran 'engine:turn-order' as 4 peers at turn
+delay 2: 6 of 6 ticks of 1 systems, seed 1. Pass.` / `Compared 6 checkpoints of every peer's state: they
+agree.`, exit 0; the same with `--json` on one line, with `"peers":4,"turnDelay":2`,
+`"checkpointsCompared":6,"checkpointsAgreed":true`, four claims entries (6 claims each, 0 failed) and empty
+mismatches and errors. With `--runs` pointed at a fresh folder, no folder was written at all, which is what
+the JSON says. `--peers 9` printed `Cannot run as 9 peers: econ run --peers plays a scenario as 2 to 8
+peers.` (exit 2) and `--peers 2 --trace` printed `Cannot run as peers with --trace: a peered run writes no run
+folder to hold a trace.` (exit 2). `econ help --json` lists `--peers count` in the run verb with its means
+text and the widened exit texts for 0, 1 and 3.
+
+**Routine choices (one line each).**
+
+- Chose parsing `--peers` in `RunCommand` over `RunOptions`: `RunOptions` is shared with `econ sweep`, which
+  plays no peers.
+- Chose checking the count before reading the scenario file over after: a usage error should not depend on a
+  file being readable.
+- Chose stopping the tick loop at the first disagreement over playing to the end: the first divergence is what
+  a person debugs, and later ticks are all downstream of it.
+- Chose ignoring `--runs` and `--hitches` with `--peers` but refusing `--trace`: the first two only name where
+  a run folder would go, while `--trace` asks for a file a peered run never writes.
+- Chose keeping `claims[n].claims.{total,failed,listed}` nested over flattening it: `RunClaims` is then the
+  same shape a solo run prints, so a tool reads one claims type.
+
+**Owner-open files changed:**
+
+- `tests/Economicon.Cli.Tests/RunPeersJson.verified.txt` - new golden, the one line
+  `econ run scenarios/turn-order.json --peers 2 --json` prints; read field by field before committing. It is
+  stable because a peered run writes no run folder and no time into its answer.
+
+**Follow-ups (not tasks):**
+
+- The render smoke tests sit close to the fast tier's 3 s limit on a busy PC (two runs this session came in at
+  3.9 s and 3.0 s before later runs cleared); they would be steadier split or moved.
+- A peered run could report which peer diverged *first* across stores rather than per store; today each
+  mismatch names its own store and the run stops at the tick.
