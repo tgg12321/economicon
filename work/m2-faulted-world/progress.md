@@ -406,3 +406,91 @@ Follow-ups:
 - `scripts/check.ps1` failed once on `NoTestFileButTheSampleDataPacksOwn_NamesOne` taking 3.4s of its 3s
   budget, then passed on the next run with the same code. Nothing in this task touches it; if it fails again on
   a busy machine it wants either less work or `[Category("Slow")]`.
+
+## 2026-12-15 — T7: Prove the fault is not state, costs no allocation and holds core-load's baseline
+
+Nothing in the engine changed: this task is three test files and nothing else (`git diff --stat HEAD~3..HEAD`:
+305 lines, all under `tests/`). What T1 to T5 built had to be shown to cost a world nothing once it has broken
+once - no state kept, no garbage, no slowdown - and each of the five criteria now has a test or a measurement.
+
+**Two broken worlds report the same fault on any thread count**
+(`tests/Economicon.Sim.Tests/WorldFaultDeterminismTests.cs`, four cases:
+`Fault_OfTwoWorldsWhoseSystemThrewTheSameWay_NamesTheSameTickSourceModuleAndError` at 1 and 8 threads, with
+the throw from the system itself and from a chunk job). A world of `FieldsModule(256)` (16 chunks at chunk
+size 16, so the scheduler really has work to hand out) plus a system that throws on tick 3. The fault's tick,
+source, module, error type and message are read into a record and compared three ways: the eight-thread run
+against the one-thread run, a second identical run against the first, and both against the literal expected
+fault. The chunk cases are the ones with something to prove - several chunks can throw at once - and
+`ChunkCall` rethrows the lowest-numbered chunk's exception through `ExceptionDispatchInfo`, so the fault is
+the same however the chunks were spread over the workers.
+
+**A restored world is indistinguishable from one that never broke**
+(`tests/Economicon.Persistence.Tests/FaultedWorldDeterminismTests.cs`, four cases at 1 and 8 threads).
+`Advance_AfterRestoringAWorldThatFaulted_HashesEveryTickLikeAWorldThatNeverFailed`: a world of
+`CoreLoadModule(16, 4, 256)` and `FaultingModule` is advanced to tick 6, snapshotted, broken, restored, and
+run ten more ticks; every hash trail entry of those ten ticks (one per store per tick) and `StateHashNow`
+equal those of a world built the same way that never broke, and of the same run at one thread.
+`BytesOf_AWorldRestoredAfterAFault_AreTheBytesOfAWorldThatNeverFailed` is criterion 3: the snapshot bytes
+taken before the failure, and the snapshot bytes of the world after the restore, are byte-identical to a
+never-failed world's - so no store, state hash, snapshot, save or queued command carries the fault (the
+command queue is in those bytes; `World.Restore` clears and refills it from the snapshot). The restored
+world's bytes have to be taken after the restore, because T3 makes a snapshot of a faulted world refuse.
+
+**Ticks after a fault and a restore allocate nothing**
+(`tests/Economicon.Sim.Tests/WorldAllocationTests.cs`,
+`Advance_OfAWorldFaultedOnceAndRestoredAfterWarmUp_AllocatesNothing`, 1 and 8 threads): a world whose system
+throws the first time it runs tick 0 and never again is broken, restored from a state saved before the throw,
+then warmed up 100 ticks and measured over 500 - exactly 0 bytes, with the tick count and the store's hash
+count asserted afterwards so a skipped tick cannot pass as a quiet one. The existing zero-allocation tests are
+unchanged and green in the check below.
+
+Each of the three was checked for non-vacuity by breaking the code it covers and reverting: the fault's source
+read (`World.Fault.cs`, `var running = NoSystem`) failed all four determinism cases; the restore's
+`store.ReadBytes` failed all four restored-world cases; a `new object()` per tick failed both allocation
+cases.
+
+**core-load against its baseline** (criterion 5; `econ bench engine --json`, Release build of the CLI, inside
+the agent job). Machine: AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 16 logical processors, allowed
+processors 16-31 (mask 0xFFFF0000). Baseline `engine:core-load`: median 2,056,900 ns, 99th percentile
+2,253,500 ns, maximum 2,424,100 ns. No baseline was re-recorded.
+
+| run | median | 99th percentile | maximum | hitches | allocated |
+|-----|--------|-----------------|---------|---------|-----------|
+| 1 (15:41Z) | 1,684,400 ns (-18.1 %) | 1,937,900 ns (-14.0 %) | 2,083,000 ns | 0 | 0 bytes |
+| 2 (15:49Z) | 2,260,400 ns (+9.9 %) | 2,973,600 ns (+32.0 %) | 3,207,200 ns | 0 | 0 bytes |
+
+`engine:core-load` passes in both runs: it is inside the bench's median tolerance (110 % of baseline) both
+times, and inside the 99th percentile tolerance (125 %) in the quiet run. The bench treats a time beyond
+those tolerances as a line for a reader and not a failure by design, because background load alone moves the
+99th percentile about 15 % on this PC (`ScenarioJudgement.cs:22-29`); run 2 was the loaded run. The final
+state hash and all six store hashes of core-load are identical in the two runs
+(`0x6CF0D71E08FB928E`), which is the same-result check the scenario carries.
+
+The suite as a whole reported 27 passed / 11 failed in run 1 and 28 / 10 in run 2, and the failing sets are
+not the same set: `engine:content-read` (+54 % median) and `engine:jobs-load-1-thread` (+80 %) fail only in
+run 2, `engine:command-load`, `engine:core-load-in-session`, `engine:core-load-run-report` and
+`engine:core-load-replay` only in run 1. Every failure is a 99th-percentile or maximum budget, or an
+added-cost comparison against a scenario measured in the same run, and the hitch counts (up to 31 in a run)
+say what moved them. None of them is `engine:core-load`, which is the scenario goal.md's *Performance*
+section names, and none allocated a byte. Telling a real slowdown from the owner's games needs the paired
+mode (`econ bench engine --against main`), which measures both builds alternately; see the follow-up.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 43.2s (build 12.5s, fast tests 27.9s, guard
+scan 2.8s). Its three notes are T2's and T3's, with their reasons in those entries; this task added none.
+
+**Looked at:** `econ bench engine --json` twice, reading `engine:core-load`'s own entry - its median, 99th
+percentile, maximum, hitch count, allocated bytes against bytes allowed, the stored baseline and the lines
+against it, and its final state hash and per-store hashes. That report is the CLI view of criterion 5 and of
+the world's state after 1,000 benchmark ticks.
+
+Chose the public `CoreLoadModule` beside `FaultingModule` for the restored-world tests over a hand-written
+module: the thread-count dimension is only real when systems hand work to the scheduler, and core-load is the
+engine's own scenario for that.
+
+Follow-ups:
+- The engine suite fails 10 to 11 scenarios on their 99th-percentile and maximum budgets on this PC under
+  load, with a different set each run. Nothing in this goal touches most of them. A paired run
+  (`econ bench engine --against main`, 12 pairs over the whole suite, roughly 45 minutes) is the designed way
+  to tell a slowdown from the load; worth doing once when the PC is quiet, not per task.
+- `econ bench` exits 0 on a run with failed scenarios; only the paired mode uses the exit codes design
+  section 9 lists. Worth a look when the bench verb is next touched.

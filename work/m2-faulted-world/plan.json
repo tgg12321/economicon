@@ -104,7 +104,7 @@
         "econ bench of core-load is within the bench's regression tolerance of its stored baseline on the owner's PC, with the numbers and the machine in progress.md and no baseline re-recorded"
       ],
       "depends": ["T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

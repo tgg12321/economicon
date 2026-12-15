@@ -1,3 +1,3 @@
-**Now:** A broken world still shows everything it knows; next, proving it costs nothing to keep
+**Now:** Breaking once costs a world nothing: no leftover state, no garbage, the same speed
 **Health:** on-track
-**Updated:** 2026-12-15T15:28:00Z
+**Updated:** 2026-12-15T15:48:46Z
