@@ -43,7 +43,7 @@ internal static partial class ReplayCommand
         BundledFailure? met;
         try
         {
-            met = TheFailureMet(played, bundle, log);
+            met = TheFailureMet(played, bundle);
         }
         catch (ByteFormatException damaged)
         {
@@ -72,7 +72,7 @@ internal static partial class ReplayCommand
     // boundary a scenario run has around a tick: whatever a system of the engine or of a mod threw is named
     // with its tick, its system and that system's module, never with a stack trace a shell has to read.
     private static BundledFailure? TheFailureMet(
-        ReplayedRun played, FailureBundle bundle, JsonLinesLog log)
+        ReplayedRun played, FailureBundle bundle)
     {
         try
         {
@@ -85,7 +85,7 @@ internal static partial class ReplayCommand
         }
         catch (Exception failure) when (failure is not ByteFormatException)
         {
-            return TheEngineErrorOf(played.World, log.System, failure);
+            return TheEngineErrorOf(played.World, failure);
         }
     }
 
@@ -135,24 +135,13 @@ internal static partial class ReplayCommand
             failure.Module.ToString(),
             failure.Message);
 
-    // An engine error named as a run names it (ScenarioRun.Failures): a rule whose own code threw is the
-    // rule's, and anything else is the system the world was running and that system's module.
-    private static BundledFailure TheEngineErrorOf(World world, string system, Exception failure) =>
-        failure is InvariantThrewException threw
-            ? new BundledFailure(
-                BundledFailure.EngineError,
-                world.Tick,
-                Rule: "",
-                threw.Invariant.ToString(),
-                threw.Module.ToString(),
-                failure.Message)
-            : new BundledFailure(
-                BundledFailure.EngineError,
-                world.Tick,
-                Rule: "",
-                system,
-                ModuleOf(world, system),
-                failure.Message);
+    // The same fault mapping as ScenarioRun.Failures, including engine steps between systems.
+    private static BundledFailure TheEngineErrorOf(World world, Exception failure)
+    {
+        var error = RunError.Of(world.Tick, world, failure);
+        return new BundledFailure(
+            BundledFailure.EngineError, error.Tick, Rule: "", error.System, error.Module, error.Message);
+    }
 
     private static int Answer(
         FailureBundle bundle,

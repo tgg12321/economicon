@@ -335,6 +335,20 @@ public class RunInvariantTests
         });
     }
 
+    [Test]
+    public void Run_WithAnExcessiveBundleLogLineCount_ExitsTwoNamingTheLimit()
+    {
+        var path = _scenarios.Write(TheWorkshopScenario(bundleLogLines: int.MaxValue));
+
+        var exitCode = RunTheVerb(path, TheCatalog(), out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, output), Is.EqualTo((UsageError, string.Empty)));
+            Assert.That(error, Does.Contain("bundleLogLines").And.Contain("10000"));
+        });
+    }
+
     // Both settings are numbers of things, so neither may be negative, and the refusal names the value.
     [TestCase("checkInterval", -1, TestName = "Run_WithACheckIntervalBelowZero_ExitsTwo")]
     [TestCase("bundleLogLines", -1, TestName = "Run_WithABundleLogLineCountBelowZero_ExitsTwo")]

@@ -35,6 +35,9 @@ internal readonly record struct ScenarioSettings(
     /// </summary>
     public const int DefaultBundleLogLines = 100;
 
+    /// <summary>The largest log ring a scenario may allocate for a failure bundle.</summary>
+    public const int MaximumBundleLogLines = 10_000;
+
     /// <summary>
     /// The most entities the world may hold at once, which is what its entity IDs and its archetype tables
     /// are sized by. 1 is the fewest an allocator is built with: a scenario whose modules spawn says how

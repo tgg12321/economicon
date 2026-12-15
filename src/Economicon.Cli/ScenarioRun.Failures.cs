@@ -56,26 +56,10 @@ internal sealed partial class ScenarioRun
     // ends, so a reader of the folder sees the tick that broke as fully as any other.
     private bool TheFailedTick(long tick, Exception failure)
     {
-        _errors.Add(TheErrorOf(tick, failure));
+        _errors.Add(RunError.Of(tick, _world, failure));
         _watches?.TickClosed();
         _log.Flush();
         return false;
-    }
-
-    // What failed, read off the world itself: a tick that did not finish faulted the world, and the fault
-    // names the tick, the system or engine step that was running and the module it belongs to, so the report
-    // and the world's own read cannot disagree (goal.md, Hosts and the CLI agree with the world).
-    private RunError TheErrorOf(long tick, Exception failure)
-    {
-        if (_world.Fault is { } fault)
-        {
-            return new RunError(fault.Tick, fault.Source.ToString(), fault.Module.ToString(), fault.ErrorMessage);
-        }
-
-        // A tick is more than the world's own: the session gathers its turn, records it and applies it back.
-        // A failure there - a replay the disk would not take, say - leaves the world unfaulted and no system
-        // of it running, so the error names the tick and what it said and no system at all.
-        return new RunError(tick, "", "", failure.Message);
     }
 
     // Why a run asked for a snapshot kept none: a tick that did not finish faulted the world, and a faulted
