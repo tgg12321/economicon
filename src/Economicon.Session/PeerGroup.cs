@@ -36,7 +36,9 @@ public sealed class PeerGroup
     internal PeerGroup(World[] worlds, PeerGroupBuilder setup)
     {
         RefuseLogsThatAreNotOnePerPeer(worlds.Length, setup);
+        RefuseModulesThatAreNotOnePerPeer(worlds.Length, setup);
         RefuseWorldsOfDifferentStores(worlds);
+        RefuseWorldsRunningAnAuthorityTierSystem(worlds);
         _worlds = worlds;
         _mismatches = new List<PeerHashMismatch>(worlds.Length - 1);
         SlotCount = setup.SlotCount;
@@ -45,6 +47,7 @@ public sealed class PeerGroup
             worlds.Length,
             PlaySessionBuilder.DefaultMessageByteLimit,
             LoopbackNetwork.DefaultInboxByteCapacity);
+        RefusePeersClaimingOtherModules(network, setup.Modules);
         _peers = new PlaySession[worlds.Length];
         for (var peer = 0; peer < _peers.Length; peer++)
         {
@@ -228,6 +231,64 @@ public sealed class PeerGroup
                         + $"compared store by store."),
                     nameof(worlds));
             }
+        }
+    }
+
+    // A tier A system's results hold on the one machine that ran them (design section 5), so a world running
+    // one cannot be the world every peer of a lockstep game runs. Refused before the sessions are built, which
+    // is before any peer could tick.
+    private static void RefuseWorldsRunningAnAuthorityTierSystem(World[] worlds)
+    {
+        for (var peer = 0; peer < worlds.Length; peer++)
+        {
+            for (var system = 0; system < worlds[peer].SystemCount; system++)
+            {
+                if (worlds[peer].GetSystemTier(system) == SimTier.A)
+                {
+                    throw SessionStartRefusedException.OfASystemsTier(
+                        peer, worlds[peer].GetSystem(system).ToString(), nameof(SimTier.A));
+                }
+            }
+        }
+    }
+
+    // Every peer but the ordering one tells it what it loaded, and the ordering peer compares each claim with
+    // its own: on a real network that is the only way it can know, and the message is read back under the
+    // bounded reader just as it would be off a socket (design section 11). The claims are sent and taken out
+    // of the inbox here, before the sessions exist, so no session ever meets a kind byte it does not know.
+    private static void RefusePeersClaimingOtherModules(
+        LoopbackNetwork network, IReadOnlyList<IReadOnlyList<IModule>> modules)
+    {
+        var ordering = SessionStartClaim.Of(modules[OrderingPeer]);
+        var claim = new ByteWriter(PlaySessionBuilder.DefaultMessageByteLimit);
+        for (var peer = 0; peer < modules.Count; peer++)
+        {
+            if (peer != OrderingPeer)
+            {
+                SessionStartClaim.Write(claim, modules[peer]);
+                network.PeerAt(peer).Send(OrderingPeer, claim.Written);
+            }
+        }
+
+        var inbox = network.PeerAt(OrderingPeer);
+        var message = new byte[inbox.MessageByteLimit];
+        while (inbox.TryReceive(message, out var fromPeer, out var byteCount))
+        {
+            SessionStartClaim.RefuseADifference(
+                fromPeer, ordering, SessionStartClaim.Read(message.AsSpan(0, byteCount)));
+        }
+    }
+
+    private static void RefuseModulesThatAreNotOnePerPeer(int peerCount, PeerGroupBuilder setup)
+    {
+        if (setup.Modules.Count != peerCount)
+        {
+            throw new ArgumentException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The group was given {setup.Modules.Count} module lists over {peerCount} peers, and it "
+                    + $"takes one per peer: each peer claims what it loaded."),
+                nameof(setup));
         }
     }
 

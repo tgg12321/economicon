@@ -158,7 +158,7 @@ internal sealed class PeerGroupTests
     }
 
     private static PeerGroupBuilder Builder(
-        IReadOnlyList<World> worlds,
+        World[] worlds,
         int slotCount = 2,
         int turnDelay = 2,
         IReadOnlyList<CommandLogWriter>? commandLogs = null) =>
@@ -167,8 +167,21 @@ internal sealed class PeerGroupTests
             SlotCount = slotCount,
             TurnDelay = turnDelay,
             CommandTypes = [Plays.PostType],
+            Modules = OneOrdersModulePerPeer(worlds.Length),
             CommandLogs = commandLogs,
         };
+
+    // The one module every peer of these tests loads, which is the claim each peer makes at the start.
+    private static IReadOnlyList<IModule>[] OneOrdersModulePerPeer(int peerCount)
+    {
+        var modules = new IReadOnlyList<IModule>[peerCount];
+        for (var peer = 0; peer < peerCount; peer++)
+        {
+            modules[peer] = [new OrdersModule()];
+        }
+
+        return modules;
+    }
 
     private static PeeredWorlds FourPeers(int slotCount, int turnDelay, bool recordsCommands = false) =>
         new(4, slotCount, turnDelay, recordsCommands);

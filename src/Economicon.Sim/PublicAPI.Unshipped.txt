@@ -74,6 +74,7 @@ Economicon.Sim.World.Advance() -> void
 Economicon.Sim.World.Entities.get -> Economicon.Sim.WorldEntityIds!
 Economicon.Sim.World.GetPhase(int order) -> Economicon.Sim.SystemPhase
 Economicon.Sim.World.GetSystem(int order) -> Economicon.Core.NamespacedId
+Economicon.Sim.World.GetSystemTier(int order) -> Economicon.Core.SimTier?
 Economicon.Sim.World.GetSystemTime(int order, int timedTick) -> long
 Economicon.Sim.World.Log.get -> Economicon.Core.JsonLinesLog!
 Economicon.Sim.World.Metrics.get -> Economicon.Core.MetricSampler!

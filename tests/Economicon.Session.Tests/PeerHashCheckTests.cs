@@ -104,6 +104,7 @@ public class PeerHashCheckTests
             SlotCount = 2,
             TurnDelay = 2,
             CommandTypes = [],
+            Modules = [[new DriftModule()], [new OrdersModule()]],
         };
 
         var refused = Assert.Throws<ArgumentException>(() => setup.Build());
@@ -164,6 +165,7 @@ public class PeerHashCheckTests
             _hosts = new WorldHost[peerCount];
             _workers = new WorkerBytes[peerCount];
             Worlds = new World[peerCount];
+            var modules = new IReadOnlyList<IModule>[peerCount];
             for (var peer = 0; peer < peerCount; peer++)
             {
                 _hosts[peer] = new WorldHost { CheckpointInterval = checkpointInterval };
@@ -173,9 +175,10 @@ public class PeerHashCheckTests
                 _workers[peer] = new WorkerBytes(_hosts[peer].Jobs, threadCount: 1);
                 var drifts = peer == drifting ? at : DriftModule.Never;
                 var drifted = new NamespacedId(store);
-                Worlds[peer] = _hosts[peer].Build(new DriftModule(
+                modules[peer] = [new DriftModule(
                     stockDriftsAt: drifted == DriftModule.StockId ? drifts : DriftModule.Never,
-                    tonsDriftsAt: drifted == DriftModule.TonsId ? drifts : DriftModule.Never));
+                    tonsDriftsAt: drifted == DriftModule.TonsId ? drifts : DriftModule.Never)];
+                Worlds[peer] = _hosts[peer].Build(modules[peer]);
             }
 
             Group = new PeerGroupBuilder(Worlds)
@@ -183,6 +186,7 @@ public class PeerHashCheckTests
                 SlotCount = peerCount,
                 TurnDelay = 2,
                 CommandTypes = [],
+                Modules = modules,
             }.Build();
         }
 

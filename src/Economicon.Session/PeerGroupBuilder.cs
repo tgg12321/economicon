@@ -60,6 +60,14 @@ public sealed class PeerGroupBuilder
     public required IReadOnlyList<NamespacedId> CommandTypes { get; init; }
 
     /// <summary>
+    /// The modules each peer loaded, one list per peer, which is what each peer claims at the start of the
+    /// game. They come from the caller because a world keeps its stores and systems, not the modules and
+    /// versions they came from, and because the content fingerprint that joins the claim later is the host's
+    /// too (work/m2-multi-peer-checks/progress.md, T3).
+    /// </summary>
+    public required IReadOnlyList<IReadOnlyList<IModule>> Modules { get; init; }
+
+    /// <summary>
     /// Where each peer records every command of every turn, or null for a group that records none. One log
     /// per peer: comparing the peers' logs is how a host sees that they applied the same commands.
     /// </summary>
@@ -67,7 +75,12 @@ public sealed class PeerGroupBuilder
 
     /// <summary>Builds the group: one loopback network, and one session per peer over its own world.</summary>
     /// <exception cref="ArgumentException">
-    /// The command logs are neither none nor one per peer.
+    /// The command logs are neither none nor one per peer, the module lists are not one per peer, or a peer
+    /// loaded more modules than a claim carries.
+    /// </exception>
+    /// <exception cref="SessionStartRefusedException">
+    /// A peer's world runs a system of the authority tier, or a peer claims modules the peer that orders the
+    /// turns did not load (design section 8).
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// A slot count, turn delay or capacity no session can be built with

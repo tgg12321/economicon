@@ -121,6 +121,7 @@ internal sealed class ScenarioPeers : IDisposable
         var logs = new JsonLinesLog[peerCount];
         var metrics = new MetricSampler[peerCount];
         var worlds = new World[peerCount];
+        var modules = new IReadOnlyList<IModule>[peerCount];
         var claims = new ScenarioAssertions[peerCount];
         var recorded = recordsCommands ? new MemoryStream[peerCount] : null;
         var recorders = recordsCommands ? new CommandLogWriter[peerCount] : null;
@@ -133,7 +134,8 @@ internal sealed class ScenarioPeers : IDisposable
             {
                 logs[peer] = new JsonLinesLog(Stream.Null, world: peer + 1, LogLevel.Information);
                 metrics[peer] = new MetricSampler(TheLatestTickAlone);
-                worlds[peer] = TheWorldOf(scenario, catalog, time, jobs, logs[peer], metrics[peer], profiler);
+                modules[peer] = catalog.Build(scenario);
+                worlds[peer] = TheWorldOf(modules[peer], scenario, time, jobs, logs[peer], metrics[peer], profiler);
                 claims[peer] = ScenarioAssertions.Over(scenario, worlds[peer]);
                 if (recorded is not null && recorders is not null)
                 {
@@ -147,7 +149,7 @@ internal sealed class ScenarioPeers : IDisposable
             var scripted = ScriptedCommands.Over(scenario, worlds[PeerGroup.OrderingPeer]);
             var peers = new ScenarioPeers(
                 turnDelay, logs, metrics, worlds, claims, recorded, recorders, scripted,
-                TheGroupOf(scenario, turnDelay, worlds, recorders));
+                TheGroupOf(scenario, turnDelay, worlds, modules, recorders));
             peers.SubmitTheOrdersDueAt(peers.TicksRun);
             return peers;
         }
@@ -255,9 +257,9 @@ internal sealed class ScenarioPeers : IDisposable
     }
 
     private static World TheWorldOf(
-        ScenarioFile scenario, ModuleCatalog catalog, TimeProvider time, JobScheduler jobs, JsonLinesLog log,
-        MetricSampler metrics, Profiler profiler) =>
-        new WorldBuilder(catalog.Build(scenario))
+        IReadOnlyList<IModule> modules, ScenarioFile scenario, TimeProvider time, JobScheduler jobs,
+        JsonLinesLog log, MetricSampler metrics, Profiler profiler) =>
+        new WorldBuilder(modules)
         {
             Seed = scenario.Seed,
             Time = time,
@@ -284,12 +286,14 @@ internal sealed class ScenarioPeers : IDisposable
             CommandLogWriter.DefaultBufferByteCapacity);
 
     private static PeerGroup TheGroupOf(
-        ScenarioFile scenario, int turnDelay, World[] worlds, CommandLogWriter[]? recorders) =>
+        ScenarioFile scenario, int turnDelay, World[] worlds, IReadOnlyList<IModule>[] modules,
+        CommandLogWriter[]? recorders) =>
         new PeerGroupBuilder(worlds)
         {
             SlotCount = scenario.Slots,
             TurnDelay = turnDelay,
             CommandTypes = OnePlayerSession.CommandTypesOf(worlds[PeerGroup.OrderingPeer]),
+            Modules = modules,
             CommandLogs = recorders,
         }.Build();
 

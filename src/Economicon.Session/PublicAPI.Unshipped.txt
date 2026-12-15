@@ -75,3 +75,15 @@ static Economicon.Session.PeerHashMismatch.operator !=(Economicon.Session.PeerHa
 static Economicon.Session.PeerHashMismatch.operator ==(Economicon.Session.PeerHashMismatch left, Economicon.Session.PeerHashMismatch right) -> bool
 ~override Economicon.Session.PeerHashMismatch.Equals(object obj) -> bool
 ~override Economicon.Session.PeerHashMismatch.ToString() -> string
+Economicon.Session.PeerGroupBuilder.Modules.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Economicon.Sim.IModule!>!>!
+Economicon.Session.PeerGroupBuilder.Modules.init -> void
+Economicon.Session.SessionStartRefusedException
+Economicon.Session.SessionStartRefusedException.Expected.get -> string?
+Economicon.Session.SessionStartRefusedException.Expected.init -> void
+Economicon.Session.SessionStartRefusedException.Found.get -> string!
+Economicon.Session.SessionStartRefusedException.Found.init -> void
+Economicon.Session.SessionStartRefusedException.Peer.get -> int
+Economicon.Session.SessionStartRefusedException.Peer.init -> void
+Economicon.Session.SessionStartRefusedException.SessionStartRefusedException(string! message) -> void
+Economicon.Session.SessionStartRefusedException.What.get -> string!
+Economicon.Session.SessionStartRefusedException.What.init -> void
