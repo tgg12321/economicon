@@ -23,7 +23,7 @@
         "The same tests show the scenario's assertions passing on every peer."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

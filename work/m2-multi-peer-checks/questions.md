@@ -79,3 +79,22 @@ and the plan would be the record instead of the task that proves it.
 **Chosen:** (a). T4 covers the reader and the fuzz test for whatever T2's choice puts on the wire, so either
 answer is already planned for.
 **To change it later:** Nothing to redo; the records arrive with the tasks.
+
+## A8 (T1, 2026-12-14): Peered runs submit a scenario's orders earlier so the same tick applies them
+**Question:** A scenario writes each order as the tick it follows, and its claims expect the order to apply on
+the tick after that. A command submitted while the world stands at tick W lands on tick W + k, so at k = 2 a
+single-peer run's submission point would push every order one tick late and `turn-order.json`'s last two
+orders past the end of its 6-tick run. Where should a peered run submit them?
+**Options:** (a) Submit k - 1 ticks before the tick the file names, so an order applies on `afterTick + 1` at
+k = 1 and at k = 2 alike, and refuse a turn delay above 2, where the first order would have to be submitted
+before the run begins. (b) Change `scenarios/turn-order.json` to name later ticks: it would be a shipped file
+rewritten to fit a test, and single-peer runs of it would then apply its orders a tick late. (c) Let the
+orders land late at k = 2 and loosen the scenario's claims: weakening a check to get green, which is the
+owner's call.
+**Chosen:** (a). `ScenarioPeers.LongestTurnDelay` is 2 and a higher turn delay is refused with a message that
+says why; `Start_ATurnDelayNoScriptedOrderCouldReach_RefusesTheRun` covers k = 0 and k = 3. The shift is one
+line (`tick + turnDelay - LongestTurnDelay`) and reduces to exactly what single-peer runs already do at k = 1,
+so `ScenarioRun` is untouched and `turn-order.json` is untouched.
+**To change it later:** A peered run at k >= 3 would need the scenario format to say which tick an order
+targets rather than which tick it follows - a format change, a golden and every shipped scenario file. Nothing
+in this goal or its parent asks for k above 2 (goal.md runs k = 2).
