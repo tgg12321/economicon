@@ -71,6 +71,29 @@ public class SnapshotBytesTests
     }
 
     /// <summary>
+    /// A snapshot's own bytes open with a directory saying where each store's byte form sits in them, which
+    /// is what lets a reader take one store's page out of the chunks it sits in without walking the stores
+    /// before it (questions.md, Q26's answer). The bug it catches is a directory whose offsets or lengths are
+    /// off by a store's mark, its length or the directory's own bytes: the bytes an entry points at then hash
+    /// to something other than that store's hash.
+    /// </summary>
+    [Test]
+    public void WriteTo_ASnapshotsBytes_OpenWithADirectoryOfWhereEachStoresBytesSit()
+    {
+        using var host = new SnapshotHost();
+        var bytes = WrittenSnapshot.BytesOf(Advanced(host, FewTicks), MiddlingChunk);
+        var summary = WrittenSnapshot.ReadBack(bytes, MaxChunkBytes, MaxUncompressedBytes).Summary();
+        var uncompressed = WrittenSnapshot.Uncompressed(bytes);
+
+        var entries = WrittenSnapshot.StoreDirectoryIn(uncompressed);
+
+        Assert.That(
+            DirectoryLines(entries, uncompressed),
+            Is.EqualTo(StoreBytesLines(summary)),
+            "every store's byte count and the hash of the bytes the directory points at");
+    }
+
+    /// <summary>
     /// What a host or an agent can see of a snapshot without restoring it. The bug it catches is a summary
     /// that reports the chunked form rather than the world: a store's compressed size in place of its own,
     /// a hash over compressed bytes, or a chunk count that does not match the bytes that were written.
@@ -111,6 +134,30 @@ public class SnapshotBytesTests
         for (var at = 0; at < lines.Length; at++)
         {
             lines[at] = WorldLook.Line(summary.StoreIdAt(at), summary.StoreByteCountAt(at), summary.StoreHashAt(at));
+        }
+
+        return lines;
+    }
+
+    private static string[] DirectoryLines((long At, int Length)[] entries, byte[] uncompressed)
+    {
+        var lines = new string[entries.Length];
+        for (var at = 0; at < lines.Length; at++)
+        {
+            var hash = StateHash.Of(uncompressed.AsSpan((int)entries[at].At, entries[at].Length));
+            lines[at] = FormattableString.Invariant($"{entries[at].Length} bytes, hash {hash:x16}");
+        }
+
+        return lines;
+    }
+
+    private static string[] StoreBytesLines(SnapshotSummary summary)
+    {
+        var lines = new string[summary.StoreCount];
+        for (var at = 0; at < lines.Length; at++)
+        {
+            lines[at] = FormattableString.Invariant(
+                $"{summary.StoreByteCountAt(at)} bytes, hash {summary.StoreHashAt(at):x16}");
         }
 
         return lines;

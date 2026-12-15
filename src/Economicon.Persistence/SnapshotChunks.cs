@@ -20,6 +20,13 @@ namespace Economicon.Persistence;
 /// (work/m2-queries-watches/questions.md, Q26). The cost is a compressor per chunk rather than one a save,
 /// which the owner took over whole-file reads on every query.
 /// </para>
+/// <para>
+/// The uncompressed bytes open with the store directory, in front of the tick: where each store's bytes
+/// start and how many there are. It comes first because the ID table behind it carries no total length, so
+/// the first store's offset is the only thing that tells a reader how far the parts before the stores go
+/// without parsing them. Every chunk but the last holds exactly one chunk's bytes, so an offset in the
+/// directory says which chunk a store's row sits in by division alone.
+/// </para>
 /// </remarks>
 internal static class SnapshotChunks
 {
@@ -30,6 +37,15 @@ internal static class SnapshotChunks
 
     /// <summary>A chunk's uncompressed byte count, its compressed byte count and its hash.</summary>
     internal const int ChunkHeaderBytes = sizeof(uint) + sizeof(uint) + sizeof(ulong);
+
+    /// <summary>A store's own mark and the length of its bytes, in front of the bytes themselves.</summary>
+    internal const int StoreBytesHeaderBytes = sizeof(byte) + sizeof(uint);
+
+    /// <summary>
+    /// A directory entry: where a store's bytes start in the snapshot's uncompressed bytes, as a signed
+    /// 64-bit number, and how many of them there are.
+    /// </summary>
+    internal const int StoreDirectoryEntryBytes = sizeof(long) + sizeof(int);
 
     /// <summary>
     /// The smallest chunk a snapshot may be written at. Small enough that a world of a few hundred bytes is
@@ -64,4 +80,10 @@ internal static class SnapshotChunks
     /// </summary>
     internal static int CompressedBoundOf(int uncompressedBytes) =>
         uncompressedBytes + (uncompressedBytes / 64) + MostBytesACompressorAdds;
+
+    /// <summary>
+    /// The bytes a directory of <paramref name="storeCount"/> stores takes: the count, then an entry each.
+    /// </summary>
+    internal static int StoreDirectoryBytesFor(int storeCount) =>
+        sizeof(uint) + (storeCount * StoreDirectoryEntryBytes);
 }

@@ -27,6 +27,9 @@ internal sealed class SnapshotChunkWriter
     // there can be, because what it holds is the world's own and not input from anywhere: it grows to what
     // this world's ID table takes on the first save and never again.
     private readonly ByteWriter _part = new(Array.MaxLength);
+    // The store directory, built in its own writer because the parts in front of the stores have to be
+    // written first for their byte count, and the directory goes out before them.
+    private readonly ByteWriter _directory = new(Array.MaxLength);
 
     // Each chunk's hash as its eight little-endian bytes, in chunk order: what the end marker's hash is
     // taken over. Little-endian and not the machine's order, because these bytes are in the save.
@@ -97,14 +100,15 @@ internal sealed class SnapshotChunkWriter
         return _measured;
     }
 
-    // The snapshot's parts, in the order WorldSnapshot's own remarks give them: the tick, the seed, the ID
-    // table, every store, then the queued commands.
+    // The snapshot's parts, in the order WorldSnapshot's own remarks give them: the store directory, the
+    // tick, the seed, the ID table, every store, then the queued commands.
     private void AppendTheParts(WorldSnapshot snapshot)
     {
         _part.Clear();
         _part.WriteInt64(snapshot.Tick);
         _part.WriteUInt64(snapshot.Seed.Value);
         snapshot.Ids.WriteBytes(_part);
+        Append(TheStoreDirectoryOf(snapshot, _part.Written.Length));
         Append(_part.Written);
 
         // The store's ID is in the ID table's store section, under this store's place in the world's own
@@ -134,6 +138,25 @@ internal sealed class SnapshotChunkWriter
             Append(_part.Written);
             Append(command.Payload);
         }
+    }
+
+    // Where each store's bytes will sit in the snapshot's uncompressed bytes: the directory itself, then
+    // the parts in front of the stores, then each store's mark and length before its bytes.
+    private ReadOnlySpan<byte> TheStoreDirectoryOf(WorldSnapshot snapshot, int bytesBeforeTheStores)
+    {
+        _directory.Clear();
+        _directory.WriteCount(snapshot.StoreCount);
+        long at = SnapshotChunks.StoreDirectoryBytesFor(snapshot.StoreCount) + bytesBeforeTheStores;
+        for (var store = 0; store < snapshot.StoreCount; store++)
+        {
+            var length = snapshot.GetStore(store).Bytes.Length;
+            at += SnapshotChunks.StoreBytesHeaderBytes;
+            _directory.WriteInt64(at);
+            _directory.WriteInt32(length);
+            at += length;
+        }
+
+        return _directory.Written;
     }
 
     // Bytes into the chunk in hand, emitting it whenever it is full: a store of many chunks' worth is

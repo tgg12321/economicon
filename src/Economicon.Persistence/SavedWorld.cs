@@ -157,6 +157,7 @@ public sealed class SavedWorld : ISavedWorldState
     private static SavedWorld Parsed(byte[] bytes, int byteCount, int[] chunkByteCounts)
     {
         var reader = new ByteReader(bytes.AsSpan(0, byteCount));
+        var directory = ReadTheStoreDirectory(ref reader);
         var tick = reader.ReadInt64("Snapshot.Tick");
         if (tick < 0)
         {
@@ -167,9 +168,46 @@ public sealed class SavedWorld : ISavedWorldState
         var seed = new WorldSeed(reader.ReadUInt64("Snapshot.Seed"));
         var ids = IdTable.Read(ref reader, ByteLimits.DefaultCount, ByteLimits.DefaultCount);
         var stores = ReadTheStores(ref reader, byteCount, StoreSectionOf(ids, byteCount, reader.Remaining));
+        CheckTheStoreDirectory(directory, stores, byteCount, reader.Remaining);
         var commands = ReadTheCommands(ref reader, byteCount);
         reader.ExpectEnd();
         return new SavedWorld(bytes, byteCount, chunkByteCounts, tick, seed, ids, stores, commands);
+    }
+
+    // The directory in front of everything else: where each store's bytes sit, so a reader after one page
+    // can go to the chunks that hold it without reading the stores before it (questions.md, Q26).
+    private static StoreBytesAt[] ReadTheStoreDirectory(ref ByteReader reader)
+    {
+        var directory = new StoreBytesAt[reader.ReadCount(
+            "Snapshot.StoreDirectoryCount", ByteLimits.DefaultCount, SnapshotChunks.StoreDirectoryEntryBytes)];
+        for (var at = 0; at < directory.Length; at++)
+        {
+            var offset = reader.ReadInt64("Snapshot.StoreDirectoryOffset");
+            var length = reader.ReadInt32("Snapshot.StoreDirectoryLength");
+            directory[at] = new StoreBytesAt(offset, length);
+        }
+
+        return directory;
+    }
+
+    // The directory is what a partial read trusts, so a snapshot read in full holds it to the stores it
+    // actually carries: a directory that disagrees with them would send such a read at the wrong bytes.
+    private static void CheckTheStoreDirectory(StoreBytesAt[] directory, SavedStore[] stores, int byteCount, int left)
+    {
+        if (directory.Length != stores.Length)
+        {
+            throw Refused(byteCount, left, "Snapshot.StoreDirectory", FormattableString.Invariant(
+                $"a snapshot's directory has an entry for each of its stores, and this one has {directory.Length} for {stores.Length} stores"));
+        }
+
+        for (var at = 0; at < directory.Length; at++)
+        {
+            if (directory[at].At != stores[at].Offset || directory[at].Length != stores[at].Length)
+            {
+                throw Refused(byteCount, left, "Snapshot.StoreDirectory", FormattableString.Invariant(
+                    $"entry {at} of the directory puts store '{stores[at].Id}' at byte {directory[at].At} over {directory[at].Length} bytes, and it was read at byte {stores[at].Offset} over {stores[at].Length}"));
+            }
+        }
     }
 
     // The section that names the stores, which must number them from 0 upwards with no gap: that is what
