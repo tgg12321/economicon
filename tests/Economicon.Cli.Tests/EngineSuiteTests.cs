@@ -311,7 +311,7 @@ public class EngineSuiteTests
                 CoreLoadRunReport, CoreLoadReplay, WithNoDiagnostics, WithCaptureOff, WithCaptureOn,
                 SweepLoadSolo, SweepLoad,
                 EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad, SpritesLoad,
-                CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff, ArtLoad,
+                ArtLoad, CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff,
             }));
         Assert.That(Named(scenarios, DiagLoad).WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(Named(scenarios, DiagLoad).MeasuredTicks, Is.EqualTo(MeasuredTicks));
