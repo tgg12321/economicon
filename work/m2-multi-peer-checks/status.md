@@ -1,3 +1,3 @@
-**Now:** The false drift warning is fixed; every step of the goal now passes
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-15T12:36:33Z
+**Updated:** 2026-12-15T12:49:00Z
