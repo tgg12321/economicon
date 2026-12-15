@@ -138,6 +138,27 @@ public class PeerHashCheckTests
         });
     }
 
+    [Test]
+    public void Build_WorldsOfDifferentCheckpointIntervals_RefusesTheGroup()
+    {
+        // A world of its own per peer, each from its own host: one host builds one world (WorldHost).
+        using var ordering = new WorldHost { CheckpointInterval = 1 };
+        using var slower = new WorldHost { CheckpointInterval = 5 };
+        var setup = new PeerGroupBuilder([ordering.Build(new DriftModule()), slower.Build(new DriftModule())])
+        {
+            SlotCount = 2,
+            TurnDelay = 2,
+            CommandTypes = [],
+            Modules = [[new DriftModule()], [new DriftModule()]],
+        };
+
+        // Refused at the start, because six ticks of these two worlds reported "mismatch tick 1 peer 1 store
+        // play:stock" where both had recorded tick 0 and tick 5 alone, and agreed at both
+        // (work/m2-multi-peer-checks/progress.md, T9).
+        var refused = Assert.Throws<ArgumentException>(() => setup.Build());
+        Assert.That(refused!.Message, Does.Contain("peer 1").And.Contains("every 5 ticks").And.Contains("every 1,"));
+    }
+
     private static void Run(DriftingPeers peers, int ticks)
     {
         for (var tick = 0; tick < ticks; tick++)

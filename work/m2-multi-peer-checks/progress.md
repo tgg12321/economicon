@@ -818,3 +818,37 @@ hook's fast check on `SamplePackNamesTests.NoTestFileButTheSampleDataPacksOwn_Na
 CI on cbf50c34 (run 49531059652): green on `check`, `multi-peer`, `native-aot` and `compare-trails`, the first
 two on Windows, Linux and macOS. The `../tradegame-game` gate that *Done when* item 9 also asks for has not
 been run yet; it belongs to the finishing session after T9.
+
+## T9 (2026-12-15): refuse peers whose worlds have different checkpoint intervals
+
+Adversary round 1's finding 1, fixed. `PeerGroup` now refuses at construction, beside
+`RefuseWorldsOfDifferentStores` and in the same shape (`ArgumentException`, `nameof(worlds)`), any peer whose
+world's `CheckpointInterval` differs from the ordering peer's, with a message naming the peer and both
+intervals (src/Economicon.Session/PeerGroup.cs:247).
+
+**The probe, before the fix.** A temporary probe built a group through the public `PeerGroupBuilder` from two
+`WorldHost` worlds, both running `DriftModule`, intervals 1 and 5, and advanced six ticks. Today's code
+reported `mismatch tick 1 peer 1 store play:stock`, while peer 1's trail held tick 0 and tick 5 alone and both
+peers' hashes agreed at both of them (peer 0 tick 0 `play:stock` 8167250983752046056 = peer 1 tick 0; peer 0
+tick 5 12360953970143877950 = peer 1 tick 5). A false positive between two provably identical worlds, which is
+a *Done when* item 2 breach. The probe was then inverted into
+`PeerHashCheckTests.Build_WorldsOfDifferentCheckpointIntervals_RefusesTheGroup`, which asserts the refusal and
+fails if the refusal is reverted (the probe passing is exactly that failure).
+
+**Why a refusal and not a skip.** Making `TheFirstStoreThatDiffers` match on `HashTrailEntry.Tick` and skip a
+peer whose trail has no entry at the checkpoint tick would keep the group running while silently comparing
+fewer peers at fewer ticks, which narrows item 2 ("peers that do not differ never report a mismatch") into
+"peers whose checkpoints happen to line up". The comparison already refuses worlds whose stores differ for the
+same reason: a trail that cannot be read side by side is a setup error, not a run-time case. Routine choice,
+one line of evidence: the repo already does it this way one method above.
+
+**Nothing else is reached.** Every caller gives all its peers one interval, so none is refused:
+src/Economicon.Cli/ScenarioPeers.cs:331 takes the scenario's single `settings.checkpointInterval` for every
+peer, and src/Economicon.Cli/CoreLoadPeers.cs:248 pins 1. `TheFirstStoreThatDiffers` is untouched.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 31.2s (build 7.9s, tests (fast) 21.0s, guard
+scan 2.2s), with the same six "Notes for review" lines as before and no new one. `dotnet test
+tests/Economicon.Session.Tests --filter "FullyQualifiedName~PeerHashCheckTests"`: 8 passed, 0 failed.
+
+**Looked at.** `econ run scenarios/turn-order.json --peers 4 --json` still runs clean and unaffected:
+`"checkpointsCompared":6,"checkpointsAgreed":true,"mismatches":[]`, exit 0.

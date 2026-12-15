@@ -47,6 +47,7 @@ public sealed class PeerGroup
         RefuseLogsThatAreNotOnePerPeer(worlds.Length, setup);
         RefuseModulesThatAreNotOnePerPeer(worlds.Length, setup);
         RefuseWorldsOfDifferentStores(worlds);
+        RefuseWorldsOfDifferentCheckpointIntervals(worlds);
         RefuseWorldsRunningAnAuthorityTierSystem(worlds);
         _worlds = worlds;
         _mismatches = new List<PeerHashMismatch>(worlds.Length - 1);
@@ -238,6 +239,29 @@ public sealed class PeerGroup
                         $"The world of peer {peer} holds {theirs.StoreCount} stores where the world of peer "
                         + $"{OrderingPeer} holds {ordering.StoreCount}, so no checkpoint of theirs could be "
                         + $"compared store by store."),
+                    nameof(worlds));
+            }
+        }
+    }
+
+    // A checkpoint is the only tick a world writes its trail at, and the comparison reads each peer's last
+    // StoreCount entries, so peers whose checkpoints fall on other ticks would have one peer's tick compared
+    // against another's: two worlds that agree at every tick they both recorded would be reported as drifted.
+    private static void RefuseWorldsOfDifferentCheckpointIntervals(World[] worlds)
+    {
+        var ordering = worlds[OrderingPeer];
+        for (var peer = 0; peer < worlds.Length; peer++)
+        {
+            if (peer != OrderingPeer && worlds[peer].CheckpointInterval != ordering.CheckpointInterval)
+            {
+                throw new ArgumentException(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The world of peer {peer} records its stores' hashes every "
+                        + $"{worlds[peer].CheckpointInterval} ticks where the world of peer {OrderingPeer} "
+                        + $"records them every {ordering.CheckpointInterval}, so a tick that is a checkpoint "
+                        + $"of one is not a checkpoint of the other and no checkpoint of theirs could be "
+                        + $"compared tick by tick."),
                     nameof(worlds));
             }
         }
