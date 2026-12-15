@@ -3,6 +3,7 @@
 using System.Text.Json;
 using Economicon.Persistence;
 using NUnit.Framework;
+using static Economicon.Cli.Tests.WorkshopScenario;
 
 namespace Economicon.Cli.Tests;
 
@@ -14,13 +15,6 @@ namespace Economicon.Cli.Tests;
 /// </summary>
 public class RunBundleTests
 {
-    private const int Ticks = 6;
-
-    // The workshop builds one widget more than the tick's number, so a workshop with room for three breaks
-    // its rule on the first tick that builds four.
-    private const int Capacity = 3;
-    private const int TheTickTheRuleBreaks = 3;
-
     // A workshop with no room at all breaks its rule on the first widget, so its run fails on tick 0.
     private const int NoRoom = 0;
 
@@ -29,10 +23,6 @@ public class RunBundleTests
 
     // The run failed in a tick, which is what it leaves the shell whether or not its bundle came out whole.
     private const int ScenarioFailed = 1;
-
-    private const string TheMod = "testmod:mod";
-    private const string TheRule = "testmod:within-capacity";
-    private const string TheScenario = "test:bundles";
 
     // The drifting module as a scenario names it, beside the two the workshop scenario already has.
     private const string TheDriftingModule =
@@ -258,11 +248,6 @@ public class RunBundleTests
     private static long[] TheTicksOfTheTrail(FailureBundle bundle) =>
         [.. bundle.HashTrail.Select(entry => entry.Tick)];
 
-    private static ModuleCatalog TheCatalog(long capacity = long.MaxValue) =>
-        new(
-            () => new DiagModule(),
-            () => new TestMod.WorkshopModule { Capacity = capacity });
-
     // The workshop's catalog with the drifting module beside it, built with whatever offset the test's own
     // count of the builds hands it: the run's world gets one offset and the world bundling plays again gets
     // the next.
@@ -274,24 +259,6 @@ public class RunBundleTests
 
     private static string TheHashClaim(int tick) =>
         $$"""{ "hash": "{{NoWorldsHash}}", "tick": {{tick.ToString(null as IFormatProvider)}} }""";
-
-    // The mod's workshop beside the engine module it depends on, with whichever claims and settings the
-    // test needs.
-    private static string TheWorkshopScenario(string claims = "", string settings = "", string modules = "") =>
-        $$"""
-        {
-          "formatVersion": 2,
-          "name": "{{TheScenario}}",
-          "modules": [
-            { "id": "diag:load", "version": "1.0.0" },
-            { "id": "{{TheMod}}", "version": "2.1.0" }{{modules}}
-          ],
-          "seed": 7,
-          "ticks": {{Ticks}},
-          "settings": { {{settings}} },
-          "assertions": [{{claims}}]
-        }
-        """;
 
     private string TheRunId() => Path.GetFileName(_runs.Runs()[0]);
 
