@@ -1,3 +1,3 @@
-**Now:** A mod can now change the engine's own balance numbers too; 5 of 9 steps done
+**Now:** A running world now shows every change a mod made; 6 of 9 steps done
 **Health:** on-track
-**Updated:** 2026-12-14T23:33:22Z
+**Updated:** 2026-12-15T00:14:28Z

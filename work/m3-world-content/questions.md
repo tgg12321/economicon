@@ -103,3 +103,20 @@ def for a tunable it did not register changes nothing.
 **To change it later:** The check would have to run after the last module registers rather than during
 registration, because only then is the set of registered tunables known; that is a new pass over the
 defaults plus a test, and it would turn a pack into a thing that names module requirements.
+
+## A9 (T6, 2026-12-14): A broken reference now names the def that holds it, not just the field
+**Question:** When a pack removes a def another def still refers to, should the fault message name the
+referring def, or only the field whose value dangles?
+**Options:** Leave it as it was - `The field 'needs' refers to 'sample:thing-002', and the pack 'cutter'
+removed it.` - and rely on the `Where` prefix (`sample/defs/things.json:12:14`) that the CLI prints in front of
+every fault to say which def that field belongs to. Or name the def in the message itself, the shape
+`DefParents.cs:198` already uses for a missing parent (`'x' names 'y' as its parent, and ...`). The fault
+carries the referring def in its `Ids` list either way, but `econ run` and `econ content validate` print only
+`Where` plus the message, never `Ids`, so with the old wording the only way a person or an agent learns which
+def is broken is to open the file at that line.
+**Chosen:** Name the def: `'sample:thing-001' refers to 'sample:thing-002' in its field 'needs', and the pack
+'cutter' removed it.` A modder who removes a def wants the list of defs he broke, and that list is now the
+message itself. It also makes the two reference faults read the same way as the parent fault, which is the
+nearest neighbour in the same loader.
+**To change it later:** One string in `DefReferences.NamesNothing` and the expectation in the CLI test that
+asserts the referring def. No format, file or ID depends on the wording.

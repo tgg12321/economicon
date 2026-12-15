@@ -682,3 +682,121 @@ because a game or a mod's module needs to name the def type it is writing defs o
 `WorldTunables.Add<T>` before the slot is made, with the module's registered number standing where no pack
 gives one, a refusal naming the tunable and the def where a pack's value is the wrong kind or out of range,
 and a default for an unregistered tunable ignored.
+
+## 2026-12-14 - T6: a running world shows every change the sample data mod makes
+
+**What changed.** A world built from the sample base pack with the sample data mod loaded after it is now read
+from inside the world by a system, so each of the mod's four kinds of change (add, replace, patch, remove) and
+the inheritance of a patched parent are observed where a game would see them, not only in the loader's output.
+One production change went with it: a `missing-reference` fault now names the def that holds the dangling
+reference.
+
+- `tests/Economicon.Sim.Tests/StocktakeModule.cs` (new): a test module that takes stock of a list of def IDs
+  handed to it by its caller. It adds one table store `stocktake:things`, one row per ID, with four columns -
+  `present` (0/1), `count` (whole), `rate` (`Fixed64`) and `note` (0/1 for whether the def carries note text) -
+  and one Update system `stocktake:taking` that writes them every tick. The module resolves every slot once in
+  the system's constructor, at registration (`int[] _slots`, `-1` where the def is absent), and the per-tick
+  body only reads `defs.Get<ThingDef>(slot)` and writes the store, so it allocates nothing per tick. The module
+  names no mod and no specific def: the IDs come in through its constructor, which is what keeps the base-pack
+  naming rule (criterion 4) intact.
+- `tests/Economicon.Sim.Tests/SampleDataModStocktakeTests.cs` (new): six tests over one world built from both
+  packs. `tests/Economicon.Sim.Tests/SampleStocktakeTests.cs` (new): two tests over a world of the base pack
+  alone, so the same reader proves what the pack says before the mod touches it.
+- `tests/Economicon.Cli.Tests/SampleDataModScenarioTests.cs` (new) and the third column added to
+  `tests/Economicon.Cli.Tests/ShelfModule.cs`: the same observation through the real `econ run` path, as a
+  scenario whose assertions read the patched def's number out of a world the CLI built.
+- `src/Economicon.Content/DefReferences.cs`: the `missing-reference` message now reads
+  `'sample:thing-001' refers to 'sample:thing-002' in its field 'needs', and the pack 'cutter' removed it.`
+  (it named only the field before). See assumption A9.
+- `tests/Economicon.Cli.Tests/ScenarioPackTests.cs`: criterion 3's test - a scenario naming a pack that removes
+  a def another def still refers to exits 1, names pack, file and the referring def, prints nothing on stdout,
+  and leaves no file written anywhere under the runs folder (so no world was built).
+
+**What the system reads and how the test sees it** (criterion 5, for the state-query task, T9). The store
+`stocktake:things` holds one row per def ID in the order the module was given them; column 0 `present`,
+column 1 `count`, column 2 `rate`, column 3 `note`. The def IDs the mod tests ask about, and what each one
+proves:
+
+| Def | What it proves | In the world |
+|-----|----------------|--------------|
+| `sample.mod:thing-added` | the mod's added def is there | present 1, count 2, rate 1.25 |
+| `sample:thing-swap` | a replaced def has only the replacement's fields | count 5, rate 1.75, note absent |
+| `sample:thing-001` | a patched def has the patched field and keeps its others | count 9 (patched), rate 0.5 (pack's) |
+| `sample:thing-spare` | a removed def is gone | present 0 |
+| `sample:thing-parent` | the patched parent itself | rate 3.5 |
+| `sample:thing-heir` | a child inherits the patch it does not override | rate 3.5 |
+| `sample:thing-own` | a child that sets the field keeps its own | rate 2.5 |
+
+T9 can print exactly these seven defs through the query path by `pack:name` and compare the same numbers; the
+world the tests build is `SampleContent.Of(BasePack.Folder, SampleDataMod folder)`, and the pack-alone values
+for the first comparison are in `SampleStocktakeTests`.
+
+**Evidence.**
+- `scripts/check.ps1` green twice while building: `[ok] build 20.2s`, `[ok] tests (fast) 20.9s`,
+  `[ok] guard scan 3.7s` -> GREEN in 44.8s after the reference-message change, and `[ok] build 25.1s`,
+  `[ok] tests (fast) 20.4s`, `[ok] guard scan 2.9s` -> GREEN in 48.3s after the scenario tests.
+- Red before green, criteria 1 and 2: with the world built from the base pack alone, the eight stocktake tests
+  were Failed 5, Passed 3 - the parent's rate read 0.75 instead of 3.5, the replaced def's count 3 instead of
+  5 and its rate 1.5 instead of 1.75, and its note was still there. Green with the mod loaded: Passed 8 in
+  20 ms.
+- Red before green, criterion 3: `Run_WithAScenarioNamingAPackThatRemovesADefStillReferredTo_NamesTheReferringDef_AndBuildsNoWorld`
+  failed on the referring def alone (the pack, the file, the empty stdout and the no-files-written assertions
+  already held), then passed in 189 ms after the message change.
+- The two scenario tests discriminate: swapping the expected `9` and `1` makes both fail
+  (`Expected: (0, <string.Empty>) But was: (1, <string.Empty>)`), so they really read the mod's patch and the
+  pack's own number and not a constant.
+- Key tests: `SampleDataModStocktakeTests.TakingStock_*` (six), `SampleStocktakeTests.TakingStock_*` (two),
+  `SampleDataModScenarioTests.Run_WithAScenarioNamingThePackAndTheModAfterIt_*` and
+  `Run_WithAScenarioNamingThePackAlone_*`, `ScenarioPackTests.Run_WithAScenarioNamingAPackThatRemovesADefStillReferredTo_*`.
+
+**Criterion 4, the naming grep.** `git grep -il -e "SampleDataMod" -e "sample\.mod" -- src samples/SampleBasePack tests`:
+
+```
+tests/Economicon.Cli.Tests/SampleDataModDefPrintTests.cs
+tests/Economicon.Cli.Tests/SampleDataModScenarioTests.cs
+tests/Economicon.Cli.Tests/SampleDataModValidateTests.cs
+tests/Economicon.Content.Tests/SampleDataModDatabaseTests.cs
+tests/Economicon.Content.Tests/SampleDataModTests.cs
+tests/Economicon.Sim.Tests/SampleDataModStocktakeTests.cs
+tests/Economicon.Sim.Tests/SampleDataModTunableDefaultTests.cs
+tests/Economicon.Sim.Tests/SampleDataModWorldSettingsTests.cs
+```
+
+Every hit is a test file about the mod, named after it. No engine file under `src`, no base-pack file under
+`samples/SampleBasePack` and no shared test helper (`StocktakeModule`, `ShelfModule`, `SampleContent`,
+`PackFolder`, `BasePack`) names the mod: the mod's folder reaches them only as a string the caller passes in.
+
+**What was looked at, not only the tests.**
+- The refusal through the real CLI path, `econ run` over a scenario naming the base pack and a pack that
+  removes `sample:thing-002`:
+
+```
+Cannot run '...scenario-0.json': the packs it names hold 3 faults, so no world was built.
+  references sample/defs/groups.json:8:37: missing-reference: 'sample:group-001' refers to 'sample:thing-002' in its field 'members[1]', and the pack 'cutter' removed it.
+  references sample/defs/things.json:12:14: missing-reference: 'sample:thing-001' refers to 'sample:thing-002' in its field 'needs', and the pack 'cutter' removed it.
+  references sample/defs/things.json:20:25: missing-reference: 'sample:thing-001' refers to 'sample:thing-002' in its field 'source.from', and the pack 'cutter' removed it.
+```
+
+- The passing run through `econ run --json` over the scenario naming the pack and the mod after it, whose two
+  assertions read the mod's patched number out of the built world:
+
+```json
+{"scenario":"test:shelf","pass":true,"runId":"20261214-180000-c79ca7","ticksRun":2,"ticks":2,"systems":2,"assertions":{"total":2,"failed":0,"listed":[]},"errors":{"total":0,"listed":[]},"commands":{"submitted":0,"applied":0,"rejected":0}}
+```
+
+Both were read by running `Program.Run` in-process with the sample module in the catalogue, as T3 and T4 did.
+The shipped `econ` binary still cannot load the sample packs at all - `econ content ids samples/SampleBasePack/pack`
+answers with 13 `unknown-def-type` faults for `sample:thing` and `sample:group`, because `ModuleCatalog.OfTheEngine`
+carries no `SampleModule`. That is the limit recorded under T3/A5, unchanged by this task.
+
+**Notes for review.** This change added none: the fast check lists the same five notes it listed before it (the
+two `ContentRules_/ContentValidate_WithNoDefTypesHandedIn_` tests removed in T1, the two
+`PublicAPI.Unshipped.txt` files and `RunRefusedJson.verified.txt`), all with reasons in the T1-T3 entries.
+
+**Follow-ups.**
+- `StocktakeModule.RowOf` is a linear scan over the IDs it was asked about (seven, at registration and per
+  tick). At this size it is the cheapest thing that works; a world asking about thousands of defs would want
+  the slot array keyed differently. Nothing in the repo reaches that.
+- The sample packs still cannot be loaded by the shipped `econ` binary (T3/A5). A sample module in the CLI's
+  catalogue, or a `--module` flag, would let an agent read the mod's effect from a shell instead of a test
+  host. Out of this goal's scope.
