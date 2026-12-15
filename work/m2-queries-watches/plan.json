@@ -142,7 +142,7 @@
         "The scenarios are in the nightly CI benchmark job, with progress.md stating the evidence (the job's own command line) and the nightly workflow changed only if the evidence shows a change is needed, with its reason; `econ bench engine --json` reports the query times and the watch overhead."
       ],
       "depends": ["T2", "T4", "T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "goal.md *Approach* 7 and *Performance*. Scenarios are built in src/Economicon.Cli/EngineSuite*.cs and listed in EngineSuite.Scenarios(); EngineSuite.FieldImage.cs is the pattern for a scenario whose tick is one operation rather than a world tick, and EngineSuite.AutosaveLoad.cs for one that owns a file. Scenarios() is near the length the build allows, so expect to split it. The nightly job runs bench engine --against over the whole suite, so a new scenario may join it with no file changed - prove that rather than assuming it. Loosening a budget or re-recording an existing baseline is the owner's (goal.md *Owner decides*): park it with the measurements and work on something else."
     },

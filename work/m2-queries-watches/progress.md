@@ -1195,3 +1195,197 @@ none. Nothing was looked at through `econ` this session because nothing was buil
   `CheckedReaderOver`), and `SavedWorldStateJson.Write` restores the whole world before writing the page.
 - A `BrotliDecoder` reused across two independently compressed streams returns `Done` with wrong bytes rather
   than an error. Whatever reads independent chunks must make a decoder per chunk; worth a test if that lands.
+
+## 2026-12-15 - T9 done: a snapshot query reads the chunks its page sits in, and every budget is baselined
+
+Q26's answer (a) built: a snapshot's chunks are compressed independently (form version 2), the snapshot opens
+with a directory of where each store's bytes sit, and a query of a saved world restores one store's page out
+of the one or two chunks that page's rows lie in. `engine:snapshot-query` is now **3.8 ms against the goal's
+unchanged 100 ms budget**, 25 times faster than the 94.8 to 125.4 ms it was parked at, and it has a baseline
+on the owner's PC. T9's five acceptance criteria are all met; nothing in the goal's budgets, tolerances or
+stored baselines was loosened or re-recorded.
+
+What changed, commit by commit (all pushed):
+
+- `c66e07ad` **form version 1 to 2**: `SnapshotChunkWriter` gives every chunk its own `BrotliEncoder` and
+  writes an uncompressed-count, compressed-count, `StateHash` header per chunk, so a chunk decodes without
+  the stream before it; `SnapshotChunkReader` makes a decoder per chunk. A reader of a version 1 file is
+  refused by version, as `SnapshotBytesRefusalTests` asserts.
+- `c128b126` **the per-chunk allocation bound the owner approved**:
+  `AutosaveLoadAllocationTests.Saves_OfAWorldSixteenTimesTheSize_AllocateOnTheWritingThreadOnlyForTheirChunks`
+  asserts a save allocates no more on the writing thread than 32 bytes a chunk (the handle Brotli keeps its
+  encoder state behind, measured), so a buffer, a copy of a chunk's bytes or a second object per chunk still
+  fails it at the sixteen-times world.
+- `57e06d39` **`SnapshotOpening`**: the uncompressed state begins with a store directory (count, then an
+  offset and a length per store), so the bytes of one store are found without reading any other store's.
+- `7d79b052` **`SnapshotChunkIndex` / `IndexedChunk` / `SnapshotChunkBytes`**: the chunk headers are walked
+  from the file (16 bytes a chunk, no chunk body read) and a byte range of the uncompressed state is copied
+  by decompressing only the chunks it crosses.
+- `8064c4ef` **`TableStore.ReadRowsOfBytes` and the `StoreByteRange` seam**: a page of rows is restored from
+  a table store's byte form by asking a delegate for the header and that page's slice of each column, so the
+  caller fetches only those ranges.
+- `7c958ddf` **`SavedWorldStateJson.WriteFrom`**: the query seam that puts the three together - open, find
+  the store in the directory, read its page's chunks, answer. 17 tests in `SavedWorldPageQueryTests` and
+  `SnapshotRangeTests`.
+- `0e4e57ea` **the bench pass and the slow budget test use it**: `SnapshotQueryLoad.RunQuery` and
+  `SnapshotQueryCostTests` go through `WriteFrom`, so what the scenario prices is the page, not the file.
+- `d2ebd0e4` **the suite test holds it there**:
+  `Bench_TheEnginesSuite_RunsEveryTickOfSnapshotQuery_AndReadsOnlyThePagesOwnChunks` asserts the query reads
+  under a tenth of the file; before this round it asserted it read all of it.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 49.2 s (build 8.9 s, fast tests 32.0 s,
+guard scan 8.3 s). The whole CLI project including its slow tier: `dotnet test tests/Economicon.Cli.Tests`
+**1,308 passed, 0 failed, 0 skipped in 15 m 09 s**, which covers `SnapshotQueryCostTests`, the suite tests and
+the per-chunk allocation bound. `dotnet test tests/Economicon.Cli.Tests --filter SnapshotQuery` 3 of 3 passed.
+
+Each criterion against the test that proves it:
+
+1 and 2 were met and recorded in the 2026-12-12 entry; neither scenario's shape changed this round, and
+`Scenarios_TheEnginesSuite_HoldSnapshotQueryAtAutosaveLoadsWorldAndTheQueryBudget` still asserts the three
+parts of its budget are the goal's 100 ms.
+
+3. **Met for all four scenarios now.** `engine:snapshot-query`'s median, 99th percentile and maximum are all
+   inside 100 ms (below), it has a baseline on this PC, and
+   `SnapshotQueryCostTests.Write_TheLargeStoresDefaultPageFromTheScenariosSnapshotOnDisk_IsInsideTheQueryBudget`
+   passes in Debug at 3.6 to 3.7 ms a query (it ran at 94 to 125 ms before), printing
+   `Snapshot file 7459683 bytes, of which the query read 410196`. The cross-platform half of Q23's follow-up
+   is answered by the same change: the test was 360 ms on windows-latest, 603 ms on macos-latest and 808 ms on
+   ubuntu-latest because every runner decompressed 36.5 MB; it now decompresses the page's chunks, so the work
+   CI does is a 400 KB read, not a 7.5 MB one.
+4. Below: `econ bench engine --against f14737a8` (main's head).
+5. Met and recorded on 2026-12-12; the nightly job names no scenario, so it carries all three.
+
+**The numbers, on the owner's PC** (`AMD Ryzen 9 9950X3D`, x64, Windows, 16 logical processors, Release, the
+suite's processors 16-31), five `econ bench engine --record --json` runs with the machine at 11 to 25 per cent
+CPU, then one verification pass with it quiet (1 to 2 per cent):
+
+| run | median | 99th percentile | maximum | hitches | allocated |
+|---|---|---|---|---|---|
+| 1 | 3.862 ms | 4.521 ms | 4.521 ms | 0 | 7,300,608 B |
+| 2 | 3.816 ms | 4.105 ms | 4.105 ms | 0 | 7,300,608 B |
+| 3 | 3.829 ms | 3.962 ms | 3.962 ms | 0 | 7,300,608 B |
+| 4 | 3.834 ms | 4.357 ms | 4.357 ms | 0 | 7,300,608 B |
+| 5 | 3.771 ms | 44.295 ms | 44.295 ms | 0 | 7,301,056 B |
+
+Every run reports `20 rows of 1000000, 458 bytes of JSON, read 410196 of 7459683 bytes of the snapshot`: the
+page costs **5.5 per cent of the file** where it used to cost 100 per cent. Against the parked numbers
+(94.8 to 125.4 ms median, 105.4 to 342.3 ms 99th percentile, 134.6 MB a query, the whole 7,458,384 bytes
+read): **25 times faster and 18 times less memory a query.** Run 5's 44.3 ms 99th percentile is one
+collection landing on one of 21 queries - still well inside the 100 ms budget, and the only run of the six
+with a hitch-sized maximum.
+
+Baseline written on the fifth stored run (`econ bench --record` stores one run an invocation and writes the
+median of five on the fifth); nothing else in `benchmarks/baselines.jsonl` moved, the diff is one added line:
+
+| scenario | median | 99th percentile | maximum |
+|---|---|---|---|
+| `engine:snapshot-query` | 3,828,800 ns | 4,356,500 ns | 4,356,500 ns |
+
+**Looked at by hand**, `econ bench engine --json` on the quiet PC: **exit 0, 35 scenarios, 35 passed, 0
+failed** - the first clean run of the whole engine suite this goal has had. `engine:snapshot-query` came in at
+3.763 ms median (-1.7 per cent against its new baseline) and 3.918 ms at the 99th (-10.1 per cent), with
+`engine:live-query` at 2.7 us, the watch pair at 1.626 ms watched against 1.631 ms unwatched (the watch
+**-4,400 ns a tick** against the 81,530 ns its 5 per cent limit allows, i.e. still inside the noise of the
+same world) and `engine:autosave-load` at 1.694 ms, which is the scenario the format change could have slowed
+and did not (-2.0 per cent against its baseline, 0 bytes a tick).
+
+### Decision: how a saved world's page finds its bytes (T9, 2026-12-15)
+
+The format change itself was the owner's (Q26 (a)); what it does not settle is where a snapshot says a store's
+bytes are, and how a page gets from there to the chunks it needs. The park entry of 2026-12-12 holds the
+measurements that ruled out the alternatives to independent chunks; these are the choices made inside (a).
+
+**Options:**
+- *A store directory in the opening of the uncompressed state* (count, then an offset and a length a store),
+  written before the tick, the seed and the stores themselves. The directory is in the first chunk, so one
+  chunk read finds every store, and offsets are into the uncompressed state, which is what a chunk index can
+  turn into chunk numbers. Costs 4 bytes plus 12 a store (the seven-store replay world's uncompressed state went 956 to 1,044 bytes,
+  which is the 88 of a directory of seven and nothing else).
+- *A directory in a trailer*, the way a zip's central directory sits at the end. Finds the stores with one
+  read too, but the last chunk has to be read before the first, and the writer cannot stream the opening
+  before it knows every length, which is a second pass over the state it already holds in one buffer.
+- *No directory: walk the stores*. Every store's mark and length is already in the stream, so a reader could
+  skip store by store - but each skip needs that store's chunk, so finding the fourth store decompresses the
+  first three. That is the prefix option the park entry measured at 59.5 to 59.9 ms, i.e. the thing being
+  fixed.
+- For the page itself: *a delegate asked for the ranges it needs* (`StoreByteRange`) against *handing the
+  store reader the whole byte form*. The whole form is the 36.5 MB being avoided; the delegate lets
+  `TableStore` name the header and the page's slice of each column and lets the snapshot side decide how to
+  fetch them, which is one seam and no new interface (`.claude/rules/code-quality.md`).
+
+**Sources:** the three Release harnesses of 2026-12-12 (numbers in that entry), plus this round's own
+measurements: the snapshot grew 7,458,384 to 7,459,683 bytes (+1,299 bytes, 0.02 per cent) with the directory
+and the per-chunk headers, a page read touches 410,196 of those bytes, and `engine:autosave-load` is -2.0 per
+cent against its baseline, so neither the save nor the load path paid for it.
+
+**Chosen:** the directory in the opening, offsets into the uncompressed state, and the range delegate. It
+makes the page read two decompressions (the chunk the directory is in, then the one or two the rows are in),
+it needs no second pass over the state at write time, and it keeps the store's own byte form unchanged - a
+reader of a whole store reads exactly what it read before: in the re-recorded `InspectSummary` golden every
+store's byte count and hash is unchanged, and what moved is the framing (form version 1 to 2, 4 chunks to 5)
+and the directory.
+
+**Criterion 4, `econ bench engine --against f14737a8` (main's head), on the owner's PC in Release: exit 0,
+35 scenarios, 35 passed, 0 failed, 4 of them not compared.** 12 pairs a scenario, each pair one pass of each
+build in its own process, order drawn from seed 459359434, the base build taken from the per-commit cache and
+rebuilt for this run; 24 minutes end to end, with another session's test run on the machine for part of it.
+
+The scenario the criterion is about is `engine:core-load`, the world the watch pair runs: **median ratio
+0.979, interval 0.860 to 1.015, base median 1,351,600 ns against this build's 1,323,600 ns** - 2.1 per cent
+*faster*, inside the criterion's 10 per cent and inside the suite's own stricter 5 per cent tolerance. The one
+pre-existing scenario this goal's format change could have slowed is `engine:autosave-load`, which writes the
+snapshots: **ratio 1.006, interval 0.912 to 1.091, 1,908,200 ns against 1,919,600 ns** - 0.6 per cent, i.e.
+nothing, so compressing each chunk on its own costs the tick that triggers a save no measurable time. The
+widest ratio in the run is `engine:content-read` at 1.291 with an interval of 0.690 to 1.761, which is a
+scenario of a fifth of a second whose own budget it misses on a loaded PC whatever build runs it; nothing
+failed the tolerance.
+
+The four "not compared" are the goal's three new scenarios plus `engine:field-image`, which the base commit
+does not have. Worth reading: **`engine:snapshot-query` reports no broken budget in any of its 12 runs of this
+comparison**, where the 2026-12-12 comparison listed misses in all 12 (median over 100 ms in 4 of them, 99th
+percentile and maximum over it in every one, 100.7 to 259.0 ms). `engine:live-query` is clean too. The watch
+pair lists hitch-sized 99th percentiles and maximums in runs 1, 2, 3 and 5 - both halves of the pair, by
+similar amounts, which is two builds' processes sharing 16 processors and not the watch.
+
+**Notes for review added by this task:** two renames and four open files, each for the reason below.
+
+- `tests : test removed or renamed: Saves_OfAWorldSixteenTimesTheSize_AllocateNoMoreOnTheWritingThreadPerSave`
+  - rewritten as `..._AllocateOnTheWritingThreadOnlyForTheirChunks`, which is exactly what the owner's Q26
+  answer directed: the flat bound becomes a fixed amount plus 32 bytes a chunk. It still fails on a buffer, a
+  copy of a chunk's bytes, or a second object a chunk, all of which pass the bound at the sixteen-times world,
+  and that is spelled out in the test's own comment.
+- `tests : test removed or renamed: Bench_TheEnginesSuite_RunsEveryTickOfSnapshotQuery_AndReadsTheWholeFileForItsPage`
+  - renamed to `..._AndReadsOnlyThePagesOwnChunks` and its assertion inverted, because the behavior it pins
+  changed: it asserted the query read every byte of the file (`bytesRead == fileBytes`), which is the thing
+  this task removed. It now asserts the query reads under a tenth of the file, so it fails if a page read ever
+  goes back to the whole snapshot.
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt` - one line, `SavedWorldStateJson.WriteFrom`: the query
+  seam a host or a mod uses to answer a page out of a snapshot file.
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt` - three lines, `StoreByteRange` and
+  `TableStore.ReadRowsOfBytes`: the seam that restores a page of rows from a store's byte form. The chunk
+  framing and the chunk index stay internal and are reached by their tests through an `InternalsVisibleTo` in
+  `Economicon.Persistence.csproj` (no note of its own), because what a page read costs is which chunks it
+  takes, which the public API does not show.
+- `tests/Economicon.Cli.Tests/InspectSummary.verified.txt` - re-recorded for form version 2: the uncompressed
+  state grew 956 to 1,044 bytes (the store directory) and the chunk list went 4 chunks to 5. Every store's
+  byte count and hash in it is unchanged, which is the point: the store byte forms did not move.
+- `tests/Economicon.Persistence.Tests/Replay.SnapshotBytes.verified.txt` - re-recorded for the same reason:
+  `form version 1` to `form version 2`, world chunk 425 to 489 bytes, and the two framing hashes with it.
+
+### Follow-ups (not tasks)
+
+- `engine:snapshot-query` still carries `MayAllocate = true`: a query decompresses the opening and its page's
+  chunks into buffers of their own, so it cannot be held to a tick's zero bytes. Now that a query allocates
+  7.30 MB instead of 134.6 MB, it could carry a measured byte allowance the way `engine:live-query` does
+  (A24) instead, and then a regression in what a page decompresses would fail the suite. Not needed for any
+  *Done when* item, so it is not a task.
+- `econ inspect`'s query path still restores the whole world (`InspectCommand.cs:150-210`, through
+  `SnapshotWorld.Restoring`), because unlike the bench pass it has no live world to read a page into. It is a
+  one-off command at human speed, so nothing in the goal asks it to be fast, but the seam `WriteFrom` added is
+  what it would use.
+- A page read decompresses the chunk the store directory is in and then the page's chunks. On this world that
+  is 410,196 bytes of 7,459,683; on a world whose stores are many times larger the directory's chunk is the
+  same 256 KiB, so the cost stays the page's own chunks plus one.
+- `engine:content-read`, `engine:rules-load` and `engine:serialize-load` missed their own budgets in the
+  loaded verification pass (1.133 s against 0.300 s, 3.07 ms against 2.90 ms, 28.5 ms maximum against 0.3 ms)
+  and came back clean on the quiet one. Pre-existing and untouched by this goal.

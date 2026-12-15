@@ -523,3 +523,28 @@ windows-latest, 603.0 ms on macos-latest and 808.2 ms on ubuntu-latest (run 4901
   autosave the owner keeps.
 
 **Answer:** (a), by the owner on 2026-12-14. Independently compressed chunks (snapshot form version 2) plus the seam that restores one store from its own chunks, so a page read touches one or two chunks. The owner accepts the per-save background allocation of 32 bytes per chunk: m2-snapshots' A3 ('per-save allocation flat') is reversed for this, and `AutosaveLoadAllocationTests.cs:50` is rewritten to assert a per-chunk bound (allocation per save no more than a fixed amount plus 32 bytes per chunk) instead of a flat one, still failing on any other growth. No other budget moves: the 100 ms query budget stays, and the sim thread and tick workers stay at 0 bytes. Build it inside T9.
+
+## A27 (T9, 2026-12-15): The pieces a saved game is stored in stay the size they already were
+
+**Question:** Now that every chunk of a snapshot is compressed on its own, the chunk size sets both what a
+page read costs and what a save allocates. Should it change from the 256 KiB it has been since m2-snapshots
+(`ReplayFormat.SnapshotChunkSizeBytes`)?
+
+**Options:**
+- *256 KiB, unchanged.* 140 chunks on the autosave world's 36.5 MB of state: one chunk back in 0.407 ms,
+  4,480 bytes a save (32 B a chunk), and a measured page read of 3.8 ms against the 100 ms budget. No format
+  churn beyond the version bump the owner already approved.
+- *64 KiB.* One chunk back in 0.102 ms, but 558 chunks and 17,856 bytes a save, and the save grows 7,456,125
+  to 7,475,275 bytes because each chunk compresses with less context.
+- *1 MiB.* 1,120 bytes a save, but one chunk back in 1.781 ms and growing with any world whose stores are
+  larger, which is the trap the park entry's "fixed number of pieces" option fell into.
+
+(The measurements are the 2026-12-12 harnesses', in that entry's table.)
+
+**Chosen:** 256 KiB, unchanged. The page read is already 25 times inside its budget at this size, so a smaller
+chunk buys speed nothing needs at four times the per-save allocation the owner accepted; a larger one saves
+allocation the owner has already said he will pay and makes the page read grow with the world. Leaving it
+alone also keeps the format change to what Q26 approved.
+
+**To change it later:** one constant, and re-recording the two snapshot goldens plus the
+`engine:snapshot-query` and `engine:autosave-load` baselines. No reader or writer code depends on the number.
