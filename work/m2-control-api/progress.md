@@ -880,3 +880,58 @@ the guard scan lists, and the two `PublicAPI.Unshipped.txt` notes are the ones r
 **Follow-ups noticed (not tasks).**
 - The engine suite's scenario list is still only read, never asserted against anything: nothing would notice a
   scenario dropped from it. The count assertion in the suite pass derives from the same list, so it cannot.
+
+## 2026-12-15 — T11: the connection file is withdrawn patiently and read without crashing the client
+
+**What changed.** `ConnectionFile.Remove` no longer deletes the file in one try. It spins over a delete that
+tolerates `IOException` and `UnauthorizedAccessException` for one second and then gives up quietly, so a
+client still reading `control.json` cannot take down the serve that is ending: the run reaches `Finish()`,
+writes its report and exits with the documented code. `ConnectionFile.TheFileIfItOpens` now also treats
+`UnauthorizedAccessException` as "not readable yet", because a file Windows is unlinking is open to nobody —
+the open is denied rather than reported in use — so `econ call` says no world is being served and exits 3
+instead of printing a stack trace. The two-process test needed a program that is started and left running:
+`Command`'s process plumbing moved into `RunningCommand` (start, wait, stop with its children on dispose) and
+`Command.RunAsync` is now three lines over it; no behavior there changed.
+
+**Evidence.**
+- Red first, all three on the unfixed code: `ConnectionFileTests` (2) and
+  `Call_WhereTheConnectionFileCannotBeRead_SaysNoWorldIsServed_AndExitsWithTheEngineCode` — 3 failed, 0
+  passed, 64 ms. The first two threw `IOException` out of `Remove`, the third `UnauthorizedAccessException`
+  out of the verb. Green after: 3 passed, 1 s.
+- `Stop_WhileAClientHoldsTheConnectionFileOpen_FinishesTheRun_AndTakesTheFileWithIt` (new, slow tier, two
+  processes over the real CLI): 1 passed, 645 ms. Reverted to the pre-fix `ConnectionFile.cs` it fails with
+  the serve's exit `-532462766` and `Unhandled exception. System.IO.IOException: The process cannot access
+  the file ... control.json because it is being used by another process` — the bug the adversary found,
+  reproduced end to end.
+- `EconProcessTests`: 6 passed, 13 s. `DotnetBuildTests` and `ChildProcessTimeoutTests`, the other users of
+  the moved process plumbing: 11 passed, 10 s.
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 64.1s`.
+- Looked at it, not only at the tests: started `econ serve scenarios/diag-load.json --runs tmp/t11-look`, held
+  `control.json` open from another process, and ran `econ call host:stop --run <run>` against it. The call
+  answered `{"jsonrpc":"2.0","id":1,"result":{"tick":0}}` and exited 0, the file was still there 300 ms later
+  while the hold lasted, and gone half a second after letting go; the serve printed `Served 'engine:diag-load'
+  to tick 0. Pass.` and exited 0, and `report.json` holds `"pass": true`. Then, with `control.json` made
+  unreadable, `econ call host:stop --run <run>` printed `No world is being served out of '<run>'.` and exited
+  3, with no stack trace.
+
+### Decision: how patient the withdrawal is (T11, 2026-12-15)
+**Options:** the reader's own 250 ms (`WhileAServeHoldsIt`, measured at T3 as what a publish or unlink takes to
+pass), or a longer wait of its own. Both end the same way — give up and leave the file — and differ only in
+what they cost: a reader that waits is a client being kept waiting for an answer it could have at once, while
+the withdrawal waits after the world has stopped, with nothing left to do but exit, so waiting costs nothing
+that anybody sees.
+**Sources:** the T3 measurement in this file (2,267 of 20,000 reads of a file renamed into place and deleted
+again hit the moment); no new experiment, the two options differ by a constant.
+**Chosen:** one second, as `WhileAClientReadsIt`, separate from the read side. It covers a client read that a
+loaded machine stretched well past the measured moment, and it lets the end-to-end test hold the file 300 ms
+past the stop and still see the file withdrawn — a margin that only gets safer on a busy PC, since load makes
+the serve slower to reach the delete, never slower to let go. Cheap to reverse: one constant.
+
+**Notes for review this change added.** None new; the two `PublicAPI.Unshipped.txt` notes are the ones
+reasoned at T1, T2 and T7.
+
+**Follow-ups noticed (not tasks).**
+- `CallCommand.AskIt` catches only `IOException` around connecting to the pipe and calling over it. A pipe
+  owned by another user would deny the connect with `UnauthorizedAccessException` and `econ call` would print
+  a stack trace. Nothing the repo reaches does that today (T15 covers who may open the pipe), and T11 is
+  scoped to the connection file, not the connection.
