@@ -232,7 +232,7 @@ internal sealed partial class ServedWorld
                 $"column {column} is no column of store '{store}': columns are numbered from 0."));
         }
 
-        var image = GridStoreImage.Of(_rasterizer, _run.World, store, (int)column);
+        var image = TheImageOf(store, (int)column);
         var file = RunFiles.FieldImageOf(store, (int)column, _run.TicksRun, ++_filesWritten);
         using (var writing = _run.Folder.CreateFile(file))
         {
@@ -252,6 +252,20 @@ internal sealed partial class ServedWorld
     // Written by Economicon.Core's own writer into a buffer and handed over whole, so the scale beside a
     // picture in an answer is the scale everything else shows beside a field image, written in one place.
     // The buffer is a tool path's allocation between two ticks, not a tick's.
+    // What cannot be drawn is refused in the world's words, like a query the world cannot read: the name the
+    // engine gave its own parameter is no part of what a client asked for (see TheRefusalIn).
+    private FieldImage TheImageOf(NamespacedId store, int column)
+    {
+        try
+        {
+            return GridStoreImage.Of(_rasterizer, _run.World, store, column);
+        }
+        catch (ArgumentException cannot)
+        {
+            throw TheRefusalIn(cannot);
+        }
+    }
+
     private static void WriteTheScale(Utf8JsonWriter result, FieldImageDescription description)
     {
         using var written = new MemoryStream();

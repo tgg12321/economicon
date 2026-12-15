@@ -208,7 +208,7 @@ public class DrivingAServedWorldTests
           ],
           "seed": 11,
           "ticks": 100,
-          "settings": { "checkpointInterval": 50, "maximumEntities": 16 },
+          "settings": { "checkpointInterval": 1000, "maximumEntities": 16 },
           "assertions": []
         }
         """;

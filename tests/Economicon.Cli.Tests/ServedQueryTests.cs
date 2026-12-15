@@ -225,6 +225,31 @@ public class ServedQueryTests
         });
     }
 
+    // A picture can only be drawn of a store registered with a width and a height, and a client that asks
+    // for one of anything else is told so in the world's words: what the engine named its own parameter is
+    // not part of the answer, here as in a refused query.
+    [TestCase(TheStock, "no grid shape", TestName = "a table store registered with no grid shape")]
+    [TestCase("testmod:order", "is not a table store", TestName = "a store that is no table of columns")]
+    public void FieldImage_OfAStoreNoPictureCanBeDrawnOf_IsRefusedSayingWhatWasWrong(string store, string says)
+    {
+        using var scenarios = ScenarioFolder.Create();
+        using var serving = StartServing(scenarios.Write(TheModsWorld));
+
+        var drawn = TheBinary(TheFieldImageOf(store), out _, out var refused);
+        var stillThere = TheBinary(["call", "world:tick", "--runs", _runs.Path], out _, out _);
+        var exitCode = StopAndWaitFor(serving);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(drawn, Is.EqualTo(EngineError));
+            Assert.That(refused, Does.Contain(store));
+            Assert.That(refused, Does.Contain(says));
+            Assert.That(refused, Does.Not.Contain("Parameter"));
+            Assert.That(stillThere, Is.EqualTo(Ok), "a refused request leaves the serve answering");
+            Assert.That(exitCode, Is.EqualTo(Ok), serving.Problems);
+        });
+    }
+
     // Nothing to read is a page of nothing, not a refusal: a client asks before a change as readily as after.
     [Test]
     public void Watched_WithNoChangeYet_AnswersAPageOfNone()
@@ -294,6 +319,9 @@ public class ServedQueryTests
     private string[] TheQueryOf(string query) => ["call", "world:query", "--query", query, "--runs", _runs.Path];
 
     private string[] TheWatchOf(string query) => ["call", "world:watch", "--query", query, "--runs", _runs.Path];
+
+    private string[] TheFieldImageOf(string store) =>
+        ["call", "world:field-image", "--store", store, "--column", "0", "--runs", _runs.Path];
 
     private string[] TheRunTo(int tick) =>
         ["call", "world:run-to", "--tick", tick.ToString(CultureInfo.InvariantCulture), "--runs", _runs.Path];
