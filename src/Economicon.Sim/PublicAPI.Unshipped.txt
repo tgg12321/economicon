@@ -477,6 +477,7 @@ Economicon.Sim.World.Submit(in Economicon.Sim.Command command) -> void
 Economicon.Sim.World.Submit<TInput>(Economicon.Core.NamespacedId type, int playerSlot, long targetTick, long sequence, in TInput input, Economicon.Sim.CommandPayloadWriter<TInput>! write) -> void
 Economicon.Sim.World.Subscribe(Economicon.Core.NamespacedId publication, Economicon.Sim.Publication! reader) -> void
 Economicon.Sim.World.SystemCount.get -> int
+Economicon.Sim.World.ThrowIfFaulted(string! refusedCall) -> void
 Economicon.Sim.World.Tick.get -> long
 Economicon.Sim.World.TimedTickCapacity.get -> int
 Economicon.Sim.World.TimedTickCount.get -> int

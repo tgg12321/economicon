@@ -79,13 +79,22 @@ public sealed partial class World
             _ => null,
         };
 
+    /// <summary>
+    /// Throws this world's fault, naming <paramref name="refusedCall"/> as the call refused, if a tick of it
+    /// has failed; does nothing while it is healthy. Every engine call a faulted world refuses begins with
+    /// this, and so does the save path or the tick loop of a game or a mod built on the engine, so one
+    /// faulted world is refused in the same words wherever it is reached.
+    /// </summary>
+    /// <param name="refusedCall">The name of the call being refused, as the message and
+    /// <see cref="WorldFaultedException.RefusedCall"/> give it, for example <c>Advance</c>.</param>
+    /// <exception cref="WorldFaultedException">A tick of this world failed.</exception>
     // Costs a faulted world an exception and a healthy one one field check, which is the whole price the
     // tick pays for being refusable (work/m2-faulted-world/goal.md, Performance).
-    private void RefuseAFaultedWorld(string call)
+    public void ThrowIfFaulted(string refusedCall)
     {
         if (_fault is not null)
         {
-            throw new WorldFaultedException(_fault, call);
+            throw new WorldFaultedException(_fault, refusedCall);
         }
     }
 }

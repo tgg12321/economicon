@@ -38,7 +38,7 @@ public sealed partial class World
     /// </exception>
     public void Advance()
     {
-        RefuseAFaultedWorld(nameof(Advance));
+        ThrowIfFaulted(nameof(Advance));
 
         var tick = Tick;
         try
