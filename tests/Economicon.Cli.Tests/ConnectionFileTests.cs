@@ -40,7 +40,28 @@ public class ConnectionFileTests
     public void RemoveTheRunsFolder() => _runs.Dispose();
 
     // The race the serve really loses: a client opened control.json a moment before the stop it sent was
-    // answered, and the serve unlinks the file while that read is still going.
+    // answered, and the serve unlinks the file while that read is still going. A client holds the file so
+    // that the unlink takes anyway, which is what keeps the withdrawal off the reader's clock (T16).
+    [Test]
+    public void Remove_WhileAClientHasTheFileOpenTheWayAClientReadsIt_TakesTheFileWithoutWaitingForIt()
+    {
+        var folder = RunFolder.New(_runs.Path, new FakeClock(Now));
+        ConnectionFile.Write(folder, NoListener, ConnectionFile.NewToken());
+        var path = folder.PathOf(ConnectionFile.Name);
+
+        using var client = File.Open(
+            path, FileMode.Open, FileAccess.Read, ConnectionFile.SharedSoTheServeCanWithdrawIt);
+        ConnectionFile.Remove(folder);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(File.Exists(path), Is.False, "the file is gone while the client still holds it");
+            Assert.That(client.ReadByte(), Is.EqualTo('{'), "the client reads on through the withdrawal");
+        });
+    }
+
+    // A reader that holds the file any other way -- an editor, a scanner, the owner reading it -- can still
+    // keep Windows from unlinking it, and gets the moment the withdrawal waits.
     [Test]
     public void Remove_WhileAReaderHoldsTheFileOpen_WaitsForTheReader_AndTakesTheFileOnceItLetsGo()
     {

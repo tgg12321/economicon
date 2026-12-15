@@ -43,11 +43,21 @@ internal sealed record ConnectionFile(int FormatVersion, string RunId, string En
     // which a client is told at once rather than after a wait.
     private static readonly TimeSpan WhileAServeHoldsIt = TimeSpan.FromMilliseconds(250);
 
-    // The same moment from the other side: withdrawing the file has to wait for a reader to let go, because
-    // Windows will not unlink a file that is open. The wait is longer than a reader's because nothing is
-    // waiting on it -- the world has already stopped, and the serve is on its way out -- while a reader that
-    // waits is a client being kept waiting.
-    private static readonly TimeSpan WhileAClientReadsIt = TimeSpan.FromSeconds(1);
+    /// <summary>
+    /// How a client holds the file while it reads it: sharing its deletion, so that the serve can withdraw
+    /// the file in the middle of the read. Windows refuses to unlink a file a reader holds any other way, and
+    /// how long a reader holds it is the reader's scheduling and not the serve's to wait out: under load a
+    /// read meant to take 300 ms took 1,541 ms, and a serve waiting a second for it left the file behind in 3
+    /// runs of 20 (progress.md T16). Sharing deletion, the unlink takes at once and the client goes on reading
+    /// the bytes it opened.
+    /// </summary>
+    internal const FileShare SharedSoTheServeCanWithdrawIt = FileShare.ReadWrite | FileShare.Delete;
+
+    // What is left of the wait once a client cannot block the unlink: another program that opened the file
+    // without sharing its deletion -- an editor, a scanner, the owner reading it -- still can, and is given a
+    // moment to let go. Nothing is waiting on this: the world has already stopped and the serve is on its way
+    // out.
+    private static readonly TimeSpan WhileAnotherProgramHoldsIt = TimeSpan.FromSeconds(1);
 
     /// <summary>A token of this run's own, which no other run of this or any other scenario shares.</summary>
     public static string NewToken() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(TokenBytes));
@@ -108,17 +118,17 @@ internal sealed record ConnectionFile(int FormatVersion, string RunId, string En
 
     /// <summary>
     /// Deletes the file, because the world it named is no longer being served. A run folder left by a serve
-    /// that ended holds everything a run folder holds and not this. A client reading the file holds it open
-    /// for the moment the read takes, so the withdrawal waits that moment out; a reader that never lets go
-    /// leaves the file behind rather than take down the run that is ending (the folder is never reused, so
-    /// nothing of a later run meets it).
+    /// that ended holds everything a run folder holds and not this. A client reading the file cannot hold up
+    /// the unlink (<see cref="SharedSoTheServeCanWithdrawIt"/>); another program that holds it open any other
+    /// way is given a moment to let go, and if it never does the file stays behind rather than take down the
+    /// run that is ending (the folder is never reused, so nothing of a later run meets it).
     /// </summary>
     public static void Remove(RunFolder folder)
     {
         ArgumentNullException.ThrowIfNull(folder);
 
         var path = folder.PathOf(Name);
-        _ = SpinWait.SpinUntil(() => ItIsGoneIfNothingHoldsIt(path), WhileAClientReadsIt);
+        _ = SpinWait.SpinUntil(() => ItIsGoneIfNothingHoldsIt(path), WhileAnotherProgramHoldsIt);
     }
 
     private static bool ItIsGoneIfNothingHoldsIt(string path)
@@ -143,7 +153,15 @@ internal sealed record ConnectionFile(int FormatVersion, string RunId, string En
     {
         try
         {
-            return File.ReadAllText(path);
+            using var file = new StreamReader(
+                path,
+                new FileStreamOptions
+                {
+                    Mode = FileMode.Open,
+                    Access = FileAccess.Read,
+                    Share = SharedSoTheServeCanWithdrawIt,
+                });
+            return file.ReadToEnd();
         }
         catch (IOException)
         {

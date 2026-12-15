@@ -32,12 +32,6 @@ public class EconProcessTests
     // moment, claims nothing, and so passes once a client has stopped it.
     private static readonly string DiagLoadScenario = Path.Combine(Worktree.Root, "scenarios", "diag-load.json");
 
-    // How long the connection file is held open after the stop has been answered. The serve answers a stop
-    // before it withdraws the file, so this is time it spends trying to withdraw a file that is open, and it
-    // is well inside the patience the withdrawal has (ConnectionFile): a busy machine makes the serve slower
-    // to get there, never slower to let go.
-    private static readonly TimeSpan WhileTheFileIsHeldOpen = TimeSpan.FromMilliseconds(300);
-
     // Short enough that starting a world and serving it is not waited out in steps of it.
     private static readonly TimeSpan BetweenLooksForTheServedWorld = TimeSpan.FromMilliseconds(20);
 
@@ -134,10 +128,10 @@ public class EconProcessTests
     }
 
     // Only here do a serve and a client meet as two processes, which is where the connection file is held
-    // open by one while the other withdraws it: a client holds the file open for the moment its read takes,
-    // and the serve unlinks it as it ends. Windows will not unlink a file that is open, so an impatient
-    // withdrawal threw there -- after the client had been told the world was stopping, and before the run was
-    // finished -- and the run lost its report and its exit code to a stack trace.
+    // open by one while the other withdraws it: a client holds the file open for as long as its read takes,
+    // and the serve unlinks it as it ends. Windows will not unlink a file a reader holds any other way than
+    // sharing its deletion, which is how a client holds it (ConnectionFile), so the file is gone here while
+    // the client still has it open -- the withdrawal waits for nothing and no load can make it late.
     [Test]
     public async Task Stop_WhileAClientHoldsTheConnectionFileOpen_FinishesTheRun_AndTakesTheFileWithIt()
     {
@@ -146,13 +140,11 @@ public class EconProcessTests
         using var serve = RunningCommand.Start(
             folder.Root, "dotnet", [Econ, "serve", DiagLoadScenario, "--runs", runs]);
         var run = await TheServedRunFolderIn(runs);
+        var connectionFile = Path.Combine(run, ConnectionFileName);
 
-        CommandResult stop;
-        using (File.Open(Path.Combine(run, ConnectionFileName), FileMode.Open, FileAccess.Read, FileShare.Read))
-        {
-            stop = await RunEconAsync("call", "host:stop", "--run", run);
-            await Task.Delay(WhileTheFileIsHeldOpen);
-        }
+        using var held = File.Open(
+            connectionFile, FileMode.Open, FileAccess.Read, Cli.ConnectionFile.SharedSoTheServeCanWithdrawIt);
+        var stop = await RunEconAsync("call", "host:stop", "--run", run);
 
         var served = await serve.WaitAsync(RunTimeout);
         using var report = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(run, "report.json")));
@@ -161,7 +153,35 @@ public class EconProcessTests
             Assert.That((stop.ExitCode, stop.StandardError), Is.EqualTo((Ok, "")));
             Assert.That((served.ExitCode, served.StandardError), Is.EqualTo((Ok, "")));
             Assert.That(report.RootElement.GetProperty("pass").GetBoolean(), Is.True, "the run passed");
-            Assert.That(Path.Combine(run, ConnectionFileName), Does.Not.Exist);
+            Assert.That(connectionFile, Does.Not.Exist);
+            Assert.That(held.ReadByte(), Is.EqualTo('{'), "the client reads on through the withdrawal");
+        });
+    }
+
+    // The other side of that: a program holding the file without sharing its deletion -- an editor, a
+    // scanner, the owner reading it -- can keep Windows from unlinking it for as long as it likes. The run is
+    // over either way, and its report and its exit code are not worth a file left in a folder no later run
+    // reuses.
+    [Test]
+    public async Task Stop_WhileAReaderNeverLetsGoOfTheConnectionFile_StillFinishesTheRun()
+    {
+        using var folder = ScratchFolder.Create();
+        var runs = folder.PathOf("runs");
+        using var serve = RunningCommand.Start(
+            folder.Root, "dotnet", [Econ, "serve", DiagLoadScenario, "--runs", runs]);
+        var run = await TheServedRunFolderIn(runs);
+
+        using var held = File.Open(
+            Path.Combine(run, ConnectionFileName), FileMode.Open, FileAccess.Read, FileShare.Read);
+        var stop = await RunEconAsync("call", "host:stop", "--run", run);
+
+        var served = await serve.WaitAsync(RunTimeout);
+        using var report = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(run, "report.json")));
+        Assert.Multiple(() =>
+        {
+            Assert.That((stop.ExitCode, stop.StandardError), Is.EqualTo((Ok, "")));
+            Assert.That((served.ExitCode, served.StandardError), Is.EqualTo((Ok, "")));
+            Assert.That(report.RootElement.GetProperty("pass").GetBoolean(), Is.True, "the run passed");
         });
     }
 
