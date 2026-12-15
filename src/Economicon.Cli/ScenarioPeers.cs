@@ -33,6 +33,13 @@ internal sealed class ScenarioPeers : IDisposable
     /// </summary>
     public const int LongestTurnDelay = 2;
 
+    /// <summary>
+    /// The most peers one scenario run plays as. A group itself takes <see cref="PeerGroup.MostPeers"/>, but
+    /// a scenario run builds a whole world per peer in this process, so what it takes is the number one PC
+    /// plays and tests at, not the number a session could hold (questions.md, A3).
+    /// </summary>
+    public const int MostPeers = 8;
+
     // The worlds keep the latest tick's times and metric samples alone, and nothing reads a zone of a peered
     // run, so each thread's ring holds one (ScenarioRun, the same reasons).
     private const int TheLatestTickAlone = 1;
@@ -69,6 +76,15 @@ internal sealed class ScenarioPeers : IDisposable
 
     /// <summary>How many peers play the scenario.</summary>
     public int PeerCount => _worlds.Length;
+
+    /// <summary>How many ticks ahead each peer submits its orders, the same k for every one of them.</summary>
+    public int TurnDelay => _turnDelay;
+
+    /// <summary>
+    /// How many systems a peer's world runs, which is the same number on every one of them: each builds the
+    /// same modules of the same scenario file.
+    /// </summary>
+    public int SystemCount => _worlds[PeerGroup.OrderingPeer].SystemCount;
 
     /// <summary>
     /// How many ticks the peers have advanced, which is the same number on every one of them: a tick runs on
@@ -116,6 +132,7 @@ internal sealed class ScenarioPeers : IDisposable
         ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(jobs);
         ArgumentOutOfRangeException.ThrowIfLessThan(peerCount, PeerGroup.FewestPeers);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(peerCount, MostPeers);
         RefuseATurnDelayNoOrderCouldReach(turnDelay);
 
         var logs = new JsonLinesLog[peerCount];

@@ -98,14 +98,15 @@ public class ScenarioPeersTests
         Assert.That(refused.Message, Does.Contain("turn delay of 1 to 2"));
     }
 
-    [Test]
-    public void Start_FewerPeersThanAGroupHolds_RefusesTheRun()
+    [TestCase(1)]
+    [TestCase(9)]
+    public void Start_APeerCountOutsideWhatOneRunPlays_RefusesTheRun(int peerCount)
     {
         using var jobs = new JobScheduler(threadCount: 1);
         var file = ScenarioFile.ReadFrom(PathOf("turn-order"));
 
         Assert.Throws<ArgumentOutOfRangeException>(() => ScenarioPeers.Start(
-            file, ModuleCatalog.OfTheEngine, TimeProvider.System, jobs, peerCount: 1, TurnDelay,
+            file, ModuleCatalog.OfTheEngine, TimeProvider.System, jobs, peerCount, TurnDelay,
             recordsCommands: false));
     }
 

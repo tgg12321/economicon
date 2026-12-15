@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Text.Json;
 using Economicon.Core.Jobs;
+using Economicon.Session;
 using Economicon.Sim;
 
 namespace Economicon.Cli;
@@ -9,7 +11,9 @@ namespace Economicon.Cli;
 /// <summary>
 /// The verb <c>econ run &lt;scenario&gt;</c>: reads the scenario file, builds its world from the modules the
 /// catalog has for the ones it names, runs its ticks, and leaves a run folder holding the report, the log
-/// and the trace it was asked for. <see cref="Program"/> dispatches to it.
+/// and the trace it was asked for. With <c>--peers N</c> it plays the same file as N peers of one game
+/// instead and compares their state at every checkpoint (<see cref="ScenarioPeers"/>).
+/// <see cref="Program"/> dispatches to it.
 /// </summary>
 internal static class RunCommand
 {
@@ -22,11 +26,16 @@ internal static class RunCommand
             return ExitCode.UsageError;
         }
 
+        if (line.Peers is { } asked && !APeerCountOneRunPlays(asked, error))
+        {
+            return ExitCode.UsageError;
+        }
+
         ScenarioFile scenario;
         IModule[] modules;
         try
         {
-            scenario = ScenarioFile.ReadFrom(line.Scenario);
+            scenario = ScenarioFile.ReadFrom(line.Shared.Scenario);
             modules = catalog.Build(scenario);
         }
         catch (InvalidOperationException refused)
@@ -35,7 +44,76 @@ internal static class RunCommand
             return ExitCode.UsageError;
         }
 
-        return RunTheScenario(scenario, modules, line, output, error, time);
+        // A peered run leaves these modules unused and builds its own per peer, but the catalog is still
+        // asked for them here: a scenario naming a module no catalog has is refused before anything runs,
+        // however many peers were asked for.
+        return line.Peers is { } peerCount
+            ? RunTheScenarioAsPeers(scenario, catalog, peerCount, line.Shared, output, time)
+            : RunTheScenario(scenario, modules, line.Shared, output, error, time);
+    }
+
+    // Both of these are wrong with the command line rather than with the scenario, so neither is worth
+    // reading the file for: a count no run plays, and a trace a peered run has no run folder to write.
+    private static bool APeerCountOneRunPlays(int peers, TextWriter error)
+    {
+        if (peers < PeerGroup.FewestPeers || peers > ScenarioPeers.MostPeers)
+        {
+            error.WriteLine(FormattableString.Invariant(
+                $"Cannot run as {peers} peers: econ run --peers plays a scenario as {PeerGroup.FewestPeers} to {ScenarioPeers.MostPeers} peers."));
+            return false;
+        }
+
+        return true;
+    }
+
+    private static int RunTheScenarioAsPeers(
+        ScenarioFile scenario, ModuleCatalog catalog, int peerCount, RunOptions line, TextWriter output,
+        TimeProvider time)
+    {
+        using var jobs = new JobScheduler(line.JobThreads ?? scenario.Settings.WorkerThreads ?? JobThreads.Default);
+        using var peers = ScenarioPeers.Start(
+            scenario, catalog, time, jobs, peerCount, ScenarioPeers.LongestTurnDelay, recordsCommands: false);
+
+        // Stopping at the first disagreement is the point of comparing: the group compares no checkpoint
+        // after one, so ticking on would only carry worlds that have already parted further apart.
+        for (var tick = 0; tick < scenario.Ticks && peers.Mismatches.Count == 0 && peers.AdvanceTick(); tick++)
+        {
+            // Every tick's own work is the group's: it compares the peers' state at each checkpoint as it goes.
+        }
+
+        SayOfThePeers(peers, scenario, output);
+        return TheCodeEarnedBy(peers);
+    }
+
+    // The heavier answer first, as one run and a sweep of them both give it (design section 9): a state the
+    // peers do not share is this run's own failure, as a claim that did not hold is.
+    private static int TheCodeEarnedBy(ScenarioPeers peers) =>
+        peers.Mismatches.Count > 0 || !EveryPeersClaimsHeld(peers) ? ExitCode.ScenarioFailed : ExitCode.Ok;
+
+    private static bool EveryPeersClaimsHeld(ScenarioPeers peers)
+    {
+        for (var peer = 0; peer < peers.PeerCount; peer++)
+        {
+            if (!peers.ClaimsOf(peer).Held)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // What the JSON summary of a peered run holds, for a person to read. It names no run folder: a peered
+    // run writes none, so the same file played on two PCs prints the same lines.
+    private static void SayOfThePeers(ScenarioPeers peers, ScenarioFile scenario, TextWriter output)
+    {
+        var ticks = FormattableString.Invariant(
+            $"{peers.TicksRun} of {scenario.Ticks} ticks of {peers.SystemCount} systems, seed {scenario.Seed.Value}");
+        var held = peers.Mismatches.Count == 0 && EveryPeersClaimsHeld(peers);
+        output.WriteLine(FormattableString.Invariant(
+            $"Ran '{scenario.Name}' as {peers.PeerCount} peers at turn delay {peers.TurnDelay}: {ticks}. {(held ? "Pass" : "Fail")}."));
+        output.WriteLine(FormattableString.Invariant(
+            $"Compared {peers.CheckpointsCompared} checkpoints of every peer's state: {(peers.Mismatches.Count == 0 ? "they agree" : "they do not agree")}."));
     }
 
     private static int RunTheScenario(
@@ -147,21 +225,43 @@ internal static class RunCommand
             : FormattableString.Invariant($"was never judged: the run did not reach tick {claim.Tick}");
     }
 
-    private static bool TheCommandLine(string[] options, out RunOptions line)
+    // --peers is this verb's own option, taken here rather than in RunOptions, which econ sweep shares: a
+    // sweep runs many worlds of one scenario, which is not the same thing as one world played by many peers.
+    private static bool TheCommandLine(string[] options, out RunCommandLine line)
     {
-        line = new RunOptions();
+        var shared = new RunOptions();
+        var peers = default(int?);
+        line = new RunCommandLine(shared, peers);
         var rest = options.AsSpan();
         while (rest.Length > 0)
         {
-            var took = line.Take(rest);
-            if (took == 0)
+            switch (rest)
             {
-                return false;
-            }
+                case ["--peers", var count, ..] when APeerCount(count, out var asked):
+                    peers = asked;
+                    rest = rest[2..];
+                    break;
+                default:
+                    var took = shared.Take(rest);
+                    if (took == 0)
+                    {
+                        return false;
+                    }
 
-            rest = rest[took..];
+                    rest = rest[took..];
+                    break;
+            }
         }
 
-        return line.Scenario.Length > 0;
+        line = new RunCommandLine(shared, peers);
+        return shared.Scenario.Length > 0;
     }
+
+    private static bool APeerCount(string text, out int count) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out count);
+
+    /// <summary>The options of one <c>econ run</c>: the ones it shares with a sweep, and how many peers.</summary>
+    /// <param name="Shared">The options econ run and econ sweep both take.</param>
+    /// <param name="Peers">How many peers the scenario is played as, or nothing where it is played as one world.</param>
+    private readonly record struct RunCommandLine(RunOptions Shared, int? Peers);
 }
