@@ -31,6 +31,12 @@ internal static class RunCommand
             return ExitCode.UsageError;
         }
 
+        if (line.Peers is not null && line.Shared.WritesTrace)
+        {
+            error.WriteLine("Cannot run as peers with --trace: a peered run writes no run folder to hold a trace.");
+            return ExitCode.UsageError;
+        }
+
         ScenarioFile scenario;
         IModule[] modules;
         try
@@ -48,7 +54,7 @@ internal static class RunCommand
         // asked for them here: a scenario naming a module no catalog has is refused before anything runs,
         // however many peers were asked for.
         return line.Peers is { } peerCount
-            ? RunTheScenarioAsPeers(scenario, catalog, peerCount, line.Shared, output, time)
+            ? RunTheScenarioAsPeers(scenario, catalog, peerCount, line.Shared, output, error, time)
             : RunTheScenario(scenario, modules, line.Shared, output, error, time);
     }
 
@@ -68,21 +74,48 @@ internal static class RunCommand
 
     private static int RunTheScenarioAsPeers(
         ScenarioFile scenario, ModuleCatalog catalog, int peerCount, RunOptions line, TextWriter output,
-        TimeProvider time)
+        TextWriter error, TimeProvider time)
     {
         using var jobs = new JobScheduler(line.JobThreads ?? scenario.Settings.WorkerThreads ?? JobThreads.Default);
-        using var peers = ScenarioPeers.Start(
-            scenario, catalog, time, jobs, peerCount, ScenarioPeers.LongestTurnDelay, recordsCommands: false);
+        ScenarioPeers peers;
 
-        // Stopping at the first disagreement is the point of comparing: the group compares no checkpoint
-        // after one, so ticking on would only carry worlds that have already parted further apart.
-        for (var tick = 0; tick < scenario.Ticks && peers.Mismatches.Count == 0 && peers.AdvanceTick(); tick++)
+        // The same three answers the solo run gives for a scenario that cannot start, and one more: peers
+        // that would not simulate the same game are refused before the first tick, which is the engine
+        // saying no rather than the file being wrong, so it earns the engine's own code.
+        try
         {
-            // Every tick's own work is the group's: it compares the peers' state at each checkpoint as it goes.
+            peers = ScenarioPeers.Start(
+                scenario, catalog, time, jobs, peerCount, ScenarioPeers.LongestTurnDelay, recordsCommands: false);
+        }
+        catch (SessionStartRefusedException refused)
+        {
+            // Before InvalidOperationException, which this is one of: a refused start names the peer.
+            error.WriteLine(refused.Message);
+            return ExitCode.EngineError;
+        }
+        catch (WorldLoadException cannotLoad)
+        {
+            error.WriteLine($"Cannot run '{scenario.Path}': {cannotLoad.Message}");
+            return ExitCode.UsageError;
+        }
+        catch (InvalidOperationException claimsWhatIsNotThere)
+        {
+            error.WriteLine(claimsWhatIsNotThere.Message);
+            return ExitCode.UsageError;
         }
 
-        SayOfThePeers(peers, scenario, output);
-        return TheCodeEarnedBy(peers);
+        using (peers)
+        {
+            // Stopping at the first disagreement is the point of comparing: the group compares no checkpoint
+            // after one, so ticking on would only carry worlds that have already parted further apart.
+            for (var tick = 0; tick < scenario.Ticks && peers.Mismatches.Count == 0 && peers.AdvanceTick(); tick++)
+            {
+                // Every tick's own work is the group's: it compares the peers' state at each checkpoint.
+            }
+
+            SayOfThePeers(peers, scenario, output);
+            return TheCodeEarnedBy(peers);
+        }
     }
 
     // The heavier answer first, as one run and a sweep of them both give it (design section 9): a state the

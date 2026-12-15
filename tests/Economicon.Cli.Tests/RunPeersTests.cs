@@ -9,7 +9,7 @@ namespace Economicon.Cli.Tests;
 /// The verb <c>econ run &lt;scenario&gt; --peers N</c>: the same scenario played as N peers of one game in
 /// one process, with every checkpoint's state compared peer by peer (work/m2-multi-peer-checks/goal.md,
 /// Done when 2). What these tests hold it to is the answer a reader and a tool get: the exit code, what is
-/// said about the peers, and that a count no group could take is refused before anything runs.
+/// said about the peers, and that a run no group could play is refused before anything runs.
 /// </summary>
 /// <remarks>
 /// A test that starts peers is slow-tier, as every multi-peer run in this goal is (goal.md, Constraints);
@@ -19,8 +19,35 @@ public class RunPeersTests
 {
     private const int Ok = 0;
     private const int UsageError = 2;
+    private const int EngineError = 3;
     private const string TwoPeers = "2";
     private const string OneThread = "1";
+
+    // A scenario of the one module a test hands in per peer, at the interval that compares every tick.
+    private const string Drifting = """
+        {
+          "formatVersion": 2,
+          "name": "test:peer-drift",
+          "modules": [{ "id": "driftmod:mod", "version": "1.0.0" }],
+          "seed": 7,
+          "ticks": 3,
+          "settings": { "checkpointInterval": 1 }
+        }
+        """;
+
+    // The same scenario claiming a store no world of it has, which one run refuses before a tick runs.
+    private const string ClaimingNothing = """
+        {
+          "formatVersion": 2,
+          "name": "test:peer-drift",
+          "modules": [{ "id": "driftmod:mod", "version": "1.0.0" }],
+          "seed": 7,
+          "ticks": 3,
+          "settings": { "checkpointInterval": 1 },
+          "assertions": [{ "select": "driftmod:nothing/0/0", "expected": 1 }]
+        }
+        """;
+
     private static readonly DateTimeOffset Now = new(2026, 12, 15, 18, 0, 0, TimeSpan.Zero);
 
     private RunsFolder _runs = null!;
@@ -69,6 +96,48 @@ public class RunPeersTests
     }
 
     [Test]
+    public void Run_WithPeersAndATrace_RefusesTheRun()
+    {
+        var exitCode = Run(
+            ["run", TheScenario("turn-order"), "--peers", TwoPeers, "--trace"], out _, out var error);
+
+        Assert.That(exitCode, Is.EqualTo(UsageError));
+        Assert.That(error, Does.Contain("--trace"));
+    }
+
+    [Category("Slow")]
+    [Test]
+    public void Run_WithPeersClaimingOtherModules_SaysWhichPeerAndStops()
+    {
+        using var scenarios = ScenarioFolder.Create();
+
+        var exitCode = Run(
+            ["run", scenarios.Write(Drifting), "--peers", TwoPeers],
+            DriftingPeers(inTheVersion: true),
+            out _,
+            out var error);
+
+        Assert.That(exitCode, Is.EqualTo(EngineError));
+        Assert.That(error, Does.Contain("Peer 1").And.Contain("driftmod:mod"));
+    }
+
+    [Category("Slow")]
+    [Test]
+    public void Run_WithPeersWhoseClaimNamesStateNoWorldHas_RefusesTheRun()
+    {
+        using var scenarios = ScenarioFolder.Create();
+
+        var exitCode = Run(
+            ["run", scenarios.Write(ClaimingNothing), "--peers", TwoPeers],
+            DriftingPeers(inTheVersion: false),
+            out _,
+            out var error);
+
+        Assert.That(exitCode, Is.EqualTo(UsageError));
+        Assert.That(error, Does.Contain("driftmod:nothing"));
+    }
+
+    [Test]
     public void Run_WithAPeerCountThatIsNoNumber_PrintsTheUsage()
     {
         var exitCode = Run(["run", TheScenario("turn-order"), "--peers", "plenty"], out _, out var error);
@@ -77,15 +146,30 @@ public class RunPeersTests
         Assert.That(error, Does.StartWith("Usage: econ run"));
     }
 
+    // One module per peer, each handed the number of the instance it is: the catalog builds one to read its
+    // ID and version, and one more for every peer's world.
+    private static ModuleCatalog DriftingPeers(bool inTheVersion)
+    {
+        var built = 0;
+        return new ModuleCatalog(() => new PeerDriftModule(built++, inTheVersion));
+    }
+
     private static string TheScenario(string name) =>
         Path.Combine(AppContext.BaseDirectory, "scenarios", name + ".json");
 
-    private int Run(string[] options, out string output, out string error)
+    private int Run(string[] options, out string output, out string error) =>
+        Run(options, ModuleCatalog.OfTheEngine, out output, out error);
+
+    private int Run(string[] options, ModuleCatalog catalog, out string output, out string error)
     {
         using var written = new StringWriter(CultureInfo.InvariantCulture);
         using var problems = new StringWriter(CultureInfo.InvariantCulture);
         var exitCode = Program.Run(
-            [.. options, "--runs", _runs.Path, "--threads", OneThread], written, problems, new FakeClock(Now));
+            [.. options, "--runs", _runs.Path, "--threads", OneThread],
+            written,
+            problems,
+            new FakeClock(Now),
+            catalog);
         output = written.ToString();
         error = problems.ToString();
         return exitCode;
