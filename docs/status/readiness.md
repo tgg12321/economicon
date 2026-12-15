@@ -57,7 +57,7 @@ the content fingerprint saves and replays carry), `m3-schema-session-checks` (6 
 **Missing:** rules running inside a world, hot reload, save remapping after a mod changes, a mod loader for
 C# mods (milestone 6). The command line cannot check a pack's defs yet (it reports "not checked").
 
-## Rendering (milestone 4: 5 of 12 child goals finished)
+## Rendering (milestone 4: 6 of 12 child goals finished)
 **Works and is tested**
 - Drawing through SDL's GPU layer (`SDL_gpu`) on all three systems and in the shipped build.
 - The renderer (`IRenderer`): 100,000 moving pictures at 1440p in about 3.5 ms against a 4 ms limit, with
@@ -74,9 +74,9 @@ next frame starts while the graphics card draws the last; today the two take tur
 benchmark, screenshots of a running game. The sprites budget has little room left on a busy PC.
 
 ## Text
-**On main:** nothing yet.
-**In progress:** `m4-text` (9 of 10): fonts from packs, our own glyph atlas and layout, drawn through the
-renderer; one speed task left.
+**Works and is tested** (`m4-text`): fonts from packs (mods replace or add fonts), our own glyph atlas and
+layout (wrapping, line breaks, kerning), drawn through the renderer; 20,000 letters a frame inside budget.
+**Owner check left:** take its speed numbers once on a quiet PC.
 
 ## Platform and input
 **Works and is tested:** a window that opens, resizes and closes on all three systems; keyboard, mouse and
