@@ -754,3 +754,31 @@ adversary's own first `-Full` run and passed twice in isolation in Release):
 docs commit starts a fresh run, which is what this session watches. The budget was not loosened and no test
 was touched. Follow-up, already listed in the summary: `SnapshotQueryCostTests` wants a median rather than
 the slowest of nine, in a goal that owns the query area.
+
+## 2026-12-15 — CI on 51a1104d: the macOS gate fails again, on a different pre-existing timing test
+
+`gh run view 49618577279` (head `51a1104d`): `check (windows-latest)`, `check (ubuntu-latest)` and
+`native-aot` green; `check (macos-latest)` **RED in 2,214.5s**, `compare-trails` failing after it only for the
+missing macOS trail. The failing test this time is not the snapshot query budget but
+`Economicon.Content.Tests.DefSetFuzzTests.Of_AnyDefFileAtAll_BindsItOrReportsEveryFaultWithPackFileAndLine`
+(CsCheck, seed `4GV8rTh-D273`): "the load took 00:00:01.2400740" on a 226-byte file, against the test's
+`PerCase = TimeSpan.FromSeconds(1)`.
+
+That makes two runs of this branch's head in a row where the macOS leg went red on a *different*
+load-sensitive timing test from earlier work, while every other leg stayed green:
+
+- `DefSetFuzzTests.cs` was last touched on 2026-12-10 by `5057a9c4`, is not in this goal's diff, and its own
+  comment already records a case taking 1.44 s under another build on a 719-byte file — it was known to be
+  load-sensitive when it was written;
+- `SnapshotQueryCostTests` (the previous run's failure) is likewise outside this goal's diff and passed on
+  macOS at the very commit that last changed it;
+- the macOS gate takes 2,071–2,289 s per run here against 1,695.6 s for the same gate on main, and main's own
+  most recent macOS leg was cancelled outright;
+- nothing in this goal's diff is on either test's measured path, and the three hash trails that do arrive are
+  byte-identical, so determinism is unaffected.
+
+Decision: this is not a failure of this goal's work, and nothing here may be loosened — a budget or baseline
+is the owner's (CLAUDE.md, workflow doc). `gh run rerun` is outside the gh commands an agent may run, so the
+macOS leg cannot be re-run from this session. Per the finish-goal skill after a second review round, no task
+is added: the summary carries it to the owner as the one thing that **needs owner** before he merges, with a
+follow-up that the macOS leg's timing tests want a median or the slow category in a goal that owns them.
