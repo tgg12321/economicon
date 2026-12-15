@@ -2,6 +2,8 @@
 
 using System.Text.Json;
 using Economicon.Core;
+using Economicon.Core.Tests;
+using Economicon.UI.Rendering.Tests;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Rendering.Tests;
@@ -122,6 +124,80 @@ public class TextLoadScenarioTests
             Assert.That(text.GetProperty("glyphsDrawn").GetInt32(), Is.EqualTo(TextLoad.Glyphs));
             Assert.That(text.GetProperty("glyphsPending").GetInt32(), Is.Zero);
             Assert.That(text.GetProperty("atlas").GetProperty("glyphsCached").GetInt32(), Is.Positive);
+
+            // Nothing asked for the pictures, so none was written and none is named: a run that does not
+            // ask pays nothing for them (T13).
+            Assert.That(text.GetProperty("atlasPages").EnumerateArray(), Is.Empty);
+        });
+    }
+
+    // What `econ bench <suite> --json --pictures <folder>` leaves behind (goal.md, *Visibility*): the atlas's
+    // pages as pictures an agent or the owner can open, named in the report by the path they were written to.
+    // Run over the real scene for the same reason the test above is.
+    [Test]
+    [Category("Slow")]
+    public void BenchJson_AskedForPictures_WritesEveryAtlasPageAndNamesItUnderTheLastTick()
+    {
+        var baselines = Path.Combine(
+            Path.GetTempPath(), FormattableString.Invariant($"economicon-text-json-{Guid.NewGuid():N}.jsonl"));
+        using var folder = AtlasPagesFolder.Create();
+        using var load = TextLoad.Cached(SmallWidth, SmallHeight);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var scenario = ShortRunOf(load);
+
+        Program.Run(
+            ["bench", "bench-text", "--json", "--baselines", baselines, "--pictures", folder.Path],
+            output, error, TimeProvider.System, OnAMachineOfItsOwn, scenario);
+
+        Assert.That(error.ToString(), Is.Empty);
+        using var report = JsonDocument.Parse(output.ToString());
+        var pages = report.RootElement.GetProperty("scenarios")[0]
+            .GetProperty("lastTick").GetProperty("text").GetProperty("atlasPages")
+            .EnumerateArray().Select(page => page.GetString()!).ToArray();
+        var pictures = pages.Select(page => PngFile.Read(File.ReadAllBytes(page))).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(pages, Is.Not.Empty, "the pages the report names");
+            Assert.That(
+                pages,
+                Is.EqualTo(Directory.GetFiles(folder.Path, "*.png").Order(StringComparer.Ordinal).ToArray()),
+                "the pictures in the folder");
+            Assert.That(pictures.Select(page => page.Width), Is.All.Positive);
+            Assert.That(
+                pictures[0].Pixels, Has.Some.GreaterThan(0), "the first page holds the glyphs' coverage");
+        });
+    }
+
+    // The scenario `econ bench presentation` runs is the one that has to answer --pictures: the hook is the
+    // only way the verb reaches the atlas of a scene it does not own (BenchmarkScenario.WritePictures).
+    [Test]
+    [Category("Slow")]
+    public void TextLoadScenario_AskedForItsPictures_WritesTheAtlasPagesAndNamesThemInItsReport()
+    {
+        using var folder = AtlasPagesFolder.Create();
+        using var presentation = new PresentationSuite();
+        var scenario = presentation.Scenarios()
+            .Single(one => string.Equals(one.Name, PresentationSuite.TextLoadName, StringComparison.Ordinal));
+        var runTick = scenario.Start(TimeProvider.System);
+        runTick(0);
+
+        scenario.WritePictures?.Invoke(folder.Path);
+
+        using var report = JsonDocument.Parse(scenario.LastTickJson?.Invoke() ?? "null");
+        var pages = report.RootElement.GetProperty("text").GetProperty("atlasPages")
+            .EnumerateArray().Select(page => page.GetString()!).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenario.WritePictures, Is.Not.Null, "the scenario answers --pictures");
+            Assert.That(pages, Is.Not.Empty, "the pages the report names");
+            Assert.That(
+                pages,
+                Is.EqualTo(Directory.GetFiles(folder.Path, "*.png").Order(StringComparer.Ordinal).ToArray()));
+            Assert.That(
+                PngFile.Read(File.ReadAllBytes(pages[0])).Pixels,
+                Has.Some.GreaterThan(0),
+                "the first page holds the glyphs' coverage");
         });
     }
 
@@ -139,5 +215,6 @@ public class TextLoadScenarioTests
             _ => _ => load.RunTick())
         {
             LastTickJson = () => load.LastFrameJson,
+            WritePictures = load.WriteAtlasPages,
         };
 }

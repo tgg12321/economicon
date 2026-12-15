@@ -2,8 +2,6 @@
 
 using System.Globalization;
 using System.Numerics;
-using System.Text;
-using System.Text.Json;
 using Economicon.Core;
 using Economicon.Platform;
 using Economicon.Render;
@@ -188,37 +186,6 @@ public sealed partial class TextLoad : IDisposable
     public Exception? Failure => _work.Failure;
 
     /// <summary>
-    /// The reports of the last frame as one JSON object - the renderer's under <c>frame</c> and the text
-    /// stack's under <c>text</c> - or the JSON <c>null</c> before the first frame. The JSON is built here and
-    /// nowhere else, so a measured frame never pays for it.
-    /// </summary>
-    public string LastFrameJson
-    {
-        get
-        {
-            if (_lastFrame is not { } frame)
-            {
-                return "null";
-            }
-
-            using var text = new MemoryStream();
-            TextFrameReportJson.Write(_lastText, text);
-            using var both = new MemoryStream();
-            using (var writer = new Utf8JsonWriter(both))
-            {
-                writer.WriteStartObject();
-                writer.WritePropertyName("frame");
-                writer.WriteRawValue(frame.ToJson());
-                writer.WritePropertyName("text");
-                writer.WriteRawValue(text.ToArray());
-                writer.WriteEndObject();
-            }
-
-            return Encoding.UTF8.GetString(both.ToArray());
-        }
-    }
-
-    /// <summary>
     /// Waits until the pass the last tick asked for has run. The cached run's setup waits like this to fill
     /// its atlas before a frame is measured; a caller that drives the refilling run frame by frame waits so
     /// that what each frame reports about the atlas is settled. A measured frame never waits (section 4.2).
@@ -298,6 +265,13 @@ public sealed partial class TextLoad : IDisposable
 
         Volatile.Write(ref _fontsRead, _fontsRead + _scene.Fonts.Load());
         _scene.Drawer.SendGlyphsToTheGpu();
+
+        // After the glyphs this pass rasterized have gone to the GPU, so the pictures hold what the atlas
+        // holds now and not what it held one pass ago.
+        if (Interlocked.Exchange(ref _pagesToWrite, null) is { } folder)
+        {
+            _scene.Drawer.WritePages(folder);
+        }
     }
 
     // Frames and passes in turn until the atlas holds every glyph the scene draws and its pages are on the

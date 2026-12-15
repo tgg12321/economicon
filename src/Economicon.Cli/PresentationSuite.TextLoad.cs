@@ -76,6 +76,11 @@ public sealed partial class PresentationSuite
             // measured frame should leave both where they were; counted all the same, because no thread can
             // read another's byte count and a frame that started a rasterizing pass would allocate unseen.
             AllocatedOnOtherThreads = () => _textLoad?.BytesTheOtherThreadsAllocated ?? 0,
+
+            // `econ bench presentation --pictures <folder>` asks here: the pages of the atlas the pass filled,
+            // as pictures to open (goal.md, *Visibility*). Written on the thread glyphs are rasterized on,
+            // after the pass, so no measured frame pays for them.
+            WritePictures = WriteTheAtlasPages,
         };
 
     private BenchmarkScenario TextLoadRefillScenario() =>
@@ -93,7 +98,12 @@ public sealed partial class PresentationSuite
             // the fast allocation test beside it; what this run is here for is the frame time of a refill
             // and a font load.
             MayAllocate = true,
+            WritePictures = WriteTheAtlasPages,
         };
+
+    // The pictures of the latest pass's atlas, which is the only atlas this suite has: a scenario is asked
+    // for them after its own pass and before the next one starts (BenchCommand).
+    private void WriteTheAtlasPages(string folder) => _textLoad?.WriteAtlasPages(folder);
 
     // What the pass drew and what it drew it on: the count says which frames really ran, and the backend and
     // the GPU say which of the three backends the numbers beside them were measured on (goal.md,
