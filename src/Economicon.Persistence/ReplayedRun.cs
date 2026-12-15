@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using Economicon.Core;
 using Economicon.Sim;
 
@@ -308,8 +309,28 @@ public sealed class ReplayedRun
         return commands;
     }
 
+    // One past the last tick any run the replay could be of played. The recording hashed a checkpoint every
+    // _checkpointInterval ticks and stopped before its next one was due, so its last tick is no further than
+    // that interval past the last checkpoint it took. Nothing beyond is in the replay at all.
+    private long TicksTheRecordingHolds =>
+        _checkpoints.Count == 0 ? 0 : _checkpoints[^1].Tick + _checkpointInterval + 1;
+
     private void PlayUpTo(long last)
     {
+        // The second line of defence behind the head of a failure bundle, which travels beside the replay
+        // and so can name a tick the run it carries never played: whatever a caller asks for, a playback
+        // stops at the run the replay recorded.
+        if (last >= TicksTheRecordingHolds)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(last),
+                last,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The replay holds no tick past {TicksTheRecordingHolds - 1}: it hashed up to tick "
+                    + $"{Ticks - 1} and checkpointed every {_checkpointInterval} ticks."));
+        }
+
         while (World.Tick <= last && FirstDifference is null)
         {
             PlayOneTick();
