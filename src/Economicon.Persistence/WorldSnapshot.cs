@@ -88,6 +88,10 @@ public sealed partial class WorldSnapshot : ISavedWorldState
     /// nothing of a tick half done, which is where an autosave takes its copy.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="world"/> is null.</exception>
+    /// <exception cref="Economicon.Sim.WorldFaultedException">
+    /// A tick of the world failed: its stores hold half of a tick that did not happen, and a save of that is
+    /// one a host would restore from and never know was broken.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
     /// A tick of the world is running, or a sim event or an entity command is waiting: a snapshot checks
     /// both rather than keeping them, and names the one that is not empty.

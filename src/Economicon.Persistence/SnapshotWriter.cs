@@ -62,6 +62,7 @@ public sealed class SnapshotWriter : IDisposable
     /// <paramref name="pooledCopyCount"/> is below one, or <paramref name="chunkSizeBytes"/> is outside what
     /// <see cref="WorldSnapshot.WriteTo(System.IO.Stream, int)"/> takes.
     /// </exception>
+    /// <exception cref="Economicon.Sim.WorldFaultedException">A tick of the world failed.</exception>
     /// <exception cref="InvalidOperationException">The world is not at a tick boundary.</exception>
     public SnapshotWriter(World world, int pooledCopyCount, int chunkSizeBytes)
     {

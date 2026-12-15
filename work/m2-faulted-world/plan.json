@@ -49,7 +49,7 @@
         "A world restored from a snapshot taken before the failure can be snapshotted and submitted to again"
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

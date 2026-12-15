@@ -32,3 +32,19 @@ restore from a snapshot taken before the failure. Keeping a retry path would be 
 a faulted world, and the goal says there is none.
 **Chosen:** Rewritten around `SavedWorldState.SnapshotOf` plus `Restore`, with one test renamed to say so.
 **To change it later:** The eleven test bodies; no engine code depends on the choice.
+
+## A4 (T3, 2026-12-15): Owner review: Anything built on the engine can refuse a broken world the same way
+**Question:** Saving lives in another part of the engine than the world does, and it has to refuse a faulted
+world in the same words. Make the refusal a public call on the world, or open the world's internals to the
+save code?
+**Options:** A public `World.ThrowIfFaulted(string refusedCall)` is one place that builds the exception, names
+the call refused and says what to do about it, and a game or a mod can call it at the top of its own tick loop
+or save path so a broken world is refused identically wherever it is reached - which the moddability rule
+asks for. Opening `Economicon.Sim`'s internals to `Economicon.Persistence` (and later to the session layer)
+would keep the public surface smaller, but every game and mod would then have to write its own refusal, and
+the one thing a mod cannot reach would be the way the engine says a world is broken.
+**Chosen:** The public call, one line in the declared public API. Every engine call that refuses a faulted
+world now begins with it: `Advance`, both `Submit` overloads, `WorldSnapshot.Of`, `WorldSnapshot.TakeAgain`
+and `SnapshotWriter.TrySave`.
+**To change it later:** The member would have to come out of the public API and each caller be given another
+way in; the exception, the fault and the tests do not depend on the choice.

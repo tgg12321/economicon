@@ -194,3 +194,58 @@ Follow-ups:
 - `econ run` reports the entity-bound failure as `engine:core-load-churn` of `engine:core-load`, the last
   system that ran, where the fault now says `engine:apply-structural-changes`. T8 makes the report read the
   fault, which closes that disagreement.
+
+## 2026-12-15 — T3: Refuse Submit and every snapshot of a faulted world
+
+Both `Submit` overloads and all three ways to a copy of a world now refuse a faulted one with
+`WorldFaultedException`, each naming the call it refused: `Submit`, `WorldSnapshot.Of`,
+`WorldSnapshot.TakeAgain`, `SnapshotWriter.TrySave`. The refusal is one new public call,
+`World.ThrowIfFaulted(string refusedCall)`, which every engine call that refuses now begins with.
+
+`WorldFaultedSubmitTests` covers the command half: both overloads refused with the fault, the world's tick,
+store hashes, final hash, hash trail, queue and rejected-command count unchanged, the first fault still the
+world's, and a submit taken again after a restore. One case submits a payload over the world's byte limit to
+prove the host is told about the fault and not about the byte format. `FaultedWorldSaveTests` covers the save
+half: `Of` refused and the world unchanged, `TakeAgain` refused with the snapshot still holding the tick it
+took (its stores' bytes, written marks and queue compared before and after), `TrySave` refused with no bytes
+on the stream and `SavesWritten`/`SavesRefused` both left at zero, the same with every pooled copy still
+unwritten, and a world restored from a snapshot taken before the failure snapshotted and submitted to again.
+
+Evidence: `GREEN in 171.6s` (build, fast tests, guard scan) on a busy PC. Red first both times: 3 of 4 submit
+tests failed before the engine change (the restore case already passed), then 4 of 5 save tests, including
+`TrySave` taking a save of the broken world without a word.
+
+Looked at it through the CLI: `econ run scenarios/autosave-load.json --json` still passes all 200 ticks with
+`errors.total` 0 and its four assertions met, so the autosave path a healthy world goes through is unchanged
+by the check now in front of it.
+
+### Decision: where the fault check sits in `SnapshotWriter.TrySave` (T3, 2026-12-15)
+**Options:** Before the full-pool refusal, or after it. After it, a faulted world whose pool happened to be
+busy would be answered `false` with `SavesRefused` counted up, which is the writer's word for "an autosave was
+skipped, carry on" - so what a host is told about a broken world would depend on how busy its writer was.
+Before it, a faulted world is always the exception and the counts never move.
+**Sources:** The writer's own contract (`SnapshotWriter.SavesRefused`: saves "asked for while every pooled
+copy was still being written"), and the goal's acceptance that `SavesWritten` and `SavesRefused` are left as
+they were.
+**Chosen:** Before, with a test for the busy-pool case (`TrySave_OfAFaultedWorldWithEveryPooledCopyUnwritten_`
+`IsRefusedWithTheFaultAndNotCounted`) that fails if the order is swapped.
+
+Notes (one line each, for the guard's "Notes for review"):
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt : changed` - declares `World.ThrowIfFaulted`, the one call that
+  refuses a faulted world; `Economicon.Sim` does not show its internals to `Economicon.Persistence`, and a
+  game's or mod's own save path needs the same refusal (assumption A4).
+- `test removed or renamed: Submit_BetweenTicksAfterASystemThrew_IsTaken` - renamed to
+  `Submit_AfterARestoreFollowingASystemThatThrew_IsTaken` and restores first, because this goal is what makes
+  a faulted world refuse a submit; it still proves the host may submit once the world is back.
+
+Notes:
+- The refused-call names are constants (`nameof(WorldSnapshot) + "." + nameof(Of)`), not interpolated: a save
+  of a healthy world allocates nothing and the allocation tests of the save path stay exact.
+- The fault check in the generic `Submit<TInput>` runs before the payload is written, so a faulted world with
+  an over-sized payload tells the host about the fault rather than about the byte limit.
+- The state fingerprint the save tests compare leaves the stores' combined hash out: taking a store's hash
+  clears its written-since-its-last-hash mark, and the marks are in the fingerprint already.
+
+Follow-ups:
+- `WorldSnapshot.WriteTo` and the replay writer were not touched: they write buffers a snapshot already holds,
+  and a faulted world cannot get into one. T4's sweep of the public surface confirms that.
