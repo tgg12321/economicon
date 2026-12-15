@@ -21,6 +21,9 @@
          a run through Program.Run and a catalog alone, and their tests reach them here
          (work/m2-run-reports/progress.md, T2). -->
     <InternalsVisibleTo Include="Economicon.Cli.Tests" />
+    <!-- EconProcessTests reads the one verb table to say which commands an unknown verb is answered with,
+         so adding a verb cannot leave a second list of them behind (work/m2-control-api/progress.md, T10). -->
+    <InternalsVisibleTo Include="Economicon.Quality.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />

@@ -78,8 +78,9 @@ public class EconProcessTests
     {
         var econ = await RunEconAsync("frobnicate");
 
-        var usage = "Unknown command 'frobnicate'. Commands: bench, content, diag, hash-trail, help, info, "
-            + "inspect, replay, rules, run, serve, sweep" + Environment.NewLine;
+        // The names come from the one verb table, not from a second list written down here: a verb added to
+        // the table is in this expectation the moment it is in the message (progress.md, T10).
+        var usage = $"Unknown command 'frobnicate'. Commands: {Cli.Verbs.Names}{Environment.NewLine}";
         Assert.That(econ, Is.EqualTo(new CommandResult(UsageError, "", usage)));
     }
 

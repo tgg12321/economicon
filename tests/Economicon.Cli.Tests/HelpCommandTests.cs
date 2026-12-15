@@ -81,6 +81,17 @@ public class HelpCommandTests
         });
     }
 
+    // Ordinal order, not the running culture's: the list help prints and the one an unknown verb is answered
+    // with read the same on every machine, and a verb put in the table out of place is caught here rather
+    // than by a copy of the names written down in a test (progress.md, T10).
+    [Test]
+    public void Help_WithJson_ListsTheVerbsInOrdinalOrderOfTheirNames()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        Assert.That(VerbNamesOf(output), Is.Ordered.Using<string>(StringComparer.Ordinal));
+    }
+
     // Every verb is listed with what it does, the options it takes and the codes it can leave behind: an
     // agent reads this instead of the source to learn how to call one.
     [Test]
