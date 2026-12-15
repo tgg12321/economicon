@@ -827,3 +827,56 @@ content length is parsed and before any body byte is read.
 - A Windows named pipe is reachable over SMB by the same user from another machine; `CurrentUserOnly`
   restricts the SID, not the transport. Untested against a same-user remote open.
 - The suite holds each scenario's worlds until the whole suite is disposed (already logged at T7).
+
+## 2026-12-15 — T10: the suite's baselines and the verb list come from their own tables
+
+**What changed.** Both failures the adversary found were a list of names written down a second time in a
+test, next to the table the code reads.
+
+- `EngineSuiteTests.Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated` recorded
+  the fake machine's zero baseline with 39 hand-written `Record` lines, so `engine:core-load-served` (added
+  at T7) arrived with no baseline and the pass reported "39 scenarios: 38 passed, 1 failed". It now records
+  one per scenario of `engine.Scenarios()`, the suite's own list, so a scenario added to the suite arrives
+  with a baseline. The `using var engine = new EngineSuite();` moved up to before the loop; no constant was
+  orphaned (every scenario-name constant is still used by the other tests in the file).
+- `EconProcessTests.UnknownVerb_ExitsTwo_WithTheUsageMessageOnStandardError_AndNothingOnStandardOutput` held
+  the verb list as a literal that T3's `serve` and T4's `call` were never added to. It now interpolates
+  `Cli.Verbs.Names`, the one table `Program.Dispatch` and `HelpCommand` both read. That needed
+  `<InternalsVisibleTo Include="Economicon.Quality.Tests" />` in `src/Economicon.Cli/Economicon.Cli.csproj`
+  beside the line Cli.Tests already has (Verbs is internal); the alternative, making `Verbs` public, would
+  have put the whole table in the engine's declared API for one test's sake.
+- New: `HelpCommandTests.Help_WithJson_ListsTheVerbsInOrdinalOrderOfTheirNames` holds the table itself to the
+  ordinal order its own doc comment claims ("the same on every machine and in every culture"). Nothing tested
+  that before: every other test over the list derives from `Verbs.All`, so a verb put in out of place would
+  have changed help's output and the unknown-verb message with no test failing. This is the acceptance's
+  "test that adds no verb and still sees the table's own order".
+
+**Evidence.**
+
+- Red first: `Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated` failed with
+  "39 scenarios: 38 passed, 1 failed" (5 m 50 s); green after, 1 passed in 7 m 32 s.
+- `UnknownVerb_ExitsTwo_WithTheUsageMessageOnStandardError_AndNothingOnStandardOutput`: 1 passed, 122 ms.
+- The order test fails when reverted: renaming the table's first verb `bench` to `zbench` makes it fail
+  (1 failed, 44 ms); `Verbs.cs` was restored and `git diff` on it is empty.
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 45.7s`.
+- **`pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 733.7s`** (build 38.1 s, tests (all) 692.2 s,
+  guard scan 3.4 s). The local half of the third acceptance item is met: the two slow-tier failures this goal
+  introduced are gone, and nothing else on this machine is red. Neither of the `ConnectionFile` races the
+  adversary's `-Full` hit (`PublicApiGateTests`, `ServedQueryTests`) came back in this pass — they are
+  intermittent and T11 and T13 own them.
+- Looked at it, not only at the tests: `econ frobnicate` prints `Unknown command 'frobnicate'. Commands:
+  bench, call, content, diag, hash-trail, help, info, inspect, replay, rules, run, serve, sweep` and exits 2,
+  and `econ help --json` lists those thirteen names in that same order, which `sorted(names) == names` holds
+  for.
+
+**The third acceptance item's CI half carries to T14 and T15.** "CI on the branch head is green on all three
+platforms" cannot be reached by T10 alone: the ubuntu and macOS step-budget failure is T14's and the
+administrator access-rule failure on the Windows runner is T15's. T10 fixed the two failures that were red on
+all three platforms; `finish-goal` confirms the whole gate.
+
+**Notes for review this change added.** None new. `src/Economicon.Cli/Economicon.Cli.csproj` is not a file
+the guard scan lists, and the two `PublicAPI.Unshipped.txt` notes are the ones reasoned at T1, T2 and T7.
+
+**Follow-ups noticed (not tasks).**
+- The engine suite's scenario list is still only read, never asserted against anything: nothing would notice a
+  scenario dropped from it. The count assertion in the suite pass derives from the same list, so it cannot.

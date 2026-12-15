@@ -155,7 +155,7 @@
         "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on this machine and CI on the branch head is green on all three platforms"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

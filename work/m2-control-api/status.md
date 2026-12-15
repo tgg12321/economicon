@@ -1,3 +1,3 @@
-**Now:** Fixing 6 problems the final review found, two of them only another machine sees
+**Now:** Fixed 2 of the 6 problems from the review; the full check passes here again
 **Health:** slowed
-**Updated:** 2026-12-15T15:40:00Z
+**Updated:** 2026-12-15T16:02:05Z
