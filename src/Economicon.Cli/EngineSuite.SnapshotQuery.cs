@@ -40,8 +40,8 @@ public sealed partial class EngineSuite
         {
             Produced = () => _snapshotQuery!.WhatItAnswered(),
 
-            // Reading a save back is loading and not a tick: a query decompresses the whole saved state,
-            // tens of megabytes of it, which the report says and nothing judges.
+            // Reading a save back is loading and not a tick: a query decompresses the snapshot's opening and
+            // the chunks its page sits in into buffers of their own, which the report says and nothing judges.
             MayAllocate = true,
         };
 

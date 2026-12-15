@@ -1223,8 +1223,8 @@ public class EngineSuiteTests
         Assert.That(scenario.WarmUpTicks, Is.EqualTo(SnapshotQueryWarmUpTicks));
         Assert.That(scenario.MeasuredTicks, Is.EqualTo(SnapshotQueryMeasuredTicks));
 
-        // Reading a save back is loading and not a tick: the state it decompresses is tens of megabytes a
-        // query, which the report says and nothing judges (EngineSuite.SnapshotQuery.cs).
+        // Reading a save back is loading and not a tick: a query decompresses the chunks its page sits in
+        // into buffers of their own, which the report says and nothing judges (EngineSuite.SnapshotQuery.cs).
         Assert.That(scenario.MayAllocate, Is.True);
         Assert.That(scenario.Budget, Is.EqualTo(new TickBudget(
             Median: TimeSpan.FromMilliseconds(QueryBudgetMilliseconds),
@@ -1235,7 +1235,7 @@ public class EngineSuiteTests
     // The verb handed this scenario alone, so the page and the bytes checked below are its own queries'.
     [Test]
     [Category("Slow")]
-    public void Bench_TheEnginesSuite_RunsEveryTickOfSnapshotQuery_AndReadsTheWholeFileForItsPage()
+    public void Bench_TheEnginesSuite_RunsEveryTickOfSnapshotQuery_AndReadsOnlyThePagesOwnChunks()
     {
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath("baselines.jsonl");
@@ -1261,10 +1261,11 @@ public class EngineSuiteTests
             output.ToString(),
             Does.Contain($"produced {ScenarioSettings.DefaultPageSize} rows of {HashLoad.RowsPerTick},"));
 
-        // Every byte of the file for a page of twenty rows: the reader decompresses chunk after chunk to the
-        // end of the stream, which is what this scenario prices (progress.md, T5).
+        // A small part of the file for a page of twenty rows: the chunk headers, the snapshot's opening and
+        // the chunks the page's rows sit in, which is what this scenario prices (progress.md, T9).
         Assert.That(engine.SnapshotQueryFileBytes, Is.GreaterThan(0));
-        Assert.That(engine.SnapshotQueryBytesRead, Is.EqualTo(engine.SnapshotQueryFileBytes));
+        Assert.That(engine.SnapshotQueryBytesRead, Is.GreaterThan(0));
+        Assert.That(engine.SnapshotQueryBytesRead, Is.LessThan(engine.SnapshotQueryFileBytes / 10));
 
         // The whole report as the message, as the pass of the whole suite gives it.
         Assert.That(exitCode, Is.Zero, output.ToString());
