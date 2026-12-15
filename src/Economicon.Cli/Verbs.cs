@@ -148,7 +148,7 @@ internal static class Verbs
         new(
             "run",
             "Runs one scenario file and leaves a run folder holding its report, its log and the trace it was "
-                + "asked for.",
+                + "asked for, or plays it as the peers of one game and compares their state as it goes.",
             "<scenario>",
             [
                 VerbOption.Alone(
@@ -156,15 +156,25 @@ internal static class Verbs
                     "Record every tick over the scenario's hitch budget with its zones, as a run does by default."),
                 VerbOption.Alone("--json", "Print a bounded summary of the run as JSON instead of as text."),
                 VerbOption.Alone("--no-hitches", "Record no tick that goes over the scenario's hitch budget."),
+                new(
+                    "--peers",
+                    "count",
+                    "Play the scenario as this many peers of one game in this process, 2 to 8, comparing "
+                        + "their state at every checkpoint instead of writing a run folder."),
                 new("--runs", "folder", "Where the run folder is made, 'runs' by default."),
                 new("--threads", "count", "How many threads the systems may split their work across."),
                 VerbOption.Alone("--trace", "Write trace.json as well, holding every zone of every tick."),
             ],
             [
-                VerbExit.Ok("every claim the scenario made held"),
-                new(ExitCode.ScenarioFailed, "a claim the scenario made did not hold"),
+                VerbExit.Ok("every claim the scenario made held, and every peer of a peered run agreed"),
+                new(
+                    ExitCode.ScenarioFailed,
+                    "a claim the scenario made did not hold, or the peers of a peered run did not share a "
+                        + "store's state at a checkpoint"),
                 VerbExit.UsageError(TheCommandLineWasWrong),
-                VerbExit.EngineError("a system threw while the world ticked; the report says where"),
+                VerbExit.EngineError(
+                    "a system threw while the world ticked, or a peered run's start was refused because its "
+                        + "peers would not simulate the same game; the answer says where"),
             ],
             (options, host) => RunCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
         new(
