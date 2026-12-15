@@ -46,7 +46,7 @@ internal sealed partial class ScenarioRun
         // world the failing tick was handed, and a rule that broke is not broken a second time here. A claim
         // the run never reached names a tick past the ticks the run played, so the run's own count bounds it.
         var snapshot = TheWorldBeforeTheFailure(
-            replay, long.Min(failure.Tick, TicksRun), out var difference);
+            replay, long.Min(failure.Tick, TicksRun), out var played);
 
         replayFile.Position = 0;
         using var bundleFile = Folder.CreateFile(RunFiles.Bundle);
@@ -62,19 +62,19 @@ internal sealed partial class ScenarioRun
                 LogLines = lines,
                 LogLineTotal = linesInAll,
                 HashTrail = replay.Checkpoints,
-                Difference = difference,
+                Difference = played.FirstDifference,
             });
 
         var milliseconds = (long)_time.GetElapsedTime(started, _time.GetTimestamp()).TotalMilliseconds;
-        _bundle = new BundledRun(RunFiles.Bundle, milliseconds, _reSimulations, difference);
+        _bundle = new BundledRun(
+            RunFiles.Bundle, milliseconds, _reSimulations, played.CheckpointsCompared, played.FirstDifference);
     }
 
     /// <summary>
     /// The world as it stood before the failing tick, played again from the run's start out of the run's own
-    /// replay, and the first checkpoint it did not match where the run does not come out the same twice.
+    /// replay, with the playback itself to read what it matched on the way.
     /// </summary>
-    private WorldSnapshot TheWorldBeforeTheFailure(
-        Replay replay, long ticks, out ReplayDifference? difference)
+    private WorldSnapshot TheWorldBeforeTheFailure(Replay replay, long ticks, out ReplayedRun played)
     {
         // A world played again to be looked at writes no log and keeps no metrics of its own: what it is for
         // is its state, and the run's own files already say what happened.
@@ -95,7 +95,7 @@ internal sealed partial class ScenarioRun
 
         _reSimulations++;
         again.PlayTicks(ticks);
-        difference = again.FirstDifference;
+        played = again;
         return WorldSnapshot.Of(again.World);
     }
 

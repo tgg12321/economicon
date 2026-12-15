@@ -21,6 +21,12 @@ public class RunBundleTests
     private const int Capacity = 3;
     private const int TheTickTheRuleBreaks = 3;
 
+    // A workshop with no room at all breaks its rule on the first widget, so its run fails on tick 0.
+    private const int NoRoom = 0;
+
+    // Hashed every tick, so the run records a checkpoint of every tick the world it bundles played.
+    private const string EveryTick = "\"checkpointInterval\": 1";
+
     private const string TheMod = "testmod:mod";
     private const string TheRule = "testmod:within-capacity";
     private const string TheScenario = "test:bundles";
@@ -137,6 +143,81 @@ public class RunBundleTests
         });
     }
 
+    /// <summary>
+    /// The world the bundle carries is the world the failing tick was handed: the run's own replay played
+    /// again from its start to the tick before the one that broke, matching the run's hash at every
+    /// checkpoint it recorded on the way. Restored into a fresh world, its state is the state the run
+    /// hashed into its trail for the tick before the failure.
+    /// </summary>
+    [Test]
+    public void Run_OfAScenarioHashedEveryTick_BundlesTheWorldTheFailingTickWasHanded()
+    {
+        var path = _scenarios.Write(TheWorkshopScenario(settings: EveryTick));
+
+        RunTheVerb(path, TheCatalog(capacity: Capacity), out _, out _);
+
+        var bundle = TheBundle();
+        using var played = new BundledWorld(bundle, TheCatalog(capacity: Capacity));
+        bundle.Snapshot!.RestoreInto(played.World);
+        Assert.Multiple(() =>
+        {
+            Assert.That(bundle.Snapshot.Tick, Is.EqualTo(TheTickTheRuleBreaks), "the tick it stands at");
+            Assert.That(
+                WorldState.HashOf(played.World),
+                Is.EqualTo(TheRunsHashAt(bundle, TheTickTheRuleBreaks - 1)),
+                "the state the run hashed for the tick before the failure");
+            Assert.That(
+                TheTicksOfTheTrail(bundle),
+                Is.EqualTo(new long[] { 0, 1, 2 }),
+                "a checkpoint of every tick the run played before the one that broke");
+            Assert.That(
+                TheBundleOfTheReport().GetProperty("checkpointsCompared").GetInt32(),
+                Is.EqualTo(TheTickTheRuleBreaks),
+                "every one of them compared");
+            Assert.That(
+                TheBundleOfTheReport().GetProperty("difference").ValueKind,
+                Is.EqualTo(JsonValueKind.Null),
+                "and none of them differing");
+        });
+    }
+
+    /// <summary>
+    /// A run whose very first tick broke has no tick to play again, so its bundle carries the world as it
+    /// was built: restoring the snapshot into a fresh world of the same replay leaves that world's state
+    /// where building it left it.
+    /// </summary>
+    [Test]
+    public void Run_OfAScenarioWhoseFirstTickBreaksItsRule_BundlesTheWorldAsItWasBuilt()
+    {
+        var path = _scenarios.Write(TheWorkshopScenario(settings: EveryTick));
+
+        RunTheVerb(path, TheCatalog(capacity: NoRoom), out _, out _);
+
+        var bundle = TheBundle();
+        using var asBuilt = new BundledWorld(bundle, TheCatalog(capacity: NoRoom));
+        using var restored = new BundledWorld(bundle, TheCatalog(capacity: NoRoom));
+        bundle.Snapshot!.RestoreInto(restored.World);
+        Assert.Multiple(() =>
+        {
+            Assert.That(bundle.Failure.Tick, Is.Zero, "the tick that broke");
+            Assert.That(bundle.Snapshot.Tick, Is.Zero, "the tick the bundled world stands at");
+            Assert.That(
+                WorldState.HashOf(restored.World),
+                Is.EqualTo(WorldState.HashOf(asBuilt.World)),
+                "the state of a world just built");
+            Assert.That(
+                TheBundleOfTheReport().GetProperty("checkpointsCompared").GetInt32(),
+                Is.Zero,
+                "no tick played again, so no checkpoint to compare");
+        });
+    }
+
+    private static ulong TheRunsHashAt(FailureBundle bundle, long tick) =>
+        bundle.HashTrail.Single(entry => entry.Tick == tick).Hash;
+
+    private static long[] TheTicksOfTheTrail(FailureBundle bundle) =>
+        [.. bundle.HashTrail.Select(entry => entry.Tick)];
+
     private static ModuleCatalog TheCatalog(long capacity = long.MaxValue) =>
         new(
             () => new DiagModule(),
@@ -145,8 +226,9 @@ public class RunBundleTests
     private static string TheHashClaim(int tick) =>
         $$"""{ "hash": "{{NoWorldsHash}}", "tick": {{tick.ToString(null as IFormatProvider)}} }""";
 
-    // The mod's workshop beside the engine module it depends on, with whichever claims the test needs.
-    private static string TheWorkshopScenario(string claims = "") =>
+    // The mod's workshop beside the engine module it depends on, with whichever claims and settings the
+    // test needs.
+    private static string TheWorkshopScenario(string claims = "", string settings = "") =>
         $$"""
         {
           "formatVersion": 2,
@@ -157,12 +239,14 @@ public class RunBundleTests
           ],
           "seed": 7,
           "ticks": {{Ticks}},
-          "settings": { },
+          "settings": { {{settings}} },
           "assertions": [{{claims}}]
         }
         """;
 
     private string TheRunId() => Path.GetFileName(_runs.Runs()[0]);
+
+    private JsonElement TheBundleOfTheReport() => TheReport().GetProperty("bundle");
 
     private FailureBundle TheBundle()
     {

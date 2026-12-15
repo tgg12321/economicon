@@ -7,9 +7,9 @@ internal sealed partial class RunReport
 {
     /// <summary>
     /// The failure bundle the run left: its file, what writing it cost and how many worlds the run played
-    /// again to make it, and the checkpoint the world it played again did not match where it did not match
-    /// one. A run that held says so with no file and nothing played again, so whoever reads a report finds
-    /// the count either way (goal.md, Failure bundles).
+    /// again to make it, how many of the run's checkpoints that world matched on the way, and the checkpoint
+    /// it did not match where it did not match one. A run that held says so with no file and nothing played
+    /// again, so whoever reads a report finds the count either way (goal.md, Failure bundles).
     /// </summary>
     public void Bundle(BundledRun bundle)
     {
@@ -27,6 +27,7 @@ internal sealed partial class RunReport
 
         _writer.WriteNumber("milliseconds", bundle.Milliseconds);
         _writer.WriteNumber("reSimulations", bundle.ReSimulations);
+        _writer.WriteNumber("checkpointsCompared", bundle.CheckpointsCompared);
         if (bundle.Difference is { } difference)
         {
             _writer.WriteStartObject("difference");
