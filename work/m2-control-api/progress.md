@@ -975,8 +975,15 @@ first 257 bytes and closes while the client is still writing the rest — the re
 
 **Notes for review this change added.** None.
 
+**The end-to-end drive moved to the slow tier.** `AWorldDrivenThroughCallAlone_AnswersEachStepOfTheDrive`
+failed the 3 s fast-test cap twice while this task was finishing (3.2 s, then 3.1 s), which made the gate red;
+alone it runs in 224 to 533 ms. It drives one live serve with fourteen pipe round trips, so it is the one fast
+test whose cost is a loaded PC's to decide, and the gate's own message offers the two remedies: speed it up or
+mark it `[Category("Slow")]`. Trimming steps would cost exactly the coverage the test exists for (every control
+method in the order an agent sends them, over a single serve), so it is now `Slow`: unchanged assertions, run
+by `check.ps1 -Full` and by CI at every push, just not between TDD steps. Reason for the review note on a test
+whose category changed: it is an end-to-end integration test that no longer fits the fast tier's budget on a
+busy machine, not a test weakened to get green. Fast gate GREEN in 38.6s afterwards.
+
 **Follow-ups noticed (not tasks).**
-- `AWorldDrivenThroughCallAlone_AnswersEachStepOfTheDrive` took 3.2 s in one fast-gate run and failed the 3 s
-  fast-test cap; alone it runs in 533 ms and the next gate run was green. It is a real end-to-end serve, so it
-  sits closer to the cap than the rest of the fast tier and will flake again on a loaded PC. Worth either a
-  `Slow` category or fewer steps.
+- None.

@@ -75,7 +75,12 @@ public class DrivingAServedWorldTests
     [TearDown]
     public void RemoveTheRunsFolder() => _runs.Dispose();
 
+    // Fourteen calls over one live serve, each a pipe round trip: 0.5 s on an idle PC, but over the fast
+    // tier's 3 s cap when the gate runs the suites side by side on a loaded one (seen twice, 3.1 s and 3.2 s).
+    // It runs in the full gate and on CI at every push instead; trimming steps would cost the very coverage
+    // this test exists for.
     [Test]
+    [Category("Slow")]
     public void AWorldDrivenThroughCallAlone_AnswersEachStepOfTheDrive()
     {
         using var scenarios = ScenarioFolder.Create();
