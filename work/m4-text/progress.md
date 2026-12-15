@@ -2132,8 +2132,10 @@ project references it brings in - the analyzers (through `quality/Economicon.pro
 running; the engine's own fast check in this worktree immediately before was `GREEN in 35.5s` (build 8.6s,
 fast tests 22.7s, guard scan 4.0s) with the notes for review unchanged from the start of the session.
 
-**Nothing failed, so no task and no fix.** The goal's effect on that repo is nil by construction: the game
-references only `Economicon.Core`, which this branch does not touch, and `quality/Packages.props` changed only
+**Nothing failed, so no task and no fix.** The game references only `Economicon.Core`, and this branch's
+only change there is `BenchmarkScenario.WritePictures` (T13), an addition of two public API lines that nothing
+in the game calls; the gate above built that worktree's `Economicon.Core` fresh in Release, so it is this
+branch's Core the game was checked against. `quality/Packages.props` changed only
 by adding two package versions (`git diff main -- quality/Packages.props` is six added lines: the two
 `FontStashSharp` entries and their comment), neither of which `Economicon.Core` references
 (`Microsoft.CodeAnalysis.PublicApiAnalyzers` and `Microsoft.Extensions.Logging.Abstractions` are all it has).
@@ -2146,3 +2148,72 @@ matter here (the two files differ only by the additive entries above, and the ga
 worktree that changes a version the game does use would be checked against the wrong one. The one-line fix
 belongs to whichever goal owns that repo's build wiring; goal.md:186 forbids any change to `tradegame-game`
 from here.
+
+## 2026-12-15 - Adversary round 2
+
+**Verdict: SHIP.** No findings. Round 2 re-checked round 1's five findings only (workflow doc: round 2
+re-checks round 1). Run on branch head `b894baac` by the `adversary` agent in its own detached probe worktree,
+which it removed afterwards; nothing was committed or pushed from it and this worktree stayed clean.
+
+Gate at that head in this session: `pwsh -NoProfile -File scripts/check.ps1 -Full` **GREEN in 809.2s**
+(`[ok] build 40.8s`, `[ok] tests (all) 763.5s`, `[ok] guard scan 4.8s`), with the notes for review listed in
+summary.md's Details.
+
+### The five findings, re-checked
+
+1. **Corrupt font escaping `TrueTypeFonts.Read` (T11) - closed.** The three bytes round 1 found each read or
+   raise `InvalidDataException` now. Reverting `FaceReadFrom`'s wrapper to `catch (InvalidDataException)
+   { throw; }` makes `Read_OneByteOfTheTableDirectoryChanged_GivesAFaceOrOneClearRefusal` fail in 425 ms,
+   naming exactly those three cases, so the committed test protects the fix. The directory-only scan's hole was
+   probed wider than the committed test: 40,116 one-byte mutations over the whole 174 KB font (stride 13,
+   0x00/0x01/0xFF), each read *and* measured (`Metrics`, then `GlyphFor`/`MetricsOf`/`Kerning`/`Rasterize` over
+   six code points) - `wrong 0`. The *Done when* item is met beyond the committed coverage.
+2. **A refilled page drawn from the evicted glyphs' texels (T12) - closed.** `TextDrawerRefillTests` passes
+   2 of 2 in 203 ms; reverting `TextDrawer.MayDrawFrom` to the `IsReady`-only gate reproduces round 1's bug and
+   the new test catches it (1,465 differing pixels). The incremental case still draws rather than withholding:
+   a glyph added to a page the GPU already has is drawn in the frame it was placed.
+3. **Nothing tested drawing across a refill (T12) - closed.** Round 1's exact mutation (deleting
+   `MarkWritten(page, 0, _pageSize)` from `GlyphAtlas.Clear()`), which left 244 tests green in round 1, now
+   fails `Draw_AcrossARefill_...`: it never settles.
+4. **The atlas PNG unreachable from `econ` (T13) - closed.** The adversary ran it:
+   `dotnet run -c Release --project src/Economicon.Cli -- bench presentation --json --pictures <folder>` wrote
+   `presentation/text-load/atlas-page-0.png` (23,230 B) and `presentation/text-load-refill/atlas-page-0.png`
+   (11,364 B), `lastTick.text.atlasPages` carried the absolute path per scenario, and the first PNG opens as
+   real Syncopate letterforms.
+5. **No pack-font drawing test, no real font in a test pack (T14) - closed.** `PackFontDrawingTests` passes
+   2 of 2 in 148 ms through `PackSet.Open` + `FontLibrary.RegisterFromPacks` + `TrueTypeFonts.Read`; both pack
+   files are real TrueType (`00 01 00 00`, 41,248 B and 52,472 B). Copying the base pack's font over the mod
+   pack's breaks the mod-replacement test, so the layered lookup is really exercised.
+
+**Gates item (T15) - evidence judged real and sufficient, read rather than re-run** (re-running writes build
+output into `../tradegame-game`, outside a probe worktree). Every checkable claim held read-only: the game's
+`Directory.Build.props` resolves and documents `EngineRoot`, `src/Game/Game.csproj` references only
+`Economicon.Core`, that repo's `check.ps1` forwards to the engine checkout's gate, its tree is clean at
+`89dfc51`, and the recorded `Directory.Packages.props:5` follow-up is accurate. Its one wrong sentence (that
+this branch does not touch `Economicon.Core`) is corrected in the T15 entry above: the branch adds
+`BenchmarkScenario.WritePictures`, and the gate built that worktree's Core fresh in Release, so the evidence
+stands.
+
+### Non-blocking notes from round 2
+
+- Both font-corruption fuzz tests are `[Category("Slow")]` (assumption A14), so the fast gate does not cover
+  the refusal path; CI and `-Full` do.
+- Every "Notes for review" line has a reason in progress.md and none hides a failure (the adversary checked
+  each).
+- The T12 fix costs the refilling scene about a third of its drawn glyphs in the one handover frame
+  (`glyphsDrawn 0, glyphsPending 20000` at the exact mid-handover frame): the recorded, intended behaviour.
+- Under the owner's gaming load the fast gate's 3 s per-test cap trips on tests that take 0.1 s alone
+  (`SamplePackNamesTests.NoTestFileButTheSampleDataPacksOwn_NamesOne` at 4.7 s,
+  `PackFontTests.RegisterFromPacks_AFontAModAddsUnderItsOwnId_LaysOutWithTheModsFile` at 4.7 s, both 150 ms or
+  less on their own). Pre-existing gate design, already a T2 follow-up; it means the fast gate is not reliable
+  while he plays.
+- The adversary's three `econ bench presentation --json` runs of `text-load` came in over budget (median 4.03,
+  3.32, 3.20 ms against 2 ms), every one with Elden Ring on the same RTX 3090 the scenario renders on and
+  another lane running tests. goal.md's *Provisional budgets* rule re-measures a miss taken while the owner
+  plays; T10's own six recorded runs pass (`presentation:text-load` median 1.3247 ms, 99th 2.7075 ms, maximum
+  3.4730 ms; the refill scenario 1.7512 / 2.6371 / 3.2202 ms), and
+  `allocatedBytes` was 0 in every run including the adversary's. A quiet re-run was not possible in this
+  session either: the owner was playing throughout it (`eldenring` used 35.2 CPU seconds over 10 s of wall
+  clock while this was written, on the same GPU the scenario renders on). Rather than record a number taken
+  under that load, the summary asks the owner to run the one command himself once he is not playing. No task:
+  the budget is provisional by goal.md's own rule and its quiet measurement already passes.
