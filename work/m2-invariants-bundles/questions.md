@@ -157,3 +157,22 @@ changes nothing a bundle reads, and a test shows the re-simulated hashes equal t
 up to the failure.
 **To change it later:** one init property on `ReplayWorldHost` and the line in `ScenarioRun.Bundle.cs` that
 sets it. No file format would move.
+
+## A10 (T9, 2026-12-14): A bundle carries the run's check interval, and playback checks on those ticks alone
+**Question:** playing a bundle back has to check the same rules on the same ticks the run checked them on, or
+the failure it reports is not the run's. A replay file records neither the check interval nor the tick count,
+and A9 left playback with a yes-or-no switch (`ReplayWorldHost.ChecksRules`). Where does the interval come
+from?
+**Options:** (a) have the verb take `--check-interval` and `--ticks` on the command line, which puts the run's
+own settings in the hands of whoever reports the bug and lets a wrong pair say the failure did not come back;
+(b) write the run's check interval and its tick count into the bundle head, beside the fields already there,
+and have `ReplayWorldHost` take `CheckInterval` (null for the engine's own switch, 0 for a world that never
+checks, n for every nth tick) in place of A9's boolean, so the playback passes the run's own interval and the
+bundler's photograph host passes 0.
+**Chosen:** (b). The bundle is the bug report, so everything the playback needs in order to be the run again
+belongs in it, and the verb needs no option a reporter could get wrong. The head gained two fields (an `i32`
+check interval and an `i64` tick count) while the format version stayed 1, because no bundle written by an
+earlier build of this branch exists outside it. This amends A9: the switch it chose is now an interval, which
+is what the bundle carries, and 0 is what turns the checks off.
+**To change it later:** two fields in the bundle head and the one property on `ReplayWorldHost`. Bundles
+already written would not read in a build that dropped them, so dropping them means a new format version.

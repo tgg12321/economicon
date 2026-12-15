@@ -1177,3 +1177,111 @@ the DualSense again. 94 of 94 input tests pass with the controller still plugged
 - `FailureBundle.ReadFrom` reads the whole bundle, including every replay and snapshot byte, into memory. A
   reader that only wants the failure and the trail pays for the world too. T9 reads bundles from the CLI and
   is where a header-only read would pay off, if it needs one.
+
+## T9 - `econ replay <bundle>`: the same failure, refused bundles, TestMod through the CLI (2026-12-14)
+
+`econ replay` now takes a failure bundle where it takes a replay, tells the two apart by the four bytes a file
+opens with, plays the bundled run again and says whether the same failure came back.
+`src/Economicon.Cli/ReplayCommand.Bundle.cs` holds the playback; `Verbs.cs` carries the verb's text, its four
+exit codes and `failure.ebun` in the format list; `docs/formats/failure-bundle-file.md` gained a *Playing one
+back* section.
+
+**What the verb answers.** `--json` opens with `matched`, carries the failure in the same six fields the bundle
+holds (`kind`, `tick`, `rule`, `source`, `module`, `message`) with the run id and scenario beside them, and
+closes with `ticks`, `checkpoints`, `checkpointsCompared`, `differed` and `milliseconds`. `differed` is null
+where the failure came back and otherwise says what came back instead. Exit codes: 1 where a bundled broken
+rule or claim came back (and 1 too where it did not come back, or came back differently), 3 where a bundled
+engine error came back, 2 where the bundle was refused.
+
+**Tests** (`tests/Economicon.Cli.Tests/ReplayBundleTests.cs`, `ReplayBundleRefusalTests.cs`):
+`Replay_OfABundleOfABrokenRule_MeetsTheSameFailureAndFailsAsTheRunDid`, the same for a failed claim and for an
+engine error (one test per failure kind), `Replay_FromTheBundledWorldInsteadOfTheRunsStart_MeetsTheSameFailure`,
+`Replay_OfABundleWhoseFailureDoesNotComeBack_FailsSayingNothingFailedInstead`,
+`Replay_OfABundleWhoseFailureComesBackDifferently_FailsSayingWhatItMetInstead`,
+`Replay_OfABundleCutShort_IsRefusedNamingTheFileAndWhatRanOut` (two truncations),
+`Replay_OfABundleOfAnotherEngineVersion_IsRefusedNamingBothVersions`,
+`Replay_OfABundleOfAModuleTheCatalogLacks_IsRefusedNamingItAndItsVersion`, and in `HelpCommandTests`
+`Help_WithJson_SaysReplayAlsoPlaysAFailureBundleBack` plus the format list's sixth entry.
+
+### Decision: play a bundle back from the run's start or from the world it carries? (T9, 2026-12-14)
+**Options:** (a) restore the bundle's snapshot and play the single tick that failed - fastest, and the tick it
+plays is exactly the one the bundler re-simulated, but it is not the run, so a failure that depends on an
+earlier tick's state would be proven only against a state the bundle already asserted; (b) rebuild from the
+bundle's replay chunk and play the run's own ticks to the failure - the recorded commands of every tick, which
+is what a replay is for, at the cost of re-playing the ticks before the failure (3 ticks in TestMod's scenario,
+2 in the diagnostic one; both under 15 ms on this PC).
+**Sources:** the experiment is in the repo. `Replay_FromTheBundledWorldInsteadOfTheRunsStart_MeetsTheSameFailure`
+restores the snapshot into a `BundledWorld` of the same catalog, plays one tick, and asserts its broken rule has
+the same tick, rule, module and message as the JSON the verb printed playing from the start. Both routes meet
+the same failure, so the choice is about what the answer means, not about whether it works.
+**Chosen:** (b), from the run's start. `matched` true then means the recorded run reproduces, which is the claim
+a bug report needs; the snapshot stays what it is for, a world to look at. The run's check interval travels in
+the bundle head because a replay does not record it, and a playback that checks rules on other ticks breaks a
+different rule or none.
+
+**Limits and the refusal code.** The CLI reads bundles with the format's default limits
+(`FailureBundleReadLimits`: 256 MiB a bundle, 4 MiB a chunk, 150 MB a snapshot, 64 KiB a text field), through
+the bounds-checked reader the format already had. Every refusal is exit **2**, the same code a replay this
+build cannot read uses: not a bundle, another format version, cut short, over a limit, recorded on another
+engine version, or recorded on another module list (including a module the catalog lacks, named with its
+version). A refusal names the file and the byte it ran out at - `At byte 1944, reading chunk (Block): needs 134
+bytes after its length, 52 left.` - and under `--json` prints `what`, `recorded` and `here`. Nothing a damaged
+bundle can say leaves exit 0 behind.
+
+**Where the fuzz and oversize tests live.** Criterion 3's fuzzing, oversize and bounded-allocation half is
+proven at the reader, in `tests/Economicon.Persistence.Tests/FailureBundleFuzzTests.cs` and
+`FailureBundleRefusalTests.cs`, not a second time at the CLI: `Economicon.Cli.Tests` has no CsCheck reference,
+and because the CLI reads at the 256 MiB default, a CLI oversize test would have to write a 256 MiB file for
+what a caller limit proves in bytes. The CLI's own share - every `ByteFormatException` becoming exit 2 with the
+file named - is proven by the two truncation cases.
+
+**What I looked at** (the real binary, not only the tests). A `diag:load` scenario with a false hash claim:
+`econ run` exited 1 and wrote `commands.ecmd failure.ebun log.jsonl replay.erpl report.json`; `econ replay` of
+that bundle with `--threads 1 --json` exited 1 with
+
+```json
+{"matched":true,"runId":"20261215-033612-f735b3","scenario":"test:bundles","kind":"claim","tick":1,"rule":"hash","source":"","module":"","message":"expected 0000000000000000, and the world held e4f564b215f1ab88","ticks":2,"checkpoints":2,"checkpointsCompared":1,"differed":null,"milliseconds":10}
+```
+
+the same without `--json` printed `Met the bundled failure again over 2 ticks, 1 of 2 checkpoints: claim 'hash'
+at tick 1.` with the message under it, and the bundle cut to its first 2000 bytes exited 2 with the refusal
+quoted above. `econ help --json` lists `failure.ebun` at format version 1 against
+`docs/formats/failure-bundle-file.md`, and the verb's `takes` reads `<replay or bundle>`.
+
+**TestMod end to end** (criterion 5). `Replay_OfABundleOfABrokenRule_MeetsTheSameFailureAndFailsAsTheRunDid`
+runs TestMod's workshop scenario through `Program.Run` with TestMod in the catalog. The run exits 1 and its
+`report.json` says
+
+```json
+"invariants":{"interval":1,"checks":4,"total":1,"registered":[{"invariant":"testmod:within-capacity","module":"testmod:mod"}]},
+"brokenRules":[{"invariant":"testmod:within-capacity","source":"testmod:within-capacity","module":"testmod:mod","tick":3,"message":"the workshop built 4 widgets on tick 3, more than the 3 it has room for"}],
+"errors":[],
+"bundle":{"file":"failure.ebun","milliseconds":0,"reSimulations":1,"checkpointsCompared":1,"difference":null}
+```
+
+and `econ replay` of that bundle exits 1 with
+
+```json
+{"matched":true,"runId":"20261214-080000-942746","scenario":"test:bundles","kind":"invariant","tick":3,"rule":"testmod:within-capacity","source":"testmod:within-capacity","module":"testmod:mod","message":"the workshop built 4 widgets on tick 3, more than the 3 it has room for","ticks":3,"checkpoints":1,"checkpointsCompared":1,"differed":null,"milliseconds":0}
+```
+
+- the same rule, module, tick and message the run reported, this time out of a file a bug report can carry.
+
+**Evidence.** `scripts/check.ps1` GREEN in 54.4s after the refusal tests and GREEN in 44.5s after the help and
+doc change; `dotnet test tests/Economicon.Cli.Tests --filter ReplayBundleRefusalTests` 4 of 4, the same for
+`HelpCommandTests` 30 of 30. The game repo built against this worktree: `../tradegame-game` on `main` at
+`89dfc51` with `EngineRoot` pointed here, `scripts/check.ps1 -Full` GREEN in 12.7s, exit 0, and
+`git status --porcelain` empty after it - no file in that repo changed.
+
+**Notes for review.** This task added no new note. The four the check prints (a removed test of store access
+at scenario build, and the declared public API of `Economicon.Persistence`, `Economicon.Sim` and
+`Economicon.Testing`) are T8's and earlier, with their reasons above.
+
+**Follow-ups noticed** (none earns a task):
+
+- `TheBundledRun` copies the bundle's replay bytes (`bundle.Replay.ToArray()`) to hand `Replay.ReadFrom` a
+  stream, because a replay is read from a stream and a bundle holds its replay as memory. The copy is bounded
+  by the 64 MiB a replay chunk can hold and is freed when the playback ends; a read-only-memory stream over
+  the bundle's own buffer would remove it.
+- The verb reports `milliseconds` from the host clock, so on a busy PC the figure includes whatever else the
+  machine was doing. It is a hint for a bug report, not a budget.

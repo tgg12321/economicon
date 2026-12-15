@@ -1,3 +1,3 @@
-**Now:** A failed run now leaves one file holding everything needed to look at that failure again
+**Now:** You can hand that one file back and watch the same failure happen again
 **Health:** on-track
-**Updated:** 2026-12-15T02:07:05Z
+**Updated:** 2026-12-15T03:44:20Z
