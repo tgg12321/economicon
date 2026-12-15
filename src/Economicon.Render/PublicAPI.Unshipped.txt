@@ -1,4 +1,22 @@
 #nullable enable
+Economicon.Render.ArtFile
+Economicon.Render.ArtFile.ArtFile() -> void
+Economicon.Render.ArtFile.ArtFile(string! Pack, string! Name, System.IO.Stream! Bytes) -> void
+Economicon.Render.ArtFile.Bytes.get -> System.IO.Stream!
+Economicon.Render.ArtFile.Bytes.init -> void
+Economicon.Render.ArtFile.Deconstruct(out string! Pack, out string! Name, out System.IO.Stream! Bytes) -> void
+Economicon.Render.ArtFile.Equals(Economicon.Render.ArtFile other) -> bool
+Economicon.Render.ArtFile.Name.get -> string!
+Economicon.Render.ArtFile.Name.init -> void
+Economicon.Render.ArtFile.Pack.get -> string!
+Economicon.Render.ArtFile.Pack.init -> void
+Economicon.Render.ArtSource
+Economicon.Render.ArtTexture
+Economicon.Render.ArtTexture.DecodeTime.get -> System.TimeSpan
+Economicon.Render.ArtTexture.Failure.get -> System.Exception?
+Economicon.Render.ArtTexture.Id.get -> Economicon.Core.NamespacedId
+Economicon.Render.ArtTexture.IsReady.get -> bool
+Economicon.Render.ArtTexture.Loaded.get -> Economicon.Render.Texture?
 Economicon.Render.CompiledShader
 Economicon.Render.FrameReport
 Economicon.Render.FrameReport.Batches.get -> int
@@ -11,6 +29,9 @@ Economicon.Render.FrameReport.SpritesDrawn.get -> int
 Economicon.Render.FrameReport.SpritesSkipped.get -> int
 Economicon.Render.FrameReport.TargetHeight.get -> int
 Economicon.Render.FrameReport.TargetWidth.get -> int
+Economicon.Render.FrameReport.TexturesFailed.get -> int
+Economicon.Render.FrameReport.TexturesLoaded.get -> int
+Economicon.Render.FrameReport.TexturesPending.get -> int
 Economicon.Render.FrameReport.ToJson() -> string!
 Economicon.Render.FrameReport.UploadedBytes.get -> int
 Economicon.Render.IRenderer
@@ -19,8 +40,10 @@ Economicon.Render.IRenderer.BeginFrame(Economicon.Render.WindowTarget! target, E
 Economicon.Render.IRenderer.CreateOffscreenTarget(int width, int height) -> Economicon.Render.OffscreenTarget!
 Economicon.Render.IRenderer.CreateTexture(int width, int height, System.ReadOnlyMemory<byte> pixels) -> Economicon.Render.Texture!
 Economicon.Render.IRenderer.CreateWindowTarget(Economicon.Platform.Window! window) -> Economicon.Render.WindowTarget!
+Economicon.Render.IRenderer.DrawSprite(Economicon.Render.RenderPass pass, Economicon.Render.ArtTexture! art, Economicon.Render.Material material, in Economicon.Render.Sprite sprite) -> void
 Economicon.Render.IRenderer.DrawSprite(Economicon.Render.RenderPass pass, Economicon.Render.Texture! texture, Economicon.Render.Material material, in Economicon.Render.Sprite sprite) -> void
 Economicon.Render.IRenderer.EndFrame() -> Economicon.Render.FrameReport!
+Economicon.Render.IRenderer.LoadTexture(Economicon.Core.NamespacedId id) -> Economicon.Render.ArtTexture!
 Economicon.Render.IRenderer.MaxTargetSize.get -> int
 Economicon.Render.IRenderer.UseCamera(Economicon.Render.RenderPass pass, in Economicon.Render.OrthographicCamera camera) -> void
 Economicon.Render.IRenderer.WriteTexture(Economicon.Render.Texture! texture, int firstRow, int rows, System.ReadOnlyMemory<byte> pixels) -> void
@@ -45,6 +68,9 @@ Economicon.Render.OrthographicCamera.Position.get -> System.Numerics.Vector2
 Economicon.Render.OrthographicCamera.Position.init -> void
 Economicon.Render.OrthographicCamera.Zoom.get -> float
 Economicon.Render.OrthographicCamera.Zoom.init -> void
+Economicon.Render.PackArt
+Economicon.Render.PackArt.Open(Economicon.Core.NamespacedId id) -> Economicon.Render.ArtFile
+Economicon.Render.PackArt.PackArt(Economicon.Content.ContentLookup! lookup) -> void
 Economicon.Render.PassReport
 Economicon.Render.PassReport.Batches.get -> int
 Economicon.Render.PassReport.Batches.init -> void
@@ -58,6 +84,15 @@ Economicon.Render.PassReport.PassReport() -> void
 Economicon.Render.PassReport.PassReport(Economicon.Render.RenderPass Pass, int DrawCalls, int Batches, int SpritesDrawn) -> void
 Economicon.Render.PassReport.SpritesDrawn.get -> int
 Economicon.Render.PassReport.SpritesDrawn.init -> void
+Economicon.Render.PictureDestination
+Economicon.Render.PictureWrites
+Economicon.Render.PictureWrites.BytesTheWriteThreadAllocated.get -> long
+Economicon.Render.PictureWrites.Dispose() -> void
+Economicon.Render.PictureWrites.PictureWrites(Economicon.Render.PictureDestination? destination = null) -> void
+Economicon.Render.PictureWrites.PicturesWritten.get -> int
+Economicon.Render.PictureWrites.Save(Economicon.Render.OffscreenTarget! target, string! path) -> void
+Economicon.Render.PictureWrites.ThreadThatWroteTheLastPicture.get -> int
+Economicon.Render.PictureWrites.WaitForEveryPicture() -> void
 Economicon.Render.RenderPass
 Economicon.Render.RenderPass.Overlays = 2 -> Economicon.Render.RenderPass
 Economicon.Render.RenderPass.Scene = 1 -> Economicon.Render.RenderPass
@@ -71,11 +106,17 @@ Economicon.Render.Renderer.CreateOffscreenTarget(int width, int height) -> Econo
 Economicon.Render.Renderer.CreateTexture(int width, int height, System.ReadOnlyMemory<byte> pixels) -> Economicon.Render.Texture!
 Economicon.Render.Renderer.CreateWindowTarget(Economicon.Platform.Window! window) -> Economicon.Render.WindowTarget!
 Economicon.Render.Renderer.Dispose() -> void
+Economicon.Render.Renderer.DrawSprite(Economicon.Render.RenderPass pass, Economicon.Render.ArtTexture! art, Economicon.Render.Material material, in Economicon.Render.Sprite sprite) -> void
 Economicon.Render.Renderer.DrawSprite(Economicon.Render.RenderPass pass, Economicon.Render.Texture! texture, Economicon.Render.Material material, in Economicon.Render.Sprite sprite) -> void
 Economicon.Render.Renderer.EndFrame() -> Economicon.Render.FrameReport!
+Economicon.Render.Renderer.LoadTexture(Economicon.Core.NamespacedId id) -> Economicon.Render.ArtTexture!
 Economicon.Render.Renderer.MaxTargetSize.get -> int
-Economicon.Render.Renderer.Renderer(Economicon.Platform.App! app, Economicon.Render.RendererSettings settings, Economicon.Core.JsonLinesLog! log) -> void
+Economicon.Render.Renderer.Renderer(Economicon.Platform.App! app, Economicon.Render.RendererSettings settings, Economicon.Core.JsonLinesLog! log, Economicon.Render.ArtSource? art = null) -> void
+Economicon.Render.Renderer.ThreadThatLoadedTheLastTexture.get -> int
+Economicon.Render.Renderer.ThreadThatStagedTheLastTexture.get -> int
+Economicon.Render.Renderer.TimesAFrameBlockedOnTheTextureHandoff.get -> long
 Economicon.Render.Renderer.UseCamera(Economicon.Render.RenderPass pass, in Economicon.Render.OrthographicCamera camera) -> void
+Economicon.Render.Renderer.WaitForEveryTexture() -> void
 Economicon.Render.Renderer.WriteTexture(Economicon.Render.Texture! texture, int firstRow, int rows, System.ReadOnlyMemory<byte> pixels) -> void
 Economicon.Render.RendererSettings
 Economicon.Render.RendererSettings.Deconstruct(out int FramesInFlight, out int SpritesPerFrame, out int UploadBytesPerFrame) -> void
@@ -134,6 +175,7 @@ Economicon.Render.Texture.Dispose() -> void
 Economicon.Render.Texture.Height.get -> int
 Economicon.Render.Texture.IsCarryingAWrite.get -> bool
 Economicon.Render.Texture.IsReady.get -> bool
+Economicon.Render.Texture.UploadTime.get -> System.TimeSpan
 Economicon.Render.Texture.Width.get -> int
 Economicon.Render.Texture.WritesFinished.get -> long
 Economicon.Render.TextureFilter
@@ -148,6 +190,7 @@ const Economicon.Render.OffscreenTarget.BytesPerPixel = 4 -> int
 const Economicon.Render.RendererSettings.DefaultFramesInFlight = 2 -> int
 const Economicon.Render.RendererSettings.DefaultSpritesPerFrame = 100000 -> int
 const Economicon.Render.RendererSettings.DefaultUploadBytesPerFrame = 2097152 -> int
+override Economicon.Render.ArtFile.GetHashCode() -> int
 override Economicon.Render.Material.GetHashCode() -> int
 override Economicon.Render.OrthographicCamera.GetHashCode() -> int
 override Economicon.Render.PassReport.GetHashCode() -> int
@@ -155,6 +198,8 @@ override Economicon.Render.RendererSettings.GetHashCode() -> int
 override Economicon.Render.Rgba.GetHashCode() -> int
 override Economicon.Render.Sprite.GetHashCode() -> int
 override Economicon.Render.TexelRect.GetHashCode() -> int
+static Economicon.Render.ArtFile.operator !=(Economicon.Render.ArtFile left, Economicon.Render.ArtFile right) -> bool
+static Economicon.Render.ArtFile.operator ==(Economicon.Render.ArtFile left, Economicon.Render.ArtFile right) -> bool
 static Economicon.Render.CompiledShader.Load(string! shader, string! gpuBackend) -> byte[]!
 static Economicon.Render.Material.operator !=(Economicon.Render.Material left, Economicon.Render.Material right) -> bool
 static Economicon.Render.Material.operator ==(Economicon.Render.Material left, Economicon.Render.Material right) -> bool
@@ -171,6 +216,10 @@ static Economicon.Render.Sprite.operator !=(Economicon.Render.Sprite left, Econo
 static Economicon.Render.Sprite.operator ==(Economicon.Render.Sprite left, Economicon.Render.Sprite right) -> bool
 static Economicon.Render.TexelRect.operator !=(Economicon.Render.TexelRect left, Economicon.Render.TexelRect right) -> bool
 static Economicon.Render.TexelRect.operator ==(Economicon.Render.TexelRect left, Economicon.Render.TexelRect right) -> bool
+virtual Economicon.Render.ArtSource.Invoke(Economicon.Core.NamespacedId id) -> Economicon.Render.ArtFile
+virtual Economicon.Render.PictureDestination.Invoke(string! path) -> System.IO.Stream!
+~override Economicon.Render.ArtFile.Equals(object obj) -> bool
+~override Economicon.Render.ArtFile.ToString() -> string
 ~override Economicon.Render.Material.Equals(object obj) -> bool
 ~override Economicon.Render.Material.ToString() -> string
 ~override Economicon.Render.OrthographicCamera.Equals(object obj) -> bool

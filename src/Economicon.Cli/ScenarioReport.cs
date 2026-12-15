@@ -62,6 +62,12 @@ internal sealed record ScenarioReport(
     public JsonElement? LastTick { get; init; }
 
     /// <summary>
+    /// The full path of the picture the scenario saved of its last frame, which is there to open. None when
+    /// the run asked for no pictures (<c>--pictures &lt;folder&gt;</c>) or the scenario draws nothing.
+    /// </summary>
+    public string? Picture { get; init; }
+
+    /// <summary>
     /// The snapshots the scenario took while it ran, in the order it took them. None for a scenario that
     /// saves nothing.
     /// </summary>
@@ -168,6 +174,11 @@ internal sealed record ScenarioReport(
         if (LastTick is { } tick)
         {
             output.WriteLine($"{ReasonIndent}last tick {tick.GetRawText()}");
+        }
+
+        if (Picture is { } picture)
+        {
+            output.WriteLine($"{ReasonIndent}picture {picture}");
         }
 
         foreach (var (name, count) in Counts ?? ReadOnlyDictionary<string, long>.Empty)

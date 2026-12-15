@@ -142,7 +142,7 @@ public sealed partial class EngineSuite : IDisposable
         CommandLoadScenarioOf(), CoreLoadInSessionScenario(), CoreLoadRunReportScenario(),
         CoreLoadReplayScenario(),
         .. CoreLoadWorldsVariants(), .. SweepLoadPair(), .. PublishLoadPair(), AutosaveLoadScenario(),
-        SpritesLoadScenario(),
+        SpritesLoadScenario(), ArtLoadScenario(),
     ];
 
     // The scenarios whose tick runs on the thread that calls it and no other. Apart from the two that hand
@@ -210,7 +210,8 @@ public sealed partial class EngineSuite : IDisposable
         DisposeCoreLoadReplay();
         _runReport?.Dispose();
         DisposeSweepLoad();
-        DisposeSpritesLoad();
+        DisposeEveryRenderScene();
+        DisposeTheGeneratedArt();
         _autosaveLoad?.Dispose();
         DisposeJobsLoad();
         DisposeCoreLoadWorlds();

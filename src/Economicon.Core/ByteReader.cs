@@ -159,7 +159,7 @@ public ref struct ByteReader
         var reason = NamespacedId.ReasonItIsNotAnId(text);
         if (reason is not null)
         {
-            ByteFormatRefusal.Malformed(start, name, "NamespacedId", $"'{text}' is not an ID: {reason}");
+            ByteFormatRefusal.BadNamespacedId(start, name, text, reason);
         }
 
         return new NamespacedId(text);

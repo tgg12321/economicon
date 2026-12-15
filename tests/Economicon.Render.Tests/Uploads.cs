@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Diagnostics;
 using NUnit.Framework;
 
 namespace Economicon.Render.Tests;
@@ -12,20 +11,21 @@ namespace Economicon.Render.Tests;
 /// </summary>
 internal static class Uploads
 {
-    // A frame that carries nothing is one the upload thread had staged no chunk for yet. A long run of them
-    // means the thread is not staging at all, which should be a failed test rather than a test that hangs.
-    // An empty frame costs almost nothing, so frames alone are no bound: 64 of them can pass in under a
-    // millisecond, which on a PC the owner is gaming on is less than the upload thread may wait to be
-    // scheduled. The wait is therefore in time as well, and both have to run out.
+    // A frame that carries nothing is one the upload thread had staged no chunk for yet. Before each frame
+    // the renderer is waited on until a chunk is staged, so on a busy machine a thread the operating system has
+    // not run yet costs time, never frames, and a run this long means it is not staging at all, which should
+    // be a failed test rather than a test that hangs. This bounds frames that do no work, never the upload
+    // itself (T14; Linux CI under the nested gate starved the thread past 64 short frames).
     private const int MostFramesCarryingNothingInARow = 64;
-    private static readonly TimeSpan LongestWaitForAStagedChunk = TimeSpan.FromSeconds(5);
+
+    // How long a frame waits for the upload thread to stage a chunk: a bound on a thread that never runs, so
+    // the test fails instead of hanging. It is not a speed limit: a 1024 by 1024 texture's chunks stage in
+    // milliseconds even on CI.
+    private static readonly TimeSpan LongestWaitForAChunk = TimeSpan.FromSeconds(30);
 
     private static readonly Rgba Black = new(0, 0, 0, 255);
 
-    /// <summary>
-    /// Runs empty frames until every texture is ready and carrying no write, and fails the test if they never
-    /// are.
-    /// </summary>
+    /// <summary>Runs empty frames until every texture is ready and carrying no write, and fails if they never are.</summary>
     public static void Finish(IRenderer renderer, OffscreenTarget target, params Texture[] textures) =>
         Carry(renderer, target, textures);
 
@@ -46,19 +46,20 @@ internal static class Uploads
         var most = 0;
         var total = 0L;
         var carryingNothing = 0;
-        var sinceAChunkWasStaged = Stopwatch.StartNew();
         while (!Array.TrueForAll(textures, texture => texture.IsReady && !texture.IsCarryingAWrite))
         {
+            if (renderer is Renderer ours && !ours.WaitUntilATextureChunkIsStaged(LongestWaitForAChunk))
+            {
+                Assert.Fail(
+                    $"The upload thread staged nothing in {LongestWaitForAChunk.TotalSeconds} s while {bytesTheyHold - total} bytes of these {textures.Length} textures waited.");
+            }
+
             renderer.BeginFrame(target, Black, clears: 1);
             var report = renderer.EndFrame();
             frames++;
             most = Math.Max(most, report.UploadedBytes);
             total += report.UploadedBytes;
             carryingNothing = report.UploadedBytes == 0 ? carryingNothing + 1 : 0;
-            if (report.UploadedBytes > 0)
-            {
-                sinceAChunkWasStaged.Restart();
-            }
 
             // The textures' own bytes are all these frames can have to carry, so anything past that came from
             // a texture another test left half-uploaded and is being charged to this one.
@@ -68,11 +69,10 @@ internal static class Uploads
                     $"{frames} frames carried {total} bytes, more than the {bytesTheyHold} these {textures.Length} textures hold: a texture left half-uploaded elsewhere was charged to this test.");
             }
 
-            if (carryingNothing > MostFramesCarryingNothingInARow
-                && sinceAChunkWasStaged.Elapsed > LongestWaitForAStagedChunk)
+            if (carryingNothing > MostFramesCarryingNothingInARow)
             {
                 Assert.Fail(
-                    $"{carryingNothing} frames over {sinceAChunkWasStaged.Elapsed.TotalSeconds:F1} seconds carried none of the {bytesTheyHold - total} bytes still to reach the GPU of these {textures.Length} textures.");
+                    $"{carryingNothing} frames in a row carried none of the {bytesTheyHold - total} bytes still to reach the GPU of these {textures.Length} textures.");
             }
         }
 

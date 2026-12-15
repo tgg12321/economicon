@@ -31,7 +31,7 @@ public class GamepadInputTests
     [OneTimeSetUp]
     public void CreateTheAppAHiddenWindowAndThePump()
     {
-        _app = new App(createGpuDevice: false, readGamepads: true);
+        _app = VirtualGamepadApp.Create();
         _window = new Window(_app, Title, Width, Height);
         _logged = new MemoryStream();
         _log = new JsonLinesLog(_logged, world: 1, LogLevel.Information);

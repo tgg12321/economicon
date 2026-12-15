@@ -39,7 +39,8 @@ public readonly partial struct Fixed64 : IEquatable<Fixed64>, IComparable<Fixed6
 
     public override bool Equals(object? obj) => obj is Fixed64 other && Equals(other);
 
-    public override int GetHashCode() => Raw.GetHashCode();
+    // Own the fold so runtime changes to long.GetHashCode cannot change the engine's hash values.
+    public override int GetHashCode() => unchecked((int)Raw ^ (int)(Raw >> 32));
 
     public static bool operator ==(Fixed64 left, Fixed64 right) => left.Raw == right.Raw;
 

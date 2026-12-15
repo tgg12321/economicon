@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 using Economicon.Core;
@@ -96,9 +96,10 @@ public class EngineSuiteTests
     private const double ContentReadPercentile99BudgetMilliseconds = 900;
     private const double ContentReadMaximumBudgetMilliseconds = 900;
 
-    // The one scenario of the engine's rendering suite, which is a suite of its own: it draws, where every
+    // The scenarios of the engine's rendering suite, which is a suite of its own: they draw, where every
     // scenario above is a tick of the simulation on the processor alone (questions.md, A5).
     private const string SpritesLoad = EngineSuite.SpritesLoadName;
+    private const string ArtLoad = EngineSuite.ArtLoadName;
 
     private const string CoreLoad = "engine:core-load";
     private const string CommandLoad = EngineSuite.CommandLoadName;
@@ -302,6 +303,7 @@ public class EngineSuiteTests
                 CoreLoadRunReport, CoreLoadReplay, WithNoDiagnostics, WithCaptureOff, WithCaptureOn,
                 SweepLoadSolo, SweepLoad,
                 EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad, SpritesLoad,
+                ArtLoad,
             }));
         Assert.That(Named(scenarios, DiagLoad).WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(Named(scenarios, DiagLoad).MeasuredTicks, Is.EqualTo(MeasuredTicks));
@@ -571,14 +573,16 @@ public class EngineSuiteTests
             Is.EqualTo((FieldImageWarmUpTicks + FieldImageMeasuredTicks) * onePicture.BytesWritten));
         Assert.That(output.ToString(), Does.Contain($"produced {engine.FieldImageBytesWritten} bytes"));
 
-        // Every scenario of the suite but the rendering one, which the verb left out of this pass: a pass of
-        // the engine's own suite needs no GPU, and the scene that does is reached only by asking for the
-        // rendering suite (questions.md, A5). Were it in this pass, this test would draw a thousand frames of
-        // 100,000 sprites on a machine the suite promises nothing of a GPU on.
+        // Every scenario of the suite but the rendering ones, which the verb left out of this pass: a pass of
+        // the engine's own suite needs no GPU, and the scenes that do are reached only by asking for the
+        // rendering suite (questions.md, A5). Were they in this pass, this test would draw a thousand frames
+        // of 100,000 sprites on a machine the suite promises nothing of a GPU on.
         Assert.That(output.ToString(), Does.Not.Contain($"{EngineSuite.RenderSuiteName}:"));
+        var ofTheEngineSuite = engine.Scenarios()
+            .Count(scenario => scenario.Name.StartsWith($"{EngineSuite.Name}:", StringComparison.Ordinal));
         Assert.That(
             output.ToString(),
-            Does.Contain($"{engine.Scenarios().Length - 1} scenarios: {engine.Scenarios().Length - 1} passed"));
+            Does.Contain($"{ofTheEngineSuite} scenarios: {ofTheEngineSuite} passed"));
 
         // The whole report as the message: a pass that failed on one machine and not another says which
         // scenario and which number it was, without another run to find out (progress.md, T11).
@@ -928,8 +932,8 @@ public class EngineSuiteTests
         Assert.That(counts, Is.EqualTo(new Dictionary<string, long>(StringComparer.Ordinal) { [UnwrittenStoreHashCount] = 0 }));
     }
 
-    // Nothing but hash-load, autosave-load and the scenarios that churn entities counts anything beside its
-    // times.
+    // Nothing but hash-load, autosave-load, art-load and the scenarios that churn entities counts anything
+    // beside its times.
     [Test]
     public void Scenarios_TheOthers_CountNothing()
     {
@@ -939,7 +943,7 @@ public class EngineSuiteTests
         string[] thatCount =
             [HashLoadScenario, EntityLoad, CoreLoad, CommandLoad, CoreLoadInSession, CoreLoadRunReport,
                 CoreLoadReplay, WithNoDiagnostics, WithCaptureOff, WithCaptureOn, SweepLoadSolo, SweepLoad,
-                EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad];
+                EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad, ArtLoad];
 
         var thatCountNothing = scenarios.Where(
             scenario => !thatCount.Contains(scenario.Name, StringComparer.Ordinal));
@@ -2466,11 +2470,19 @@ public class EngineSuiteTests
         Assert.That(spritesLoad.MayAllocate, Is.False);
         Assert.That(spritesLoad.AllocatedOnOtherThreads is not null, Is.True);
         Assert.That(spritesLoad.AllocatedOnOtherThreads?.Invoke(), Is.Zero);
+
+        // The scenario of the two suites that econ bench --pictures has a frame to save: the picture itself
+        // is written where the scene is (Economicon.Cli.Rendering.Tests), and asked for before a pass has
+        // run it refuses rather than writing a picture of nothing.
+        Assert.That(spritesLoad.SavePicture is not null, Is.True);
+        Assert.That(
+            () => spritesLoad.SavePicture?.Invoke("never-written.png"),
+            Throws.InvalidOperationException.With.Message.Contains(SpritesLoad));
     }
 
     // The engine brings two suites, and econ bench runs the scenarios of the one it was asked for: so a pass
-    // of the engine suite draws nothing and still runs on a machine with no GPU driver, while the scene that
-    // needs one is reached only by asking for the rendering suite (questions.md, A5).
+    // of the engine suite draws nothing and still runs on a machine with no GPU driver, while the scenes that
+    // need one are reached only by asking for the rendering suite (questions.md, A5).
     [Test]
     public void Scenarios_TheEngineBrings_AreTwoSuites_AndOnlyTheRenderingOneDraws()
     {
@@ -2481,8 +2493,8 @@ public class EngineSuiteTests
             .ToDictionary(suite => suite.Key, suite => suite.Select(scenario => scenario.Name).ToArray(), StringComparer.Ordinal);
 
         Assert.That(bySuite.Keys, Is.EquivalentTo(new[] { EngineSuite.Name, EngineSuite.RenderSuiteName }));
-        Assert.That(bySuite[EngineSuite.RenderSuiteName], Is.EqualTo(new[] { SpritesLoad }));
-        Assert.That(bySuite[EngineSuite.Name], Has.Length.EqualTo(engine.Scenarios().Length - 1));
+        Assert.That(bySuite[EngineSuite.RenderSuiteName], Is.EqualTo(new[] { SpritesLoad, ArtLoad }));
+        Assert.That(bySuite[EngineSuite.Name], Has.Length.EqualTo(engine.Scenarios().Length - 2));
     }
 
     private static BenchmarkScenario Named(BenchmarkScenario[] scenarios, string name) =>

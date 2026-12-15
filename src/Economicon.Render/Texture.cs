@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using Economicon.Platform;
 using SDL;
 using static SDL.SDL3;
@@ -36,6 +37,11 @@ public sealed unsafe class Texture : IDisposable
     // copy in. They differ while one is being carried, which is what keeps a second write from overtaking it.
     private long _writesGiven;
     private long _writesFinished;
+
+    // When it joined the upload thread's queue, and how long it took from there to be ready: one timestamp
+    // and one elapsed time a texture, so a frame that finishes an upload pays no measurable cost for them.
+    private long _queuedToUpload;
+    private long _uploadTicks;
 
     /// <summary>
     /// Creates the texture on the App's GPU device, its pixels still to be carried there. The renderer has
@@ -98,6 +104,12 @@ public sealed unsafe class Texture : IDisposable
     /// <summary>How many writes have reached the GPU, for a caller that keeps a texture's rows up to date.</summary>
     public long WritesFinished => Volatile.Read(ref _writesFinished);
 
+    /// <summary>
+    /// How long its pixels took to reach the GPU, from joining the upload queue to being ready, or zero
+    /// while it is not ready. What a benchmark scene reports for each texture it loaded.
+    /// </summary>
+    public TimeSpan UploadTime => new(Volatile.Read(ref _uploadTicks));
+
     /// <summary>Releases the texture's GPU memory.</summary>
     /// <exception cref="InvalidOperationException">Pixels of it are still being carried to the GPU.</exception>
     public void Dispose()
@@ -115,6 +127,19 @@ public sealed unsafe class Texture : IDisposable
                 $"Pixels of this {Width} by {Height} texture are still being carried to the GPU: run frames until it is ready and carrying no write before disposing it.");
         }
 
+        Release();
+    }
+
+    // What Dispose does once it is safe, and what the renderer does to the textures it loaded itself: there
+    // the uploader has already stopped and every frame it submitted has finished, so a texture still carrying
+    // pixels is as safe to release as a ready one.
+    internal void Release()
+    {
+        if (_texture is null)
+        {
+            return;
+        }
+
         SDL_ReleaseGPUTexture(_app.Device, _texture);
         _texture = null;
     }
@@ -122,6 +147,9 @@ public sealed unsafe class Texture : IDisposable
     internal SDL_GPUTexture* Handle => _texture;
 
     internal int BytesPerRow => Width * OffscreenTarget.BytesPerPixel;
+
+    /// <summary>Starts the clock on its upload, as it joins the upload thread's queue.</summary>
+    internal void QueuedToUpload() => Volatile.Write(ref _queuedToUpload, Stopwatch.GetTimestamp());
 
     /// <summary>Rows whose pixels the upload thread has still to copy into staging memory.</summary>
     internal int RowsLeftToStage => _rowsToCarry - _rowsStaged;
@@ -191,6 +219,7 @@ public sealed unsafe class Texture : IDisposable
         _pixels = default;
         if (!_ready)
         {
+            Volatile.Write(ref _uploadTicks, Stopwatch.GetElapsedTime(Volatile.Read(ref _queuedToUpload)).Ticks);
             Volatile.Write(ref _ready, true);
             return;
         }

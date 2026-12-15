@@ -39,39 +39,65 @@ public class SpriteOrderTests
     [OneTimeSetUp]
     public void CreateTheAppTheTargetAndTheTextures()
     {
-        _app = new App();
-        _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
-        _renderer = new Renderer(_app, Settings, _log);
-        _target = _renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
-
-        // One opaque texel each, a colour of its own: a sprite shows which texture it was drawn from, and
-        // nothing else, so the pixels name the sprite that drew them.
-        _textures = new Texture[Textures];
-        for (var texture = 0; texture < Textures; texture++)
+        try
         {
-            var colour = Colour(texture);
-            _textures[texture] = _renderer.CreateTexture(1, 1, new byte[] { colour.Red, colour.Green, colour.Blue, colour.Alpha });
+            _app = new App();
+            _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+            _renderer = new Renderer(_app, Settings, _log);
+            _target = _renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
+
+            // One opaque texel each, a colour of its own: a sprite shows which texture it was drawn from, and
+            // nothing else, so the pixels name the sprite that drew them.
+            _textures = new Texture[Textures];
+            for (var texture = 0; texture < Textures; texture++)
+            {
+                var colour = Colour(texture);
+                _textures[texture] = _renderer.CreateTexture(1, 1, new byte[] { colour.Red, colour.Green, colour.Blue, colour.Alpha });
+            }
+
+            _pixels = new byte[TargetWidth * TargetHeight * OffscreenTarget.BytesPerPixel];
+
+            // The frames that carry every texture's pixels to the GPU, so the tests below draw them rather than
+            // having them skipped (T7).
+            Uploads.Finish(_renderer, _target, _textures);
         }
-
-        _pixels = new byte[TargetWidth * TargetHeight * OffscreenTarget.BytesPerPixel];
-
-        // The frames that carry every texture's pixels to the GPU, so the tests below draw them rather than
-        // having them skipped (T7).
-        Uploads.Finish(_renderer, _target, _textures);
+        catch
+        {
+            DisposeTheTexturesTheTargetAndTheApp();
+            throw;
+        }
     }
 
     [OneTimeTearDown]
     public void DisposeTheTexturesTheTargetAndTheApp()
     {
-        foreach (var texture in _textures)
+        try
         {
-            texture.Dispose();
-        }
+            try
+            {
+                foreach (var texture in _textures ?? [])
+                {
+                    texture?.Dispose();
+                }
 
-        _target.Dispose();
-        _renderer.Dispose();
-        _log.Dispose();
-        _app.Dispose();
+                _target?.Dispose();
+            }
+            finally
+            {
+                try
+                {
+                    _renderer?.Dispose();
+                }
+                finally
+                {
+                    _log?.Dispose();
+                }
+            }
+        }
+        finally
+        {
+            _app?.Dispose();
+        }
     }
 
     // Room for the second batching test's two materials over 10,000 sprites each.

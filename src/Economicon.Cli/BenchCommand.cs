@@ -35,35 +35,36 @@ internal static class BenchCommand
             return Usage(error, options);
         }
 
-        // --against judges this build against another build of the code and reads no stored baseline at all
-        // (questions.md, A2), so an option that says something only about a stored baseline is a mistake here
-        // rather than something quietly ignored.
-        if (asked.Against is { } commitish && (asked.Record || !asked.TheDefaultBaselineFile))
+        // --against judges this build against another build of the code in builds of its own and reads no
+        // stored baseline at all (questions.md, A2), so an option about a stored baseline or about what a
+        // pass in this process leaves behind is a mistake here rather than something quietly ignored.
+        if (asked.Against is { } commitish && SaysNothingAgainstACommit(asked) is { } pointless)
         {
             error.WriteLine(
-                $"econ bench --against {commitish} judges this build against that commit and reads no stored "
-                + $"baseline, so '{(asked.Record ? "--record" : "--baselines")}' says nothing in this mode. "
+                $"econ bench --against {commitish} judges this build against that commit in runs of its own "
+                + $"and reads no stored baseline, so '{pointless}' says nothing in this mode. "
                 + "Nothing was measured.");
             return ExitCode.UsageError;
         }
 
-        if (ScenarioPictures.WhatIsWrongWithAskingForThem(asked) is { } wrong)
-        {
-            error.WriteLine(wrong);
-            return ExitCode.UsageError;
-        }
-
         return RunSuite(
-            // The folder is made absolute here and nowhere else, as the baseline file's path is: a reader of
-            // the report then has the path the pictures are at, and not one that only means something from
-            // the folder econ happened to be run in.
-            asked.PicturesFolder is { } folder ? asked with { PicturesFolder = Path.GetFullPath(folder) } : asked,
+            asked,
             output,
             error,
             time,
             host,
             scenarios);
     }
+
+    // The option asked for that says nothing when --against does the judging, or none when every option
+    // asked for still means something.
+    private static string? SaysNothingAgainstACommit(BenchOptions asked) => asked switch
+    {
+        { Record: true } => "--record",
+        { TheDefaultBaselineFile: false } => "--baselines",
+        { Pictures: not null } => "--pictures",
+        _ => null,
+    };
 
     // Said the same way wherever it is found: by the verb, when nothing handed in belongs to the suite, and
     // before a suite is made, when neither of the engine's own two was named (BenchSuites).
@@ -149,6 +150,13 @@ internal static class BenchCommand
             options = options with { BaselineFilePath = BaselineFiles.FullPathOf(options.BaselineFilePath) };
             baselines = BaselineFile.ReadFrom(options.BaselineFilePath);
 
+            // The same for the pictures' folder, which is made here too: a pass that cannot keep its
+            // pictures is not spent first.
+            if (options.Pictures is { } asked)
+            {
+                options = options with { Pictures = PictureFiles.Folder(asked) };
+            }
+
             // Recording needs somewhere to record: a suite whose every scenario already has a baseline here
             // has nothing to ask for, and a stored baseline is never written over (goal.md, *Decisions
             // already made*).
@@ -223,7 +231,7 @@ internal static class BenchCommand
         foreach (var scenario in ofTheSuite)
         {
             if (Measured(scenario, time, error) is not { } measurement
-                || !ScenarioPictures.Written(scenario, options.PicturesFolder, error))
+                || !ScenarioPictures.Written(scenario, options.Pictures, error))
             {
                 return ExitCode.EngineError;
             }
@@ -231,26 +239,30 @@ internal static class BenchCommand
             var judgement = JudgementOf(
                 scenario, measurement, baselines.Of(host.Machine, scenario.Name), measured);
 
-            // Only a run that is within its own budget and allocated nothing may become a baseline: a bad run
-            // stored as one would make every good run after it look like a regression.
-            RecordedRun? recorded;
+            RecordedRun? recorded = null;
+            string? picture;
             try
             {
+                // Only a run that is within its own budget and allocated nothing may become a baseline: a
+                // bad run stored as one would make every good run after it look like a regression.
                 recorded = recording is not null && judgement.OnlyTheBaselineIsMissing
                     ? recording.Store(host.Machine, scenario.Name, judgement.Measurement)
                     : null;
+
+                // Saved after the pass, as everything else the pass left is read, so nothing it costs is
+                // measured; a scenario that draws nothing saves none.
+                picture = options.Pictures is { } folder ? PictureFiles.SavedBy(scenario, folder) : null;
             }
             catch (InvalidOperationException cannotWrite)
             {
-                // The files were checked before the first tick, so only something that happened since can
+                // Both files were checked before the first tick, so only something that happened since can
                 // bring us here. What the scenario measured is printed before the error all the same: it cost
                 // the whole pass and nothing is left of it otherwise.
-                PassLeft.Of(scenario, judgement, recorded: null, time)
-                    .WriteTo(text, recording: false);
+                PassLeft.Of(scenario, judgement, recorded, time).WriteTo(text, recorded is not null);
                 return AnEngineError(error, cannotWrite.Message);
             }
 
-            var reported = PassLeft.Of(scenario, judgement, recorded, time);
+            var reported = PassLeft.Of(scenario, judgement, recorded, time) with { Picture = picture };
             scenarios.Add(reported);
             reported.WriteTo(text, recording is not null);
         }
@@ -331,7 +343,7 @@ internal static class BenchCommand
                 + "the folder econ was run in)"
             : $"baselines: {options.BaselineFilePath}");
         text.WriteLine(TheBaselineIsInformation);
-        if (options.PicturesFolder is { } pictures)
+        if (options.Pictures is { } pictures)
         {
             text.WriteLine($"pictures: {pictures}");
         }

@@ -1,3 +1,4 @@
+{"scenario":"engine-render:art-load","cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":16,"medianNanoseconds":4541300,"percentile99Nanoseconds":6065100,"maximumNanoseconds":7145100}
 {"scenario":"engine-render:sprites-load","cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":16,"medianNanoseconds":3745800,"percentile99Nanoseconds":4887600,"maximumNanoseconds":5470500}
 {"scenario":"engine:autosave-load","cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":16,"medianNanoseconds":1728800,"percentile99Nanoseconds":2522200,"maximumNanoseconds":4155500}
 {"scenario":"engine:command-load","cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":16,"medianNanoseconds":2258500,"percentile99Nanoseconds":2552700,"maximumNanoseconds":2733200}

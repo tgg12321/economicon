@@ -10,7 +10,7 @@ internal readonly record struct BenchOptions(
     bool Json,
     bool Record,
     string? Against,
-    string? PicturesFolder)
+    string? Pictures)
 {
     /// <summary>The file the baselines are read from when <c>--baselines</c> names none.</summary>
     internal static readonly string DefaultBaselineFile = Path.Combine("benchmarks", "baselines.jsonl");
@@ -45,19 +45,17 @@ internal readonly record struct BenchOptions(
                     rest = rest[2..];
                     break;
 
-                // A word starting with '-' in the commit's place is a missing commit and not a commit-ish:
-                // git's own revisions never start with one.
+                // A word starting with '-' where a folder or a commit-ish belongs is the option missing its
+                // value and not a value: neither a folder a run writes into nor a git revision starts with one.
+                case ["--pictures", var folder, ..] when !folder.StartsWith('-'):
+                    pictures = folder;
+                    rest = rest[2..];
+                    break;
                 case ["--against", var commitish, ..] when !commitish.StartsWith('-'):
                     against = commitish;
                     rest = rest[2..];
                     break;
 
-                // A word starting with '-' in the folder's place is a missing folder for the same reason: no
-                // folder this verb would write pictures into is named with one.
-                case ["--pictures", var folder, ..] when !folder.StartsWith('-'):
-                    pictures = folder;
-                    rest = rest[2..];
-                    break;
                 default:
                     return null;
             }

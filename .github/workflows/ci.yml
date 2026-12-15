@@ -39,6 +39,8 @@ jobs:
             trail: macos-arm64
             gate-solution: .github/macos-gate.slnf
     runs-on: ${{ matrix.os }}
+    # About 25 minutes a run on 2026-12-14; the limit only stops a run that hangs.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -133,6 +135,8 @@ jobs:
   # regular-runtime build prints. Releases still ship on the regular runtime: this is only a check.
   native-aot:
     runs-on: ubuntu-latest
+    # About 3 minutes a run on 2026-12-14.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -306,6 +310,7 @@ jobs:
     # reports the trail that never arrived, so "all equal" can never mean "nothing was compared".
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       # Every trail into one folder under its own name. A pattern and not four names: the job compares

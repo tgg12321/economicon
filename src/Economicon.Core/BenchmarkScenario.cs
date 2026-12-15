@@ -208,6 +208,15 @@ public sealed class BenchmarkScenario
     /// </summary>
     public Action<string>? WritePictures { get; init; }
 
+    /// <summary>
+    /// Saves a picture of what the latest pass drew, at the path <c>econ bench --pictures</c> chose for it,
+    /// and answers with the path it really wrote, so the report names a file that is there. <c>econ bench</c>
+    /// calls it once, after the pass, as it reads <see cref="Produced"/>, so nothing it does is measured: a
+    /// scenario whose pictures are encoded on another thread may wait here for the last of them. None for a
+    /// scenario that draws nothing, which is the default.
+    /// </summary>
+    public Func<string, string>? SavePicture { get; init; }
+
     /// <summary>Makes the scenario new for one pass and returns its tick.</summary>
     public Action<long> Start(TimeProvider time) => _start(time);
 }

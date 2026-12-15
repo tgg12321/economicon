@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 using Economicon.Core;
@@ -23,8 +23,7 @@ public class BenchCommandTests
 
     private const string UsageLine =
         "Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>] "
-        + "[--pictures <folder>]. "
-        + "Got: econ bench ";
+        + "[--pictures <folder>]. Got: econ bench ";
 
     /// <summary>
     /// The line under the usage line that says what <c>--against</c> does, which is the only option of the
@@ -259,6 +258,8 @@ public class BenchCommandTests
     [TestCase("test", "extra")]
     [TestCase("test", "--against")]
     [TestCase("test", "--against", "--json")]
+    [TestCase("test", "--pictures")]
+    [TestCase("test", "--pictures", "--json")]
     public void Bench_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndMeasuresNothing(params string[] options)
     {
         var clock = new FakeClock(default);
@@ -275,12 +276,13 @@ public class BenchCommandTests
         Assert.That(output.ToString(), Is.Empty);
     }
 
-    // --against judges this build against another build of the code and reads no stored baseline at all
-    // (work/bench-ab/questions.md, A2), so an option that says something only about a stored baseline is a
-    // mistake here rather than something quietly ignored.
+    // --against judges this build against another build of the code in builds of its own and reads no stored
+    // baseline at all (work/bench-ab/questions.md, A2), so an option about a stored baseline, or about what
+    // a pass in this process leaves behind, is a mistake here rather than something quietly ignored.
     [TestCase("--record", "--record")]
     [TestCase("--baselines", "x.jsonl")]
-    public void Bench_AgainstACommitTogetherWithAnOptionAboutAStoredBaseline_ExitsTwo_AndMeasuresNothing(
+    [TestCase("--pictures", "shots")]
+    public void Bench_AgainstACommitTogetherWithAnOptionThatSaysNothingInThatMode_ExitsTwo_AndMeasuresNothing(
         string option, string andItsValue)
     {
         var clock = new FakeClock(default);
@@ -353,23 +355,26 @@ public class BenchCommandTests
         });
     }
 
-    // A scenario is handed a folder it can write into: the writing is the scenario's own code, and a folder
-    // that is not there would fail it part way through a pass that cost the whole run.
+    // Main creates the requested folder before measurement; atlas exporters receive their own folder in it.
     [Test]
-    public void Bench_AskedForPicturesInAFolderThatIsNotThere_ExitsTwo_NamingIt_AndMeasuresNothing()
+    public void Bench_AskedForPicturesInAFolderThatIsNotThere_CreatesItBeforeWritingTheAtlas()
     {
         using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        BaselineFile.ReadFrom(path)
+            .Record(TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
         var missing = Path.Combine(folder.Path, "pictures");
+        var askedFor = new List<string>();
 
-        var (exitCode, output, error) = TestBench.Run(
-            ["bench", "test", "--baselines", folder.FilePath(FileName), "--pictures", missing],
-            clock => [TestBench.FiftyMicrosecondTicks(clock, "test:one")]);
+        var (exitCode, _, error) = TestBench.Run(
+            ["bench", "test", "--baselines", path, "--pictures", missing],
+            clock => [TestBench.FiftyMicrosecondTicks(clock, "test:one", writePictures: askedFor.Add)]);
 
         Assert.Multiple(() =>
         {
-            Assert.That(exitCode, Is.EqualTo(UsageError));
-            Assert.That(error, Does.Contain(missing).And.Contain("Nothing was measured."));
-            Assert.That(output, Is.Empty);
+            Assert.That(exitCode, Is.Zero, error);
+            Assert.That(askedFor, Is.EqualTo(new[] { Path.Combine(missing, "test", "one") }));
+            Assert.That(askedFor, Is.All.Matches<string>(Directory.Exists));
         });
     }
 
