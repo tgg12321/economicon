@@ -42,7 +42,7 @@ public class InputStateJsonTests
     [OneTimeSetUp]
     public void CreateTheAppAHiddenWindowThePumpAndAGamepad()
     {
-        _app = new App(createGpuDevice: false, readGamepads: true);
+        _app = VirtualGamepadApp.Create();
         _window = new Window(_app, Title, Width, Height);
         _pump = new EventPump(_app);
         _injected = new InjectedInput(_window);
