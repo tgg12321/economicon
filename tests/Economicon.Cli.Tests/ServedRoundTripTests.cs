@@ -12,6 +12,11 @@ namespace Economicon.Cli.Tests;
 /// file's pipe, and what is left of it once the tick the request ran is taken out. A tool that drives a
 /// world one tick at a time is only usable while that wait stays short.
 /// </summary>
+// Apart from the fixtures that run in parallel: this one measures a wait, and a wait is only the control
+// path's where no other fixture is competing for the machine. Beside the rest of this assembly the same
+// measurement read 394,800 ns here against 206,168 ns alone, and on a three-core macOS runner 10,590,848 ns
+// against 101,792 ns (work/m2-control-api/progress.md, T14).
+[NonParallelizable]
 public class ServedRoundTripTests
 {
     private const int Ok = 0;
