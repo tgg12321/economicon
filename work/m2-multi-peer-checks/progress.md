@@ -735,6 +735,23 @@ gate filter, two declared public API files, the peered-run golden), all with rea
   to more than agreement (its own command type from two slots, a peer holding the mod at another version). The
   catalog literal they shared moved to `ModScenarios`.
 
+**A red full check from T7, fixed here**
+
+The first full check since T7 landed (run 49516363600) was red on
+`EngineSuiteTests.Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated`: "33
+scenarios: 31 passed, 2 failed", both failures "the baseline for this machine is missing" for
+`engine:core-load-4-worlds` and `engine:peers-load`. That test records a zero baseline for every scenario of
+the suite against a standing clock, and T7 added the two scenarios without adding their two lines. Two
+`baselines.Record` lines fix it; nothing in the test's expectations was loosened. It passes in 4 m 44 s on the
+owner's PC (`dotnet test tests/Economicon.Cli.Tests --filter
+"FullyQualifiedName~Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad"` — 1 passed). `compare-trails` was red in
+the same run only because no check job uploaded a trail: two were red on this test and the third never got a
+macOS runner.
+
+Both macOS jobs of run 49516363600 (the new one and the pre-existing check) ended `cancelled` at exactly 15
+minutes with no step run — GitHub could not assign a macOS runner. The macOS evidence for this task is run
+49513476052, where `multi-peer (macos-latest)` succeeded.
+
 **Follow-ups**
 
 - The job builds `econ` with `dotnet build` and runs it on `dotnet`; running the published NativeAOT binary
