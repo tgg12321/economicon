@@ -152,6 +152,29 @@ public class CallCommandTests
         });
     }
 
+    // A serve withdrawing the file at the moment a client opens it leaves the client an open that is denied
+    // rather than one that fails to read (on Windows a file being unlinked is open to nobody). A name that
+    // cannot be read is a world not being served, which is what the client is told: a stack trace out of the
+    // verb would lose the run the client was driving.
+    [Test]
+    public void Call_WhereTheConnectionFileCannotBeRead_SaysNoWorldIsServed_AndExitsWithTheEngineCode()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_runs.Path, "20261215-180000-abc123")).FullName;
+
+        // A folder of that name stands in for the real denial: reading it as a file is denied on every
+        // platform these tests run on, and by the same exception.
+        _ = Directory.CreateDirectory(Path.Combine(folder, ConnectionFile.Name));
+
+        var exitCode = TheBinary(["call", "world:tick", "--run", folder], out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(EngineError));
+            Assert.That(error, Does.Contain("No world is being served").And.Contain(folder));
+            Assert.That(output, Is.Empty);
+        });
+    }
+
     // What the host says went wrong is the answer, not a crash of the client: the response carries it and
     // the exit code says the request failed.
     [Test]

@@ -43,6 +43,12 @@ internal sealed record ConnectionFile(int FormatVersion, string RunId, string En
     // which a client is told at once rather than after a wait.
     private static readonly TimeSpan WhileAServeHoldsIt = TimeSpan.FromMilliseconds(250);
 
+    // The same moment from the other side: withdrawing the file has to wait for a reader to let go, because
+    // Windows will not unlink a file that is open. The wait is longer than a reader's because nothing is
+    // waiting on it -- the world has already stopped, and the serve is on its way out -- while a reader that
+    // waits is a client being kept waiting.
+    private static readonly TimeSpan WhileAClientReadsIt = TimeSpan.FromSeconds(1);
+
     /// <summary>A token of this run's own, which no other run of this or any other scenario shares.</summary>
     public static string NewToken() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(TokenBytes));
 
@@ -102,13 +108,35 @@ internal sealed record ConnectionFile(int FormatVersion, string RunId, string En
 
     /// <summary>
     /// Deletes the file, because the world it named is no longer being served. A run folder left by a serve
-    /// that ended holds everything a run folder holds and not this.
+    /// that ended holds everything a run folder holds and not this. A client reading the file holds it open
+    /// for the moment the read takes, so the withdrawal waits that moment out; a reader that never lets go
+    /// leaves the file behind rather than take down the run that is ending (the folder is never reused, so
+    /// nothing of a later run meets it).
     /// </summary>
     public static void Remove(RunFolder folder)
     {
         ArgumentNullException.ThrowIfNull(folder);
 
-        File.Delete(folder.PathOf(Name));
+        var path = folder.PathOf(Name);
+        _ = SpinWait.SpinUntil(() => ItIsGoneIfNothingHoldsIt(path), WhileAClientReadsIt);
+    }
+
+    private static bool ItIsGoneIfNothingHoldsIt(string path)
+    {
+        try
+        {
+            // Deleting a name that is not there is already done, so this is also how the retry ends.
+            File.Delete(path);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static string? TheFileIfItOpens(string path)
@@ -119,6 +147,12 @@ internal sealed record ConnectionFile(int FormatVersion, string RunId, string En
         }
         catch (IOException)
         {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // A file being unlinked is, until the unlink takes, open to nobody: Windows denies the open
+            // rather than report it in use. A name a client cannot read is a world not being served.
             return null;
         }
     }
