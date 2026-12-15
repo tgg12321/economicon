@@ -243,7 +243,7 @@
         "T8",
         "T9"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 5 (progress.md, 2026-12-14). goal.md's data-mod item asks that tests show layout *and drawing* use the replacement, and that the test packs hold files the rasterizer in use reads once the FontStashSharp item is in. Today `testmods/packs/testpack-base-game-fonts/fonts/testpack.fonts-base/body.ttf` is the 10-byte string `boxfont 2` (and `boxfont 3`, `boxfont 4`, `not a font at all` in the mod pack), which only the generated test rasterizer reads, and no pack-font test draws anything. Keep a generated-rasterizer pack for the cases that need a cheap stand-in; add the real one beside it."
     },

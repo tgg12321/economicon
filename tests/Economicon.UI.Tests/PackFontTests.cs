@@ -11,10 +11,12 @@ namespace Economicon.UI.Tests;
 /// <summary>
 /// Fonts as pack files (design section 7, goal work/m4-text *Moddability*): a font ID names a file inside a
 /// pack, so the pack a game ships its own fonts in and a mod that replaces one go through the same layered
-/// lookup and the same registration call. The packs here are committed under <c>testmods/packs</c> and hold
-/// box font files (<see cref="BoxFontFile"/>), which is what the rasterizer in use reads until a real font
-/// rasterizer lands; the base pack's font and the mod's replacement differ in the one number that changes
-/// how wide text comes out, so a laid-out width says which of the two a font was read from.
+/// lookup and the same registration call. The packs here are committed under <c>testmods/packs</c>. These
+/// tests read their box font files (<see cref="BoxFontFile"/>), the cheap stand-in for a resolution order or
+/// an error case; the real TrueType files beside them are what
+/// <c>Economicon.UI.Rendering.Tests.PackFontDrawingTests</c> draws. The base pack's font and the mod's
+/// replacement differ in the one number that changes how wide text comes out, so a laid-out width says which
+/// of the two a font was read from.
 /// </summary>
 public class PackFontTests
 {

@@ -1,3 +1,3 @@
-**Now:** You can now ask a speed run to save pictures of the letters it cached and say where they are
+**Now:** Text now draws with a font that came from a content pack, and a mod can replace that font
 **Health:** on-track
-**Updated:** 2026-12-15T00:33:00Z
+**Updated:** 2026-12-15T00:52:00Z

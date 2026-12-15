@@ -2041,3 +2041,67 @@ because this task changes what `econ bench` prints for a usage error.
 
 **Follow-up noticed** (not a task): the refill scenario still reports `allocatedBytes` of about 69 MB under
 `MayAllocate`; the pictures hook adds nothing to it, but the figure is the refill path's, not the writing's.
+
+## 2026-12-15 - T14: a real font out of a pack is drawn, and the mod's replacement draws instead
+
+Both font test packs now hold a real TrueType file under the font name `real`, and a new drawing test reads
+the font out of the packs, lays "Hi" out at 16 px and draws it through `TextDrawer`, asserting the pixels. The
+base pack's file is Chewy (Apache-2.0, 41,248 bytes), the mod's is Ultra (Apache-2.0, 52,472 bytes); each pack
+folder carries the font's `LICENSE.txt` and a `README.md` with the source URL, the download date and the
+file's sha256. Both sit at `fonts/testpack.fonts-base/real.ttf`, so the layered lookup replaces the base
+pack's file by ID exactly as it does for the box fonts, and the font under test is `testpack.fonts-base:real`
+whichever packs are open.
+
+`tests/Economicon.UI.Rendering.Tests/PackFontDrawingTests.cs` (new, 2 fast tests):
+- `Draw_AFontTheBasePackHolds_PutsItsCoverageOnlyInsideTheBoxesItsOwnMetricsMeasured` - the layout is 1 line
+  10 px wide, both glyphs draw, coverage appears inside the two glyph boxes, and the whole target changed in
+  exactly as many pixels as those two boxes hold together (nothing is drawn outside the metrics' boxes).
+- `Draw_AFontAModReplaces_LaysOutAndDrawsWithTheModsFileAndNotTheBasePacks` - with the mod pack after the base
+  pack the same text lays out 18 px wide, not 10, the same containment holds, and pixels change past where the
+  base pack's font would have ended, so both the layout and the drawing used the replacement's file.
+
+The test project now copies `testmods/packs/**` beside the tests (`LinkBase="testpacks"`), as
+`Economicon.UI.Tests` already did, so the drawing test reads the same committed pack files the layout tests
+read.
+
+**Evidence.** `dotnet test tests/Economicon.UI.Rendering.Tests --filter "FullyQualifiedName~PackFontDrawing"`
+was red first with both tests reporting `file-not-in-pack: Font 'testpack.fonts-base:real' is read from
+'fonts/testpack.fonts-base/real.ttf', and no pack in the load order has a file at that path.`, and green once
+the two fonts were committed: `Passed! - Failed: 0, Passed: 2`, 137 ms. `pwsh -NoProfile -File
+scripts/check.ps1`: GREEN in 45.0s (build 8.5s, fast tests 23.9s, guard scan 12.6s); the notes for review are
+unchanged from the start of the session - this task added none.
+
+**Looked at, not only tested.** `econ content file --path fonts/testpack.fonts-base/real.ttf` over the base
+pack alone answers `"pack":"testpack.fonts-base","overrides":[]`, and over both packs
+`"pack":"testpack.fonts-mod","overrides":["testpack.fonts-base"]`, so the replacement is visible from the CLI.
+`econ content validate` over both packs is `"ok":true` with 0 errors, so the licence and readme files beside
+the fonts do not upset pack validation. A scratch program off `src/Economicon.UI` printed each font's "Hi" at
+16 px as a coverage picture: both are legible letterforms, and the mod's are plainly heavier and wider
+(Chewy `width=10 asc=12 desc=4`, Ultra `width=18 asc=13 desc=3`).
+
+### Decision: which real fonts the test packs hold, and where (T14, 2026-12-15)
+**Options:** (a) reuse the committed Syncopate for both packs - the two files must differ visibly, so the mod
+would need a second font anyway, and a copy of Syncopate's 174 KB would be committed twice; (b) add two new
+pack folders holding the real fonts - every new committed pack has to be listed in the hard-coded lists of
+`tests/Economicon.Quality.Tests/CommittedPackTests.cs` and `TestPackNamesTests.cs`, so this spends edits in
+unrelated tests to say nothing new; (c) put a real font in each of the two existing font packs under a new
+font name, leaving the box fonts alone. Font choice, measured in this session with a scratch program over the
+Google Fonts Apache-2.0 set, "abc" at 24 px: Syncopate 65, Aclonica 46, Ultra 41, Chewy 27, ComingSoon 25,
+Schoolbell 24, Rancho 21, Satisfy 20.
+**Sources:** https://github.com/google/fonts/tree/main/apache/chewy and
+https://github.com/google/fonts/tree/main/apache/ultra, both opened this session; each `METADATA.pb` names
+`license: "APACHE2"` and ships the Apache 2.0 text, and Apache is on the design doc's section 11 list. The
+widths above are the engine's own layout, run over each candidate.
+**Chosen:** (c), with Chewy in the base pack and Ultra in the mod. The two are the widest-apart pair among the
+small files (10 px against 18 px for "Hi" at 16 px, a 1.8x difference no rounding can explain away), they are
+41 KB and 52 KB rather than Syncopate's 174 KB, and putting them inside the existing packs means the eight
+pack-font tests over the box fonts keep running untouched and no quality test's pack list has to move.
+
+**Reason for the one test file changed.** `tests/Economicon.UI.Tests/PackFontTests.cs`: its class summary said
+the packs hold box font files "until a real font rasterizer lands" - the rasterizer has landed and the packs
+now hold both kinds, so the sentence names which tests read which. No test or expectation changed.
+
+**Follow-ups noticed** (not tasks): the gamepad and input-state tests read the PC's own controllers, so the
+fast check went red the moment the owner plugged a pad in mid-session; they now read only the devices they
+plugged in themselves (`fix: read only the pads a test plugged in, not the PC's`, this session). The scratch
+folders `tmp/t14-metrics`, `tmp/t14-font-chewy` and `tmp/t14-font-ultra` are git-ignored and can be removed.

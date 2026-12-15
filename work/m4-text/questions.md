@@ -358,3 +358,23 @@ reach the owner again.
 
 **To change it later:** nothing depends on it. The random run is untouched and still covers whole files,
 files cut short and single bytes anywhere; dropping the fixed set would only give back half a second.
+
+## A15 (T14, 2026-12-15): The real test fonts go inside the two font packs that are already committed
+
+**Question:** the drawing test needs a real font that comes out of a pack and a second, visibly different one
+that a mod puts in its place. Where do those two files live?
+
+**Options:** copy the font already committed for the other tests into both packs, which is 174 KB twice over
+and gives two files that measure the same, so nothing would prove the replacement was used; add two new packs,
+which means editing two unrelated tests that each hold a written list of every committed pack; or add one real
+font to each of the two font packs that are already there, under a new font name, leaving their existing files
+alone.
+
+**Chosen:** the third. Two free fonts under a licence the design list allows were measured against each other
+and the pair that differs most was picked: the same two letters come out 10 wide from the base pack's font and
+18 wide from the mod's, which no rounding could explain away. Each font sits beside its own licence and a note
+saying where it came from, the day it was downloaded and a fingerprint of the file. The eight older pack tests
+keep reading the cheap stand-in files and did not change.
+
+**To change it later:** swapping either font means re-measuring two widths in one test file. Nothing else
+depends on which fonts they are.
