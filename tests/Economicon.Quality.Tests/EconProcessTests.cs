@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using System.Text.Json;
 using Economicon.Core;
 using NUnit.Framework;
@@ -20,6 +21,25 @@ public class EconProcessTests
 
     /// <summary>A run takes about 0.1 s; half a minute means something is stuck.</summary>
     private static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
+
+    private const string ConnectionFileName = "control.json";
+
+    // econ.dll is beside these tests because the project references Economicon.Cli, so it is the one the
+    // solution build produced in this configuration.
+    private static readonly string Econ = Path.Combine(AppContext.BaseDirectory, "econ.dll");
+
+    // The engine's own scenario, out of the checkout these tests were built in: a world that is built in a
+    // moment, claims nothing, and so passes once a client has stopped it.
+    private static readonly string DiagLoadScenario = Path.Combine(Worktree.Root, "scenarios", "diag-load.json");
+
+    // How long the connection file is held open after the stop has been answered. The serve answers a stop
+    // before it withdraws the file, so this is time it spends trying to withdraw a file that is open, and it
+    // is well inside the patience the withdrawal has (ConnectionFile): a busy machine makes the serve slower
+    // to get there, never slower to let go.
+    private static readonly TimeSpan WhileTheFileIsHeldOpen = TimeSpan.FromMilliseconds(300);
+
+    // Short enough that starting a world and serving it is not waited out in steps of it.
+    private static readonly TimeSpan BetweenLooksForTheServedWorld = TimeSpan.FromMilliseconds(20);
 
     [Test]
     public async Task InfoJson_ExitsZero_WithTheOneJsonLineOnStandardOutput_AndNothingOnStandardError()
@@ -113,15 +133,66 @@ public class EconProcessTests
         });
     }
 
+    // Only here do a serve and a client meet as two processes, which is where the connection file is held
+    // open by one while the other withdraws it: a client holds the file open for the moment its read takes,
+    // and the serve unlinks it as it ends. Windows will not unlink a file that is open, so an impatient
+    // withdrawal threw there -- after the client had been told the world was stopping, and before the run was
+    // finished -- and the run lost its report and its exit code to a stack trace.
+    [Test]
+    public async Task Stop_WhileAClientHoldsTheConnectionFileOpen_FinishesTheRun_AndTakesTheFileWithIt()
+    {
+        using var folder = ScratchFolder.Create();
+        var runs = folder.PathOf("runs");
+        using var serve = RunningCommand.Start(
+            folder.Root, "dotnet", [Econ, "serve", DiagLoadScenario, "--runs", runs]);
+        var run = await TheServedRunFolderIn(runs);
+
+        CommandResult stop;
+        using (File.Open(Path.Combine(run, ConnectionFileName), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            stop = await RunEconAsync("call", "host:stop", "--run", run);
+            await Task.Delay(WhileTheFileIsHeldOpen);
+        }
+
+        var served = await serve.WaitAsync(RunTimeout);
+        using var report = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(run, "report.json")));
+        Assert.Multiple(() =>
+        {
+            Assert.That((stop.ExitCode, stop.StandardError), Is.EqualTo((Ok, "")));
+            Assert.That((served.ExitCode, served.StandardError), Is.EqualTo((Ok, "")));
+            Assert.That(report.RootElement.GetProperty("pass").GetBoolean(), Is.True, "the run passed");
+            Assert.That(Path.Combine(run, ConnectionFileName), Does.Not.Exist);
+        });
+    }
+
     private static Task<CommandResult> RunEconAsync(params string[] arguments) =>
         RunEconInAsync(AppContext.BaseDirectory, arguments);
 
-    // econ.dll is beside these tests because the project references Economicon.Cli, so it is the one the
-    // solution build produced in this configuration. Started through dotnet, as CI's NativeAOT job starts the
-    // JIT build: econ's own launcher looks for a global .NET install, not for the dotnet on the path.
+    // Started through dotnet, as CI's NativeAOT job starts the JIT build: econ's own launcher looks for a
+    // global .NET install, not for the dotnet on the path.
     private static Task<CommandResult> RunEconInAsync(string workingDirectory, params string[] arguments) =>
-        Command.RunAsync(
-            workingDirectory,
-            RunTimeout,
-            "dotnet", [Path.Combine(AppContext.BaseDirectory, "econ.dll"), .. arguments]);
+        Command.RunAsync(workingDirectory, RunTimeout, "dotnet", [Econ, .. arguments]);
+
+    // A serve writes the connection file once its world stands, so the file is the world being served.
+    private static async Task<string> TheServedRunFolderIn(string runs)
+    {
+        var waited = Stopwatch.StartNew();
+        while (waited.Elapsed < RunTimeout)
+        {
+            if (TheServedRunIn(runs) is { } served)
+            {
+                return served;
+            }
+
+            await Task.Delay(BetweenLooksForTheServedWorld);
+        }
+
+        throw new TimeoutException($"No world was being served out of '{runs}' within {RunTimeout}.");
+    }
+
+    private static string? TheServedRunIn(string runs) =>
+        Directory.Exists(runs)
+            ? Directory.GetDirectories(runs)
+                .FirstOrDefault(run => File.Exists(Path.Combine(run, ConnectionFileName)))
+            : null;
 }
