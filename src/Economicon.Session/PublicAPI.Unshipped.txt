@@ -48,6 +48,7 @@ Economicon.Session.PlaySessionBuilder.SlotCount.init -> void
 Economicon.Session.PlaySessionBuilder.TurnDelay.get -> int
 Economicon.Session.PlaySessionBuilder.TurnDelay.init -> void
 const Economicon.Session.PeerGroup.FewestPeers = 2 -> int
+const Economicon.Session.PeerGroup.MostPeers = 16 -> int
 const Economicon.Session.PeerGroup.OrderingPeer = 0 -> int
 const Economicon.Session.PlaySessionBuilder.DefaultCommandPayloadByteLimit = 1024 -> int
 const Economicon.Session.PlaySessionBuilder.DefaultGatheredCommandCapacity = 4096 -> int

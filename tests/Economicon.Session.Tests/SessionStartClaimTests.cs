@@ -22,7 +22,7 @@ internal sealed class SessionStartClaimTests
     [Test]
     public void Read_TheLargestClaimAPeerCanSend_ReadsEveryModuleBackWithinTheLimit()
     {
-        var modules = LongestNamedModules(SessionStartClaim.MostModules);
+        var modules = Plays.LongestNamedModules(SessionStartClaim.MostModules);
         var written = Written(modules);
 
         var claimed = SessionStartClaim.Read(written, FromPeer, AtTick);
@@ -43,7 +43,7 @@ internal sealed class SessionStartClaimTests
     [Test]
     public void Read_AClaimCutShortOfItsLastModule_RefusesItNamingThePeerAndTheTick()
     {
-        var written = Written(LongestNamedModules(4));
+        var written = Written(Plays.LongestNamedModules(4));
 
         var refusal = Assert.Throws<ByteFormatException>(
             () => ReadOf(written.AsSpan(0, written.Length - 1).ToArray()));
@@ -75,7 +75,7 @@ internal sealed class SessionStartClaimTests
     [Test]
     public void Read_AClaimWhoseModuleCountWasChanged_RefusesItNamingThePeerAndTheTick()
     {
-        var written = Written(LongestNamedModules(2));
+        var written = Written(Plays.LongestNamedModules(2));
 
         // The count sits right behind the kind byte: a peer claiming far more modules than its bytes hold.
         written[1] = 0xFF;
@@ -92,7 +92,7 @@ internal sealed class SessionStartClaimTests
     [Test]
     public void Read_AMessageOfAnotherKind_RefusesItNamingThePeerAndTheTick()
     {
-        var written = Written(LongestNamedModules(1));
+        var written = Written(Plays.LongestNamedModules(1));
         written[0] = PeerMessage.TurnKind;
 
         var refusal = Assert.Throws<ByteFormatException>(() => ReadOf(written));
@@ -121,24 +121,6 @@ internal sealed class SessionStartClaimTests
     }
 
     private static void ReadOf(byte[] message) => SessionStartClaim.Read(message, FromPeer, AtTick);
-
-    // Modules whose IDs are as long as an ID may be, which is the claim of the most bytes a peer can send.
-    private static IModule[] LongestNamedModules(int count)
-    {
-        var modules = new IModule[count];
-        var pack = "p" + new string('x', NamespacedId.MaxPackIdLength - 1);
-        for (var module = 0; module < count; module++)
-        {
-            var number = module.ToString(CultureInfo.InvariantCulture);
-            var name = new string('y', NamespacedId.MaxLength - pack.Length - 1 - number.Length) + number;
-            modules[module] = new TradeRulesModule(new ModuleVersion(module, module + 1, module + 2))
-            {
-                Named = new NamespacedId(pack + ":" + name),
-            };
-        }
-
-        return modules;
-    }
 
     private static byte[] Written(IReadOnlyList<IModule> modules)
     {

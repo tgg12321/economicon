@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using Economicon.Persistence;
 using Economicon.Sim;
 using NUnit.Framework;
@@ -157,19 +158,73 @@ internal sealed class PeerGroupTests
             () => peers.Group.Submit(2, Plays.PostType, Plays.PayloadOf(new Order(Row: 0, Amount: 1))));
     }
 
+    [Test]
+    public void Build_TheMostPeersEachClaimingTheLargestModuleList_StartsTheGame()
+    {
+        using var peers = new PeeredWorlds(
+            PeerGroup.MostPeers,
+            slotCount: 2,
+            turnDelay: 2,
+            recordsCommands: false,
+            claims: TheSameClaimPerPeer(PeerGroup.MostPeers, Plays.LongestNamedModules(SessionStartClaim.MostModules)));
+
+        Assert.That(peers.Group.PeerCount, Is.EqualTo(PeerGroup.MostPeers));
+    }
+
+    [Test]
+    public void Build_TheMostPeersWhereTheLastClaimsAnotherVersion_RefusesThatPeer()
+    {
+        var claims = TheSameClaimPerPeer(
+            PeerGroup.MostPeers, Plays.LongestNamedModules(SessionStartClaim.MostModules));
+        var differing = Plays.LongestNamedModules(SessionStartClaim.MostModules);
+        differing[^1] = new TradeRulesModule(new ModuleVersion(99, 0, 0)) { Named = differing[^1].Id };
+        claims[^1] = differing;
+
+        var refusal = Assert.Throws<SessionStartRefusedException>(
+            () => BuildPeers(PeerGroup.MostPeers, claims));
+
+        Assert.That(refusal!.Peer, Is.EqualTo(PeerGroup.MostPeers - 1));
+    }
+
+    [Test]
+    public void Constructor_MoreWorldsThanAGroupPlays_Throws()
+    {
+        var worlds = new World[PeerGroup.MostPeers + 1];
+
+        var refusal = Assert.Throws<ArgumentException>(() => Builder(worlds));
+
+        Assert.That(refusal!.Message, Does.Contain(PeerGroup.MostPeers.ToString(CultureInfo.InvariantCulture)));
+    }
+
     private static PeerGroupBuilder Builder(
         World[] worlds,
         int slotCount = 2,
         int turnDelay = 2,
-        IReadOnlyList<CommandLogWriter>? commandLogs = null) =>
+        IReadOnlyList<CommandLogWriter>? commandLogs = null,
+        IReadOnlyList<IReadOnlyList<IModule>>? claims = null) =>
         new(worlds)
         {
             SlotCount = slotCount,
             TurnDelay = turnDelay,
             CommandTypes = [Plays.PostType],
-            Modules = OneOrdersModulePerPeer(worlds.Length),
+            Modules = claims ?? OneOrdersModulePerPeer(worlds.Length),
             CommandLogs = commandLogs,
         };
+
+    // The same list of modules claimed by every peer, which is the claim a group of agreeing peers makes.
+    private static IReadOnlyList<IModule>[] TheSameClaimPerPeer(int peerCount, IReadOnlyList<IModule> claim)
+    {
+        var claims = new IReadOnlyList<IModule>[peerCount];
+        Array.Fill(claims, claim);
+        return claims;
+    }
+
+    // A group of peers built and thrown away: for the tests that only want what building it refuses.
+    private static void BuildPeers(int peerCount, IReadOnlyList<IReadOnlyList<IModule>> claims)
+    {
+        using var peers = new PeeredWorlds(
+            peerCount, slotCount: 2, turnDelay: 2, recordsCommands: false, claims: claims);
+    }
 
     // The one module every peer of these tests loads, which is the claim each peer makes at the start.
     private static IReadOnlyList<IModule>[] OneOrdersModulePerPeer(int peerCount)
@@ -194,7 +249,12 @@ internal sealed class PeerGroupTests
         private readonly MemoryStream[] _logged;
         private readonly CommandLogWriter[]? _logs;
 
-        internal PeeredWorlds(int peerCount, int slotCount, int turnDelay, bool recordsCommands)
+        internal PeeredWorlds(
+            int peerCount,
+            int slotCount,
+            int turnDelay,
+            bool recordsCommands,
+            IReadOnlyList<IReadOnlyList<IModule>>? claims = null)
         {
             _hosts = new WorldHost[peerCount];
             Worlds = new World[peerCount];
@@ -212,7 +272,7 @@ internal sealed class PeerGroupTests
                 _logs![peer] = Plays.LogWriter(_logged[peer]);
             }
 
-            Group = Builder(Worlds, slotCount, turnDelay, _logs).Build();
+            Group = Builder(Worlds, slotCount, turnDelay, _logs, claims).Build();
         }
 
         internal World[] Worlds { get; }

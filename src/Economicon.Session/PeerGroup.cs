@@ -26,6 +26,15 @@ public sealed class PeerGroup
     /// <summary>The fewest peers a group plays: one peer on its own is a <see cref="PlaySession"/>.</summary>
     public const int FewestPeers = 2;
 
+    /// <summary>
+    /// The most peers a group plays. Every peer but the one that orders the turns sends its claim before any
+    /// of them is read, so the ordering peer's inbox has to hold them all at once: fifteen of the largest
+    /// claim a peer may send (<c>SessionStartClaim.MostBytes</c> and a record header each) take about 553 KB
+    /// of its 1 MiB (<see cref="Economicon.Net.LoopbackNetwork.DefaultInboxByteCapacity"/>), and more peers
+    /// than this would fill it (work/m2-multi-peer-checks/progress.md, T4).
+    /// </summary>
+    public const int MostPeers = 16;
+
     private readonly PlaySession[] _peers;
     private readonly World[] _worlds;
 

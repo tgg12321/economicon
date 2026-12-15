@@ -24,8 +24,8 @@ public sealed class PeerGroupBuilder
 
     /// <summary>A group over <paramref name="worlds"/>, one peer per world.</summary>
     /// <exception cref="ArgumentException">
-    /// Fewer than two worlds, which is a <see cref="PlaySession"/> rather than a group, or a world that is
-    /// null.
+    /// Fewer than two worlds, which is a <see cref="PlaySession"/> rather than a group, more than
+    /// <see cref="PeerGroup.MostPeers"/> worlds, or a world that is null.
     /// </exception>
     public PeerGroupBuilder(IReadOnlyList<World> worlds)
     {
@@ -38,6 +38,17 @@ public sealed class PeerGroupBuilder
                     $"A group of peers plays {worlds.Count} world{(worlds.Count == 1 ? string.Empty : "s")} "
                     + $"here, and it takes {PeerGroup.FewestPeers}: one peer playing one world on its own is "
                     + $"a {nameof(PlaySession)}."),
+                nameof(worlds));
+        }
+
+        if (worlds.Count > PeerGroup.MostPeers)
+        {
+            throw new ArgumentException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"A group of peers plays {worlds.Count} worlds here, and it plays at most "
+                    + $"{PeerGroup.MostPeers}: every peer's claim of the modules it loaded waits in the "
+                    + $"ordering peer's inbox until the game starts."),
                 nameof(worlds));
         }
 
