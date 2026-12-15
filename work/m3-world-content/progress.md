@@ -907,3 +907,154 @@ DualSense still plugged in (before: 7 failed). `pwsh -NoProfile -File scripts/ch
 `InjectedDevice` against the same real SDL, so a replay run on a PC with a controller plugged in sees that
 controller in its input state too. Whether a replay should ignore the machine's own devices belongs to the
 input goal, not here.
+
+## 2026-12-14 - T8: eight worlds built from one loaded database, measured and baselined
+
+**The scenario.** `engine:core-load-8-worlds-from-content` is the fourth variant of the eight-worlds pass. It
+loads one content database once per process and hands the same `DefDatabase` to all eight worlds, which then
+tick exactly the pass the three existing variants tick: 5 warm-up and 21 measured ticks, 8 threads, 1024-row
+chunks, 8864 chunks a tick, the same 13 systems and the same folded state hash.
+
+**What it loads.** The 20,000-def pack `engine:content-read` already writes for its own scenario
+(`src/Economicon.Cli/ContentReadLoad.cs`), plus a one-def pack of its own
+(`src/Economicon.Cli/CoreLoadWorldsContent.cs`, pack id `coreloadworlds`) holding an `engine:world-settings`
+def that names the chunk size, store-hash interval, command and event capacities the three other variants were
+already built with. So these worlds read their own numbers out of content instead of out of the host, which is
+what the goal's *Performance* row asks the scenario to measure. That the content numbers really take effect is
+visible in the report: the scenario reports `chunkCount` 8864, the chunk count those settings produce.
+
+**Its `--json` fields.** The per-tick numbers every scenario reports (`medianNanoseconds`,
+`percentile99Nanoseconds`, `maximumNanoseconds`, `hitches`, `allocatedBytes`, `bytesAllowed`) plus two counts
+of its own under `counts`:
+
+- `defsLoaded` - how many defs the database the worlds were built from holds (20001: the 20,000-def pack and
+  the one world settings def).
+- `defsHeldByTheWorlds` - how many *distinct* def objects all eight worlds hold between them, counted by
+  reference. It is equal to `defsLoaded`, and that equality is what proves the defs are held once per process:
+  were each world given a copy of its own, it would read 160,008.
+
+**File layout.** One file per concern, matching the suite's one-file-per-scenario layout:
+`CoreLoadWorldsContent.cs` (the pack it writes and the load), `EngineSuite.CoreLoadWorldsFromContent.cs` (the
+scenario, its two count names, its start), `EngineSuite.CoreLoadBudgets.cs` (its budget, beside the other
+core-load budgets), `CoreLoadWorlds.cs` (the `DefDatabase` parameter and the two counts),
+`EngineSuite.CoreLoadWorlds.cs` (`ANewPassOf` forwards it; the three existing variants pass
+`DefDatabase.None()`, the builder's own default, so their work is unchanged), `EngineSuite.cs` (the scenario
+joins `Scenarios()`).
+
+**Its budget.** 32 ms median, 55.2 ms 99th percentile, 111.2 ms maximum: eight times the owner's per-world
+`core-load` budget (4 / 6.9 / 13.9 ms), because the scenario is eight of those worlds (A11).
+
+**Numbers.** AMD Ryzen 9 9950X3D 16-Core Processor, x64, Windows, 16 logical processors, the agent job pinned
+to processors 16-31 (mask 0xFFFF0000), Release, `econ bench engine --json` once the baseline was recorded:
+
+| scenario | median | 99th percentile | maximum | bytes |
+|---|---|---|---|---|
+| `engine:core-load-8-worlds-from-content` | 17,516,700 ns | 17,973,000 ns | 17,973,000 ns | 0 |
+| its new baseline | 17,373,100 ns | 18,082,600 ns | 18,082,600 ns | 0 |
+| its budget | 32,000,000 ns | 55,200,000 ns | 111,200,000 ns | 0 |
+| `engine:core-load-8-worlds-no-diagnostics` | 17,878,800 ns | 22,047,700 ns | 22,047,700 ns | 0 |
+| `engine:core-load-8-worlds-capture-off` | 18,071,900 ns | 19,296,300 ns | 19,296,300 ns | 0 |
+| `engine:core-load-8-worlds-capture-on` | 18,683,400 ns | 20,236,300 ns | 20,236,300 ns | 0 |
+| `engine:core-load` | 1,738,700 ns | 1,928,400 ns | 2,745,200 ns | 0 |
+| `engine:core-load` stored baseline | 2,056,900 ns | 2,253,500 ns | 2,424,100 ns | 0 |
+| `engine:core-load` budget (M1) | 4,000,000 ns | 6,900,000 ns | 13,900,000 ns | 0 |
+
+Eight worlds reading their settings from content cost what eight worlds reading them from the host cost - 17.5
+ms against their 17.9 to 18.7 ms in the same pass - and sit at 55 % of the 32 ms median they are allowed.
+`engine:core-load`, the scenario the goal says must not move, is faster than its stored baseline on the median
+and the 99th percentile and inside its M1 budget on all three; its baseline was not re-recorded, and the only
+line `benchmarks/baselines.jsonl` gains is the new scenario's.
+
+**The suite's exit code, and what it was.** In that pass `econ bench engine` exited 1 on two scenarios this
+change does not touch, the `engine:publish-load` pair, which were over their budgets on the owner's PC before
+this task as well (see the T2 entry: both plain runs there broke `publish-load`, and the T2 verdict came from
+a comparison for the same reason). The new scenario itself reads `ok` in every pass it has been run in. The
+machine is not idle: `Get-Process` has `eldenring` at 11,318 s of CPU beside MSI Afterburner, two Chrome
+processes and Discord - the owner is gaming, which is the normal condition here
+(`docs/agents/workflow.md`: never assume a quiet machine).
+
+So the branch was judged the way the T2 entry judges a shared PC, which is also what the nightly job does:
+`econ bench engine --against main --json`, base commit `7eef0dc`, 12 pairs of alternating passes in processes
+of their own, median pair ratio with a 5 % tolerance - **32 scenarios, 32 passed, 0 failed, exit 0**. The
+`publish-load` pair is at parity with `main` (1.0170, interval 0.962 to 1.099, and 0.9992, interval 0.940 to
+1.039), so their budget breaks are the background load and not this change. The three existing eight-worlds
+variants are 0.9823, 0.9914 and 0.9819 of `main`: the `DefDatabase` parameter they now carry costs them
+nothing. Nothing allocated in any of the 32.
+
+**The first Release pass was contaminated and was re-measured.** It reported the new scenario at 44,960,900 ns
+median and failed four other untouched scenarios at the same time (`engine:sweep-load` 2.3x its baseline,
+`engine:publish-load` 12x, `engine:autosave-load` 20x, `engine:core-load-8-worlds-capture-on` over its
+added-cost limit). goal.md's *Decisions already made* says a miss measured beside other lanes is judged by a
+quieter re-measure; the re-measure put the scenario at 17,373,200 ns, level with its siblings, and the
+comparison above settles it. Nothing in the change was altered between those passes.
+
+**The baseline.** `benchmarks/baselines.jsonl` gains exactly one line - the first baseline of
+`engine:core-load-8-worlds-from-content` on this machine, 17,373,100 / 18,082,600 / 18,082,600 ns - and no
+existing line changes. `git diff --stat` on the file: 1 insertion, 0 deletions. That is how `--record` is
+built: it records only a scenario whose baseline is missing
+(`src/Economicon.Cli/BenchCommand.cs:222`, `judgement.OnlyTheBaselineIsMissing`), and a baseline is the median
+of five runs in five separate processes (`src/Economicon.Cli/BaselineRecording.cs:15`). The five runs' medians
+were 17,277,400 / 17,824,500 / 15,551,100 / 17,542,600 / 17,373,100 ns. They were recorded into a copy of the
+file under `tmp/` first, so the committed file was only touched once the line existed; the file is written
+sorted, so the new line sits between this machine's `capture-on` and `no-diagnostics` lines.
+
+**The nightly job needs no change** - which is what A3 said the evidence would have to show.
+`.github/workflows/nightly.yml:57` runs the whole `engine` suite (`econ bench engine --against "$AGAINST"
+--json`), so a scenario added to `EngineSuite.Scenarios()` is in the nightly job the night it lands, with no
+workflow edit, no step removed and nothing allowed to fail. The first night it lands, the 24-hour-old build it
+is judged against has no such scenario; that case is already handled, and the comparison above ran straight
+into it: the report's `notCompared` holds exactly one entry, `{"scenario":
+"engine:core-load-8-worlds-from-content", "measuredBy": "Head", "runs": 12, "brokenBudgets": [],
+"allocationFailures": [], "passes": true}`. A scenario only the judged build has is read against the zero-byte
+rule, which judges it, and its own time budgets, which are reported
+(`src/Economicon.Cli/ScenarioNotCompared.cs:34,40`): it allocates nothing and broke no budget in 12 runs under
+that load, and the comparison exited 0.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` - GREEN (build 16.9s, tests (fast) 26.3s, guard scan
+4.2s), the same five pre-existing notes and no new one. New tests, in
+`tests/Economicon.Cli.Tests/CoreLoadWorldsFromContentTests.cs`:
+`Scenarios_TheEnginesSuite_HoldTheContentVariantOnEightWorldsAtEightTimesCoreLoadsBudget` (the scenario's
+ticks, parallel work and budget), `Scenarios_TheContentVariantBeforeAPass_HoldNoDefsAndHaveNoSystemsOrState`
+(both counts are 0 and the state hashes say the pass has not run), and the slow
+`BenchJson_TheContentVariant_HoldsTheDefsOnceAndLeavesTheHostSettingsState` (`bench engine --json` over the
+two variants: exit 0, empty stderr, `defsLoaded` equal to `defsHeldByTheWorlds` equal to the pack's defs plus
+one, the eight worlds named in `storeHashes`, and the same final state hash as the host-settings variant) -
+3 passed, 0 failed, 27 s.
+
+**What I looked at, besides the tests.** `econ bench engine --json` on the Release build, reading the new
+scenario's own block: `counts` (`defsLoaded` 20001, `defsHeldByTheWorlds` 20001), `allocatedBytes` 0 of
+`bytesAllowed` 0, `hitches` 0, `parallelWork` (8 threads, 1024-row chunks, 8864 chunks), the 13 systems it
+reports (`engine:apply-commands`, the fold, ten visits and the churn - the same list as the other variants),
+`storeHashes` naming all eight worlds (`world seed 1` to `world seed 8`), `finalStateHash`
+`0x12D8BEC2D9246ADA`, and in the text report the two counts printed under the scenario
+(`counted defsLoaded 20001`, `counted defsHeldByTheWorlds 20001`). `econ bench engine --against main --json`
+for the comparison and `notCompared` above.
+
+**Follow-ups.** The `engine:publish-load` pair breaks its budgets on this PC whenever the owner is playing,
+on `main` as much as here. Nothing in this goal touches it; whether its budget or its measurement wants
+revisiting belongs to the publication goal.
+
+### Decision: which pack the many-worlds scenario's one database is loaded from (T8, 2026-12-14)
+**Options:**
+- *The `engine:content-read` bench pack plus a one-def pack of its own.* The 20,000-def pack is already
+  written for a bench scenario, written where it is not already on the disk and cleaned up by the same fixture
+  (`src/Economicon.Cli/BenchPackFixture.cs`), and measured at 217 to 226 ms to load, so the scenario costs a
+  known one-off outside the timed ticks. 20,001 defs also makes the per-process count worth printing: a copy
+  per world would read 160,008, a difference nobody can misread.
+- *A pack of its own holding only the world settings def.* The smallest load, but one def says almost nothing
+  about holding defs once per process - the count that proves it would be 1 against 8 - and it measures a load
+  the engine never does, since any real world is built beside a game's content.
+- *The sample content under `samples/`.* Closest to a game, but that content is what this goal's other tasks
+  already cover end to end, it changes whenever the sample does, and a benchmark whose numbers move when
+  sample content is edited is a benchmark nobody can judge.
+**Sources:** `src/Economicon.Cli/ContentReadLoad.cs` (the 20,000-def pack, its folder prefix and its load),
+`src/Economicon.Cli/DefsLookupLoad.cs` (how a scenario that needs defs builds them today),
+`src/Economicon.Cli/BenchPackFixture.cs` (how a bench pack is written and cleaned up),
+`.github/workflows/nightly.yml:50-58` with `src/Economicon.Cli/ComparisonReport.cs` and
+`src/Economicon.Cli/ScenarioNotCompared.cs` (what the nightly job does with a scenario only one build has),
+`src/Economicon.Cli/BenchCommand.cs` and `src/Economicon.Cli/BaselineRecording.cs` (what `--record` writes),
+`benchmarks/baselines.jsonl` (the existing eight-worlds baselines), and this session's own measurements: the
+five recording runs, the judged pass and the 12-pair comparison above.
+**Chosen:** the first. The scenario measures what the goal asks about - eight worlds built from one loaded
+database - at a size where the per-process count is unmistakable, reuses a pack the suite already writes and
+cleans up, and ties the benchmark's numbers to no content another task edits.

@@ -138,3 +138,21 @@ two reference pins in `tests/Economicon.Cli.Tests/TestModTests.cs` (`WhatAModDec
 list it. Those pins still say a fourth *engine* assembly never appears, which is what they were guarding.
 **To change it later:** Drop the project reference, take `SampleBasePack` back out of the two pins, and remove
 `CatalogueModule`'s `MadeInCountColumn` with the assertions that read it.
+
+## A11 (T8, 2026-12-14): Eight worlds built from content are held to eight times one world's time
+**Question:** What time budget should `engine:core-load-8-worlds-from-content` be held to?
+**Options:**
+- Eight times the owner's per-world `core-load` budget (32 / 55.2 / 111.2 ms), the way the scenario is eight
+  of those worlds. The three existing eight-worlds variants are held to the same multiple, so the four
+  variants are judged alike and a per-world regression shows up in all of them at once.
+- A budget tightened around what this machine measures, the way the suite tightens a new scenario (1.9x the
+  measured median, 2.5x the 99th percentile). On the measured 17.4 ms median that is 33 ms and 45 ms: looser
+  than the x8 median, tighter than the x8 99th percentile, so it would be a mixed loosening, and a budget
+  taken from one machine's numbers is a budget other machines are judged by.
+**Chosen:** eight times the per-world budget. The scenario measures the same world the per-world budget was
+set for, eight of them in parallel, and is held with its three sibling variants to one rule the owner already
+approved. The baseline, not the budget, is what catches a small regression: the budget catches a world that
+got slower per tick, and the measured 17.4 ms leaves it well clear.
+**To change it later:** one constant in `src/Economicon.Cli/EngineSuite.CoreLoadBudgets.cs` and the budget
+assertion in `tests/Economicon.Cli.Tests/CoreLoadWorldsFromContentTests.cs`. Tightening it is free; loosening
+it is the owner's call.
