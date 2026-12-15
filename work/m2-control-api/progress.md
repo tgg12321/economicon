@@ -747,3 +747,83 @@ compose in order against one live world, which separate tests would not show.
 - `world:set-tunable` on a world with no tunables answers "…: it has ." — `WhatTheWorldRegistered.Page`
   renders an empty list as the empty string. Wording only; the message still names the tunable and the reason
   code.
+
+## 2026-12-15 — Adversary round 1
+
+**Verdict: FIX FIRST.** Five findings, all accepted; no disagreements. The adversary's own
+`check.ps1 -Full` at `a0ecf057` came back `RED in 1,096.6s`, and so did this session's
+(`RED in 1,120.4s`), and so did CI run 49564118384 on all three platforms. The goal was handed to
+review on the fast check alone, which runs neither of the two slow-tier tests this goal broke. That is
+the root process miss of this goal: `-Full` was last run before T7, and T7 and T4 each added something
+only the slow tier sees.
+
+**Findings and what each became.**
+
+1. *Guardrail — the full gate is red on two failures this goal introduced.* `EngineSuiteTests`
+   (`Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated`) records a zero
+   baseline for the fake machine for every suite scenario and never gained a line for
+   `engine:core-load-served`, which T7 added, so the suite reports "39 scenarios: 38 passed, 1 failed".
+   `EconProcessTests.UnknownVerb_ExitsTwo_…` holds the verb list as a literal; T3 added `serve` to it and
+   T4 added the `call` verb without updating it again. Both fail on all three CI platforms. → **T10**.
+2. *Bug — withdrawing the connection file can lose the whole run.* `ConnectionFile.Remove`
+   (`ConnectionFile.cs:111`) calls `File.Delete` with no patience, so a reader holding `control.json` open
+   makes it throw; the exception escapes `EndTheServe` → `Serve` → `Main`, which nothing on that path
+   catches. The serve dies before `run.Finish()`: exit 127, a `report.json` holding only the
+   start-of-run skeleton, and a stale `control.json` that makes the run folder look served forever, while
+   the stopping client is told `{"result":{"tick":0}}`. `ConnectionFile.TheFileIfItOpens` (line 118) is the
+   mirror on the reading side: its spin tolerates only `IOException`, and `CallCommand` catches only
+   `JsonException` and `IOException`, so an `UnauthorizedAccessException` on the same race crashes the
+   verb instead of exiting 3 — the adversary's `-Full` saw exactly that take down `PublicApiGateTests`.
+   T3's acceptance ("leaves the run folder complete, with the documented exit code") is not met. → **T11**.
+3. *Bug — a maximal request is thrown on, not refused.* `ControlRequestReader`'s buffer is
+   `HeaderByteLimit + ContentByteLimit`, but `HeaderBlockLength()` accepts a header block of exactly
+   `HeaderByteLimit` bytes, so a 257-byte header with `Content-Length: 65536` makes `Fill` read past the
+   array and throw `ArgumentOutOfRangeException` (`ControlRequestReader.cs:285`). In a serve
+   `ServeOneClient` swallows it and the client gets no answer at all. This contradicts *Locked down*
+   ("an oversized or malformed request is refused without a crash") and the class's own contract that
+   `TryRead` never throws. The CsCheck fuzz caps its byte strings at 64 bytes and never approaches either
+   limit. → **T12**.
+4. *Bug — a refusal never reaches a client in another process.* `ControlConnection.Serve` writes the error
+   and `ServeOneClient` disposes the pipe at once (`ServedWorld.cs:217`); nothing drains it, so the bytes
+   go nowhere and the caller sees `Pipe is broken`. A wrong token — one of the owner's own check items —
+   is indistinguishable from a dead host (5 of 5 attempts with four tampered tokens). Every refusal test
+   uses a `MemoryStream`, where the bytes survive, so nothing covers the real transport. This session's
+   gate failed `ServedQueryTests` "a store that is no table of columns" on the same shape ("The served
+   world closed the connection before it answered", stop exit 3), which is the same defect reaching a
+   refusal the goal does raise. → **T13**.
+5. *CI, found by neither the adversary nor the local gate.* Two more failures on the hosted runners:
+   - `Step_OverAThousandRequests_WaitsNoLongerThanTheBudgetOnceItsTickIsTakenOut` — 84,382,720 ns on
+     ubuntu and 10,592,768 ns on macOS against the 5,000,000 ns budget. T7 measured 167,935 ns here and
+     the adversary reproduced that at 5× the size, so the budget holds on Windows named pipes and not on
+     the Unix path. *Speed* is a *Done when* item. → **T14**.
+   - `Start_NamesTheCurrentUserAndNobodyElseInItsAccessRulesOrElseReportsItIsLoopbackOnly` — on the
+     Windows runner the pipe's access rules read `BUILTIN\Administrators`, not `runnervm97w80\runneradmin`.
+     The test asks the pipe to name the current user by name, which is not what Windows writes when the
+     process runs as an administrator. *Locked down* is a *Done when* item. → **T15**.
+
+**The goal has grown past its plan.** Six tasks added to nine is more than half, so from here only a
+*Done when* item that is not met earns another task (workflow doc, *Keep the goal the size it was
+approved at*).
+
+**Notes for review.** Both entries are the two `PublicAPI.Unshipped.txt` files, reasoned at T1, T2 and T7;
+the adversary confirmed each has its line and hides nothing, and that the new `benchmarks/baselines.jsonl`
+line is a first baseline rather than a re-record (reasoned at progress.md:597).
+
+**Probes that held** (recorded so a later session does not redo them): the one-request-at-a-time
+guarantee (running each method on the client's thread instead of the host's fails 45 of 56 serve/call
+tests); dropping `PipeOptions.CurrentUserOnly` fails the access-rule test; wrong, short, empty and
+4,000-character tokens against a live serve all refused with the world unmoved and the run folder
+unchanged; eight clients at once over 40,000 requests with no lost, duplicated or misrouted answer;
+`econ help --json` and the twelve-method listing; the token compared with `FixedTimeEquals` before the
+content length is parsed and before any body byte is read.
+
+**Follow-ups the round added (not tasks).**
+- `world:run-to` with a far tick holds the host thread for the whole range and `host:stop` queues behind
+  it, so a mistyped tick has to be killed. Worth a bound or a cancellable loop later.
+- Argument faults come back as `-32603` internal error (A8), so a client cannot tell a bad argument from a
+  host fault by code alone; the message says which.
+- Allocation is proved only for a tick with no client connected. Per-request allocation with a client
+  attached is unmeasured, and a long-lived agent session is the expected use.
+- A Windows named pipe is reachable over SMB by the same user from another machine; `CurrentUserOnly`
+  restricts the SID, not the transport. Untested against a same-user remote open.
+- The suite holds each scenario's worlds until the whole suite is disposed (already logged at T7).
