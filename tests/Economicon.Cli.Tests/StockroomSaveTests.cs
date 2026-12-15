@@ -102,6 +102,40 @@ public class StockroomSaveTests
         });
     }
 
+    // A save says which modules made it, and a program that has not got one of them cannot load it: the mod's
+    // store and the system that fills it do not exist in a world built without the mod. The refusal names the
+    // mod and the version the save was made with, which is what a player has to put back. The bug this
+    // catches is a load that reads a save's stores into whatever stores the world happens to have, which
+    // would leave a world the mod never built holding the mod's bytes.
+    [Test]
+    public void Load_OfASaveOfTheModsWorldIntoAWorldOfAProgramWithoutTheMod_RefusesNamingTheModAndItsVersion()
+    {
+        using var wroteWith = new MetricSampler(capacity: 1);
+        var mod = new StockroomModule();
+        var saved = WorldOf(wroteWith, mod);
+        Advance(saved, Ticks);
+        var bytes = SaveOf(saved, mod);
+
+        // A catalog of the engine's load alone: the program the save is carried to has no module of the mod,
+        // as a player who removed the mod would have none.
+        var withoutTheMod = new ModuleCatalog(() => new DiagModule());
+        using var loadsWith = new MetricSampler(capacity: 1);
+        var into = WorldOf(loadsWith, withoutTheMod.MadeWithWhatTheyDependOn(withoutTheMod.Ids));
+        using var from = new MemoryStream(bytes, writable: false);
+
+        var refusal = Assert.Throws<ByteFormatException>(
+            () => SaveReader.Load(from, into, new SaveReadLimits()));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                refusal.Message,
+                Does.Contain(mod.Id.ToString()).And.Contain(mod.Version.ToString()),
+                "the mod the save was made with is named with the version it was made at");
+            Assert.That(into.Tick, Is.Zero, "nothing was restored into the world");
+        });
+    }
+
     // A save of the mod's world as its host writes one: the snapshot of the world, the mod as the head names
     // it, and every store at the version its module declared.
     private static byte[] SaveOf(World world, StockroomModule mod)
@@ -128,10 +162,13 @@ public class StockroomSaveTests
 
     // A world of the mod's module alone, built the way any host builds one and checking store access as
     // every world does unless its host says not to (StockroomTests, which builds the same world).
-    private static World WorldOf(MetricSampler metrics, StockroomModule stockroom)
+    private static World WorldOf(MetricSampler metrics, StockroomModule stockroom) =>
+        WorldOf(metrics, [stockroom]);
+
+    private static World WorldOf(MetricSampler metrics, IReadOnlyList<IModule> modules)
     {
         var time = TimeProvider.System;
-        return new WorldBuilder([stockroom])
+        return new WorldBuilder(modules)
         {
             Seed = new WorldSeed(7),
             Time = time,

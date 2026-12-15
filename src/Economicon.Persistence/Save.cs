@@ -56,6 +56,27 @@ internal sealed class Save
     {
         var reader = new ByteReader(bytes);
         var metadata = SaveMetadata.ReadFrom(ref reader, limits);
+        return TheRestOf(metadata, ref reader, limits);
+    }
+
+    /// <summary>
+    /// Reads a save that is about to be restored into <paramref name="into"/>. The modules the save names are
+    /// judged against the ones that world was built from while only the head has been read, so a save this
+    /// world cannot load costs the head of the file and never has its world decompressed.
+    /// </summary>
+    /// <exception cref="ByteFormatException">
+    /// The bytes are not a save this build reads, or they are not a save of this world.
+    /// </exception>
+    internal static Save ReadInto(ReadOnlySpan<byte> bytes, SaveReadLimits limits, World into)
+    {
+        var reader = new ByteReader(bytes);
+        var metadata = SaveMetadata.ReadFrom(ref reader, limits);
+        RefuseASaveOfOtherModules(metadata, into);
+        return TheRestOf(metadata, ref reader, limits);
+    }
+
+    private static Save TheRestOf(SaveMetadata metadata, ref ByteReader reader, SaveReadLimits limits)
+    {
         var chunks = ChunksIn(ref reader, limits.MaxChunkBytes);
         var world = SavedWorld.ReadFrom(
             new MemoryStream(chunks.Snapshot, writable: false),
@@ -64,6 +85,77 @@ internal sealed class Save
         RefuseAHeadTheWorldDisagreesWith(metadata, world);
         RefuseAHeadWhoseStoresAreNotTheWorldsOwn(metadata, world);
         return new Save(metadata, world, chunks.Session);
+    }
+
+    // A save's bytes mean nothing without the modules that made them: a world missing one has not got the
+    // stores that module registered, and a world holding one the save has not got would keep whatever it had
+    // run into those stores. Every difference goes into one message, both ways round and with both versions
+    // where they differ, so a player who moved a save between builds is told everything he has to put right
+    // rather than one thing at a time.
+    private static void RefuseASaveOfOtherModules(SaveMetadata metadata, World world)
+    {
+        var differences = new List<string>();
+        for (var at = 0; at < metadata.Modules.Count; at++)
+        {
+            var needed = metadata.Modules[at];
+            var held = VersionIn(world, needed.Id);
+            if (held is null)
+            {
+                differences.Add($"'{needed.Id}' {needed.Version} is in the save and not in this world");
+            }
+            else if (held != needed.Version)
+            {
+                differences.Add(
+                    $"'{needed.Id}' is at {needed.Version} in the save and at {held} in this world");
+            }
+        }
+
+        for (var order = 0; order < world.ModuleCount; order++)
+        {
+            var id = world.ModuleIdAt(order);
+            if (!Names(metadata.Modules, id))
+            {
+                differences.Add(
+                    $"'{id}' {world.ModuleVersionAt(order)} is in this world and not in the save");
+            }
+        }
+
+        if (differences.Count > 0)
+        {
+            throw new ByteFormatException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The save is not of this world's modules: {string.Join("; ", differences)}."),
+                metadata.ModulesAt,
+                "modules");
+        }
+    }
+
+    // Walked rather than looked up: a world has a handful of modules, and a save is read once.
+    private static ModuleVersion? VersionIn(World world, NamespacedId id)
+    {
+        for (var order = 0; order < world.ModuleCount; order++)
+        {
+            if (world.ModuleIdAt(order) == id)
+            {
+                return world.ModuleVersionAt(order);
+            }
+        }
+
+        return null;
+    }
+
+    private static bool Names(IReadOnlyList<SavedModule> modules, NamespacedId id)
+    {
+        for (var at = 0; at < modules.Count; at++)
+        {
+            if (modules[at].Id == id)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // The head names the tick so a browser needs no more than the head, and the world carries its own, so a

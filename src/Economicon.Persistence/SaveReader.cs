@@ -51,8 +51,9 @@ public static class SaveReader
     /// </summary>
     /// <remarks>
     /// A save that cannot be restored is refused before any store of <paramref name="into"/> is written, so
-    /// a world a load refuses is the world it was: the stores and the queued commands are checked against
-    /// the save first (<see cref="World.Restore(ISavedWorldState)"/>).
+    /// a world a load refuses is the world it was: the modules the save names are checked against the ones
+    /// the world was built from while only the head has been read, and the stores and the queued commands
+    /// are checked against the save before it is restored (<see cref="World.Restore(ISavedWorldState)"/>).
     /// </remarks>
     /// <param name="from">Where the save is read from, at the first of its bytes.</param>
     /// <param name="into">The world the save is restored into.</param>
@@ -69,7 +70,7 @@ public static class SaveReader
         ArgumentNullException.ThrowIfNull(limits);
 
         using var whole = WholeFile.Of(from, limits.MaxSaveBytes, "the save");
-        var save = Save.Read(whole.GetBuffer().AsSpan(0, (int)whole.Length), limits);
+        var save = Save.ReadInto(whole.GetBuffer().AsSpan(0, (int)whole.Length), limits, into);
         into.Restore(save.World, save.StoreVersions);
         return new LoadedSave(save.Metadata, save.Session);
     }

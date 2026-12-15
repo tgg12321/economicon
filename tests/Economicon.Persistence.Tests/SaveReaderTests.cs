@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers.Binary;
+using System.Globalization;
 using Economicon.Core;
 using Economicon.Sim;
 using NUnit.Framework;
@@ -21,6 +22,23 @@ public class SaveReaderTests
 
     /// <summary>A tick no world of these tests is at, for a head that disagrees with its world.</summary>
     private const long AnotherTick = 77;
+
+    /// <summary>
+    /// The modules a save of another build's world names: the one module these tests build worlds of, and two
+    /// no build of them has, so a refusal that names only the first missing module fails.
+    /// </summary>
+    private static readonly SavedModule[] ModulesOfAnotherBuild =
+    [
+        new(new NamespacedId("a:trade"), new ModuleVersion(1, 0, 0)),
+        new(new NamespacedId("c:weather"), new ModuleVersion(2, 3, 4)),
+        new(new NamespacedId("d:roads"), new ModuleVersion(1, 5, 0)),
+    ];
+
+    /// <summary>The one module these tests build worlds of, at a version no build of them is at.</summary>
+    private static readonly SavedModule[] TheModuleAtAnotherVersion =
+    [
+        new(new NamespacedId("a:trade"), new ModuleVersion(2, 1, 0)),
+    ];
 
     // Everything a save browser shows comes out of the head alone: a reader that has read the metadata has
     // not gone past the head, so the compressed world is never touched and no world is built to ask. The bug
@@ -126,10 +144,15 @@ public class SaveReaderTests
     {
         using var host = new SnapshotHost();
         var world = Saves.Advanced(host, Saves.FewTicks);
+        var extra = new ExtraStoreModule();
+
+        // The save names both modules, so it is the stores it holds, and not the modules it was made with,
+        // that this world disagrees with.
+        var modules = new[] { Saves.Modules[0], new SavedModule(extra.Id, extra.Version) };
         using var saved = new MemoryStream(
-            Saves.BytesOf(WorldSnapshot.Of(world), SavedStoreVersion.AllOf(world), session: null));
+            Saves.BytesOf(WorldSnapshot.Of(world), modules, SavedStoreVersion.AllOf(world), session: null));
         using var loading = new SnapshotHost();
-        var other = Saves.Advanced(loading.Build(new TradeModule(), new ExtraStoreModule()), Saves.FewTicks);
+        var other = Saves.Advanced(loading.Build(new TradeModule(), extra), Saves.FewTicks);
         var hashBefore = other.FinalStateHash();
 
         var refusal = Assert.Throws<ByteFormatException>(() => SaveReader.Load(saved, other, Saves.Limits));
@@ -162,6 +185,109 @@ public class SaveReaderTests
         {
             Assert.That(refusal.Message, Does.Contain("77").And.Contain("4"));
             Assert.That(loaded.Tick, Is.Zero, "nothing was restored into the world");
+        });
+    }
+
+    // A save says which modules built its world, because the snapshot's bytes mean nothing without them: a
+    // world missing a module has not got the stores that module registered, nor the systems that run them. A
+    // player who moved a save to a build without two of its mods is told about both at once rather than
+    // adding one back and being refused again, and the world he was playing is left as it was.
+    [Test]
+    public void Load_OfASaveNeedingModulesThisWorldHasNot_RefusesNamingEveryOneOfThemWithItsVersion()
+    {
+        using var host = new SnapshotHost();
+        var world = Saves.Advanced(host, Saves.FewTicks);
+        using var saved = new MemoryStream(Saves.BytesOf(
+            WorldSnapshot.Of(world), ModulesOfAnotherBuild, SavedStoreVersion.AllOf(world), session: null));
+        using var loading = new SnapshotHost();
+        var loaded = Saves.Advanced(loading.Build(new TradeModule()), Saves.FewTicks);
+        var hashBefore = loaded.FinalStateHash();
+
+        var refusal = Assert.Throws<ByteFormatException>(() => SaveReader.Load(saved, loaded, Saves.Limits));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal.Message, Does.Contain("c:weather").And.Contain("2.3.4"));
+            Assert.That(refusal.Message, Does.Contain("d:roads").And.Contain("1.5.0"));
+            Assert.That(loaded.Tick, Is.EqualTo(Saves.FewTicks), "the world was left at its own tick");
+            Assert.That(WorldLook.StateHashOf(loaded), Is.EqualTo(hashBefore));
+        });
+    }
+
+    // A module at another version than the save was made with is as much use as no module at all: its stores
+    // may hold other fields and its systems may read them differently, and nothing in the save says which.
+    // Both versions are named, so a player knows which one to go back to.
+    [Test]
+    public void Load_OfASaveNeedingAModuleThisWorldHasAtAnotherVersion_RefusesNamingBothVersions()
+    {
+        using var host = new SnapshotHost();
+        var world = Saves.Advanced(host, Saves.FewTicks);
+        using var saved = new MemoryStream(Saves.BytesOf(
+            WorldSnapshot.Of(world), TheModuleAtAnotherVersion, SavedStoreVersion.AllOf(world), session: null));
+        using var loading = new SnapshotHost();
+        var loaded = Saves.Advanced(loading.Build(new TradeModule()), Saves.FewTicks);
+        var hashBefore = loaded.FinalStateHash();
+
+        var refusal = Assert.Throws<ByteFormatException>(() => SaveReader.Load(saved, loaded, Saves.Limits));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal.Message, Does.Contain("a:trade").And.Contain("2.1.0").And.Contain("1.0.0"));
+            Assert.That(loaded.Tick, Is.EqualTo(Saves.FewTicks), "the world was left at its own tick");
+            Assert.That(WorldLook.StateHashOf(loaded), Is.EqualTo(hashBefore));
+        });
+    }
+
+    // The other way round: the world has a module the save was not made with, so the save holds nothing for
+    // the stores that module registered. Loading it anyway would leave those stores at whatever the world had
+    // run into them, which is a world no run ever had. (Loading an older save after a mod is added is M3's.)
+    [Test]
+    public void Load_IntoAWorldOfAModuleTheSaveWasNotMadeWith_RefusesNamingThatModuleAndItsVersion()
+    {
+        using var host = new SnapshotHost();
+        var world = Saves.Advanced(host, Saves.FewTicks);
+        using var saved = new MemoryStream(
+            Saves.BytesOf(WorldSnapshot.Of(world), SavedStoreVersion.AllOf(world), session: null));
+        using var loading = new SnapshotHost();
+        var extra = new ExtraStoreModule();
+        var loaded = Saves.Advanced(loading.Build(new TradeModule(), extra), Saves.FewTicks);
+        var hashBefore = loaded.FinalStateHash();
+
+        var refusal = Assert.Throws<ByteFormatException>(() => SaveReader.Load(saved, loaded, Saves.Limits));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal.Message, Does.Contain(extra.Id.ToString()).And.Contain("1.0.0"));
+            Assert.That(loaded.Tick, Is.EqualTo(Saves.FewTicks), "the world was left at its own tick");
+            Assert.That(WorldLook.StateHashOf(loaded), Is.EqualTo(hashBefore));
+        });
+    }
+
+    // A save written by a later build of the engine is read by no part of this one: the layout version is the
+    // first thing in the file for exactly this reason. Both versions are named so a player knows which build
+    // of the game to open the save with, and the world he was playing is left as it was.
+    [Test]
+    public void Load_OfASaveOfALaterFormatVersion_RefusesNamingBothVersionsAndLeavesTheWorldAsItWas()
+    {
+        using var host = new SnapshotHost();
+        var world = Saves.Advanced(host, Saves.FewTicks);
+        var bytes = Saves.BytesOf(WorldSnapshot.Of(world), SavedStoreVersion.AllOf(world), session: null);
+        bytes[SaveFormat.Magic.Length] = SaveWriter.Format + 1;
+        using var saved = new MemoryStream(bytes);
+        using var loading = new SnapshotHost();
+        var loaded = Saves.Advanced(loading.Build(new TradeModule()), Saves.FewTicks);
+        var hashBefore = loaded.FinalStateHash();
+
+        var refusal = Assert.Throws<ByteFormatException>(() => SaveReader.Load(saved, loaded, Saves.Limits));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                refusal.Message,
+                Does.Contain(string.Create(CultureInfo.InvariantCulture, $"version {SaveWriter.Format + 1}"))
+                    .And.Contain(string.Create(CultureInfo.InvariantCulture, $"version {SaveWriter.Format}")));
+            Assert.That(loaded.Tick, Is.EqualTo(Saves.FewTicks), "the world was left at its own tick");
+            Assert.That(WorldLook.StateHashOf(loaded), Is.EqualTo(hashBefore));
         });
     }
 

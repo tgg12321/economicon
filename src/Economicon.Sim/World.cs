@@ -24,6 +24,10 @@ public sealed partial class World
     private readonly Invariants _invariants;
     private readonly WorldStores _stores;
 
+    // The modules the world was built from, in registration order: a save names them, so a load can tell
+    // whether the world it is restored into is the world that was saved.
+    private readonly RegisteredModule[] _modules;
+
     // How many ticks apart each store is hashed between checkpoints, one for each store in the order the
     // world holds them, so a tick reads a store's interval by the place it is at and nothing is looked up.
     private readonly int[] _storeHashIntervals;
@@ -73,8 +77,10 @@ public sealed partial class World
         WorldTunables tunables,
         EntityTables entities,
         EntityIdStore entityIds,
+        RegisteredModule[] modules,
         WorldBuilder built)
     {
+        _modules = modules;
         _schedule = schedule;
         _invariants = invariants;
         _stores = stores;

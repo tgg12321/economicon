@@ -495,3 +495,71 @@ tables in visit order and nothing else.
   PC, worth watching if it comes back.
 - A load allocates ~96 bytes in `EntityIdAllocator.ReasonTheFreeSlotsAreNotTheEvenOnes`. Deliberate and
   documented, but if the load budget in T10 ever needs it, that array could be a reused field.
+
+## 2026-12-15 — T5: Refuse a save the running program cannot load, every missing module at once
+
+**What changed.** A world now remembers the modules it was built from, and a load judges a save against them
+before a byte of it is restored. `WorldBuilder.Build` takes each module's ID and version as it hands them over
+(`src/Economicon.Sim/RegisteredModule.cs`, a value, so nothing a module's own properties return later changes
+what the world says it was built from), and the world reads them out as `ModuleCount`, `ModuleIdAt(order)` and
+`ModuleVersionAt(order)` (`src/Economicon.Sim/World.Modules.cs`). `SaveReader.Load` now goes through
+`Save.ReadInto`, which compares the save's module list with the world's as soon as the head is read and throws
+one `ByteFormatException` listing every difference at once: a module the save names and the world has not, a
+module both have at different versions (both versions named), and a module the world has that the save does
+not name. The refusal says where, at the byte the module list starts (`SaveMetadata.ModulesAt`), and it
+happens before `SavedWorld.ReadFrom` decompresses anything, so refusing a huge save costs only its head.
+`Save.Read` (no world) is unchanged for the metadata path.
+
+A save of a later format version was already refused by `SaveMetadata.RefuseAnotherVersion` before anything was
+restored (acceptance item 3 held before the task); it now has a load-level test naming both versions and
+proving the world is untouched.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` → `GREEN in 30.5s` (build 7.5s, tests (fast) 20.7s,
+guard scan 2.3s). Tests, red before the check and green after:
+- `tests/Economicon.Persistence.Tests/SaveReaderTests.cs` (4 new, 9 in the file):
+  `Load_OfASaveNeedingModulesThisWorldHasNot_RefusesNamingEveryOneOfThemWithItsVersion` (two missing modules,
+  both asserted, so naming only the first fails),
+  `Load_OfASaveNeedingAModuleThisWorldHasAtAnotherVersion_RefusesNamingBothVersions`,
+  `Load_IntoAWorldOfAModuleTheSaveWasNotMadeWith_RefusesNamingThatModuleAndItsVersion`,
+  `Load_OfASaveOfALaterFormatVersion_RefusesNamingBothVersionsAndLeavesTheWorldAsItWas`. Each asserts the
+  world is still at its own tick and its state hash is the one taken before the load.
+- `tests/Economicon.Cli.Tests/StockroomSaveTests.cs`:
+  `Load_OfASaveOfTheModsWorldIntoAWorldOfAProgramWithoutTheMod_RefusesNamingTheModAndItsVersion` — a save made
+  with the mod, loaded into a world built from a catalog of the engine's load alone, is refused naming
+  `testmod:stockroom` 1.0.0 and leaves the world at tick 0. With the refusal neutralised this test fails with
+  the store-level message (`store 'testmod:stock' is one this world has not`), which names the store and not
+  the mod: that is the bug it catches.
+
+**Looked at, not only tested.** No verb loads a save yet (goal.md leaves a loading verb to another goal), so
+the save refusals have no CLI surface here; what an agent can see of the two inputs they judge was checked:
+`econ help --json` lists `save.esav` at `formatVersion 1`, the version the format refusal names as this
+build's, and the CLI's sibling module refusal was run for its shape —
+`econ run tmp/t5-look/missing-module.json --json` (a copy of `scenarios/core-load.json` naming
+`mod:stockroom 2.0.0`) printed "Scenario 'engine:core-load' ... names module 'mod:stockroom' 2.0.0, which this
+program does not have. It has: diag:load 1.0.0, engine:schedule-load 1.0.0, engine:core-load 1.0.0,
+engine:autosave-load 1.0.0, engine:turn-order 1.0.0." The save refusal names the same things: each module with
+the version the save wants and the version this world holds. `econ info --json` was looked at too and says
+nothing about modules, which is why the world had to grow the three readers rather than the refusal reaching
+into a catalog.
+
+**Reasons for the notes for review.** `src/Economicon.Sim/PublicAPI.Unshipped.txt`: three lines for
+`World.ModuleCount`, `World.ModuleIdAt(int)` and `World.ModuleVersionAt(int)`, the readers the load needs —
+`Economicon.Persistence` cannot see Sim internals, and a host handing the module list to `Load` could hand in
+a list that is not the world's. The other two notes are T1–T3's and were reasoned in those entries
+(`src/Economicon.Persistence/PublicAPI.Unshipped.txt` is T3's declared API,
+`tests/Economicon.Persistence.Tests/Save.Bytes.verified.txt` is T1/T2's golden); T5 touched neither.
+
+**Changed test.** `Load_OfASaveOfOtherStores_RefusesNamingTheStoreAndLeavesTheWorldAsItWas` now writes a save
+whose head names both of the loading world's modules. The task changes that behavior: the save it used to
+write named one module while the world had two, so the new module check fires first and the store refusal it
+is about would never be reached. Its assertions are unchanged.
+
+**Routine choices.** Snapshotting each module's ID and version into `RegisteredModule[]` at build over keeping
+the `IModule` references: a module is an interface a mod implements, so `Version` could return anything on a
+later call, and the world is the thing a save is judged against. One message for both directions over an
+exception per difference: the goal asks for every missing module at once, and a player moving a save between
+builds gets one list to put right. Linear scans over a dictionary: a world has a handful of modules and a save
+is read once.
+
+**Follow-ups (not tasks).** The refusal does not list the world's whole module set the way the CLI's scenario
+refusal does ("It has: ..."); a loading verb could add that where it has the catalog in hand.

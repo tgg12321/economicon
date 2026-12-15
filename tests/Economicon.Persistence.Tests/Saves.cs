@@ -39,12 +39,24 @@ internal static class Saves
     internal static byte[] BytesOf(
         WorldSnapshot snapshot,
         IReadOnlyList<SavedStoreVersion> stores,
+        SaveSession? session) =>
+        BytesOf(snapshot, Modules, stores, session);
+
+    /// <summary>
+    /// The same save, written as a save of a world of <paramref name="modules"/>: what a refusal test needs,
+    /// since the head names the modules a build must have to load the save and the world it holds says
+    /// nothing about them.
+    /// </summary>
+    internal static byte[] BytesOf(
+        WorldSnapshot snapshot,
+        IReadOnlyList<SavedModule> modules,
+        IReadOnlyList<SavedStoreVersion> stores,
         SaveSession? session)
     {
         using var written = new MemoryStream();
         SaveWriter.Write(
             written,
-            new SaveContents { Snapshot = snapshot, Modules = Modules, Stores = stores, Session = session });
+            new SaveContents { Snapshot = snapshot, Modules = modules, Stores = stores, Session = session });
         return written.ToArray();
     }
 

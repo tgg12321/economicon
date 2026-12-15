@@ -255,7 +255,20 @@ public sealed partial class WorldBuilder
             schedule, worldStores, worldPublications, commands, checks, ChecksStoreAccess);
         return new World(
             schedule, checks, worldStores, storeHashes, versions, worldPublications, access, queue, commands,
-            refused, events, tunables, entities, entityIds, this);
+            refused, events, tunables, entities, entityIds, Remembered(ordered), this);
+    }
+
+    // What the world remembers of the modules it was built from, taken while they are in hand: their own
+    // properties are never read again, so nothing a module does later changes what the world was built from.
+    private static RegisteredModule[] Remembered(IModule[] ordered)
+    {
+        var modules = new RegisteredModule[ordered.Length];
+        for (var order = 0; order < ordered.Length; order++)
+        {
+            modules[order] = new RegisteredModule(ordered[order].Id, ordered[order].Version);
+        }
+
+        return modules;
     }
 
     // The schedule a world runs: every module's systems and the engine's own steps, ordered once they are

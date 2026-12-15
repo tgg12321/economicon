@@ -171,3 +171,28 @@ driven through the interface that chain feeds.
 
 **To change it later:** if a build ever writes stores in another order, the same tests apply unchanged; only a
 save fixture would be added.
+
+## A12 (T5, 2026-12-15): The world itself says which modules it was built from, and a load judges the save against it
+
+**Question:** A load has to know which modules the running program has, with their versions. Where does that
+list come from? `ModuleCatalog` lives in `Economicon.Cli`, which `Economicon.Persistence` cannot reference, and
+the save is restored into a `World`, not into a program.
+
+**Options:**
+- *The world remembers its own modules* (chosen). `WorldBuilder.Build` takes each module's ID and version as it
+  registers them, and `World` reads them out (`ModuleCount`, `ModuleIdAt`, `ModuleVersionAt`). The list is
+  exactly the world the save is about to be restored into, it costs one small array per world, and it is the
+  same order on every machine (modules are resolved from what they depend on before the world is built).
+- *The caller hands a module list to `SaveReader.Load`.* No new public API on `World`, but the check would be
+  against whatever the caller passed, not against the world being written into: a host that built a world of
+  one set and passed another would load a save into the wrong world and the refusal would never fire.
+- *Persistence asks a catalog.* Impossible as the tiers stand (Persistence is below the CLI) and wrong in
+  principle: a program's catalog is what it could build, not what this world is.
+
+**Chosen:** the world remembers. The three readers are public because the check lives in another assembly, and
+they are useful on their own: anything that has to say which modules a world is running (a loading verb, a
+report, the control API) now reads them off the world instead of being told.
+
+**To change it later:** the three members are declared public API, so dropping them would be a public API
+change; the check itself is internal to `Save.ReadInto` and could take its list from elsewhere without
+touching the format or any test's expectations.

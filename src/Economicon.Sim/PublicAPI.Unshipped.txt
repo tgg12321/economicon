@@ -466,6 +466,9 @@ Economicon.Sim.World.HashesEveryStoreEveryTick.get -> bool
 Economicon.Sim.World.InvariantCount.get -> int
 Economicon.Sim.World.Log.get -> Economicon.Core.JsonLinesLog!
 Economicon.Sim.World.Metrics.get -> Economicon.Core.MetricSampler!
+Economicon.Sim.World.ModuleCount.get -> int
+Economicon.Sim.World.ModuleIdAt(int order) -> Economicon.Core.NamespacedId
+Economicon.Sim.World.ModuleVersionAt(int order) -> Economicon.Sim.ModuleVersion
 Economicon.Sim.World.Profiler.get -> Economicon.Core.Profiler!
 Economicon.Sim.World.PublicationCount.get -> int
 Economicon.Sim.World.QueuedCommandCount.get -> int

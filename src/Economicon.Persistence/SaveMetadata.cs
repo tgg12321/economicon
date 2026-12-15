@@ -21,6 +21,7 @@ public sealed class SaveMetadata
         int packCount,
         SavedModule[] modules,
         SavedStoreVersion[] stores,
+        int modulesAt,
         int storesAt)
     {
         FormatVersion = formatVersion;
@@ -30,6 +31,7 @@ public sealed class SaveMetadata
         PackCount = packCount;
         Modules = modules;
         Stores = stores;
+        ModulesAt = modulesAt;
         StoresAt = storesAt;
     }
 
@@ -54,6 +56,9 @@ public sealed class SaveMetadata
     /// <summary>The world's stores with their versions, in the world's own store order.</summary>
     public IReadOnlyList<SavedStoreVersion> Stores { get; }
 
+    /// <summary>Which byte of the save the module list starts at, for a refusal that says where.</summary>
+    internal int ModulesAt { get; }
+
     /// <summary>Which byte of the save the store list starts at, for a refusal that says where.</summary>
     internal int StoresAt { get; }
 
@@ -73,6 +78,7 @@ public sealed class SaveMetadata
         var tick = reader.ReadInt64("tick");
         var fingerprint = reader.ReadBlock("content fingerprint", ByteLimits.DefaultBlockBytes).ToArray();
         var packCount = reader.ReadCount("pack count", limit: 0, smallestElementSize: 1);
+        var modulesAt = bytesBeforeTheHead - reader.Remaining;
         var modules = ModulesIn(ref reader, limits.MaxModules);
         var storesAt = bytesBeforeTheHead - reader.Remaining;
         var stores = StoresIn(ref reader, limits.MaxStores);
@@ -84,6 +90,7 @@ public sealed class SaveMetadata
             packCount,
             modules,
             stores,
+            modulesAt,
             storesAt);
     }
 
