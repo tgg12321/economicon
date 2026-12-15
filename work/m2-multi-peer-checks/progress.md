@@ -495,3 +495,83 @@ text and the widened exit texts for 0, 1 and 3.
   3.9 s and 3.0 s before later runs cleared); they would be steadier split or moved.
 - A peered run could report which peer diverged *first* across stores rather than per store; today each
   mismatch names its own store and the run stops at the tick.
+
+## 2026-12-15 — T6: TestMod's scenarios as 2 and 4 peers through the public API alone
+
+**What changed**
+
+- `tests/Economicon.Cli.Tests/TestModPeersTests.cs` (new, 10 tests). It discovers TestMod's shipped scenarios
+  at runtime (`testmod/scenarios/*.json` beside the mod's assembly, ordinal-ordered, never listed by hand) and
+  crosses them with the peer counts the goal names, 2 and 4.
+- `testmods/TestMod/StockroomModule.cs`: `Version` became `{ get; init; }` (default still 1.0.0), so a catalog
+  can hand one peer the mod at another version. The mod builds its own modules, so version drift between
+  players can only be played out from the mod's side.
+- `tests/Economicon.Cli.Tests/ModWorld.cs`: exposes the `Modules` its world was built from, which is what a
+  peer of that world claims to the others at session start.
+
+**Each criterion and the test that proves it**
+
+1. *Every shipped scenario as 2 and as 4 peers, equal hashes at every checkpoint* —
+   `Run_WithAScenarioTheModShips_AsPeers_AgreesAtEveryCheckpoint(scenario, peers)`, slow tier, four cases
+   (two scenarios x two peer counts). Asserts exit 0, `peers` as asked, `checkpointsCompared` positive,
+   `checkpointsAgreed` true, `mismatches` empty, `ticksRun` equal to the scenario's ticks, and one claims
+   entry per peer with zero failures. Guarded by a fast test,
+   `TheScenariosTheModShips_AreFoundBesideTheModsAssembly`, so the case source can never silently find nothing.
+2. *Scripted commands from two slots applied identically on every peer, in the same order* —
+   `TryAdvance_WithTheModsCommandsFromTwoSlots_AppliesThemInTheSameOrderOnEveryPeer` (command logs of all
+   peers equal the ordering peer's, and are not empty) and
+   `..._LeavesEveryPeerTheSameWorld` (hash trails equal, and both slots' lanes hold the crates they sent), each
+   at 2 and 4 peers.
+3. *A peer holding TestMod at another version is refused, naming TestMod and both versions* —
+   `Run_WithAPeerHoldingTheModAtAnotherVersion_RefusesTheRun_NamingTheModAndBothVersions`: exit 3, the error
+   names `Peer 1`, `testmod:stockroom`, `1.0.0` and `1.0.1`; the JSON form carries `"pass":false` with the
+   same module id.
+4. *No engine file names TestMod* — `git grep -in testmod -- src/ quality/` prints nothing and exits 1
+   (`git grep -il testmod -- src/` likewise); `git ls-files src quality | grep -ic testmod` is 0. Output:
+
+   ```
+   $ git grep -il testmod -- src/
+   exit 1
+   $ git grep -in testmod -- src/ quality/
+   exit 1
+   $ git ls-files src quality | grep -i -c testmod
+   0
+   ```
+
+**Evidence**
+
+- `pwsh -NoProfile -File scripts/check.ps1` — `GREEN in 39.3s` (build 13.4s, fast tests 23.7s, guard scan 2.1s).
+  Three earlier runs this session were red only on pre-existing render-smoke and job-measurement timing tests
+  going over the fast tier's 3 s limit while the owner's PC was busy (Chrome, Discord, two game launchers,
+  MSI Afterburner, all above 30 s CPU); each passed alone in 163 ms and 1 s respectively. Nothing in this
+  change touches them.
+- `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~TestModPeersTests"` — 10 passed, 1 s.
+- Looked at the work, not only the tests: the peered runs' JSON, read through the in-process entry point
+  (`"scenario":"testmod:dispatch-desk-orders","pass":true,"peers":4,...,"checkpointsCompared":4,
+  "checkpointsAgreed":true,"mismatches":[],...` and `"testmod:stockroom-deliveries"` with `"ticksRun":10,
+  "checkpointsCompared":2`), and the refusal's line
+  `Peer 1 has module 'testmod:stockroom' version 1.0.0 where peer 0 has module 'testmod:stockroom' version
+  1.0.1, so the two would not simulate the same game.` The real `econ` binary cannot run a mod's scenarios —
+  its catalog holds no mod's modules, which `TestModScenarioTests` already covers — so the in-process JSON is
+  the look.
+
+**Decisions (routine, one line each)**
+
+- Chose the public `Program.Run` entry point over the internal scenario-peers helper for criterion 1: the
+  criterion says the public API alone, and the helper is `internal`.
+- Chose the public peer-group builder with one command log per peer, plus each world's hash trail, over the
+  command-line route for criterion 2: a peered run reports agreement, not the order each peer applied commands
+  in, so only the per-peer logs can show identical order.
+- Chose a catalog whose stockroom module drifts on one instance over editing the scenario files for
+  criterion 3: the scenario keeps naming 1.0.0, so the difference is between peers alone, which is the case a
+  player hits.
+
+**Notes for review added by this change:** none. The four the gate lists (the macOS gate filter, two declared
+public API files, the peered-run golden) all predate this task and carry their reasons in earlier entries.
+
+**Follow-ups**
+
+- The mod's two shipped scenarios are the whole case source; a third scenario with more slots would widen
+  criterion 2's coverage without new engine work.
+- A peer could be handed a module the others do not have at all (not just another version); the refusal path
+  for that is covered by the session tests, not from a mod's side.

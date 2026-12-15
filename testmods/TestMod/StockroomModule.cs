@@ -52,7 +52,12 @@ public sealed class StockroomModule(bool declaresItsWrite = true) : IModule
 
     public NamespacedId Id { get; } = new(Named);
 
-    public ModuleVersion Version => new(1, 0, 0);
+    /// <summary>
+    /// The mod's own version, which a host may build the module at: a peered run hands each peer its own
+    /// module, so a catalog that hands one peer another version is how a mod's version drifting between two
+    /// players is played out.
+    /// </summary>
+    public ModuleVersion Version { get; init; } = new(1, 0, 0);
 
     public IReadOnlyList<NamespacedId> DependsOn => [];
 
