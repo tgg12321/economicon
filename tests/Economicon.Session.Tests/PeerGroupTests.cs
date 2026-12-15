@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Persistence;
+using Economicon.Sim;
+using NUnit.Framework;
+
+namespace Economicon.Session.Tests;
+
+/// <summary>
+/// Several peers of one game in one process: each its own world over one loopback network, peer 0 gathering
+/// every turn, and every peer applying the same commands in the same order (design section 8).
+/// </summary>
+[TestFixture]
+internal sealed class PeerGroupTests
+{
+    [Test]
+    public void Build_FourWorlds_GivesEachPeerItsOwnSessionOverOneNetwork()
+    {
+        using var peers = FourPeers(slotCount: 4, turnDelay: 2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(peers.Group.PeerCount, Is.EqualTo(4));
+            Assert.That(peers.Group.SlotCount, Is.EqualTo(4));
+            Assert.That(peers.Group.TurnDelay, Is.EqualTo(2));
+            Assert.That(peers.Group.PeerAt(0).LastGatheredTurnTick, Is.EqualTo(-1), "peer 0 gathers");
+            Assert.That(peers.Group.PeerAt(3).LastGatheredTurnTick, Is.EqualTo(-1), "peer 3 does not");
+        });
+        for (var peer = 1; peer < peers.Group.PeerCount; peer++)
+        {
+            Assert.That(peers.Group.PeerAt(peer), Is.Not.SameAs(peers.Group.PeerAt(0)));
+        }
+    }
+
+    [TestCase(0, 0)]
+    [TestCase(1, 1)]
+    [TestCase(2, 2)]
+    [TestCase(3, 3)]
+    [TestCase(4, 0)]
+    [TestCase(5, 1)]
+    public void PeerOwning_MoreSlotsThanPeers_GivesSlotToThePeerItsNumberFallsOn(int slot, int peer)
+    {
+        using var peers = FourPeers(slotCount: 6, turnDelay: 2);
+
+        Assert.That(peers.Group.PeerOwning(slot), Is.EqualTo(peer));
+    }
+
+    [Test]
+    public void Submit_ACommandOfASlot_SendsItFromThePeerThatOwnsThatSlot()
+    {
+        using var peers = FourPeers(slotCount: 4, turnDelay: 2);
+
+        peers.Group.Submit(2, Plays.PostType, Plays.PayloadOf(new Order(Row: 2, Amount: 3)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(peers.Group.PeerAt(2).NextSequenceFor(2), Is.EqualTo(1), "peer 2 holds slot 2");
+            Assert.That(peers.Group.PeerAt(0).NextSequenceFor(2), Is.EqualTo(0), "peer 0 does not");
+        });
+    }
+
+    [Test]
+    public void TryAdvance_AtTurnDelayTwo_AppliesTheSameCommandsOnEveryPeerInTheSameOrder()
+    {
+        using var peers = FourPeers(slotCount: 4, turnDelay: 2, recordsCommands: true);
+
+        for (var tick = 0; tick < 5; tick++)
+        {
+            for (var slot = peers.Group.SlotCount - 1; slot >= 0; slot--)
+            {
+                peers.Group.Submit(slot, Plays.PostType, Plays.PayloadOf(new Order(slot, slot + 1)));
+            }
+
+            Assert.That(peers.Group.TryAdvance(), Is.True);
+        }
+
+        var logs = peers.CommandsLogged();
+        Assert.That(logs[0], Is.Not.Empty);
+        for (var peer = 1; peer < logs.Length; peer++)
+        {
+            Assert.That(logs[peer], Is.EqualTo(logs[0]), $"peer {peer} applied other commands");
+        }
+    }
+
+    [Test]
+    public void TryAdvance_AtTurnDelayTwo_LeavesEveryPeerTheSameWorld()
+    {
+        using var peers = FourPeers(slotCount: 4, turnDelay: 2);
+
+        for (var tick = 0; tick < 5; tick++)
+        {
+            for (var slot = 0; slot < peers.Group.SlotCount; slot++)
+            {
+                peers.Group.Submit(slot, Plays.PostType, Plays.PayloadOf(new Order(slot, slot + 1)));
+            }
+
+            Assert.That(peers.Group.TryAdvance(), Is.True);
+        }
+
+        var first = Plays.TrailOf(peers.Worlds[0]);
+        Assert.That(first, Is.Not.Empty);
+        for (var peer = 1; peer < peers.Worlds.Length; peer++)
+        {
+            Assert.That(Plays.TrailOf(peers.Worlds[peer]), Is.EqualTo(first), $"peer {peer} ran another world");
+        }
+    }
+
+    [Test]
+    public void TryAdvance_OnAPeerWhoseTurnHasNotArrived_RunsNoTick()
+    {
+        using var peers = FourPeers(slotCount: 4, turnDelay: 2);
+
+        var ranEarly = peers.Group.PeerAt(1).TryAdvance();
+        var waitingOn = peers.Group.PeerAt(1).WaitingOnTurnForTick;
+        var tickBefore = peers.Worlds[1].Tick;
+        peers.Group.PeerAt(0).TryAdvance();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ranEarly, Is.False, "peer 1 ran before peer 0 sent the turn");
+            Assert.That(waitingOn, Is.EqualTo(0));
+            Assert.That(tickBefore, Is.EqualTo(0));
+            Assert.That(peers.Group.PeerAt(1).TryAdvance(), Is.True, "the turn has arrived now");
+            Assert.That(peers.Worlds[1].Tick, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void Build_OneWorld_RefusesTheGroup()
+    {
+        using var host = new WorldHost();
+        var world = host.Build(new OrdersModule());
+
+        var refusal = Assert.Throws<ArgumentException>(() => Builder([world]).Build());
+
+        Assert.That(refusal!.Message, Does.Contain("1 world"));
+    }
+
+    [Test]
+    public void Build_CommandLogsThatAreNotOnePerPeer_RefusesTheGroup()
+    {
+        using var hosts = new PeeredWorlds(2, slotCount: 2, turnDelay: 2, recordsCommands: false);
+        using var log = Plays.LogWriter(new MemoryStream());
+
+        var refusal = Assert.Throws<ArgumentException>(
+            () => Builder(hosts.Worlds, commandLogs: [log]).Build());
+
+        Assert.That(refusal!.Message, Does.Contain("2 peers"));
+    }
+
+    [Test]
+    public void Submit_ASlotTheGroupDoesNotHold_Throws()
+    {
+        using var peers = FourPeers(slotCount: 2, turnDelay: 2);
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => peers.Group.Submit(2, Plays.PostType, Plays.PayloadOf(new Order(Row: 0, Amount: 1))));
+    }
+
+    private static PeerGroupBuilder Builder(
+        IReadOnlyList<World> worlds,
+        int slotCount = 2,
+        int turnDelay = 2,
+        IReadOnlyList<CommandLogWriter>? commandLogs = null) =>
+        new(worlds)
+        {
+            SlotCount = slotCount,
+            TurnDelay = turnDelay,
+            CommandTypes = [Plays.PostType],
+            CommandLogs = commandLogs,
+        };
+
+    private static PeeredWorlds FourPeers(int slotCount, int turnDelay, bool recordsCommands = false) =>
+        new(4, slotCount, turnDelay, recordsCommands);
+
+    // The worlds, logs and job schedulers of a group of peers: one world of its own per peer, as a host
+    // builds them, and the group over them.
+    private sealed class PeeredWorlds : IDisposable
+    {
+        private readonly WorldHost[] _hosts;
+        private readonly MemoryStream[] _logged;
+        private readonly CommandLogWriter[]? _logs;
+
+        internal PeeredWorlds(int peerCount, int slotCount, int turnDelay, bool recordsCommands)
+        {
+            _hosts = new WorldHost[peerCount];
+            Worlds = new World[peerCount];
+            for (var peer = 0; peer < peerCount; peer++)
+            {
+                _hosts[peer] = new WorldHost();
+                Worlds[peer] = _hosts[peer].Build(new OrdersModule());
+            }
+
+            _logged = new MemoryStream[recordsCommands ? peerCount : 0];
+            _logs = recordsCommands ? new CommandLogWriter[peerCount] : null;
+            for (var peer = 0; peer < _logged.Length; peer++)
+            {
+                _logged[peer] = new MemoryStream();
+                _logs![peer] = Plays.LogWriter(_logged[peer]);
+            }
+
+            Group = Builder(Worlds, slotCount, turnDelay, _logs).Build();
+        }
+
+        internal World[] Worlds { get; }
+
+        internal PeerGroup Group { get; }
+
+        // Every peer's command log read back as lines of text, the logs flushed first.
+        internal string[][] CommandsLogged()
+        {
+            var read = new string[_logged.Length][];
+            for (var peer = 0; peer < read.Length; peer++)
+            {
+                _logs![peer].Dispose();
+                read[peer] = Plays.CommandsLoggedIn(_logged[peer].ToArray());
+            }
+
+            return read;
+        }
+
+        public void Dispose()
+        {
+            for (var peer = 0; peer < _logged.Length; peer++)
+            {
+                _logs![peer].Dispose();
+                _logged[peer].Dispose();
+            }
+
+            foreach (var host in _hosts)
+            {
+                host.Dispose();
+            }
+        }
+    }
+}

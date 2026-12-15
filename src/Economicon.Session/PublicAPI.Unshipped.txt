@@ -1,4 +1,23 @@
 #nullable enable
+Economicon.Session.PeerGroup
+Economicon.Session.PeerGroup.PeerAt(int peer) -> Economicon.Session.PlaySession!
+Economicon.Session.PeerGroup.PeerCount.get -> int
+Economicon.Session.PeerGroup.PeerOwning(int playerSlot) -> int
+Economicon.Session.PeerGroup.SlotCount.get -> int
+Economicon.Session.PeerGroup.Submit(int playerSlot, Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> void
+Economicon.Session.PeerGroup.TryAdvance() -> bool
+Economicon.Session.PeerGroup.TurnDelay.get -> int
+Economicon.Session.PeerGroupBuilder
+Economicon.Session.PeerGroupBuilder.Build() -> Economicon.Session.PeerGroup!
+Economicon.Session.PeerGroupBuilder.CommandLogs.get -> System.Collections.Generic.IReadOnlyList<Economicon.Persistence.CommandLogWriter!>?
+Economicon.Session.PeerGroupBuilder.CommandLogs.init -> void
+Economicon.Session.PeerGroupBuilder.CommandTypes.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Session.PeerGroupBuilder.CommandTypes.init -> void
+Economicon.Session.PeerGroupBuilder.PeerGroupBuilder(System.Collections.Generic.IReadOnlyList<Economicon.Sim.World!>! worlds) -> void
+Economicon.Session.PeerGroupBuilder.SlotCount.get -> int
+Economicon.Session.PeerGroupBuilder.SlotCount.init -> void
+Economicon.Session.PeerGroupBuilder.TurnDelay.get -> int
+Economicon.Session.PeerGroupBuilder.TurnDelay.init -> void
 Economicon.Session.PlaySession
 Economicon.Session.PlaySession.LastGatheredTurnTick.get -> long
 Economicon.Session.PlaySession.NextSequenceFor(int playerSlot) -> long
@@ -28,6 +47,8 @@ Economicon.Session.PlaySessionBuilder.SlotCount.get -> int
 Economicon.Session.PlaySessionBuilder.SlotCount.init -> void
 Economicon.Session.PlaySessionBuilder.TurnDelay.get -> int
 Economicon.Session.PlaySessionBuilder.TurnDelay.init -> void
+const Economicon.Session.PeerGroup.FewestPeers = 2 -> int
+const Economicon.Session.PeerGroup.OrderingPeer = 0 -> int
 const Economicon.Session.PlaySessionBuilder.DefaultCommandPayloadByteLimit = 1024 -> int
 const Economicon.Session.PlaySessionBuilder.DefaultGatheredCommandCapacity = 4096 -> int
 const Economicon.Session.PlaySessionBuilder.DefaultGatheredPayloadByteCapacity = 65536 -> int
