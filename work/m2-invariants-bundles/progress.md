@@ -1456,6 +1456,14 @@ Two tests, both red before the fix: `PlayTicks_OnAReplayOfARunThatFailedInItsFir
 no room at all, which breaks on its first widget: `matched:true`, tick 0, 0 checkpoints, exit 1 - reverting
 the bound gives `matched:false` and a difference).
 
+`check.ps1 -Full` on the finished task: GREEN in 729.0 s (build 37.6 s, tests (all) 682.1 s, guard scan
+9.3 s), with the same four notes for review the branch already carries and no new ones. Every red of the fast check
+seen on this branch was contention, not a defect: unrelated fast tests ran over the 3 s limit while the full
+gate had the machine (three sim tests once, `Draw_AFontAModReplaces_...` twice at 4.0-4.2 s), and each time
+the same check was green on a quiet machine (52.6 s, then 32.9 s). That font fixture runs in 118 ms on its
+own, so nothing about it is near the budget; it is a fast test that loses the CPU, which is what the owner's
+3 s limit over a 1 s target already allows for.
+
 ### Follow-ups noticed
 
 - `ReplayCommand.Bundle.cs:83-88` still derives its ticks from the head; it is now safe because the head is
