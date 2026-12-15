@@ -187,34 +187,40 @@ public sealed class SavedWorld : ISavedWorldState
         }
     }
 
-    // Walk the real store headers, seeking past their payloads rather than trusting the directory's offsets.
-    // A malformed header is left to the full reader, which reports its own byte-format refusal.
-    internal static bool StoreDirectoryIsChecked(SnapshotChunkIndex index, SnapshotOpening opening)
+    // Check only the queried header so a page does not decompress other stores' chunks.
+    internal static bool StoreDirectoryIsChecked(SnapshotChunkIndex index, SnapshotOpening opening, int dense)
     {
-        var byteCount = (int)index.UncompressedByteCount;
-        var at = opening.StoresAt;
-        var stores = new SavedStore[opening.Stores.Count];
-        Span<byte> header = stackalloc byte[SnapshotChunks.StoreBytesHeaderBytes];
-        for (var store = 0; store < stores.Length; store++)
+        if (!StoreDirectoryIsContiguous(opening, index.UncompressedByteCount))
         {
-            if (at > byteCount - header.Length)
-            {
-                return false;
-            }
-
-            index.CopyRange(at, header);
-            var length = BinaryPrimitives.ReadUInt32LittleEndian(header[sizeof(byte)..]);
-            at += header.Length;
-            if (header[0] > 1 || length > byteCount - at)
-            {
-                return false;
-            }
-
-            stores[store] = new SavedStore(opening.Stores.NameAt(store), at, (int)length, header[0] != 0);
-            at += (int)length;
+            return false;
         }
 
-        CheckTheStoreDirectory(opening.Directory, stores, byteCount, byteCount - at);
+        var store = opening.Directory[dense];
+        Span<byte> header = stackalloc byte[SnapshotChunks.StoreBytesHeaderBytes];
+        index.CopyRange(store.At - header.Length, header);
+        return header[0] <= 1
+            && BinaryPrimitives.ReadUInt32LittleEndian(header[sizeof(byte)..]) == store.Length;
+    }
+
+    private static bool StoreDirectoryIsContiguous(SnapshotOpening opening, long byteCount)
+    {
+        if (opening.Directory.Length != opening.Stores.Count)
+        {
+            return false;
+        }
+
+        long at = opening.StoresAt;
+        foreach (var store in opening.Directory)
+        {
+            at += SnapshotChunks.StoreBytesHeaderBytes;
+            if (store.At != at || store.Length < 0 || at > byteCount || store.Length > byteCount - at)
+            {
+                return false;
+            }
+
+            at += store.Length;
+        }
+
         return true;
     }
 

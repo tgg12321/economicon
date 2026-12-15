@@ -40,6 +40,32 @@ public class SavedWorldPageQueryTests
         Assert.That(shortcut.Message, Is.EqualTo(full.Message));
     }
 
+    [Test]
+    public void WriteFrom_ContiguousStoreDirectoryWithWrongLength_RefusesWithTheFullReadersError()
+    {
+        using var saving = new SnapshotHost();
+        var live = saving.Build(new PairedStoresModule());
+        var state = WrittenSnapshot.Uncompressed(WrittenSnapshot.BytesOf(live, ChunkBytes));
+        var directory = WrittenSnapshot.StoreDirectoryIn(state);
+        const int entryBytes = sizeof(long) + sizeof(int);
+        BinaryPrimitives.WriteInt32LittleEndian(
+            state.AsSpan(sizeof(uint) + sizeof(long)), directory[0].Length + 1);
+        BinaryPrimitives.WriteInt64LittleEndian(
+            state.AsSpan(sizeof(uint) + entryBytes), directory[1].At + 1);
+        BinaryPrimitives.WriteInt32LittleEndian(
+            state.AsSpan(sizeof(uint) + entryBytes + sizeof(long)), directory[1].Length - 1);
+        var changed = WrittenSnapshot.ChunkedFrom(state, ChunkBytes);
+        var full = Assert.Throws<ByteFormatException>(
+            () => WrittenSnapshot.ReadBack(changed, MaxChunkBytes, MaxUncompressedBytes));
+        using var loading = new SnapshotHost();
+        var world = loading.Build(new PairedStoresModule());
+
+        var shortcut = Assert.Throws<ByteFormatException>(
+            () => JsonOf(changed, world, "a:first", Limits.FirstPage));
+
+        Assert.That(shortcut.Message, Is.EqualTo(full.Message));
+    }
+
     private sealed class PairedStoresModule : IModule
     {
         public NamespacedId Id { get; } = new("a:paired");
