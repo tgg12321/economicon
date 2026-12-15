@@ -35,6 +35,8 @@ public sealed class FailureBundle
         string runId,
         string scenario,
         BundledFailure failure,
+        int checkInterval,
+        long ticksRun,
         byte[] replay,
         SavedWorld? snapshot,
         string[] logLines,
@@ -47,6 +49,8 @@ public sealed class FailureBundle
         RunId = runId;
         Scenario = scenario;
         Failure = failure;
+        CheckInterval = checkInterval;
+        TicksRun = ticksRun;
         _replay = replay;
         Snapshot = snapshot;
         _logLines = logLines;
@@ -69,6 +73,18 @@ public sealed class FailureBundle
 
     /// <summary>The failure the bundle was written for.</summary>
     public BundledFailure Failure { get; }
+
+    /// <summary>
+    /// How often the run checked its world's rules: 0 where it checked none, n where it checked every nth
+    /// tick. A replay does not record it, so a playback given another interval breaks a rule on another tick
+    /// or on none.
+    /// </summary>
+    public int CheckInterval { get; }
+
+    /// <summary>
+    /// How many ticks the run played, the last of them the tick the failure is at.
+    /// </summary>
+    public long TicksRun { get; }
 
     /// <summary>
     /// The run's replay, byte for byte the file it wrote: hand it to <see cref="Replay.ReadFrom"/> to run the
@@ -170,6 +186,8 @@ public sealed class FailureBundle
         var scenario = reader.ReadText("scenario", limits.MaxTextBytes);
         var failure = FailureIn(ref reader, limits.MaxTextBytes);
         var logLineTotal = reader.ReadInt64("log lines in all");
+        var checkInterval = reader.ReadInt32("check interval");
+        var ticksRun = reader.ReadInt64("ticks run");
         var parts = ChunksIn(ref reader, limits);
         return new FailureBundle(
             version,
@@ -177,6 +195,8 @@ public sealed class FailureBundle
             runId,
             scenario,
             failure,
+            checkInterval,
+            ticksRun,
             parts.Replay,
             parts.Snapshot,
             parts.LogLines,

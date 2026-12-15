@@ -18,6 +18,19 @@ public sealed record FailureBundleContents
     public required BundledFailure Failure { get; init; }
 
     /// <summary>
+    /// How often the run checked its world's rules: 0 where it checked none, n where it checked every nth
+    /// tick. A replay records none of this, and a playback that checks on other ticks than the run did
+    /// breaks a rule on another tick or on none, so it travels with the failure rather than with the replay.
+    /// </summary>
+    public required int CheckInterval { get; init; }
+
+    /// <summary>
+    /// How many ticks the run played. A run stopped by a failing tick counts that tick as unplayed, so this
+    /// is the failing tick's own number; a run that played to its end and failed a claim counts them all.
+    /// </summary>
+    public required long TicksRun { get; init; }
+
+    /// <summary>
     /// The run's replay, read to its end and copied into the bundle as it is read, so a replay of any size
     /// is never held whole in memory. It stays open.
     /// </summary>

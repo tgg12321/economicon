@@ -187,8 +187,8 @@ Economicon.Persistence.ReplayDifference.Tick.get -> long
 Economicon.Persistence.ReplayDifference.Tick.init -> void
 Economicon.Persistence.ReplayWorldHost
 Economicon.Persistence.ReplayWorldHost.<Clone>$() -> Economicon.Persistence.ReplayWorldHost!
-Economicon.Persistence.ReplayWorldHost.ChecksRules.get -> bool
-Economicon.Persistence.ReplayWorldHost.ChecksRules.init -> void
+Economicon.Persistence.ReplayWorldHost.CheckInterval.get -> int?
+Economicon.Persistence.ReplayWorldHost.CheckInterval.init -> void
 Economicon.Persistence.ReplayWorldHost.Equals(Economicon.Persistence.ReplayWorldHost? other) -> bool
 Economicon.Persistence.ReplayWorldHost.Jobs.get -> Economicon.Core.Jobs.JobScheduler!
 Economicon.Persistence.ReplayWorldHost.Jobs.init -> void
@@ -250,6 +250,7 @@ Economicon.Persistence.BundledFailure.Source.init -> void
 Economicon.Persistence.BundledFailure.Tick.get -> long
 Economicon.Persistence.BundledFailure.Tick.init -> void
 Economicon.Persistence.FailureBundle
+Economicon.Persistence.FailureBundle.CheckInterval.get -> int
 Economicon.Persistence.FailureBundle.Difference.get -> Economicon.Persistence.ReplayDifference?
 Economicon.Persistence.FailureBundle.Failure.get -> Economicon.Persistence.BundledFailure!
 Economicon.Persistence.FailureBundle.HashTrail.get -> System.Collections.Generic.IReadOnlyList<Economicon.Persistence.ReplayCheckpoint>!
@@ -260,9 +261,12 @@ Economicon.Persistence.FailureBundle.RunId.get -> string!
 Economicon.Persistence.FailureBundle.Scenario.get -> string!
 Economicon.Persistence.FailureBundle.SimulationVersion.get -> int
 Economicon.Persistence.FailureBundle.Snapshot.get -> Economicon.Persistence.SavedWorld?
+Economicon.Persistence.FailureBundle.TicksRun.get -> long
 Economicon.Persistence.FailureBundle.Version.get -> int
 Economicon.Persistence.FailureBundleContents
 Economicon.Persistence.FailureBundleContents.<Clone>$() -> Economicon.Persistence.FailureBundleContents!
+Economicon.Persistence.FailureBundleContents.CheckInterval.get -> int
+Economicon.Persistence.FailureBundleContents.CheckInterval.init -> void
 Economicon.Persistence.FailureBundleContents.Difference.get -> Economicon.Persistence.ReplayDifference?
 Economicon.Persistence.FailureBundleContents.Difference.init -> void
 Economicon.Persistence.FailureBundleContents.Equals(Economicon.Persistence.FailureBundleContents? other) -> bool
@@ -283,6 +287,8 @@ Economicon.Persistence.FailureBundleContents.Scenario.get -> string!
 Economicon.Persistence.FailureBundleContents.Scenario.init -> void
 Economicon.Persistence.FailureBundleContents.Snapshot.get -> Economicon.Persistence.WorldSnapshot?
 Economicon.Persistence.FailureBundleContents.Snapshot.init -> void
+Economicon.Persistence.FailureBundleContents.TicksRun.get -> long
+Economicon.Persistence.FailureBundleContents.TicksRun.init -> void
 Economicon.Persistence.FailureBundleReadLimits
 Economicon.Persistence.FailureBundleReadLimits.<Clone>$() -> Economicon.Persistence.FailureBundleReadLimits!
 Economicon.Persistence.FailureBundleReadLimits.Equals(Economicon.Persistence.FailureBundleReadLimits? other) -> bool

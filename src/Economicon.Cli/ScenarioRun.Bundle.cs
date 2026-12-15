@@ -63,6 +63,8 @@ internal sealed partial class ScenarioRun
                 RunId = Folder.RunId,
                 Scenario = _scenario.Name.ToString(),
                 Failure = failure,
+                CheckInterval = _world.CheckInterval,
+                TicksRun = TicksRun,
                 Replay = replayFile,
                 Snapshot = snapshot,
                 LogLines = lines,
@@ -96,7 +98,7 @@ internal sealed partial class ScenarioRun
                 Metrics = metrics,
                 Profiler = new Profiler(_time, TheLatestTickAlone, _jobs.ThreadCount),
                 Jobs = _jobs,
-                ChecksRules = false,
+                CheckInterval = 0,
             });
 
         _reSimulations++;

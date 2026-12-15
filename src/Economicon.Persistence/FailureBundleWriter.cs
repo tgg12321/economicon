@@ -56,6 +56,8 @@ public static class FailureBundleWriter
         head.WriteText(contents.Failure.Module);
         head.WriteText(contents.Failure.Message);
         head.WriteInt64(contents.LogLineTotal);
+        head.WriteInt32(contents.CheckInterval);
+        head.WriteInt64(contents.TicksRun);
         output.Write(head.Written);
     }
 

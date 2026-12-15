@@ -26,6 +26,11 @@ public class FailureBundleTests
         new(2, 0x3333_3333_3333_3333),
     ];
 
+    // How the run checked its rules and how far it got: both travel in the bundle, because a replay records
+    // neither, and a playback that checks on other ticks than the run did fails somewhere else or nowhere.
+    private const int TheRunsCheckInterval = 7;
+    private const int TheTicksTheRunPlayed = 2;
+
     private static readonly BundledFailure TheBrokenRule = new(
         "invariant", Tick: 2, "a:never-negative", "a:ledger", "a:trade", "row 0 holds -1");
 
@@ -52,6 +57,18 @@ public class FailureBundleTests
             Assert.That(bundle.LogLineTotal, Is.EqualTo(912));
             Assert.That(bundle.HashTrail, Is.EqualTo(TheTrailOfThreeTicks));
             Assert.That(bundle.Difference, Is.Null);
+        });
+    }
+
+    [Test]
+    public void ReadFrom_OfABundleOfAFailedRun_GivesBackHowTheRunCheckedItsRulesAndHowFarItGot()
+    {
+        var bundle = ReadBack(Written(RecordedRuns.BytesOf(ticks: 4), snapshot: null));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(bundle.CheckInterval, Is.EqualTo(TheRunsCheckInterval));
+            Assert.That(bundle.TicksRun, Is.EqualTo(TheTicksTheRunPlayed));
         });
     }
 
@@ -86,6 +103,8 @@ public class FailureBundleTests
                 RunId = "20261214-120000-abcdef",
                 Scenario = "a-failing-scenario",
                 Failure = TheBrokenRule,
+                CheckInterval = TheRunsCheckInterval,
+                TicksRun = TheTicksTheRunPlayed,
                 Replay = from,
                 Snapshot = snapshot,
                 LogLines = ThreeLoggedLines,

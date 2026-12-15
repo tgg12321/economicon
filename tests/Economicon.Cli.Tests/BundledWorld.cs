@@ -40,7 +40,7 @@ internal sealed class BundledWorld : IDisposable
                 Metrics = _metrics,
                 Profiler = new Profiler(time, TheLatestTickAlone, _jobs.ThreadCount),
                 Jobs = _jobs,
-                ChecksRules = false,
+                CheckInterval = 0,
             });
     }
 

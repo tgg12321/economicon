@@ -23,6 +23,8 @@ namespace Economicon.Persistence;
 ///   u32 + bytes                    the module it belongs to
 ///   u32 + bytes                    what it said
 ///   i64   log lines in all         how many lines the run's log held, of which this bundle carries the last
+///   i32   check interval           how often the run checked its rules: 0 never, n every nth tick
+///   i64   ticks run                how many ticks the run played, the last of them the one that failed
 ///
 /// then chunks to the end of the file, each:
 ///   u8    kind

@@ -24,7 +24,7 @@ holds therefore pays nothing at all for bundling - no snapshot, no copy, no tick
 that fails plays its ticks again exactly once. `report.json`'s `bundle.reSimulations` is that count, `0` or
 `1`, so a reader can see what a run paid.
 
-The playback has the run's invariant checks off: the run itself got past every tick before the failure,
+The playback has its check interval set to never: the run itself got past every tick before the failure,
 under whatever check interval its scenario asked for, so a playback that checked more often could stop at a
 tick the run did not, and there would be no world to bundle. It compares hashes instead, against every
 checkpoint the run recorded up to the failure, and `bundle.checkpointsCompared` says how many it reached and
@@ -60,6 +60,8 @@ head, once, identity first so a refusal needs only the opening bytes
   u32 + bytes  the module it belongs to
   u32 + bytes  what the failure said
   i64    how many lines the run's log held in all, of which the bundle carries the last
+  i32    how often the run checked its rules: 0 never, n every nth tick
+  i64    how many ticks the run played, the last of them the tick the failure is in
 then chunks to the end of the file, each
   u8     kind: 1 a stretch of the replay, 2 a stretch of the snapshot, 3 one log line,
          4 one checkpoint, 5 the difference a re-simulation found
@@ -68,6 +70,12 @@ then chunks to the end of the file, each
 
 The failure's kind is a string and not a closed set, so a later kind of failure needs no new format. The
 three names a kind has - the rule, its source and its module - are empty where the kind has none.
+
+The check interval and the tick count are in the head because a replay records neither, and a playback
+needs both to meet the same failure: one that checks oftener than the run did breaks a rule at a tick the run
+got past, one that never checks breaks none at all, and a claim about a tick the run never reached is only
+recognisable from how far the run got. `econ replay` of a bundle reads them and plays the run back exactly as
+it ran.
 
 A replay chunk carries a stretch of the run's own `replay.erpl`, and the replay chunks of a bundle, joined in
 the order they appear, are that file byte for byte: one reader reads both. A snapshot chunk carries a

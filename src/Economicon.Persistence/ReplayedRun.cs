@@ -247,7 +247,7 @@ public sealed class ReplayedRun
             StartingEntityRows = inputs.StartingEntityRows,
             StartingEntityCommands = inputs.StartingEntityCommands,
             CheckpointInterval = inputs.CheckpointInterval,
-            CheckInterval = host.ChecksRules ? null : 0,
+            CheckInterval = host.CheckInterval,
             CommandCapacity = inputs.CommandCapacity,
             CommandPayloadByteCapacity = inputs.CommandPayloadByteCapacity,
             CommandPayloadByteLimit = inputs.CommandPayloadByteLimit,

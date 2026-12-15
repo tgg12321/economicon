@@ -30,11 +30,13 @@ public sealed record ReplayWorldHost
     public required JobScheduler Jobs { get; init; }
 
     /// <summary>
-    /// Whether the played-back world checks its invariants, which it does unless a host says otherwise. A
-    /// host that plays a run back to photograph the world it left - what a failure bundle carries - turns
-    /// them off: the checks the run made are what the run reported, and a world checking its rules oftener
-    /// than the run did would stop at a tick the run got past. A check reads state and never changes it, so
-    /// a playback reaches the same checkpoint hashes either way.
+    /// How often the played-back world checks its invariants, with the meaning of
+    /// <see cref="Economicon.Sim.WorldBuilder.CheckInterval"/>: null for the engine's own switch to decide, 0
+    /// for a world that never checks, n for every nth tick. A replay does not record the interval the run
+    /// used, so a host reproducing a run's failure passes the interval the run had; a host that plays a run
+    /// back only to photograph the world it left passes 0, because a world checking oftener than the run did
+    /// would stop at a tick the run got past. A check reads state and never changes it, so a playback reaches
+    /// the same checkpoint hashes whichever interval it is given.
     /// </summary>
-    public bool ChecksRules { get; init; } = true;
+    public int? CheckInterval { get; init; }
 }
