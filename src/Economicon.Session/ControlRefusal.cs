@@ -20,6 +20,9 @@ public readonly record struct ControlRefusal(int Code, string Message)
     /// <summary>No method of that name is registered on this host.</summary>
     public const int MethodNotFound = -32601;
 
+    /// <summary>The method this host ran for the request failed (JSON-RPC 2.0, section 5.1).</summary>
+    public const int InternalError = -32603;
+
     /// <summary>
     /// The request carried no token, or not this run's token. In the range JSON-RPC 2.0 leaves to the server
     /// (-32000 to -32099), because the specification defines no code for an unauthenticated caller.

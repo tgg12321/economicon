@@ -1,4 +1,9 @@
 #nullable enable
+Economicon.Session.ControlConnection
+Economicon.Session.ControlConnection.ControlConnection(System.IO.Stream! stream, System.ReadOnlySpan<byte> token, System.Collections.Generic.IReadOnlyDictionary<string!, Economicon.Session.ControlMethod!>! methods) -> void
+Economicon.Session.ControlConnection.Dispose() -> void
+Economicon.Session.ControlConnection.Serve() -> void
+Economicon.Session.ControlMethod
 Economicon.Session.ControlRefusal
 Economicon.Session.ControlRefusal.Code.get -> int
 Economicon.Session.ControlRefusal.Code.init -> void
@@ -52,6 +57,7 @@ Economicon.Session.PlaySessionBuilder.SlotCount.get -> int
 Economicon.Session.PlaySessionBuilder.SlotCount.init -> void
 Economicon.Session.PlaySessionBuilder.TurnDelay.get -> int
 Economicon.Session.PlaySessionBuilder.TurnDelay.init -> void
+const Economicon.Session.ControlRefusal.InternalError = -32603 -> int
 const Economicon.Session.ControlRefusal.InvalidRequest = -32600 -> int
 const Economicon.Session.ControlRefusal.MethodNotFound = -32601 -> int
 const Economicon.Session.ControlRefusal.ParseError = -32700 -> int
@@ -68,6 +74,7 @@ static Economicon.Session.ControlRefusal.operator !=(Economicon.Session.ControlR
 static Economicon.Session.ControlRefusal.operator ==(Economicon.Session.ControlRefusal left, Economicon.Session.ControlRefusal right) -> bool
 static Economicon.Session.ControlRequest.operator !=(Economicon.Session.ControlRequest left, Economicon.Session.ControlRequest right) -> bool
 static Economicon.Session.ControlRequest.operator ==(Economicon.Session.ControlRequest left, Economicon.Session.ControlRequest right) -> bool
+virtual Economicon.Session.ControlMethod.Invoke(in Economicon.Session.ControlRequest request, System.Text.Json.Utf8JsonWriter! result) -> void
 ~override Economicon.Session.ControlRefusal.Equals(object obj) -> bool
 ~override Economicon.Session.ControlRefusal.ToString() -> string
 ~override Economicon.Session.ControlRequest.Equals(object obj) -> bool
