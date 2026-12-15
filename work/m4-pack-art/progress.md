@@ -1528,3 +1528,63 @@ with `--logger "console;verbosity=detailed"`.
   `DefResolvingFuzzTests`) bound a case at one or two seconds with no re-decode and report no slowest case, so
   their headroom is unmeasured. The measurement here suggests a second is enough, but nothing in those tests
   would show it shrinking. Outside this goal; a follow-up for whoever owns them.
+
+## Adversary round 2 (2026-12-14)
+
+**Verdict: SHIP.** No findings. Round 2's scope was round 1's two blocking findings and whether their fixes
+damaged anything round 1 had cleared.
+
+- **T9 holds.** The reviewer confirmed the write is provably in flight whatever the machine does: the writer
+  blocks inside `PngEncoder.WriteRgba`'s first `Stream.Write` until the test releases it, so the hold cannot
+  close early. It broke the fix three ways in its own worktree and each went red: making `PictureWrites`
+  ignore the handed-in destination (`Expected: 0 But was: 1`), allocating 8 bytes a frame in
+  `Renderer.BeginFrame` (fails on the frame thread), and swapping width and height in `WriteOnePicture`
+  (caught by the real-file-path test). The seam is not a test detector — `_destination = destination ??
+  OpenTheFileAt` is read nowhere else and `src/Economicon.Cli/SpritesLoad.cs:220` is the only production
+  caller, through the default. Residual dependence is the 2 s hold bound against a 15-frame window, measured
+  at 1.75 ms quiet and 18.0-42.6 ms under 14 below-normal spinners: 47x to 1100x headroom, where the old test
+  rested on the *ratio* of two machine-dependent times.
+- **T10 holds, and can still fail.** The reviewer mutated `PngDecoder` to spin for seconds on 7-byte inputs;
+  the target failed naming both decode times and printed `CsCheck_Seed=3vTKVbM5TRB1` to reproduce. Both
+  previously failing seeds replay green quiet and loaded (`eRGs4rVxBfQ3` 20.9 ms, `bAcT_3GAQwz6` 31.3 ms
+  under spinners, against the 1 s bound). `Cases = 10_000`, `[Category("Slow")]` and `check.ps1:142` are
+  unchanged, so the 10,000 cases still run only under `-Full`.
+- **Nothing round 1 cleared was damaged.** The three file-writing picture tests still go through the default
+  destination; `../tradegame-game` builds against this branch head with 0 warnings and no file changed (the
+  new constructor parameter is optional, so source-compatible); no process file moved.
+- The five round-1 findings recorded but not fixed are untouched by T9 and T10 and stay as recorded.
+
+### Follow-ups round 2 added
+
+- `src/Economicon.Render/PictureWrites.cs:219`: a `PictureDestination` that throws anything but
+  `IOException`/`UnauthorizedAccessException`, or returns null, escapes `WriteOnePicture` on the writer thread
+  and takes the process down. The XML doc states the contract and nothing in the repo reaches it, but the
+  class comment ("The write thread cannot throw") is now only true of the default destination. One
+  `catch (Exception)` deferring it as the writer's other failures are deferred would close it.
+- `tests/Economicon.Core.Tests/PngDecoderFuzzTests.cs:68`: the per-case detection floor moved from 0.1 s to
+  1 s and the whole-run watchdog stayed at a minute, so a decoder regression in the 0.1-1 s band would pass
+  silently (the reviewer made one spend 0.4 s a case; the test passed, printing `slowest case
+  00:00:00.6059084` without asserting on it). Tightening the whole-run bound would restore that sensitivity
+  without bringing back the per-case machine dependence.
+- `tests/Economicon.Render.Tests/PictureWriteTests.cs:152`: the held round trip compares a solid-colour
+  target, so a transposed encode round-trips identically there; width and height are caught only by the
+  file-path test. The second half proves less than it appears to.
+- `tests/Economicon.Render.Tests/HeldPicture.cs:31`: `WaitUntilTheWriteHasStarted` discards its `Wait`
+  result, so a write that never starts is silent at that line (the later assertions still fail the test).
+
+### The full gate at finish
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` went red once this session on
+`FrameReportTests.EndFrame_OfAFrameWhoseGpuWorkIsHeavy_ReportsAFrameTimeFarAboveItsCpuTime`
+(frame time 14.35 ms against the 16.20 ms the assertion wanted). The file is not one this goal touches
+(`git diff` against the merge base is empty for it) and it is the load flake round 1 already recorded; the
+whole fixture re-ran alone in Release in 317 ms, 9 passed. Re-run of the gate recorded below.
+
+The re-run, with the owner's usual load still on the machine, was GREEN in 726.6s (build 31.1s, all tests
+692.6s, guard scan 2.8s), with the six notes for review each already carrying a reason above.
+
+### CI at finish
+
+Run 49420078513 on the branch head (`5ecfd87`) is green on every job, none cancelled: `check (windows-latest)`
+(the job T9's test failed in three times), `check (ubuntu-latest)`, `check (macos-latest)`, `native-aot` and
+`compare-trails`.
