@@ -299,7 +299,9 @@ public class CallCommandTests
     {
         using var scenarios = ScenarioFolder.Create();
         using var serving = StartServing(
-            scenarios.Write(FloorWorld), Now, new ModuleCatalog(() => new FloorModule()));
+            scenarios.Write(FloorWorld),
+            Now,
+            new ModuleCatalog(() => new FloorModule(), () => new DispatchModule()));
 
         var exitCode = TheBinary([.. TheCallOf(method), "--runs", _runs.Path], out var output, out var error);
 
@@ -317,15 +319,24 @@ public class CallCommandTests
         [ServedMethods.TickToRunTo.Name] = "1",
         [ServedMethods.StoreToDraw.Name] = FloorModule.Floor.ToString(),
         [ServedMethods.ColumnToDraw.Name] = "0",
+        [ServedMethods.TunableToSet.Name] = "testmod:crates-a-tick",
+        [ServedMethods.ValueTypeToSet.Name] = "whole",
+        [ServedMethods.ValueToSet.Name] = "1",
+        [ServedMethods.CommandToSubmit.Name] = "testmod:dispatch",
+        [ServedMethods.PayloadToSubmit.Name] = "000000000100000000000000",
     };
 
     // The world every listed method is asked for over: the stand-in mod's floor, the one scenario here with a
-    // grid store, which a picture needs and which the others do not mind.
+    // grid store, which a picture needs; and its dispatch desk, whose tunable and command type a set and a
+    // submitted order need. The rest of the methods do not mind either.
     private const string FloorWorld = """
         {
           "formatVersion": 2,
           "name": "test:workshop-floor",
-          "modules": [{ "id": "testmod:workshop-floor", "version": "1.0.0" }],
+          "modules": [
+            { "id": "testmod:workshop-floor", "version": "1.0.0" },
+            { "id": "testmod:dispatch-desk", "version": "1.0.0" }
+          ],
           "seed": 7,
           "ticks": 3
         }

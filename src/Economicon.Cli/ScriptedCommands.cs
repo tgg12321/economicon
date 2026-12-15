@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
 using Economicon.Session;
 using Economicon.Sim;
 
@@ -91,13 +90,13 @@ internal sealed class ScriptedCommands
     {
         var command = scenario.Commands[order];
         var entry = FormattableString.Invariant($"commands[{order}]");
-        if (!Registers(world, command.Type))
+        if (!WhatTheWorldRegistered.TheCommandType(world, command.Type))
         {
             throw Refused(
                 scenario,
                 entry,
                 $"names a command type '{command.Type}' no module of this scenario registers. It registers: "
-                + $"{TypesOf(world, scenario.Settings.PageSize)}");
+                + $"{WhatTheWorldRegistered.ItsCommandTypes(world, scenario.Settings.PageSize)}");
         }
 
         return world.CommandPayloadReads(command.Type, command.Payload)
@@ -107,36 +106,6 @@ internal sealed class ScriptedCommands
                 entry,
                 FormattableString.Invariant(
                     $"carries a payload of {command.Payload.Length} bytes that does not read as the input of command type '{command.Type}'"));
-    }
-
-    private static bool Registers(World world, NamespacedId type)
-    {
-        for (var order = 0; order < world.CommandTypeCount; order++)
-        {
-            if (world.GetCommandType(order) == type)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    // Bounded, as every list a verb prints is (.claude/rules/visibility.md): a world of many command types
-    // names a page of them and says how many there are in all.
-    private static string TypesOf(World world, int pageSize)
-    {
-        var listed = new List<string>(int.Min(pageSize, world.CommandTypeCount));
-        for (var order = 0; order < world.CommandTypeCount && listed.Count < pageSize; order++)
-        {
-            listed.Add(world.GetCommandType(order).ToString());
-        }
-
-        var named = string.Join(", ", listed);
-        return world.CommandTypeCount <= pageSize
-            ? named
-            : FormattableString.Invariant(
-                $"{named} and {world.CommandTypeCount - pageSize} more of {world.CommandTypeCount}");
     }
 
     private static InvalidOperationException Refused(ScenarioFile scenario, string entry, string reason) =>

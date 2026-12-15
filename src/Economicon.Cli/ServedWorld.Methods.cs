@@ -18,6 +18,10 @@ internal sealed partial class ServedWorld
     // (ReplayFormat.SnapshotChunkSizeBytes), so a snapshot out of a serve reads back like any other.
     private const int SnapshotChunkBytes = 256 * 1024;
 
+    // The slot the orders a client sends are submitted from. A serve answers one client, so they all come
+    // from the first player slot; another slot becomes an argument of its own when a serve hosts more than one.
+    private const int TheClientsSlot = 0;
+
     private readonly FieldRasterizer _rasterizer = new();
     private readonly PngEncoder _encoder = new();
 
@@ -25,6 +29,10 @@ internal sealed partial class ServedWorld
     // never writes over a file it already holds (RunFolder.CreateFile), and two requests at one tick are two
     // files a reader can tell apart and put in order.
     private int _filesWritten;
+
+    // The bytes of a set-tunable command, written again for each request rather than allocated per request:
+    // a serve may take a great many sets, and a set is always the same seventeen bytes.
+    private readonly ByteWriter _set = new(SetTunable.ByteCount);
 
     // Kept from one snapshot to the next: a second snapshot of the same world goes into the buffers the
     // first grew, which is what WorldSnapshot.TakeAgain is for.
@@ -35,9 +43,11 @@ internal sealed partial class ServedWorld
         (ServedMethods.Stop.Name, Stop),
         (ServedMethods.FieldImage.Name, FieldImage),
         (ServedMethods.RunTo.Name, RunTo),
+        (ServedMethods.SetTunable.Name, SetATunable),
         (ServedMethods.Snapshot.Name, Snapshot),
         (ServedMethods.StateHash.Name, StateHash),
         (ServedMethods.Step.Name, Step),
+        (ServedMethods.SubmitCommand.Name, SubmitACommand),
         (ServedMethods.Tick.Name, Tick),
     ];
 
@@ -71,6 +81,109 @@ internal sealed partial class ServedWorld
         }
 
         WriteWhereTheWorldIs(result);
+    }
+
+    // The one thing that changes a tunable is a command of the engine's own type (Economicon.Sim.Tunables),
+    // so a client's set is built into that command's payload and submitted like any other order: the tick it
+    // lands in applies it before the systems that read it run, and the run's recording holds it. What the
+    // world would refuse a tick later is refused to the client now, in the engine's own words, because a
+    // command rejected inside a tick is a no-op nobody is listening for.
+    private void SetATunable(in ControlRequest request, Utf8JsonWriter result)
+    {
+        var id = new NamespacedId(ControlArguments.Text(request, ServedMethods.TunableToSet));
+        var type = TheKindOfValue(ControlArguments.Text(request, ServedMethods.ValueTypeToSet));
+        var value = ControlArguments.WholeNumber(request, ServedMethods.ValueToSet);
+        var tunable = WhatTheWorldRegistered.TheTunable(_run.World, id)
+            ?? throw new InvalidOperationException(
+                $"'{id}' is no tunable of this world ({Tunables.NoSuchTunable}): it has "
+                + $"{WhatTheWorldRegistered.ItsTunables(_run.World, _run.PageSize)}.");
+
+        if (tunable.Type != type)
+        {
+            throw new InvalidOperationException(
+                $"tunable '{id}' holds {TheWordFor(tunable.Type)}, not {TheWordFor(type)} ({Tunables.WrongType}).");
+        }
+
+        if (value < tunable.Minimum || value > tunable.Maximum)
+        {
+            throw new InvalidOperationException(FormattableString.Invariant(
+                $"{value} is outside tunable '{id}', which holds {tunable.Minimum} to {tunable.Maximum} ({Tunables.OutOfRange})."));
+        }
+
+        _set.Clear();
+        SetTunable.Write(_set, type == TunableValueType.Fixed
+            ? SetTunable.Of(id, Fixed64.FromRaw(value))
+            : SetTunable.Of(id, value));
+        WriteWhereTheOrderLanded(result, new NamespacedId(Tunables.CommandType), _set.Written);
+    }
+
+    // A command a client sends is external data, held to the boundary a scenario file's own orders are held
+    // to (ScriptedCommands): a type no module of this world registered, and bytes that are not that type's
+    // input, are refused here rather than queued for a tick that would drop them silently.
+    private void SubmitACommand(in ControlRequest request, Utf8JsonWriter result)
+    {
+        var type = new NamespacedId(ControlArguments.Text(request, ServedMethods.CommandToSubmit));
+        var payload = ThePayloadBytes(ControlArguments.Text(request, ServedMethods.PayloadToSubmit));
+        if (!WhatTheWorldRegistered.TheCommandType(_run.World, type))
+        {
+            throw new InvalidOperationException(
+                $"'{type}' is no command type of this world: it registers "
+                + $"{WhatTheWorldRegistered.ItsCommandTypes(_run.World, _run.PageSize)}.");
+        }
+
+        if (!_run.World.CommandPayloadReads(type, payload))
+        {
+            throw new InvalidOperationException(FormattableString.Invariant(
+                $"a payload of {payload.Length} bytes does not read as the input of command type '{type}'."));
+        }
+
+        WriteWhereTheOrderLanded(result, type, payload);
+    }
+
+    // Where an order landed, which is what a client needs to look at what it did: the tick that will apply
+    // it, and the slot and sequence this run's report and its refusals name it by. The sequence is read
+    // before the order is sent, because sending is what spends it.
+    private void WriteWhereTheOrderLanded(Utf8JsonWriter result, NamespacedId type, ReadOnlySpan<byte> payload)
+    {
+        var sequence = _run.Session.NextSequenceFor(TheClientsSlot);
+        var queuedForTick = _run.Submit(TheClientsSlot, type, payload);
+
+        result.WriteStartObject();
+        result.WriteNumber("tick"u8, _run.TicksRun);
+        result.WriteNumber("queuedForTick"u8, queuedForTick);
+        result.WriteNumber("slot"u8, TheClientsSlot);
+        result.WriteNumber("sequence"u8, sequence);
+        result.WriteEndObject();
+    }
+
+    // The words the engine's own reader of a set uses for the type byte, which is all a client has to say
+    // which kind of number it means (Economicon.Sim.SetTunable).
+    private static TunableValueType TheKindOfValue(string word) => word switch
+    {
+        "whole" => TunableValueType.Whole,
+        "rate" => TunableValueType.Fixed,
+        _ => throw new InvalidOperationException(
+            $"'{word}' is no kind of tunable value: a tunable holds 'whole', a whole number, or 'rate', a rate."),
+    };
+
+    private static string TheWordFor(TunableValueType type) => type == TunableValueType.Fixed
+        ? "a rate"
+        : "a whole number";
+
+    // The form a payload reaches the engine in until command types have a text form of their own, which is
+    // the form a scenario file writes one in (ScenarioFile.Commands).
+    private static byte[] ThePayloadBytes(string text)
+    {
+        try
+        {
+            return Convert.FromHexString(text);
+        }
+        catch (FormatException notHex)
+        {
+            throw new InvalidOperationException(
+                $"'{text}' must be the payload's bytes in hexadecimal, two digits a byte: {notHex.Message}",
+                notHex);
+        }
     }
 
     // How an agent keeps a world it can come back to, and how a serve hands one to anything that reads a

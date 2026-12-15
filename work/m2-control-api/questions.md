@@ -107,3 +107,29 @@ client's.
 request sent by `econ call` never reaches the host with an argument missing in the first place.
 **To change it later:** a refusal kind and a `catch` of a dedicated exception type in the dispatch; the
 messages stay as they are. No stored data or file format depends on the code, so nothing has to be migrated.
+
+## A9 (T6, 2026-12-15): A tunable is set by a whole number, and the client says which kind it is
+**Question:** how does a request carry the value of a tunable, when a tunable holds either a whole number or
+a rate, and the rate type has no text form of its own?
+**Options:** take the value as a decimal and turn it into a rate here (a client writes `0.25` and never
+thinks about the engine's fixed-point form); or take the whole number the engine stores, with the kind named
+beside it. The engine's `Fixed64` has no public parse and no text form, so the first means writing a decimal
+parser in the CLI, choosing its rounding and owning that choice for every future value a request carries;
+and the number a client reads back out of a tunable (`TunableSetting.Value`, the state queries, the report)
+is the stored whole number, so a request that took decimals would not take back what the world shows.
+**Chosen:** the value is the whole number the tunable stores, in its own units, and the request names the
+kind as `whole` or `rate`, the engine's own two words for the type byte of a set. Naming the kind is also
+what makes the wrong-kind refusal reachable at all: a kind read off the world could never disagree with it.
+**To change it later:** a decimal form would be a second accepted spelling of `--value`, not a change to this
+one, so nothing written down (a replay, a report) would have to be read differently.
+
+## A10 (T6, 2026-12-15): Orders a client sends come from the first player slot
+**Question:** should a request name the player slot its order is submitted from?
+**Options:** a `--slot` argument, or the first slot always. A serve hosts one client over one address with
+one token, and `econ call` requires every argument a method declares, so a slot argument would be a number
+every request must carry and that could only ever be 0 today; a scenario the serve hosts with more slots has
+no second client to submit for them.
+**Chosen:** the first slot, named in the answer beside the sequence number so a client can find its own order
+in the run's report and its refusals.
+**To change it later:** one more declared argument, which is the same work as declaring it now, and the
+answer already says which slot the order went in as.
