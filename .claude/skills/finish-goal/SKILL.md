@@ -13,7 +13,9 @@ argument-hint: <goal-folder-name>
 2. Rewrite `status.md` first (workflow doc, *Write for the owner*; e.g. `**Now:** In final review before it
    comes to you`), and commit it, so the adversary checks it with the rest. Then run the `adversary` agent on
    the goal, in the foreground, and wait for its report. Give it the goal folder
-   name and branch; for round 2, tell it so and give it round 1's findings. Record the round in progress.md
+   name and branch; for round 2, tell it so and give it round 1's findings and the commit round 1 reviewed
+   (round 2 only confirms those fixes, with a test that fails when each fix is reverted; it does not sweep
+   again). Record the round in progress.md
    as `Adversary round <n>` with its verdict and findings.
 3. NOTES never block. Fix the ones that take a minute (an owner-text slip, a misleading comment) in this
    session without another review; list the rest as follow-ups in the summary. For each finding:
@@ -26,11 +28,12 @@ argument-hint: <goal-folder-name>
      plain fields the work-task skill gives. A technical finding that does not pass that bar is yours to
      decide: record it as an assumption.
    - finding you disagree with: record it and your reasoning in progress.md for the owner.
-4. **One round per session, two rounds at most.** Round 2 only re-checks round 1's findings. If you added
+4. **One round per session, two rounds at most.** Round 1 is the thorough review; round 2 only confirms
+   round 1's fixes. If you added
    tasks and progress.md records one round: rewrite
    `status.md` (e.g. `**Now:** Fixing 3 problems the final review found`), commit, push and end the session
    without a summary. Under the autopilot, the next sessions do those tasks with
-   `work-task` (one task each, fresh context) and then run this skill again. Working with the owner in a
+   `work-task` (fresh context) and then run this skill again. Working with the owner in a
    conversation, do them with the `work-task` procedure and start again from step 1. Do not do the tasks in
    this session: a review session that also builds outgrows its context.
    Go on to step 5 when the adversary says SHIP, when its remaining findings are all recorded disagreements,
