@@ -81,6 +81,32 @@ internal sealed class SavedWorldState : ISavedWorldState
     }
 
     /// <summary>
+    /// The same state with its stores in the opposite order: a saved state whose writer numbered the stores
+    /// otherwise than this build does, which the format allows, since the ID table it carries says which
+    /// name each number is.
+    /// </summary>
+    internal SavedWorldState Reversed()
+    {
+        Array.Reverse(_ids);
+        Array.Reverse(_bytes);
+        Array.Reverse(_marks);
+        return this;
+    }
+
+    /// <summary>The same state with the store at <paramref name="index"/> named <paramref name="id"/>.</summary>
+    internal SavedWorldState WithStoreNamed(int index, string id)
+    {
+        _ids[index] = new NamespacedId(id);
+        return this;
+    }
+
+    /// <summary>The same state without the store at <paramref name="index"/>.</summary>
+    internal SavedWorldState Without(int index) =>
+        new(Dropped(_ids, index), Dropped(_bytes, index), Dropped(_marks, index), Tick, Seed);
+
+    private static T[] Dropped<T>(T[] from, int index) => [.. from[..index], .. from[(index + 1)..]];
+
+    /// <summary>
     /// The same state with one more queued command, kept in the order the calls came in rather than in
     /// apply order, so a test can hand a world a queue no world's own would be in.
     /// </summary>

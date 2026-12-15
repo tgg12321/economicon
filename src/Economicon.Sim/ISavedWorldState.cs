@@ -31,7 +31,9 @@ public interface ISavedWorldState
 
     /// <summary>
     /// The ID of the state's <paramref name="index"/>th store, in the saved world's own store order, which
-    /// is ordinal ID order (the order <see cref="World.GetStore(int)"/> and the hash trail walk).
+    /// is whatever order the writer numbered its stores in and need not be the order a world holds its own
+    /// (the order <see cref="World.GetStore(int)"/> and the hash trail walk). A restore pairs the two by
+    /// these names, so this is what says which store each place of the state holds.
     /// </summary>
     public NamespacedId StoreIdAt(int index);
 

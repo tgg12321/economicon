@@ -11,6 +11,15 @@ namespace Economicon.Sim;
 /// </summary>
 public sealed partial class World
 {
+    // No place at all in the saved state: what a store of this world the save has not is left at.
+    private const int NotSaved = -1;
+
+    // For each store of this world, the place the saved state holds that store at, filled once per restore.
+    // A saved state numbers its stores as whatever wrote it numbered them and carries the names beside them,
+    // so the two numberings are paired by name here rather than taken to be the same (design section 6).
+    // Kept from restore to restore, so a load past the first sizes nothing.
+    private int[]? _savedOrder;
+
     /// <summary>
     /// Restores the world from <paramref name="saved"/>: every store's byte form and written mark, the tick,
     /// and the commands queued for ticks the saved world had not run. The world must be between two ticks,
@@ -53,13 +62,13 @@ public sealed partial class World
     {
         ArgumentNullException.ThrowIfNull(saved);
         RefuseARestoreTheWorldCannotStart(saved, savedStoreVersions);
-        RefuseASavedStateThatIsNotOfThisWorld(saved);
+        var savedOrder = RefuseASavedStateThatIsNotOfThisWorld(saved);
 
-        // The IDs line up now, so each version belongs to the store it was saved beside and each store
-        // answers for its own bytes. Both are checked before any store is read, so a save that goes wrong at
-        // the last store leaves every store as it was.
-        var migrated = _storeVersions.BroughtUpToDate(saved, savedStoreVersions, _stores.All);
-        RefuseStoresThatCannotBeRestoredFrom(saved, migrated);
+        // Every store of this world has its place in the save now, so each version belongs to the store it
+        // was saved beside and each store answers for its own bytes. Both are checked before any store is
+        // read, so a save that goes wrong at the last store leaves every store as it was.
+        var migrated = _storeVersions.BroughtUpToDate(saved, savedStoreVersions, savedOrder, _stores.All);
+        RefuseStoresThatCannotBeRestoredFrom(saved, migrated, savedOrder);
 
         Tick = saved.Tick;
 
@@ -78,8 +87,10 @@ public sealed partial class World
         for (var at = 0; at < stores.Length; at++)
         {
             var store = stores[at];
-            store.ReadBytes(BytesAt(saved, migrated, at));
-            if (!saved.StoreWrittenMarkAt(at))
+            var bytes = BytesAt(saved, migrated, savedOrder, at);
+            store.ReadBytes(bytes);
+            HashTrail.RestoredFrom(at, bytes);
+            if (!saved.StoreWrittenMarkAt(savedOrder[at]))
             {
                 // A store read back is marked written, and the saved store was not: hashing it here makes
                 // the hash it keeps the one its restored bytes give and leaves the mark clear, so the loaded
@@ -88,7 +99,7 @@ public sealed partial class World
             }
         }
 
-        HashTrail.ResetTo(saved);
+        HashTrail.ResetToWhatWasRestored();
     }
 
     // What is wrong with the call itself rather than with the saved state: the world is mid-tick, or the
@@ -111,8 +122,9 @@ public sealed partial class World
         }
     }
 
-    // Everything a restore refuses, before a store, the tick or the queue has moved.
-    private void RefuseASavedStateThatIsNotOfThisWorld(ISavedWorldState saved)
+    // Everything a restore refuses, before a store, the tick or the queue has moved. Gives back where each
+    // store of this world is in the saved state, which the rest of the restore reads the save through.
+    private ReadOnlySpan<int> RefuseASavedStateThatIsNotOfThisWorld(ISavedWorldState saved)
     {
         if (saved.Seed.Value != Seed.Value)
         {
@@ -120,50 +132,64 @@ public sealed partial class World
                 $"this world's random root is {Seed.Value} and the saved world's is {saved.Seed.Value}: every draw its systems take is keyed by it, so a world is restored into one built with the same one"));
         }
 
-        RefuseStoresThatAreNotTheSavedWorlds(saved);
+        var savedOrder = SavedOrderOfThisWorldsStores(saved);
         RefuseCommandsThisWorldsQueueCannotTake(saved);
+        return savedOrder;
     }
 
-    // The world's stores and the saved world's, walked together: both lists are in ordinal ID order, so the
-    // first place they differ names the one store that is in one of them and not the other.
-    private void RefuseStoresThatAreNotTheSavedWorlds(ISavedWorldState saved)
+    // Each store the saved state names, looked up among this world's by name: a save numbers its stores as
+    // its writer did, and an older build, another writer or a world whose packs registered other stores
+    // beside these need not have numbered them as this world does. A store either world has and the other
+    // has not is named, so a save this world cannot take says which store it parts over.
+    private ReadOnlySpan<int> SavedOrderOfThisWorldsStores(ISavedWorldState saved)
     {
         var stores = _stores.All;
-        for (var at = 0; at < int.Max(stores.Length, saved.StoreCount); at++)
+        var savedOrder = _savedOrder ??= new int[stores.Length];
+        savedOrder.AsSpan().Fill(NotSaved);
+        for (var at = 0; at < saved.StoreCount; at++)
         {
-            if (at == saved.StoreCount)
+            var theirs = saved.StoreIdAt(at);
+            var ours = _stores.OrderOf(theirs);
+            if (ours < 0)
+            {
+                throw Refused("World.Stores", Missing(theirs, "this world has not"));
+            }
+
+            if (savedOrder[ours] != NotSaved)
+            {
+                throw Refused("World.Stores", FormattableString.Invariant(
+                    $"the saved world holds store '{theirs}' twice, at {savedOrder[ours]} and at {at}: a saved world holds each of its stores once"));
+            }
+
+            savedOrder[ours] = at;
+        }
+
+        for (var at = 0; at < savedOrder.Length; at++)
+        {
+            if (savedOrder[at] == NotSaved)
             {
                 throw Refused("World.Stores", Missing(stores[at].Id, "the saved world has not"));
             }
-
-            if (at == stores.Length)
-            {
-                throw Refused("World.Stores", Missing(saved.StoreIdAt(at), "this world has not"));
-            }
-
-            var ours = stores[at].Id;
-            var theirs = saved.StoreIdAt(at);
-            if (ours != theirs)
-            {
-                throw Refused(
-                    "World.Stores",
-                    ours < theirs ? Missing(ours, "the saved world has not") : Missing(theirs, "this world has not"));
-            }
         }
+
+        return savedOrder;
     }
 
-    private void RefuseStoresThatCannotBeRestoredFrom(ISavedWorldState saved, ReadOnlyMemory<byte>[]? migrated)
+    private void RefuseStoresThatCannotBeRestoredFrom(
+        ISavedWorldState saved, ReadOnlyMemory<byte>[]? migrated, ReadOnlySpan<int> savedOrder)
     {
         var stores = _stores.All;
         for (var at = 0; at < stores.Length; at++)
         {
-            stores[at].CheckItCanBeRestoredFrom(BytesAt(saved, migrated, at));
+            stores[at].CheckItCanBeRestoredFrom(BytesAt(saved, migrated, savedOrder, at));
         }
     }
 
-    // The bytes a store is restored from: the saved state's own, or what its migration steps made of them.
-    private static ReadOnlySpan<byte> BytesAt(ISavedWorldState saved, ReadOnlyMemory<byte>[]? migrated, int at) =>
-        migrated is null || migrated[at].IsEmpty ? saved.StoreBytesAt(at) : migrated[at].Span;
+    // The bytes the store at <paramref name="at"/> of this world is restored from: the saved state's own,
+    // read at the place the save holds that store at, or what its migration steps made of them.
+    private static ReadOnlySpan<byte> BytesAt(
+        ISavedWorldState saved, ReadOnlyMemory<byte>[]? migrated, ReadOnlySpan<int> savedOrder, int at) =>
+        migrated is null || migrated[at].IsEmpty ? saved.StoreBytesAt(savedOrder[at]) : migrated[at].Span;
 
     private void RefuseCommandsThisWorldsQueueCannotTake(ISavedWorldState saved)
     {

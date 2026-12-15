@@ -29,9 +29,9 @@ internal sealed class Save
     internal SaveSession? Session { get; }
 
     /// <summary>
-    /// The version each store of <see cref="World"/> was saved at, in the world's store order: the head
-    /// carries them and the snapshot does not, so they are read out of the head once the two are known to
-    /// name the same stores.
+    /// The version each store of <see cref="World"/> was saved at, in the saved world's own store order,
+    /// the one the snapshot numbers its stores in: the head carries the versions and the snapshot does not,
+    /// so they are read out of the head once the two are known to name the same stores in the same order.
     /// </summary>
     internal int[] StoreVersions
     {

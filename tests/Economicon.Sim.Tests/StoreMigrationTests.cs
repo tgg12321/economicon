@@ -30,6 +30,22 @@ public class StoreMigrationTests
         Assert.That(module.Stores[0].Read<long>(StoresModule.Column)[0], Is.EqualTo(30));
     }
 
+    // The bug this catches: a restored state hash taken from the saved bytes rather than from the ones the
+    // store now holds, which reports the state before the migration for a save a step brought up.
+    [Test]
+    public void Restore_OfAStoreOneVersionBehind_LeavesTheStateHashTheMigratedStoresOwn()
+    {
+        using var host = new WorldHost(checksStoreAccess: false);
+        var module = Module(versions: [(Ledger, 2)], migrations: [(Ledger, 1, TimesTen)]);
+        var world = host.Build([module]);
+        module.Stores[0].Write<long>(StoresModule.Column)[0] = 3;
+        var saved = SavedWorldState.Of(world);
+
+        world.Restore(saved, SavedAt(world, Ledger, 1));
+
+        Assert.That(world.FinalStateHash(), Is.EqualTo(world.StateHashNow()));
+    }
+
     [Test]
     public void Restore_OfAStoreTwoVersionsBehind_RunsBothStepsInOrder()
     {

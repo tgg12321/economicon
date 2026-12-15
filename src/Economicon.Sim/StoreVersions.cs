@@ -74,20 +74,29 @@ internal sealed class StoreVersions
     /// The bytes of <paramref name="saved"/>'s stores brought up to the versions this world's stores are at,
     /// in the world's own store order, with nothing for a store <paramref name="savedAt"/> already holds at
     /// this world's version; nothing at all when no store of the save is behind, which is every snapshot
-    /// taken in this process. The store IDs must already have been checked against the world's: a version
-    /// belongs to the store it was saved beside.
+    /// taken in this process. <paramref name="savedAt"/> is one version per saved store in the save's own
+    /// order and <paramref name="savedOrder"/> says where each store of this world sits in it, so a version
+    /// belongs to the store it was saved beside however the save numbered them.
     /// </summary>
     /// <exception cref="ByteFormatException">
     /// A store was saved at a version this build's store is not at and cannot be brought up from: one newer
     /// than this build's, one under 1, or one with a step of the chain missing. Named with both versions.
     /// </exception>
     internal ReadOnlyMemory<byte>[]? BroughtUpToDate(
-        ISavedWorldState saved, ReadOnlySpan<int> savedAt, ReadOnlySpan<IWorldStore> stores)
+        ISavedWorldState saved,
+        ReadOnlySpan<int> savedAt,
+        ReadOnlySpan<int> savedOrder,
+        ReadOnlySpan<IWorldStore> stores)
     {
         ReadOnlyMemory<byte>[]? migrated = null;
-        for (var at = 0; at < savedAt.Length; at++)
+        if (savedAt.IsEmpty)
         {
-            var was = savedAt[at];
+            return migrated;
+        }
+
+        for (var at = 0; at < stores.Length; at++)
+        {
+            var was = savedAt[savedOrder[at]];
             if (was == _versions[at])
             {
                 continue;
@@ -95,7 +104,7 @@ internal sealed class StoreVersions
 
             RefuseAVersionThisBuildCannotBringUp(at, stores[at].Id, was);
             migrated ??= new ReadOnlyMemory<byte>[stores.Length];
-            migrated[at] = Migrated(at, stores[at].Id, was, saved.StoreBytesAt(at));
+            migrated[at] = Migrated(at, stores[at].Id, was, saved.StoreBytesAt(savedOrder[at]));
         }
 
         return migrated;
