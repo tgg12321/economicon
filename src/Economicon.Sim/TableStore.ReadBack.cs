@@ -36,6 +36,41 @@ public sealed partial class TableStore
         _writtenSinceItsLastHash = true;
     }
 
+    /// <summary>
+    /// Reads <paramref name="count"/> rows from row <paramref name="from"/> of every column back into those
+    /// same rows of the table, leaving the rest of its rows as they were. It asks
+    /// <paramref name="bytes"/> for the header and then for each column's run of those rows alone, so a
+    /// store kept where reading costs something gives up only the parts those rows sit in.
+    /// <paramref name="storeByteCount"/> is how long the form is said to be, which has to be the one length
+    /// a table of this shape writes.
+    /// </summary>
+    /// <exception cref="ByteFormatException">
+    /// The form is not that of a table of this store's shape, naming the store and what differs.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The table has no such rows.</exception>
+    /// <exception cref="StoreAccessException">
+    /// The table is in a world that checks store access and a system is running: a store is restored
+    /// between two ticks.
+    /// </exception>
+    public void ReadRowsOfBytes(int from, int count, long storeByteCount, StoreByteRange bytes)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        ArgumentOutOfRangeException.ThrowIfNegative(from);
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((long)from + count, RowCount, nameof(count));
+        _check?.Restoring(Id);
+        RefuseAFormOfAnotherLength(storeByteCount);
+        ReadTheHeaderThrough(bytes);
+        for (var column = 0; column < _columns.Length; column++)
+        {
+            bytes(
+                _header.Length + ((((long)column * RowCount) + from) * ValueBytes),
+                MutableBlock(column).Slice(from * ValueBytes, count * ValueBytes));
+        }
+
+        _writtenSinceItsLastHash = true;
+    }
+
     /// <inheritdoc/>
     void IWorldStore.CheckItCanBeRestoredFrom(ReadOnlySpan<byte> bytes) => _ = CheckedReaderOver(bytes);
 
@@ -46,17 +81,31 @@ public sealed partial class TableStore
     {
         _check?.Restoring(Id);
 
-        // The form of a table of this shape has one length, so bytes cut short and bytes left over at the
-        // end are the same refusal, and the reads below cannot run short of input.
-        if (bytes.Length != FormBytes())
-        {
-            throw ByteForm.Refused(Id, 0, "TableStore", FormattableString.Invariant(
-                $"store '{Id}' writes {FormBytes()} bytes for its {_columns.Length} columns of {RowCount} rows, and these bytes are {bytes.Length}"));
-        }
-
+        RefuseAFormOfAnotherLength(bytes.Length);
         var reader = new ByteReader(bytes);
         ReadHeader(ref reader, bytes.Length);
         return reader;
+    }
+
+    // The form of a table of this shape has one length, so bytes cut short and bytes left over at the end
+    // are the same refusal, and the reads that follow cannot run short of input.
+    private void RefuseAFormOfAnotherLength(long byteCount)
+    {
+        if (byteCount != FormBytes())
+        {
+            throw ByteForm.Refused(Id, 0, "TableStore", FormattableString.Invariant(
+                $"store '{Id}' writes {FormBytes()} bytes for its {_columns.Length} columns of {RowCount} rows, and these bytes are {byteCount}"));
+        }
+    }
+
+    // The header in front of the columns, held to everything the whole form's read holds it to, so a page
+    // read of a table of another shape is refused where a whole read of it is.
+    private void ReadTheHeaderThrough(StoreByteRange bytes)
+    {
+        var header = new byte[_header.Length];
+        bytes(0, header);
+        var reader = new ByteReader(header);
+        ReadHeader(ref reader, header.Length);
     }
 
     // How many bytes a table of this shape writes: the header, then every column's values.

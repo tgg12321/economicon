@@ -293,6 +293,7 @@ Economicon.Sim.SetTunable.Value.init -> void
 Economicon.Sim.StateHash
 Economicon.Sim.StoreAccessException
 Economicon.Sim.StoreAccessException.StoreAccessException(string! message, System.Exception? innerException = null) -> void
+Economicon.Sim.StoreByteRange
 Economicon.Sim.SystemContext
 Economicon.Sim.SystemContext.ChunkSize.get -> int
 Economicon.Sim.SystemContext.ChunkStream(in Economicon.Core.Jobs.Chunk chunk) -> Economicon.Core.RandomSource
@@ -332,6 +333,7 @@ Economicon.Sim.TableStore.HashCount.get -> long
 Economicon.Sim.TableStore.Id.get -> Economicon.Core.NamespacedId
 Economicon.Sim.TableStore.Read<T>(int column) -> System.ReadOnlySpan<T>
 Economicon.Sim.TableStore.ReadBytes(System.ReadOnlySpan<byte> bytes) -> void
+Economicon.Sim.TableStore.ReadRowsOfBytes(int from, int count, long storeByteCount, Economicon.Sim.StoreByteRange! bytes) -> void
 Economicon.Sim.TableStore.RowCount.get -> int
 Economicon.Sim.TableStore.Shape.get -> Economicon.Sim.GridShape?
 Economicon.Sim.TableStore.TableStore(Economicon.Core.NamespacedId id, int rowCount, Economicon.Sim.GridShape shape, params System.ReadOnlySpan<System.Type!> columnTypes) -> void
@@ -605,6 +607,7 @@ static Economicon.Sim.TunableSetting.operator ==(Economicon.Sim.TunableSetting l
 ~override Economicon.Sim.SetTunable.ToString() -> string
 ~override Economicon.Sim.TunableSetting.Equals(object obj) -> bool
 ~override Economicon.Sim.TunableSetting.ToString() -> string
+virtual Economicon.Sim.StoreByteRange.Invoke(long at, System.Span<byte> into) -> void
 virtual Economicon.Sim.CommandPayloadReader<TInput>.Invoke(ref Economicon.Core.ByteReader reader) -> TInput
 virtual Economicon.Sim.CommandPayloadWriter<TInput>.Invoke(Economicon.Core.ByteWriter! writer, in TInput input) -> void
 static Economicon.Sim.SetTunable.Write(Economicon.Core.ByteWriter! writer, in Economicon.Sim.SetTunable value) -> void
