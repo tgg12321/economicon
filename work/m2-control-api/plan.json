@@ -116,7 +116,7 @@
         "A snapshot taken over the API and queried with `econ inspect` gives the same JSON as the live query at that tick"
       ],
       "depends": ["T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

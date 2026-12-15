@@ -607,3 +607,85 @@ existing baseline was written over, and `git diff --stat` on it reads one insert
   likeliest cause of CI run 49528715291's failure on an older commit.
 - The suite holds each scenario's worlds until the whole suite is disposed, so memory grows across a pass.
   Pre-existing, and the reason a pass's later scenarios feel a busy machine first.
+
+## 2026-12-15 — T8: a client reads a served world's state and its watches
+
+**What changed.** Three methods on a served world, each one thing a client asks for:
+
+- `world:query --query <what> [--from] [--limit]` answers a page of the world's state as it stands, written
+  by `WorldStateJson` itself into a buffer and handed over whole, so a page out of a serve is byte for byte
+  the page `econ inspect` reads of the same state. The answer is `{"tick":<n>,"state":{...}}`: the tick the
+  world sits at, and the engine's own bounded answer (query, shape, columns, total, from, rows or components
+  or samples, next) nested under it, so a client always knows which tick a page is of.
+- `world:watch --query <one value>` has the world watch one value for the rest of the run and answers which
+  change `world:watched` starts at to read only what this watch sees. The watch belongs to the world, not to
+  the connection (goal.md, *Decided*), so the call that sets it ends and a later call reads it.
+- `world:watched [--from] [--limit]` answers a page of what the world's watches have seen, each change with
+  its tick, the system and module that made it, the value watched, the value that changed, and what it was
+  and became (both null when the watched entity is gone, which is what says it went).
+
+`econ call` grew optional arguments for this (`ServedArgument.Optional`): it prints them in brackets in the
+method list and passes them on only when given, so a client that wants the default page writes nothing.
+`ControlArguments.WholeNumberOrNone` is the reader behind that, and `ControlArguments.Text`/`WholeNumber`
+now share one `TryMoveToTheValueOf` rather than two scanners of the same JSON. `ServedWorld.Methods.cs` went
+over the guard's 400-line limit when the three landed, so the reading methods moved to a partial of their
+own, `ServedWorld.Queries.cs` (the guard scan named the file and the limit; nothing was loosened).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `[ok] build 23.1s / [ok] tests (fast) 20.6s /
+[ok] guard scan 2.5s / GREEN in 46.2s`. Eleven new tests in `ServedQueryTests`, one per acceptance item and
+one per refusal: `Query_OfATableStore_AnswersItsRowsWithTheTotal`,
+`Query_OfATableStoreAtALimit_AnswersThatPageAndWhereTheNextStarts` (a page, then the page its `next` names),
+`Query_OfAnEntity_AnswersTheComponentsItHolds`,
+`Query_OfWhatTheWorldCannotAnswer_IsRefusedSayingWhatWasWrong` (an unknown store, a row the store has not
+got, text that is no query; each refused with exit 3 and the serve still answering),
+`Watch_SetInOneCall_IsReadByALaterCallWithItsTickAndItsSystem`,
+`Watched_FromWhereTheWatchWasSet_SkipsWhatCameBeforeIt`,
+`Watch_OfAWholeStore_IsRefusedSayingItCannotBeWatched`, `Watched_WithNoChangeYet_AnswersAPageOfNone` and
+`Snapshot_QueriedWithInspect_GivesWhatTheLiveQueryGave`, which compares `econ inspect`'s bytes with the live
+query's `state` at that tick. `CallCommandTests.Call_OfAMethodItLists_IsAnsweredByAServedWorld` now runs over
+all twelve methods, the three new ones included.
+
+**Looked at it, not only the tests.** Served `scenarios/turn-order.json` from a real `econ serve` in a scratch
+run folder and drove the real `econ call` (the mod's own world is reachable only from a test catalog until the
+mod loader lands, M6):
+
+- `econ call` with no method printed all twelve with their arguments, the optional ones in brackets
+  (`world:query takes --query, [--from], [--limit]`, `world:watched takes [--from], [--limit]`).
+- `world:query --query engine:turn-order-trail` →
+  `{"tick":0,"state":{"query":"engine:turn-order-trail","shape":"store",...,"total":1,"from":0,"rows":[[0,0]],"next":null}}`.
+- `world:watch --query engine:turn-order-trail/0/0` → `{"tick":0,"watched":"engine:turn-order-trail/0/0","from":0}`;
+  `world:run-to --tick 5` then `world:watched` → two changes, at the engine's ticks 1 and 3, each
+  `"system":"engine:apply-commands","module":"engine:commands"`, `"was":"0","now":"12345"` and
+  `"was":"12345","now":"1234576"` — the commands the scenario queued, seen from a call that did not set the
+  watch. `--from 1 --limit 1` answered the page from there.
+- `world:snapshot` at tick 5 → `snapshot-1-tick5.esnap`, and
+  `econ inspect <that file> engine:turn-order-trail --json` printed exactly the `state` the live query had
+  just given, `rows: [[1234576,7]]` and all.
+- Paging and its edges on `scenarios/autosave-load.json` (a 1,000,000-row grid store): the default page is the
+  scenario's own 20 rows of 1,000,000; `--limit 2` → `"next":2`; `--from 999998 --limit 2` → the last two rows
+  and `"next":null`; `--limit 5000` → refused, `a limit of 5000 is outside the 1 to 1000 this host answers at
+  once`; `--from -1` → refused, `-1 is nowhere to start at: ...`.
+
+That look found the one bug fixed afterwards: a refusal the engine threw as an `ArgumentException` reached the
+client with .NET's own `(Parameter 'query')` stuck on the end of it. `TheRefusalIn` now cuts the message at
+that suffix, and both refusal tests assert the answer holds no "Parameter".
+
+**Decisions.** Two assumptions in questions.md: A12 (reading, watching and reading what was watched are three
+methods, not one request with a flag) and A13 (changes are numbered from the world's first one, not from the
+oldest it still holds, and `from`/`limit` are optional, defaulting to the scenario's own page size).
+
+**Routine choices.** Chose nesting the engine's answer under `state` over writing the page's fields beside the
+tick: the page is written by `WorldStateJson` as one value, so nesting keeps it the same bytes `econ inspect`
+prints. Chose `InspectCommand.LargestLimit` (1,000) as this host's ceiling over a limit of its own: one reader
+of this engine's state should not answer at a different size from another.
+
+**Notes for review.** The two `PublicAPI.Unshipped.txt` notes are T1's and T2's, already reasoned in their
+entries; this task changed no public API and added no note.
+
+**Follow-ups (not tasks).**
+- A run's report still shows `"watches": null` for a scenario whose watches were set over the API: the report
+  counts the scenario file's own watch queries. Nothing in the goal reads it, and `world:watched` is how a
+  client reads them.
+- `world:query` cannot read a metric series out of a serve yet in practice: the form parses, but no engine
+  module registers one to try it against. The test mod's stores cover the store and entity shapes.
+

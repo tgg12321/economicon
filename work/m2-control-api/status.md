@@ -1,3 +1,3 @@
-**Now:** The speed checks are in: hosting costs almost nothing and a step answers in a sixth of a millisecond
+**Now:** A client can now read the world's numbers and watch one of them change across calls
 **Health:** on-track
-**Updated:** 2026-12-15T13:10:05Z
+**Updated:** 2026-12-15T13:50:40Z

@@ -150,3 +150,33 @@ path, and the choice barely matters in the end: the tick measured 803 ns against
 this machine, a thousandth of it.
 **To change it later:** the measurement is a test, so nothing shipped depends on it; a per-request cost in
 the answer would be a new field and a new argument to ask for it.
+
+## A12 (T8, 2026-12-15): Reading state and watching a field are three requests, not one
+**Question:** should one request answer a state query and set a watch, or should reading, watching and
+reading what was watched be separate methods?
+**Options:** one `world:query` with a `--watch` flag, or three methods (`world:query`, `world:watch`,
+`world:watched`). The flag keeps a client to one round trip, but makes one answer two shapes: a page of rows
+and a place in the change log, and leaves no way to read a watch a request before it set. Three methods each
+answer one thing, and `econ call` lists each with what it takes, so an agent sees the whole surface without
+a flag's documentation.
+**Chosen:** three methods. `world:query` answers a page of a store, an entity or a series; `world:watch`
+registers the watch with the world and answers the change number its own watching starts at; `world:watched`
+answers a page of the changes the world's watches have seen, each with its tick, system and module.
+**To change it later:** a flag on `world:query` could be added beside them without changing either answer;
+removing a method once a client script calls it is the part that costs.
+
+## A13 (T8, 2026-12-15): Changes are numbered from the world's first one, and a page can be left out
+**Question:** how should a client page through watched changes when the world holds only the most recent
+ones, and what page size should a request with no limit get?
+**Options:** index into what the world still holds (0 is the oldest held), or count from the first change the
+world ever saw. The held index shifts under a client between two calls, so the number `world:watch` answered
+would mean a different change by the time it asks. Counting from the first means the number stays that
+change for the life of the run; a page that asks for one the world has dropped starts at the oldest it still
+holds and says so in `from`, which is how a client tells it missed some.
+**Chosen:** count from the world's first change. `from` and `limit` are optional arguments (`econ call`
+prints them in brackets and passes them on only when given); with no limit, an answer carries the scenario's
+own page size, the page `econ inspect` and a run's report read at, so the same query gives the same bytes
+over the API as off a snapshot.
+**To change it later:** the numbering is in the answers of two methods and in nothing stored, so it is a
+change to this host alone; a client that remembered a number across the change would read the wrong page.
+
