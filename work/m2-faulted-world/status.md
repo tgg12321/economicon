@@ -1,3 +1,3 @@
-**Now:** A broken world now refuses commands and saves; next the session turn and a sweep of the rest
+**Now:** A broken world now refuses a turn too; next, keeping reads and watching alive on it
 **Health:** on-track
-**Updated:** 2026-12-15T14:45:00Z
+**Updated:** 2026-12-15T15:08:11Z

@@ -62,7 +62,7 @@
         "A session whose world was restored advances again and the turn it kept is the one it applies"
       ],
       "depends": ["T1", "T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

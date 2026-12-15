@@ -249,3 +249,97 @@ Notes:
 Follow-ups:
 - `WorldSnapshot.WriteTo` and the replay writer were not touched: they write buffers a snapshot already holds,
   and a faulted world cannot get into one. T4's sweep of the public surface confirms that.
+
+## 2026-12-15 — T4: Refuse a session advance, and review every public member
+
+`PlaySession.TryAdvance` refuses a faulted world as its first statement, before `ReceiveUpToATurn`, so nothing
+is taken off the transport and no command is recorded: the turn for the broken tick is still waiting and a
+restored session plays it. The review of every public member of `World`, `WorldSnapshot`, `SnapshotWriter`,
+`SavedWorld` and `PlaySession` (below) found one more writer, `World.Entities`, whose `Allocate`, `Remove` and
+`Restore` mark the entity-ID store written; all three now refuse too.
+
+Evidence: `GREEN in 51.2s` (build, fast tests, guard scan). Red first: `TryAdvance` of a faulted world threw
+with `RefusedCall` `Submit` - from `World.Submit`, *after* the turn had been taken off the session - and
+`TryAdvance_AfterARestoreOfAFaultedWorld_PlaysTheTurnTheRefusalKept` failed on all four assertions, the
+restored session running the tick with no commands at all. Then 3 of the 4 entity-ID tests failed. Tests:
+`FaultedWorldSessionTests` (2), `WorldFaultedEntityIdsTests` (4), and
+`FaultedWorldSaveTests.Constructor_OfAFaultedWorld_IsRefusedWithTheFaultAndChangesNothing`.
+
+Looked at it through the CLI: `econ run scenarios/turn-order.json --json` - the session scenario, the one that
+drives `TryAdvance` - still passes, 6 of 6 ticks, 10 commands submitted and 9 applied, `errors.total` 0, so the
+refusal in front of the poll costs a healthy session nothing.
+
+### The review: every public member of the five types, with its verdict
+
+Read from each assembly's `PublicAPI.*.txt`, so nothing public is missed. "Refused" means it throws
+`WorldFaultedException`; "allowed" means a faulted world still does it.
+
+**`World`** - refused: `Advance` (T1), `Submit` and `Submit<TInput>` (T3), `Entities` (the property is a read,
+but see `WorldEntityIds` below). Allowed, each because it only reads or writes something that is not world
+state: `Tick`, `Seed`, `Fault`, `RunningSystem`, `StateHashNow`, `FinalStateHash`, `HashTrail`, `GetStore`
+(both), `StoreCount`, `StoreHashInterval`, `HashesEveryStoreEveryTick`, `GetQueuedCommand`,
+`QueuedCommandCount`, `GetRejectedCommand`, `RejectedCommandCount`, `CommandPayloadReads`, `GetCommandType`,
+`CommandTypeCount`, `GetSystem`, `SystemCount`, `GetPhase`, `GetModule`, `GetSystemTime`, `TimedTickCount`,
+`TimedTickCapacity`, `TimestampFrequency`, `GetInvariant`, `InvariantCount`, `CheckInterval`,
+`CheckpointInterval`, `ChecksRun`, `ChecksStoreAccess`, `ChunkSize`, `GetTunable`, `TunableCount`, `Log`,
+`Metrics`, `Profiler`, `EventQueueIsEmpty`, `EntityCommandBufferIsEmpty`, `GetPublication`,
+`PublicationCount`, `CopyCountOf`, `GetWatchedChange`, `WatchedChangeCount`, `WatchedChangeCapacity`,
+`WatchedChangesLogged` - all reads of state or diagnostics, which goal.md's *What a faulted world still does*
+requires. `GetStore` hands back `IStateStore`, whose whole surface is `Id`, `Hash`, `HashCount`,
+`WrittenSinceItsLastHash` and `WriteBytes` (which writes the store's bytes *out*): a host that writes a store
+has cast past the interface to `TableStore`, and a fault check per `TableStore.Write` would sit in the hottest
+loop in the engine. `Watch` allowed: it writes the diagnostic watch configuration, not state - nothing hashed,
+saved or ticked. `Subscribe` and `Unsubscribe` allowed: goal.md requires them. `Restore` allowed: it is the
+only way off a fault (T5). `ThrowIfFaulted` allowed: it *is* the refusal.
+
+**`World.Entities` (`WorldEntityIds`)** - refused: `Allocate`, `Remove`, `Restore`, each because it calls
+`EntityIdStore.MarkWritten`, so it is world state that every peer's state hash is taken over; the restore a
+host must do next replaces the allocator, making an ID handed out after the fault an ID the world then calls
+dead. Allowed: `LiveCount`, `MaximumLiveIds`, `ReuseCounters`, `IsAlive`, `CopyFreeSlots`,
+`ReasonItIsNotAState` - all reads. Nothing in `src/` calls the three refused ones (only tests do), and
+`World.Restore` refills the entity-ID store through `IStateStore.ReadBytes`, not through this facade, so the
+refusal cannot block the way back.
+
+**`WorldSnapshot`** - refused: `Of` and `TakeAgain` (T3), both of which copy the world. Allowed: `WriteTo`,
+because it writes buffers the snapshot already holds and a faulted world cannot get into one (this closes T3's
+follow-up); `RestoreInto`, the way off a fault; and the reads `Tick`, `Seed`, `Ids`, `GetStore`, `StoreCount`,
+`GetQueuedCommand`, `QueuedCommandCount`.
+
+**`SnapshotWriter`** - refused: the constructor, which fills its pool with `WorldSnapshot.Of` per copy, and
+`TrySave` (T3), which copies the world into a pooled snapshot. The constructor is refused transitively, so its
+refused call reads `WorldSnapshot.Of`; the new test pins that and fails if the check leaves `Of`. Allowed:
+`WriteOneSave`, `WriteTheSaveWaiting`, `WaitForASave`, `Stop`, `Dispose`, `Progress`, `SavesWritten`,
+`SavesRefused` - every one of them works on copies already taken, and a save of the last good tick is exactly
+what a host needs while the world is broken.
+
+**`SavedWorld`** - nothing refused. `ReadFrom` reads a file, `RestoreInto` is the way off a fault, and
+`Tick`, `Seed`, `Ids`, `StoreCount`, `GetQueuedCommand`, `QueuedCommandCount` and `Summary` are reads of the
+save, not of the world.
+
+**`PlaySession`** - refused: `TryAdvance` (this task). Allowed: `Submit`, because it writes no world state -
+it sends a command message to the ordering peer and bumps that slot's sequence, and the turn carrying it only
+reaches the world through `TryAdvance`, which refuses; a peer whose world broke must still be able to pass its
+commands on so the other peers' turns are not held up. Allowed reads: `Tick`, `SlotCount`, `TurnDelay`,
+`RecordsCommands`, `LastGatheredTurnTick`, `WaitingOnTurnForTick`, `NextSequenceFor`. `PlaySessionBuilder` is
+not one of the five types, but it builds the session: allowed, because building reads the world's tick and
+writes nothing of it, and a host must be able to build a session for a world it is about to restore.
+
+Chose `Entities.Allocate` over `WorldEntityIds.Allocate` for the refused-call names: a host reads back the
+call it wrote, `world.Entities.Allocate()`, and the facade type's name appears nowhere in its code.
+
+Notes (one line each, for the guard's "Notes for review"): this task added none; the three notes the check
+still lists are T2's and T3's, with their reasons in those entries.
+
+Notes:
+- The refused-call names stay compile-time constants (`nameof(World.Entities) + "." + nameof(Allocate)`), so a
+  healthy world's allocations and the core-load allocation tests are untouched.
+- `WorldEntityIds` now holds the `World` that made it, passed as `this` from the world's constructor. It is
+  stored and never used there, so nothing reads a half-built world.
+- The session test's state fingerprint leaves `FinalStateHash` out: its world faults on its first tick, so it
+  has closed no hash tick and that read throws by design. The hash trail covers what it does hold.
+
+Follow-ups:
+- A host that casts a store from `GetStore` to `TableStore` can still write a faulted world's rows. Refusing
+  that would put a fault check in the per-write path, which the performance rule forbids; the store access
+  checks already refuse a write from outside a declared writer. Worth a line in the fault documentation T6
+  writes.

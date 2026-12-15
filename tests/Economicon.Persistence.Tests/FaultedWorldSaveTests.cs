@@ -121,6 +121,31 @@ public class FaultedWorldSaveTests
     }
 
     /// <summary>
+    /// The bug this catches: a host building its autosave writer after a tick failed and getting a writer
+    /// whose whole pool is copies of the broken state, which every later save of that run is written from.
+    /// </summary>
+    [Test]
+    public void Constructor_OfAFaultedWorld_IsRefusedWithTheFaultAndChangesNothing()
+    {
+        using var host = new SnapshotHost();
+        var world = Faulted(host);
+        var fault = world.Fault;
+        var before = TheStateOf(world);
+
+        var refused = Assert.Throws<WorldFaultedException>(
+            () => new SnapshotWriter(world, pooledCopyCount: 1, ChunkBytes).Dispose());
+
+        Assert.Multiple(() =>
+        {
+            // The pool is filled by the same WorldSnapshot.Of a save takes, so that is the call refused.
+            Assert.That(refused!.RefusedCall, Is.EqualTo("WorldSnapshot.Of"));
+            Assert.That(refused.Fault, Is.SameAs(fault));
+            Assert.That(world.Fault, Is.SameAs(fault), "the first fault stays the world's");
+            Assert.That(TheStateOf(world), Is.EqualTo(before));
+        });
+    }
+
+    /// <summary>
     /// The bug this catches: a world restored from the save of a tick that worked still refusing to be
     /// saved or submitted to, which leaves a host a world it can tick and never save again.
     /// </summary>
