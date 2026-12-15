@@ -852,3 +852,64 @@ tests/Economicon.Session.Tests --filter "FullyQualifiedName~PeerHashCheckTests"`
 
 **Looked at.** `econ run scenarios/turn-order.json --peers 4 --json` still runs clean and unaffected:
 `"checkpointsCompared":6,"checkpointsAgreed":true,"mismatches":[]`, exit 0.
+
+## Adversary round 2 (2026-12-15, commit e1da48e2)
+
+**Verdict: SHIP.** No findings. Round 2 was confirm-only, as the finish-goal skill asks: it checked round 1's
+single blocking finding (the false mismatch between worlds at different `CheckpointInterval`, fixed as T9 in
+commit `21adb107`) and swept nothing new.
+
+**What the reviewer confirmed.** The refusal runs at construction on the only path into a group:
+`RefuseWorldsOfDifferentCheckpointIntervals(worlds)` at `src/Economicon.Session/PeerGroup.cs:50`, before
+`_worlds` is assigned and before any peer or session exists; `PeerGroup`'s constructor is `internal` and its
+one caller is `PeerGroupBuilder.Build()` (`src/Economicon.Session/PeerGroupBuilder.cs:100`), and
+`World.CheckpointInterval` is get-only (`src/Economicon.Sim/World.Hashes.cs:17`), so the checked value cannot
+drift afterwards. `TheFirstStoreThatDiffers` is unchanged: no skip, no narrowing of *Done when* item 2. The
+trail is written only by `HashTrail.Record(tick)` from `World.Tick.cs:79` under `tick % CheckpointInterval == 0`,
+and a checkpoint records every store, so with one shared interval every peer's trail has an entry at exactly
+the same ticks and the `Count - StoreCount` tail compare is tick-aligned by construction.
+
+**The test bites.** The reviewer re-ran round 1's scenario through the public `PeerGroupBuilder` (two worlds,
+same module, same commands, intervals 1 and 5) and then replaced the refusal call with a no-op in its own
+worktree: both its own probe and the committed guard test went red, the probe reproducing round 1's exact
+false mismatch (`Tick = 1, Peer = 1, Store = play:stock`) and
+`Build_WorldsOfDifferentCheckpointIntervals_RefusesTheGroup` finding no `ArgumentException`. Restoring
+`PeerGroup.cs` put all 9 tests in the fixture green again. The committed test therefore fails when the fix is
+reverted, which is what round 2 exists to establish; the reviewer's scratch probe was deleted.
+
+**No weakened check in the round's diff.** `git diff cbf50c34..HEAD` touches five files: the refusal (+24
+lines in `PeerGroup.cs`), one added test (+21), and plan.json, progress.md and status.md. No test removed,
+skipped, renamed or loosened, no budget, baseline, suppression, golden or package change, and the six "Notes
+for review" lines are unchanged.
+
+**Follow-up from the round (not a task).** `HashTrail.ResetTo` (restore) zeroes `_ticksHeld`, so a peer whose
+world were restored mid-group would make `trail.Count - trail.StoreCount` negative in
+`TheFirstStoreThatDiffers`. `PeerGroup` exposes no restore and nothing in the repo reaches it, so it is
+outside the goal's own use; it is worth a tick match there when peered snapshot and resync arrive.
+
+**Reviewer's own check.** Fast gate in its worktree at `e1da48e2`: GREEN in 67.6 s (build 41.0 s, fast tests
+24.4 s, guard scan 2.2 s), same six notes, no new one. It did not re-run the full gate, by design: the round's
+changes touch only `Economicon.Session`, and two concurrent full gates on this PC have twice produced false
+reds (below).
+
+**The gate at finish**
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` on the owner's PC at `e1da48e2`: **GREEN in 654.5 s** (build
+45.1 s, tests 607.1 s, guard scan 2.3 s), with the same six "Notes for review" lines, each reasoned here.
+
+The run before it was red on the pre-existing flake round 1 already recorded:
+`PublicationAllocationTests.Advance_WithPublicationsSubscribedAndAReaderOnAnotherThread_AllocatesNothingOnTheSimThread`
+asserting `reader.Takes > 0` and finding 0 after 2,100 measured ticks. The test needs its reader thread to be
+scheduled at least once while the sim thread runs flat out, which a machine holding ~110 `dotnet` processes
+(the nested gates of `PublicApiGateTests`) does not guarantee. The test and `PublicationHandover` are both in
+`main` and untouched by this goal — its only `Economicon.Sim` change is the additive, read-only
+`World.GetSystemTier` — and the test passes alone in Release (2 passed, 198 ms) and in the green full gate
+above. A follow-up for whoever owns that test, not a task here; nothing was skipped or loosened.
+
+**The sibling-repo gate (*Done when* item 9)**
+
+`../tradegame-game` on `main` at `89dfc51`, clean, gated against this worktree with `EngineRoot` pointing at it
+(trailing slash required, or `Directory.Build.props`'s import of `$(EngineRoot)quality/Economicon.props` fails
+restore): `pwsh -NoProfile -File scripts/check.ps1 -Full` **GREEN in 7.6 s** (build 4.2 s, tests 3.3 s, guard
+scan 0.1 s). `git -C ../tradegame-game status --porcelain` printed nothing afterwards, so the game repo built
+and passed against the new engine with no file in it changed, as *Out* requires.
