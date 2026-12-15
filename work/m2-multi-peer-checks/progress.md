@@ -659,3 +659,84 @@ gate filter, two declared public API files, the peered-run golden), all with rea
   and needs no engine work.
 - The two timing tests that go over the fast tier's 3 s limit on a busy PC are still worth a look; they
   predate this goal.
+
+## 2026-12-15 — T8: the multi-peer CI job and the slow-tier run of every shipped scenario
+
+**What changed**
+
+- `.github/peered-scenarios.ps1` (new): walks a folder for `*.json` in ordinal name order, plays each file as
+  every peer count it is given with `econ run --peers`, prints the file, the peer count, the exit code and the
+  elapsed seconds per run, collects every non-zero exit and reports them all at the end. It exits 1 when the
+  folder holds no scenario file, so a job that found none can never pass having compared nothing.
+- `.github/workflows/ci.yml`: a new `multi-peer` job, a matrix of `windows-latest`, `ubuntu-latest` and
+  `macos-latest` (Windows x64, Linux x64, macOS ARM64) with `fail-fast: false`, which builds `econ` in Release
+  and runs the script over `scenarios` at peer counts 2 and 4 with two worker threads. The script finds the
+  files itself, so a scenario shipped later is played with nothing to change in the workflow.
+- `tests/Economicon.Cli.Tests/EveryScenarioAsPeersTests.cs` (new): the job's in-process twin in the slow tier.
+  It discovers every file under the engine's shipped `scenarios/` folder and under TestMod's own scenario
+  folder, and plays each as 2 and as 4 peers through `Program.Run`, asserting exit 0, the peer count, that
+  checkpoints were compared, that every peer agreed, no mismatch, every tick run and no failed claim on any
+  peer. A fast guard test asserts both folders are found non-empty, so the sweep can never silently shrink to
+  nothing.
+- `tests/Economicon.Cli.Tests/ModScenarios.cs` (new): the mod's scenario folder, its file list and its
+  seven-module catalog in one place. `TestModPeersTests` (T6) now calls it instead of holding its own copy; no
+  test of its was removed, renamed or skipped.
+
+**Evidence**
+
+- `pwsh -NoProfile -File scripts/check.ps1` — GREEN in 71.9 s (build 47.4 s, fast tests 22.0 s, guard scan
+  2.4 s), and GREEN in 34.7 s at the commit before the CI half.
+- `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~EveryScenarioAsPeersTests"` — 13 passed,
+  0 failed, 0 skipped, 1 m 23 s (the guard plus 12 sweep cases: 6 scenario files × 2 peer counts).
+- The no-file guard, run locally against an empty folder:
+
+  ```
+  > pwsh -NoProfile -Command "./.github/peered-scenarios.ps1 -Econ src/Economicon.Cli/bin/Release/net10.0/econ.dll -Folder tmp/t8/empty -Peers 2,4 -Threads 2"
+  No scenario file under tmp/t8/empty. A multi-peer job that found none would pass having compared nothing.
+  (exit 1)
+  ```
+
+- The whole sweep, run locally against `scenarios` with the Release build: all eight runs exit 0, ending
+  `Every peered run passed.` with exit 0. Per run, e.g. `Ran 'engine:core-load' as 4 peers at turn delay 2:
+  200 of 200 ticks of 13 systems, seed 1. Pass.` and `Compared 200 checkpoints of every peer's state: they
+  agree.` Times (2 peers / 4 peers): autosave-load 1.6 / 3.0 s, core-load 1.6 / 2.9 s, diag-load 0.2 / 0.2 s,
+  turn-order 0.3 / 0.3 s — 10.1 s for the set on the owner's PC, which is why no scenario size had to be
+  reduced (goal.md, *Risks*).
+- The failure path, run locally at a peer count the CLI refuses (`-Peers 9`): every file is still played,
+  each line reads `exit 2`, the end lists all four as `<file> as 9 peers exited 2`, and the script exits 1.
+  It was first proven by accident before the call moved to command mode: launched with `-File`, `-Peers 2,4`
+  bound as the single value 24 and every run exited 2 with "Cannot run as 24 peers".
+- CI run on the goal branch, the new job green on all three operating systems:
+  https://github.com/tgg12321/economicon/actions/runs/49513476052 — `multi-peer (windows-latest)`,
+  `multi-peer (ubuntu-latest)` and `multi-peer (macos-latest)` all `success`. The run was pushed again
+  afterwards with the PowerShell preference pinned (below), so a later run of the same job is the newest.
+
+**Reasons for the "Notes for review" this change adds** (both files are `open` in
+`quality/protected-paths.txt`, CI):
+
+- `.github/workflows/ci.yml` — the task adds the multi-peer job itself (plan.json T8, criterion 1).
+- `.github/peered-scenarios.ps1` — the job's one script, so all three operating systems run the same loop and
+  the no-file guard can be proven locally rather than only on a push.
+
+**Decisions (routine, one line each)**
+
+- Chose a script in `.github/` over an inline workflow loop: `compare-trails.ps1` is already there as the
+  precedent, one loop serves three systems, and the no-file guard is testable locally (criterion 2).
+- Chose a job of its own over a step of `check`: a peer that drifts on one system is then named by a job, and
+  the gate's own red is never mixed with it.
+- Chose `--threads 2` over the eight some of the files ask for: a hosted runner has four logical CPUs, and the
+  thread sweep already proves a thread count never changes a result.
+- Pinned `$PSNativeCommandUseErrorActionPreference` to `$false`: PowerShell 7.4 made a non-zero native exit
+  under `Stop` a terminating error and the three runners need not share a version; off, one failed run no
+  longer aborts the sweep, so the list at the end names every peer count that drifted.
+- Chose the plain human summary over `--json` in the job log: a reader of the log wants the tick count and the
+  checkpoint verdict in words, and the elapsed line beside it carries the time the *Risks* section asks for.
+- Chose to keep `TestModPeersTests` beside the new sweep rather than fold it in: it holds the mod's scenarios
+  to more than agreement (its own command type from two slots, a peer holding the mod at another version). The
+  catalog literal they shared moved to `ModScenarios`.
+
+**Follow-ups**
+
+- The job builds `econ` with `dotnet build` and runs it on `dotnet`; running the published NativeAOT binary
+  instead would also prove the peer loop in the build games ship as, and needs no engine work.
+- The sweep plays every file at 2 and 4 peers only; the 8-peer ceiling is exercised by the unit tests alone.

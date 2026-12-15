@@ -26,6 +26,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# PowerShell 7.4 turned a non-zero native exit under Stop into a terminating error, and the runners do not
+# all run the same version. Off, so one failed run does not abort the sweep: every file is played and the
+# list at the end names each peer count that drifted.
+$PSNativeCommandUseErrorActionPreference = $false
 
 $scenarios = @(Get-ChildItem -LiteralPath $Folder -File -Filter *.json | Sort-Object -Property Name -CaseSensitive)
 
