@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Text.Json;
 using Economicon.Session;
 using NUnit.Framework;
@@ -18,6 +19,9 @@ public class CallCommandTests
     private const int Ok = 0;
     private const int UsageError = 2;
     private const int EngineError = 3;
+
+    // The refusal a request carrying no token, or not this run's, is answered with (design section 9).
+    private const int Unauthorized = -32001;
 
     // No scenario here splits its work, so the served world is given the one thread that calls it.
     private const string OneThread = "1";
@@ -149,6 +153,30 @@ public class CallCommandTests
             Assert.That(exitCode, Is.EqualTo(EngineError));
             Assert.That(error, Does.Contain("answered").And.Contain(folder));
             Assert.That(output, Is.Empty);
+        });
+    }
+
+    // A refusal the host raises before it runs anything -- a token that is not this run's -- is written and
+    // then the connection ends, so a client reads it only if the host sends what it wrote on its way out. A
+    // client told the pipe broke cannot tell a world that would not have it from a world that is gone.
+    [Test]
+    public void Call_CarryingATokenThatIsNotThisRuns_SaysTheTokenWasWhatWasWrong_AndExitsWithTheEngineCode()
+    {
+        using var scenarios = ScenarioFolder.Create();
+        using var serving = StartServing(scenarios.Write(ChunkedSum), Now);
+        var file = Path.Combine(serving.Folder, ConnectionFile.Name);
+        var thisRuns = File.ReadAllText(file);
+        File.WriteAllText(file, thisRuns.Replace(ControlCaller.TokenOf(serving.Folder), ConnectionFile.NewToken(), StringComparison.Ordinal));
+
+        var exitCode = TheBinary(["call", "world:tick", "--runs", _runs.Path], out var output, out var error);
+
+        // This run's own token goes back before the serve is stopped, which is a request like any other.
+        File.WriteAllText(file, thisRuns);
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(EngineError));
+            Assert.That(error, Does.Contain("token").And.Contain(Unauthorized.ToString(CultureInfo.InvariantCulture)));
+            Assert.That(output, Does.Contain("\"error\""));
         });
     }
 

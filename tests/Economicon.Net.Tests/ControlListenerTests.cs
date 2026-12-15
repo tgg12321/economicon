@@ -14,6 +14,10 @@ public class ControlListenerTests
 {
     private static readonly byte[] Hello = [1, 2, 3, 4];
 
+    // Long enough that a host which closed without draining has closed by the time the client reads, short
+    // enough to stay a fast test: a drain takes microseconds when the client is reading.
+    private static readonly TimeSpan WhileTheClientReadsNothing = TimeSpan.FromMilliseconds(100);
+
     private string _name = string.Empty;
 
     [SetUp]
@@ -87,6 +91,18 @@ public class ControlListenerTests
         Assert.That(read, Is.EqualTo(Hello));
     }
 
+    // A host that closes a connection with bytes the client has not read yet loses them: a named pipe
+    // discards what is left in its buffer, and a socket closed with bytes the host never read is reset
+    // rather than closed, which throws away what the client had not read. A refusal written as the host
+    // lets a client go reaches nobody unless the connection is drained first (progress.md, T13).
+    [Test]
+    public Task Drain_OfAConnectionClosedBeforeTheClientRead_StillDeliversWhatTheHostWrote() =>
+        AssertWhatTheHostWroteArrivesThoughItClosedFirst(ControlListener.Start(_name));
+
+    [Test]
+    public Task Drain_OfALoopbackConnectionClosedBeforeTheClientRead_StillDeliversWhatTheHostWrote() =>
+        AssertWhatTheHostWroteArrivesThoughItClosedFirst(ControlListener.StartOnLoopback());
+
     [Test]
     public void Connect_BeforeAHostStartsAListener_Fails() =>
         Assert.That(async () => await ConnectTo($"pipe://{_name}", millisecondsToWait: 250), Throws.Exception);
@@ -148,6 +164,43 @@ public class ControlListenerTests
     // A pipe keeps its name, while a loopback listener is given a fresh port each time it binds.
     private static IResolveConstraint EndpointThisMachineAloneReaches(string pipeEndpoint) =>
         OperatingSystem.IsWindows() ? Is.EqualTo(pipeEndpoint) : Does.StartWith("tcp://127.0.0.1:");
+
+    // The host writes its last word and closes while the client is reading nothing, and the client comes to
+    // read only once the close is long past. A client that waited for the close instead would wait for a
+    // drain that is waiting for it.
+    private static async Task AssertWhatTheHostWroteArrivesThoughItClosedFirst(ControlListener listener)
+    {
+        using (listener)
+        {
+            var accepted = listener.AcceptAsync(TestContext.CurrentContext.CancellationToken);
+            var read = new byte[Hello.Length];
+            Task closing;
+            await using (var client = await ConnectTo(listener.Endpoint))
+            {
+                var connection = await accepted;
+
+                // Bytes the host never reads, which is what a refusal of a request leaves behind: the rest
+                // of what the client sent is still on its way in as the host gives up on it.
+                await client.WriteAsync(Hello, TestContext.CurrentContext.CancellationToken);
+                await connection.WriteAsync(Hello, TestContext.CurrentContext.CancellationToken);
+                closing = Task.Run(
+                    () =>
+                    {
+                        ControlListener.Drain(connection);
+                        connection.Dispose();
+                    },
+                    TestContext.CurrentContext.CancellationToken);
+
+                await Task.Delay(WhileTheClientReadsNothing, TestContext.CurrentContext.CancellationToken);
+                await client.ReadExactlyAsync(read, TestContext.CurrentContext.CancellationToken);
+            }
+
+            // The client has let go here, which is what a drain reading out a loopback connection waits for.
+            await closing;
+
+            Assert.That(read, Is.EqualTo(Hello));
+        }
+    }
 
     // The client side the tests need; econ call builds the real one (T4).
     private static async Task<Stream> ConnectTo(string endpoint, int millisecondsToWait = 2_000)

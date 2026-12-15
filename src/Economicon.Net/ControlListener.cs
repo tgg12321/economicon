@@ -33,6 +33,11 @@ public sealed class ControlListener : IDisposable
     // usual exchange never waits on the other side's reads. See NewPipeInstance.
     private const int BufferBytes = 4096;
 
+    // How long a drain reads what a client is still sending before it gives up and lets the client go: long
+    // enough for what is already in flight on a loopback connection, short enough that a client which holds
+    // its connection open and reads nothing does not keep the host's thread for that client waiting.
+    private const int WhileAClientIsStillSendingMs = 250;
+
     // One pipe instance is open at a time so the name exists from Start, with no cap on how many clients a
     // host serves over its life; a client that arrives in the moment between one connection and the next
     // instance is told the pipe is busy and retries, which is what NamedPipeClientStream.ConnectAsync does.
@@ -86,6 +91,46 @@ public sealed class ControlListener : IDisposable
         return OperatingSystem.IsWindows() ? StartOnPipe(name) : StartOnLoopback();
     }
 
+    /// <summary>
+    /// Sends what the host wrote to <paramref name="connection"/> on its way before the host closes it, so a
+    /// client reads the last answer or refusal rather than a connection that broke: a named pipe waits for
+    /// the client to read what is still in its buffer, and a socket closes its sending half and reads out
+    /// what the client is still sending, because a socket closed with bytes left unread is reset and a reset
+    /// throws away whatever the client had not read (work/m2-control-api/progress.md, T13). A client that
+    /// neither reads nor lets go is waited for no longer than <see cref="WhileAClientIsStillSendingMs"/> milliseconds.
+    /// </summary>
+    public static void Drain(Stream connection)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+
+        try
+        {
+            connection.Flush();
+            switch (connection)
+            {
+                // A pipe is this listener's Windows side; where the operating system keeps no access rules
+                // on one, the listener binds loopback and the socket case is the only one reached.
+                case NamedPipeServerStream pipe when OperatingSystem.IsWindows():
+                    pipe.WaitForPipeDrain();
+                    break;
+                case NetworkStream socket:
+                    ReadOutWhatIsStillComing(socket);
+                    break;
+                default:
+                    break;
+            }
+        }
+        catch (IOException)
+        {
+            // A client that has had its answer and closed needs nothing drained, and a connection that broke
+            // cannot be drained at all. Either way the host closes it next, which is what it was going to do.
+        }
+        catch (ObjectDisposedException)
+        {
+            // The same, where the serve closed the connection itself to let a client go as it ends.
+        }
+    }
+
     /// <summary>Starts listening on a loopback address, whatever the operating system does with pipes.</summary>
     internal static ControlListener StartOnLoopback()
     {
@@ -121,6 +166,20 @@ public sealed class ControlListener : IDisposable
         _waitingPipe?.Dispose();
         _waitingPipe = null;
         _socket?.Dispose();
+    }
+
+    // The sending half goes first, which tells the client there is nothing more to read once it has read
+    // what is there; then what the client is still sending is read out and dropped, so the close that
+    // follows finds nothing unread and closes rather than resets.
+    private static void ReadOutWhatIsStillComing(NetworkStream connection)
+    {
+        connection.Socket.Shutdown(SocketShutdown.Send);
+        connection.ReadTimeout = WhileAClientIsStillSendingMs;
+        Span<byte> dropped = stackalloc byte[BufferBytes];
+        while (connection.Read(dropped) > 0)
+        {
+            // Everything the client sent after the request that ended the connection goes nowhere.
+        }
     }
 
     [SupportedOSPlatform("windows")]

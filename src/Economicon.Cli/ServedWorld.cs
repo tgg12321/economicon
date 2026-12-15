@@ -216,9 +216,17 @@ internal sealed partial class ServedWorld : IDisposable
         {
             using (client)
             {
-                using var handOver = new HandedOverRequest();
-                using var connection = new ControlConnection(client, _token, MethodsHandedOverBy(handOver));
-                connection.Serve();
+                using (var handOver = new HandedOverRequest())
+                using (var connection = new ControlConnection(client, _token, MethodsHandedOverBy(handOver)))
+                {
+                    connection.Serve();
+                }
+
+                // The host's last word to this client -- an answer, or a refusal of a request it would not
+                // run -- is still on the connection here, and a connection closed with bytes nobody has read
+                // loses them on the loopback transport. Sending it on its way is the difference between a
+                // client reading why it was refused and a client told only that the connection broke.
+                ControlListener.Drain(client);
             }
         }
         catch (Exception lost)

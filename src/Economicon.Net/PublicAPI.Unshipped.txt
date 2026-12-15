@@ -15,4 +15,5 @@ Economicon.Net.LoopbackNetwork
 Economicon.Net.LoopbackNetwork.LoopbackNetwork(int peerCount, int messageByteLimit, int inboxByteCapacity) -> void
 Economicon.Net.LoopbackNetwork.PeerAt(int peer) -> Economicon.Net.ITransport!
 const Economicon.Net.LoopbackNetwork.DefaultInboxByteCapacity = 1048576 -> int
+static Economicon.Net.ControlListener.Drain(System.IO.Stream! connection) -> void
 static Economicon.Net.ControlListener.Start(string! name) -> Economicon.Net.ControlListener!
