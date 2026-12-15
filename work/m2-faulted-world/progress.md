@@ -494,3 +494,83 @@ Follow-ups:
   to tell a slowdown from the load; worth doing once when the PC is quiet, not per task.
 - `econ bench` exits 0 on a run with failed scenarios; only the paired mode uses the exit codes design
   section 9 lists. Worth a look when the bench verb is next touched.
+
+## 2026-12-15 — T8: The run report and the world agree on the fault, and a faulted world is kept nowhere
+
+**What changed.** `ScenarioRun.TheErrorOf` now reads the error off `World.Fault` instead of rebuilding it from
+the log's current system plus a system-to-module scan. The two disagreed: a tick that failed in an engine step
+(the entity bound, the event capacity, a broken rule) faulted the world naming `engine:apply-structural-changes`
+of `engine:entities`, while the report named whichever module's system the log had last entered -
+`testmod:orders` of `testmod:workbench` in the red test. The old `ModuleOf` scan and the separate
+`InvariantThrewException` branch are deleted: the world's own `NewFault` already names a broken rule's
+invariant and its module, which `RunInvariantTests` proves by passing unedited.
+
+A run asked to keep a snapshot of a world that faulted now keeps none and says why (questions.md, A1). Before,
+`Finish` called `WorldSnapshot.Of(_world)`, which a faulted world refuses, so a `WorldFaultedException` escaped
+`Program.Run` instead of the verb exiting 3 with its report. `ScenarioRun.KeptSnapshot` is null when the world
+faulted, the snapshot write is gated on it, and `report.json` gained a tail `snapshot` object
+(`{ "file", "why" }`, `RunReport.Snapshot.cs`) that names the file the run left or the reason there is none.
+`RunCommand.Say` and the `--json` answer read `KeptSnapshot`, so the text, the JSON and the folder agree.
+`docs/formats/report-file.md` documents the new section and the faulted case.
+
+Test-only: `ThrowingModule.BreakingSystem` now throws once rather than on every visit to its tick, so a world
+restored from before the failure can run that tick again (`ModFaultTests`); `ModWorld` takes an `alsoLoading`
+module so a test can load a breaking module beside the mod's own the way a mod is loaded.
+
+**Decisions.**
+- Chose a tail `snapshot` object over moving the head's `run.snapshot` field: the head is written before the
+  first tick, when nothing knows whether the run will fault, and two `RunSnapshotTests` assert it says what was
+  asked for. The tail section is what the run actually left, which is the `bundle` section's precedent.
+- `TheErrorOf` keeps a fallback for a failure with no fault on the world - the session's own gather, record and
+  apply around the tick, where a replay the disk would not take leaves the world untouched. It names the tick
+  and the message and no system. No test covers it: nothing in the repo reaches it, and faking it would mean a
+  broken session rather than a broken world (boundary, not completeness).
+- `--snapshot` on a run whose rule broke now also keeps no snapshot, because a broken rule faults the world
+  too. No test combines the two; the invariant path's own tests (exit code, report, failure bundle) are
+  unchanged and pass unedited.
+
+**Every caller of `Advance`, checked for a catch that runs on after a failure (criterion 4).**
+
+| Caller | Catches? | Verdict |
+|--------|----------|---------|
+| `ScenarioRun.AdvanceTick` (`ScenarioRun.cs`) | yes, `catch (Exception)` at the host boundary | Safe: records the error, flushes the watches and the log, returns false and never advances again. This is the caller criterion 1 fixed. |
+| CLI load scenarios: `AutosaveLoad.cs:131,135,304,378`, `CoreLoadWorlds.cs:154`, `EngineSuite.CommandLoad.cs:88,159`, `EngineSuite.CoreLoad.cs:84,119`, `EngineSuite.CoreLoadInvariants.cs:107,182`, `EngineSuite.cs:309`, `EngineSuite.EntityLoad.cs:80,91`, `EngineSuite.PublishLoad.cs:139,151`, `EngineSuite.ScheduleLoad.cs:91`, `EngineSuite.WatchLoad.cs:118`, `SnapshotQueryLoad.cs:134` | no catch at all (`grep -n "catch"` finds none; the one hit in `AutosaveLoad.cs` is the word in a doc comment) | Safe: a failure leaves the measured body and reaches the bench host. |
+| `ReplayedRun.cs:353` | no catch | Safe: the failure leaves `Replay` to its caller. |
+| `PlaySession.cs:221` | no catch | Safe: `TryAdvance` lets the failure out, and T4 made a later advance of a faulted session refuse. |
+| Bench hosts: `BenchCommand.Measured` (`BenchCommand.cs:296-307`) | yes, `catch (Exception)`, documented as the verb's own boundary | Safe: it abandons that scenario and prints it; each scenario builds its own world (`ACoreLoadWorldFilledToSize`), so no faulted world is ever advanced again. If one were reused, its first `Advance` would be refused loudly naming the fault. |
+| `testmods/TestMod/NightShiftBenchmark.cs:147,158` | no catch | Safe: BenchmarkDotNet's own boundary ends the run. |
+
+No caller advances a world again after a tick failed. The one caller that catches and continues the process -
+`BenchCommand.Measured` - continues with a fresh world, not the broken one.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 47.2s (build 24.1s, fast tests 20.8s, guard
+scan 2.3s). Its three notes are T2's and T3's, with their reasons in those entries; this task added none.
+New tests: `RunFaultTests` (4) -
+`Run_OfAScenarioWhoseSystemThrows_ReportsTheTickSystemAndModuleTheWorldsFaultNames`,
+`Run_OfAScenarioWhoseTickOverranTheEntityBound_ReportsTheEngineStepTheWorldsFaultNames`,
+`Run_WithTheSnapshotOption_OfAScenarioWhoseSystemThrows_ExitsThree_AndKeptNoSnapshot`,
+`Run_WithTheSnapshotOption_OfAScenarioThatHeld_ReportsTheSnapshotItKept`; `ModFaultTests` (3) - the mod's
+world faulting on its loaded system, `Advance` refused naming `failmod:breaking` of `failmod:mod`, and a
+restore from before the failure running the tick on and writing the mod's stores. Unedited and green:
+`RunSnapshotTests`, `RunInvariantTests`, `RunReportTests` (42 passed).
+
+**Looked at.** The shipped module catalog has no module that throws on purpose, but it has one that can
+overrun the entity bound: `engine:core-load` spawns 100,000 entities, so a copy of `scenarios/core-load.json`
+with `maximumEntities` 16 faults the real world through the real verb. `econ run` on it printed
+`Ran 'engine:core-load': 0 of 5 ticks of 13 systems, seed 1. Fail.` then
+`Engine error at tick 0 in system 'engine:apply-structural-changes' of module 'engine:entities': Entity ID
+allocator holds at most 16 live IDs at once...`, and exited 3 - with `--snapshot`, and no
+`World kept as ...` line. Its folder held `commands.ecmd`, `failure.ebun`, `log.jsonl`, `replay.erpl` and
+`report.json` and **no `world.snapshot`**; the report's `errors[0]` was
+`{ tick 0, system "engine:apply-structural-changes", module "engine:entities", <the allocator's message> }`,
+the same tick, step and module the world's own fault names, and its tail
+`snapshot` was `{ "file": null, "why": "The world faulted on tick 0 in 'engine:apply-structural-changes', so
+there was no world to keep" }`. The same verb on `scenarios/diag-load.json --snapshot` printed
+`World kept as world.snapshot`, reported `snapshot: { "file": "world.snapshot", "why": null }`, and
+`econ inspect <that file> --json` answered on it (tick 10, one store, `engine:entity-ids`
+`0x26F2A1148CF52011`). The scratch scenario and both run folders were under `tmp/` and are deleted.
+
+Follow-ups:
+- No shipped module throws on purpose or breaks a rule, so the only fault an `econ run` of a published
+  scenario can reach is an engine bound. A scenario that means to fail would make the faulted paths
+  demonstrable without a hand-edited file; worth one if a later goal needs it.

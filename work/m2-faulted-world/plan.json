@@ -118,7 +118,7 @@
         "An in-process test over TestMod's pack, with a test-only module in the test project making one of its systems throw, shows the world faulted, Advance refused naming that system and its module by its pack:name ID, and a restore from a snapshot taken before the failure letting the world run on"
       ],
       "depends": ["T3", "T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

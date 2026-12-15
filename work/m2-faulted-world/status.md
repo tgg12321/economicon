@@ -1,3 +1,3 @@
-**Now:** Breaking once costs a world nothing: no leftover state, no garbage, the same speed
+**Now:** Done: a failed run names the same break everywhere and keeps no broken world
 **Health:** on-track
-**Updated:** 2026-12-15T15:48:46Z
+**Updated:** 2026-12-15T16:35:00Z
