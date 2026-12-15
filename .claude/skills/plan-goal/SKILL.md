@@ -54,9 +54,8 @@ Input: `work/$ARGUMENTS/goal.md`, written by the owner. Never edit goal.md.
 7. If something technical is still open, choose what the evidence supports, log it in questions.md as an
    assumption (see the work-task skill for the format), note it in the task and carry on. Implementation
    choices are yours unless one carries a significant trade-off (see *Stop for the owner*). Park a question
-   only when it passes the bar in the workflow doc, *Stop for the owner* (a creative choice; a significant
-   trade-off in performance, portability, moddability, multiplayer and determinism, or how the engine works
-   for players, game makers or modders, that is costly to change later; or a guardrail), with the plain
+   only when it passes the bar in the workflow doc, *Stop for the owner* (a creative choice or a guardrail; a
+   costly-to-change trade-off is decided and logged as an `Owner review:` assumption instead), with the plain
    fields the work-task skill gives, and set `blocked_by` on the tasks that need the answer.
 8. Write `work/$ARGUMENTS/status.md` for the owner (workflow doc, *Write for the owner*; e.g. `**Now:**
    Planned in 12 steps; starting with a speed test`). Write it after any questions are parked, so its

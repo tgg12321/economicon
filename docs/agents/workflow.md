@@ -138,9 +138,6 @@ Park a question in `questions.md` and leave the task blocked only when a change 
 
 - make a **game-design or creative decision**: what the game is, its mechanics, content, balance, names, text,
   look or feel. Never decide or suggest these. Implement what the goal says and ask where it is unclear;
-- make a **design decision with a significant trade-off** in performance, portability, moddability,
-  multiplayer and determinism, or how the engine works for players, game makers or modders, **and** would be
-  costly to change later. Bring the options with their consequences and your recommendation;
 - **weaken a check to get green**: delete, skip or loosen a test, suppress an analyzer or lower a rule,
   or switch a setting off because the work does not pass it; or **loosen a performance budget or re-record a
   baseline**, whatever the reason;
@@ -148,9 +145,14 @@ Park a question in `questions.md` and leave the task blocked only when a change 
   `scripts/`, licensing (`LICENSE`, `CLA.md`), a goal's `goal.md`, or the guard's own two lists
   (`quality/protected-paths.txt`, `quality/approved-exceptions.txt`). The guard hook asks the owner before
   any write to them and `check.ps1` is red on a goal branch that changes them;
-- add a package goal.md does not name: a new dependency is a trade-off, and its licence must be
-  AGPL-compatible;
 - change something goal.md lists under *Owner decides*, or depart from the design doc.
+
+**Big trade-offs: decide, log, keep going (owner, 2026-12-15).** The owner does not want work waiting on him
+unless it is a showstopper. A design decision with a significant trade-off that would be costly to change
+later, or a new package goal.md does not name (its licence must be AGPL-compatible), is not parked: research
+it, take your recommended option, and record it in `questions.md` as an assumption whose heading starts
+`A<n> (<task>, <date>): Owner review:` so it stands out when he reads the list. Prefer the option that is
+cheaper to reverse when the evidence is close.
 
 ## Settings and test changes are yours, with a reason
 

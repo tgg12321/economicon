@@ -30,6 +30,9 @@ an unattended session stops them ten minutes later and their work is lost.
 - Where the `codex` skill is available, hand it broad code searches and small, closed checks ("where is X
   used", "does this diff break Y"), and verify what it returns. It is optional: an autopilot session without it
   does the work itself.
+- For searches and fact-gathering that would otherwise pull many files into your context, use the `scout`
+  agent (read-only, cheaper model) and read only the lines it points to. Never use it to decide, review or
+  write code, and never treat its "not found" as proof something is absent; check that yourself.
 - Run `pwsh -NoProfile -File scripts/check.ps1`. If red, making it green is the task. Check the branch's
   CI (`gh run list --branch goal/$ARGUMENTS --limit 3`). Act only on a failed job (cancelled by the hosted
   queue does not count) when no newer run is in progress or green. Reproduce it locally with the failing
@@ -130,11 +133,13 @@ the end.
 **To change it later:** <what would have to be redone>
 ```
 
-**A question only the owner can answer** (a game-design or creative decision; a design decision with a
-significant trade-off in performance, portability, moddability, multiplayer and determinism, or how the
-engine works for players, game makers or modders, that would be costly to change later; weakening a check to
-get green, loosening a performance budget or re-recording a baseline; a process file; a package goal.md does
-not name; something under *Owner decides*; a departure from docs/design): park it.
+A design decision with a significant trade-off that is costly to change later, or a package goal.md does not
+name, is an assumption too: take your recommendation and start its heading `A<n> (<task>, <date>): Owner
+review:` (workflow doc, *Big trade-offs*).
+
+**A question only the owner can answer** (a game-design or creative decision; weakening a check to get green,
+loosening a performance budget or re-recording a baseline; a process file; something under *Owner decides*;
+a departure from docs/design): park it.
 When unsure, ask yourself whether a reasonable owner who doesn't read code would care about the consequence;
 if not, it is an assumption above, not a question. Append to questions.md, the plain fields first (workflow
 doc, *Write for the owner*: no ids, codes, file or code names, design references or jargon):
