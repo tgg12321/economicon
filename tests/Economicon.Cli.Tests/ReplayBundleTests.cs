@@ -27,6 +27,9 @@ public class ReplayBundleTests
     private const long NoRoomAtAll = 1;
     private const int TheTickTooLittleRoomBreaks = 1;
 
+    // A workshop with no room at all breaks its rule on the first widget, which is the run's first tick.
+    private const long NoRoomForTheFirstWidget = 0;
+
     // The tick the throwing module throws on, which is before the workshop's rule would break.
     private const int TheTickTheSystemThrows = 1;
 
@@ -205,6 +208,29 @@ public class ReplayBundleTests
             Assert.That(differed, Does.Contain("at tick 3"));
             Assert.That(differed, Does.Contain("met invariant"));
             Assert.That(differed, Does.Contain("at tick 1"));
+        });
+    }
+
+    /// <summary>
+    /// The bundle of a run whose rule broke in its very first tick, played back. Such a run hashed nothing at
+    /// all - a checkpoint is written as a tick closes and that tick never closed - so its replay holds the
+    /// one unhashed tick the playback has to re-simulate, and the failure still comes back.
+    /// </summary>
+    [Test]
+    public void Replay_OfABundleOfARunThatFailedInItsFirstTick_MeetsTheSameFailure()
+    {
+        TheFailedRunOf(TheWorkshopScenario(), TheCatalog(capacity: NoRoomForTheFirstWidget));
+
+        var exitCode = ReplayTheBundle(TheCatalog(capacity: NoRoomForTheFirstWidget), out var output, out _);
+
+        var answer = JsonDocument.Parse(output).RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ScenarioFailed), output);
+            Assert.That(answer.GetProperty("matched").GetBoolean(), Is.True);
+            Assert.That(answer.GetProperty("tick").GetInt64(), Is.Zero);
+            Assert.That(answer.GetProperty("checkpoints").GetInt32(), Is.Zero, "no tick of it ever closed");
+            Assert.That(answer.GetProperty("differed").ValueKind, Is.EqualTo(JsonValueKind.Null));
         });
     }
 

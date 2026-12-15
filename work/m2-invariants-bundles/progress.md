@@ -1351,3 +1351,99 @@ own words, and this is the goal's own use of it. **T10** added.
 - A failed-claim bundle's replay never re-judges the claim (`met is null && played.FirstDifference is null`
   stands in for it), so `matched:true` for a claim is a state match rather than a re-judgement. That is A9's
   recorded choice, taken because a bundle carries no scenario to judge a claim by.
+
+## T10 - Refuse a bundle whose head disagrees with the run it carries (2026-12-15)
+
+The adversary's one blocking finding: `econ replay` took the ticks to play from the head's `failure tick`, an
+untrusted number that travels *beside* the run rather than inside it. A bundle out of a bug report with that
+one field rewritten to 2,000,000 simulated 2,000,001 ticks (56 s) and printed `differed` - a forged number
+reported as a difference in the run - and at 20,000,000 it never came back.
+
+### The rules the reader now holds to
+
+`FailureBundle.Read` cross-checks the head's own numbers before a chunk is read
+(`RefuseAHeadAtOddsWithItself`, `FailureBundle.Reading.cs`). Each is what the writer always produces:
+
+- `failure tick` is not negative: a run has no tick before 0.
+- `ticks run` is not negative: that is no run.
+- `failure tick <= ticks run`: a run cannot fail at a tick it never reached.
+- for a kind other than `claim`, `failure tick == ticks run`: a broken rule or an engine error stops the tick
+  it is in, so `TicksRun` (`_world.Tick`, `ScenarioRun.cs:103`) is still the failing tick, never one past it.
+  A failed claim is the exception - it does not stop the run, so its tick can be any earlier tick.
+
+Each refusal is a `ByteFormatException` whose `What` is the field and whose message names both numbers, so the
+CLI exits 2 as it does for any damaged bundle.
+
+### Why at read and not at playback
+
+A reader is the only place that sees the head and the run together, and it sees them before anything is
+simulated. The CLI is not the only reader - a mod or a later tool that opens a bundle gets the same guarantee
+without repeating the checks - and the attack the adversary ran left every chunk byte identical, so nothing
+downstream of the head could have caught it. Playback still carries a second bound (below), but a check there
+alone would mean every future caller of `ReplayedRun` re-deriving what a valid head looks like.
+
+### Decision: where to bound a forged failing tick (T10, 2026-12-15)
+
+**Options:**
+- **A, cross-check the head at read.** Costs nothing: both numbers are already parsed. Keeps replay-format
+  knowledge out of the bundle reader. Catches the adversary's exact attack.
+- **B, parse the whole replay at bundle read and check the head against it.** Would also catch a head that
+  disagrees with the *chunks*, but copies the command log a second time on every bundle read and duplicates
+  replay-format knowledge in the bundle reader. Strictly more work than A for the attack at hand.
+- **C, bound playback inside `ReplayedRun`.** Defence in depth: whatever a caller asks for, a playback stops
+  at the run the replay recorded. Does not catch a forged head on its own (a caller may never play).
+**Sources:** measured in this session, not from memory. A run that fails at tick 3 with the default checkpoint
+interval of 100 checkpoints only tick 0, so "ticks run must not exceed the ticks the carried replay recorded"
+(T10's acceptance wording) refuses *valid* bundles; and a bundle written by `econ run` of a scenario whose
+rule breaks at tick 3 reads back `tick=3 ticksRun=3`, not `ticksRun - 1` (also visible in `Bundles.cs`:
+`BrokenRule.Tick` 2, `TicksRun` 2). Both of T10's numeric claims were wrong; the rules above are what the
+writer actually guarantees.
+**Chosen:** A and C. A is the refusal the goal asks for and costs nothing; C makes it impossible for any
+future caller to play past the recording even if a head slips through. B buys nothing A does not.
+
+`ReplayedRun.PlayUpTo` now throws `ArgumentOutOfRangeException` past
+`_checkpoints[^1].Tick + _checkpointInterval` (`TicksTheRecordingHolds`). The bound is the last checkpoint
+plus the interval, not `Ticks - 1`, because `PlayTicks`' whole purpose is to re-simulate the failing tick,
+which was never hashed - with interval 1 the needed bound is exactly one tick past the last checkpoint.
+
+### Evidence
+
+- `fix: refuse a failure bundle whose head disagrees with its run` (63ea76bb): five tests in
+  `FailureBundleRefusalTests` - a negative failure tick, a negative ticks run, a failure past the ticks the run
+  ran, a run that carried on past a broken rule and past an engine error (`[TestCase]` each), and a claim on an
+  earlier tick still reading back. `Bundles.BytesOf` gained an overload taking the failure and ticks run so a
+  test writes a disagreeing head without patching bytes.
+- `fix: stop a playback at the ticks its replay recorded` (47af60fc): `PlayTicks` past the recording refuses
+  without playing a tick; `PlayTicks` to exactly the recording's bound still plays, which is the failing tick
+  a bundle replay must re-simulate.
+- `test: refuse a forged failing tick in a real bundle at once` (9c945baa): the adversary's probe as a test.
+  A bundle `econ run` wrote, with only the head's failing tick rewritten (200,000, and `long.MaxValue - 1`),
+  is refused with exit 2 in 139 ms for both cases, output empty, never `differed`, bounded at 10 s in the test.
+- `test: fuzz the numbers in a bundle's head, not only its bytes` (82b6b9f7): 1,000 generated heads (every
+  kind, both numbers drawn half from around the run and half from the whole `long` range). Measured
+  83-100 reads against 900-917 refusals over three runs, so both sides are real; each read bounded at 1 s and
+  at 8 KiB allocated. Those bounds are measured, not guessed: after one warm-up read, every case allocated
+  2,064-2,448 bytes (the first read of a process pays 134,080 for the read path itself) and the whole sample
+  runs in 134 ms.
+- Fast check GREEN in 54.3 s; the four "Notes for review" are the pre-existing ones with reasons above.
+
+### Looked at it through the CLI
+
+`econ run tmp/t10/claim.json` (a `diag:load` scenario with a hash claim failing at tick 3) wrote a bundle;
+`econ replay` of it as written printed `matched:true ... ticks:4` and exit 0. With byte 59 rewritten - the
+head's failing tick, where the documented layout puts it - the same bundle gave:
+
+```
+Cannot read '...forged-200k.ebun': The failure bundle's failure tick is 200000, and it says the run ran
+6 ticks, so the run never reached that tick.                                           exit=2
+Cannot read '...forged-max.ebun': The failure bundle's failure tick is 9223372036854775806, and it says the
+run ran 6 ticks, so the run never reached that tick.                                   exit=2
+```
+
+No simulation, no `differed`, no `ticks` count out of a forged number. (The wall time of those commands is
+`dotnet run`'s own startup; the refusal itself is the 139 ms the in-process test measures.)
+
+### Follow-ups noticed
+
+- `ReplayCommand.Bundle.cs:83-88` still derives its ticks from the head; it is now safe because the head is
+  checked at read, but a comment there pointing at the reader's rules would save the next reader the trip.

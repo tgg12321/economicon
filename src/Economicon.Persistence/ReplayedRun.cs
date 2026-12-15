@@ -309,11 +309,12 @@ public sealed class ReplayedRun
         return commands;
     }
 
-    // One past the last tick any run the replay could be of played. The recording hashed a checkpoint every
-    // _checkpointInterval ticks and stopped before its next one was due, so its last tick is no further than
-    // that interval past the last checkpoint it took. Nothing beyond is in the replay at all.
+    // One past the last tick any run the replay could be of played. A checkpoint is written as a tick closes,
+    // every _checkpointInterval ticks, so a run that stopped before its next checkpoint was due stopped no
+    // further than that interval past the last checkpoint it took - and a run whose very first tick failed
+    // took none, leaving tick 0 as the one tick to play. Nothing beyond is in the replay at all.
     private long TicksTheRecordingHolds =>
-        _checkpoints.Count == 0 ? 0 : _checkpoints[^1].Tick + _checkpointInterval + 1;
+        (_checkpoints.Count == 0 ? -1 : _checkpoints[^1].Tick) + _checkpointInterval + 1;
 
     private void PlayUpTo(long last)
     {
@@ -327,8 +328,9 @@ public sealed class ReplayedRun
                 last,
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The replay holds no tick past {TicksTheRecordingHolds - 1}: it hashed up to tick "
-                    + $"{Ticks - 1} and checkpointed every {_checkpointInterval} ticks."));
+                    $"The replay holds no tick past {TicksTheRecordingHolds - 1}: it holds "
+                    + $"{_checkpoints.Count} checkpoints, the last at tick {Ticks - 1}, and checkpointed "
+                    + $"every {_checkpointInterval} ticks."));
         }
 
         while (World.Tick <= last && FirstDifference is null)

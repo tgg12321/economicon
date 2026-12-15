@@ -176,3 +176,24 @@ earlier build of this branch exists outside it. This amends A9: the switch it ch
 is what the bundle carries, and 0 is what turns the checks off.
 **To change it later:** two fields in the bundle head and the one property on `ReplayWorldHost`. Bundles
 already written would not read in a build that dropped them, so dropping them means a new format version.
+
+## A11 (T10, 2026-12-15): What a bundle's head may say about its run, since its planned rule was wrong
+**Question:** T10's acceptance asked the reader to refuse a head unless the failure tick is `ticksRun - 1`
+for a kind other than `claim`, and unless `ticksRun` is no larger than the ticks the carried replay recorded.
+Measuring what `econ run` actually writes showed both are false: a run stopped by a failing tick reports
+`TicksRun = _world.Tick`, which is the failing tick itself, not one past it (a bundle of a rule breaking at
+tick 3 reads back `tick=3 ticksRun=3`); and with the default checkpoint interval of 100, a run that stopped at
+tick 3 recorded only the checkpoint at tick 0, so a replay holds far fewer ticks than the run ran. Enforcing
+either as written refuses bundles the writer itself produces. What are the rules, then?
+**Options:** (a) the acceptance as written, which fails on the first valid bundle and whose test would have to
+be written against a fiction; (b) the relation the writer really guarantees: neither number negative,
+`failure tick <= ticks run`, and equality forced for every kind but `claim` (a broken rule or an engine error
+stops the tick it is in; a failed claim does not stop the run at all), with the replay's own bound enforced
+where the replay is actually read, inside `ReplayedRun`.
+**Chosen:** (b). It refuses every forged head the adversary's probe used, including the exact attack
+(`failure tick` alone rewritten), while every bundle `econ run` writes still reads back - which (a) does not.
+The replay bound the acceptance wanted at read time lives in `ReplayedRun.PlayUpTo` instead, bounded by the
+last checkpoint plus the check interval, because a bundle replay must be able to re-simulate the failing tick,
+which was never hashed.
+**To change it later:** one method in the bundle reader (`RefuseAHeadAtOddsWithItself`) and its five tests. A
+stricter rule would refuse bundles written by this build, so tightening it means a new format version.

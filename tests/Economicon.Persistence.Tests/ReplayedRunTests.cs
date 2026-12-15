@@ -30,6 +30,9 @@ public class ReplayedRunTests
     private const long TheTicksTheRecordingAllows = Ticks - 1 + RecordedRuns.CheckpointInterval + 1;
     private const long MoreTicksThanTheRecordingHolds = TheTicksTheRecordingAllows + 1;
 
+    // All a replay of a run that failed in its first tick holds: tick 0, which the run never hashed.
+    private const long TheFailingTickAlone = 1;
+
     [Test]
     public void PlayToTheEnd_OfTheReplayOfARun_MatchesEveryCheckpointOfTheRecording()
     {
@@ -268,6 +271,25 @@ public class ReplayedRunTests
         played.PlayTicks(TheTicksTheRecordingAllows);
 
         Assert.That(played.World.Tick, Is.EqualTo(TheTicksTheRecordingAllows));
+    }
+
+    [Test]
+    public void PlayTicks_OnAReplayOfARunThatFailedInItsFirstTick_PlaysThatTick()
+    {
+        // A run whose very first tick failed hashed nothing at all: a checkpoint is written as a tick closes,
+        // and that tick never closed. Its bundle still asks for tick 0 to be played, so a replay with no
+        // checkpoint is a replay of exactly the tick nobody recorded.
+        var replay = RecordedRuns.ReplayOf(ticks: 0);
+        using var host = new SnapshotHost();
+        var played = ReplayedRun.Of(replay, RecordedRuns.TheTradeModule, RecordedRuns.HostOf(host));
+
+        played.PlayTicks(TheFailingTickAlone);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(replay.Checkpoints, Is.Empty, "a run that failed in tick 0 hashed nothing");
+            Assert.That(played.World.Tick, Is.EqualTo(TheFailingTickAlone), "the tick the world stands at");
+        });
     }
 
     [Test]

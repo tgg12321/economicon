@@ -98,9 +98,10 @@ public sealed partial class FailureBundle
     /// Refuses a head whose numbers describe no run the bundle could carry, before a chunk of it is read.
     /// The head travels beside the run rather than inside it, so a bundle out of a bug report can name a
     /// failing tick the run never reached, and a reader that believes it re-simulates ticks that were never
-    /// recorded. The three rules below are what the writer always holds to: neither number is negative, a
-    /// failure is at a tick the run reached, and a broken rule or an engine error is at the run's last tick,
-    /// because the tick it happened in is the tick the run stopped in.
+    /// recorded. The rules below are what the writer always holds to: neither number is negative, a failure
+    /// is at a tick the run reached, and a broken rule or an engine error is at the tick the run stopped in,
+    /// because a failure of that kind is what stopped it. A failed claim is the exception: it does not stop
+    /// the run, so its tick can be any tick the run reached.
     /// </summary>
     private static void RefuseAHeadAtOddsWithItself(BundledFailure failure, long ticksRun, int headEnd)
     {
