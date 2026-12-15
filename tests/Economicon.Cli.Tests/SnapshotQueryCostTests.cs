@@ -144,7 +144,7 @@ public class SnapshotQueryCostTests
     // into both come from here, so neither is a shape this test invented.
     private static ScenarioRun StartARunOf(ScenarioFile scenario, RunsFolder runs, JobScheduler jobs) =>
         ScenarioRun.Start(
-            scenario, ModuleCatalog.OfTheEngine.Build(scenario), RunFolder.New(runs.Path, TimeProvider.System),
+            scenario, ModuleCatalog.OfTheEngine, RunFolder.New(runs.Path, TimeProvider.System),
             TimeProvider.System, jobs, writesTrace: false, capturesHitches: false);
 
     private static string Listed(double[] milliseconds) =>

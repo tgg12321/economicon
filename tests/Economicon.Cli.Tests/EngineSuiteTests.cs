@@ -115,6 +115,14 @@ public class EngineSuiteTests
     // What the session may add to core-load's median, from goal.md's *Performance*: 50 us in the same run.
     private static readonly TimeSpan TheSessionMayAdd = TimeSpan.FromMicroseconds(50);
 
+    private const string CoreLoadDebugRun = EngineSuite.CoreLoadDebugRunName;
+    private const string CoreLoadInvariants = EngineSuite.CoreLoadInvariantsName;
+    private const string CoreLoadInvariantsOff = EngineSuite.CoreLoadInvariantsOffName;
+
+    // The report's names for what a rule-checking variant's world really held (progress.md, T6).
+    private const string InvariantCount = "invariants";
+    private const string CheckIntervalCount = "checkInterval";
+
     // The report's names for what the measured ticks of command-load really did (progress.md, T10).
     private const string CommandsApplied = "commandsApplied";
     private const string CommandsRejected = "commandsRejected";
@@ -144,7 +152,7 @@ public class EngineSuiteTests
         DiagLoad, ScheduleLoad, EntityLoad, CoreLoad, CommandLoad, CoreLoadInSession, CoreLoadRunReport,
         CoreLoadReplay, WithNoDiagnostics,
         WithCaptureOff, WithCaptureOn, EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName,
-        AutosaveLoad, EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName,
+        AutosaveLoad, EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName, CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff,
     ];
 
     // diag-load's M0 definition and the owner's budget for it (work/m0-diagnostics/goal.md; goal.md,
@@ -307,6 +315,7 @@ public class EngineSuiteTests
                 EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad,
                 LiveQuery, SnapshotQuery,
                 EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName, SpritesLoad, ArtLoad,
+                CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff,
             }));
         Assert.That(Named(scenarios, DiagLoad).WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(Named(scenarios, DiagLoad).MeasuredTicks, Is.EqualTo(MeasuredTicks));
@@ -454,11 +463,13 @@ public class EngineSuiteTests
         Assert.That(exitCode, Is.Zero);
     }
 
-    // A budget is a promise about the tick players get, and that tick does not check which stores a system
-    // touches: the worlds the verb measures are built with the check off, where every test's world has it on
-    // (work/m1-table-stores-hashing/goal.md, *Done when*, item 5).
+    // A budget is a promise about the tick players get, and that tick checks neither which stores a system
+    // touches nor the world's own rules: the worlds the verb measures are built with the one switch of a
+    // debug run off, where every test's world has it on (work/m1-table-stores-hashing/goal.md, *Done when*,
+    // item 5; work/m2-invariants-bundles/goal.md, *Done when*, "On in debug runs"). A scenario that wants
+    // its rules checked asks for a check interval of its own.
     [Test]
-    public void Scenarios_ThatRunAWorld_BuildItNotToCheckStoreAccess()
+    public void Scenarios_ThatRunAWorld_BuildItToCheckNeitherStoreAccessNorItsRules()
     {
         using var engine = new EngineSuite();
         var scenarios = engine.Scenarios();
@@ -470,6 +481,8 @@ public class EngineSuiteTests
         Assert.That(nothingStartedYet, Is.EqualTo(((bool?)null, (bool?)null)));
         Assert.That(engine.DiagLoadChecksStoreAccess, Is.False);
         Assert.That(engine.ScheduleLoadChecksStoreAccess, Is.False);
+        Assert.That(engine.DiagLoadCheckInterval, Is.Zero);
+        Assert.That(engine.ScheduleLoadCheckInterval, Is.Zero);
     }
 
     // The same promise about the other switch a debug run turns on: hashing every store every tick is work no
@@ -518,6 +531,9 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, CommandLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, CoreLoadInSession, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, CoreLoadDebugRun, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, CoreLoadInvariants, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, CoreLoadInvariantsOff, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, WithNoDiagnostics, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, WithCaptureOff, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, WithCaptureOn, new ScenarioBaseline(0, 0, 0));
@@ -951,7 +967,7 @@ public class EngineSuiteTests
             [HashLoadScenario, EntityLoad, CoreLoad, CommandLoad, CoreLoadInSession, CoreLoadRunReport,
                 CoreLoadReplay, WithNoDiagnostics, WithCaptureOff, WithCaptureOn, SweepLoadSolo, SweepLoad,
                 EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad, ArtLoad,
-                EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName];
+                EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName, CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff];
 
         var thatCountNothing = scenarios.Where(
             scenario => !thatCount.Contains(scenario.Name, StringComparer.Ordinal));
@@ -2350,6 +2366,81 @@ public class EngineSuiteTests
         });
     }
 
+    // The goal's *Performance* shape, read off the three scenarios without running them: the same world and
+    // the same ticks as core-load, so the medians of one pass are read against each other, the ten rules'
+    // median held to a tenth over the same world checking none of them, and the off path held to a tenth
+    // over plain core-load (goal.md, *Performance*).
+    [Test]
+    public void Scenarios_TheEnginesSuite_HoldTheRuleCheckingCoreLoadsAtATenthOverTheWorldTheyAreReadAgainst()
+    {
+        using var engine = new EngineSuite();
+
+        var scenarios = engine.Scenarios();
+
+        Assert.Multiple(() =>
+        {
+            foreach (var name in new[] { CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff })
+            {
+                var scenario = Named(scenarios, name);
+                Assert.That(
+                    (scenario.WarmUpTicks, scenario.MeasuredTicks),
+                    Is.EqualTo((CoreLoadWarmUpTicks, CoreLoadMeasuredTicks)), name);
+                Assert.That(
+                    scenario.ParallelWork,
+                    Is.EqualTo(new ParallelWork(CoreLoadThreads, CoreLoadChunkSize, CoreLoadChunkCount)), name);
+                Assert.That(scenario.AllocatedOnOtherThreads?.Invoke(), Is.Zero, name);
+                Assert.That(scenario.BytesAllowedPerTick, Is.Zero, name);
+            }
+
+            // The ten rules are the number the goal's row names, and what they may add is its tenth of the
+            // median the same world measures while it checks no rule.
+            Assert.That(CoreLoadModule.ScenarioFieldBoundInvariants, Is.EqualTo(10));
+            Assert.That(
+                Named(scenarios, CoreLoadInvariants).AddedCostLimit,
+                Is.EqualTo(new AddedCostLimit(CoreLoadDebugRun, PercentOfItsMedian: 10)));
+            Assert.That(Named(scenarios, CoreLoadDebugRun).AddedCostLimit, Is.Null);
+
+            // The off path is the tick players get, so it keeps core-load's own budget as well as the median
+            // half of the tolerance a baseline is read against.
+            Assert.That(
+                Named(scenarios, CoreLoadInvariantsOff).AddedCostLimit,
+                Is.EqualTo(new AddedCostLimit(CoreLoad, PercentOfItsMedian: 10)));
+            Assert.That(
+                Named(scenarios, CoreLoadInvariantsOff).Budget,
+                Is.EqualTo(Named(scenarios, CoreLoad).Budget));
+        });
+    }
+
+    // What each variant's world was really built to do, read off the world its own start made: the debug run
+    // checks every tick and has no rule to check, the goal's scenario checks its ten every tick, and the off
+    // path has the ten registered and checks nothing at all (goal.md, *Performance*). Slow: three worlds of
+    // 100,000 entities, each filled by a hundred ticks of its own churn.
+    [Test]
+    [Category("Slow")]
+    public void Scenarios_TheRuleCheckingCoreLoads_BuildTheirWorldsToCheckWhatTheirNamesSay()
+    {
+        using var engine = new EngineSuite();
+        var scenarios = engine.Scenarios();
+
+        foreach (var name in new[] { CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff })
+        {
+            _ = Named(scenarios, name).Start(new StandingClock());
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                Named(scenarios, CoreLoadDebugRun).Counts?.Invoke(),
+                Is.EqualTo(TheWorldHeld(invariants: 0, checkInterval: 1)));
+            Assert.That(
+                Named(scenarios, CoreLoadInvariants).Counts?.Invoke(),
+                Is.EqualTo(TheWorldHeld(CoreLoadModule.ScenarioFieldBoundInvariants, checkInterval: 1)));
+            Assert.That(
+                Named(scenarios, CoreLoadInvariantsOff).Counts?.Invoke(),
+                Is.EqualTo(TheWorldHeld(CoreLoadModule.ScenarioFieldBoundInvariants, checkInterval: 0)));
+        });
+    }
+
     // Every number of the scenario is one the suite passes in: its load is core-load's plus the module's
     // own thousand commands and ten thousand events a tick, its ticks are core-load's so the two medians are
     // read against each other, and its allowance over core-load is the epic's millisecond (goal.md,
@@ -2650,4 +2741,14 @@ public class EngineSuiteTests
 
     private static BenchmarkScenario Named(BenchmarkScenario[] scenarios, string name) =>
         scenarios.Single(scenario => string.Equals(scenario.Name, name, StringComparison.Ordinal));
+
+    // What a rule-checking variant's report says its world held once the variant has started: the entities
+    // its fill left, the rules it registered and how many ticks apart it checks them.
+    private static Dictionary<string, long> TheWorldHeld(int invariants, int checkInterval) =>
+        new(StringComparer.Ordinal)
+        {
+            [LiveEntityCount] = CoreLoadModule.ScenarioEntities,
+            [InvariantCount] = invariants,
+            [CheckIntervalCount] = checkInterval,
+        };
 }

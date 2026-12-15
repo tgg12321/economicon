@@ -92,7 +92,7 @@ public sealed partial class WorldBuilder
                 $"A world's chunk size must be 1 element or more, not {ChunkSize}."));
         }
 
-        RefuseHashIntervalsNoWorldCanHave();
+        RefuseIntervalsNoWorldCanHave();
 
         if (StartingEntityRows < 0)
         {
@@ -127,8 +127,15 @@ public sealed partial class WorldBuilder
         RefuseACommandQueueNoWorldCanHave();
     }
 
-    private void RefuseHashIntervalsNoWorldCanHave()
+    // How often the world checks its rules, records its checkpoints and hashes a store.
+    private void RefuseIntervalsNoWorldCanHave()
     {
+        if (CheckInterval is < 0)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world's check interval is a number of ticks, 0 for one that never checks, not {CheckInterval}."));
+        }
+
         if (CheckpointInterval < 1)
         {
             throw new WorldLoadException(FormattableString.Invariant(

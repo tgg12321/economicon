@@ -145,6 +145,7 @@ public class HelpCommandTests
         Assert.That(formats, Is.EqualTo(new[]
         {
             ("commands.ecmd", CommandLogWriter.Format, "docs/formats/command-log-file.md"),
+            ("failure.ebun", FailureBundleWriter.Format, "docs/formats/failure-bundle-file.md"),
             ("replay.erpl", ReplayWriter.Format, "docs/formats/replay-file.md"),
             ("report.json", RunReport.Format, "docs/formats/report-file.md"),
             ("scenario file", ScenarioFile.Format, "docs/formats/scenario-file.md"),
@@ -247,6 +248,32 @@ public class HelpCommandTests
 
         Assert.That(means, Does.Contain("engine version").And.Contain("module list"));
     }
+
+    /// <summary>
+    /// <c>econ replay</c> takes a failure bundle as well as a replay, so help says so where a reader looks
+    /// for what the verb takes, and says what each end of a bundled failure leaves the shell: the failure
+    /// coming back as it did, and the engine error that was bundled.
+    /// </summary>
+    [Test]
+    public void Help_WithJson_SaysReplayAlsoPlaysAFailureBundleBack()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        var replay = TheVerbNamed(output, "replay");
+        var failed = MeansOf(replay, ExitCode.ScenarioFailed);
+        Assert.Multiple(() =>
+        {
+            Assert.That(replay.GetProperty("takes").GetString(), Does.Contain("bundle"));
+            Assert.That(replay.GetProperty("summary").GetString(), Does.Contain("bundle"));
+            Assert.That(failed, Does.Contain("bundle"));
+            Assert.That(MeansOf(replay, ExitCode.EngineError), Does.Contain("bundle"));
+        });
+    }
+
+    private static string MeansOf(JsonElement verb, int code) => verb.GetProperty("exitCodes")
+        .EnumerateArray()
+        .Single(entry => entry.GetProperty("code").GetInt32() == code)
+        .GetProperty("means").GetString()!;
 
     private static JsonElement TheVerbNamed(string json, string verb) => VerbsOf(json)
         .Single(entry => string.Equals(entry.GetProperty("name").GetString(), verb, StringComparison.Ordinal));

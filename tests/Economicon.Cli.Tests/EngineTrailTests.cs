@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Economicon.Core;
-using Economicon.Core.Tests;
+using Economicon.Testing;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;

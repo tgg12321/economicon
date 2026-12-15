@@ -11,7 +11,9 @@ namespace Economicon.Sim.Tests;
 /// A world of the <c>core-load</c> module, with whatever module a caller wants beside it, built the way the
 /// benchmark suite builds one: its tables start at the rows they hold, its command buffer at the commands a
 /// tick records, and every store is hashed every tick. It makes a scheduler of its own unless the caller
-/// hands it a pool several worlds share, which stays the caller's to dispose.
+/// hands it a pool several worlds share, which stays the caller's to dispose. It checks its systems' store
+/// access unless the caller says otherwise, and takes a check interval for a caller that wants one whatever
+/// that switch says.
 /// </summary>
 internal sealed class CoreLoadWorld : IDisposable
 {
@@ -21,7 +23,8 @@ internal sealed class CoreLoadWorld : IDisposable
 
     internal CoreLoadWorld(
         CoreLoadModule module, int threads, int chunkSize, int hashTicks = 128, ulong seed = 1,
-        JobScheduler? sharedJobs = null, IReadOnlyList<IModule>? beside = null, int timedTicks = 1)
+        JobScheduler? sharedJobs = null, IReadOnlyList<IModule>? beside = null, int timedTicks = 1,
+        bool checksStoreAccess = true, int? checkInterval = null)
     {
         _ownJobs = sharedJobs is null ? new JobScheduler(threads) : null;
         _log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
@@ -40,6 +43,8 @@ internal sealed class CoreLoadWorld : IDisposable
             StartingEntityCommands = module.ChurnPerTick,
             TimedTickCapacity = timedTicks,
             HashTickCapacity = hashTicks,
+            ChecksStoreAccess = checksStoreAccess,
+            CheckInterval = checkInterval,
         }.Build();
         Module = module;
     }

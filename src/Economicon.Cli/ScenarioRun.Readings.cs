@@ -30,32 +30,8 @@ internal sealed partial class ScenarioRun
     /// </summary>
     public PlaySession Session => _played.Session;
 
-    /// <summary>
-    /// Whether the run held: no engine error stopped a tick, and every claim the scenario made was reached
-    /// and true.
-    /// </summary>
-    public bool Passed => _errors.Count == 0 && _claims.Held;
-
     /// <summary>The claims the scenario made, as far as the run has answered them.</summary>
     public ReadOnlySpan<JudgedAssertion> Claims => _claims.All;
-
-    /// <summary>How many of the scenario's claims did not hold.</summary>
-    public int FailedClaims
-    {
-        get
-        {
-            var failed = 0;
-            foreach (var claim in _claims.All)
-            {
-                if (!claim.Held)
-                {
-                    failed++;
-                }
-            }
-
-            return failed;
-        }
-    }
 
     /// <summary>What a whole tick of the run took, tick after tick: the readings the report's three numbers come off.</summary>
     public TickTimes WholeTickTimes => _tickTimes;

@@ -66,7 +66,7 @@ internal static class ReplayFormat
     internal const int SnapshotChunkSizeBytes = 256 * 1024;
 
     /// <summary>How many bytes a chunk takes before its own: its kind and its length.</summary>
-    internal const int ChunkHeaderBytes = sizeof(byte) + sizeof(uint);
+    internal const int ChunkHeaderBytes = FileChunks.HeaderBytes;
 
     /// <summary>How many bytes a checkpoint chunk carries: the tick and the hash of it.</summary>
     internal const int CheckpointBytes = sizeof(long) + sizeof(ulong);

@@ -144,19 +144,26 @@ internal static class Verbs
         new(
             "replay",
             "Plays a recorded run back from its replay file alone and holds it to the state hash of every "
-                + "checkpoint the recording took, saying the first tick whose hash differs.",
-            "<replay>",
+                + "checkpoint the recording took, saying the first tick whose hash differs. Given the failure "
+                + "bundle a failed run wrote, plays that run's failure back instead and says whether the same "
+                + "failure came back.",
+            "<replay or bundle>",
             [
                 VerbOption.Alone("--json", "Print what the playback found as JSON instead of as text."),
                 new("--threads", "count", "How many threads the systems may split their work across."),
             ],
             [
                 VerbExit.Ok("every checkpoint the recording holds was compared and every hash was equal"),
-                new(ExitCode.ScenarioFailed, "a checkpoint's hash differs, or one of them is at no tick this world hashes"),
+                new(
+                    ExitCode.ScenarioFailed,
+                    "a checkpoint's hash differs, or one of them is at no tick this world hashes; of a "
+                        + "bundle, the failure in it came back, or it did not come back the same way"),
                 VerbExit.UsageError(
-                    "a usage error: an unknown option, a replay this build cannot read, or one recorded on "
-                        + "another engine version or another module list, which means nothing here"),
-                VerbExit.EngineError("a system threw while the replay played back; the message says where"),
+                    "a usage error: an unknown option, a replay or bundle this build cannot read, or one "
+                        + "recorded on another engine version or another module list, which means nothing here"),
+                VerbExit.EngineError(
+                    "a system threw while the replay played back; the message says where. Of a bundle, the "
+                        + "engine error it holds came back as it was recorded"),
             ],
             (options, host) => ReplayCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
         new(
@@ -194,10 +201,12 @@ internal static class Verbs
                     "Log every change a system makes to this state, once per query watched."),
             ],
             [
-                VerbExit.Ok("every claim the scenario made held"),
-                new(ExitCode.ScenarioFailed, "a claim the scenario made did not hold"),
+                VerbExit.Ok("every claim the scenario made held and the world kept every rule it is held to"),
+                new(
+                    ExitCode.ScenarioFailed,
+                    "a claim the scenario made did not hold, or the world broke a rule; the report says which"),
                 VerbExit.UsageError(TheCommandLineWasWrong),
-                VerbExit.EngineError("a system threw while the world ticked; the report says where"),
+                VerbExit.EngineError("a system or an invariant threw while the world ticked; the report says where"),
             ],
             (options, host) => RunCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
         new(
@@ -218,10 +227,13 @@ internal static class Verbs
                 VerbOption.Alone("--trace", "Write each world's trace.json as well, holding every zone of every tick."),
             ],
             [
-                VerbExit.Ok("every world held: every claim of every seed was true"),
-                new(ExitCode.ScenarioFailed, "a claim did not hold in at least one world; the report says which seeds"),
+                VerbExit.Ok("every world held: every claim of every seed was true and every rule was kept"),
+                new(
+                    ExitCode.ScenarioFailed,
+                    "a claim did not hold or a rule broke in at least one world; the report says which seeds"),
                 VerbExit.UsageError(TheCommandLineWasWrong),
-                VerbExit.EngineError("a system threw while one of the worlds ticked; that world's report says where"),
+                VerbExit.EngineError(
+                    "a system or an invariant threw while one of the worlds ticked; that world's report says where"),
             ],
             (options, host) => SweepCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
     ];
@@ -230,6 +242,7 @@ internal static class Verbs
     public static IReadOnlyList<FileFormat> Formats { get; } =
     [
         new("commands.ecmd", CommandLogWriter.Format, "docs/formats/command-log-file.md"),
+        new("failure.ebun", FailureBundleWriter.Format, "docs/formats/failure-bundle-file.md"),
         new("replay.erpl", ReplayWriter.Format, "docs/formats/replay-file.md"),
         new("report.json", RunReport.Format, "docs/formats/report-file.md"),
         new("scenario file", ScenarioFile.Format, "docs/formats/scenario-file.md"),

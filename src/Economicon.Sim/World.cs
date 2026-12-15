@@ -20,6 +20,7 @@ public sealed partial class World
     private const string EnginePack = "engine";
 
     private readonly Schedule _schedule;
+    private readonly Invariants _invariants;
     private readonly WorldStores _stores;
 
     // How many ticks apart each store is hashed between checkpoints, one for each store in the order the
@@ -55,6 +56,7 @@ public sealed partial class World
 
     internal World(
         Schedule schedule,
+        Invariants invariants,
         WorldStores stores,
         int[] storeHashIntervals,
         WorldPublications publications,
@@ -69,6 +71,7 @@ public sealed partial class World
         WorldBuilder built)
     {
         _schedule = schedule;
+        _invariants = invariants;
         _stores = stores;
         _publications = publications;
         _access = access;
@@ -82,6 +85,7 @@ public sealed partial class World
         _jobs = built.Jobs;
         ChunkSize = built.ChunkSize;
         TimedTickCapacity = built.TimedTickCapacity;
+        CheckInterval = built.CheckIntervalOfTheWorld;
         _times = new long[schedule.Count * built.TimedTickCapacity];
         Seed = built.Seed;
         Log = built.Log;
@@ -160,39 +164,6 @@ public sealed partial class World
     /// <paramref name="order"/> is negative or is not under <see cref="SystemCount"/>.
     /// </exception>
     public NamespacedId GetModule(int order) => _schedule.RegistrationAt(InRunOrder(order)).Module;
-
-    /// <summary>The store a module registered under <paramref name="id"/>.</summary>
-    /// <exception cref="ArgumentException">No module registered a store under <paramref name="id"/>.</exception>
-    public IStateStore GetStore(NamespacedId id) =>
-        _stores.Find(id) ?? throw new ArgumentException($"The world has no store '{id}'.", nameof(id));
-
-    /// <summary>
-    /// How many stores the world holds: every table and component its modules registered, and its own store
-    /// of entity IDs. Whatever lists a world's state walks them by <see cref="GetStore(int)"/>.
-    /// </summary>
-    public int StoreCount => _stores.All.Length;
-
-    /// <summary>
-    /// The store at <paramref name="order"/>, which is ordinal ID order whatever order the modules
-    /// registered them in, so the same number names the same store in every run and on every machine. It is
-    /// also the order of the <see cref="HashTrail"/>'s entries, and the order a snapshot lists the stores
-    /// in, so a snapshot needs no closed hash tick to find them.
-    /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="order"/> is negative or is not under <see cref="StoreCount"/>.
-    /// </exception>
-    public IStateStore GetStore(int order)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(order);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(order, StoreCount);
-        return _stores.All[order];
-    }
-
-    /// <summary>
-    /// Whether the world fails a system that touches a store it did not declare: what its host built it
-    /// with (<see cref="WorldBuilder.ChecksStoreAccess"/>).
-    /// </summary>
-    public bool ChecksStoreAccess => _access.Checks;
 
     /// <summary>How many tunables the world's modules registered.</summary>
     public int TunableCount => _tunables.Count;

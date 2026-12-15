@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 using Economicon.Sim;
@@ -57,9 +57,10 @@ public class RunReportTests
     private static readonly string[] TheReportTheLogAndTheCommands =
         ["commands.ecmd", "log.jsonl", "replay.erpl", "report.json"];
 
-    // The files a run that was asked for a trace leaves, in ordinal order of their names.
-    private static readonly string[] TheReportTheLogTheCommandsAndTheTrace =
-        ["commands.ecmd", "log.jsonl", "replay.erpl", "report.json", "trace.json"];
+    // The files a run that failed and was asked for a trace leaves, in ordinal order of their names: a run
+    // that failed bundles its first failure as well (work/m2-invariants-bundles, T8).
+    private static readonly string[] TheFilesOfARunThatBrokeWithATrace =
+        ["commands.ecmd", "failure.ebun", "log.jsonl", "replay.erpl", "report.json", "trace.json"];
 
     // The engine's diagnostics load: ten systems, each a hundredth of the load (DiagModule).
     private static readonly string[] DiagLoadModule = ["diag:load 1.0.0"];
@@ -351,7 +352,7 @@ public class RunReportTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(FilesOfTheRun(), Is.EqualTo(TheReportTheLogTheCommandsAndTheTrace));
+            Assert.That(FilesOfTheRun(), Is.EqualTo(TheFilesOfARunThatBrokeWithATrace));
             Assert.That(() => TheRunsFile("report.json"), Throws.Nothing);
             Assert.That(() => TheRunsFile("trace.json"), Throws.Nothing);
             Assert.That(() => TheLogLines(), Throws.Nothing);

@@ -25,11 +25,13 @@ internal static class RunCommand
         }
 
         ScenarioFile scenario;
-        IModule[] modules;
         try
         {
             scenario = ScenarioFile.ReadFrom(line.Options.Scenario);
-            modules = catalog.Build(scenario);
+
+            // Looked up and not made: a scenario naming a module the catalog has not is refused before a
+            // run folder exists, and the run then builds a module of its own for every world it plays.
+            catalog.RefuseWhatItHasNot(scenario);
         }
         catch (InvalidOperationException refused)
         {
@@ -37,18 +39,18 @@ internal static class RunCommand
             return ExitCode.UsageError;
         }
 
-        return RunTheScenario(scenario, modules, line, output, error, time);
+        return RunTheScenario(scenario, catalog, line, output, error, time);
     }
 
     private static int RunTheScenario(
-        ScenarioFile scenario, IModule[] modules, RunCommandLine line, TextWriter output, TextWriter error,
+        ScenarioFile scenario, ModuleCatalog catalog, RunCommandLine line, TextWriter output, TextWriter error,
         TimeProvider time)
     {
         var shared = line.Options;
         using var jobs = new JobScheduler(
             shared.JobThreads ?? scenario.Settings.WorkerThreads ?? JobThreads.Default);
         var folder = RunFolder.New(shared.RunsFolder, time);
-        var run = TheRunStarted(scenario, modules, folder, time, jobs, line, error);
+        var run = TheRunStarted(scenario, catalog, folder, time, jobs, line, error);
         if (run is null)
         {
             return ExitCode.UsageError;
@@ -82,13 +84,13 @@ internal static class RunCommand
     // own modules, a claim or a watch on state the world has not, an order the world cannot take. Each
     // message already names the file or the query and the part of it that is wrong.
     private static ScenarioRun? TheRunStarted(
-        ScenarioFile scenario, IModule[] modules, RunFolder folder, TimeProvider time, JobScheduler jobs,
+        ScenarioFile scenario, ModuleCatalog catalog, RunFolder folder, TimeProvider time, JobScheduler jobs,
         RunCommandLine line, TextWriter error)
     {
         try
         {
             return ScenarioRun.Start(
-                scenario, modules, folder, time, jobs, line.Options.WritesTrace,
+                scenario, catalog, folder, time, jobs, line.Options.WritesTrace,
                 line.Options.CapturesHitches, line.KeepsSnapshot, line.Watches, line.From);
         }
         catch (WorldLoadException cannotLoad)
@@ -122,6 +124,7 @@ internal static class RunCommand
 
         SayWhatTheWatchesSaw(run.Watches, output);
         SayWhatDidNotHold(run, scenario.Settings.PageSize, output);
+        SayWhatWasBroken(run, scenario.Settings.PageSize, output);
         foreach (var error in run.Errors)
         {
             var where = FormattableString.Invariant(
@@ -179,6 +182,28 @@ internal static class RunCommand
         {
             output.WriteLine(FormattableString.Invariant(
                 $"{failed} of {run.Claims.Length} claims did not hold, {int.Min(failed, pageSize)} of them listed."));
+        }
+    }
+
+    // Bounded as the claims are: a page of the rules the world broke and then how many there were in all.
+    // Every one of them is in report.json whatever is printed.
+    private static void SayWhatWasBroken(ScenarioRun run, int pageSize, TextWriter output)
+    {
+        var broken = run.BrokenRules;
+        for (var i = 0; i < broken.Count && i < pageSize; i++)
+        {
+            var failure = broken[i];
+            var where = failure.Source == failure.Invariant
+                ? FormattableString.Invariant($"of module '{failure.Module}'")
+                : FormattableString.Invariant($"in '{failure.Source}' of module '{failure.Module}'");
+            output.WriteLine(FormattableString.Invariant(
+                $"Rule '{failure.Invariant}' {where} broke on tick {failure.Tick}: {failure.Message}"));
+        }
+
+        if (broken.Count > pageSize)
+        {
+            output.WriteLine(FormattableString.Invariant(
+                $"{broken.Count} rules broke, {pageSize} of them listed."));
         }
     }
 

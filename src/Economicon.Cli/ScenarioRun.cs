@@ -35,6 +35,8 @@ internal sealed partial class ScenarioRun : IDisposable
     private const int SnapshotChunkBytes = 256 * 1024;
 
     private readonly ScenarioFile _scenario;
+    private readonly ModuleCatalog _catalog;
+    private readonly JobScheduler _jobs;
     private readonly TimeProvider _time;
     private readonly long _timestampFrequency;
     private readonly bool _writesTrace;
@@ -59,12 +61,14 @@ internal sealed partial class ScenarioRun : IDisposable
     private readonly RunMetrics _metricsOfTheRun;
 
     private ScenarioRun(
-        ScenarioFile scenario, RunFolder folder, TimeProvider time, bool writesTrace, bool capturesHitches,
-        bool keepsSnapshot, int workerThreads, FileStream logFile, JsonLinesLog log, MetricSampler metrics,
-        Profiler profiler, World world, ScenarioAssertions claims, RunWatches? watches,
+        ScenarioFile scenario, ModuleCatalog catalog, RunFolder folder, TimeProvider time, bool writesTrace,
+        bool capturesHitches, bool keepsSnapshot, JobScheduler jobs, FileStream logFile, JsonLinesLog log,
+        MetricSampler metrics, Profiler profiler, World world, ScenarioAssertions claims, RunWatches? watches,
         PlayedWorld played, ScriptedCommands scripted)
     {
         _scenario = scenario;
+        _catalog = catalog;
+        _jobs = jobs;
         _claims = claims;
         _watches = watches;
         _scripted = scripted;
@@ -90,7 +94,7 @@ internal sealed partial class ScenarioRun : IDisposable
         _metricsOfTheRun = RunMetrics.Over(_metrics);
         _reportFile = folder.CreateFile(RunFiles.Report);
         _report = RunReport.Opened(
-            _reportFile, scenario, folder, writesTrace, keepsSnapshot, workerThreads);
+            _reportFile, scenario, folder, writesTrace, keepsSnapshot, jobs.ThreadCount);
         _hitches = capturesHitches
             ? new HitchCapture(
                 folder.CreateFile(RunFiles.Hitches, FileAccess.ReadWrite),
@@ -125,7 +129,8 @@ internal sealed partial class ScenarioRun : IDisposable
     /// among them, two share an ID, their constraints form a cycle, or one threw while it registered.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// A claim of the scenario names state the world does not have (<see cref="ScenarioAssertions.Over"/>),
+    /// The scenario names a module the catalog has not or names one at another version
+    /// (<see cref="ModuleCatalog.Build"/>), a claim of the scenario names state the world does not have (<see cref="ScenarioAssertions.Over"/>),
     /// or an order it scripts names a command type the world has not or carries bytes that are not that
     /// type's input (<see cref="ScriptedCommands.Over"/>).
     /// </exception>
@@ -134,16 +139,18 @@ internal sealed partial class ScenarioRun : IDisposable
     /// </exception>
     /// <exception cref="IOException">The run folder already holds a file of one of the run's names.</exception>
     public static ScenarioRun Start(
-        ScenarioFile scenario, IModule[] modules, RunFolder folder, TimeProvider time, JobScheduler jobs,
+        ScenarioFile scenario, ModuleCatalog catalog, RunFolder folder, TimeProvider time, JobScheduler jobs,
         bool writesTrace, bool capturesHitches, bool keepsSnapshot = false,
         IReadOnlyList<StateQuery>? watches = null, long watchesFrom = 0)
     {
         ArgumentNullException.ThrowIfNull(scenario);
-        ArgumentNullException.ThrowIfNull(modules);
+        ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(jobs);
 
+        // The catalog is kept: a run that fails builds its world again from it to bundle the failure.
+        var modules = catalog.Build(scenario);
         var logFile = folder.CreateFile(RunFiles.Log);
         var log = new JsonLinesLog(logFile, world: 1, LogLevel.Information);
         var metrics = new MetricSampler(TheLatestTickAlone);
@@ -155,11 +162,10 @@ internal sealed partial class ScenarioRun : IDisposable
             var builder = TheWorldBuilderOf(scenario, modules, time, jobs, log, metrics, profiler);
             var world = builder.Build();
 
-            // Before the report: a scenario claiming state the world has not is a scenario that cannot run,
-            // and its folder holds its log alone, as one whose modules cannot build a world does.
+            // Both before the report: a scenario claiming state the world has not, or scripting an order the
+            // world cannot take, is a scenario that cannot run, and its folder holds its log alone.
             var claims = ScenarioAssertions.Over(scenario, world);
-            var watching = RunWatches.Over(
-                world, log, watches ?? [], watchesFrom, scenario.Settings.PageSize);
+            var watching = RunWatches.Over(world, log, watches ?? [], watchesFrom, scenario.Settings.PageSize);
             var scripted = ScriptedCommands.Over(scenario, world);
 
             // After the world, because the log's header names the command types the world's modules
@@ -168,7 +174,7 @@ internal sealed partial class ScenarioRun : IDisposable
             try
             {
                 return new ScenarioRun(
-                    scenario, folder, time, writesTrace, capturesHitches, keepsSnapshot, jobs.ThreadCount,
+                    scenario, catalog, folder, time, writesTrace, capturesHitches, keepsSnapshot, jobs,
                     logFile, log, metrics, profiler, world, claims, watching, played, scripted);
             }
             catch
@@ -206,19 +212,20 @@ internal sealed partial class ScenarioRun : IDisposable
         {
             _played.PlayOneTick();
         }
-        catch (Exception failure)
+        catch (InvariantFailedException broke)
         {
-            // The load boundary a host has around a module's code, as WorldBuilder has around Register: what
-            // a system of the engine or of a mod threw is this run's engine error, named with where it
-            // happened, and never a stack trace a shell has to read. The log is put on its file here, so
-            // every line the failed tick wrote is in it.
-            _errors.Add(TheErrorOf(tick, failure));
-
-            // After the error, which reads the system the log carries, and before the flush: the
-            // changes the failed tick made are in the log with every line it wrote.
+            // A rule the world was given is broken, which is a failed check and not an engine error: the run
+            // exits 1 and the report lists every rule that check found broken. An overflow arrives here too,
+            // as the engine's own rule. The log is flushed on this path as it is on the error path, so every
+            // line the failed tick wrote is in the file.
+            _brokenRules.AddRange(broke.Failures);
             _watches?.TickClosed();
             _log.Flush();
             return false;
+        }
+        catch (Exception failure)
+        {
+            return TheFailedTick(tick, failure);
         }
 
         var closed = _time.GetTimestamp();
@@ -259,6 +266,10 @@ internal sealed partial class ScenarioRun : IDisposable
         // Before the report, so a reader that opens the report and then the replay or the command log it
         // names finds every command of every tick the report counts.
         _played.FlushTheReplay();
+
+        // After the replay and before the report: the bundle is made out of the replay the run just wrote,
+        // and the report says which bundle the run left and what making it cost.
+        BundleTheFirstFailure();
         _report.EndTheHashTrail();
         _report.Pass(Passed);
         _report.Assertions(_claims);
@@ -267,7 +278,10 @@ internal sealed partial class ScenarioRun : IDisposable
         _report.TickTimes(_tickTimes);
         _report.Systems(_world, _systemTimes);
         _report.Metrics(_metricsOfTheRun);
+        _report.Invariants(_world);
+        _report.BrokenRules(_brokenRules);
         _report.Errors(_errors);
+        _report.Bundle(_bundle);
         _report.Hitches(_hitches);
         _report.Close();
 
@@ -285,10 +299,12 @@ internal sealed partial class ScenarioRun : IDisposable
             WorldSnapshot.Of(_world).WriteTo(snapshotFile, SnapshotChunkBytes);
         }
 
-        // An engine error is the heavier answer: a run that broke says so, whatever its claims came to.
+        // An engine error is the heavier answer: a run that broke says so, whatever its claims came to. A
+        // broken rule is a failed check, which is the same code as a claim that did not hold (design
+        // section 9).
         return _errors.Count > 0
             ? ExitCode.EngineError
-            : _claims.Held ? ExitCode.Ok : ExitCode.ScenarioFailed;
+            : Passed ? ExitCode.Ok : ExitCode.ScenarioFailed;
     }
 
     // The log before the stream it writes: its own thread ends once every line is in the stream.
@@ -331,6 +347,10 @@ internal sealed partial class ScenarioRun : IDisposable
             Jobs = jobs,
             ChunkSize = ChunkSize,
             MaximumLiveEntityIds = scenario.Settings.MaximumEntities,
+
+            // The scenario's own interval where it named one, and otherwise nothing, so the engine's switch
+            // decides: a run checks its world's rules exactly where it checks what its systems touch.
+            CheckInterval = scenario.Settings.CheckInterval,
 
             // Sized for every entity the scenario says its world may hold, in every archetype and in one
             // tick's commands: a tick that grows a table or a command buffer allocates, and a tick of a
