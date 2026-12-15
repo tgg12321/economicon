@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 
@@ -30,6 +30,10 @@ namespace Economicon.Cli;
 /// The first engine error, where it met one: a sweep is read to find the world that broke, so the summary
 /// says what broke without opening that world's report.
 /// </param>
+/// <param name="Bundle">
+/// The bundle this world left, as its own folder names it, or null where every tick of it held: a sweep is
+/// read to find the seed that breaks, and the bundle is what is opened next.
+/// </param>
 internal sealed record SweptWorld(
     ulong Seed,
     string Folder,
@@ -40,7 +44,8 @@ internal sealed record SweptWorld(
     BrokenRule? Broken,
     long Checks,
     int Errors,
-    RunError? Error)
+    RunError? Error,
+    string? Bundle)
 {
     /// <summary>The world as it stands once its run has finished.</summary>
     public static SweptWorld Of(ulong seed, ScenarioRun run)
@@ -52,6 +57,6 @@ internal sealed record SweptWorld(
             seed, run.Folder.Path, run.Passed,
             run.FinalHash?.ToString("x16", CultureInfo.InvariantCulture), run.FailedClaims, broken.Count,
             broken.Count > 0 ? BrokenRule.Of(broken[0]) : null, run.World.ChecksRun, run.Errors.Count,
-            run.Errors.Count > 0 ? run.Errors[0] : null);
+            run.Errors.Count > 0 ? run.Errors[0] : null, run.Bundle.File);
     }
 }

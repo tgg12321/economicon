@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 
@@ -71,6 +71,8 @@ internal sealed class SweepReport : IDisposable
         _writer.WriteNumber("brokenRules", world.BrokenRules);
         _writer.WriteNumber("checks", world.Checks);
         _writer.WriteNumber("errors", world.Errors);
+        // Null where every tick of the world held: there is no failure to look at again.
+        _writer.WriteString("bundle", world.Bundle);
         _writer.WriteStartObject("tickTimes");
         _writer.WriteNumber("ticks", times.Count);
         ReportJson.ThreeTimes(_writer, times);
@@ -95,6 +97,7 @@ internal sealed class SweepReport : IDisposable
         _writer.WriteNumber("passed", totals.Passed);
         _writer.WriteNumber("failed", totals.Failed);
         _writer.WriteNumber("errored", totals.Errored);
+        _writer.WriteNumber("bundled", totals.Bundled);
         _writer.WriteEndObject();
         _writer.WriteStartObject("tickTimes");
         _writer.WriteNumber("ticks", everyTick.Count);

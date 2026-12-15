@@ -38,6 +38,10 @@ public class SweepCommandTests
 
     private static readonly string[] AsJson = ["--json"];
 
+    // Seeds 1 to 5 with the claim holding for seed 2 alone: every world but the second failed it, so every
+    // world but the second left a bundle.
+    private static readonly bool[] TheFirstWorldHeldNot = [true, false, true, true, true];
+
     private RunsFolder _runs = null!;
     private ScenarioFolder _scenarios = null!;
     private string _lastRun = "";
@@ -370,6 +374,35 @@ public class SweepCommandTests
         });
     }
 
+    // A sweep is read to find the seed that breaks, and the bundle is what is opened next: every world
+    // that failed leaves one of its own in its own folder, and the page of worlds says which of them did,
+    // under the same limit, total and skip as the rest of the listing.
+    [Test]
+    public void Sweep_WhoseWorldsFailedTheirClaims_BundlesEachOfThem_AndSaysSoInThePage()
+    {
+        var path = _scenarios.Write(TheSeedScenario(claims: TheSeedThatPasses, pageSize: 2));
+
+        var exitCode = TheSweep(path, "1..5", out var output, out _, answersInJson: true);
+
+        var listed = TheAnswer(output).GetProperty("worlds");
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ScenarioFailed), "four of the five worlds failed their claim");
+            Assert.That(
+                TheAnswer(output).GetProperty("totals").GetProperty("bundled").GetInt32(),
+                Is.EqualTo(4),
+                "a bundle for each of them");
+            Assert.That(
+                BundlesListedIn(listed),
+                Is.EqualTo(new[] { "failure.ebun", null }),
+                "the first world failed and the second held, so only the first has one");
+            Assert.That(listed.GetProperty("total").GetInt32(), Is.EqualTo(5), "the worlds in all");
+            Assert.That(listed.GetProperty("limit").GetInt32(), Is.EqualTo(2), "the page the listing holds to");
+            Assert.That(TheBundleFilesOfTheWorlds(), Is.EqualTo(TheFirstWorldHeldNot), "the files on disk");
+            Assert.That(BundlesOfTheWorldRows(), Is.EqualTo(TheFirstWorldHeldNot), "and the report's own rows");
+        });
+    }
+
     // The next page: the worlds after the ones already seen, with the same total beside them.
     [Test]
     public void Sweep_WithJsonAndASkip_ListsTheWorldsAfterTheOnesAlreadySeen()
@@ -445,6 +478,10 @@ public class SweepCommandTests
         });
     }
 
+    private static string?[] BundlesListedIn(JsonElement worlds) =>
+        [.. worlds.GetProperty("listed").EnumerateArray()
+            .Select(world => world.GetProperty("bundle").GetString())];
+
     private static long[] SeedsListedIn(JsonElement worlds) =>
         [.. worlds.GetProperty("listed").EnumerateArray().Select(world => world.GetProperty("seed").GetInt64())];
 
@@ -510,6 +547,16 @@ public class SweepCommandTests
     }
 
     private long[] SeedsOfTheWorlds() => [.. TheWorlds().Select(world => world.Seed)];
+
+    // Whether each world's row names a bundle, in the order the rows were written.
+    private bool[] BundlesOfTheWorldRows() =>
+        [.. TheReport().GetProperty("worlds").EnumerateArray()
+            .Select(world => world.GetProperty("bundle").GetString() is not null)];
+
+    // Whether each world's own folder holds a bundle, in seed order.
+    private bool[] TheBundleFilesOfTheWorlds() =>
+        [.. Directory.GetDirectories(_lastRun).Order(StringComparer.Ordinal)
+            .Select(folder => File.Exists(Path.Combine(folder, "failure.ebun")))];
 
     private int[] BrokenRulesOfTheWorlds() =>
         [.. TheReport().GetProperty("worlds").EnumerateArray()

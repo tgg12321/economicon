@@ -133,6 +133,11 @@ internal static class SweepCommand
                 $"{said}. Rule '{broken.Invariant}' of module '{broken.Module}' broke on tick {broken.Tick}: {broken.Message}");
         }
 
+        if (world.Bundle is { } bundle)
+        {
+            said = FormattableString.Invariant($"{said}. Bundled as {bundle}");
+        }
+
         return world.Error is { } error
             ? FormattableString.Invariant(
                 $"{said}. Engine error at tick {error.Tick} in system '{error.System}' of module '{error.Module}': {error.Message}")

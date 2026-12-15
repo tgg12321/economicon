@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text;
 using Economicon.Core;
@@ -20,6 +20,12 @@ internal sealed partial class ScenarioRun
 
     // How many worlds this run has played again to bundle a failure: none, or the one the bundle carries.
     private int _reSimulations;
+
+    /// <summary>
+    /// The bundle this run left, which a sweep names in its own listing so the world that failed can be
+    /// opened without reading every world's report. <see cref="BundledRun.None"/> until a tick fails.
+    /// </summary>
+    public BundledRun Bundle => _bundle;
 
     /// <summary>
     /// Writes the bundle of the run's first failure, or leaves the run folder as it is where every tick
