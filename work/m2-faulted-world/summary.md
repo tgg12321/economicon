@@ -65,7 +65,7 @@ below, so the CLI view is the run report):
 
 ```
 pwsh -NoProfile -File scripts/check.ps1 -Full
-dotnet run --project src/Economicon.Cli -- run scenarios/core-load.json --out tmp/see
+dotnet run --project src/Economicon.Cli -- run scenarios/core-load.json --runs tmp/see
 ```
 
 For the faulted path, copy `scenarios/core-load.json` with `maximumEntities` set to `16` (it spawns 100,000)

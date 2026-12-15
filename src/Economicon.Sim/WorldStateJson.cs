@@ -335,9 +335,9 @@ public static class WorldStateJson
             throw new ArgumentOutOfRangeException(nameof(page), reason);
         }
 
-        var end = page.From + page.Size;
+        var end = (long)page.From + page.Size;
 
-        return end < total ? end : total;
+        return end < total ? (int)end : total;
     }
 
     // The row a single-row or single-field query names, and the column a field query names, checked before a

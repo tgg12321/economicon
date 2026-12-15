@@ -137,6 +137,7 @@ public static class SavedWorldStateJson
     {
         if (query.NamesAnEntity
             || SnapshotOpening.ReadFrom(index) is not { } opening
+            || !SavedWorld.StoreDirectoryIsChecked(index, opening)
             || !opening.Stores.TryGetDenseId(query.Id, out var dense)
             || dense >= opening.Directory.Length
             || WorldState.WhatAnswers(into, query, page.Size, out _) is not TableStore table

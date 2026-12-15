@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers.Binary;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
@@ -184,6 +185,37 @@ public sealed class SavedWorld : ISavedWorldState
                     $"entry {at} of the directory puts store '{stores[at].Id}' at byte {directory[at].At} over {directory[at].Length} bytes, and it was read at byte {stores[at].Offset} over {stores[at].Length}"));
             }
         }
+    }
+
+    // Walk the real store headers, seeking past their payloads rather than trusting the directory's offsets.
+    // A malformed header is left to the full reader, which reports its own byte-format refusal.
+    internal static bool StoreDirectoryIsChecked(SnapshotChunkIndex index, SnapshotOpening opening)
+    {
+        var byteCount = (int)index.UncompressedByteCount;
+        var at = opening.StoresAt;
+        var stores = new SavedStore[opening.Stores.Count];
+        Span<byte> header = stackalloc byte[SnapshotChunks.StoreBytesHeaderBytes];
+        for (var store = 0; store < stores.Length; store++)
+        {
+            if (at > byteCount - header.Length)
+            {
+                return false;
+            }
+
+            index.CopyRange(at, header);
+            var length = BinaryPrimitives.ReadUInt32LittleEndian(header[sizeof(byte)..]);
+            at += header.Length;
+            if (header[0] > 1 || length > byteCount - at)
+            {
+                return false;
+            }
+
+            stores[store] = new SavedStore(opening.Stores.NameAt(store), at, (int)length, header[0] != 0);
+            at += (int)length;
+        }
+
+        CheckTheStoreDirectory(opening.Directory, stores, byteCount, byteCount - at);
+        return true;
     }
 
     private static SavedStore[] ReadTheStores(ref ByteReader reader, int byteCount, IdTableSection section)
