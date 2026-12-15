@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 using Economicon.Core.Jobs;
@@ -22,7 +22,14 @@ internal sealed class BundledWorld : IDisposable
     private readonly JsonLinesLog _log;
     private readonly JobScheduler _jobs = new(threadCount: 1);
 
-    internal BundledWorld(FailureBundle bundle, ModuleCatalog catalog)
+    /// <summary>The world a bundle's replay builds, having played none of that replay.</summary>
+    /// <param name="bundle">The bundle whose replay the world is built from.</param>
+    /// <param name="catalog">The modules that replay names.</param>
+    /// <param name="checkInterval">
+    /// How often the world checks its rules, as <see cref="WorldBuilder.CheckInterval"/> counts it: none by
+    /// default, so a test comparing state is not stopped by a rule the bundled world already breaks.
+    /// </param>
+    internal BundledWorld(FailureBundle bundle, ModuleCatalog catalog, int? checkInterval = 0)
     {
         ArgumentNullException.ThrowIfNull(bundle);
         ArgumentNullException.ThrowIfNull(catalog);
@@ -40,7 +47,7 @@ internal sealed class BundledWorld : IDisposable
                 Metrics = _metrics,
                 Profiler = new Profiler(time, TheLatestTickAlone, _jobs.ThreadCount),
                 Jobs = _jobs,
-                CheckInterval = 0,
+                CheckInterval = checkInterval,
             });
     }
 

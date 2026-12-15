@@ -1,6 +1,5 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Globalization;
 using Economicon.Core;
 using Economicon.Sim;
 
@@ -30,7 +29,6 @@ public sealed class ReplayedRun
     // A playback times no tick and compares the hash of the tick it has just run, so the world keeps one of
     // each, as a scenario run does.
     // What a refusal says differs, which is also what its reader groups by.
-    private const string TheEngineVersion = "engine version";
     private const string TheModuleList = "module list";
 
     private const int TheLatestTickAlone = 1;
@@ -172,10 +170,8 @@ public sealed class ReplayedRun
     {
         if (replay.SimulationVersion != EngineInfo.SimulationVersion)
         {
-            throw ReplayRecordedElsewhereException.Of(
-                TheEngineVersion,
-                Text(replay.SimulationVersion),
-                Text(EngineInfo.SimulationVersion));
+            throw ReplayRecordedElsewhereException.OfTheEngineVersion(
+                replay.SimulationVersion, EngineInfo.SimulationVersion);
         }
 
         if (playing is not null)
@@ -228,8 +224,6 @@ public sealed class ReplayedRun
     }
 
     private static string Text(ReplayModule module) => $"module '{module.Id}' version {module.Version}";
-
-    private static string Text(int version) => version.ToString(CultureInfo.InvariantCulture);
 
     private static World TheWorldOf(Replay replay, Func<NamespacedId, IModule?> modules, ReplayWorldHost host)
     {

@@ -28,10 +28,6 @@ public class RunBundleTests
     private const string TheDriftingModule =
         ",\n    { \"id\": \"" + DriftingModule.Named + "\", \"version\": \"1.0.0\" }";
 
-    // A hash no world of this scenario reaches, so the claim about it is a failure of the tick it names.
-    private const string NoWorldsHash = "0000000000000000";
-    private const int TheTickTheClaimFails = 1;
-
     // No scenario here splits its work, so each run is given the one thread that calls it.
     private const string OneThread = "1";
 
@@ -256,9 +252,6 @@ public class RunBundleTests
             () => new DiagModule(),
             () => new TestMod.WorkshopModule { Capacity = Capacity },
             () => new DriftingModule(offset()));
-
-    private static string TheHashClaim(int tick) =>
-        $$"""{ "hash": "{{NoWorldsHash}}", "tick": {{tick.ToString(null as IFormatProvider)}} }""";
 
     private string TheRunId() => Path.GetFileName(_runs.Runs()[0]);
 

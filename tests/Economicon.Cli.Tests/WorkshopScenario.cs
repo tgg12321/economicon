@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace Economicon.Cli.Tests;
 
@@ -20,6 +20,18 @@ internal static class WorkshopScenario
     public const string TheMod = "testmod:mod";
     public const string TheRule = "testmod:within-capacity";
     public const string TheScenario = "test:bundles";
+
+    // A hash no world of this scenario reaches, so a claim about it is a failure of the tick it names.
+    public const string NoWorldsHash = "0000000000000000";
+    public const int TheTickTheClaimFails = 1;
+
+    // The modules a test adds to the scenario beside the two it already names.
+    public const string TheThrowingModule =
+        ",\n    { \"id\": \"" + ThrowingModule.Named + "\", \"version\": \"1.0.0\" }";
+
+    /// <summary>A claim that the world hashes at <paramref name="tick"/> to something it never does.</summary>
+    public static string TheHashClaim(int tick) =>
+        $$"""{ "hash": "{{NoWorldsHash}}", "tick": {{tick.ToString(null as IFormatProvider)}} }""";
 
     public static ModuleCatalog TheCatalog(long capacity = long.MaxValue) =>
         new(() => new DiagModule(), () => new TestMod.WorkshopModule { Capacity = capacity });

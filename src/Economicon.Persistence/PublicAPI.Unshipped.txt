@@ -256,6 +256,7 @@ Economicon.Persistence.FailureBundle.Failure.get -> Economicon.Persistence.Bundl
 Economicon.Persistence.FailureBundle.HashTrail.get -> System.Collections.Generic.IReadOnlyList<Economicon.Persistence.ReplayCheckpoint>!
 Economicon.Persistence.FailureBundle.LogLineTotal.get -> long
 Economicon.Persistence.FailureBundle.LogLines.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Economicon.Persistence.FailureBundle.RefuseUnlessRecordedHere() -> void
 Economicon.Persistence.FailureBundle.Replay.get -> System.ReadOnlyMemory<byte>
 Economicon.Persistence.FailureBundle.RunId.get -> string!
 Economicon.Persistence.FailureBundle.Scenario.get -> string!
@@ -317,6 +318,7 @@ override Economicon.Persistence.FailureBundleReadLimits.GetHashCode() -> int
 override Economicon.Persistence.FailureBundleReadLimits.ToString() -> string!
 static Economicon.Persistence.BundledFailure.operator !=(Economicon.Persistence.BundledFailure? left, Economicon.Persistence.BundledFailure? right) -> bool
 static Economicon.Persistence.BundledFailure.operator ==(Economicon.Persistence.BundledFailure? left, Economicon.Persistence.BundledFailure? right) -> bool
+static Economicon.Persistence.FailureBundle.IsABundle(System.IO.Stream! input) -> bool
 static Economicon.Persistence.FailureBundle.ReadFrom(System.IO.Stream! input, Economicon.Persistence.FailureBundleReadLimits! limits) -> Economicon.Persistence.FailureBundle!
 static Economicon.Persistence.FailureBundleContents.operator !=(Economicon.Persistence.FailureBundleContents? left, Economicon.Persistence.FailureBundleContents? right) -> bool
 static Economicon.Persistence.FailureBundleContents.operator ==(Economicon.Persistence.FailureBundleContents? left, Economicon.Persistence.FailureBundleContents? right) -> bool
