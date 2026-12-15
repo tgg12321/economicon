@@ -229,3 +229,88 @@ static Economicon.Persistence.ReplayWorldHost.operator ==(Economicon.Persistence
 static Economicon.Persistence.ReplayedRun.Of(Economicon.Persistence.Replay! replay, System.Func<Economicon.Core.NamespacedId, Economicon.Sim.IModule?>! modules, Economicon.Persistence.ReplayWorldHost! host, System.Collections.Generic.IReadOnlyList<Economicon.Persistence.ReplayModule>? playing = null) -> Economicon.Persistence.ReplayedRun!
 ~override Economicon.Persistence.ReplayDifference.Equals(object obj) -> bool
 ~override Economicon.Persistence.ReplayDifference.ToString() -> string
+Economicon.Persistence.BundledFailure
+Economicon.Persistence.BundledFailure.<Clone>$() -> Economicon.Persistence.BundledFailure!
+Economicon.Persistence.BundledFailure.BundledFailure(string! Kind, long Tick, string! Rule, string! Source, string! Module, string! Message) -> void
+Economicon.Persistence.BundledFailure.Deconstruct(out string! Kind, out long Tick, out string! Rule, out string! Source, out string! Module, out string! Message) -> void
+Economicon.Persistence.BundledFailure.Equals(Economicon.Persistence.BundledFailure? other) -> bool
+Economicon.Persistence.BundledFailure.Kind.get -> string!
+Economicon.Persistence.BundledFailure.Kind.init -> void
+Economicon.Persistence.BundledFailure.Message.get -> string!
+Economicon.Persistence.BundledFailure.Message.init -> void
+Economicon.Persistence.BundledFailure.Module.get -> string!
+Economicon.Persistence.BundledFailure.Module.init -> void
+Economicon.Persistence.BundledFailure.Rule.get -> string!
+Economicon.Persistence.BundledFailure.Rule.init -> void
+Economicon.Persistence.BundledFailure.Source.get -> string!
+Economicon.Persistence.BundledFailure.Source.init -> void
+Economicon.Persistence.BundledFailure.Tick.get -> long
+Economicon.Persistence.BundledFailure.Tick.init -> void
+Economicon.Persistence.FailureBundle
+Economicon.Persistence.FailureBundle.Difference.get -> Economicon.Persistence.ReplayDifference?
+Economicon.Persistence.FailureBundle.Failure.get -> Economicon.Persistence.BundledFailure!
+Economicon.Persistence.FailureBundle.HashTrail.get -> System.Collections.Generic.IReadOnlyList<Economicon.Persistence.ReplayCheckpoint>!
+Economicon.Persistence.FailureBundle.LogLineTotal.get -> long
+Economicon.Persistence.FailureBundle.LogLines.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Economicon.Persistence.FailureBundle.Replay.get -> System.ReadOnlyMemory<byte>
+Economicon.Persistence.FailureBundle.RunId.get -> string!
+Economicon.Persistence.FailureBundle.Scenario.get -> string!
+Economicon.Persistence.FailureBundle.SimulationVersion.get -> int
+Economicon.Persistence.FailureBundle.Snapshot.get -> Economicon.Persistence.SavedWorld?
+Economicon.Persistence.FailureBundle.Version.get -> int
+Economicon.Persistence.FailureBundleContents
+Economicon.Persistence.FailureBundleContents.<Clone>$() -> Economicon.Persistence.FailureBundleContents!
+Economicon.Persistence.FailureBundleContents.Difference.get -> Economicon.Persistence.ReplayDifference?
+Economicon.Persistence.FailureBundleContents.Difference.init -> void
+Economicon.Persistence.FailureBundleContents.Equals(Economicon.Persistence.FailureBundleContents? other) -> bool
+Economicon.Persistence.FailureBundleContents.Failure.get -> Economicon.Persistence.BundledFailure!
+Economicon.Persistence.FailureBundleContents.Failure.init -> void
+Economicon.Persistence.FailureBundleContents.FailureBundleContents() -> void
+Economicon.Persistence.FailureBundleContents.HashTrail.get -> System.Collections.Generic.IReadOnlyList<Economicon.Persistence.ReplayCheckpoint>!
+Economicon.Persistence.FailureBundleContents.HashTrail.init -> void
+Economicon.Persistence.FailureBundleContents.LogLineTotal.get -> long
+Economicon.Persistence.FailureBundleContents.LogLineTotal.init -> void
+Economicon.Persistence.FailureBundleContents.LogLines.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Economicon.Persistence.FailureBundleContents.LogLines.init -> void
+Economicon.Persistence.FailureBundleContents.Replay.get -> System.IO.Stream!
+Economicon.Persistence.FailureBundleContents.Replay.init -> void
+Economicon.Persistence.FailureBundleContents.RunId.get -> string!
+Economicon.Persistence.FailureBundleContents.RunId.init -> void
+Economicon.Persistence.FailureBundleContents.Scenario.get -> string!
+Economicon.Persistence.FailureBundleContents.Scenario.init -> void
+Economicon.Persistence.FailureBundleContents.Snapshot.get -> Economicon.Persistence.WorldSnapshot?
+Economicon.Persistence.FailureBundleContents.Snapshot.init -> void
+Economicon.Persistence.FailureBundleReadLimits
+Economicon.Persistence.FailureBundleReadLimits.<Clone>$() -> Economicon.Persistence.FailureBundleReadLimits!
+Economicon.Persistence.FailureBundleReadLimits.Equals(Economicon.Persistence.FailureBundleReadLimits? other) -> bool
+Economicon.Persistence.FailureBundleReadLimits.FailureBundleReadLimits() -> void
+Economicon.Persistence.FailureBundleReadLimits.MaxBundleBytes.get -> int
+Economicon.Persistence.FailureBundleReadLimits.MaxBundleBytes.init -> void
+Economicon.Persistence.FailureBundleReadLimits.MaxChunkBytes.get -> int
+Economicon.Persistence.FailureBundleReadLimits.MaxChunkBytes.init -> void
+Economicon.Persistence.FailureBundleReadLimits.MaxSnapshotBytes.get -> int
+Economicon.Persistence.FailureBundleReadLimits.MaxSnapshotBytes.init -> void
+Economicon.Persistence.FailureBundleReadLimits.MaxTextBytes.get -> int
+Economicon.Persistence.FailureBundleReadLimits.MaxTextBytes.init -> void
+Economicon.Persistence.FailureBundleWriter
+const Economicon.Persistence.BundledFailure.BrokenRule = "invariant" -> string!
+const Economicon.Persistence.BundledFailure.EngineError = "error" -> string!
+const Economicon.Persistence.BundledFailure.FailedClaim = "claim" -> string!
+const Economicon.Persistence.FailureBundleWriter.Format = 1 -> int
+override Economicon.Persistence.BundledFailure.Equals(object? obj) -> bool
+override Economicon.Persistence.BundledFailure.GetHashCode() -> int
+override Economicon.Persistence.BundledFailure.ToString() -> string!
+override Economicon.Persistence.FailureBundleContents.Equals(object? obj) -> bool
+override Economicon.Persistence.FailureBundleContents.GetHashCode() -> int
+override Economicon.Persistence.FailureBundleContents.ToString() -> string!
+override Economicon.Persistence.FailureBundleReadLimits.Equals(object? obj) -> bool
+override Economicon.Persistence.FailureBundleReadLimits.GetHashCode() -> int
+override Economicon.Persistence.FailureBundleReadLimits.ToString() -> string!
+static Economicon.Persistence.BundledFailure.operator !=(Economicon.Persistence.BundledFailure? left, Economicon.Persistence.BundledFailure? right) -> bool
+static Economicon.Persistence.BundledFailure.operator ==(Economicon.Persistence.BundledFailure? left, Economicon.Persistence.BundledFailure? right) -> bool
+static Economicon.Persistence.FailureBundle.ReadFrom(System.IO.Stream! input, Economicon.Persistence.FailureBundleReadLimits! limits) -> Economicon.Persistence.FailureBundle!
+static Economicon.Persistence.FailureBundleContents.operator !=(Economicon.Persistence.FailureBundleContents? left, Economicon.Persistence.FailureBundleContents? right) -> bool
+static Economicon.Persistence.FailureBundleContents.operator ==(Economicon.Persistence.FailureBundleContents? left, Economicon.Persistence.FailureBundleContents? right) -> bool
+static Economicon.Persistence.FailureBundleReadLimits.operator !=(Economicon.Persistence.FailureBundleReadLimits? left, Economicon.Persistence.FailureBundleReadLimits? right) -> bool
+static Economicon.Persistence.FailureBundleReadLimits.operator ==(Economicon.Persistence.FailureBundleReadLimits? left, Economicon.Persistence.FailureBundleReadLimits? right) -> bool
+static Economicon.Persistence.FailureBundleWriter.Write(System.IO.Stream! output, Economicon.Persistence.FailureBundleContents! contents) -> void
