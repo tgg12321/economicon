@@ -299,3 +299,11 @@ may hold, for the same reason. (The two `PublicAPI.Unshipped.txt` notes are T1's
 - `ServedWorld.Serve` writes the connection file after the listener is open, so a client that finds no file
   cannot tell a serve that is still starting from one that failed. A `state` field in the file would say,
   if a client ever needs more than "it is there or it is not".
+
+**CI after T3 (2026-12-15):** the full check on the T2-then-T3 push was red in two places. One was the
+`Serve_TwiceOfTheSameScenario_GivesTheTwoRunsDifferentTokens` failure fixed in this task (on Linux it surfaced
+as an empty connection file rather than a sharing violation, which the atomic publication now rules out
+there too); it also failed the nested gates `PublicApiGateTests` runs, which is why that test appeared to
+fail. The other was `EconProcessTests.UnknownVerb_ExitsTwo_...`, which spells the verb list out and so had to
+gain `serve`: a legitimate test change, since this task adds the verb (the test is the usage line). It is a
+slow test, so only CI and `-Full` run it; fixed in `test: expect serve in the usage line`.
