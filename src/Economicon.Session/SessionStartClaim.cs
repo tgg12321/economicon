@@ -146,13 +146,15 @@ internal static class SessionStartClaim
         var part = reader.ReadInt32(what);
         if (part < 0)
         {
+            // Worded as the reader's own refusals are, so every refusal of a claim reads the same way.
             var offset = messageBytes - reader.Remaining - sizeof(int);
+            var named = what + " (Int32)";
             throw new ByteFormatException(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"At byte {offset}, reading {what}: a version part cannot be negative, found {part}."),
+                    $"At byte {offset}, reading {named}: a version part cannot be negative, found {part}."),
                 offset,
-                what);
+                named);
         }
 
         return part;

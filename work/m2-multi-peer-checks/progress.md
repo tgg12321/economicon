@@ -361,3 +361,67 @@ check would catch first.
   byte it does not know. Once T5 builds real sessions over a socket, the claim belongs in a start handshake
   the session itself runs, not in the group's constructor.
 - `SessionStartClaim.Read` is called only on messages this process wrote; T4 fuzzes it against arbitrary bytes.
+
+## 2026-12-15 - T4: read every peer message with the bounded reader and fuzz it
+
+The only message this goal adds that crosses the transport is the session-start claim (kind 3): T2's decision
+compares checkpoint hashes in process (`PeerGroup.CompareTheStateHashesOf`), so no hash message exists to
+read. `SessionStartClaim.Read` now takes the peer it came from and the tick, refuses a message longer than
+`SessionStartClaim.MostBytes` (36,869: the kind byte, the count and 256 modules whose IDs are each as long as
+an ID may be) before reading a single field of it, refuses a negative version part the way `ByteReader`
+refuses a negative entity slot, and wraps every `ByteFormatException` it throws with `Peer <n> at tick <t>:`
+while keeping the offset and the field name as fields. `PeerGroup.MostPeers = 16` caps a group at the peers
+whose claims fit the ordering peer's inbox at once, refused in `PeerGroupBuilder` with a message that names
+the cap.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` - GREEN in 59.2s (build 35.7s, tests (fast) 21.6s,
+guard scan 1.9s). `SessionStartClaimTests`: 6 passed, 59 ms - the largest claim a peer can send reads every
+module back and is inside both `MostBytes` and `PlaySessionBuilder.DefaultMessageByteLimit`
+(`Read_TheLargestClaimAPeerCanSend_ReadsEveryModuleBackWithinTheLimit`), and one refusal test per fault, each
+asserting the peer and the tick are named: cut short of its last module, over the bytes a claim may take, a
+module count changed to 0xFF, a message of another kind, a negative version.
+`SessionStartClaimFuzzTests`: 2 passed, 580 ms - `Read_RandomAndDamagedClaims_...` (2,000 cases, fast) and
+`[Category("Slow")] Read_ManyRandomAndDamagedClaims_...` (100,000 cases), both catching `ByteFormatException`
+alone, so any other exception fails the test. The slow run refused 85,358 and read 14,642 whole; the fast one
+1,685 and 315. Both counts are asserted above a two-hundredth of the cases, so neither side can go vacuous.
+`PeerGroupTests`: 17 passed, 2 s, three of them new -
+`Build_TheMostPeersEachClaimingTheLargestModuleList_StartsTheGame`,
+`Build_TheMostPeersWhereTheLastClaimsAnotherVersion_RefusesThatPeer` (which proves every one of those largest
+claims really is read, not just sent) and `Constructor_MoreWorldsThanAGroupPlays_Throws`.
+
+**The tests bite.** Removing the length check leaves the oversized-claim test failing on the count bound
+instead of the length bound; dropping the peer-and-tick wrap fails all five refusal tests; dropping the
+negative-version refusal makes the fuzz test throw `ArgumentOutOfRangeException` out of `ModuleVersion` on
+damaged bytes rather than refuse.
+
+**Looked at:** no CLI surface reaches a peer group until T5 wires `econ run --peers`, so the refusals were
+read by printing them from the claim tests with `--logger "console;verbosity=detailed"` (the prints were then
+reverted): `Peer 3 at tick 7: At byte 577, reading claimed module version patch (Int32): needs 4 bytes, 3
+left.` and `Peer 3 at tick 7: At byte 28, reading claimed module version minor: a version part cannot be
+negative, found -2.` The second was reworded to the reader's own `name (kind)` form afterwards so every
+refusal of a claim reads the same way. `econ info --json` and `econ diag` still run (contract version 0, 15
+job threads; the diag run wrote `20261215-071512-a8f659`).
+
+**Routine choices (one line each).**
+
+- Chose a claim bound computed from the format (`MostModules` x the largest module) over a round number: a
+  number the format derives cannot drift away from what a legal claim takes.
+- Chose refusing a negative version inside the claim read over validating in `ModuleVersion`: the bytes are
+  the untrusted thing, and `ModuleVersion` is a value a peer already parsed.
+- Chose `InternalsVisibleTo` for the test assembly over a public seam: `PeerGroup` makes its own network and
+  drains claims in its constructor, so no public call can hand `Read` damaged bytes, and 100,000 peer groups
+  would not fit the slow tier. `InternalsVisibleTo` is how the repo already tests internals.
+- Chose a shared `Plays.LongestNamedModules(count)` helper and a settable `TradeRulesModule.Named` over a
+  per-fixture copy: both the claim tests and the peer-group tests need the largest legal module list.
+
+**Owner-open files changed:**
+
+- `src/Economicon.Session/PublicAPI.Unshipped.txt` - `PeerGroup.MostPeers` added, because a public member the
+  file does not declare fails the build.
+
+**Follow-ups (not tasks):**
+
+- `PeerGroup` writes a claim into a `ByteWriter(PlaySessionBuilder.DefaultMessageByteLimit)` where
+  `SessionStartClaim.MostBytes` would do: the buffer is four times the largest claim, once per peer at start.
+- Draining each claim as it arrives instead of after all are sent would lift `MostPeers` past the inbox's 28;
+  the T5 handshake is where that belongs, with the T3 follow-up about moving the claim out of the constructor.

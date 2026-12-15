@@ -126,3 +126,18 @@ code does not have, which no build step could catch, and every add-on author wou
 stamp (test and command-line add-ons) reads as no kind and is allowed; only the authority kind is refused.
 **To change it later:** A declared kind could be added beside it without removing the read, since the read is
 what would check the declaration.
+
+## A11 (T4, 2026-12-15): A game plays at most sixteen copies, the number whose start messages fit at once
+**Question:** goal.md leaves the largest number of peers to the agents. What is it, and what sets it?
+**Options:** (a) Bound it by what the ordering peer's inbox holds. Every other peer sends its start claim
+before any claim is read, so they all wait in that one inbox: a 1 MiB inbox and a largest claim of 36,869
+bytes plus an 8-byte record header leaves room for 28, and 16 peers (15 claims, about 553 KB) sits inside that
+with room for the fingerprint `m3-schema-session-checks` adds to the same message. (b) Leave it unbounded: the
+inbox throws `InvalidOperationException` when full, which is neither a refusal a peer can be named for nor a
+message an agent can read, and the failure would appear only at the largest module lists. (c) Make the inbox
+grow with the peer count: more moving parts, and the limit would still exist, only further out and harder to
+test against.
+**Chosen:** (a). `PeerGroup.MostPeers = 16`, refused in `PeerGroupBuilder` with a message that names it, and
+two tests build a group of exactly that many peers each claiming the largest module list a claim can carry.
+**To change it later:** One constant and the inbox capacity beside it. Raising it past 28 needs the claims to
+be drained as they arrive rather than after all are sent, which the T5 handshake would do anyway.
