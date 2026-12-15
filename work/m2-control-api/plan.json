@@ -78,7 +78,7 @@
         "Two serve sessions sent the same sequence of step, run-to and snapshot requests end at the same state hash"
       ],
       "depends": ["T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

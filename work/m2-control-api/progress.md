@@ -365,3 +365,80 @@ test's output and joins the thread. Fifteen of fifteen call tests passed three r
 - `ConnectionFile.ReadFrom` waits 250 ms for a file that is not there at all, which is the same wait as for
   one being renamed into place. A client told "no world is being served" pays it; it is imperceptible next to
   process start, but a `state` field (the T3 follow-up) would let it answer at once.
+
+## 2026-12-15 — T5: stepping, running on, snapshots and pictures over the API
+
+`world:run-to`, `world:snapshot` and `world:field-image` join the three methods T3 served, and a request can
+now carry arguments. `econ call` takes them as `--<name> <value>` and checks them against the method's own
+declaration before it connects, so a typo never costs a connection; the host reads them through
+`ControlArguments`, which fails with a message naming the argument and what it is for.
+
+- `world:run-to` takes `--tick` and runs the world on to it, answering that tick. The tick it is already at
+  answers at once and runs nothing; a tick it has gone past is refused with both ticks in the message and the
+  world is left where it was (a world runs forward only).
+- `world:snapshot` writes the world as it stands into the run folder and answers the tick, the path, the
+  file's size, how many stores it holds and how many commands were queued. The copy is taken on the host
+  thread between ticks, the only place a world may be copied, and read back by `SavedWorld.ReadFrom` like a
+  replay's snapshots.
+- `world:field-image` draws one column of a grid store into the run folder as a PNG and answers the picture's
+  scale beside it: the store, the column, the size, the element type, the lowest and highest value, the
+  mapping's name and its stops. The scale is written by `Economicon.Core`'s own `FieldImageJson`, so a picture
+  out of a serve carries exactly the scale every other field image does.
+- A store the world has not, one that is no grid, or a column it has not, is answered as an error naming the
+  store; the serve goes on and nothing is drawn.
+
+**Evidence:** `scripts/check.ps1` GREEN in 43.9s, guard scan ok. The whole CLI suite: 1268 passed, 0 failed
+(8 m 54 s, the slow tier included, on the owner's PC while it was busy). The tests that hold this task up are
+`RunTo_ATickAheadOfTheWorld_RunsItOnToThatTickAndAnswersIt`, `RunTo_TheTickTheWorldIsAt_...`,
+`RunTo_ATickTheWorldIsPast_IsRefused_AndLeavesTheWorldWhereItWas`, `RunTo_WithNoTickNamed_IsRefused_...`,
+`Snapshot_WritesTheWorldIntoTheRunFolder_AndAnswersWhereItIsAndWhatItHolds`,
+`Snapshot_TakenAtTwoTicks_WritesTheTwoWorldsToTwoFiles`,
+`FieldImage_OfAGridStoresColumn_DrawsItsCellsIntoTheRunFolder_AndAnswersTheScaleBesideIt` (every pixel of the
+picture compared against the store's own values through `FieldRamp.ColourOf`),
+`FieldImage_OfAStoreTheWorldHasNot_IsRefused_AndDrawsNothing`, and
+`TheSameSequenceOfRequests_SentToTwoServes_LeavesBothWorldsAtTheSameStateHash`, which is the goal's fifth
+acceptance item: two serves of one scenario, each sent step, snapshot, run-to, picture, step, snapshot, end on
+the same hash, and that hash differs from the one before any request (so the agreement says something). On the
+`econ call` side, `Call_OfAMethodItLists_IsAnsweredByAServedWorld` now runs over every one of the seven
+methods, each with a real value for each argument it declares.
+
+**Looked at by hand, not only through tests:** served `scenarios/autosave-load.json` (a 1000×1000 grid store)
+and drove it with the real CLI: `econ call` with no method printed all seven with their arguments and what
+each is for; `world:run-to --tick 5` answered tick 5; `world:field-image --store engine:autosave-grid --column
+2` wrote a 9,614-byte PNG and answered the viridis-9 scale from 2 to 6,999,995; `world:snapshot` wrote a
+6,567,729-byte file of 8 stores; `world:state-hash` answered `ba141d190da8192d`. I opened the PNG: a 1000×1000
+vertical gradient, dark at row 0 and bright at the last row, which is what a store filled with `row * 7 +
+column` looks like.
+
+**Decisions:** A8 in questions.md (an argument that is missing or of the wrong kind is answered like any other
+failure, with no `-32602`). Routine choices, each one line:
+- Arguments are declared once, on `ServedMethod.Takes`, and the listing, the client's command line and the
+  host's reader all read that declaration: chose one declaration over three parallel lists, because the three
+  would drift and the listing is what a client reads.
+- `econ call` checks arguments before connecting, like it already checks the method name (A7).
+- Snapshots are written with 256 KiB chunks, the size `ReplayFormat.SnapshotChunkSizeBytes` already uses, so a
+  snapshot out of a serve reads back like any other.
+- A serve keeps one `WorldSnapshot` and calls `TakeAgain()` for later ones: chose reusing its buffers over a
+  new snapshot each time, which is what that method exists for.
+- Files a client asks for are numbered in the order it asked (`snapshot-2-tick5.esnap`,
+  `field-1-engine-autosave-grid-2-tick5.png`): chose numbering over naming by tick alone, because a run folder
+  never writes over a file it already holds (`RunFolder.CreateFile`), so two snapshots at one tick would
+  otherwise fail the second time. A `pack:name` has characters a file name may not, so every character that is
+  not a letter, a digit or a dash becomes one.
+- The scale goes in the answer, not in a file beside the picture: a client that asked for the picture already
+  has the answer, and a second file would be one more thing to clean up.
+
+**Notes for review:** none added by this task; the two `PublicAPI.Unshipped.txt` notes are still T1's and T2's.
+Two test-side changes with their reasons: `tests/Economicon.Cli.Tests/RunsFolder.cs` (the helper that refuses
+to delete a runs folder holding anything it does not recognise) now recognises `snapshot-*.esnap` and
+`field-*.png`, because a run folder may hold any number of them under names a literal list cannot spell out;
+and `Call_OfAMethodItLists_IsAnsweredByAServedWorld` now serves the stand-in mod's floor instead of the
+chunked sum, because a picture needs a grid store and that scenario has none. Neither loosens an assertion.
+
+**Follow-ups (not tasks):**
+- A picture is drawn from the world as it stands; there is no way to ask for one at a tick in the past without
+  running a second world from a snapshot. Nothing in the goal needs it.
+- `world:snapshot` always writes a file. A client that only wants the summary (stores, queued commands) pays a
+  write; a `--summary-only` argument would be a line, but no caller wants it yet.
+- The two colour mappings a field image can use are not selectable over the API: the request draws with the
+  rasterizer's default. When a mod can register a mapping, the request should take its name.

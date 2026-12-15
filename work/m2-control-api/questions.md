@@ -92,3 +92,18 @@ from that same list (`ServedMethods`), so the two cannot drift. `--json` with a 
 nothing, because a method's answer is already JSON.
 **To change it later:** one `if` in `CallCommand.Run`. It would have to go anyway once a mod can register a
 method, since then only the world knows the list (follow-up in progress.md).
+
+## A8 (T5, 2026-12-15): An argument that is missing or of the wrong kind is answered like any other failure
+**Question:** should a request whose arguments are wrong be answered with JSON-RPC's own `-32602`
+(invalid params), or with the internal error a throwing method already produces (A5)?
+**Options:** add `ControlRefusal.InvalidParams` and a second path through the dispatch that classifies
+argument failures before a method runs; or let the method's argument reader throw, which A5 already turns into
+an error answer carrying the reader's message while the connection stays open. A separate code would let a
+client branch on "my fault" without reading the message, but it buys that by splitting the one place where a
+failed request is turned into an answer, and the dispatch would have to know which exceptions are the
+client's.
+**Chosen:** no new code. `ControlArguments` throws with a message that names the argument and what it is for
+(`the request carries no 'tick'. The tick to run the world on to...`), and the client's own check means a
+request sent by `econ call` never reaches the host with an argument missing in the first place.
+**To change it later:** a refusal kind and a `catch` of a dedicated exception type in the dispatch; the
+messages stay as they are. No stored data or file format depends on the code, so nothing has to be migrated.
