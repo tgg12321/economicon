@@ -7,8 +7,6 @@
 - Every failed run leaves a package that replays the failure in one command
 
 **Before you merge:**
-- Final review: an edited failure package reports an engine fault, not a refusal
-- Decide whether to fix that now or make it its own small piece of work
 
 ## Details
 
@@ -43,6 +41,8 @@ pwsh -NoProfile -File scripts/check.ps1 -Full
 ```
 
 ### Adversary verdict
+
+**After round 2 (orchestrator, 2026-12-15):** round 2's finding is fixed under the owner's decide-and-log order. A playback past the recording's ticks now throws `ByteFormatException` from `ReplayedRun.PlayUpTo`; `TheFailureMet` no longer swallows it and the bundled-run path refuses with exit 2. Test `Replay_OfABundleWhoseFailingTickAndTicksRunWereForged_IsRefusedNamingTheRecordingBound` failed before the fix and passes after (Codex run 20261215-012707-inv-bundle-fix; reviewed by the orchestrator).
 
 **Round 1 (2026-12-15): FIX FIRST**, one blocking finding - a bundle's head failure tick was trusted, so a
 bundle with that one field rewritten simulated up to the forged tick (56 s at 2,000,000, never returning at

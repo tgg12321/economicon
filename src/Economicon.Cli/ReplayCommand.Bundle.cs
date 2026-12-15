@@ -40,7 +40,17 @@ internal static partial class ReplayCommand
         // The host's clock, not the world's: a simulation assembly reads no clock, so what the playback took
         // is the host's measurement of it (.claude/rules/determinism.md).
         var started = time.GetTimestamp();
-        var met = TheFailureMet(played, bundle, log);
+        BundledFailure? met;
+        try
+        {
+            met = TheFailureMet(played, bundle, log);
+        }
+        catch (ByteFormatException damaged)
+        {
+            error.WriteLine($"Cannot play '{line.ReplayFile}' back: {damaged.Message}");
+            return ExitCode.UsageError;
+        }
+
         var milliseconds = (long)time.GetElapsedTime(started, time.GetTimestamp()).TotalMilliseconds;
         return Answer(bundle, played, met, line, output, milliseconds);
     }
@@ -73,7 +83,7 @@ internal static partial class ReplayCommand
         {
             return TheBrokenRuleOf(broken, bundle.Failure);
         }
-        catch (Exception failure)
+        catch (Exception failure) when (failure is not ByteFormatException)
         {
             return TheEngineErrorOf(played.World, log.System, failure);
         }

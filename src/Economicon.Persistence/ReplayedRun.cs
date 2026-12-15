@@ -323,14 +323,14 @@ public sealed class ReplayedRun
         // stops at the run the replay recorded.
         if (last >= TicksTheRecordingHolds)
         {
-            throw new ArgumentOutOfRangeException(
-                nameof(last),
-                last,
+            throw new ByteFormatException(
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"The replay holds no tick past {TicksTheRecordingHolds - 1}: it holds "
                     + $"{_checkpoints.Count} checkpoints, the last at tick {Ticks - 1}, and checkpointed "
-                    + $"every {_checkpointInterval} ticks."));
+                    + $"every {_checkpointInterval} ticks, but playback requested tick {last}."),
+                offset: 0,
+                "playback tick");
         }
 
         while (World.Tick <= last && FirstDifference is null)

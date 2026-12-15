@@ -248,7 +248,7 @@ public class ReplayedRunTests
         using var host = new SnapshotHost();
         var played = ReplayedRun.Of(replay, RecordedRuns.TheTradeModule, RecordedRuns.HostOf(host));
 
-        var refused = Assert.Throws<ArgumentOutOfRangeException>(
+        var refused = Assert.Throws<ByteFormatException>(
             () => played.PlayTicks(MoreTicksThanTheRecordingHolds));
 
         Assert.Multiple(() =>

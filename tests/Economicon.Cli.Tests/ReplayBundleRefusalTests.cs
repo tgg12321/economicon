@@ -175,9 +175,28 @@ public class ReplayBundleRefusalTests
         });
     }
 
+    [Test]
+    public void Replay_OfABundleWhoseFailingTickAndTicksRunWereForged_IsRefusedNamingTheRecordingBound()
+    {
+        TheFailedRun();
+        ForgeTheFailingTick(ATickFarPastTheRun, rewriteTicksRun: true);
+
+        var exitCode = ReplayTheBundle(TheCatalog(Capacity), out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError), error);
+            Assert.That(error, Does.Contain("failure.ebun"));
+            Assert.That(error, Does.Contain("The replay holds no tick past"));
+            Assert.That(output, Is.Empty, "a damaged bundle has no replayed failure to report");
+            Assert.That(output, Does.Not.Contain("\"kind\":\"error\""));
+            Assert.That(output, Does.Not.Contain("differed"));
+        });
+    }
+
     // The failing tick sits right after the head's text fields, which the bundle itself says the length of:
     // the magic, the layout version, the engine version, the run id, the scenario and the failure's kind.
-    private void ForgeTheFailingTick(long forged)
+    private void ForgeTheFailingTick(long forged, bool rewriteTicksRun = false)
     {
         var whole = File.ReadAllBytes(TheBundlePath());
         FailureBundle bundle;
@@ -196,6 +215,20 @@ public class ReplayBundleRefusalTests
             "the failing tick is where the documented layout puts it");
 
         BinaryPrimitives.WriteInt64LittleEndian(whole.AsSpan(at), forged);
+        if (rewriteTicksRun)
+        {
+            var ticksRunAt = at + sizeof(long)
+                + TextBytes(bundle.Failure.Rule)
+                + TextBytes(bundle.Failure.Source)
+                + TextBytes(bundle.Failure.Module)
+                + TextBytes(bundle.Failure.Message)
+                + sizeof(long) + sizeof(int);
+            Assert.That(
+                BinaryPrimitives.ReadInt64LittleEndian(whole.AsSpan(ticksRunAt)),
+                Is.EqualTo(bundle.TicksRun));
+            BinaryPrimitives.WriteInt64LittleEndian(whole.AsSpan(ticksRunAt), forged);
+        }
+
         File.WriteAllBytes(TheBundlePath(), whole);
     }
 
