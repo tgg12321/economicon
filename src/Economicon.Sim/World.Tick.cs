@@ -82,8 +82,7 @@ public sealed partial class World
         // Where the engine's own phase begins (work/m1-entities/progress.md, T4): after the last system of
         // the phases before it and before any step a part added to it, so the steps and the Publish systems
         // run on the world the tick's spawns and removals made.
-        _entityCommands.Apply();
-        _watches?.AfterStructuralChanges(tick);
+        ApplyTheStructuralChanges(tick);
         RunSystems(changesAt, _schedule.Count, tick);
 
         // A line written between two ticks belongs to no system and to no entity, so the tick takes both
@@ -116,6 +115,26 @@ public sealed partial class World
         }
 
         Tick = tick + 1;
+    }
+
+    // Applies what the tick's systems recorded and tells the watches about it, naming itself in a filter of
+    // its own: the step runs under no system, and a fault that said only "the tick" would send a host looking
+    // everywhere. The filter costs a tick that finishes nothing.
+    private void ApplyTheStructuralChanges(long tick)
+    {
+        try
+        {
+            _entityCommands.Apply();
+            _watches?.AfterStructuralChanges(tick);
+        }
+        catch (Exception failure) when (TheFaultOfTheStep(
+            tick,
+            new NamespacedId(Watches.StructuralChangeStep),
+            new NamespacedId(Watches.EntitiesModule),
+            failure))
+        {
+            throw;
+        }
     }
 
     // The world's rules, on a tick the check interval falls on.

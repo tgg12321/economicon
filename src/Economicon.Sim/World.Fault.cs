@@ -34,14 +34,50 @@ public sealed partial class World
     /// </summary>
     private bool TheFaultOf(long tick, Exception failure)
     {
-        var running = _running;
-        var step = new NamespacedId(TickStepId);
-        _fault = running == NoSystem
-            ? new WorldFault(tick, step, step, failure)
-            : new WorldFault(tick, _schedule.IdAt(running), _schedule.ModuleAt(running), failure);
+        // The first fault is the one the world keeps. A step of the tick that names itself does so in a
+        // filter of its own, inside this one, and the runtime runs the inner filter first.
+        _fault ??= NewFault(tick, failure);
 
         return false;
     }
+
+    /// <summary>
+    /// Records a failure as the named step of the tick, for a step the engine itself runs outside any
+    /// system: a filter of its own at the step's one call site, so a tick that finishes still pays nothing.
+    /// </summary>
+    private bool TheFaultOfTheStep(long tick, NamespacedId step, NamespacedId module, Exception failure)
+    {
+        _fault = new WorldFault(tick, step, module, failure);
+
+        return false;
+    }
+
+    private WorldFault NewFault(long tick, Exception failure)
+    {
+        var running = _running;
+        if (running != NoSystem)
+        {
+            return new WorldFault(tick, _schedule.IdAt(running), _schedule.ModuleAt(running), failure);
+        }
+
+        // An invariant is checked under no system, so where a broken rule came from is read off the failure
+        // itself: the check put the invariant's own ID and module there when it raised it.
+        if (WhatABrokenRuleNames(failure) is { } rule)
+        {
+            return new WorldFault(tick, rule.Source, rule.Module, failure);
+        }
+
+        var step = new NamespacedId(TickStepId);
+        return new WorldFault(tick, step, step, failure);
+    }
+
+    private static (NamespacedId Source, NamespacedId Module)? WhatABrokenRuleNames(Exception failure) =>
+        failure switch
+        {
+            InvariantThrewException threw => (threw.Invariant, threw.Module),
+            InvariantFailedException { Failures: [var first, ..] } => (first.Source, first.Module),
+            _ => null,
+        };
 
     // Costs a faulted world an exception and a healthy one one field check, which is the whole price the
     // tick pays for being refusable (work/m2-faulted-world/goal.md, Performance).
