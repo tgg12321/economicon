@@ -32,6 +32,16 @@ internal sealed partial class ServedWorld
         result.WriteEndObject();
     }
 
+    // The engine refuses a query it cannot read by naming what the world does hold, which is what a client
+    // needs; what it does not need is the name of the engine function's parameter that .NET appends to an
+    // ArgumentException's message, so the sentence before that is what the request is refused with.
+    private static InvalidOperationException TheRefusalIn(ArgumentException refused)
+    {
+        var said = refused.Message;
+        var parameter = said.IndexOf(" (Parameter '", StringComparison.Ordinal);
+        return new InvalidOperationException(parameter < 0 ? said : said[..parameter], refused);
+    }
+
     // A query is text a client wrote, read here the way every other reader of this engine's state reads one,
     // so what is no query is refused in the same words wherever it came from.
     private static StateQuery TheQueryAsked(in ControlRequest request, ServedArgument argument)
@@ -54,9 +64,7 @@ internal sealed partial class ServedWorld
         }
         catch (ArgumentException notThere)
         {
-            // The engine answers a query it cannot read by naming what the world does hold; the client gets
-            // that, as the words of a request's argument rather than of a method's parameter.
-            throw new InvalidOperationException(notThere.Message, notThere);
+            throw TheRefusalIn(notThere);
         }
 
         result.WriteRawValue(written.GetBuffer().AsSpan(0, (int)written.Length));
@@ -74,7 +82,7 @@ internal sealed partial class ServedWorld
         }
         catch (ArgumentException cannot)
         {
-            throw new InvalidOperationException(cannot.Message, cannot);
+            throw TheRefusalIn(cannot);
         }
 
         result.WriteStartObject();

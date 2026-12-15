@@ -138,6 +138,7 @@ public class ServedQueryTests
         {
             Assert.That(queried, Is.EqualTo(EngineError));
             Assert.That(refused, Does.Contain(says));
+            Assert.That(refused, Does.Not.Contain("Parameter"), "a client is told what it asked for, not which parameter of the engine was handed it");
             Assert.That(stillThere, Is.EqualTo(Ok), "a refused query leaves the serve answering");
             Assert.That(exitCode, Is.EqualTo(Ok), serving.Problems);
         });
@@ -219,6 +220,7 @@ public class ServedQueryTests
         {
             Assert.That(watched, Is.EqualTo(EngineError));
             Assert.That(refused, Does.Contain("cannot be watched"));
+            Assert.That(refused, Does.Not.Contain("Parameter"));
             Assert.That(exitCode, Is.EqualTo(Ok), serving.Problems);
         });
     }
