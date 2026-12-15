@@ -19,6 +19,20 @@ internal static class CallCommand
             return ExitCode.UsageError;
         }
 
+        // The list is this binary's own, so it is an answer with nothing being served, and a method it does
+        // not name is a mistake in the command line rather than a request a world would refuse.
+        if (asked.Method.Length == 0)
+        {
+            return ListTheMethods(asked.Json, output);
+        }
+
+        if (ServedMethods.Named(asked.Method) is null)
+        {
+            error.WriteLine(
+                $"No served world answers '{asked.Method}'. The methods are: {string.Join(", ", ServedMethods.Names)}.");
+            return ExitCode.UsageError;
+        }
+
         // A run folder that was named and is not there is a mistake in the command line; every other way of
         // finding no world is a world that is not being served.
         if (asked.Run is { } named && !Directory.Exists(named))
@@ -34,6 +48,25 @@ internal static class CallCommand
         }
 
         return AskIt(folder, served, asked.Method, output, error);
+    }
+
+    private static int ListTheMethods(bool asJson, TextWriter output)
+    {
+        if (asJson)
+        {
+            JsonAnswer.Write(
+                output,
+                JsonSerializer.Serialize(MethodListing.OfAServedWorld(), EconJsonContext.Default.MethodListing));
+            return ExitCode.Ok;
+        }
+
+        foreach (var method in ServedMethods.All)
+        {
+            output.WriteLine($"{method.Name,-18} takes {method.Takes ?? "nothing"}");
+            output.WriteLine($"  {method.Means}");
+        }
+
+        return ExitCode.Ok;
     }
 
     private static int AskIt(

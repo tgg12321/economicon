@@ -57,7 +57,7 @@ internal static class Verbs
             ],
             [
                 VerbExit.Ok("the world answered the request"),
-                VerbExit.UsageError(TheCommandLineWasWrong),
+                VerbExit.UsageError($"{TheCommandLineWasWrong}, or a method no served world answers"),
                 VerbExit.EngineError(
                     "no world is being served out of that run folder, or the world answered that the "
                         + "request failed; the answer says which"),

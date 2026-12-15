@@ -17,9 +17,15 @@ public class HelpCommandTests
 {
     private const int Ok = 0;
     private const int UsageError = 2;
+    private const int EngineError = 3;
 
     // Every option econ run takes, in the order its usage line writes them.
     private static readonly string[] TheRunVerbsOptions = ["--hitches", "--json", "--no-hitches", "--runs", "--threads", "--trace"];
+
+    private static readonly string[] TheServeVerbsOptions =
+        ["--hitches", "--json", "--no-hitches", "--runs", "--threads", "--trace"];
+
+    private static readonly string[] TheCallVerbsOptions = ["--json", "--run", "--runs"];
 
     // What the binary answers a word that is no verb of its own with.
     private const string UnknownCommand = "Unknown command";
@@ -98,6 +104,21 @@ public class HelpCommandTests
         TheBinary(["help", "--json"], out var output, out _);
 
         Assert.That(OptionNamesOf(output, "run"), Is.EqualTo(TheRunVerbsOptions));
+    }
+
+    // The two verbs the control API adds, out of the one table the binary dispatches by: an agent that
+    // reads this knows how to host a world and how to call it without opening the source.
+    [Test]
+    public void Help_WithJson_GivesTheServeAndCallVerbsEveryOptionTheyTake()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(OptionNamesOf(output, "serve"), Is.EqualTo(TheServeVerbsOptions));
+            Assert.That(OptionNamesOf(output, "call"), Is.EqualTo(TheCallVerbsOptions));
+            Assert.That(ExitCodesOf(TheVerbNamed(output, "call")), Is.EqualTo(new[] { Ok, UsageError, EngineError }));
+        });
     }
 
     /// <summary>

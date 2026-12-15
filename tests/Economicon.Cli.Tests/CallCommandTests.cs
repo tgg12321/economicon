@@ -186,6 +186,66 @@ public class CallCommandTests
         });
     }
 
+    [Test]
+    public void Call_WithNoMethod_ListsEveryMethodAServedWorldAnswersAndWhatEachTakes()
+    {
+        var exitCode = TheBinary(["call"], out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(Ok));
+            Assert.That(error, Is.Empty);
+            Assert.That(output, Does.Contain(ServedMethods.Step.Name).And.Contain(ServedMethods.Step.Means));
+            Assert.That(output, Does.Contain(ServedMethods.Stop.Name).And.Contain(ServedMethods.Stop.Means));
+        });
+    }
+
+    [Test]
+    public void Call_WithNoMethodAndJson_ListsTheMethodsAsJson()
+    {
+        var exitCode = TheBinary(["call", "--json"], out var output, out var error);
+
+        using var listed = JsonDocument.Parse(output);
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(Ok));
+            Assert.That(error, Is.Empty);
+            Assert.That(TheNamesIn(listed), Is.EqualTo(ServedMethods.Names));
+        });
+    }
+
+    // The list is this binary's own, so it is an answer whether or not a world is being served: a method it
+    // does not name is a mistake in the command line and is said so before anything is connected to.
+    [Test]
+    public void Call_OfAMethodNoServedWorldAnswers_NamesTheMethodsThereAre_AndExitsWithTheUsageCode()
+    {
+        var exitCode = TheBinary(["call", "world:tock", "--runs", _runs.Path], out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+            Assert.That(error, Does.Contain("world:tock").And.Contain(ServedMethods.Tick.Name));
+            Assert.That(output, Is.Empty);
+        });
+    }
+
+    // Every name the list holds, asked of a world that is really being served: a listing is a promise, and
+    // a method named here that the host does not answer would break it.
+    [TestCaseSource(typeof(ServedMethods), nameof(ServedMethods.Names))]
+    public void Call_OfAMethodItLists_IsAnsweredByAServedWorld(string method)
+    {
+        using var scenarios = ScenarioFolder.Create();
+        using var serving = StartServing(scenarios.Write(ChunkedSum), Now);
+
+        var exitCode = TheBinary(["call", method, "--runs", _runs.Path], out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(Ok), error);
+            Assert.That(TheResultIn(output).TryGetProperty("tick", out _), Is.True, output);
+        });
+    }
+
     private const int FailsOnTheFirstTick = 0;
 
     private static string ThrowingScenario =>
@@ -209,6 +269,16 @@ public class CallCommandTests
           "token": "{{ConnectionFile.NewToken()}}"
         }
         """;
+
+    private static string?[] TheNamesIn(JsonDocument listed) =>
+        [.. listed.RootElement.GetProperty("methods").EnumerateArray()
+            .Select(method => method.GetProperty("name").GetString())];
+
+    private static JsonElement TheResultIn(string response)
+    {
+        using var answer = JsonDocument.Parse(response);
+        return answer.RootElement.GetProperty("result").Clone();
+    }
 
     private static int TheTickIn(string response)
     {

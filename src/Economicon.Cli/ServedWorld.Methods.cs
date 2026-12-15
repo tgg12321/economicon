@@ -13,10 +13,10 @@ internal sealed partial class ServedWorld
 {
     private (string Name, ControlMethod Method)[] TheMethodsOverTheRun() =>
     [
-        ("host:stop", Stop),
-        ("world:state-hash", StateHash),
-        ("world:step", Step),
-        ("world:tick", Tick),
+        (ServedMethods.Stop.Name, Stop),
+        (ServedMethods.StateHash.Name, StateHash),
+        (ServedMethods.Step.Name, Step),
+        (ServedMethods.Tick.Name, Tick),
     ];
 
     private void Tick(in ControlRequest _, Utf8JsonWriter result) => WriteWhereTheWorldIs(result);
