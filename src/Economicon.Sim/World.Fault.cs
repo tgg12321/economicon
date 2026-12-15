@@ -8,6 +8,17 @@ namespace Economicon.Sim;
 /// What a world does once a tick of it has failed: it remembers how, reads that out to anyone who asks, and
 /// refuses every call that would run it on, because its stores hold what the failed tick wrote and nothing
 /// short of a restore takes those writes back (design section 4.7).
+/// <para>
+/// Only the calls that would run it on are refused. Every read of a faulted world answers as it always did,
+/// and what it shows is the partial state of the failed tick: what the tick wrote before a system of it
+/// threw. That is the state a host looks at to see what broke, so the stores and their hashes,
+/// <see cref="StateHashNow"/>, the schedule and the system times, the log, the metrics and the profiler, the
+/// queued and refused commands, the tunables and the publications all go on being read, and
+/// <see cref="Subscribe"/> and <see cref="Unsubscribe"/> go on being taken. A host that casts a store from
+/// <see cref="GetStore(NamespacedId)"/> to its own type can still write its rows: the refusals are in front
+/// of the engine's calls, not in front of every row of every store, which no tick could afford
+/// (work/m2-faulted-world/goal.md, <em>Performance</em>).
+/// </para>
 /// </summary>
 public sealed partial class World
 {

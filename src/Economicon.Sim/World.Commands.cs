@@ -61,7 +61,9 @@ public sealed partial class World
     /// <summary>
     /// How many commands the last tick that ran refused: a tick that refused none, and a world that has not
     /// advanced, have none. Every refusal is also a sim event of the engine's own type for the world's own
-    /// packs (<see cref="CommandRejections.EventType"/>).
+    /// packs (<see cref="CommandRejections.EventType"/>). The refusals a faulted world lists are the failed
+    /// tick's own, because that tick applied its commands before a later system of it threw
+    /// (<see cref="Fault"/>).
     /// </summary>
     public int RejectedCommandCount => _rejectedCommands.Count;
 
@@ -80,7 +82,10 @@ public sealed partial class World
         return _rejectedCommands[index];
     }
 
-    /// <summary>How many commands are queued for ticks the world has not run yet.</summary>
+    /// <summary>
+    /// How many commands are queued for ticks the world has not run yet, which on a faulted world are the
+    /// ticks the failed one never reached: a faulted world still holds them (<see cref="Fault"/>).
+    /// </summary>
     public int QueuedCommandCount => _commandQueue.Count;
 
     /// <summary>
