@@ -1,3 +1,3 @@
-**Now:** All 16 steps are done; the control API is ready for its final check and review
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-15T22:31:09Z
+**Updated:** 2026-12-15T22:40:00Z
