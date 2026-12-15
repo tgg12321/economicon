@@ -39,9 +39,6 @@ public class TestModPeersTests
     private const int TheLaneOfTheSecondSlot = 2;
     private const long CratesASlotSendsATick = 1;
 
-    /// <summary>How many widgets the mod's inspection looks at each tick in a world of this catalog.</summary>
-    private const int WidgetsInspectedATick = 8;
-
     private static readonly DateTimeOffset Now = new(2026, 12, 15, 20, 0, 0, TimeSpan.Zero);
 
     // The peer counts every scenario the mod ships is played as (goal.md, "A mod can use it").
@@ -188,27 +185,12 @@ public class TestModPeersTests
         select new TestCaseData(scenario, peers)
             .SetArgDisplayNames(Path.GetFileNameWithoutExtension(scenario), peers + " peers");
 
-    private static string[] TheScenariosTheModShips() =>
-        [.. Directory.GetFiles(TheModsScenarioFolder, "*.json").Order(StringComparer.Ordinal)];
-
-    // Where the mod ships its scenario files, beside its own assembly rather than among the engine's.
-    private static string TheModsScenarioFolder =>
-        Path.Combine(AppContext.BaseDirectory, "testmod", "scenarios");
+    private static string[] TheScenariosTheModShips() => ModScenarios.Files();
 
     private static string TheScenarioOfTheModsStockroom =>
-        Path.Combine(TheModsScenarioFolder, "stockroom.json");
+        Path.Combine(ModScenarios.Folder, "stockroom.json");
 
-    // The mod's modules, as a host hands a mod's modules in until the mod loader exists (M6): every module
-    // the mod ships, so a scenario it adds names one the catalog already holds.
-    private static ModuleCatalog TheModsCatalog() =>
-        new(
-            () => new DispatchModule(),
-            () => new OrdersModule(),
-            () => new FloorModule(),
-            () => new StockroomModule(),
-            () => new InspectionModule(WidgetsInspectedATick),
-            () => new NightShiftModule(),
-            () => new WorkshopModule());
+    private static ModuleCatalog TheModsCatalog() => ModScenarios.Catalog();
 
     /// <summary>
     /// A catalog that hands one of two peers the mod one patch on: it builds a module of its own for every
