@@ -17,5 +17,8 @@
     <!-- Core for the tier stamp the property asks for (ECON0001), Sim for the module and system API. -->
     <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
     <ProjectReference Include="../Economicon.Sim/Economicon.Sim.csproj" />
+    <!-- The decimal maths: the engine's own tier A systems reach the functions through the same public
+         library a mod does. -->
+    <ProjectReference Include="../Economicon.FloatMath/Economicon.FloatMath.csproj" />
   </ItemGroup>
 </Project>

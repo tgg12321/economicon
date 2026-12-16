@@ -31,6 +31,14 @@ public class AuthorityModDecimalTests
     private static readonly ReplayModule[] TheModsModule =
         [new(ThawModule.ModuleId, new ModuleVersion(1, 0, 0))];
 
+    /// <summary>
+    /// The hash the mod's world ends on, recorded. Its melt goes through every <c>double</c> function the
+    /// engine's decimal maths offers, so a call dropped from that chain, or one that answers differently on a
+    /// machine or a build, moves this number and turns the test red there. Only a task that means to change
+    /// the mod's melt records it again.
+    /// </summary>
+    private const ulong TheHashAThawEndsOn = 0xB6F0_65DB_243A_ADDA;
+
     [Test]
     public void StoresOfDecimalNumbers_OfTheModsWorld_ListsItsIceGridAndItsMeltRate()
     {
@@ -62,6 +70,21 @@ public class AuthorityModDecimalTests
             Assert.That(
                 WorldLook.HexOfTheStores(loaded), Is.EqualTo(WorldLook.HexOfTheStores(saved)), "every store's bytes");
         });
+    }
+
+    /// <summary>
+    /// What the decimal functions leave behind: the ice and the melt rates the mod's own system wrote, folded
+    /// into the one number a run of it ends on. Equal hashes alone would still hold if the system stopped
+    /// calling the functions, so this is the test that notices.
+    /// </summary>
+    [Test]
+    public void Advance_TheModsWorld_ReachesTheRecordedHashOfItsMelt()
+    {
+        using var host = new SnapshotHost();
+
+        var hash = WorldLook.StateHashOf(Thawed(host));
+
+        Assert.That(hash, Is.EqualTo(TheHashAThawEndsOn), $"0x{hash:X16}");
     }
 
     /// <summary>

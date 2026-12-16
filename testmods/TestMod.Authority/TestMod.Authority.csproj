@@ -11,5 +11,9 @@
     <!-- Core for the tier stamp the property asks for (ECON0001), Sim for the module and system API. -->
     <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
     <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <!-- The decimal maths, referenced the way a game references it and with no registration of any kind:
+         what a mod has to do to reach the functions is this line (work/m2-decimal-math/goal.md,
+         "Moddability"). -->
+    <ProjectReference Include="../../src/Economicon.FloatMath/Economicon.FloatMath.csproj" />
   </ItemGroup>
 </Project>

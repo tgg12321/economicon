@@ -26,6 +26,12 @@ public class DecimalLoadTests
     // The one system of the world, which is of the authority tier because the assembly it comes from is.
     private const string TheErosionStep = "engine:decimal-step";
 
+    // The hash the shipped scenario ends on, recorded. Its erosion wears the sites down through every float
+    // function the engine's decimal maths offers, so a call dropped from that chain, or one that answers
+    // differently on a machine or a build, moves this hash and turns the test red there. Only a task that
+    // means to change the erosion records it again.
+    private const string TheHashTheScenarioEndsOn = "861d5b9218b95a93";
+
     private static readonly DateTimeOffset Now = new(2026, 12, 16, 9, 0, 0, TimeSpan.Zero);
 
     private RunsFolder _runs = null!;
@@ -55,14 +61,16 @@ public class DecimalLoadTests
     }
 
     /// <summary>
-    /// The thread-count half of the determinism rule for a tier A world, through the binary a person runs:
-    /// the same file on one thread and on eight leaves the same hash at every checkpoint.
+    /// The repeated-run and thread-count halves of the determinism rule for a tier A world, through the
+    /// binary a person runs: the same file from the same seed leaves the same hash at every checkpoint, run
+    /// again on the same thread count or split across eight.
     /// </summary>
-    [Test]
-    public void Run_OfTheShippedDecimalScenario_OnOneThreadAndOnEight_ReachesTheSameHashes()
+    [TestCase(OneThread, OneThread)]
+    [TestCase(OneThread, EightThreads)]
+    public void Run_OfTheShippedDecimalScenarioTwice_ReachesTheSameHashes(string first, string then)
     {
-        var onOne = RunTheScenario(out _, out var refusedOne, "--threads", OneThread);
-        var onEight = RunTheScenario(out _, out var refusedEight, "--threads", EightThreads);
+        var onOne = RunTheScenario(out _, out var refusedOne, "--threads", first);
+        var onEight = RunTheScenario(out _, out var refusedEight, "--threads", then);
 
         var folders = _runs.Runs();
         Assert.Multiple(() =>
@@ -70,6 +78,24 @@ public class DecimalLoadTests
             Assert.That((onOne, onEight), Is.EqualTo((Ok, Ok)), refusedOne + refusedEight);
             Assert.That(HashTrailOf(ReportIn(folders[1])), Is.EqualTo(HashTrailOf(ReportIn(folders[0]))));
             Assert.That(HashTrailOf(ReportIn(folders[0])), Is.Not.Empty);
+        });
+    }
+
+    /// <summary>
+    /// What the decimal functions leave behind: the heights and the wear rates the engine's own tier A system
+    /// wrote, in the hash its run ends on. Equal hashes alone would still hold if the system stopped calling
+    /// the functions, so this is the test that notices.
+    /// </summary>
+    [Test]
+    public void Run_OfTheShippedDecimalScenario_EndsOnTheRecordedHashOfItsErosion()
+    {
+        var exitCode = RunTheScenario(out _, out var error, "--threads", OneThread);
+
+        var trail = HashTrailOf(ReportIn(_runs.Runs()[0]));
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(Ok), error);
+            Assert.That(trail[^1], Does.EndWith(TheHashTheScenarioEndsOn), string.Join(", ", trail));
         });
     }
 
