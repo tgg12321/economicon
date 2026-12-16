@@ -27,55 +27,55 @@ public class SnapshotDiffTests
     public void Between_TwoSnapshotsOfTheSameWorld_ListsNothing()
     {
         using var saving = new SnapshotHost();
-        var bytes = WrittenSnapshot.BytesOf(Advanced(saving, FewTicks), ChunkBytes);
-        using var hosts = new DiffHosts();
+        var bytes = WrittenSnapshot.BytesOf(Advanced(saving, new TradeModule()), ChunkBytes);
+        using var first = new SnapshotHost();
+        using var second = new SnapshotHost();
 
-        var differences = Diff(bytes, bytes, hosts);
+        var differences = Diff(
+            bytes, bytes, first.Build(new TradeModule()), second.Build(new TradeModule()));
 
         Assert.That(differences.Total, Is.Zero);
     }
 
-    private static StateDifferences Diff(byte[] first, byte[] second, DiffHosts hosts) =>
+    [Test]
+    public void Between_ASnapshotWhoseWorldHasAStoreTheOtherHasNot_ListsThatStoreAsOnlyInIt()
+    {
+        using var savingWithout = new SnapshotHost();
+        using var savingWith = new SnapshotHost();
+        var without = WrittenSnapshot.BytesOf(Advanced(savingWithout, new TradeModule()), ChunkBytes);
+        var with = WrittenSnapshot.BytesOf(
+            Advanced(savingWith, new TradeModule(), new ExtraStoreModule()), ChunkBytes);
+        using var first = new SnapshotHost();
+        using var second = new SnapshotHost();
+
+        var differences = Diff(
+            without,
+            with,
+            first.Build(new TradeModule()),
+            second.Build(new TradeModule(), new ExtraStoreModule()));
+
+        Assert.That(differences.Total, Is.EqualTo(1));
+        Assert.That(differences[0].ToString(), Is.EqualTo("b:stock: only in the second"));
+    }
+
+    private static StateDifferences Diff(byte[] first, byte[] second, World firstWorld, World secondWorld) =>
         SavedWorldStateDiff.Between(
             new MemoryStream(first),
             new MemoryStream(second),
             MaxChunkBytes,
             MaxUncompressedBytes,
-            hosts.First,
-            hosts.Second,
+            firstWorld,
+            secondWorld,
             Limits.FirstPage);
 
-    private static World Advanced(SnapshotHost host, int ticks)
+    private static World Advanced(SnapshotHost host, params IReadOnlyList<IModule> modules)
     {
-        var world = host.Build(new TradeModule());
-        for (var tick = 0; tick < ticks; tick++)
+        var world = host.Build(modules);
+        for (var tick = 0; tick < FewTicks; tick++)
         {
             world.Advance();
         }
 
         return world;
-    }
-
-    /// <summary>The two worlds a diff restores into, each built from the modules its snapshot was taken from.</summary>
-    private sealed class DiffHosts : IDisposable
-    {
-        private readonly SnapshotHost _first = new();
-        private readonly SnapshotHost _second = new();
-
-        public DiffHosts()
-        {
-            First = _first.Build(new TradeModule());
-            Second = _second.Build(new TradeModule());
-        }
-
-        public World First { get; }
-
-        public World Second { get; }
-
-        public void Dispose()
-        {
-            _first.Dispose();
-            _second.Dispose();
-        }
     }
 }

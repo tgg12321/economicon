@@ -82,9 +82,9 @@ public static class SavedWorldStateDiff
     private static void Walk(ISavedWorldState first, ISavedWorldState second, StateDifferences into)
     {
         int at = 0, other = 0;
-        while (at < first.StoreCount && other < second.StoreCount)
+        while (at < first.StoreCount || other < second.StoreCount)
         {
-            var order = first.StoreIdAt(at).CompareTo(second.StoreIdAt(other));
+            var order = TheOrderOf(first, at, second, other);
             if (order < 0)
             {
                 into.Add(StateDifference.OfAStoreOnlyIn(first.StoreIdAt(at++), StateDifferenceSide.TheFirst));
@@ -98,18 +98,18 @@ public static class SavedWorldStateDiff
                 Compare(first, at++, second, other++, into);
             }
         }
-
-        ListTheRest(first, at, StateDifferenceSide.TheFirst, into);
-        ListTheRest(second, other, StateDifferenceSide.TheSecond, into);
     }
 
-    private static void ListTheRest(
-        ISavedWorldState state, int from, StateDifferenceSide side, StateDifferences into)
+    // Which of the two stores the walk is at comes first in ordinal ID order. A list that has run out comes
+    // last, so the stores left in the other one are named as only it has them.
+    private static int TheOrderOf(ISavedWorldState first, int at, ISavedWorldState second, int other)
     {
-        for (var at = from; at < state.StoreCount; at++)
+        if (at == first.StoreCount)
         {
-            into.Add(StateDifference.OfAStoreOnlyIn(state.StoreIdAt(at), side));
+            return 1;
         }
+
+        return other == second.StoreCount ? -1 : first.StoreIdAt(at).CompareTo(second.StoreIdAt(other));
     }
 
     private static void Compare(
