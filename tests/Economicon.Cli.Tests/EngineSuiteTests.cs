@@ -324,6 +324,7 @@ public class EngineSuiteTests
                 LiveQuery, SnapshotQuery,
                 EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName, SaveLoad, SpritesLoad, ArtLoad,
                 CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff,
+                EngineSuite.SnapshotDiffName,
             }));
         Assert.That(Named(scenarios, DiagLoad).WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(Named(scenarios, DiagLoad).MeasuredTicks, Is.EqualTo(MeasuredTicks));
@@ -1466,8 +1467,9 @@ public class EngineSuiteTests
     // Loading is the one kind of work this suite measures that may allocate: it runs as a background job and
     // never inside a tick (docs, design section 4.2). The sweep pair is loading too, a world built for every
     // measured tick, and each holds the ticks of its own worlds to zero bytes itself
-    // (EngineSuite.SweepLoad.cs). Every other scenario is a tick and says nothing of the sort, so one byte
-    // still fails it (the test below).
+    // (EngineSuite.SweepLoad.cs). The two snapshot scenarios are reading a save back, which is loading as
+    // well: a query and a comparison decompress the state into buffers of their own. Every other scenario is
+    // a tick and says nothing of the sort, so one byte still fails it (the test below).
     [Test]
     public void Scenarios_OfTheEnginesSuite_OnlyTheLoadingOnesMayAllocate()
     {
@@ -1480,7 +1482,7 @@ public class EngineSuiteTests
             Is.EqualTo(new[]
             {
                 PackOrder, ContentRead, ContentLoadName, PatchedContentLoadName, SweepLoadSolo,
-                SweepLoad, SnapshotQuery, SaveLoad,
+                SweepLoad, SnapshotQuery, SaveLoad, EngineSuite.SnapshotDiffName,
             }));
     }
 

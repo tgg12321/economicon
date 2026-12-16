@@ -15,6 +15,7 @@ internal sealed class Serving : IDisposable
     /// waits for it unless the serve is broken.
     /// </summary>
     public static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan StartupPatience = TimeSpan.FromSeconds(30);
 
     private readonly Thread _thread;
     private readonly StringWriter _written = new();
@@ -87,13 +88,18 @@ internal sealed class Serving : IDisposable
 
     private string WaitForTheConnectionFile(RunsFolder runs, HashSet<string> before)
     {
+        // Startup gets longer than shutdown: a slow CI runner took over 5 s to publish. A server that
+        // dies before publishing still fails at once.
         string? folder = null;
-        if (!SpinWait.SpinUntil(() => (folder = TheServedFolderIn(runs, before)) is not null, Patience))
+        _ = SpinWait.SpinUntil(
+            () => (folder = TheServedFolderIn(runs, before)) is not null || !_thread.IsAlive,
+            StartupPatience);
+        if (folder is null)
         {
             throw new TimeoutException($"econ serve wrote no connection file. It said: {_problems}");
         }
 
-        return folder!;
+        return folder;
     }
 
     private static string? TheServedFolderIn(RunsFolder runs, HashSet<string> before) =>

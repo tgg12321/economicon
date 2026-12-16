@@ -21,7 +21,7 @@ internal sealed partial class ServedWorld
     private void Query(in ControlRequest request, Utf8JsonWriter result)
     {
         var page = StatePage.Of(
-            StateLimits.Of(_run.PageSize, InspectCommand.LargestLimit),
+            StateLimits.Of(_run.PageSize, SnapshotBounds.LargestLimit),
             (int)TheStartAsked(request, ServedMethods.RowToStartAt, 0),
             TheLimitAsked(request, ServedMethods.RowsInThePage));
 
@@ -161,9 +161,9 @@ internal sealed partial class ServedWorld
         return limit switch
         {
             null => _run.PageSize,
-            < 1 or > InspectCommand.LargestLimit => throw new InvalidOperationException(
+            < 1 or > SnapshotBounds.LargestLimit => throw new InvalidOperationException(
                 FormattableString.Invariant(
-                    $"a limit of {limit} is outside the 1 to {InspectCommand.LargestLimit} this host answers at once.")),
+                    $"a limit of {limit} is outside the 1 to {SnapshotBounds.LargestLimit} this host answers at once.")),
             _ => (int)limit,
         };
     }

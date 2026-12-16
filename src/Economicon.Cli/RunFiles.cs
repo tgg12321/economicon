@@ -56,6 +56,15 @@ internal static class RunFiles
         FormattableString.Invariant($"snapshot-{ordinal}-tick{tick}.esnap");
 
     /// <summary>
+    /// One of the two worlds <c>econ bisect</c> was asked to write where two runs first part ways, read back
+    /// by <c>econ diff</c> the way any other snapshot is.
+    /// </summary>
+    /// <param name="which">Which of the two runs the world is of, as the report names it.</param>
+    /// <param name="tick">The tick the two runs first part ways at.</param>
+    public static string SnapshotOf(string which, long tick) =>
+        FormattableString.Invariant($"snapshot-{which}-tick{tick}.esnap");
+
+    /// <summary>
     /// A picture of one column of a grid store as it stood at one tick, written when a control client asks
     /// for one; the scale its colours stand for is in the answer, not in the file.
     /// </summary>

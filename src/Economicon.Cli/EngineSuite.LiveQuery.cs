@@ -90,7 +90,7 @@ public sealed partial class EngineSuite
 
         // Parsed and taken once here, where nothing is measured: what a tick costs is the query itself.
         var query = AStoreQueryOf(AutosaveLoadModule.GridId);
-        var page = InspectCommand.TheLimits.FirstPage;
+        var page = SnapshotBounds.TheLimits.FirstPage;
         var answer = _liveQueryAnswer;
 
         return _ =>

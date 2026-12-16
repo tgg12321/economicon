@@ -17,6 +17,14 @@ internal static class ExitCode
     /// name. The same code as a scenario that failed, because it is the asking's own answer and not an error.
     /// </summary>
     public const int NothingInTheSnapshot = 1;
+
+    /// <summary>
+    /// A diff of two snapshots listed at least one difference: both files are snapshots and the command
+    /// line is a command line, so nothing went wrong; the two states are simply not the same. The same
+    /// code as a failed scenario, so a script that compares a run against a recorded one reads the answer
+    /// off the exit code alone.
+    /// </summary>
+    public const int DifferencesFound = 1;
     public const int UsageError = 2;
     public const int EngineError = 3;
 

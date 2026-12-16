@@ -65,6 +65,23 @@ internal sealed class SnapshotWorld : IDisposable
     /// </exception>
     public World? Restoring(SavedWorld saved, int mostEntities, out string? whyNot)
     {
+        var into = Building(saved, mostEntities, out whyNot);
+        if (into is not null)
+        {
+            saved.RestoreInto(into);
+        }
+
+        return into;
+    }
+
+    /// <summary>
+    /// A world of the modules that registered the stores <paramref name="saved"/> holds, with none of the
+    /// saved state read back into it yet, or null with <paramref name="whyNot"/> saying which stores no
+    /// module of the catalog accounts for. This is what a caller that restores the state itself asks for: a
+    /// diff restores both states as it walks them (<see cref="SavedWorldStateDiff"/>).
+    /// </summary>
+    public World? Building(SavedWorld saved, int mostEntities, out string? whyNot)
+    {
         var state = (ISavedWorldState)saved;
         var wanted = new List<NamespacedId>();
         var accounted = new bool[state.StoreCount];
@@ -90,9 +107,7 @@ internal sealed class SnapshotWorld : IDisposable
         }
 
         whyNot = null;
-        var into = Build(wanted, saved.Seed, mostEntities, saved.QueuedCommandCount);
-        saved.RestoreInto(into);
-        return into;
+        return Build(wanted, saved.Seed, mostEntities, saved.QueuedCommandCount);
     }
 
     public void Dispose()

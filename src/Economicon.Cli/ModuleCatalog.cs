@@ -51,6 +51,7 @@ public sealed class ModuleCatalog
             () => new CoreLoadModule(),
             () => new AutosaveLoadModule(),
             () => new TurnOrderModule(),
+            () => new DesyncDemoModule(),
             // The one module of the authority tier the engine ships: the decimal load, whose scenario is kept
             // out of the lockstep folder because what it computes holds on one machine alone.
             () => new DecimalLoadModule());

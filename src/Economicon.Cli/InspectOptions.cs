@@ -94,7 +94,7 @@ internal sealed record InspectOptions
                     rest = rest[1..];
                     break;
                 case ["--limit", var count, ..]
-                    when IsACountBetween(count, 1, InspectCommand.LargestLimit, out var limit):
+                    when IsACountBetween(count, 1, SnapshotBounds.LargestLimit, out var limit):
                     chosen = chosen with { Limit = limit };
                     rest = rest[2..];
                     break;
@@ -132,9 +132,9 @@ internal sealed record InspectOptions
             Path = path,
             Query = query,
             Json = false,
-            Limit = InspectCommand.DefaultLimit,
+            Limit = SnapshotBounds.DefaultLimit,
             From = 0,
-            MostBytes = InspectCommand.MostUncompressedBytes,
+            MostBytes = SnapshotBounds.MostUncompressedBytes,
             Entities = SnapshotWorld.DefaultMostEntities,
             Image = null,
             Column = null,
