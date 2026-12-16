@@ -13,6 +13,7 @@
     <Project Path="src/Economicon.Net/Economicon.Net.csproj" />
     <Project Path="src/Economicon.Session/Economicon.Session.csproj" />
     <Project Path="src/Economicon.UI/Economicon.UI.csproj" />
+    <Project Path="src/Economicon.Authority/Economicon.Authority.csproj" />
   </Folder>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj" />

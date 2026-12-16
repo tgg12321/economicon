@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Authority;
 using Economicon.Core;
 using Economicon.Sim;
 
@@ -49,7 +50,10 @@ public sealed class ModuleCatalog
             () => new ScheduleLoadModule(),
             () => new CoreLoadModule(),
             () => new AutosaveLoadModule(),
-            () => new TurnOrderModule());
+            () => new TurnOrderModule(),
+            // The one module of the authority tier the engine ships: the decimal load, whose scenario is kept
+            // out of the lockstep folder because what it computes holds on one machine alone.
+            () => new DecimalLoadModule());
 
     /// <summary>Every module in the catalog as <c>pack:name version</c>, in the order it was handed in.</summary>
     internal string NamesWithVersions => string.Join(", ", _modules.Select(module => module.ToString()));

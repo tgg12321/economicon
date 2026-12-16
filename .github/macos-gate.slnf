@@ -15,6 +15,7 @@
       "src/Economicon.Net/Economicon.Net.csproj",
       "src/Economicon.Session/Economicon.Session.csproj",
       "src/Economicon.UI/Economicon.UI.csproj",
+      "src/Economicon.Authority/Economicon.Authority.csproj",
       "benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj",
       "samples/SampleBasePack/SampleBasePack.csproj",
       "testmods/TestMod/TestMod.csproj",

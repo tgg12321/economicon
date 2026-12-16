@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.Authority</RootNamespace>
+    <!-- The engine's authority-tier assembly: floats and doubles are allowed here, and what its systems
+         compute holds on the machine and build that ran them rather than on every peer of a lockstep game
+         (design section 5). The lockstep assemblies cannot hold the engine's decimal load, because ECON0100
+         fails a tier L file that so much as names a double. -->
+    <EconomiconSimTier>A</EconomiconSimTier>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt, which the package
+         finds beside the project: an undeclared, removed or changed public member fails the build. Private,
+         so projects that reference Economicon.Authority are not checked. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Core for the tier stamp the property asks for (ECON0001), Sim for the module and system API. -->
+    <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
+    <ProjectReference Include="../Economicon.Sim/Economicon.Sim.csproj" />
+  </ItemGroup>
+</Project>
