@@ -25,6 +25,13 @@ public class RunDivergenceTests
     // The runs are played up to and including the tick they part ways at, and no further.
     private const long TheTicksReplayed = TheDifferingTick + 1;
 
+    // The last tick of the run, hashed as the recording's final checkpoint and by no interval checkpoint.
+    private const long TheFinalTick = Ticks - 1;
+
+    // A run whose start is a snapshot at this tick checkpoints at ticks 4 and 5 only, so its own first tick
+    // is before every entry of its trail.
+    private const long TheSnapshotStartTick = 3;
+
     private static readonly StateLimits Limits = StateLimits.Of(defaultPageSize: 20, largestPageSize: 100);
 
     [Test]
@@ -62,6 +69,73 @@ public class RunDivergenceTests
         Assert.That(
             diverged.Differences[0].ToString(),
             Is.EqualTo("a:ledger row 0 field 0: 10 and 110"));
+    }
+
+    // Nothing in either trail says anything about a tick before its first entry, so the walk has to start at
+    // the run's own first tick and not at a checkpoint.
+    [Test]
+    public void Between_TwoRunsThatPartWaysBeforeTheirFirstCheckpoint_NamesThatTickAndSearchesFromTheirStart()
+    {
+        var first = RecordedRuns.SnapshotStartReplayOf(from: (int)TheSnapshotStartTick, to: Ticks);
+        var second = RecordedRuns.SnapshotStartReplayOf(
+            from: (int)TheSnapshotStartTick, to: Ticks, postedDifferentlyFrom: TheSnapshotStartTick);
+        using var firstHost = new SnapshotHost();
+        using var secondHost = new SnapshotHost();
+
+        var diverged = Bisected(first, second, firstHost, secondHost);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(diverged.Tick, Is.EqualTo(TheSnapshotStartTick), "the first differing tick");
+            Assert.That(diverged.Stores, Is.EqualTo(new[] { TradeModule.LedgerId }), "the stores that differ");
+            Assert.That(diverged.IntervalFrom, Is.EqualTo(TheSnapshotStartTick), "the interval searched");
+            Assert.That(diverged.IntervalTo, Is.EqualTo(TheDifferingCheckpoint), "the interval searched");
+            Assert.That(diverged.FirstTicks, Is.EqualTo(1), "the ticks the first run replayed");
+        });
+    }
+
+    // The interval a trail entry stands for ends at its own tick, so a divergence on a checkpoint tick is
+    // inside the interval that entry closes and not in the one after it.
+    [Test]
+    public void Between_TwoRunsThatPartWaysOnACheckpointTick_NamesThatTickAndNotTheOneAfterIt()
+    {
+        var first = RecordedRuns.ReplayOf(Ticks);
+        var second = RecordedRuns.ReplayOf(Ticks, postedDifferentlyFrom: TheDifferingCheckpoint);
+        using var firstHost = new SnapshotHost();
+        using var secondHost = new SnapshotHost();
+
+        var diverged = Bisected(first, second, firstHost, secondHost);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(diverged.Tick, Is.EqualTo(TheDifferingCheckpoint), "the first differing tick");
+            Assert.That(diverged.Stores, Is.EqualTo(new[] { TradeModule.LedgerId }), "the stores that differ");
+            Assert.That(diverged.IntervalFrom, Is.EqualTo(TheLastCheckpointThatAgrees + 1), "the interval searched");
+            Assert.That(diverged.IntervalTo, Is.EqualTo(TheDifferingCheckpoint), "the interval searched");
+            Assert.That(diverged.FirstTicks, Is.EqualTo(TheDifferingCheckpoint + 1), "the ticks the first run replayed");
+        });
+    }
+
+    // The last tick of a run falls after its last interval checkpoint, and only the recording's final hash
+    // covers it: a divergence there is seen in that hash alone.
+    [Test]
+    public void Between_TwoRunsThatPartWaysAfterTheirLastCheckpoint_NamesThatTickFromTheFinalHash()
+    {
+        var first = RecordedRuns.ReplayOf(Ticks);
+        var second = RecordedRuns.ReplayOf(Ticks, postedDifferentlyFrom: TheFinalTick);
+        using var firstHost = new SnapshotHost();
+        using var secondHost = new SnapshotHost();
+
+        var diverged = Bisected(first, second, firstHost, secondHost);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(diverged.Tick, Is.EqualTo(TheFinalTick), "the first differing tick");
+            Assert.That(diverged.Stores, Is.EqualTo(new[] { TradeModule.LedgerId }), "the stores that differ");
+            Assert.That(diverged.IntervalFrom, Is.EqualTo(TheDifferingCheckpoint + 1), "the interval searched");
+            Assert.That(diverged.IntervalTo, Is.EqualTo(TheFinalTick), "the interval searched");
+            Assert.That(diverged.FirstTicks, Is.EqualTo(TheFinalTick + 1), "the ticks the first run replayed");
+        });
     }
 
     [Test]

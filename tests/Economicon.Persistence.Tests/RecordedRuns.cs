@@ -104,13 +104,24 @@ internal static class RecordedRuns
     /// <paramref name="from"/>, a snapshot is taken there, and the ticks from there up to
     /// <paramref name="to"/> are recorded over it. <paramref name="beside"/> is a module the recorded world
     /// is built with and the replay does not name, for a snapshot that cannot restore into the world the
-    /// replay's own modules build.
+    /// replay's own modules build, and <paramref name="postedDifferentlyFrom"/> posts another amount from
+    /// that tick on, as a seed-start recording does.
     /// </summary>
-    internal static Replay SnapshotStartReplayOf(int from, int to, int threads = 1, IModule? beside = null) =>
-        Replays.ReadFrom(SnapshotStartBytesOf(from, to, threads, beside));
+    internal static Replay SnapshotStartReplayOf(
+        int from,
+        int to,
+        int threads = 1,
+        long postedDifferentlyFrom = NoCommandChanged,
+        IModule? beside = null) =>
+        Replays.ReadFrom(SnapshotStartBytesOf(from, to, threads, postedDifferentlyFrom, beside));
 
     /// <summary>The same recording as its bytes, for a test that reads the snapshot section itself.</summary>
-    internal static byte[] SnapshotStartBytesOf(int from, int to, int threads = 1, IModule? beside = null)
+    internal static byte[] SnapshotStartBytesOf(
+        int from,
+        int to,
+        int threads = 1,
+        long postedDifferentlyFrom = NoCommandChanged,
+        IModule? beside = null)
     {
         using var host = new SnapshotHost(threads, CheckpointInterval);
         var trade = new TradeModule(leavesTheLedgerToCommands: true);
@@ -122,7 +133,7 @@ internal static class RecordedRuns
         using (var replay = new ReplayWriter(
             written, inputs, Modules, CommandTypes, commandLogCopy: null, WorldSnapshot.Of(world)))
         {
-            Recorded(replay, world, from, to, NoCommandChanged, NoCommandRefused, NoCommandChanged);
+            Recorded(replay, world, from, to, NoCommandChanged, NoCommandRefused, postedDifferentlyFrom);
         }
 
         return written.ToArray();
