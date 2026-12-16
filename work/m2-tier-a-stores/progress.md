@@ -1100,3 +1100,67 @@ tested size (4 columns x 4,000,000 rows, Release, 60 passes) hashing stays linea
 and 0 bytes allocated, decimal about 3% faster than the same bytes of `long`. `econ run` at 1, 2, 8 and 15
 threads gave one identical hash trail, and replaying the 8-thread recording compared 5 checkpoints with no
 differing tick.
+
+## 2026-12-16 - T11: Test the whole-form-length refusal
+
+The adversary's round 1 finding: the whole-form-length check in `TableStore.OfTheFormIn`
+(`src/Economicon.Sim/TableStore.ReadBack.cs:200-208`) had no test. Two cases now cover it, beside the other
+`OfTheFormIn` refusals in `tests/Economicon.Sim.Tests/TableStoreColumnTypeTests.cs`:
+
+- `OfTheFormIn_BytesNamingFewerRowsThanTheyHold_IsRefusedNamingTheRowCount`: the form of one `long` column of
+  2 rows with its row count overwritten with 1. The value block still divides evenly by the row width, so only
+  the quotient comparison catches it.
+- `OfTheFormIn_BytesNamingFarMoreRowsThanTheyHold_IsRefusedNamingTheRowCount`: the same bytes naming
+  2,000,000,000 rows, which on the header's word alone would be 16 GB of columns.
+
+Both assert `What` is `TableStore.RowCount` and that the message names the count and the length, so the refusal
+is the length guard's and not a later one.
+
+### What the guard protects
+
+`OfTheFormIn` is reached from the public store migration path, `StoreVersions.Migrated`
+(`src/Economicon.Sim/StoreVersions.cs:187`), on save bytes the engine did not write: a save several versions
+behind is read back as a table of the shape its own bytes name, with nothing else to check that shape against.
+That is what makes the row count untrusted input and the guard load-bearing rather than defensive.
+
+### The mutation and its failures
+
+Changing the `||` on `src/Economicon.Sim/TableStore.ReadBack.cs:204` to `&&`, so the line reads
+`valueBytes % rowBytes != 0 && (ulong)(valueBytes` divided by `rowBytes) != rows`, then running `dotnet test
+tests/Economicon.Sim.Tests --filter "FullyQualifiedName~OfTheFormIn_BytesNaming"`: 2 failed, 1 passed.
+
+- The fewer-rows case falls through to a table of the count the bytes claim and is refused much later by
+  `ReadBytes`, with `What` of `TableStore` instead of `TableStore.RowCount`. Expected `"TableStore.RowCount"`,
+  but was `"TableStore"`, message `At byte 0 of store 'test:prices', reading TableStore: store 'test:prices'
+  writes 32 bytes for its 1 columns of 1 rows, and these bytes are 40.` A one-row table was built and filled
+  from a two-row block.
+- The far-more case reaches the constructor and dies in `NewColumn`. Expected a `ByteFormatException`, but was
+  `System.ArgumentOutOfRangeException: Table store 'test:prices' cannot have 2000000000 rows of 8-byte values:
+  that column would be 16000000000 bytes and no column holds more than 2147483591.` A count between two rows
+  and that bound is not refused at all: it is allocated.
+
+The guard was put back with `git checkout --` before the commit; the committed `||` is unchanged.
+
+### A correction to the T2 entry
+
+Its figure for the crafted input was wrong in the other direction too: the form of one `long` column of 2 rows
+is 40 bytes, not 48 (24 bytes of header, padded to a multiple of 8, and 16 of values). The entry's claim that
+the quotient mismatch is unreachable had already been corrected in the round 1 session.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 32.9s (build, fast tests, guard scan). The same eleven
+  notes for review as before, each with its reason in an earlier entry; this change adds none.
+- `dotnet test tests/Economicon.Sim.Tests --filter "FullyQualifiedName~OfTheFormIn"`: 4 passed, 0 failed.
+- Looked at: `econ run scenarios/autosave-load.json --snapshot` then `econ inspect` on that snapshot with
+  `--json --limit 3` listed all eight stores with their bytes and hashes, and `econ inspect` on a snapshot cut
+  to 4,096 bytes printed `At byte 20 of the snapshot, reading a chunk's compressed bytes: needs 51014 bytes,
+  4076 left: the snapshot is cut short.` with exit code 3. That is the route a row-count refusal takes out of a
+  save read: `InspectCommand` catches `ByteFormatException` and prints the byte, what was being read and the
+  reason. The scratch run folder was removed afterwards.
+
+Chose to extend `TableStoreColumnTypeTests` over a new file: the other two `OfTheFormIn` refusals already live
+there and the guard sums the row width from the per-type widths this goal added.
+
+No follow-ups. The overflow half of the guard (a header naming over 500 million columns, so an input over
+500 MB) stays untested on purpose, as the T2 entry records.

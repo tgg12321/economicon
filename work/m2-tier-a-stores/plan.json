@@ -34,7 +34,9 @@
         "A table of only today's column types gives byte-for-byte the same form and the same hash as before this task, proved by a test against the committed bytes, and no existing golden, recorded hash or baseline file is edited.",
         "The `TableStore` remarks document the byte form with the per-column type and width, and a new `.verified.*` golden freezes the bytes of a table with one column of each type (a new golden, with its reason in progress.md)."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -47,7 +49,10 @@
         "A decimal field read out of a component gives back exactly the bits written, with no sign widening over a four-byte field, and the engine reports the field's type for a decimal field the way it does for the others.",
         "A component holding only today's field types keeps its byte form and hash, proved by a test, with no existing golden or recorded hash edited."
       ],
-      "depends": ["T1", "T2"],
+      "depends": [
+        "T1",
+        "T2"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -59,7 +64,10 @@
         "A snapshot of a world with decimal columns and decimal components, taken in memory and read back from bytes, restores to equal store hashes for every store.",
         "Two values that differ only in the sign of zero, and two NaNs that differ only in payload, give different store hashes, so nothing in the path normalises a decimal value."
       ],
-      "depends": ["T2", "T3"],
+      "depends": [
+        "T2",
+        "T3"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -73,7 +81,10 @@
         "A test registers a decimal store through a module with no tier A system and shows the session refused; a world with no decimal state still starts.",
         "progress.md records the names chosen for the public read and the report field, and what else they were chosen over."
       ],
-      "depends": ["T2", "T3"],
+      "depends": [
+        "T2",
+        "T3"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -87,7 +98,10 @@
         "A column of an undrawable type is still refused with a message naming the store, the column and the types a picture is drawn from.",
         "The decimal grid is looked at through the CLI and what was seen is written in progress.md."
       ],
-      "depends": ["T1", "T2"],
+      "depends": [
+        "T1",
+        "T2"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -101,7 +115,11 @@
         "A publication of a decimal column or a decimal component field is refused with a message naming the store or component, the column or field and why (a test).",
         "The state query format doc says how a decimal value is written."
       ],
-      "depends": ["T1", "T2", "T3"],
+      "depends": [
+        "T1",
+        "T2",
+        "T3"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -113,7 +131,9 @@
         "A store holding decimal values migrates from one store version to the next through the public migration API, with the migrated column's values and the new store's hash asserted.",
         "A save written before this goal's byte-form change still loads, or is refused with a message saying which store version it holds, whichever the format's rules call for; progress.md says which and why."
       ],
-      "depends": ["T4"],
+      "depends": [
+        "T4"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -126,7 +146,9 @@
         "A test shows `Economicon.Sim` and `Economicon.Core` still build as tier L with no floating-point suppression and no analyzer rule change.",
         "A scenario the owner can run writes the decimal grid; `econ run` of it exits 0 and its report.json lists the decimal stores, with the command and its output in progress.md."
       ],
-      "depends": ["T5"],
+      "depends": [
+        "T5"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -138,7 +160,10 @@
         "Hashing a 1,000,000-row `double` column runs within `econ bench`'s tolerance of `hash-load`'s per-byte time on the owner's PC, with the measured numbers, the machine and the comparison in progress.md.",
         "progress.md records whether a decimal column needs its own bench scenario, with a test showing whether hashing it takes the same code path as a whole-number column; a new scenario's first baseline is recorded on the owner's PC, with its reason."
       ],
-      "depends": ["T4", "T9"],
+      "depends": [
+        "T4",
+        "T9"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -151,8 +176,11 @@
         "Both tests fail when the guard's `||` on `src/Economicon.Sim/TableStore.ReadBack.cs:204` is mutated to `&&`, and the fast check is green with them in; the mutation and the failure are quoted in progress.md.",
         "progress.md's T2 entry no longer claims the quotient mismatch is unreachable (corrected in the round 1 session) and the T11 entry records what the guard protects: `OfTheFormIn` is reached from the public store migration path on untrusted save bytes."
       ],
-      "depends": ["T2", "T8"],
-      "passes": false,
+      "depends": [
+        "T2",
+        "T8"
+      ],
+      "passes": true,
       "blocked_by": null
     }
   ]
