@@ -1,0 +1,146 @@
+{
+  "goal": "m2-tier-a-stores",
+  "outcomes": [
+    "**Table store columns.** A table store (plain and grid) takes `float` and `double` columns, and also the whole-number widths a component already takes (`sbyte` to `uint`), read and written through the existing `Read<T>`/`Write<T>` by column. The construction refusal names the types a column holds. A table of only today's column types has today's byte form and hash, so every existing golden, recorded hash and baseline stays unedited. The byte form is documented (the `TableStore` remarks and `docs/formats/` if the table form is there) and frozen in a golden file for a table with one column of each type.",
+    "**Component fields.** A component may hold `float` and `double` fields, alone or in a sequential struct with no padding (a three-number vector, for example), under the same layout rules as today. A test each for a lone `double`, a vector struct of `float`, and a struct refused for padding.",
+    "**Saved and hashed as they lie.** A decimal value is written, hashed and restored as its IEEE 754 bits, little-endian, with nothing changed: NaN payloads, both zeros, infinities and subnormal values come back bit for bit and give the hash they went in with. A snapshot (in memory and read back from bytes) of a world with decimal columns and components restores to equal store hashes. Tests over those special values for both storage kinds and both widths.",
+    "**The world knows it is single-machine.** A public read on `World` lists the stores and components that hold decimal numbers, by `pack:name`; it is empty for a world without any. `econ run`'s report.json records it. [waits: `m2-multi-peer-checks`] The session-start refusal of a world with a tier A system also refuses a world whose stores hold decimal numbers, naming the store (a test with a tier A store registered by a module with no tier A system).",
+    "**Same result, run after run.** A tier A test module's system that updates a `double` grid and a `float` component with basic arithmetic gives equal hashes for the same seed twice, at 1 and 8 worker threads, and when recorded then replayed (on the same machine). The analyzers stay as they are: `Economicon.Sim` and `Economicon.Core` remain tier L with no suppression and no rule change, so the engine holds and copies decimal values without arithmetic on them.",
+    "**Looking at it.** A grid store's `float` or `double` column draws as a field image (the picture and its value range, NaN and infinite cells drawn in a colour of their own and counted in the description). Scenario assertions and publications refuse a decimal column with a message naming the store, the column and why (a test each). [waits: `m2-queries-watches`] `econ inspect` prints decimal values exactly, as the shortest text that reads back to the same bits, and NaN and the infinities as JSON strings, live and from a snapshot.",
+    "**Saves.** [waits: `m2-saves`] A save holding decimal columns and components loads with every store hash unchanged, and a store holding decimal values migrates from one store version to the next through the public migration API.",
+    "**Cost and mods.** Zero-allocation tests: `Read<T>`/`Write<T>` of a decimal column, hashing it, and `SnapshotWriter.TrySave` of a world holding decimal stores allocate 0 bytes after warm-up. Hashing a 1,000,000-row `double` column runs within `econ bench`'s tolerance of `hash-load`'s per-byte time on the owner's PC (numbers in progress.md). A test mod assembly stamped tier A registers a decimal grid and a decimal component through the public module API, and its system writes them (see *Moddability*)."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Prove tier A arithmetic repeats and that tier L can hold decimal bits, with throwaway code",
+      "acceptance": [
+        "progress.md holds the decision record for how the engine holds, copies and hashes decimal values inside a tier L assembly with no floating-point expression, no suppression and no rule change: at least two options compared (for example type-code dispatch over `Array.CreateInstance` plus raw byte spans, against carrying the bits in an existing whole-number column type), what the ECON0100 analyzer does to each, the sources opened in this session, and the choice with its reason.",
+        "A throwaway experiment compiles the chosen mechanism inside `Economicon.Sim` and shows the fast check green with no ECON0100 report and no suppression anywhere; the output of that build is quoted in progress.md and the throwaway code is not committed.",
+        "A throwaway tier A experiment shows basic `float` and `double` arithmetic giving bit-identical results across repeated runs and at 1 and 8 worker threads on this machine, with the hashes in progress.md; the same experiment under the build games ship as is recorded as a fact (agreement or not), not as a gate.",
+        "progress.md records where decimal text formatting and the field image's value-space arithmetic will live (which assembly, with no tier) and what referencing it would cost `Economicon.Core`, since T6 and T7 build on that answer; if either half of this task fails, the goal is parked for the owner with the record instead of continuing."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Give table store columns decimal types and narrow whole-number widths",
+      "acceptance": [
+        "progress.md holds the decision record for how the byte form marks each column's type and width, with at least two options compared (for example one type code per column from a widened code table, against a parallel width table) and why today's tables keep their bytes.",
+        "A table store, plain and grid-shaped, accepts columns of `float`, `double`, `sbyte`, `byte`, `short`, `ushort`, `int` and `uint` beside today's three, read and written through the existing `Read<T>`/`Write<T>`, and reads a column back from bytes at its own width; a wrong `T` for a column is still refused.",
+        "The construction refusal for an unheld column type names every type a column may hold.",
+        "A table of only today's column types gives byte-for-byte the same form and the same hash as before this task, proved by a test against the committed bytes, and no existing golden, recorded hash or baseline file is edited.",
+        "The `TableStore` remarks document the byte form with the per-column type and width, and a new `.verified.*` golden freezes the bytes of a table with one column of each type (a new golden, with its reason in progress.md)."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Let a component hold decimal fields under today's layout rules",
+      "acceptance": [
+        "A component may hold a `float` or `double` field, alone or in a sequential struct with no padding, and the layout refusal for an unheld field type names the types a field may hold.",
+        "A test each for a lone `double` component, a vector struct of three `float` fields (every field at its own offset and width) and a struct refused for padding with today's message.",
+        "A decimal field read out of a component gives back exactly the bits written, with no sign widening over a four-byte field, and the engine reports the field's type for a decimal field the way it does for the others.",
+        "A component holding only today's field types keeps its byte form and hash, proved by a test, with no existing golden or recorded hash edited."
+      ],
+      "depends": ["T1", "T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Round-trip the special values through hashes and snapshots, bit for bit",
+      "acceptance": [
+        "Written, read, hashed and restored for both storage kinds and both widths, a NaN with a payload, both zeros, both infinities and a subnormal value come back as the same IEEE 754 bits, little-endian, and give the hash they went in with.",
+        "A snapshot of a world with decimal columns and decimal components, taken in memory and read back from bytes, restores to equal store hashes for every store.",
+        "Two values that differ only in the sign of zero, and two NaNs that differ only in payload, give different store hashes, so nothing in the path normalises a decimal value."
+      ],
+      "depends": ["T2", "T3"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Have the world say which stores hold decimal numbers, in its API, its report and at session start",
+      "acceptance": [
+        "A public read on `World` lists the stores and components that hold decimal numbers by `pack:name`, in a stable order, and is empty for a world with none; the new member is declared in the project's public API file, with its reason in progress.md.",
+        "`econ run`'s report.json records that list, the report format doc describes the new field, and the report golden is re-recorded for the added line (the only golden change, with its reason in progress.md).",
+        "The session-start refusal of a world running a tier A system also refuses a world whose stores or components hold decimal numbers, naming the store or component and why, with its fields readable as JSON like the tier refusal's.",
+        "A test registers a decimal store through a module with no tier A system and shows the session refused; a world with no decimal state still starts.",
+        "progress.md records the names chosen for the public read and the report field, and what else they were chosen over."
+      ],
+      "depends": ["T2", "T3"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Draw a decimal grid column as a field image",
+      "acceptance": [
+        "progress.md holds the decision record for the decimal colour scale: at least two options compared (for example mixing in value space in an untiered assembly, against ordering the IEEE bits as integers and reusing today's integer ramp), what each does to the picture of a real range of values, which assembly the arithmetic runs in, the sources opened in this session, and the colour chosen for NaN and infinite cells.",
+        "A grid store's `float` or `double` column renders to a picture, with its value range in the description, NaN and infinite cells in their own colour and counted in the description; drawing never moves a world's hashes (a test).",
+        "The field image's JSON carries the decimal range and the NaN and infinite counts, its golden is re-recorded and its format doc updated (the golden change with its reason in progress.md).",
+        "A column of an undrawable type is still refused with a message naming the store, the column and the types a picture is drawn from.",
+        "The decimal grid is looked at through the CLI and what was seen is written in progress.md."
+      ],
+      "depends": ["T1", "T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Print decimal values exactly, and refuse them where a tool cannot take them",
+      "acceptance": [
+        "`econ inspect` prints a decimal value as the shortest text that reads back to the same bits, and NaN and the infinities as JSON strings, both live and from a snapshot, with tests over the special values from T4.",
+        "A decimal column and a decimal field report their type the way the other types do, through the engine's single printer for a stored value, with no floating-point arithmetic added to a tier L assembly.",
+        "A scenario assertion over a decimal column is refused with a message naming the store, the column and why (a test).",
+        "A publication of a decimal column or a decimal component field is refused with a message naming the store or component, the column or field and why (a test).",
+        "The state query format doc says how a decimal value is written."
+      ],
+      "depends": ["T1", "T2", "T3"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Load a save holding decimal state and migrate a decimal store a version forward",
+      "acceptance": [
+        "A save of a world with decimal columns and decimal components loads with every store hash unchanged (a test over the special values too).",
+        "A store holding decimal values migrates from one store version to the next through the public migration API, with the migrated column's values and the new store's hash asserted.",
+        "A save written before this goal's byte-form change still loads, or is refused with a message saying which store version it holds, whichever the format's rules call for; progress.md says which and why."
+      ],
+      "depends": ["T4"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Run a tier A module and a tier A mod that write decimal state, with determinism tests",
+      "acceptance": [
+        "A tier A test module's system updates a `double` grid and a `float` component with basic arithmetic; the world gives equal hashes for the same seed run twice, at 1 and 8 worker threads, and when recorded then replayed.",
+        "The tier A test mod assembly registers a decimal grid and a decimal component through the public module API with no new engine API, and its system writes them; the world lists them in the single-machine read and restores them from a snapshot with equal hashes.",
+        "A test shows `Economicon.Sim` and `Economicon.Core` still build as tier L with no floating-point suppression and no analyzer rule change.",
+        "A scenario the owner can run writes the decimal grid; `econ run` of it exits 0 and its report.json lists the decimal stores, with the command and its output in progress.md."
+      ],
+      "depends": ["T5"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Hold decimal columns to the allocation and hashing-speed budget",
+      "acceptance": [
+        "Zero-allocation tests show `Read<T>` and `Write<T>` of a decimal column, hashing a decimal column, and `SnapshotWriter.TrySave` of a world holding decimal stores allocate 0 bytes after warm-up.",
+        "Hashing a 1,000,000-row `double` column runs within `econ bench`'s tolerance of `hash-load`'s per-byte time on the owner's PC, with the measured numbers, the machine and the comparison in progress.md.",
+        "progress.md records whether a decimal column needs its own bench scenario, with a test showing whether hashing it takes the same code path as a whole-number column; a new scenario's first baseline is recorded on the owner's PC, with its reason."
+      ],
+      "depends": ["T4", "T9"],
+      "passes": false,
+      "blocked_by": null
+    }
+  ]
+}
