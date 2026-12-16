@@ -11,16 +11,34 @@ namespace Economicon.FloatMath.Tests;
 internal static partial class AccuracyReference
 {
     /// <summary>
-    /// Last bits of its 320 the reference may be off by: every function is accurate to a relative 2^-295,
-    /// which is 242 bits finer than a <c>double</c>'s last place.
+    /// Last bits of its 320 the reference may be off by: every function is accurate to a relative 2^-303,
+    /// which is 250 bits finer than a <c>double</c>'s last place. The widest error measured over every
+    /// comparison these tests make is 854 last bits; the bound leaves room for the power, where the
+    /// exponential turns an exponent as large as 710 into that many times its argument's own error.
     /// </summary>
-    public const double Uncertainty = 1 << 24;
+    public const double Uncertainty = 1 << 16;
 
     /// <summary>
     /// The largest argument the exponential takes. A <c>double</c> overflows above exp(709.8) and vanishes
     /// below exp(-745.2), so this covers both edges with room to spare on either side.
     /// </summary>
     public const int LargestExponent = 1100;
+
+    /// <summary>
+    /// Every <c>double</c> of two to the 52 or more is a whole even number, so an exponent's parity is
+    /// only there to be read below this.
+    /// </summary>
+    private const double SmallestWholeEvenExponent = 9007199254740992.0;
+
+    /// <summary>Significand bits a <c>double</c> stores past its leading one, and its smallest step.</summary>
+    private const int DoubleStoredBits = 52;
+
+    private const int SmallestDoubleExponent = -1074;
+
+    /// <summary>The same two for a <c>float</c>.</summary>
+    private const int SingleStoredBits = 23;
+
+    private const int SmallestSingleExponent = -149;
 
     public static Real Exp(double x)
     {
@@ -174,22 +192,6 @@ internal static partial class AccuracyReference
 
         return (value - expected).Abs().ScaleByPowerOfTwo(-expected.Exponent).ToDouble();
     }
-
-    /// <summary>
-    /// Every <c>double</c> of two to the 52 or more is a whole even number, so an exponent's parity is
-    /// only there to be read below this.
-    /// </summary>
-    private const double SmallestWholeEvenExponent = 9007199254740992.0;
-
-    /// <summary>Significand bits a <c>double</c> stores past its leading one, and its smallest step.</summary>
-    private const int DoubleStoredBits = 52;
-
-    private const int SmallestDoubleExponent = -1074;
-
-    /// <summary>The same two for a <c>float</c>.</summary>
-    private const int SingleStoredBits = 23;
-
-    private const int SmallestSingleExponent = -149;
 
     private static void GuardUnitRange(double value, string name, string function)
     {
