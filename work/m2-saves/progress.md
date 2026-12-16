@@ -1270,3 +1270,11 @@ GREEN in 8.7s
 
 exit 0, and `git status --porcelain` printed nothing afterwards: no file in that repo changed and no commit was
 made there.
+
+## Review fixes (orchestrator + Codex run 20261216-003501-saves-fix4, 2026-12-16)
+- A save of another simulation version is refused at the head (same policy as replays and failure bundles).
+- A failed restore check clears the previously checked save, so a later restore cannot apply an earlier save.
+- Reading a save's head honours MaxSaveBytes.
+- Not changed: a save without a session chunk still loads with no session; the format writes none for a
+  sessionless world (SaveWriter.cs:89), so a save cut off exactly before its session chunk is indistinguishable.
+  Follow-up: a completeness marker or session flag in the head.

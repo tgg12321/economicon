@@ -31,7 +31,7 @@ public static class SaveReader
         ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(limits);
 
-        var head = new byte[SaveFormat.HeadByteLimit];
+        var head = new byte[int.Min(SaveFormat.HeadByteLimit, limits.MaxSaveBytes)];
         var start = from.CanSeek ? from.Position : 0;
         var read = from.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
         var reader = new ByteReader(head.AsSpan(0, read));

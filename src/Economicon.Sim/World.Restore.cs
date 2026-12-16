@@ -92,6 +92,8 @@ public sealed partial class World
     /// <exception cref="InvalidOperationException">A tick of the world is running.</exception>
     public void CheckARestoreFrom(ISavedWorldState saved, ReadOnlySpan<int> savedStoreVersions)
     {
+        _checkedSaved = null;
+        _checkedMigrated = null;
         ArgumentNullException.ThrowIfNull(saved);
         RefuseARestoreTheWorldCannotStart(saved, savedStoreVersions);
         var savedOrder = RefuseASavedStateThatIsNotOfThisWorld(saved);

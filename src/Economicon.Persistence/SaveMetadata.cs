@@ -75,6 +75,7 @@ public sealed class SaveMetadata
         var formatVersion = reader.ReadByte("format version");
         RefuseAnotherVersion(formatVersion);
         var simulationVersion = reader.ReadUInt32("simulation version");
+        RefuseAnotherSimulationVersion(simulationVersion);
         var tick = reader.ReadInt64("tick");
         var fingerprint = reader.ReadBlock("content fingerprint", limits.MaxFingerprintBytes).ToArray();
         var packCount = reader.ReadCount("pack count", limit: 0, smallestElementSize: 1);
@@ -118,6 +119,20 @@ public sealed class SaveMetadata
                     + $"{SaveFormat.Version}."),
                 SaveFormat.Magic.Length,
                 "format version");
+        }
+    }
+
+    private static void RefuseAnotherSimulationVersion(uint simulationVersion)
+    {
+        if (simulationVersion != EngineInfo.SimulationVersion)
+        {
+            throw new ByteFormatException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The save is of simulation version {simulationVersion}, and this build reads version "
+                    + $"{EngineInfo.SimulationVersion}."),
+                SaveFormat.Magic.Length + sizeof(byte),
+                "simulation version");
         }
     }
 

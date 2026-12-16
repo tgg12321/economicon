@@ -291,6 +291,31 @@ public class SaveReaderTests
         });
     }
 
+    // A layout this build reads can still carry another engine's behaviour: refuse that at the head so
+    // both a save browser and a load judge the simulation version before touching the world.
+    [Test]
+    public void ReadMetadata_OfASaveOfAnotherSimulationVersion_RefusesNamingBothVersions()
+    {
+        using var host = new SnapshotHost();
+        var world = Saves.Advanced(host, Saves.FewTicks);
+        var bytes = Saves.BytesOf(WorldSnapshot.Of(world), SavedStoreVersion.AllOf(world), session: null);
+        var anotherVersion = (uint)EngineInfo.SimulationVersion + 1;
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(4 + sizeof(byte)), anotherVersion);
+        using var saved = new MemoryStream(bytes);
+
+        var refusal = Assert.Throws<ByteFormatException>(() => SaveReader.ReadMetadata(saved, Saves.Limits))!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal.What, Is.EqualTo("simulation version"));
+            Assert.That(refusal.Offset, Is.EqualTo(4 + sizeof(byte)));
+            Assert.That(
+                refusal.Message,
+                Does.Contain(string.Create(CultureInfo.InvariantCulture, $"simulation version {anotherVersion}"))
+                    .And.Contain(string.Create(CultureInfo.InvariantCulture, $"version {EngineInfo.SimulationVersion}")));
+        });
+    }
+
     /// <summary>The state hash of each of the next <paramref name="ticks"/> ticks of a world.</summary>
     private static ulong[] TrailOf(World world, int ticks)
     {

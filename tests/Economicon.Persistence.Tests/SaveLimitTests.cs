@@ -76,6 +76,43 @@ public class SaveLimitTests
         });
     }
 
+    // Listing a save must respect the file byte budget too: a head cut off by that budget is refused,
+    // including a budget of zero, without reading bytes past it.
+    [TestCase(0)]
+    [TestCase(Saves.HeadBytesOfSuchASave - 1)]
+    public void ReadMetadata_AHeadLongerThanTheSaveByteLimit_IsRefusedWithoutReadingPastTheLimit(int limit)
+    {
+        using var host = new SnapshotHost();
+        var world = Saves.Advanced(host, Saves.FewTicks);
+        using var saved = new MemoryStream(
+            Saves.BytesOf(WorldSnapshot.Of(world), SavedStoreVersion.AllOf(world), session: null));
+
+        Assert.Throws<ByteFormatException>(() => SaveReader.ReadMetadata(
+            saved, Saves.Limits with { MaxSaveBytes = limit }));
+
+        Assert.That(saved.Position, Is.EqualTo(limit));
+    }
+
+    // The budget bounds the head read, so a head that fits exactly remains readable even when the world
+    // after it is larger than the budget: browsing does not read the whole save.
+    [Test]
+    public void ReadMetadata_AHeadExactlyAtTheSaveByteLimit_ReadsTheHead()
+    {
+        using var host = new SnapshotHost();
+        var world = Saves.Advanced(host, Saves.FewTicks);
+        using var saved = new MemoryStream(
+            Saves.BytesOf(WorldSnapshot.Of(world), SavedStoreVersion.AllOf(world), session: null));
+
+        var metadata = SaveReader.ReadMetadata(
+            saved, Saves.Limits with { MaxSaveBytes = Saves.HeadBytesOfSuchASave });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(metadata.Tick, Is.EqualTo(world.Tick));
+            Assert.That(saved.Position, Is.EqualTo(Saves.HeadBytesOfSuchASave));
+        });
+    }
+
     // The same save with a content fingerprint of its own: the writer leaves the block empty until M3 hashes
     // the content packs, so a test of the limit on it splices one in where the empty block was.
     private static byte[] WithAFingerprintOf(byte[] save, int bytes)
