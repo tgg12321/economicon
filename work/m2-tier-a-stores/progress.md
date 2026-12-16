@@ -1164,3 +1164,61 @@ there and the guard sums the row width from the per-type widths this goal added.
 
 No follow-ups. The overflow half of the guard (a header naming over 500 million columns, so an input over
 500 MB) stays untested on purpose, as the T2 entry records.
+
+## 2026-12-16 - Adversary round 2
+
+**Verdict:** SHIP — no findings. Round 2 was narrow: it only confirmed round 1's fix (T11), as the workflow
+says a second round must.
+
+The adversary re-applied round 1's mutation on `src/Economicon.Sim/TableStore.ReadBack.cs:204` (`||` to `&&`)
+in its own detached worktree and ran `dotnet test tests/Economicon.Sim.Tests --filter
+"FullyQualifiedName~OfTheFormIn_BytesNaming"`: 2 failed, 1 passed, both failures on the length guard's own
+refusal (`What` of `TableStore.RowCount` expected, `TableStore` or an `ArgumentOutOfRangeException` from
+`NewColumn` seen), so the tests catch the mutation for the right reason. A second, independent mutation that
+drops the quotient clause entirely (the pre-goal guard) is caught by the same two tests. Unmutated,
+`FullyQualifiedName~OfTheFormIn` is 4 passed, 0 failed, and the fast check is GREEN in 35.4s on `5a8730d8`
+with the same eleven notes for review as round 1 and no new ones.
+
+It also confirmed: the wrong sentence in the T2 entry is corrected; `git diff 76132a53..5a8730d8` touches only
+the one test file and the goal folder (no `src/`, `quality/`, `.claude/`, `scripts/`, `docs/`, CI file,
+golden, baseline or recorded hash); the test diff is additions only, with no suppression, skip or slow
+category; and status.md reads for the owner.
+
+### Its two non-blocking notes
+
+- Round 1's "allocates about 16 GB" was overstated: under the mutation the 2,000,000,000-row case dies in
+  `NewColumn`'s per-column byte bound instead of allocating, as the T11 entry already records. A row count
+  between 3 and about 268 million is still allocated without the guard, so the guard is load-bearing and the
+  finding stands; only the size in round 1's sentence was too large.
+- On the adversary's first run in a cold worktree, under this session's concurrent `-Full` build, the fast
+  test `NoTestFileButTheSampleDataPacksOwn_NamesOne` took 4.3s against the 3s fast-test budget and went red;
+  it passed on the immediate re-run. The test is not this goal's and the goal does not touch it, so it is a
+  follow-up, not a task: that budget has no headroom for a busy machine, which the workflow says a check must
+  tolerate.
+
+## 2026-12-16 - Finish: the full check on head
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` on `5a8730d8`: **GREEN in 739.0s** (build 18.6s, tests 716.3s,
+guard scan 4.0s), the same 11 notes for review, each reasoned in an earlier entry.
+
+The run before it, started at the same time as the adversary's own build, went **RED in 788.9s** on one slow
+test this goal does not touch: `EndFrame_OfAFrameWhoseGpuWorkIsHeavy_ReportsAFrameTimeFarAboveItsCpuTime`
+(`tests/Economicon.Render.Tests/FrameReportTests.cs:284`, m4-render-core's). It asserts the frame time is at
+least 8 times the CPU's own submit time; it measured 15.3154 ms against a 2.5595 ms submit, a factor of 6. Its
+own comment records 0.14 ms of submit on an idle PC, so the load inflated the divisor about 18-fold rather than
+slowing the frame. Run alone, `dotnet test tests/Economicon.Render.Tests -c Release --filter
+"FullyQualifiedName~EndFrame_OfAFrameWhoseGpuWorkIsHeavy"` passed in 17 ms, and the full run above is green.
+Nothing was changed for it: loosening a timing budget is the owner's call, and the test is not this goal's. It
+is listed as a follow-up in the summary, beside the fast tier's own loaded-PC flakes.
+
+## 2026-12-16 - Finish: CI on the branch head
+
+Run 49895249577 on `5a8730d8` came back **failure**, but not for this branch's code. `check (macos-latest)` was
+**cancelled** by the hosted runner queue, so it never uploaded its hash trail, and `compare-trails` then failed
+on arithmetic alone: "Expected 4 trail files, 3 arrived". The three that did arrive - linux-x64, linux-x64-aot
+and windows-x64 - are byte-identical, 458,945 bytes each, sha256 `D7589B6F...F43E6EF4`, so every build that ran
+agreed. Every other job succeeded: both other `check` jobs, all three `multi-peer` jobs and `native-aot`.
+
+`gh run rerun` is outside the set of `gh` commands an agent may run (workflow doc, *Stop for the owner*), so the
+cancelled job could not be re-run from here. Pushing this finish commit starts a fresh run on the new head
+instead, and that run is the authority for the pull request.
