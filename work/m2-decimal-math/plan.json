@@ -1,0 +1,184 @@
+{
+  "goal": "m2-decimal-math",
+  "outcomes": [
+    "**The functions.** A public static class in the new tier A library (see *Agents decide / owner decides*) gives, for `double`: `Sin`, `Cos`, `Tan`, `SinCos` (both of one angle in one call), `Asin`, `Acos`, `Atan2`, `Exp`, `Log`, `Log10` and `Pow`; and for `float`: `Sin`, `Cos`, `Acos`, `Exp`, `Log`, `Log10` and `Pow`. These are the transcendental functions the planet simulation calls (from its sources: `exp`, `log`, `log10`, `pow`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan2`, `sincos` in `double`; `exp`, `log`, `log10`, `pow`, `sin`, `cos`, `acos` in `float`). No other function is added. - **Built from basic operations only:** IEEE 754 +, −, ×, ÷, square root (`double.Sqrt` / `float.Sqrt`, correctly rounded by IEEE 754), comparisons, exact conversions and bit reinterpretation, in source order. No fused multiply-add, no `System.Math`, no vector intrinsics, no native call, no table built at run time from a system function. A test reads the library's sources and fails on any of them, as `NoFloatingPointInFixedMathTests` does for `Fixed64`. - **No allocation, no static mutable state:** each call allocates 0 bytes (an allocation test per function); constant tables are `static readonly` spans of literals or `ReadOnlySpan<T>` over data.",
+    "**Same bits everywhere.** A fingerprint test per function folds the result bits of at least 1,000,000 inputs (spread over the whole input range, the ranges the planet simulation uses, and the hard cases below) and compares the fold with a constant committed in the test. It is equal in Debug and Release, and CI runs it on Windows x64, Linux x64 and macOS ARM64 and in the NativeAOT job. A changed constant is a changed result: it is updated only by the task that intends the change, with the reason in progress.md.",
+    "**Accurate.** An accuracy test per function compares at least 100,000 inputs (slow tier; a sample in the fast tier) with a reference computed in the test project to well past `double` precision (for example `BigInteger` fixed point with at least 120 fractional bits), never with `System.Math`: - every `double` and `float` function is within 1 ULP of the true value (faithfully rounded); `Sqrt` is the hardware's correctly rounded result; agents may make a function correctly rounded where the method gives it cheaply, and record which; - the largest error found per function is reported in progress.md and the summary; - the inputs include the whole range: trigonometry at very large arguments (up to `double.MaxValue`, which needs exact argument reduction), arguments near multiples of π/2, `Pow` with negative bases and integer exponents, results near overflow and underflow, subnormal inputs and results.",
+    "**Special values.** Each function follows IEEE 754-2019 §9.2 and C Annex F for NaN, ±0, ±∞, subnormals and out-of-domain inputs (`Log` of a negative number, `Asin(2)`, `Pow(-8, 1/3)`), one test each. - Every NaN a function returns has one fixed bit pattern, whatever the input NaN and whatever the CPU (x64 and ARM64 make different default NaNs; the spike records the two patterns it observed). - Signs of zero are kept where the standard says (`Sin(-0) = -0`, `Atan2(±0, -0) = ±π`).",
+    "**No fused or wider arithmetic sneaks in.** A test computes `a * b + c` for inputs where a fused multiply-add would round differently and checks the unfused bits, in the JIT and NativeAOT builds on all three CI jobs. The spike's decision record shows from the runtime's own source or documentation that the JIT does not contract or widen `float` and `double` arithmetic, and the test proves it where we run.",
+    "**The checks know about it.** The analyzers and banned-symbol list: - still ban `System.Math` and `System.MathF` in tier L and tier A, with the message now pointing tier A code at the new class; - also ban, in tier L and tier A, the routes around that ban that exist today: the transcendental and estimate members of `System.Double`, `System.Single` and `System.Half` (`double.Sin`, `float.Exp`, `double.FusedMultiplyAdd`, `float.ReciprocalSqrtEstimate` and the like), the transcendental members of `Vector64`, `Vector128`, `Vector256`, `Vector512` and `Vector` (`Vector128.Sin`, `Vector256.Exp` and the like), and the `System.Numerics` members that use system trigonometry (`Quaternion.CreateFromAxisAngle`, `Matrix4x4.CreateRotationX` and the like); the spike lists every member it bans from the .NET 10 reference assemblies, so nothing is banned by guess; - keep allowing the exact members tier A code needs (`double.Sqrt`, `Abs`, `Min`, `Max`, `Clamp`, `Floor`, `Ceiling`, `Round`, `CopySign`, `IsFinite`, `IsNaN`, bit conversion), each named in the decision record with why it is the same on every platform, and each in the fingerprint test; - tier L code still cannot call the new class (ECON0100 already rejects its `double` and `float` parameters), with a test; - an analyzer test per newly banned member family shows a tier A assembly that calls it fails to build with the message naming the replacement.",
+    "**The speed budget.** `econ bench` has the scenarios in *Performance*. On the owner's PC in Release each exits 0 within its budget at exactly 0 bytes, with a newly committed baseline for that PC; the numbers per function are in progress.md. They join the nightly CI benchmark job.",
+    "**A mod can use it.** [waits: `m2-tier-a-stores`] The tier A test mod calls the functions through the public API alone in a system that writes a `double` grid, and its run gives equal hashes twice and recorded then replayed. A tier A test module system does the same with `float`. No engine file names the test mod (`git grep` in the summary).",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs, the NativeAOT job and the hash comparison job."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Spike: the method per function, what the JIT does with `float` and `double`, the two NaNs, and the members to ban",
+      "acceptance": [
+        "progress.md holds the decision record for the methods: per function in scope, the argument reduction, the approximation (polynomial or rational) and its degree, how its coefficients are derived (a minimax fit run here, with the fit's script or test, or a source whose licence allows reuse with its notice kept), and the published error bound of each prior art consulted (fdlibm and Java's `StrictMath`, musl, CORE-MATH, LLVM libc), with the links opened in that session and the licence seen for each.",
+        "The record shows, from the runtime's own source or documentation with links, that the JIT does not contract `a * b + c` into a fused multiply-add and does not evaluate `float` or `double` at wider precision, on x64 and ARM64, in the JIT and in NativeAOT; and what can change the CPU's flush-to-zero, denormals-are-zero or rounding mode inside a .NET process, with whether a check at world start is worth a follow-up.",
+        "A test computes `a * b + c` for inputs where a fused multiply-add would round differently and asserts the unfused bits; it passes in Debug and in Release, and the NativeAOT CI job proves the same on the build games ship as (`.github/workflows/ci.yml` gains the step if the existing jobs do not already cover it, with the reason in progress.md).",
+        "The record lists, from the .NET 10 reference assemblies and saying how the list was produced, every member T8 will ban (the transcendental and estimate members of `System.Double`, `System.Single` and `System.Half`, the transcendental members of `Vector64`, `Vector128`, `Vector256`, `Vector512` and `Vector<T>`, and the `System.Numerics` members that use system trigonometry), and every member tier A keeps (`double.Sqrt`, `Abs`, `Min`, `Max`, `Clamp`, `Floor`, `Ceiling`, `Round`, `CopySign`, `IsFinite`, `IsNaN`, bit conversion) with why each is the same on every platform.",
+        "The record names the default NaN bit pattern x64 and ARM64 produce (observed on a CI run, or from the runtime's or the architectures' documentation), the one NaN pattern the functions will return, and the input range the planet simulation uses per function, read from its sources in `C:\\Users\\Trenton\\TradeGame` (`Assets/Scripts/WorldSim`, branch `feature/early-planet`), which the fingerprint, accuracy and bench inputs are drawn from."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 1, 3, 4, 5 and 6; goal.md *Approach* step 1, *Risks and unknowns* ('The JIT's behaviour is evidence', 'Floating-point mode changes', 'NaN bits from plain arithmetic'). A spike of its own because the whole goal rests on plain arithmetic being unfused and unwidened: if the JIT contracted, no function in this goal can keep its promise, so the risk is big enough to prove before any function is written (plan-goal step 3). The fused-arithmetic test ships with it so the record is backed by a test and not by reading alone. Prior art is evidence about trade-offs, never copied (CLAUDE.md, *Decisions already made*); porting an outside library's code is the owner's (goal.md *Owner decides*). The Unity project is read only: no file in it or in `tradegame-game` changes (goal.md *Scope*, Out). `.github/workflows/ci.yml` is marked open in `quality/protected-paths.txt`; no existing step is removed or allowed to fail."
+    },
+    {
+      "id": "T2",
+      "title": "The accuracy reference: wide fixed-point exponential, logarithm, trigonometry and power in the test project",
+      "acceptance": [
+        "The new library's test project computes, as a `BigInteger` fixed point with at least 120 fractional bits (the width and the uncertainty in its own steps recorded in progress.md, as `AccuracyReference` does for `Fixed64`), the exponential, natural logarithm, base-10 logarithm, sine, cosine, tangent, arcsine, arccosine, two-argument arctangent and power of an argument, for every argument the `double` functions accept, including trigonometry of arguments up to `double.MaxValue`.",
+        "Tests check each reference function against values known independently of it (e, ln 2, log10 2, π and π/2 to more digits than the reference carries, the sine and cosine of known angles, the square root of 2 as a power) to within its stated uncertainty, and against identities (sine squared plus cosine squared is one, the exponential of a logarithm is the argument, a power equals the exponential of the exponent times the logarithm) over a spread of arguments.",
+        "The reference refuses an argument outside what it can answer with an exception whose message names the argument and the bound, with a test per refusal, and no reference function reads `System.Math` (a test over the test project's own sources for the reference's files).",
+        "A helper turns a reference value and a `double` or a `float` into the error in that type's last places, exact at subnormals, at the boundaries between exponents and at zero, with tests at known distances (half a last place, one last place, the step above and below a power of two)."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 3; goal.md *Approach* step 3. It can start before anything else and every accuracy test from T3 on depends on it, which is why it is second. The precedent to read is `tests/Economicon.Core.Tests/AccuracyReference*.cs` (a BigInteger count of 2^-128 steps, summed at 256 fraction bits, with a stated uncertainty of 2 steps): the same shape, over `double` arguments rather than `Fixed64` ones. The reference is test-only code, so it may use whatever it likes except `System.Math` (goal.md *Done when*, 'Accurate': never against `System.Math`); where it lives (this project or a shared test helper) and which test project it is in is the agent's, recorded in progress.md. Trigonometry of huge arguments needs over a thousand bits of 2/pi in the reference too (goal.md *Risks*), so the reduction the reference uses is part of this task, not T5's."
+    },
+    {
+      "id": "T3",
+      "title": "The tier A math library and `double` `Exp`, `Log` and `Log10`",
+      "acceptance": [
+        "A new tier A engine library (its project name, the namespace and the static class's name chosen and recorded in progress.md, not `Economicon.Core.DMath` and with no 'Decimal' in the name) sets `<EconomiconSimTier>A</EconomiconSimTier>`, references `Economicon.Core`, is listed in `Economicon.slnx`, declares its members in its own `PublicAPI.Unshipped.txt`, and gives public `Exp`, `Log` and `Log10` for `double`.",
+        "A test reads the library's sources and fails on anything outside IEEE 754 +, -, *, /, square root (`double.Sqrt`), comparisons, exact conversions and bit reinterpretation: no fused multiply-add, no `System.Math` or `System.MathF`, no vector intrinsics, no native call, no table built at run time from a system function, no static mutable state (as `NoFloatingPointInFixedMathTests` does for `Fixed64`); constant tables are `static readonly` literals or `ReadOnlySpan<T>` over data.",
+        "Accuracy tests against T2's reference over at least 100,000 inputs each (slow tier, a sample of the same inputs in the fast tier) show `Exp`, `Log` and `Log10` within 1 last place over the whole range, including subnormal inputs and results, results near overflow and underflow, and arguments near 1 for the logarithms; the largest error found and the input it was found at are printed by the test and recorded in progress.md.",
+        "A fingerprint test per function folds the result bits of at least 1,000,000 inputs (the whole range, the planet simulation's ranges and the hard cases above) and equals a constant committed in the test, equal in Debug and in Release; a section of `econ hash-trail engine` covers the same three functions so the three OS jobs and the NativeAOT job compare them with no workflow change.",
+        "Special values follow IEEE 754-2019 section 9.2 and C Annex F with one test each (`Exp` of ±0, ±infinity, overflow to infinity and underflow to zero; `Log` of ±0, of a negative number, of infinity, of 1; a NaN argument), every NaN returned is the one committed bit pattern whatever the input NaN, and an allocation test per function shows 0 bytes."
+      ],
+      "depends": [
+        "T1",
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 1, 2, 3 and 4; goal.md *Approach* steps 2 and 4. The owner has answered where the library lives (goal.md *Owner decides*: a small new engine library of its own, the core library's rule unchanged), so the project is this task's to create; `Economicon.slnx`, the new project file and `PublicAPI.Unshipped.txt` are the owner files it may change, each with a one-line reason in progress.md. The three functions are one task because they share their machinery: the same scaling by a power of two, the same split of ln 2 into a high and a low part, and `Log10` is `Log` times a constant pair. Read `src/Economicon.Cli/EngineTrail.cs` and `NumberRows.cs` for how a trail section is added ('a later goal adds a section here and changes nothing in CI'), and `tests/Economicon.Core.Tests/Fixed64FingerprintTests.cs` for the fast-tier sample beside the slow full fold. A new test project needs adding to `Economicon.slnx` and to the gate's solution filter (`tests/Economicon.Quality.Tests/GateSolution.cs` checks it)."
+    },
+    {
+      "id": "T4",
+      "title": "`double` `Pow`, on extra-precision logarithm and exponential steps",
+      "acceptance": [
+        "Public `Pow(double, double)` is built from basic operations only (the source test of T3 covers its files) on logarithm and exponential steps carried in more precision than a `double` (how the extra precision is represented and how the steps keep it, with the error budget that reaches 1 last place, recorded in progress.md).",
+        "Accuracy against T2's reference over at least 100,000 pairs (slow tier, a sample in the fast tier) is within 1 last place, including negative bases with integer exponents, exponents large enough to reach overflow and underflow, bases near 1 with huge exponents, subnormal bases and subnormal results; the largest error and its inputs are printed and recorded in progress.md.",
+        "The special values of C Annex F for power have one test each: `Pow(-8, 1.0/3)` is the one NaN, `Pow(1, NaN)` is 1, `Pow(NaN, 0)` is 1, ±0 and ±infinity bases with odd and even integer exponents keep the signs the standard gives them, a negative base with a non-integer exponent is the one NaN, and exponents of ±0 give 1.",
+        "A fingerprint test folds the result bits of at least 1,000,000 pairs against a constant committed in the test, equal in Debug and Release and covered by the trail section, and an allocation test shows 0 bytes.",
+        "progress.md holds the time of one `Pow` call measured in Release on the owner's PC against the provisional 63 ns a call, with how it was measured, so the budget risk is known before the scenario exists."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 1, 2, 3, 4 and 7; goal.md *Approach* step 5, *Risks and unknowns* ('`Pow` within 1 ULP everywhere'). Its own task because it is the hardest and slowest function and the likeliest to press the budget; measuring it here rather than at T9 is what 'measure early' means for this goal (A1). Correct rounding is allowed where the method gives it cheaply and is recorded per function (goal.md *Done when*, 'Accurate'); for `Pow` it almost certainly does not, and faithful rounding is what this criterion asks."
+    },
+    {
+      "id": "T5",
+      "title": "`double` `Sin`, `Cos`, `Tan` and `SinCos`, with exact argument reduction over the whole range",
+      "acceptance": [
+        "Public `Sin`, `Cos`, `Tan` and `SinCos` for `double` reduce the argument by pi/2 exactly for every finite argument up to `double.MaxValue`, against a table of bits of 2/pi held as `static readonly` literals or a `ReadOnlySpan<T>` over data (the reduction, the table's width and how its bits were derived in this session recorded in progress.md), from basic operations only (the source test of T3 covers the new files).",
+        "Accuracy against T2's reference over at least 100,000 inputs per function (slow tier, a sample in the fast tier) is within 1 last place, including arguments up to `double.MaxValue`, arguments within a few last places of multiples of pi/2, tiny and subnormal arguments, and `Tan` close to its poles; the largest error per function and its input are printed and recorded in progress.md.",
+        "`SinCos` returns exactly the bits `Sin` and `Cos` return for the same angle, over the same input set, with a test.",
+        "Special values have one test each: `Sin(-0)` is -0 and `Tan(-0)` is -0, `Cos(±0)` is 1, ±infinity gives the one NaN for all four, a NaN argument gives that NaN, and `Tan` near a pole gives a finite large value rather than infinity; a fingerprint test per function over at least 1,000,000 inputs equals a committed constant in Debug and Release and is covered by the trail section; an allocation test per function shows 0 bytes.",
+        "progress.md holds the time of one call of each of the four measured in Release on the owner's PC, with how it was measured."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 1, 2, 3, 4 and 7; goal.md *Approach* step 6, *Risks and unknowns* ('Trigonometry at huge arguments'). The reduction is the risk and it is proved here, over the whole range, not only the planet simulation's. The four functions are one task because they are one reduction and one pair of polynomials; `SinCos` is the pair returned together and must agree bit for bit with the single calls, which is the bug its criterion catches."
+    },
+    {
+      "id": "T6",
+      "title": "`double` `Asin`, `Acos` and `Atan2`",
+      "acceptance": [
+        "Public `Asin`, `Acos` and `Atan2` for `double` are built from basic operations only (the source test of T3 covers the new files), with the method and the quadrant and sign handling of `Atan2` recorded in progress.md.",
+        "Accuracy against T2's reference over at least 100,000 inputs per function (slow tier, a sample in the fast tier) is within 1 last place, including arguments within a few last places of ±1 and of 0 for `Asin` and `Acos`, subnormal arguments, and for `Atan2` all four quadrants, both axes, arguments of very different magnitudes and pairs whose ratio overflows or underflows; the largest error per function and its input are printed and recorded in progress.md.",
+        "Special values have one test each: `Asin(2)` and `Acos(2)` give the one NaN, `Asin(-0)` is -0, `Acos(1)` is +0, `Atan2(±0, -0)` is ±pi and `Atan2(±0, +0)` is ±0, `Atan2` of the ±infinity combinations gives the quarter-turns C Annex F names, and a NaN argument gives the one NaN.",
+        "A fingerprint test per function over at least 1,000,000 inputs (pairs for `Atan2`) equals a constant committed in the test in Debug and Release and is covered by the trail section; an allocation test per function shows 0 bytes.",
+        "progress.md holds the time of one call of each of the three measured in Release on the owner's PC."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 1, 2, 3, 4 and 7; goal.md *Approach* step 7. Ordered after T5 so a session that finishes T5 early can take it in the same area, and because the arctangent polynomial `Atan2` needs is the same shape as the one `Asin` and `Acos` use after their square-root reduction. `double.Sqrt` is correctly rounded by IEEE 754 and is the one allowed function call (goal.md *Done when*, 'Built from basic operations only')."
+    },
+    {
+      "id": "T7",
+      "title": "The seven `float` functions",
+      "acceptance": [
+        "Public `Sin`, `Cos`, `Acos`, `Exp`, `Log`, `Log10` and `Pow` for `float`, from basic operations only (the source test of T3 covers the new files), with their own files and no change to the `double` ones.",
+        "progress.md holds the decision record for how they are computed: the accuracy and the measured time of both ways (computing in `double` and rounding once, and a `float` path of its own) for at least one function of each family, the double-rounding argument that the chosen way still lands within 1 last place of `float`, and the choice per function.",
+        "Accuracy against T2's reference over at least 100,000 inputs per function (slow tier, a sample in the fast tier) is within 1 last place of `float` over the whole `float` range, including subnormal inputs and results, results near overflow and underflow, and for `Pow` negative bases with integer exponents; the largest error per function and its input are printed and recorded in progress.md.",
+        "Special values mirror the `double` functions' with one test each, every NaN returned is the one committed `float` NaN bit pattern (recorded in progress.md), and signs of zero are kept where the standard says.",
+        "A fingerprint test per function over at least 1,000,000 inputs equals a constant committed in the test in Debug and Release and is covered by the trail section; an allocation test per function shows 0 bytes; progress.md holds the time of one call of each measured in Release on the owner's PC."
+      ],
+      "depends": [
+        "T3",
+        "T4",
+        "T5",
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 1, 2, 3, 4 and 7; goal.md *Approach* step 8, *Agents decide* ('whether the `float` functions compute in `double` and round once, or have their own'). Last of the function tasks because every one of the seven mirrors a `double` function this goal has already proved. Only these seven: `float` `Tan`, `Asin` and `Atan2` are out of scope (goal.md *Scope*, Out)."
+    },
+    {
+      "id": "T8",
+      "title": "The bans: every route around `System.Math` in tier A, the new messages, and their build tests",
+      "acceptance": [
+        "`quality/BannedSymbols.Sim.txt` bans every member T1's record listed, each with a message naming its replacement in the new class, and the `System.Math` and `System.MathF` messages now point tier A code at that class; no existing ban is removed, and progress.md gives the one-line reason for the change.",
+        "A fixture build per newly banned family (the `System.Double`, `System.Single` and `System.Half` members, the fixed-width vector members, `Vector<T>`'s, and the `System.Numerics` members that use system trigonometry) shows a tier A project calling it fails with only the banned-symbol error, naming the member and its replacement, and a project with no tier and the same source builds, as `SimBannedCallTests` does.",
+        "A test shows a tier A project still builds when it calls every member tier A keeps (the exact list from T1's record), and a trail row folds each of those members' results so the three OS jobs and the NativeAOT job compare them too.",
+        "A test shows a tier L project cannot call the new class: the existing floating-point rule rejects its `double` and `float` parameters, with the rule's message.",
+        "`pwsh scripts/check.ps1` is green with the new bans in place (no engine assembly relied on a now-banned member), and `pwsh scripts/check.ps1 -Full` is green in `../tradegame-game` built against this worktree with no file in that repo changed."
+      ],
+      "depends": [
+        "T1",
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 6 and 9; goal.md *Approach* step 2, *Owner files this goal may change* (`quality/BannedSymbols.Sim.txt`). After T3 because the messages have to name the real class, and before the bench task so the game repo is checked once the bans are final. A fixture build takes seconds, so these tests are `[Category(\"Slow\")]` like `SimBannedCallTests`; whether one fixture project per family or one project calling one member of each with an error expected per member is the agent's, recorded in progress.md. Nothing here suppresses or loosens a rule: a suppression of the float rule or of the ban list is the owner's (goal.md *Owner decides*)."
+    },
+    {
+      "id": "T9",
+      "title": "The two `econ bench` scenarios and their first baselines",
+      "acceptance": [
+        "`econ bench` has `decimal-math-double` (10,000 calls each of the 11 `double` functions a tick) and `decimal-math-float` (10,000 calls each of the 7 `float` ones), their arguments generated before the timing from a fixed seed in the ranges T1 read from the planet simulation and held in arrays, the timed loop folding every result's bits into the value reported as `produced`, and each function's own time reported beside the total.",
+        "On the owner's PC in Release each scenario exits 0 within its budget (median at most 6.9 ms and 4.4 ms) at exactly 0 bytes allocated; progress.md holds the median, 99th percentile, maximum and per-function times, and a budget that is met is tightened from the measurements, never loosened.",
+        "The first baseline of each scenario for the owner's PC is committed to `benchmarks/baselines.jsonl` with the reason in progress.md, no existing baseline is re-recorded, and the two scenarios run in the nightly benchmark job (they join it through `bench engine`, or the workflow gains them with the reason in progress.md).",
+        "A test-only comparison measures the system's own `Math.Sin`-style functions beside ours over the same inputs and reports both for context, with no budget and no assertion on the system's numbers.",
+        "`econ bench --json` reports each scenario's per-function times, allocation and `produced` fold, with a test over the JSON, and any `.verified.*` golden that lists the scenarios is updated with the reason in progress.md."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 7 and 9; goal.md *Performance*, *Visibility*. After every function exists so the baseline is recorded once for the finished scenario and never re-recorded, which is the owner's (A1); the per-call numbers 'measure early' asks for come from T4 to T7 instead. Read `src/Economicon.Cli/DMathLoad.cs` and `EngineSuite.cs`/`EngineSuite.Budgets.cs` for how a scenario, its budget and its warm-up are declared. A miss on a busy PC is re-measured once the PC is quieter before it counts (goal.md *Performance*); a miss that stands is parked as a question with its numbers and the tasks that do not depend on it go on. `benchmarks/baselines.jsonl` and `.verified.*` files are the owner files this task may change."
+    },
+    {
+      "id": "T10",
+      "title": "The mod and module proofs [waits: `m2-tier-a-stores`]",
+      "acceptance": [
+        "With `origin/main` merged in first, the tier A test mod calls the functions through the engine's public API alone in a system that writes a `double` grid, and its run gives equal hashes twice, and recorded then replayed.",
+        "A tier A test module system does the same with the `float` functions, and gives equal hashes the same three ways.",
+        "No engine file names the test mod: the `git grep` that shows it is in the summary, as `EngineSourcesNameNoModTests` requires."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 8; goal.md *Approach* step 10, *Dependencies and blocked work*. It waits on `m2-tier-a-stores` reaching `main`, which gives the tier A test module and test mod: until then the task cannot start and that is not an owner question (goal.md *Approach*, 'Blocking rule'). Every other task runs without it, so the goal works top to bottom and finishes here. The mod reaches the functions by referencing the new library as a game does, with no registration (goal.md *Moddability*)."
+    }
+  ]
+}
