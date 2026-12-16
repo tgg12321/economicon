@@ -94,6 +94,41 @@ public class FieldRampTests
         Assert.That(FieldRamp.ColourOf(9, 0, 8), Is.EqualTo(FieldRamp.Stops[^1]));
 
     [Test]
+    public void OffScale_IsBrighterInEveryChannelThanEveryColourTheRampCanGive()
+    {
+        // A mix of two stops is never brighter in a channel than the brighter of the two, so the nine stops
+        // bound every colour the ramp gives. A cell the ramp has no place for must be outside that bound in
+        // every channel, or it reads as part of the scale in greyscale and to a colour-blind reader.
+        var stops = FieldRamp.Stops.ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(FieldRamp.OffScale.Red, Is.GreaterThan(stops.Max(stop => stop.Red)));
+            Assert.That(FieldRamp.OffScale.Green, Is.GreaterThan(stops.Max(stop => stop.Green)));
+            Assert.That(FieldRamp.OffScale.Blue, Is.GreaterThan(stops.Max(stop => stop.Blue)));
+        });
+    }
+
+    [Test]
+    public void DescriptionOf_AField_NamesTheRampAndItsStopsAndLeavesTheRangeToTheDrawer()
+    {
+        var description = FieldRamp.DescriptionOf(width: 3, height: 2, FieldElementType.Binary64);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(description.Width, Is.EqualTo(3));
+            Assert.That(description.Height, Is.EqualTo(2));
+            Assert.That(description.ElementType, Is.EqualTo(FieldElementType.Binary64));
+            Assert.That(description.Mapping, Is.EqualTo(FieldRamp.Name));
+            Assert.That(description.Stops.ToArray(), Is.EqualTo(FieldRamp.Stops.ToArray()));
+            Assert.That(description.Minimum, Is.Zero);
+            Assert.That(description.Maximum, Is.Zero);
+            Assert.That(description.MinimumText, Is.Null);
+            Assert.That(description.MaximumText, Is.Null);
+        });
+    }
+
+    [Test]
     public void ColourOf_AMaximumBelowTheMinimum_ThrowsNamingBothEnds() =>
         Assert.That(
             () => FieldRamp.ColourOf(0, 8, 0),

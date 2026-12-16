@@ -70,6 +70,62 @@ public class FieldImageJsonTests
             Does.Contain("\"minimum\":-2147483648.0000000000,\"maximum\":2147483647.9999999998"));
     }
 
+    // A decimal grid's range is text the drawer supplies, so the culture it was drawn under may not show in
+    // it, and the cells the range leaves out are counted beside it (goal.md, "Looking at it").
+    [TestCase(WhileTheCultureIs.Invariant)]
+    [TestCase("en-US")]
+    [TestCase("tr-TR")]
+    public void Write_ADecimalGrid_WritesItsRangeAsTextAndCountsTheCellsLeftOut(string culture)
+    {
+        using var _ = new WhileTheCultureIs(culture);
+
+        var json = JsonOf(DecimalGrid(FieldElementType.Binary64) with
+        {
+            MinimumText = "-1.5",
+            MaximumText = "7.25",
+            NotANumberCells = 2,
+            InfiniteCells = 1,
+        });
+
+        Assert.That(
+            json,
+            Is.EqualTo(
+                "{\"width\":2,\"height\":2,\"elementType\":\"double\","
+                + "\"minimum\":-1.5,\"maximum\":7.25,\"notANumberCells\":2,\"infiniteCells\":1,"
+                + "\"mapping\":\"viridis-9\",\"stops\":" + Stops + "}"));
+    }
+
+    [Test]
+    public void Write_AGridOfNarrowDecimals_SaysWhichWidthItHeld()
+    {
+        var json = JsonOf(DecimalGrid(FieldElementType.Binary32) with { MinimumText = "0", MaximumText = "1" });
+
+        Assert.That(json, Does.Contain("\"elementType\":\"float\",\"minimum\":0,\"maximum\":1"));
+    }
+
+    // Every cell no number or endless: there is no range to show, and a reader is told that rather than
+    // being handed a made-up zero.
+    [Test]
+    public void Write_ADecimalGridWithNoFiniteCell_WritesNoRangeAndCountsEveryCell()
+    {
+        var json = JsonOf(DecimalGrid(FieldElementType.Binary64) with { NotANumberCells = 1, InfiniteCells = 3 });
+
+        Assert.That(
+            json,
+            Does.Contain("\"minimum\":null,\"maximum\":null,\"notANumberCells\":1,\"infiniteCells\":3"));
+    }
+
+    // The counts belong to a decimal grid alone: a whole-number grid has no cell a ramp cannot colour, so
+    // whoever reads its JSON is shown no field that could only ever be zero.
+    [Test]
+    public void Write_AWholeNumberGrid_CountsNoCellsLeftOut()
+    {
+        var json = JsonOf(new FieldRasterizer().Render(width: 3, height: 2, Orientation).Description);
+
+        Assert.That(json, Does.Not.Contain("notANumberCells"));
+        Assert.That(json, Does.Not.Contain("infiniteCells"));
+    }
+
     [Test]
     public void Write_ADescriptionWithNoMapping_ThrowsNamingTheReason() =>
         Assert.That(
@@ -134,6 +190,15 @@ public class FieldImageJsonTests
                 + "\"width\":3,\"height\":2,\"elementType\":\"long\",\"minimum\":0,\"maximum\":8,"
                 + "\"mapping\":\"viridis-9\",\"stops\":" + Stops + "}"));
     }
+
+    private static FieldImageDescription DecimalGrid(FieldElementType elementType) => new(
+        Width: 2,
+        Height: 2,
+        ElementType: elementType,
+        Minimum: 0,
+        Maximum: 0,
+        Mapping: FieldRamp.Name,
+        Stops: FieldRamp.Stops.ToArray());
 
     private static string JsonOf(FieldImageDescription description)
     {

@@ -134,6 +134,8 @@ Economicon.Core.FieldColour.Green.init -> void
 Economicon.Core.FieldColour.Red.get -> byte
 Economicon.Core.FieldColour.Red.init -> void
 Economicon.Core.FieldElementType
+Economicon.Core.FieldElementType.Binary32 = 3 -> Economicon.Core.FieldElementType
+Economicon.Core.FieldElementType.Binary64 = 2 -> Economicon.Core.FieldElementType
 Economicon.Core.FieldElementType.Fixed64 = 1 -> Economicon.Core.FieldElementType
 Economicon.Core.FieldElementType.Whole = 0 -> Economicon.Core.FieldElementType
 Economicon.Core.FieldImage
@@ -152,12 +154,20 @@ Economicon.Core.FieldImageDescription.FieldImageDescription() -> void
 Economicon.Core.FieldImageDescription.FieldImageDescription(int Width, int Height, Economicon.Core.FieldElementType ElementType, long Minimum, long Maximum, string! Mapping, System.ReadOnlyMemory<Economicon.Core.FieldColour> Stops) -> void
 Economicon.Core.FieldImageDescription.Height.get -> int
 Economicon.Core.FieldImageDescription.Height.init -> void
+Economicon.Core.FieldImageDescription.InfiniteCells.get -> int
+Economicon.Core.FieldImageDescription.InfiniteCells.init -> void
 Economicon.Core.FieldImageDescription.Mapping.get -> string!
 Economicon.Core.FieldImageDescription.Mapping.init -> void
 Economicon.Core.FieldImageDescription.Maximum.get -> long
 Economicon.Core.FieldImageDescription.Maximum.init -> void
+Economicon.Core.FieldImageDescription.MaximumText.get -> string?
+Economicon.Core.FieldImageDescription.MaximumText.init -> void
 Economicon.Core.FieldImageDescription.Minimum.get -> long
 Economicon.Core.FieldImageDescription.Minimum.init -> void
+Economicon.Core.FieldImageDescription.MinimumText.get -> string?
+Economicon.Core.FieldImageDescription.MinimumText.init -> void
+Economicon.Core.FieldImageDescription.NotANumberCells.get -> int
+Economicon.Core.FieldImageDescription.NotANumberCells.init -> void
 Economicon.Core.FieldImageDescription.Stops.get -> System.ReadOnlyMemory<Economicon.Core.FieldColour>
 Economicon.Core.FieldImageDescription.Stops.init -> void
 Economicon.Core.FieldImageDescription.Store.get -> Economicon.Core.NamespacedId
@@ -167,6 +177,7 @@ Economicon.Core.FieldImageDescription.Width.init -> void
 Economicon.Core.FieldImageJson
 Economicon.Core.FieldRamp
 Economicon.Core.FieldRasterizer
+Economicon.Core.FieldRasterizer.Canvas(int width, int height) -> System.Span<byte>
 Economicon.Core.FieldRasterizer.FieldRasterizer() -> void
 Economicon.Core.FieldRasterizer.Render(int width, int height, System.ReadOnlySpan<Economicon.Core.Fixed64> values) -> Economicon.Core.FieldImage
 Economicon.Core.FieldRasterizer.Render(int width, int height, System.ReadOnlySpan<long> values) -> Economicon.Core.FieldImage
@@ -577,6 +588,8 @@ static Economicon.Core.FieldImageDescription.operator !=(Economicon.Core.FieldIm
 static Economicon.Core.FieldImageDescription.operator ==(Economicon.Core.FieldImageDescription left, Economicon.Core.FieldImageDescription right) -> bool
 static Economicon.Core.FieldImageJson.Write(Economicon.Core.FieldImageDescription description, System.IO.Stream! output) -> void
 static Economicon.Core.FieldRamp.ColourOf(long value, long minimum, long maximum) -> Economicon.Core.FieldColour
+static Economicon.Core.FieldRamp.DescriptionOf(int width, int height, Economicon.Core.FieldElementType elementType) -> Economicon.Core.FieldImageDescription
+static Economicon.Core.FieldRamp.OffScale.get -> Economicon.Core.FieldColour
 static Economicon.Core.FieldRamp.Stops.get -> System.ReadOnlySpan<Economicon.Core.FieldColour>
 static Economicon.Core.Fixed64.Epsilon.get -> Economicon.Core.Fixed64
 static Economicon.Core.Fixed64.FromRaw(long raw) -> Economicon.Core.Fixed64
