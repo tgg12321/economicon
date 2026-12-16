@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 Economicon.Sim.ActionDeclaration<TInput>
 Economicon.Sim.ActionDeclaration<TInput>.Action.get -> Economicon.Sim.IAction<TInput>!
 Economicon.Sim.ActionDeclaration<TInput>.ActionDeclaration(Economicon.Core.NamespacedId id, Economicon.Sim.IAction<TInput>! action) -> void
@@ -720,7 +720,7 @@ static Economicon.Sim.WatchedChange.operator ==(Economicon.Sim.WatchedChange lef
 static Economicon.Sim.WorldState.WhatAnswers(Economicon.Sim.World! world, Economicon.Core.StateQuery query, int pageSize, out string? whyNot) -> Economicon.Sim.IStateStore?
 static Economicon.Sim.WorldStateHashes.Of(Economicon.Sim.World! world) -> Economicon.Core.ScenarioStateHashes!
 static Economicon.Sim.WorldStateHashes.Over(System.Collections.Generic.IReadOnlyList<Economicon.Sim.World!>! worlds) -> Economicon.Core.ScenarioStateHashes!
-static Economicon.Sim.WorldStateJson.Write(Economicon.Sim.World! world, Economicon.Core.StateQuery query, Economicon.Core.StatePage page, System.IO.Stream! output) -> void
+static Economicon.Sim.WorldStateJson.Write(Economicon.Sim.World! world, Economicon.Core.StateQuery query, Economicon.Core.StatePage page, System.IO.Stream! output, Economicon.Core.DecimalNumberText? asText = null) -> void
 static Economicon.Sim.WorldSystemTimes.Of(Economicon.Sim.World! world) -> Economicon.Core.ScenarioSystemTimes![]!
 static Economicon.Sim.WorldSystemTimes.Over(System.Collections.Generic.IReadOnlyList<Economicon.Sim.World!>! worlds) -> Economicon.Core.ScenarioSystemTimes![]!
 virtual Economicon.Sim.CommandEntityTarget<TInput>.Invoke(in TInput input) -> Economicon.Core.EntityId

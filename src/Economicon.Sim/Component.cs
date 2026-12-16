@@ -115,7 +115,7 @@ public abstract partial class Component : IStateStore, IWorldStore
             return false;
         }
 
-        value = Widened(bytes.Slice(at.Offset, at.Bytes), at.Signed);
+        value = StoredFields.Widened(bytes.Slice(at.Offset, at.Bytes), at.Signed);
         return true;
     }
 
@@ -293,16 +293,6 @@ public abstract partial class Component : IStateStore, IWorldStore
 
         return _hasher.GetCurrentHashAsUInt64();
     }
-
-    // Read where the value is, in the machine's own byte order: these are live bytes of the column and not
-    // the component's byte form, which is little-endian whatever the machine.
-    private static long Widened(ReadOnlySpan<byte> bytes, bool signed) => bytes.Length switch
-    {
-        sizeof(byte) => signed ? (sbyte)bytes[0] : bytes[0],
-        sizeof(short) => signed ? MemoryMarshal.Read<short>(bytes) : MemoryMarshal.Read<ushort>(bytes),
-        sizeof(int) => signed ? MemoryMarshal.Read<int>(bytes) : MemoryMarshal.Read<uint>(bytes),
-        _ => MemoryMarshal.Read<long>(bytes),
-    };
 
     private ComponentField Field(int field)
     {

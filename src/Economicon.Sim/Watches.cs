@@ -121,9 +121,8 @@ internal sealed class Watches
         }
     }
 
-    private static Spot[] EveryFieldOf(Component component, EntityId entity)
+    private static Spot[] EveryFieldOf(Component component, StoredValueKind[] kinds, EntityId entity)
     {
-        var kinds = StoredFields.TheKindsIn(component);
         var spots = new Spot[component.FieldCount];
         for (var field = 0; field < spots.Length; field++)
         {
@@ -134,9 +133,8 @@ internal sealed class Watches
         return spots;
     }
 
-    private static Spot[] EveryColumnOf(TableStore table, int row)
+    private static Spot[] EveryColumnOf(TableStore table, StoredValueKind[] kinds, int row)
     {
-        var kinds = StoredFields.TheKindsIn(table);
         var spots = new Spot[table.ColumnCount];
         for (var column = 0; column < spots.Length; column++)
         {
@@ -150,6 +148,23 @@ internal sealed class Watches
     private static StoredValue ValueIn(in Spot spot) => spot.Store is TableStore table
         ? StoredFields.ValueAt(table, spot.Kinds, spot.Field, spot.Row)
         : StoredFields.ValueOf((Component)spot.Store, spot.Kinds, spot.Field, spot.Entity);
+
+    // A watch logs what changed as text, and the digits of a decimal number are worked out by whoever reads
+    // an answer and never in this tier (determinism rule, "Tier L"): a watch has no reader to ask, so it says
+    // so when it is set rather than at the tick that would log the change.
+    private static void MustHoldNoDecimalNumber(StateQuery query, StoredValueKind[] kinds, NamespacedId store)
+    {
+        var field = query.Shape == StateQueryShape.Field
+            ? (kinds[query.Field] is StoredValueKind.Binary64 or StoredValueKind.Binary32 ? query.Field : -1)
+            : StoredFields.TheFirstDecimalIn(kinds);
+        if (field >= 0)
+        {
+            throw Refused(
+                query,
+                FormattableString.Invariant(
+                    $"store '{store}' holds decimal numbers in field {field}, which a watch cannot print"));
+        }
+    }
 
     private static ArgumentException Refused(StateQuery query, string reason) => new(
         FormattableString.Invariant($"Query '{query}' cannot be watched: {reason}."),
@@ -177,18 +192,18 @@ internal sealed class Watches
                     $"table store '{table.Id}' has no row {query.Row}: it has {table.RowCount} rows"));
         }
 
-        if (query.Shape != StateQueryShape.Field)
+        // The column is one of the store's: a watch holds its index for as long as the world runs.
+        if (query.Shape == StateQueryShape.Field)
         {
-            return Watching(query, EveryColumnOf(table, query.Row), entity: null);
+            _ = table.ColumnTypeAt(query.Field);
         }
 
-        // The column is one of the store's: a watch holds its index for as long as the world runs.
-        _ = table.ColumnTypeAt(query.Field);
+        var kinds = StoredFields.TheKindsIn(table);
+        MustHoldNoDecimalNumber(query, kinds, table.Id);
 
-        return Watching(
-            query,
-            [new Spot(table, StoredFields.TheKindsIn(table), query.Row, query.Field, Entity: default, query)],
-            entity: null);
+        return query.Shape == StateQueryShape.Field
+            ? Watching(query, [new Spot(table, kinds, query.Row, query.Field, Entity: default, query)], entity: null)
+            : Watching(query, EveryColumnOf(table, kinds, query.Row), entity: null);
     }
 
     private Watch OfOneComponent(Component component, StateQuery query)
@@ -201,17 +216,17 @@ internal sealed class Watches
                 FormattableString.Invariant($"store '{component.Id}' holds nothing of entity {entity}"));
         }
 
-        if (query.Shape != StateQueryShape.Field)
+        if (query.Shape == StateQueryShape.Field)
         {
-            return Watching(query, EveryFieldOf(component, entity), entity);
+            _ = component.FieldTypeAt(query.Field);
         }
 
-        _ = component.FieldTypeAt(query.Field);
+        var kinds = StoredFields.TheKindsIn(component);
+        MustHoldNoDecimalNumber(query, kinds, component.Id);
 
-        return Watching(
-            query,
-            [new Spot(component, StoredFields.TheKindsIn(component), Row: 0, query.Field, entity, query)],
-            entity);
+        return query.Shape == StateQueryShape.Field
+            ? Watching(query, [new Spot(component, kinds, Row: 0, query.Field, entity, query)], entity)
+            : Watching(query, EveryFieldOf(component, kinds, entity), entity);
     }
 
     // What a watch on an entity alone reports: every field of every component the entity holds when the
@@ -225,7 +240,9 @@ internal sealed class Watches
         {
             if (_world.GetStore(order) is Component component && component.Holds(entity))
             {
-                spots.AddRange(EveryFieldOf(component, entity));
+                var kinds = StoredFields.TheKindsIn(component);
+                MustHoldNoDecimalNumber(query, kinds, component.Id);
+                spots.AddRange(EveryFieldOf(component, kinds, entity));
             }
         }
 

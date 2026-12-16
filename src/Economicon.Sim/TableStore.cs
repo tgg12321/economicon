@@ -305,6 +305,15 @@ public sealed partial class TableStore : IStateStore, IWorldStore
         return header;
     }
 
+    // One value's bits, widened to eight bytes whatever the column's width: what reads a column without
+    // knowing its type, which no assembly of the lockstep tier can name for the two decimal ones (ECON0100).
+    internal long BitsAt(int column, int row)
+    {
+        var width = WidthOf(_columnCodes[column]);
+
+        return StoredFields.Widened(Block(column).Slice(row * width, width), Signed(_columnCodes[column]));
+    }
+
     // A column's block of the form: its values' bytes as they are in memory.
     private ReadOnlySpan<byte> Block(int column) => MutableBlock(column);
 

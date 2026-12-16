@@ -87,6 +87,10 @@ public sealed partial class TableStore
         _ => sizeof(byte),
     };
 
+    // Whether a value of this code read out of fewer than eight bytes keeps its sign in the bytes above it.
+    // A decimal number is neither: its sign is a bit of its own, which widening must leave where it is.
+    private static bool Signed(byte code) => code is IntCode or ShortCode or SignedByteCode;
+
     // Every type a column holds, as a refusal names them, in the order of their codes in the form.
     private static string TheTypesAColumnHolds()
     {

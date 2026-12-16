@@ -104,6 +104,7 @@ Economicon.Core.ByteWriter.WriteUInt64(ulong value) -> void
 Economicon.Core.ByteWriter.Written.get -> System.ReadOnlySpan<byte>
 Economicon.Core.ChromeTrace
 Economicon.Core.DMath
+Economicon.Core.DecimalNumberText
 Economicon.Core.EngineInfo
 Economicon.Core.EntityId
 Economicon.Core.EntityId.CompareTo(Economicon.Core.EntityId other) -> int
@@ -694,3 +695,4 @@ static Economicon.Core.ZoneRecord.operator ==(Economicon.Core.ZoneRecord left, E
 ~override Economicon.Core.TickBudget.ToString() -> string
 ~override Economicon.Core.ZoneRecord.Equals(object obj) -> bool
 ~override Economicon.Core.ZoneRecord.ToString() -> string
+virtual Economicon.Core.DecimalNumberText.Invoke(Economicon.Core.StoredValueKind kind, long bits) -> string!
