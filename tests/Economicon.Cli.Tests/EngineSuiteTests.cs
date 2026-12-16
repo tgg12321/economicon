@@ -159,6 +159,20 @@ public class EngineSuiteTests
         CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff,
     ];
 
+    // Every scenario of the suite, held to the standing clock's nothing by the whole-suite pass below. A
+    // scenario the suite runs and this list leaves out fails that pass for a missing baseline, which is what
+    // EveryScenarioOfTheEngineSuite_IsInTheWholeSuitePassesBaselines guards against (progress.md, T11).
+    private static readonly string[] ScenariosHeldToAZeroBaseline =
+    [
+        DiagLoad, FixedMath, DMath, RngDraws, EntityIds, ScheduleLoad, HashLoadScenario, JobsLoadOnOneThread,
+        JobsLoadOnEightThreads, FieldImage, SerializeLoad, PackOrder, EntityLoad, CoreLoad, CommandLoad,
+        CoreLoadInSession, CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff, WithNoDiagnostics,
+        WithCaptureOff, WithCaptureOn, ContentRead, RulesLoadName, DefsLookup, ContentLoadName,
+        PatchedContentLoadName, CoreLoadRunReport, CoreLoadReplay, SweepLoadSolo, SweepLoad, AutosaveLoad,
+        EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, FourWorldsAlone, FourPeers, LiveQuery,
+        SnapshotQuery, EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName, SaveLoad,
+    ];
+
     // diag-load's M0 definition and the owner's budget for it (work/m0-diagnostics/goal.md; goal.md,
     // *Performance*).
     private const int WarmUpTicks = 100;
@@ -508,6 +522,24 @@ public class EngineSuiteTests
         Assert.That(engine.ScheduleLoadHashesEveryStoreEveryTick, Is.False);
     }
 
+    // The whole-suite pass below records a baseline for each scenario by name, so a scenario added to the
+    // suite and not to that list fails the pass for a baseline this machine never stored - which is how
+    // engine:save-load broke it (adversary round 1, finding 1). This test is the same drift in seconds
+    // instead of minutes, and it names the scenarios left out.
+    [Test]
+    public void EveryScenarioOfTheEngineSuite_IsInTheWholeSuitePassesBaselines()
+    {
+        using var engine = new EngineSuite();
+
+        var withNoBaselineRecorded = engine.Scenarios()
+            .Select(scenario => scenario.Name)
+            .Where(name => name.StartsWith($"{EngineSuite.Name}:", StringComparison.Ordinal))
+            .Except(ScenariosHeldToAZeroBaseline, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.That(withNoBaselineRecorded, Is.Empty);
+    }
+
     // 10,100 ticks of the load are a second and more of a Debug build, well past the fast tier (plan, T14).
     [Test]
     [Category("Slow")]
@@ -519,46 +551,10 @@ public class EngineSuiteTests
         // A standing clock: every tick reads as no time at all, so nothing here is judged on the speed of the
         // machine the tests run on, and the scenario is held to its baseline of the same nothing.
         var baselines = BaselineFile.ReadFrom(path);
-        baselines.Record(TestBench.Machine, DiagLoad, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, FixedMath, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, DMath, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, RngDraws, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, EntityIds, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, ScheduleLoad, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, HashLoadScenario, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, JobsLoadOnOneThread, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, JobsLoadOnEightThreads, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, FieldImage, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, SerializeLoad, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, PackOrder, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, EntityLoad, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, CommandLoad, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, CoreLoadInSession, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, CoreLoadDebugRun, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, CoreLoadInvariants, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, CoreLoadInvariantsOff, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, WithNoDiagnostics, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, WithCaptureOff, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, WithCaptureOn, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, ContentRead, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, RulesLoadName, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, DefsLookup, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, ContentLoadName, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, PatchedContentLoadName, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, CoreLoadRunReport, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, CoreLoadReplay, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, SweepLoadSolo, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, SweepLoad, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, AutosaveLoad, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, EngineSuite.PublishLoadNoViewName, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, EngineSuite.PublishLoadName, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, FourWorldsAlone, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, FourPeers, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, LiveQuery, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, SnapshotQuery, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, EngineSuite.WatchLoadNoWatchName, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, EngineSuite.WatchLoadName, new ScenarioBaseline(0, 0, 0));
+        foreach (var scenario in ScenariosHeldToAZeroBaseline)
+        {
+            baselines.Record(TestBench.Machine, scenario, new ScenarioBaseline(0, 0, 0));
+        }
 
         // One picture of the scenario's own grid, so the pass's whole output can be checked below without a
         // size written down here: a picture's compressed length is not promised between .NET versions or
