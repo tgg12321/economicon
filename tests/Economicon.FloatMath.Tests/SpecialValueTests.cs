@@ -258,4 +258,80 @@ public class SpecialValueTests
         Assert.That(FMath.Pow(1.0000000000000002, 1E+19), Is.EqualTo(double.PositiveInfinity));
         Assert.That(FMath.Pow(0.9999999999999999, 1E+19), Is.EqualTo(0.0));
     }
+    [Test]
+    public void Sin_OfZero_KeepsTheSignOfTheArgument()
+    {
+        Assert.That(FMath.Sin(0.0), Is.EqualTo(0.0));
+        Assert.That(double.IsNegative(FMath.Sin(0.0)), Is.False);
+        Assert.That(FMath.Sin(-0.0), Is.EqualTo(0.0));
+        Assert.That(double.IsNegative(FMath.Sin(-0.0)), Is.True);
+    }
+
+    [Test]
+    public void Tan_OfZero_KeepsTheSignOfTheArgument()
+    {
+        Assert.That(FMath.Tan(0.0), Is.EqualTo(0.0));
+        Assert.That(double.IsNegative(FMath.Tan(0.0)), Is.False);
+        Assert.That(FMath.Tan(-0.0), Is.EqualTo(0.0));
+        Assert.That(double.IsNegative(FMath.Tan(-0.0)), Is.True);
+    }
+
+    [Test]
+    public void Cos_OfZero_IsOne()
+    {
+        Assert.That(FMath.Cos(0.0), Is.EqualTo(1.0));
+        Assert.That(FMath.Cos(-0.0), Is.EqualTo(1.0));
+    }
+
+    [Test]
+    public void SinCos_OfZero_IsTheSineAndCosineOfZero()
+    {
+        var (sine, cosine) = FMath.SinCos(-0.0);
+
+        Assert.That(sine, Is.EqualTo(0.0));
+        Assert.That(double.IsNegative(sine), Is.True);
+        Assert.That(cosine, Is.EqualTo(1.0));
+    }
+
+    [TestCase(double.PositiveInfinity)]
+    [TestCase(double.NegativeInfinity)]
+    [TestCase(double.NaN)]
+    public void Sin_OfAnInfinityOrANaN_IsTheOneNaNTheLibraryReturns(double x)
+    {
+        Assert.That(BitConverter.DoubleToUInt64Bits(FMath.Sin(x)), Is.EqualTo(TheNaN));
+        Assert.That(BitConverter.DoubleToUInt64Bits(FMath.Cos(x)), Is.EqualTo(TheNaN));
+        Assert.That(BitConverter.DoubleToUInt64Bits(FMath.Tan(x)), Is.EqualTo(TheNaN));
+
+        var (sine, cosine) = FMath.SinCos(x);
+
+        Assert.That(BitConverter.DoubleToUInt64Bits(sine), Is.EqualTo(TheNaN));
+        Assert.That(BitConverter.DoubleToUInt64Bits(cosine), Is.EqualTo(TheNaN));
+    }
+
+    [Test]
+    public void Sin_OfASignallingNaN_IsTheOneNaNTheLibraryReturns()
+    {
+        var signalling = BitConverter.UInt64BitsToDouble(0x7FF4000000000000);
+
+        Assert.That(BitConverter.DoubleToUInt64Bits(FMath.Sin(signalling)), Is.EqualTo(TheNaN));
+        Assert.That(BitConverter.DoubleToUInt64Bits(FMath.Cos(signalling)), Is.EqualTo(TheNaN));
+        Assert.That(BitConverter.DoubleToUInt64Bits(FMath.Tan(signalling)), Is.EqualTo(TheNaN));
+    }
+
+    /// <summary>
+    /// No double sits on a pole of the tangent, so every tangent is a finite number: the nearest double to a
+    /// quarter turn still leaves the reduction a sixteenth of a last place to work with, and a double holds
+    /// the tangent of that angle with room to spare.
+    /// </summary>
+    [TestCase(1.5707963267948966)]
+    [TestCase(-1.5707963267948966)]
+    [TestCase(4.71238898038469)]
+    [TestCase(5.319372648326541e255)]
+    public void Tan_AtTheAngleNearestAPole_IsAFiniteNumber(double x)
+    {
+        var answer = FMath.Tan(x);
+
+        Assert.That(double.IsFinite(answer), Is.True);
+        Assert.That(answer, Is.Not.EqualTo(0.0));
+    }
 }

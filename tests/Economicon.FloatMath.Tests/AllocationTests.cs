@@ -51,12 +51,52 @@ public class AllocationTests
         AssertNothingAllocated(allocated);
     }
 
+    [Test]
+    public void Sin_AfterWarmUp_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, run => Fold(FMath.Sin(Arguments.ForAngle(run))));
+
+        AssertNothingAllocated(allocated);
+    }
+
+    [Test]
+    public void Cos_AfterWarmUp_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, run => Fold(FMath.Cos(Arguments.ForAngle(run))));
+
+        AssertNothingAllocated(allocated);
+    }
+
+    [Test]
+    public void Tan_AfterWarmUp_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, run => Fold(FMath.Tan(Arguments.ForAngle(run))));
+
+        AssertNothingAllocated(allocated);
+    }
+
+    [Test]
+    public void SinCos_AfterWarmUp_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, run => Fold(ASineAndCosine(run)));
+
+        AssertNothingAllocated(allocated);
+    }
+
     /// <summary>The power of pair number <paramref name="run"/>, which the pair itself must not allocate.</summary>
     private static double APower(long run)
     {
         var (theBase, exponent) = Arguments.ForPower(run);
 
         return FMath.Pow(theBase, exponent);
+    }
+
+    /// <summary>Both results of angle number <paramref name="run"/>, folded so the pair cannot be dropped.</summary>
+    private static double ASineAndCosine(long run)
+    {
+        var (sine, cosine) = FMath.SinCos(Arguments.ForAngle(run));
+
+        return sine + cosine;
     }
 
     private void Fold(double result) => _fold ^= BitConverter.DoubleToInt64Bits(result);

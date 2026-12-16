@@ -40,6 +40,22 @@ public class FingerprintTests
         AssertPowersFoldTo(Sample, 0x8F10_97E7_C20B_543C);
 
     [Test]
+    public void Sin_OverASampleOfAngles_FoldsToItsRecordedFingerprint() =>
+        AssertFoldsTo("Sin", Sample, 0x4B87_B87A_2DB5_E54C, Arguments.ForAngle, FMath.Sin);
+
+    [Test]
+    public void Cos_OverASampleOfAngles_FoldsToItsRecordedFingerprint() =>
+        AssertFoldsTo("Cos", Sample, 0xFA98_DFAF_0C45_D738, Arguments.ForAngle, FMath.Cos);
+
+    [Test]
+    public void Tan_OverASampleOfAngles_FoldsToItsRecordedFingerprint() =>
+        AssertFoldsTo("Tan", Sample, 0xA23C_730D_3979_D4D2, Arguments.ForAngle, FMath.Tan);
+
+    [Test]
+    public void SinCos_OverASampleOfAngles_FoldsToItsRecordedFingerprint() =>
+        AssertSinCosFoldsTo(Sample, 0xFA22_5EB8_1494_1A21);
+
+    [Test]
     [Category("Slow")]
     public void Exp_OverAMillionArguments_FoldsToItsRecordedFingerprint() =>
         AssertFoldsTo("Exp", Sweep, 0xEE5D_78CD_8721_2ACB, Arguments.ForExponential, FMath.Exp);
@@ -58,6 +74,26 @@ public class FingerprintTests
     [Category("Slow")]
     public void Pow_OverAMillionPairs_FoldsToItsRecordedFingerprint() =>
         AssertPowersFoldTo(Sweep, 0xA083_DE79_38FB_9B93);
+
+    [Test]
+    [Category("Slow")]
+    public void Sin_OverAMillionAngles_FoldsToItsRecordedFingerprint() =>
+        AssertFoldsTo("Sin", Sweep, 0xD986_7E21_6E1B_13A4, Arguments.ForAngle, FMath.Sin);
+
+    [Test]
+    [Category("Slow")]
+    public void Cos_OverAMillionAngles_FoldsToItsRecordedFingerprint() =>
+        AssertFoldsTo("Cos", Sweep, 0xBBF3_4C3B_33A6_1BF6, Arguments.ForAngle, FMath.Cos);
+
+    [Test]
+    [Category("Slow")]
+    public void Tan_OverAMillionAngles_FoldsToItsRecordedFingerprint() =>
+        AssertFoldsTo("Tan", Sweep, 0xE406_899F_FF15_64DB, Arguments.ForAngle, FMath.Tan);
+
+    [Test]
+    [Category("Slow")]
+    public void SinCos_OverAMillionAngles_FoldsToItsRecordedFingerprint() =>
+        AssertSinCosFoldsTo(Sweep, 0x30D8_0FE6_8C5A_ACC7);
 
     /// <summary>
     /// Without this the folds above could pass over a set that had quietly collapsed - every argument the
@@ -202,6 +238,116 @@ public class FingerprintTests
             Assert.That(infinite, Is.GreaterThan(10_000), "an infinite result");
             Assert.That(zero, Is.GreaterThan(10_000), "a result rounded to zero");
         });
+    }
+
+    /// <summary>
+    /// The same for the angles, whose sizes decide how the reduction works: the angles a game works in, the
+    /// angles so large that only the wide table can reduce them, the angles at the far end of what a double
+    /// holds, and the tiny angles the functions answer straight away.
+    /// </summary>
+    [Test]
+    [Category("Slow")]
+    public void AngleArguments_ReachEverySizeADoubleHolds()
+    {
+        var insideAQuarterTurn = 0;
+        var pastTheTable = 0;
+        var huge = 0;
+        var tiny = 0;
+        var exponentsReached = 0;
+        var exponentSeen = new bool[2047];
+        for (var counter = 0L; counter < Sweep; counter++)
+        {
+            var angle = Arguments.ForAngle(counter);
+            var size = angle < 0.0 ? -angle : angle;
+            if (size <= 0.7853981633974483) { insideAQuarterTurn++; }
+            if (size > 1e9) { pastTheTable++; }
+            if (size > 1e300) { huge++; }
+            if (size is > 0.0 and < 1e-30) { tiny++; }
+
+            var exponent = (int)((BitConverter.DoubleToInt64Bits(angle) >> 52) & 0x7FF);
+            if (!exponentSeen[exponent])
+            {
+                exponentSeen[exponent] = true;
+                exponentsReached++;
+            }
+        }
+
+        TestContext.Out.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"Angles over {Sweep} arguments: {insideAQuarterTurn} inside a quarter turn, {pastTheTable} over a billion, {huge} over 1e300, {tiny} under 1e-30, {exponentsReached} of 2047 exponents"));
+
+        // The floors sit far under the counts measured over this set and far over an accident.
+        Assert.Multiple(() =>
+        {
+            Assert.That(insideAQuarterTurn, Is.GreaterThan(10_000), "an angle inside a quarter turn");
+            Assert.That(pastTheTable, Is.GreaterThan(10_000), "an angle over a billion");
+            Assert.That(huge, Is.GreaterThan(1_000), "an angle over 1e300");
+            Assert.That(tiny, Is.GreaterThan(10_000), "an angle under 1e-30");
+            Assert.That(exponentsReached, Is.GreaterThan(2_000), "almost every exponent a double has");
+        });
+    }
+
+    /// <summary>
+    /// And the cases where the reduction decides the answer: the angles a few last places from a multiple of
+    /// a quarter turn, where almost nothing of the angle survives the reduction and the tangent is at its
+    /// largest. All four quadrants have to be reached, since each one takes a different pair of signs out of
+    /// the same two kernels.
+    /// </summary>
+    [Test]
+    [Category("Slow")]
+    public void AngleArguments_ReachTheHardCasesTheReductionHas()
+    {
+        var besideAQuarterTurn = 0;
+        var hugeTangent = 0;
+        var quadrantsReached = 0;
+        var quadrantSeen = new bool[4];
+        for (var counter = 0L; counter < Sweep; counter++)
+        {
+            var angle = Arguments.ForAngle(counter);
+            var size = angle < 0.0 ? -angle : angle;
+            var (sine, cosine) = FMath.SinCos(angle);
+            var sineSize = sine < 0.0 ? -sine : sine;
+            var cosineSize = cosine < 0.0 ? -cosine : cosine;
+            if (size > 1.0 && (sineSize < 1e-9 || cosineSize < 1e-9)) { besideAQuarterTurn++; }
+
+            var tangent = FMath.Tan(angle);
+            if (tangent > 1e9 || tangent < -1e9) { hugeTangent++; }
+
+            var quadrant = (sine < 0.0 ? 2 : 0) + (cosine < 0.0 ? 1 : 0);
+            if (!quadrantSeen[quadrant])
+            {
+                quadrantSeen[quadrant] = true;
+                quadrantsReached++;
+            }
+        }
+
+        TestContext.Out.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"Angles over {Sweep} arguments: {besideAQuarterTurn} within a billionth of a quarter turn, {hugeTangent} tangents over a billion, {quadrantsReached} of 4 quadrants"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(besideAQuarterTurn, Is.GreaterThan(1_000), "an angle beside a multiple of a quarter turn");
+            Assert.That(hugeTangent, Is.GreaterThan(1_000), "a tangent over a billion");
+            Assert.That(quadrantsReached, Is.EqualTo(4), "every quadrant");
+        });
+    }
+
+    /// <summary>The same fold for the pair, whose two results both go in.</summary>
+    private static void AssertSinCosFoldsTo(int count, ulong expected)
+    {
+        var fingerprint = OffsetBasis;
+        for (var counter = 0L; counter < count; counter++)
+        {
+            var (sine, cosine) = FMath.SinCos(Arguments.ForAngle(counter));
+            fingerprint = Fold(fingerprint, (ulong)BitConverter.DoubleToInt64Bits(sine));
+            fingerprint = Fold(fingerprint, (ulong)BitConverter.DoubleToInt64Bits(cosine));
+        }
+
+        Assert.That(
+            fingerprint,
+            Is.EqualTo(expected),
+            FormattableString.Invariant($"SinCos over {count} angles folded to 0x{fingerprint:X16}"));
     }
 
     private static void AssertFoldsTo(
