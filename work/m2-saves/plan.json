@@ -189,7 +189,7 @@
         "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on this branch."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

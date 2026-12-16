@@ -262,3 +262,71 @@ no input the goal reaches gets there.
 
 **To change it later:** the limit is one constant in `SaveReadLimits`, raising it is a read-limit change with a
 fuzz test behind it; dropping the field is a format change.
+
+## A16 (T12, 2026-12-16): A fuzz case over its memory bound is measured a second time before it fails
+
+**Question:** How does a fuzz case's allocation measurement stop a trimmed `ArrayPool` from charging a
+three-byte save the 131,096 bytes of rent the read before it had already paid?
+
+**Options:**
+
+- _Settle the pool before each measured read_ (rent and return `WholeFile.CopyChunkBytes` between the warm-up
+  read and the measured one). Measured in this worktree: the warm-up read already leaves that chunk in the
+  thread's pool bucket, and nothing between the two reads allocates or collects, so settling moves the window
+  a microsecond and closes nothing. A trim that lands in that window still charges the measured read.
+- _Force a collection before each measured read._ Measured in this worktree: after renting and returning an
+  81,920-byte chunk, one forced blocking Gen2 collection - and three of them - leave the same array in the
+  pool (reference equality held both times). The pool trims by memory pressure and by how long a buffer has
+  lain unused, so a collection on an idle machine proves nothing and a collection per case costs milliseconds
+  across 100,000 cases.
+- _Hold the pooled rent outside the bound_ (subtract the chunk's cost from the reading). The reader rents more
+  than one size, and subtracting a fixed number would hide a real regression of that size.
+- _Take the reading again when it comes out over the bound_ (chosen).
+
+**Chosen:** A reading over the bound is taken a second time, and only the second one is believed
+(`Fuzzing.BytesOneReadAllocates`). The first reading gave the chunk back to the pool, so the second finds it
+there; a read that is truly over its bound is over it on both, and the refusal now says so. The bound itself
+is untouched: 65,536 bytes for a save, 8,192 for a bundle, 196,608 for a snapshot. Both measurements that
+failed under load go through the one method.
+
+**To change it later:** The method is six lines with its two callers in
+`tests/Economicon.Persistence.Tests`; a different approach replaces it without touching a bound or a reader.
+
+## Q1 (T12, 2026-12-16): Should the snapshot read's speed check stand when the PC is loaded?
+
+**Decision:** Should a reading that is slow only because the PC is busy count as missing the speed limit?
+**Why it matters:** The check passes with 27 times the room to spare on a quiet PC, and fails when you game
+while agents work. As it stands it can stop a goal for a reason that is not about the engine.
+**Choices:**
+- **Judge the middle reading, not the slowest** (recommended): one reading held up by the PC no longer fails
+  the check; a reading that is genuinely slow still does.
+- **Leave it as it is**: the check keeps failing on a busy PC, and each time an agent has to tell the slow PC
+  from a real slowdown by hand.
+- **Give it more room**: raise the limit until a busy PC fits under it, which also hides a real slowdown of
+  the same size.
+**Recommendation:** The engine answers this read in 3.7 of the 100 milliseconds it is allowed. What fails is
+one reading in nine being starved of the processor, not the work getting slower.
+**Question:** Should `SnapshotQueryCostTests.Write_TheLargeStoresDefaultPageFromTheScenariosSnapshotOnDisk_IsInsideTheQueryBudget`
+assert the 100 ms budget against the slowest of its nine measured queries, or against their median?
+**Context:** `tests/Economicon.Cli.Tests/SnapshotQueryCostTests.cs:107` takes `milliseconds.Max()` of nine
+timed queries (after one warm-up) and asserts it under `BudgetMilliseconds = 100`
+(`SnapshotQueryCostTests.cs:25`, from goal.md *Performance*, T9). Measured in this worktree:
+
+- Idle, Release, the test alone: `3.8, 3.7, 3.7, 3.7, 3.7, 3.7, 3.6, 3.6, 3.6 ms` (7,459,683-byte snapshot, of
+  which the query read 410,196). Slowest 3.8 ms against a budget of 100: 26 times the room.
+- Inside `check.ps1 -Full`, whose `PublicApiGateTests` runs the whole suite a second time, with three CPU
+  spinners beside it to stand in for a game: slowest 217.2 ms. An earlier `-Full` under heavier load: 125.8 ms.
+  Both runs red on this assertion alone; nothing else in the suite failed.
+
+A 60-fold jump in one sample of nine, with a median that does not move, is the agent job being starved of the
+processor (`scripts/agent-job.ps1` runs below normal priority on restricted cores), not the read costing more.
+The workflow doc's own rule says a check that only holds on an idle PC is wrong, and the goal's rule says
+agents may tighten a budget, never loosen it, so the measurement is the owner's to change, not mine.
+**Options:**
+- Assert the median of the nine measured queries against the 100 ms budget, and report the slowest beside it,
+  as the performance rule asks ("watch the maximum"). A real regression moves the median; a stolen time slice
+  moves one sample. Keeps the budget at 100 ms.
+- Leave it: red whenever `-Full` runs on a busy PC, which the workflow doc says is the normal condition here.
+- Raise `BudgetMilliseconds` until a starved sample fits. Rejected: it would have to go past 220 ms, which
+  would also pass a read that really had become 60 times slower.
+**Answer:** _(owner)_

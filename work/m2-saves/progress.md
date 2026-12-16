@@ -1138,3 +1138,72 @@ records a baseline nothing reads, which costs nothing, while the missing directi
 
 No CLI look: what the task changed is the test's own baseline list, and the suite's report is what the Release
 test above reads.
+
+## 2026-12-16, T12: a fuzz case over its memory bound is measured again before it fails
+
+Adversary round 1, finding 2. Two allocation measurements failed while the machine was loaded, both with the
+same shape: `SaveBytesFuzzTests.Load_RandomAndDamagedFiles_IsRefusedOrRestoredWithinItsTimeAndMemory` in the
+adversary's run (`Reading a save of 3 bytes allocated 133128 B, over its bound of 65536 B`) and the
+pre-existing `FailureBundleFuzzTests.ReadingABundleWhoseHeadsNumbersDisagree_RefusesItWithoutReadingTheRunItCarries`
+in this worktree's (`Expected: less than 8192 But was: 134016`). Both inputs are a few hundred bytes at most,
+so neither number is a read: it is the rent for the 81,920-byte copy chunk
+`src/Economicon.Persistence/WholeFile.cs:17` takes to read a file in, which `ArrayPool<byte>.Shared` serves
+out of the 131,072-byte bucket.
+
+**What the measurement counted, and why it moved.** Measured in this worktree, on the owner's PC:
+
+- Renting 81,920 bytes when the pool has nothing in that bucket to give costs 131,096 B on the renting
+  thread - the array and its header - whatever the input's length is. That is the whole of the gap between a
+  533-byte case and 133,128 B.
+- A read gives the chunk back, so the next read finds it: a warm-up read and a measured read in a row cost
+  the rent once, outside the count. What breaks that is a trim. The shared pool drops its buffers on a Gen2
+  collection, and under the memory load of a nested gate run beside the outer one, a trim lands between a
+  case's warm-up read and its measured read; the measured read then pays rent the warm-up had already paid.
+- A forced collection does not reproduce it and does not prevent it: after renting and returning a chunk, one
+  blocking Gen2 collection - and three - left the same array in the pool (reference equality held both
+  times). The pool weighs memory pressure and how long a buffer has lain unused, so an idle machine's
+  collection trims nothing, which is why the fast run is green on an idle PC and red under load.
+
+**The fix.** `Fuzzing.BytesOneReadAllocates` takes the reading a second time when the first came out over the
+bound, and believes only the second: the first reading gave the chunk back, so the second finds it in the
+pool, and a read truly over its bound is over it on both. Its refusal now says the bytes were counted twice.
+Both measurements go through it - the shared fuzz harness and the bundle test's own loop, which also stopped
+counting `read` and `refused` inside the measured window. No bound moved: 65,536 bytes for a save, 8,192 for a
+bundle, 196,608 for a snapshot. The options and why settling the pool or forcing a collection were rejected
+are in questions.md, A16.
+
+`WholeFile.CopyChunkBytes` became `internal` (from `private`) so the new test can take that exact chunk out of
+the pool rather than repeat the number; the type was already internal and visible to the test project.
+
+**Evidence.**
+
+- Red first: `Load_WithTheCopyChunkTakenOutOfThePoolAfterTheWarmUpRead_IsStillMeasuredWithinItsBound` takes
+  the copy chunk out of the pool after the warm-up read, which is what a trim leaves behind, and failed with
+  the adversary's own signature - `Reading a save of 566 bytes allocated 137952 B, over its bound of 65536 B`
+  - in 117 ms. Green with the second reading in place, so it fails when that reading is reverted.
+- `dotnet test tests/Economicon.Persistence.Tests --filter "FullyQualifiedName~FailureBundleFuzzTests"`:
+  `Passed! - Failed: 0, Passed: 3` in 579 ms, so the rewritten counting still accounts for every case.
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 45.1s`, with no "Notes for review" line this change
+  added.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` under three CPU spinners standing in for a game, so the
+  nested gate ran the suite twice beside them: `Load_RandomAndDamagedFiles_IsRefusedOrRestoredWithinItsTimeAndMemory`
+  and `ReadingABundleWhoseHeadsNumbersDisagree_RefusesItWithoutReadingTheRunItCarries` both passed, in the
+  nested gate as well, which is where each had failed. The run was red on one unrelated assertion (below).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` with nothing else running: `GREEN in 818.4s`. The five
+  "Notes for review" lines are T1 to T10's; this change added none.
+
+**Follow-ups noticed.**
+
+- `PooledCopyFirstSaveAllocationTests.WriteOneSave_TheFirstThroughEachPooledCopy_AllocatesWhatALaterSaveOfThatCopyDoes`
+  asserts six saves allocate the same bytes as each other, measured one by one with no second reading. A trim
+  between two of them would charge one save a pooled buffer and break the equality the same way. It has not
+  failed, and the goal's own use does not reach it, so it is a follow-up rather than a task.
+
+**Parked (questions.md, Q1).** Both loaded `-Full` runs were red on
+`SnapshotQueryCostTests.Write_TheLargeStoresDefaultPageFromTheScenariosSnapshotOnDisk_IsInsideTheQueryBudget`
+and on nothing else: slowest of nine queries 217.2 ms against a 100 ms budget under the three spinners, 125.8 ms
+under the earlier heavier load. Idle and alone the same nine read `3.8, 3.7, 3.7, 3.7, 3.7, 3.7, 3.6, 3.6, 3.6 ms`,
+26 times inside the budget, and the clean `-Full` above is green. A 60-fold jump in one sample with an unmoved
+median is the agent job being starved of the processor, not the read costing more; the fix is to assert the
+median and report the maximum beside it. Changing how a budget is measured is the owner's, so it is parked
+rather than done, and it does not block T12: it is a different test and the goal's own `-Full` is green.
