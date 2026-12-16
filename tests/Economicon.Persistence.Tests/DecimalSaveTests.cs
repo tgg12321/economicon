@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
+using System.Runtime.CompilerServices;
 using Economicon.Sim;
 using Economicon.Sim.Tests;
 using NUnit.Framework;
@@ -74,6 +76,46 @@ public class DecimalSaveTests
                 Does.Contain(new SavedStoreVersion(DriftModule.DriftId, 1)),
                 "the head still says what version the save was written at");
         });
+    }
+
+    // Widening a table store's column type codes left the byte form of a store of whole-number columns alone:
+    // the codes a lockstep store writes kept their numbers and every column of such a store is still eight
+    // bytes wide, so a save written before the change holds exactly what this build writes and loads with no
+    // version step. The bug this catches is a later change to the column codes or to a column's width that
+    // nothing else notices, which would quietly turn every save a player already has into bytes this build
+    // reads as another column type.
+    [Test]
+    public void Load_OfASaveWrittenBeforeTheColumnTypeCodesWidened_GivesTheStateHashThatBuildRecorded()
+    {
+        var (stateHash, bytes) = PreDecimalSave();
+        using var saved = new MemoryStream(bytes, writable: false);
+        using var host = new SnapshotHost();
+        var into = host.Build(new TradeModule());
+
+        var loaded = SaveReader.Load(saved, into, Saves.Limits);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(WorldLook.StateHashOf(into), Is.EqualTo(stateHash), "the state hash the old build recorded");
+            Assert.That(into.Tick, Is.EqualTo(Saves.FewTicks), "the tick the old build saved at");
+            Assert.That(loaded.Metadata.Modules, Is.EqualTo(Saves.Modules), "the modules the old build named");
+        });
+    }
+
+    /// <summary>
+    /// The save the build before this goal's change wrote, and the state hash that build recorded for the
+    /// world it saved, read from the file committed beside this one: lines opening with <c>#</c> say where it
+    /// came from, then the hash, then the save's bytes as hex.
+    /// </summary>
+    private static (ulong StateHash, byte[] Bytes) PreDecimalSave([CallerFilePath] string testFile = "")
+    {
+        var lines = File.ReadAllLines(
+            Path.Combine(Path.GetDirectoryName(testFile)!, "PreDecimalColumns.save.txt"))
+            .Where(line => !line.StartsWith('#'))
+            .ToArray();
+        return (
+            ulong.Parse(lines[0], NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+            Convert.FromHexString(string.Concat(lines.Skip(1))));
     }
 
     /// <summary>

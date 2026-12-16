@@ -114,7 +114,7 @@
         "A save written before this goal's byte-form change still loads, or is refused with a message saying which store version it holds, whichever the format's rules call for; progress.md says which and why."
       ],
       "depends": ["T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

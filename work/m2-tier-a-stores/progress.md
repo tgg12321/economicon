@@ -740,3 +740,74 @@ without the engine shipping a decimal module.
   watches their own formatting.
 - No module in the shipped binary's catalog holds decimal state, so these tests supply their own; T9's tier A
   module is the first that will not need to.
+
+## 2026-12-16 - T8: Load a save holding decimal state and migrate a decimal store
+
+### What changed
+
+Three tests in `tests/Economicon.Persistence.Tests/DecimalSaveTests.cs`, and the drift module the decimal
+persistence tests share (`DriftModule`) now takes a store version and the step that brings a store saved at
+version 1 up to it, so one module can stand for the same module in a later build (the same shape
+`VersionedLedgerModule` uses for the whole-number case).
+
+- A save of the drifting world (six rows of `double` and `float` holding both zeros, both infinities, a NaN
+  with a payload and the smallest subnormal of each width, plus the decimal components) loads into a freshly
+  built world of the same module at every store's saved hash and every store's saved bytes.
+- A save written at store version 1, loaded by a build whose module is at version 2, comes back with the
+  wide column turned around by the module's own step, the narrow column untouched, the migrated store at the
+  hash a world written to directly comes to, and the head still naming version 1.
+- A save written by the build before this goal's byte-form change loads into today's build at the state hash
+  that build recorded. The save is `PreDecimalColumns.save.txt` beside the tests: 566 bytes of hex and the
+  hash, taken from a throwaway worktree at `5e3982d7` (the commit this branch left `main` at) by writing a
+  save of the world the save tests share, then removed.
+
+### Whether an older save loads or is refused: it loads
+
+The goal's third item asks which the format's rules call for. It loads, and the rules leave no choice: this
+branch widened `TableStore`'s one-byte-per-column type codes (A1) without moving the codes a lockstep store
+writes (`LongCode` 1, `Fixed64Code` 2, `ContentRefCode` 3) and without changing the header, the per-column
+code bytes or the block layout. A store of only eight-byte columns therefore has byte-identical bytes before
+and after, so neither the save format version (still 1) nor any store's version changed, and a reader has
+nothing to refuse: refusing such a save would throw away a player's game over a change that did not reach it.
+Only a store whose module actually changes shape gets a version step, which is the second test above.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1`: GREEN in 55.8s (build 29.9s, fast tests 22.5s, guard scan 3.3s).
+
+Tests: `Load_OfASaveOfDecimalColumnsAndComponents_GivesEveryStoreTheSavedWorldsHash`,
+`Load_OfASaveWhoseDecimalStoreIsAVersionBehind_RunsTheModulesMigrationOverItsDecimalValues`,
+`Load_OfASaveWrittenBeforeTheColumnTypeCodesWidened_GivesTheStateHashThatBuildRecorded` (3 passed, 177 ms).
+
+The first and third tests pass without any production change, which is what the goal item claims: they are
+guards, and both bite: flipping one byte of the committed save makes the third test fail where the head
+is read. The first would fail on a save path that read a decimal column back through a whole-number reader or
+normalised a signed zero or a NaN payload; the third on any later change to a column's code or width that
+nothing else notices, which would turn every save a player already has into bytes this build misreads.
+
+The committed golden `tests/Economicon.Persistence.Tests/Save.Bytes.verified.txt` is unedited on this branch
+and still passes, which says the same thing from the writing side: this build writes a whole-number world's
+save byte for byte as the old build did.
+
+### Notes for review
+
+This task added no new "Notes for review" line; the six the check lists are the earlier tasks' and have their
+reasons in those entries.
+
+### Looked at
+
+`econ info --json` says `"simulationVersion":1`, and the committed save's head reads
+`45 53 41 56 | 01 | 01 00 00 00`: the same format version and the same simulation version the pre-change
+build wrote, which is why today's build loads it rather than refusing it as another build's save.
+
+`econ inspect` over the save written out as a file refuses a save file ("a snapshot's version is 2, found 1447121733" - the
+`ESAV` opening read as a version), since `inspect` takes a snapshot. No verb reads a save file, so a save is
+only visible through the control API or a test; follow-up below.
+
+### Follow-ups noticed
+
+- No `econ` verb reads a save file: its head (format, simulation version, modules, store versions) and the
+  world inside it cannot be looked at from the command line, only through a test or a served world. A verb
+  that prints a save's head as JSON belongs with whatever goal gives saves their own tooling.
+- The `engine:autosave-load` scenario's report holds no save or load figures, so a CLI run of it does not
+  show a save round-trip; the save measurements live in the module's own code rather than the report.
