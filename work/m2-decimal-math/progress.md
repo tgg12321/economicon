@@ -608,5 +608,10 @@ and its error term are the standard double-double multiply and are already used 
 - The trail's float-math rows take three of the trail's four input words per input and ignore the rest, as the
   other one-argument rows do. Nothing is wrong with it; it is just why the section is 387 lines rather than
   more.
+- The gate went red once after the task was finished on a test of neither this task's nor this goal's:
+  `NoTestFileButTheSampleDataPacksOwn_NamesOne: took 7.1s; fast tests must take <= 3s`. Run alone the fixture
+  passed in 210 ms and the next whole-gate run was green in 41.8 s, so it was machine contention (the owner
+  games on this PC while agents work). Nothing was changed for it; this is the second such blip in the goal,
+  both on tests that do file work.
 - T9 owns the per-call speed number for these three functions (goal.md, *Performance*: the bench task follows
   the first working function). Nothing here is measured against the 63 ns budget yet.
