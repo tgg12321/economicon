@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using Economicon.Core;
 using NUnit.Framework;
 
@@ -31,6 +32,8 @@ public class RunDivergenceTests
     // A run whose start is a snapshot at this tick checkpoints at ticks 4 and 5 only, so its own first tick
     // is before every entry of its trail.
     private const long TheSnapshotStartTick = 3;
+
+    private const int AnotherEngineVersion = EngineInfo.SimulationVersion + 1;
 
     private static readonly StateLimits Limits = StateLimits.Of(defaultPageSize: 20, largestPageSize: 100);
 
@@ -255,6 +258,41 @@ public class RunDivergenceTests
             Assert.That(threw, Is.Not.InstanceOf<RunsCannotBeComparedException>());
             Assert.That(threw!.Message, Is.EqualTo(BurningTradeModule.Said));
         });
+    }
+
+    /// <summary>
+    /// A recording this engine cannot play back at all is the replay reader's own refusal, not a pair of
+    /// trails that cannot be lined up: it comes out as the reader threw it, saying both versions, so the
+    /// caller tells it apart from a trail that does not line up and from an engine error.
+    /// </summary>
+    [Test]
+    public void Between_ARunRecordedByAnotherEngineVersion_IsRefusedByTheReaderNamingBothVersions()
+    {
+        var first = RecordedRuns.ReplayOf(Ticks);
+        var second = ARecordingOfAnotherEngineVersion();
+        using var firstHost = new SnapshotHost();
+        using var secondHost = new SnapshotHost();
+
+        var refused = Assert.Throws<ReplayRecordedElsewhereException>(
+            () => Bisected(first, second, firstHost, secondHost));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused, Is.Not.InstanceOf<RunsCannotBeComparedException>());
+            Assert.That(
+                refused!.Message,
+                Does.Contain(AnotherEngineVersion.ToString(CultureInfo.InvariantCulture)).And
+                    .Contain(EngineInfo.SimulationVersion.ToString(CultureInfo.InvariantCulture)));
+        });
+    }
+
+    // Recorded with a divergence too, so the trails disagree and the runs are played back at all: a
+    // recording whose trail agrees throughout needs no playback and says so without reading further.
+    private static Replay ARecordingOfAnotherEngineVersion()
+    {
+        var bytes = RecordedRuns.BytesOf(Ticks, postedDifferentlyFrom: TheDifferingTick);
+        Replays.SetSimulationVersion(bytes, AnotherEngineVersion);
+        return Replays.ReadFrom(bytes);
     }
 
     private static byte[] ADifferentCheckpointInterval(byte[] replay)

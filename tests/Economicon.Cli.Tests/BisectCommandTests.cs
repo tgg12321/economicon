@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers.Binary;
+using System.Globalization;
 using System.Text.Json;
+using Economicon.Core;
 using Economicon.Testing;
 using NUnit.Framework;
 
@@ -18,12 +21,20 @@ internal sealed class BisectCommandTests
     private const int Ok = 0;
     private const int DifferencesFound = 1;
     private const int UsageError = 2;
+    private const int EngineError = 3;
+
+    // Where a replay records the engine's simulation version, and a version no engine of this build has.
+    private const int SimulationVersionAt = 5;
+    private const int AnotherEngineVersion = EngineInfo.SimulationVersion + 1;
 
     /// <summary>The tick the demo plants its difference in, which lies between two of its checkpoints.</summary>
     private const long ThePlantedTick = 537;
 
     /// <summary>What the demo checkpoints at, so the bisected interval is the hundred ticks around the plant.</summary>
     private const int TheCheckpointInterval = 100;
+
+    // The first tick of both re-simulations, so the throw lands as soon as either run is played back.
+    private const long TheBurningTick = 0;
 
     // No system of the demo splits its work, so each run and each re-simulation gets the one calling thread.
     private const string OneThread = "1";
@@ -141,6 +152,58 @@ internal sealed class BisectCommandTests
         });
     }
 
+    /// <summary>
+    /// A recording this build cannot play back at all: the refusal comes from reading the replay, so bisect
+    /// says which version recorded it and which one is asking, and leaves the shell a usage error - the two
+    /// files are not a pair this engine can compare, not a fault of the engine's own.
+    /// </summary>
+    [Test]
+    public void Bisect_OfARunRecordedByAnotherEngineVersion_SaysBothVersionsAndExitsTwo()
+    {
+        var unplanted = TheReplayOfAnotherEngineVersion(TheRunOf("desync-off.json"));
+        var planted = TheRunOf("desync-table.json");
+
+        var code = TheBinary([unplanted, planted], out _, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(UsageError), error);
+            Assert.That(error, Does.Contain("Cannot compare the two runs"));
+            Assert.That(error, Does.Contain(AnotherEngineVersion.ToString(CultureInfo.InvariantCulture)));
+        });
+    }
+
+    /// <summary>
+    /// A system that throws while the two runs are re-simulated is the engine's own fault and not a pair of
+    /// files that cannot be compared: the shell is left the code the verb documents for one, with the system
+    /// that threw named.
+    /// </summary>
+    [Test]
+    public void Bisect_OfRunsWhoseSystemThrowsWhileTheyAreReSimulated_NamesTheSystemAndExitsThree()
+    {
+        var unplanted = TheRunOf("desync-off.json");
+        var planted = TheRunOf("desync-table.json");
+
+        var code = TheBinary(
+            [unplanted, planted], new ModuleCatalog(() => new BurningDesyncModule(TheBurningTick)), out _, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(EngineError), error);
+            Assert.That(error, Does.Contain("Engine error while re-simulating"));
+            Assert.That(error, Does.Contain(BurningDesyncModule.Said));
+        });
+    }
+
+    private static string TheReplayOfAnotherEngineVersion(string folder)
+    {
+        var file = Path.Combine(folder, "replay.erpl");
+        var bytes = File.ReadAllBytes(file);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(SimulationVersionAt), AnotherEngineVersion);
+        File.WriteAllBytes(file, bytes);
+        return folder;
+    }
+
     private static JsonElement TheReport(string output) => JsonDocument.Parse(output).RootElement;
 
     private static string ShippedPath(string file) =>
@@ -161,7 +224,10 @@ internal sealed class BisectCommandTests
         return JsonDocument.Parse(written.ToString()).RootElement.GetProperty("folder").GetString()!;
     }
 
-    private static int TheBinary(string[] args, out string output, out string error)
+    private static int TheBinary(string[] args, out string output, out string error) =>
+        TheBinary(args, ModuleCatalog.OfTheEngine, out output, out error);
+
+    private static int TheBinary(string[] args, ModuleCatalog catalog, out string output, out string error)
     {
         using var written = new StringWriter();
         using var problems = new StringWriter();
@@ -170,7 +236,7 @@ internal sealed class BisectCommandTests
             written,
             problems,
             TimeProvider.System,
-            ModuleCatalog.OfTheEngine);
+            catalog);
         output = written.ToString();
         error = problems.ToString();
         return code;
