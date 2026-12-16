@@ -33,6 +33,23 @@ internal sealed class BisectCommandTests
     /// <summary>What the demo checkpoints at, so the bisected interval is the hundred ticks around the plant.</summary>
     private const int TheCheckpointInterval = 100;
 
+    // A run cut short, as a crash or a player who stopped early leaves one: 160 ticks, so its trail holds
+    // the checkpoints at ticks 0 and 100 and its own last tick 159, where a 600-tick run holds 0 to 500 and
+    // 599. The two share the checkpoints at 0 and 100 and nothing after them.
+    private const int TicksOfTheRunCutShort = 160;
+
+    // The plant of the run cut short lands past the last checkpoint the trails share, so both of the shared
+    // checkpoints hold the same hash and only the ticks the trails say nothing about differ.
+    private const long TheRunCutShortPlantsAfterTick = 149;
+    private const long ThePartingTickOfTheRunCutShort = TheRunCutShortPlantsAfterTick + 1;
+
+    // The last tick the run cut short hashed, which is as far as it and a longer run can be compared.
+    private const long TheLastTickBothRunsHashed = TicksOfTheRunCutShort - 1;
+
+    // What the plant command carries in the shipped files: the table store's row moved, or nothing at all.
+    private const string ThePlantedPayload = "01000000";
+    private const string TheUnplantedPayload = "00000000";
+
     // The first tick of both re-simulations, so the throw lands as soon as either run is played back.
     private const long TheBurningTick = 0;
 
@@ -40,6 +57,9 @@ internal sealed class BisectCommandTests
     private const string OneThread = "1";
 
     private static readonly DateTimeOffset Now = new(2026, 12, 16, 10, 0, 0, TimeSpan.Zero);
+
+    // The only store the demo's plant moves, and so the only one a bisect of the two files names.
+    private static readonly string[] TheLedgerOnly = ["engine:desync-ledger"];
 
     private RunsFolder _runs = null!;
 
@@ -128,6 +148,58 @@ internal sealed class BisectCommandTests
             Assert.That(error, Is.Empty);
             Assert.That(report.GetProperty("intervalFrom").GetInt64(), Is.LessThanOrEqualTo(ThePlantedTick));
             Assert.That(report.GetProperty("intervalTo").GetInt64(), Is.GreaterThan(ThePlantedTick));
+        });
+    }
+
+    /// <summary>
+    /// A run cut short bisected against a full-length one. Their trails agree at every checkpoint they share
+    /// and say nothing past the shorter run's own last tick, so the comparison is bounded by that tick rather
+    /// than answered from the trails: the bug this catches is bisect exiting 0 with no divergence for two
+    /// runs that really do part ways after the last checkpoint they have in common, which is what a run cut
+    /// short by a crash looks like.
+    /// </summary>
+    [Test]
+    public void Bisect_OfARunCutShortAgainstALongerRunThatPartWaysPastTheirSharedCheckpoints_NamesThatTick()
+    {
+        using var files = ScenarioFolder.Create();
+        var whole = TheRunOf("desync-off.json");
+        var cutShort = TheRunCutShortOf(files, "desync-table-cut-short", ThePlantedPayload);
+
+        var code = TheBinary([whole, cutShort, "--json"], out var output, out var error);
+
+        var report = TheReport(output);
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(DifferencesFound), error);
+            Assert.That(report.GetProperty("tick").GetInt64(), Is.EqualTo(ThePartingTickOfTheRunCutShort));
+            Assert.That(TheStoresOf(report), Is.EqualTo(TheLedgerOnly));
+            Assert.That(
+                report.GetProperty("intervalTo").GetInt64(),
+                Is.EqualTo(TheLastTickBothRunsHashed),
+                "the last tick both runs hashed, which is as far as the comparison could go");
+        });
+    }
+
+    /// <summary>
+    /// The same pair of worlds as two runs of the same length, where the trails cover both runs whole and the
+    /// shorter one's last tick is a checkpoint they share: the answer is the tick the longer comparison gives,
+    /// so the report does not depend on how long the run it is held against happened to be.
+    /// </summary>
+    [Test]
+    public void Bisect_OfTwoRunsCutShortThatPartWays_NamesTheSameTickAsAgainstALongerRun()
+    {
+        using var files = ScenarioFolder.Create();
+        var unplanted = TheRunCutShortOf(files, "desync-off-cut-short", TheUnplantedPayload);
+        var planted = TheRunCutShortOf(files, "desync-table-cut-short", ThePlantedPayload);
+
+        var code = TheBinary([unplanted, planted, "--json"], out var output, out var error);
+
+        var report = TheReport(output);
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(DifferencesFound), error);
+            Assert.That(report.GetProperty("tick").GetInt64(), Is.EqualTo(ThePartingTickOfTheRunCutShort));
+            Assert.That(TheStoresOf(report), Is.EqualTo(TheLedgerOnly));
         });
     }
 
@@ -291,16 +363,55 @@ internal sealed class BisectCommandTests
 
     private static JsonElement TheReport(string output) => JsonDocument.Parse(output).RootElement;
 
+    private static string[] TheStoresOf(JsonElement report) =>
+        [.. report.GetProperty("stores").EnumerateArray().Select(store => store.GetString() ?? string.Empty)];
+
+    /// <summary>
+    /// A run of the demo cut to <see cref="TicksOfTheRunCutShort"/> ticks, which <c>econ run</c> has no
+    /// option for: the shipped files' modules, seed, slots and settings, their plant command moved to
+    /// <see cref="TheRunCutShortPlantsAfterTick"/>, and no assertions, which the shipped files make about a
+    /// tick this run never reaches.
+    /// </summary>
+    private string TheRunCutShortOf(ScenarioFolder files, string name, string payload)
+    {
+        var file = files.Write(FormattableString.Invariant($$"""
+            {
+              "formatVersion": 2,
+              "name": "engine:{{name}}",
+              "modules": [{ "id": "engine:desync-demo", "version": "1.0.0" }],
+              "seed": 1,
+              "ticks": {{TicksOfTheRunCutShort}},
+              "slots": 1,
+              "settings": {
+                "checkpointInterval": {{TheCheckpointInterval}},
+                "maximumEntities": 4,
+                "pageSize": 20
+              },
+              "commands": [
+                {
+                  "slot": 0,
+                  "afterTick": {{TheRunCutShortPlantsAfterTick}},
+                  "type": "engine:desync-plant",
+                  "payload": "{{payload}}"
+                }
+              ]
+            }
+            """));
+        return TheRunOfTheFileAt(file);
+    }
+
     private static string ShippedPath(string file) =>
         Path.Combine(AppContext.BaseDirectory, "scenarios", file);
 
     // The folder a run of the shipped scenario recorded itself into, which is what a player would send.
-    private string TheRunOf(string file)
+    private string TheRunOf(string file) => TheRunOfTheFileAt(ShippedPath(file));
+
+    private string TheRunOfTheFileAt(string file)
     {
         using var written = new StringWriter();
         using var problems = new StringWriter();
         var code = Program.Run(
-            ["run", ShippedPath(file), "--runs", _runs.Path, "--threads", OneThread, "--json"],
+            ["run", file, "--runs", _runs.Path, "--threads", OneThread, "--json"],
             written,
             problems,
             new FakeClock(Now),

@@ -16,8 +16,9 @@ namespace Economicon.Persistence;
 /// <para>
 /// The checkpoint trails the two recordings carry are compared first. They hold one hash per checkpoint
 /// tick, so they say which checkpoint interval the runs parted ways in and nothing finer; the tick itself is
-/// found by re-simulating. Each run is re-simulated exactly once, from its start to no later than the end of
-/// that interval, and the two playbacks are walked a tick at a time together: a replayed world hashes every
+/// found by re-simulating. Two runs of different lengths share only the checkpoints up to where the shorter
+/// one's trail runs out, so the stretch to search is bounded by the last tick both runs hashed instead. Each
+/// run is re-simulated exactly once, from its start to no later than the end of that stretch, and the two playbacks are walked a tick at a time together: a replayed world hashes every
 /// store every tick, so after each tick the hash of every store of one world is compared with the other's and
 /// the first tick where any pair differs is the answer. Walking them together is what keeps it to one
 /// re-simulation each - at the differing tick both worlds are standing there to be diffed, where a pass that
@@ -62,10 +63,14 @@ public sealed class RunDivergence
     /// <summary>What differs inside those stores: the row or entity and the field, with both values.</summary>
     public StateDifferences Differences { get; }
 
-    /// <summary>The first tick of the checkpoint interval the trails pointed at, or null where they agree.</summary>
+    /// <summary>The first tick of the stretch the trails pointed at, or null where nothing was searched.</summary>
     public long? IntervalFrom { get; }
 
-    /// <summary>The checkpoint tick the trails first disagree at, or null where they agree.</summary>
+    /// <summary>
+    /// The last tick of that stretch, which is the checkpoint tick the trails first disagree at, or, where
+    /// they agree at every tick they share but one of them ran out first, the last tick both runs hashed.
+    /// Null where nothing was searched.
+    /// </summary>
     public long? IntervalTo { get; }
 
     /// <summary>How many ticks the first run was re-simulated.</summary>
@@ -75,8 +80,9 @@ public sealed class RunDivergence
     public long SecondTicks { get; }
 
     /// <summary>
-    /// How many playbacks the bisect started: one of each run where the trails part ways, none where they
-    /// agree. This is the cost of a bisect, and the number a second pass over either run would change.
+    /// How many playbacks the bisect started: one of each run where the trails part ways or run out short
+    /// of each other, none where they cover both runs and agree. This is the cost of a bisect, and the
+    /// number a second pass over either run would change.
     /// </summary>
     public int ReSimulations { get; }
 
@@ -116,7 +122,10 @@ public sealed class RunDivergence
         RefuseUnlessTheTrailsLineUp(first, second);
         var compared = TheTrailsCompared(
             first.Checkpoints, second.Checkpoints, out var differsAt, out var agreedAt);
-        if (differsAt < 0)
+        var searchTo = differsAt >= 0
+            ? differsAt
+            : TheTrailsRunOutAt(first.Checkpoints, second.Checkpoints, compared);
+        if (searchTo < 0)
         {
             return new RunDivergence(
                 null, [], StateDifferences.On(page), null, null, 0, 0, 0, compared);
@@ -129,7 +138,7 @@ public sealed class RunDivergence
         RefuseUnlessTheSameStores(firstRun.World, secondRun.World);
 
         var stores = new List<NamespacedId>();
-        var tick = TheFirstTickThatDiffers(firstRun, secondRun, differsAt, stores);
+        var tick = TheFirstTickThatDiffers(firstRun, secondRun, searchTo, stores);
         var differences = StateDifferences.On(page);
         foreach (var store in stores)
         {
@@ -146,7 +155,7 @@ public sealed class RunDivergence
             stores,
             differences,
             agreedAt < 0 ? start : agreedAt + 1,
-            differsAt,
+            searchTo,
             firstRun.World.Tick - start,
             secondRun.World.Tick - start,
             reSimulations,
@@ -221,7 +230,31 @@ public sealed class RunDivergence
         return compared;
     }
 
-    // One pass over both playbacks together, up to and including the checkpoint tick the trails pointed at.
+    // Where the trails stop saying anything, for two runs whose trails agreed at every tick they share: the
+    // last tick both runs hashed, when one trail ran out before the other's, and -1 when every entry of both
+    // was compared and so the trails cover the runs whole. A run cut short holds its own last tick as a
+    // checkpoint and the ticks after it as nothing at all, so the trails of a 600-tick and a 160-tick run of
+    // the same scenario share their first two checkpoints and nothing more; answering "they never part ways"
+    // from that agreement reports two runs that really differ as the same (round 1, F1). The search goes as
+    // far as both runs ran instead, which is all two recordings can be asked.
+    private static long TheTrailsRunOutAt(
+        IReadOnlyList<ReplayCheckpoint> first, IReadOnlyList<ReplayCheckpoint> second, int compared)
+    {
+        // A run that hashed nothing - a recording of no ticks - leaves no tick to compare at and no bound to
+        // search to, which is the one case where agreeing trails really are the whole answer.
+        if (first.Count == 0 || second.Count == 0)
+        {
+            return -1;
+        }
+
+        var last = first[^1].Tick;
+        var otherLast = second[^1].Tick;
+        return compared == first.Count && compared == second.Count ? -1
+            : last < otherLast ? last
+            : otherLast;
+    }
+
+    // One pass over both playbacks together, up to and including the tick the trails pointed at.
     private static long? TheFirstTickThatDiffers(
         ReplayedRun first, ReplayedRun second, long last, List<NamespacedId> stores)
     {

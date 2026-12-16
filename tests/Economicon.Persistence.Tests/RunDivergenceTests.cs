@@ -33,6 +33,13 @@ public class RunDivergenceTests
     // is before every entry of its trail.
     private const long TheSnapshotStartTick = 3;
 
+    // A run cut short - by a crash, or by a player who stopped early - hashes its own last tick, so its trail
+    // runs out before the longer run's and the two share only the checkpoints up to it.
+    private const int TheShorterRun = 4;
+
+    // The shorter run's last tick, which is the last tick both runs hashed and so the far end of the search.
+    private const long TheLastTickBothRunsHashed = TheShorterRun - 1;
+
     private const int AnotherEngineVersion = EngineInfo.SimulationVersion + 1;
 
     private static readonly StateLimits Limits = StateLimits.Of(defaultPageSize: 20, largestPageSize: 100);
@@ -188,6 +195,57 @@ public class RunDivergenceTests
             Assert.That(diverged.IntervalFrom, Is.Null, "the interval searched");
             Assert.That(diverged.FirstTicks, Is.Zero, "the ticks the first run replayed");
             Assert.That(diverged.CheckpointsCompared, Is.EqualTo(first.Checkpoints.Count), "the trail entries compared");
+        });
+    }
+
+
+    /// <summary>
+    /// Two runs of different lengths that part ways past the last checkpoint they share. The trails agree
+    /// over every tick both runs hashed a checkpoint at and say nothing after it, so answering from the
+    /// trails alone reports two runs that really differ as agreeing: a run cut short is exactly what someone
+    /// bisects, and the bug this catches is bisect exiting 0 on it.
+    /// </summary>
+    [Test]
+    public void Between_TwoRunsOfDifferentLengthsThatPartWaysPastTheCheckpointsTheyShare_NamesThatTick()
+    {
+        var first = RecordedRuns.ReplayOf(Ticks);
+        var second = RecordedRuns.ReplayOf(TheShorterRun, postedDifferentlyFrom: TheLastTickBothRunsHashed);
+        using var firstHost = new SnapshotHost();
+        using var secondHost = new SnapshotHost();
+
+        var diverged = Bisected(first, second, firstHost, secondHost);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(diverged.Tick, Is.EqualTo(TheLastTickBothRunsHashed), "the first differing tick");
+            Assert.That(diverged.Stores, Is.EqualTo(new[] { TradeModule.LedgerId }), "the stores that differ");
+            Assert.That(
+                diverged.IntervalFrom, Is.EqualTo(TheLastCheckpointThatAgrees + 1), "the stretch searched");
+            Assert.That(diverged.IntervalTo, Is.EqualTo(TheLastTickBothRunsHashed), "the stretch searched");
+            Assert.That(diverged.ReSimulations, Is.EqualTo(2), "one re-simulation of each run");
+        });
+    }
+
+    /// <summary>
+    /// Two runs of different lengths that agree everywhere both of them reached. There is nothing to report
+    /// but how far the comparison could go, which is the shorter run's last tick: the bug this catches is a
+    /// bisect that answers "they differ" for the ticks only one of the two ran.
+    /// </summary>
+    [Test]
+    public void Between_TwoRunsOfDifferentLengthsThatAgree_ReportsNoDivergenceAndTheTickItSearchedTo()
+    {
+        var first = RecordedRuns.ReplayOf(Ticks);
+        var second = RecordedRuns.ReplayOf(TheShorterRun);
+        using var firstHost = new SnapshotHost();
+        using var secondHost = new SnapshotHost();
+
+        var diverged = Bisected(first, second, firstHost, secondHost);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(diverged.Tick, Is.Null, "the first differing tick");
+            Assert.That(diverged.Stores, Is.Empty, "the stores that differ");
+            Assert.That(diverged.IntervalTo, Is.EqualTo(TheLastTickBothRunsHashed), "the stretch searched");
         });
     }
 
