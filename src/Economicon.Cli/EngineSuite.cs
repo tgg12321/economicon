@@ -149,7 +149,7 @@ public sealed partial class EngineSuite : IDisposable
         CommandLoadScenarioOf(), CoreLoadInSessionScenario(), CoreLoadRunReportScenario(),
         CoreLoadReplayScenario(),
         .. CoreLoadWorldsVariants(), .. PeersLoadPair(), .. SweepLoadPair(), .. PublishLoadPair(),
-        AutosaveLoadScenario(), .. QueryAndWatchScenarios(),
+        AutosaveLoadScenario(), .. QueryAndWatchScenarios(), SaveLoadScenario(),
         SpritesLoadScenario(), ArtLoadScenario(), .. CoreLoadInvariantsVariants(),
     ];
 
@@ -229,6 +229,7 @@ public sealed partial class EngineSuite : IDisposable
         this.DisposeLiveQuery();
         this.DisposeSnapshotQuery();
         this.DisposeWatchLoad();
+        this.DisposeSaveLoad();
         _worldJobs.Dispose();
 
         // Last: the run folders of every pass that wrote any are in it, and their files are closed above.

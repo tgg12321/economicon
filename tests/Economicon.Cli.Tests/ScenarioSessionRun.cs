@@ -154,18 +154,7 @@ internal sealed class ScenarioSessionRun : IDisposable
     }
 
     /// <summary>The modules of a world as a save's module list names them, by id and version.</summary>
-    internal static SavedModule[] SavedModulesOf(World world)
-    {
-        ArgumentNullException.ThrowIfNull(world);
-
-        var modules = new SavedModule[world.ModuleCount];
-        for (var i = 0; i < modules.Length; i++)
-        {
-            modules[i] = new SavedModule(world.ModuleIdAt(i), world.ModuleVersionAt(i));
-        }
-
-        return modules;
-    }
+    internal static SavedModule[] SavedModulesOf(World world) => SavedModule.AllOf(world);
 
     // The orders the scenario scripts after this tick, its script running again every time its own ticks come
     // round: the file scripts a handful of ticks and a continuation run is hundreds of them, so without the

@@ -420,6 +420,7 @@ static Economicon.Persistence.SaveReader.ReadMetadata(System.IO.Stream! from, Ec
 static Economicon.Persistence.SaveWriter.Write(System.IO.Stream! output, Economicon.Persistence.SaveContents! contents) -> void
 static Economicon.Persistence.SavedModule.operator !=(Economicon.Persistence.SavedModule left, Economicon.Persistence.SavedModule right) -> bool
 static Economicon.Persistence.SavedModule.operator ==(Economicon.Persistence.SavedModule left, Economicon.Persistence.SavedModule right) -> bool
+static Economicon.Persistence.SavedModule.AllOf(Economicon.Sim.World! world) -> Economicon.Persistence.SavedModule[]!
 static Economicon.Persistence.SavedStoreVersion.AllOf(Economicon.Sim.World! world) -> Economicon.Persistence.SavedStoreVersion[]!
 static Economicon.Persistence.SavedStoreVersion.operator !=(Economicon.Persistence.SavedStoreVersion left, Economicon.Persistence.SavedStoreVersion right) -> bool
 static Economicon.Persistence.SavedStoreVersion.operator ==(Economicon.Persistence.SavedStoreVersion left, Economicon.Persistence.SavedStoreVersion right) -> bool

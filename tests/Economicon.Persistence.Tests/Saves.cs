@@ -61,16 +61,7 @@ internal static class Saves
     }
 
     /// <summary>The modules a world was built from, as the head of a save of it names them.</summary>
-    internal static SavedModule[] ModulesOf(World world)
-    {
-        var modules = new SavedModule[world.ModuleCount];
-        for (var order = 0; order < modules.Length; order++)
-        {
-            modules[order] = new SavedModule(world.ModuleIdAt(order), world.ModuleVersionAt(order));
-        }
-
-        return modules;
-    }
+    internal static SavedModule[] ModulesOf(World world) => SavedModule.AllOf(world);
 
     /// <summary>
     /// A session's state as it hands it over: three slots, a turn, and two commands it was sent for ticks
