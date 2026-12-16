@@ -2,7 +2,7 @@
 
 using System.Collections.Immutable;
 using System.Text;
-using Economicon.Core.Tests;
+using Economicon.Testing;
 using NUnit.Framework;
 
 namespace Economicon.Content.Tests;

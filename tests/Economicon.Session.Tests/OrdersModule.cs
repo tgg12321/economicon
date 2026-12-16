@@ -11,7 +11,7 @@ namespace Economicon.Session.Tests;
 /// A row keeps the amounts it was given as decimal digits, so the row reads back as the order the commands
 /// applied in and two commands of one tick do not commute.
 /// </summary>
-internal sealed class OrdersModule : IModule
+internal sealed class OrdersModule(int payloadPaddingBytes = 0) : IModule
 {
     /// <summary>The ID of the ledger the posting action writes.</summary>
     internal const string Ledger = "play:ledger";
@@ -58,7 +58,14 @@ internal sealed class OrdersModule : IModule
             {
                 Writes = [new NamespacedId(Ledger)],
             });
-        builder.AddCommandType(new NamespacedId(Post), post, Order.Read);
+        builder.AddCommandType(new NamespacedId(Post), post, ReadOrder);
+    }
+
+    private Order ReadOrder(ref ByteReader reader)
+    {
+        var order = Order.Read(ref reader);
+        reader.ReadRawBytes("padding", payloadPaddingBytes);
+        return order;
     }
 
     // Posts an amount as the row's next decimal digit, so 123 is 1, then 2, then 3: a row reads back as the

@@ -191,7 +191,7 @@ internal sealed partial record ScenarioFile(
 
         return new ScenarioAssertion(
             hashes ? AHash(path, $"{field}.hash", read.Hash!) : null,
-            selects ? ASelector(path, $"{field}.select", read.Select!) : null,
+            selects ? AQuery(path, $"{field}.select", read.Select!) : null,
             read.Expected,
             ATickOfTheRun(path, $"{field}.tick", read.Tick, ticks));
     }
@@ -224,10 +224,22 @@ internal sealed partial record ScenarioFile(
                 FormattableString.Invariant(
                     $"'{field}' is '{text}', which must be the {HexDigitsOfAHash} hexadecimal digits a world hash is written as, as report.json writes it."));
 
-    private static StateSelector ASelector(string path, string field, string text) =>
-        StateSelector.ReasonItIsNotASelector(text, out var selector) is { } reason
-            ? throw CannotRead(path, $"'{field}' is '{text}', which must be '{StateSelector.Form}': {reason}.")
-            : selector;
+    // A claim compares one value with one number, so it names one field: the wider shapes of the query form
+    // (a whole store, a row, an entity, a metric series) name many values and are for inspecting state.
+    private static StateQuery AQuery(string path, string field, string text)
+    {
+        if (StateQuery.ReasonItIsNotAQuery(text, out var query) is { } reason)
+        {
+            throw CannotRead(path, $"'{field}' is '{text}', which must be '{StateQuery.Form}': {reason}.");
+        }
+
+        return query.Shape == StateQueryShape.Field
+            ? query
+            : throw CannotRead(
+                path,
+                $"'{field}' is '{text}', which names more than one value, and a claim names one field of one "
+                + $"row, '{StateQuery.Form}', or of one entity's component, '{StateQuery.EntityForm}'.");
+    }
 
     private static NamespacedId AnId(string path, string field, string? text)
     {

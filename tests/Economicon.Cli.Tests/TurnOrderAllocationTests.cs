@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core.Jobs;
 using Economicon.Persistence;
@@ -47,7 +47,7 @@ public class TurnOrderAllocationTests
         var workers = new WorkerBytes(jobs, Threads);
         var folder = RunFolder.New(runs.Path, TimeProvider.System);
         using var run = ScenarioRun.Start(
-            scenario, ModuleCatalog.OfTheEngine.Build(scenario), folder, TimeProvider.System, jobs,
+            scenario, ModuleCatalog.OfTheEngine, folder, TimeProvider.System, jobs,
             writesTrace: false, capturesHitches: false);
 
         var allocated = Allocation.MeasureEveryThread(

@@ -79,7 +79,7 @@ public class PresentationArchitectureTests
             Is.EquivalentTo(
             [
                 "Economicon.Content", "Economicon.Core", "Economicon.Persistence", "Economicon.Session",
-                "Economicon.Sim", "Economicon.Testing", "SampleBasePack", "TestMod",
+                "Economicon.Sim", "Economicon.Testing", "SampleBasePack", "TestMod", "TestMod.Authority",
             ]));
     }
 

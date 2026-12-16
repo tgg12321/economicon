@@ -82,9 +82,9 @@ internal sealed class PublishStep : ISystem
         long rows = 0;
         long bytes = 0;
         long waits = 0;
-        // All or nothing: every publication is copied before any is handed over. World.Advance runs a tick
-        // that failed over again under the same number, so a publication handed over before another's copy
-        // failed would refuse that number on the retry, and every tick after it, in place of the real cause
+        // All or nothing: every publication is copied before any is handed over. A world restored after a
+        // failed tick runs that tick's number again, so a publication handed over before another's copy
+        // failed would refuse that number ever after, in place of the real cause
         // (work/m4-publication/progress.md, the fix after the final review).
         foreach (var publication in _publications.All)
         {

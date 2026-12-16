@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using Economicon.Core;
@@ -30,7 +30,6 @@ public sealed class ReplayedRun
     // A playback times no tick and compares the hash of the tick it has just run, so the world keeps one of
     // each, as a scenario run does.
     // What a refusal says differs, which is also what its reader groups by.
-    private const string TheEngineVersion = "engine version";
     private const string TheModuleList = "module list";
 
     private const int TheLatestTickAlone = 1;
@@ -154,16 +153,26 @@ public sealed class ReplayedRun
     /// </summary>
     public void PlayToTheEnd() => PlayUpTo(Ticks - 1);
 
+    /// <summary>
+    /// Plays this many ticks on from where the world stands, or stops early at the first checkpoint that
+    /// differs. Unlike <see cref="PlayTo"/> this is not bounded by the checkpoints the replay recorded,
+    /// because a run that failed between two checkpoints logged the commands of every tick it played and
+    /// hashed only the checkpoints it got past: a caller re-simulating such a run asks for the ticks it ran.
+    /// </summary>
+    public void PlayTicks(long ticks)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(ticks);
+        PlayUpTo(World.Tick + ticks - 1);
+    }
+
     // A replay means nothing on an engine or a module list it was not recorded on (design section 6), so it
     // is refused here, before a world is built and therefore before any tick runs.
     private static void RefuseUnlessRecordedHere(Replay replay, IReadOnlyList<ReplayModule>? playing)
     {
         if (replay.SimulationVersion != EngineInfo.SimulationVersion)
         {
-            throw ReplayRecordedElsewhereException.Of(
-                TheEngineVersion,
-                Text(replay.SimulationVersion),
-                Text(EngineInfo.SimulationVersion));
+            throw ReplayRecordedElsewhereException.OfTheEngineVersion(
+                replay.SimulationVersion, EngineInfo.SimulationVersion);
         }
 
         if (playing is not null)
@@ -217,8 +226,6 @@ public sealed class ReplayedRun
 
     private static string Text(ReplayModule module) => $"module '{module.Id}' version {module.Version}";
 
-    private static string Text(int version) => version.ToString(CultureInfo.InvariantCulture);
-
     private static World TheWorldOf(Replay replay, Func<NamespacedId, IModule?> modules, ReplayWorldHost host)
     {
         var inputs = replay.WorldInputs;
@@ -235,6 +242,7 @@ public sealed class ReplayedRun
             StartingEntityRows = inputs.StartingEntityRows,
             StartingEntityCommands = inputs.StartingEntityCommands,
             CheckpointInterval = inputs.CheckpointInterval,
+            CheckInterval = host.CheckInterval,
             CommandCapacity = inputs.CommandCapacity,
             CommandPayloadByteCapacity = inputs.CommandPayloadByteCapacity,
             CommandPayloadByteLimit = inputs.CommandPayloadByteLimit,
@@ -301,8 +309,30 @@ public sealed class ReplayedRun
         return commands;
     }
 
+    // One past the last tick any run the replay could be of played. A checkpoint is written as a tick closes,
+    // every _checkpointInterval ticks, so a run that stopped before its next checkpoint was due stopped no
+    // further than that interval past the last checkpoint it took - and a run whose very first tick failed
+    // took none, leaving tick 0 as the one tick to play. Nothing beyond is in the replay at all.
+    private long TicksTheRecordingHolds =>
+        (_checkpoints.Count == 0 ? -1 : _checkpoints[^1].Tick) + _checkpointInterval + 1;
+
     private void PlayUpTo(long last)
     {
+        // The second line of defence behind the head of a failure bundle, which travels beside the replay
+        // and so can name a tick the run it carries never played: whatever a caller asks for, a playback
+        // stops at the run the replay recorded.
+        if (last >= TicksTheRecordingHolds)
+        {
+            throw new ByteFormatException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The replay holds no tick past {TicksTheRecordingHolds - 1}: it holds "
+                    + $"{_checkpoints.Count} checkpoints, the last at tick {Ticks - 1}, and checkpointed "
+                    + $"every {_checkpointInterval} ticks, but playback requested tick {last}."),
+                offset: 0,
+                "playback tick");
+        }
+
         while (World.Tick <= last && FirstDifference is null)
         {
             PlayOneTick();

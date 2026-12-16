@@ -28,12 +28,14 @@ internal sealed class ModWorld : IDisposable
     private readonly JsonLinesLog _log;
     private readonly JobScheduler _jobs;
 
-    internal ModWorld(int threads = 1, int hashTickCapacity = 64, bool withTheMod = true)
+    internal ModWorld(
+        int threads = 1, int hashTickCapacity = 64, bool withTheMod = true, IModule? alsoLoading = null)
     {
         var time = TimeProvider.System;
         _jobs = new JobScheduler(threads);
         _log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
-        World = new WorldBuilder(withTheMod ? TheModsModules() : [new GamePackModule()])
+        Modules = withTheMod ? TheModsModules(alsoLoading) : [new GamePackModule()];
+        World = new WorldBuilder(Modules)
         {
             Seed = new WorldSeed(20_261_211),
             Time = time,
@@ -54,6 +56,12 @@ internal sealed class ModWorld : IDisposable
     }
 
     internal World World { get; }
+
+    /// <summary>
+    /// The modules this world was built from, which are what a peer of it claims to the others at the start
+    /// of a session: a claim is of the modules a world holds, not of the catalog a host picked them from.
+    /// </summary>
+    internal IReadOnlyList<IModule> Modules { get; }
 
     internal void Advance(int ticks)
     {
@@ -100,13 +108,19 @@ internal sealed class ModWorld : IDisposable
         _written.Dispose();
     }
 
-    // Only the mod's own modules: the stores a snapshot keeps are the ones these registered.
-    private static IModule[] TheModsModules() =>
-    [
-        new DispatchModule(),
-        new OrdersModule(),
-        new FloorModule(),
-        new StockroomModule(),
-        new InspectionModule(WidgetsInspectedATick),
-    ];
+    // The mod's own modules, and any module a test loads beside them the way a mod is loaded: the stores a
+    // snapshot keeps are the ones these registered.
+    private static IModule[] TheModsModules(IModule? alsoLoading)
+    {
+        IModule[] theMods =
+        [
+            new DispatchModule(),
+            new OrdersModule(),
+            new FloorModule(),
+            new StockroomModule(),
+            new InspectionModule(WidgetsInspectedATick),
+        ];
+
+        return alsoLoading is null ? theMods : [.. theMods, alsoLoading];
+    }
 }

@@ -13,17 +13,23 @@ namespace Economicon.Persistence;
 /// (work/m2-snapshots/questions.md, A1).
 /// </summary>
 /// <remarks>
-/// The parts, in the order a writer of this snapshot writes them: the tick, the world seed, the ID table,
-/// every store in the world's own store order (each as its ID, its written mark and its byte form), then the
-/// queued commands in apply order (each as its type, player slot, target tick, sequence and payload bytes).
-/// The stores come after the table because the table names them, and the queued commands last because they
-/// are the only part whose length a tick changes.
+/// The parts, in the order a writer of this snapshot writes them: the store directory (where each store's
+/// byte form sits and how long it is), the tick, the world seed, the ID table, every store in the world's own
+/// store order (each as its written mark, its length and its byte form), then the queued commands in apply
+/// order (each as its type, player slot, target tick, sequence and payload bytes). The directory comes first
+/// because the ID table behind it carries no total length, so the first store's offset is what tells a reader
+/// how far the parts in front of the stores go. The stores come after the table because the table names them,
+/// and the queued commands last because they are the only part whose length a tick changes.
 /// </remarks>
 public sealed partial class WorldSnapshot : ISavedWorldState
 {
     // What the arrays of queued commands and of payload bytes grow to the first time a snapshot holds any.
     private const int FirstCommands = 16;
     private const int FirstPayloadBytes = 256;
+
+    /// <summary>What a world faulted at the time names as the call it refused, by the call it was.</summary>
+    private const string OfCall = nameof(WorldSnapshot) + "." + nameof(Of);
+    private const string TakeAgainCall = nameof(WorldSnapshot) + "." + nameof(TakeAgain);
 
     private readonly World _world;
 
@@ -82,6 +88,10 @@ public sealed partial class WorldSnapshot : ISavedWorldState
     /// nothing of a tick half done, which is where an autosave takes its copy.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="world"/> is null.</exception>
+    /// <exception cref="Economicon.Sim.WorldFaultedException">
+    /// A tick of the world failed: its stores hold half of a tick that did not happen, and a save of that is
+    /// one a host would restore from and never know was broken.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
     /// A tick of the world is running, or a sim event or an entity command is waiting: a snapshot checks
     /// both rather than keeping them, and names the one that is not empty.
@@ -90,7 +100,7 @@ public sealed partial class WorldSnapshot : ISavedWorldState
     {
         ArgumentNullException.ThrowIfNull(world);
         var snapshot = new WorldSnapshot(world);
-        snapshot.Take();
+        snapshot.Take(OfCall);
         return snapshot;
     }
 
@@ -123,7 +133,7 @@ public sealed partial class WorldSnapshot : ISavedWorldState
     /// the snapshot held before is replaced.
     /// </summary>
     /// <exception cref="InvalidOperationException">As <see cref="Of"/>.</exception>
-    public void TakeAgain() => Take();
+    public void TakeAgain() => Take(TakeAgainCall);
 
     /// <summary>
     /// The snapshot's <paramref name="index"/>th store, in the world's own store order, which is the order
@@ -160,8 +170,12 @@ public sealed partial class WorldSnapshot : ISavedWorldState
             _payloads.AsSpan(queued.PayloadOffset, queued.PayloadLength));
     }
 
-    private void Take()
+    // The call is named by the caller: Of and TakeAgain copy the world the same way, and a host refused one
+    // of them wants to read which it asked for off the fault. Both names are constants because a save of a
+    // healthy world allocates nothing (BackgroundSaveAllocationTests).
+    private void Take(string refusedCall)
     {
+        _world.ThrowIfFaulted(refusedCall);
         RefuseAWorldThatIsNotAtATickBoundary(_world);
         Tick = _world.Tick;
         Seed = _world.Seed;

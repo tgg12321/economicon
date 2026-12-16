@@ -289,13 +289,13 @@ Economicon.Core.ParallelWork.ParallelWork() -> void
 Economicon.Core.ParallelWork.ParallelWork(int ThreadCount, int ChunkSize, int ChunkCount) -> void
 Economicon.Core.ParallelWork.ThreadCount.get -> int
 Economicon.Core.ParallelWork.ThreadCount.init -> void
+Economicon.Core.PngEncoder
+Economicon.Core.PngEncoder.PngEncoder() -> void
+Economicon.Core.PngEncoder.Write(System.IO.Stream! destination, int width, int height, System.ReadOnlySpan<byte> pixels) -> void
 Economicon.Core.PngDecoder
 Economicon.Core.PngDecoder.PngDecoder(Economicon.Core.PngLimits? limits = null) -> void
 Economicon.Core.PngDecoder.Read(System.IO.Stream! source, string! name) -> Economicon.Core.PngImage
 Economicon.Core.PngDecoder.Read(System.ReadOnlyMemory<byte> file, string! name) -> Economicon.Core.PngImage
-Economicon.Core.PngEncoder
-Economicon.Core.PngEncoder.PngEncoder() -> void
-Economicon.Core.PngEncoder.Write(System.IO.Stream! destination, int width, int height, System.ReadOnlySpan<byte> pixels) -> void
 Economicon.Core.PngEncoder.WriteRgba(System.IO.Stream! destination, int width, int height, System.ReadOnlySpan<byte> pixels) -> void
 Economicon.Core.PngFormatException
 Economicon.Core.PngFormatException.PngFormatException(string! message, System.Exception? inner = null) -> void
@@ -393,6 +393,44 @@ Economicon.Core.SimAssemblyAttribute.Tier.get -> Economicon.Core.SimTier
 Economicon.Core.SimTier
 Economicon.Core.SimTier.A = 1 -> Economicon.Core.SimTier
 Economicon.Core.SimTier.L = 0 -> Economicon.Core.SimTier
+Economicon.Core.StateLimits
+Economicon.Core.StateLimits.DefaultPageSize.get -> int
+Economicon.Core.StateLimits.Equals(Economicon.Core.StateLimits other) -> bool
+Economicon.Core.StateLimits.FirstPage.get -> Economicon.Core.StatePage
+Economicon.Core.StateLimits.LargestPageSize.get -> int
+Economicon.Core.StateLimits.StateLimits() -> void
+Economicon.Core.StatePage
+Economicon.Core.StatePage.Equals(Economicon.Core.StatePage other) -> bool
+Economicon.Core.StatePage.From.get -> int
+Economicon.Core.StatePage.Size.get -> int
+Economicon.Core.StatePage.StatePage() -> void
+Economicon.Core.StateQuery
+Economicon.Core.StateQuery.Entity.get -> Economicon.Core.EntityId?
+Economicon.Core.StateQuery.Equals(Economicon.Core.StateQuery other) -> bool
+Economicon.Core.StateQuery.Field.get -> int
+Economicon.Core.StateQuery.Id.get -> Economicon.Core.NamespacedId
+Economicon.Core.StateQuery.NamesAnEntity.get -> bool
+Economicon.Core.StateQuery.Row.get -> int
+Economicon.Core.StateQuery.Shape.get -> Economicon.Core.StateQueryShape
+Economicon.Core.StateQuery.StateQuery() -> void
+Economicon.Core.StateQueryShape
+Economicon.Core.StateQueryShape.Entity = 3 -> Economicon.Core.StateQueryShape
+Economicon.Core.StateQueryShape.Field = 2 -> Economicon.Core.StateQueryShape
+Economicon.Core.StateQueryShape.Row = 1 -> Economicon.Core.StateQueryShape
+Economicon.Core.StateQueryShape.Series = 4 -> Economicon.Core.StateQueryShape
+Economicon.Core.StateQueryShape.Store = 0 -> Economicon.Core.StateQueryShape
+Economicon.Core.StoredValue
+Economicon.Core.StoredValue.Equals(Economicon.Core.StoredValue other) -> bool
+Economicon.Core.StoredValue.Kind.get -> Economicon.Core.StoredValueKind
+Economicon.Core.StoredValue.StoredValue() -> void
+Economicon.Core.StoredValue.WriteTo(System.Text.Json.Utf8JsonWriter! writer) -> void
+Economicon.Core.StoredValue.WriteTo(System.Text.Json.Utf8JsonWriter! writer, string! name) -> void
+Economicon.Core.StoredValueKind
+Economicon.Core.StoredValueKind.ContentReference = 2 -> Economicon.Core.StoredValueKind
+Economicon.Core.StoredValueKind.EntityReference = 3 -> Economicon.Core.StoredValueKind
+Economicon.Core.StoredValueKind.ExactFraction = 1 -> Economicon.Core.StoredValueKind
+Economicon.Core.StoredValueKind.UnsignedWholeNumber = 4 -> Economicon.Core.StoredValueKind
+Economicon.Core.StoredValueKind.WholeNumber = 0 -> Economicon.Core.StoredValueKind
 Economicon.Core.TickBudget
 Economicon.Core.TickBudget.Deconstruct(out System.TimeSpan Median, out System.TimeSpan Percentile99, out System.TimeSpan Maximum) -> void
 Economicon.Core.TickBudget.Equals(Economicon.Core.TickBudget other) -> bool
@@ -440,6 +478,9 @@ const Economicon.Core.NamespacedId.MaxLength = 128 -> int
 const Economicon.Core.NamespacedId.MaxPackIdLength = 48 -> int
 const Economicon.Core.NumberText.MaxDigits = 256 -> int
 const Economicon.Core.PngEncoder.MaxPixels = 16777216 -> int
+const Economicon.Core.StateQuery.EntityForm = "pack:name/slot#reuse/field" -> string!
+const Economicon.Core.StateQuery.Form = "pack:name/row/field" -> string!
+const Economicon.Core.StateQuery.SeriesForm = "metric/pack:name" -> string!
 override Economicon.Core.AddedCostLimit.Equals(object? obj) -> bool
 override Economicon.Core.AddedCostLimit.GetHashCode() -> int
 override Economicon.Core.AddedCostLimit.ToString() -> string!
@@ -458,6 +499,14 @@ override Economicon.Core.NamespacedId.Equals(object? obj) -> bool
 override Economicon.Core.NamespacedId.GetHashCode() -> int
 override Economicon.Core.NamespacedId.ToString() -> string!
 override Economicon.Core.ParallelWork.GetHashCode() -> int
+override Economicon.Core.ScenarioSave.GetHashCode() -> int
+override Economicon.Core.ScenarioStoreHash.GetHashCode() -> int
+override Economicon.Core.StateLimits.GetHashCode() -> int
+override Economicon.Core.StatePage.GetHashCode() -> int
+override Economicon.Core.StateQuery.GetHashCode() -> int
+override Economicon.Core.StateQuery.ToString() -> string!
+override Economicon.Core.StoredValue.GetHashCode() -> int
+override Economicon.Core.StoredValue.ToString() -> string!
 override Economicon.Core.PngImage.GetHashCode() -> int
 override Economicon.Core.PngLimits.Equals(object? obj) -> bool
 override Economicon.Core.PngLimits.GetHashCode() -> int
@@ -474,8 +523,6 @@ override Economicon.Core.ReadOnlyMemoryStream.Read(byte[]! buffer, int offset, i
 override Economicon.Core.ReadOnlyMemoryStream.Seek(long offset, System.IO.SeekOrigin origin) -> long
 override Economicon.Core.ReadOnlyMemoryStream.SetLength(long value) -> void
 override Economicon.Core.ReadOnlyMemoryStream.Write(byte[]! buffer, int offset, int count) -> void
-override Economicon.Core.ScenarioSave.GetHashCode() -> int
-override Economicon.Core.ScenarioStoreHash.GetHashCode() -> int
 override Economicon.Core.TickBudget.GetHashCode() -> int
 override Economicon.Core.ZoneRecord.GetHashCode() -> int
 static Economicon.Core.AddedCostLimit.operator !=(Economicon.Core.AddedCostLimit? left, Economicon.Core.AddedCostLimit? right) -> bool
@@ -584,6 +631,26 @@ static Economicon.Core.ScenarioSave.operator !=(Economicon.Core.ScenarioSave lef
 static Economicon.Core.ScenarioSave.operator ==(Economicon.Core.ScenarioSave left, Economicon.Core.ScenarioSave right) -> bool
 static Economicon.Core.ScenarioStoreHash.operator !=(Economicon.Core.ScenarioStoreHash left, Economicon.Core.ScenarioStoreHash right) -> bool
 static Economicon.Core.ScenarioStoreHash.operator ==(Economicon.Core.ScenarioStoreHash left, Economicon.Core.ScenarioStoreHash right) -> bool
+static Economicon.Core.StateLimits.Of(int defaultPageSize, int largestPageSize) -> Economicon.Core.StateLimits
+static Economicon.Core.StateLimits.operator !=(Economicon.Core.StateLimits left, Economicon.Core.StateLimits right) -> bool
+static Economicon.Core.StateLimits.operator ==(Economicon.Core.StateLimits left, Economicon.Core.StateLimits right) -> bool
+static Economicon.Core.StatePage.Of(Economicon.Core.StateLimits limits, int from, int? limit) -> Economicon.Core.StatePage
+static Economicon.Core.StatePage.operator !=(Economicon.Core.StatePage left, Economicon.Core.StatePage right) -> bool
+static Economicon.Core.StatePage.operator ==(Economicon.Core.StatePage left, Economicon.Core.StatePage right) -> bool
+static Economicon.Core.StateQuery.Forms.get -> System.Collections.Immutable.ImmutableArray<string!>
+static Economicon.Core.StateQuery.OfAField(Economicon.Core.NamespacedId store, Economicon.Core.EntityId entity, int field) -> Economicon.Core.StateQuery
+static Economicon.Core.StateQuery.OfAField(Economicon.Core.NamespacedId store, int row, int field) -> Economicon.Core.StateQuery
+static Economicon.Core.StateQuery.ReasonItIsNotAQuery(string? text, out Economicon.Core.StateQuery query) -> string?
+static Economicon.Core.StateQuery.operator !=(Economicon.Core.StateQuery left, Economicon.Core.StateQuery right) -> bool
+static Economicon.Core.StateQuery.operator ==(Economicon.Core.StateQuery left, Economicon.Core.StateQuery right) -> bool
+static Economicon.Core.StoredValue.OfAContentReference(int denseId) -> Economicon.Core.StoredValue
+static Economicon.Core.StoredValue.OfAWholeNumber(long value) -> Economicon.Core.StoredValue
+static Economicon.Core.StoredValue.OfAnEntity(Economicon.Core.EntityId value) -> Economicon.Core.StoredValue
+static Economicon.Core.StoredValue.OfAnExactFraction(Economicon.Core.Fixed64 value) -> Economicon.Core.StoredValue
+static Economicon.Core.StoredValue.OfAnUnsignedWholeNumber(ulong value) -> Economicon.Core.StoredValue
+static Economicon.Core.StoredValue.TextOf(Economicon.Core.StoredValueKind kind) -> string!
+static Economicon.Core.StoredValue.operator !=(Economicon.Core.StoredValue left, Economicon.Core.StoredValue right) -> bool
+static Economicon.Core.StoredValue.operator ==(Economicon.Core.StoredValue left, Economicon.Core.StoredValue right) -> bool
 static Economicon.Core.TickBudget.operator !=(Economicon.Core.TickBudget left, Economicon.Core.TickBudget right) -> bool
 static Economicon.Core.TickBudget.operator ==(Economicon.Core.TickBudget left, Economicon.Core.TickBudget right) -> bool
 static Economicon.Core.ZoneRecord.operator !=(Economicon.Core.ZoneRecord left, Economicon.Core.ZoneRecord right) -> bool
@@ -600,6 +667,12 @@ static Economicon.Core.ZoneRecord.operator ==(Economicon.Core.ZoneRecord left, E
 ~override Economicon.Core.ScenarioSave.ToString() -> string
 ~override Economicon.Core.ScenarioStoreHash.Equals(object obj) -> bool
 ~override Economicon.Core.ScenarioStoreHash.ToString() -> string
+~override Economicon.Core.StateLimits.Equals(object obj) -> bool
+~override Economicon.Core.StateLimits.ToString() -> string
+~override Economicon.Core.StatePage.Equals(object obj) -> bool
+~override Economicon.Core.StatePage.ToString() -> string
+~override Economicon.Core.StateQuery.Equals(object obj) -> bool
+~override Economicon.Core.StoredValue.Equals(object obj) -> bool
 ~override Economicon.Core.TickBudget.Equals(object obj) -> bool
 ~override Economicon.Core.TickBudget.ToString() -> string
 ~override Economicon.Core.ZoneRecord.Equals(object obj) -> bool

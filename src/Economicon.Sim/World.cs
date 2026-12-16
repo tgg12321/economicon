@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics.Metrics;
+using System.Reflection;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 
@@ -20,6 +21,7 @@ public sealed partial class World
     private const string EnginePack = "engine";
 
     private readonly Schedule _schedule;
+    private readonly Invariants _invariants;
     private readonly WorldStores _stores;
 
     // How many ticks apart each store is hashed between checkpoints, one for each store in the order the
@@ -55,6 +57,7 @@ public sealed partial class World
 
     internal World(
         Schedule schedule,
+        Invariants invariants,
         WorldStores stores,
         int[] storeHashIntervals,
         WorldPublications publications,
@@ -69,6 +72,7 @@ public sealed partial class World
         WorldBuilder built)
     {
         _schedule = schedule;
+        _invariants = invariants;
         _stores = stores;
         _publications = publications;
         _access = access;
@@ -82,15 +86,17 @@ public sealed partial class World
         _jobs = built.Jobs;
         ChunkSize = built.ChunkSize;
         TimedTickCapacity = built.TimedTickCapacity;
+        CheckInterval = built.CheckIntervalOfTheWorld;
         _times = new long[schedule.Count * built.TimedTickCapacity];
         Seed = built.Seed;
         Log = built.Log;
         Metrics = built.Metrics;
         Profiler = built.Profiler;
-        Entities = new WorldEntityIds(entityIds);
+        Entities = new WorldEntityIds(this, entityIds);
         EntityTables = entities;
         _entityCommands = new EntityCommands(
             entities, entityIds, schedule.StructuralChangesAt, built.StartingEntityCommands, access.Checks);
+        WatchedChangeCapacity = built.WatchedChangeCapacity;
         CheckpointInterval = built.CheckpointInterval;
         StoreHashInterval = built.StoreHashInterval;
         HashesEveryStoreEveryTick = built.HashesEveryStoreEveryTick;
@@ -128,7 +134,8 @@ public sealed partial class World
 
     /// <summary>
     /// The number of the tick <see cref="Advance"/> runs next, which is also how many ticks this world has
-    /// run: 0 for a world that has not advanced.
+    /// run: 0 for a world that has not advanced. The tick that failed stays the next tick of a faulted
+    /// world, because nothing closed it (<see cref="Fault"/>).
     /// </summary>
     public long Tick { get; private set; }
 
@@ -160,38 +167,18 @@ public sealed partial class World
     /// </exception>
     public NamespacedId GetModule(int order) => _schedule.RegistrationAt(InRunOrder(order)).Module;
 
-    /// <summary>The store a module registered under <paramref name="id"/>.</summary>
-    /// <exception cref="ArgumentException">No module registered a store under <paramref name="id"/>.</exception>
-    public IStateStore GetStore(NamespacedId id) =>
-        _stores.Find(id) ?? throw new ArgumentException($"The world has no store '{id}'.", nameof(id));
-
     /// <summary>
-    /// How many stores the world holds: every table and component its modules registered, and its own store
-    /// of entity IDs. Whatever lists a world's state walks them by <see cref="GetStore(int)"/>.
-    /// </summary>
-    public int StoreCount => _stores.All.Length;
-
-    /// <summary>
-    /// The store at <paramref name="order"/>, which is ordinal ID order whatever order the modules
-    /// registered them in, so the same number names the same store in every run and on every machine. It is
-    /// also the order of the <see cref="HashTrail"/>'s entries, and the order a snapshot lists the stores
-    /// in, so a snapshot needs no closed hash tick to find them.
+    /// The determinism tier the assembly of the system a tick runs <paramref name="order"/>th was built to,
+    /// or null for an assembly carrying no tier stamp, which is a test's or a tool's system rather than a
+    /// simulation assembly. A host reads it to see what a world is fit for: tier A results hold on one
+    /// machine alone, so a lockstep session refuses a world that runs one (design section 5).
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="order"/> is negative or is not under <see cref="StoreCount"/>.
+    /// <paramref name="order"/> is negative or is not under <see cref="SystemCount"/>.
     /// </exception>
-    public IStateStore GetStore(int order)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(order);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(order, StoreCount);
-        return _stores.All[order];
-    }
-
-    /// <summary>
-    /// Whether the world fails a system that touches a store it did not declare: what its host built it
-    /// with (<see cref="WorldBuilder.ChecksStoreAccess"/>).
-    /// </summary>
-    public bool ChecksStoreAccess => _access.Checks;
+    public SimTier? GetSystemTier(int order) =>
+        _schedule.SystemAt(InRunOrder(order)).GetType().Assembly
+            .GetCustomAttribute<SimAssemblyAttribute>()?.Tier;
 
     /// <summary>How many tunables the world's modules registered.</summary>
     public int TunableCount => _tunables.Count;

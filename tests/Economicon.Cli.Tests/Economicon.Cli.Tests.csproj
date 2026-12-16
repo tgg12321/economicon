@@ -8,9 +8,9 @@
     <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The culture helper the Core tests use, linked rather than copied: one definition of what it costs to
-         set a culture under invariant globalization. -->
-    <Compile Include="../Economicon.Core.Tests/WhileTheCultureIs.cs" Link="WhileTheCultureIs.cs" />
+    <!-- The PNG reader the Core tests check the encoder with, linked rather than copied: one reader says what
+         a written picture holds, whoever wrote it (InspectImageTests). -->
+    <Compile Include="../Economicon.Core.Tests/PngFile.cs" Link="PngFile.cs" />
     <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
     <ProjectReference Include="../../testmods/TestMod/TestMod.csproj" />

@@ -35,6 +35,12 @@ internal sealed class CoreLoadFold : ISystem
         _sums = new FieldSums(_field);
     }
 
+    /// <summary>
+    /// The store the pass writes and folds, for the invariants the module registers over its rows
+    /// (<see cref="CoreLoadFieldBound"/>): the pass makes it, so this is where a rule about it reaches it.
+    /// </summary>
+    internal TableStore Field => _field;
+
     public void Run(in SystemContext context)
     {
         _chunks.Context = context;

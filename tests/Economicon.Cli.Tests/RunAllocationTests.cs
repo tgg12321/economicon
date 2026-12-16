@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core.Jobs;
 using Economicon.Testing;
@@ -57,7 +57,7 @@ public class RunAllocationTests
         // cores would have the measurement contending for threads nothing uses.
         using var jobs = new JobScheduler(threadCount: 1);
         using var run = ScenarioRun.Start(
-            scenario, ModuleCatalog.OfTheEngine.Build(scenario), RunFolder.New(runs.Path, TimeProvider.System),
+            scenario, ModuleCatalog.OfTheEngine, RunFolder.New(runs.Path, TimeProvider.System),
             TimeProvider.System, jobs, writesTrace: false, capturesHitches: false);
 
         var bytes = Allocation.Measure(warmUpRuns: 100, measuredRuns: 400, _ => run.AdvanceTick());
@@ -77,7 +77,7 @@ public class RunAllocationTests
         var catalog = new ModuleCatalog(() => new TestMod.StockroomModule());
         using var jobs = new JobScheduler(threadCount: 1);
         using var run = ScenarioRun.Start(
-            scenario, catalog.Build(scenario), RunFolder.New(runs.Path, TimeProvider.System), TimeProvider.System,
+            scenario, catalog, RunFolder.New(runs.Path, TimeProvider.System), TimeProvider.System,
             jobs, writesTrace: false, capturesHitches: false);
 
         var bytes = Allocation.Measure(warmUpRuns: 100, measuredRuns: 400, _ => run.AdvanceTick());
@@ -101,7 +101,7 @@ public class RunAllocationTests
         var catalog = new ModuleCatalog(() => new SlowTickModule(clock, OverTheBudgetMicroseconds));
         using var jobs = new JobScheduler(threadCount: 1);
         using var run = ScenarioRun.Start(
-            scenario, catalog.Build(scenario), RunFolder.New(runs.Path, clock), clock, jobs,
+            scenario, catalog, RunFolder.New(runs.Path, clock), clock, jobs,
             writesTrace: false, capturesHitches: true);
 
         var bytes = Allocation.Measure(warmUpRuns: 100, measuredRuns: 400, _ => run.AdvanceTick());
@@ -127,7 +127,7 @@ public class RunAllocationTests
         var catalog = new ModuleCatalog(() => new TestMod.OrdersModule());
         using var jobs = new JobScheduler(threadCount: 1);
         using var run = ScenarioRun.Start(
-            scenario, catalog.Build(scenario), RunFolder.New(runs.Path, TimeProvider.System), TimeProvider.System,
+            scenario, catalog, RunFolder.New(runs.Path, TimeProvider.System), TimeProvider.System,
             jobs, writesTrace: false, capturesHitches: false);
 
         var bytes = Allocation.Measure(warmUpRuns: 100, measuredRuns: 400, _ => run.AdvanceTick());

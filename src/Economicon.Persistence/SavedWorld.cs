@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers.Binary;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
@@ -157,41 +158,70 @@ public sealed class SavedWorld : ISavedWorldState
     private static SavedWorld Parsed(byte[] bytes, int byteCount, int[] chunkByteCounts)
     {
         var reader = new ByteReader(bytes.AsSpan(0, byteCount));
-        var tick = reader.ReadInt64("Snapshot.Tick");
-        if (tick < 0)
-        {
-            throw Refused(byteCount, reader.Remaining, "Snapshot.Tick", FormattableString.Invariant(
-                $"a world's tick is never negative, found {tick}"));
-        }
-
-        var seed = new WorldSeed(reader.ReadUInt64("Snapshot.Seed"));
-        var ids = IdTable.Read(ref reader, ByteLimits.DefaultCount, ByteLimits.DefaultCount);
-        var stores = ReadTheStores(ref reader, byteCount, StoreSectionOf(ids, byteCount, reader.Remaining));
+        var opening = SnapshotOpening.ReadFrom(ref reader, byteCount);
+        var stores = ReadTheStores(ref reader, byteCount, opening.Stores);
+        CheckTheStoreDirectory(opening.Directory, stores, byteCount, reader.Remaining);
         var commands = ReadTheCommands(ref reader, byteCount);
         reader.ExpectEnd();
-        return new SavedWorld(bytes, byteCount, chunkByteCounts, tick, seed, ids, stores, commands);
+        return new SavedWorld(
+            bytes, byteCount, chunkByteCounts, opening.Tick, opening.Seed, opening.Ids, stores, commands);
     }
 
-    // The section that names the stores, which must number them from 0 upwards with no gap: that is what
-    // lets the stores themselves carry no ID (work/m2-snapshots/questions.md, A2).
-    private static IdTableSection StoreSectionOf(IdTable ids, int byteCount, int left)
+    // The directory is what a partial read trusts, so a snapshot read in full holds it to the stores it
+    // actually carries: a directory that disagrees with them would send such a read at the wrong bytes.
+    private static void CheckTheStoreDirectory(StoreBytesAt[] directory, SavedStore[] stores, int byteCount, int left)
     {
-        if (!ids.TryGetSection(IdTable.StoreSection, out var section) || section is null)
+        if (directory.Length != stores.Length)
         {
-            throw Refused(byteCount, left, "Snapshot.Ids", FormattableString.Invariant(
-                $"a snapshot's ID table names its stores in a '{IdTable.StoreSection}' section, and this one has none"));
+            throw SnapshotOpening.Refused(byteCount, left, "Snapshot.StoreDirectory", FormattableString.Invariant(
+                $"a snapshot's directory has an entry for each of its stores, and this one has {directory.Length} for {stores.Length} stores"));
         }
 
-        for (var at = 0; at < section.Count; at++)
+        for (var at = 0; at < directory.Length; at++)
         {
-            if (section.DenseIdAt(at) != at)
+            if (directory[at].At != stores[at].Offset || directory[at].Length != stores[at].Length)
             {
-                throw Refused(byteCount, left, "Snapshot.Ids", FormattableString.Invariant(
-                    $"a snapshot numbers its stores from 0 upwards with no gap, and entry {at} of the store section is {section.DenseIdAt(at)}"));
+                throw SnapshotOpening.Refused(byteCount, left, "Snapshot.StoreDirectory", FormattableString.Invariant(
+                    $"entry {at} of the directory puts store '{stores[at].Id}' at byte {directory[at].At} over {directory[at].Length} bytes, and it was read at byte {stores[at].Offset} over {stores[at].Length}"));
             }
         }
+    }
 
-        return section;
+    // Check only the queried header so a page does not decompress other stores' chunks.
+    internal static bool StoreDirectoryIsChecked(SnapshotChunkIndex index, SnapshotOpening opening, int dense)
+    {
+        if (!StoreDirectoryIsContiguous(opening, index.UncompressedByteCount))
+        {
+            return false;
+        }
+
+        var store = opening.Directory[dense];
+        Span<byte> header = stackalloc byte[SnapshotChunks.StoreBytesHeaderBytes];
+        index.CopyRange(store.At - header.Length, header);
+        return header[0] <= 1
+            && BinaryPrimitives.ReadUInt32LittleEndian(header[sizeof(byte)..]) == store.Length;
+    }
+
+    private static bool StoreDirectoryIsContiguous(SnapshotOpening opening, long byteCount)
+    {
+        if (opening.Directory.Length != opening.Stores.Count)
+        {
+            return false;
+        }
+
+        long at = opening.StoresAt;
+        foreach (var store in opening.Directory)
+        {
+            at += SnapshotChunks.StoreBytesHeaderBytes;
+            if (store.At != at || store.Length < 0 || at > byteCount || store.Length > byteCount - at)
+            {
+                return false;
+            }
+
+            at += store.Length;
+        }
+
+        return true;
     }
 
     private static SavedStore[] ReadTheStores(ref ByteReader reader, int byteCount, IdTableSection section)
@@ -232,12 +262,4 @@ public sealed class SavedWorld : ISavedWorldState
 
         return commands;
     }
-
-    // The byte the refused value ends at, counted from the snapshot's own start: the reader gives what is
-    // left of its input and not where it is in it.
-    private static ByteFormatException Refused(int byteCount, int left, string what, string reason) =>
-        new(
-            FormattableString.Invariant($"At byte {byteCount - left} of the snapshot's state, reading {what}: {reason}."),
-            byteCount - left,
-            what);
 }

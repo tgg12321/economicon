@@ -23,6 +23,12 @@ internal sealed class WorldHost : IDisposable
     internal WorldHost() => _profiler = new Profiler(new StillClock(), capacity: 8);
 
     /// <summary>
+    /// How many ticks apart the worlds of this host record every store's hash, tick 0 first: 1, every tick,
+    /// unless a test builds its host with another interval to see what happens between two checkpoints.
+    /// </summary>
+    internal int CheckpointInterval { get; init; } = 1;
+
+    /// <summary>
     /// The pool whose threads the worlds of this host hand their chunks to: what an allocation test reads the
     /// bytes of the threads beside the tick's own from (<c>WorkerBytes</c>).
     /// </summary>
@@ -41,7 +47,7 @@ internal sealed class WorldHost : IDisposable
             ChunkSize = 16,
             MaximumLiveEntityIds = 16,
             TimedTickCapacity = 1,
-            CheckpointInterval = 1,
+            CheckpointInterval = CheckpointInterval,
             HashTickCapacity = 64,
         }.Build();
 

@@ -27,6 +27,27 @@ internal static class Plays
     private const int SmallestRecordBytes = sizeof(ulong) + sizeof(int) + sizeof(long) + sizeof(uint);
     private const int TurnWritingBytes = 256;
 
+    /// <summary>
+    /// <paramref name="count"/> modules whose IDs are each as long as an ID may be, which is the claim of
+    /// the most bytes a peer can send.
+    /// </summary>
+    internal static IModule[] LongestNamedModules(int count)
+    {
+        var modules = new IModule[count];
+        var pack = "p" + new string('x', NamespacedId.MaxPackIdLength - 1);
+        for (var module = 0; module < count; module++)
+        {
+            var number = module.ToString(CultureInfo.InvariantCulture);
+            var name = new string('y', NamespacedId.MaxLength - pack.Length - 1 - number.Length) + number;
+            modules[module] = new TradeRulesModule(new ModuleVersion(module, module + 1, module + 2))
+            {
+                Named = new NamespacedId(pack + ":" + name),
+            };
+        }
+
+        return modules;
+    }
+
     /// <summary>The command type of <see cref="OrdersModule"/>, read once as a host reads it.</summary>
     internal static readonly NamespacedId PostType = new(OrdersModule.Post);
 
