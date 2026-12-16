@@ -950,3 +950,116 @@ record: it is cheap to change, and the fixture is `[NonParallelizable]` as the h
 - The full-size round trip takes about a second of the slow tier for one world; if the slow tier grows, the
   grid half of `autosave-load` could be shrunk without losing the many-chunk property (282 chunks against a
   bar of 100).
+
+## 2026-12-16 — T10: measure the load budget in `econ bench`, record its first baseline, run it nightly
+
+**What changed.** Three commits: the stage zones in Persistence, the scenario in the CLI, and one fix after
+the fast check.
+
+- `src/Economicon.Persistence/SaveZones.cs` (new) — the five zone names a load opens: `save:read`,
+  `save:decompress`, `save:check`, `save:remap`, `save:restore`.
+- `src/Economicon.Persistence/SaveLoad.cs`, `Save.cs` — the real load path opens those zones on the world's
+  own profiler, so a host that captures gets each stage of every load without a second code path. A world
+  whose profiler is off pays one bool check per stage (`Profiler.OpenZone`).
+- `src/Economicon.Persistence/SavedModule.cs` — `SavedModule.AllOf(World)`, the mirror of
+  `SavedStoreVersion.AllOf`, which both test helpers that hand-rolled the same loop now call
+  (`tests/Economicon.Persistence.Tests/Saves.cs`, `tests/Economicon.Cli.Tests/ScenarioSessionRun.cs`).
+- `src/Economicon.Cli/SavedWorldLoad.cs` (new) — the pass: builds and fills `autosave-load`'s world, writes
+  one save of it to a file in the constructor (outside the timing), then on each tick loads that file into a
+  world built for it between the ticks. It reads the stage zones of the world it loaded, counts the bytes and
+  the collections of each measured load, and compares every loaded world's final state hash with the saved
+  one.
+- `src/Economicon.Cli/EngineSuite.SaveLoad.cs` (new), `EngineSuite.cs` — `engine:save-load`, 2 warm-up and 9
+  measured ticks, budget 2 s on median, 99th percentile and maximum, disposed with the suite.
+- `benchmarks/baselines.jsonl` — one line, `engine:save-load` on the owner's PC.
+
+**Acceptance 3: the numbers, by stage.** `econ bench engine --json` in Release on the owner's PC
+(AMD Ryzen 9 9950X3D, x64, windows, 16 logical processors, the run confined to processors 16-31), the save
+7,461,422 bytes on disk of 36,524,528 uncompressed. Per load, from `counts` (the JSON gives each as the sum
+over the pass's 9 measured loads):
+
+| stage | per load |
+|---|---|
+| read | 2.4 ms |
+| decompress | 87.8 ms |
+| check | 3.4 ms |
+| remap | 0.6 ms |
+| restore | 6.3 ms |
+| **the load** (median of the 9) | **95.3 ms**, 99th percentile 121.4 ms |
+| building the empty world beside it | 9.8 ms |
+| writing the save, once, outside the timing | 127.1 ms |
+
+That is 21 times inside the 2 s budget. Decompression is nine tenths of the load, which is the 36 MB of grid
+the save carries. Each load allocates 151.9 MB of managed memory, and all three judged passes reported 0
+collections of every generation inside the measured loads; a temporary probe counting from the start of the
+pass showed 3 collections over a whole pass (11 loads, the builds and the write), all three full gen2
+collections driven by the large-object heap, so they fall mostly in the untimed gaps between ticks. The three
+judged passes gave medians of 121.1 ms, 95.3 ms and 100.9 ms (the last with `DOTNET_gcServer=0`), each
+`passes: true`, all nine loads of each matching the saved state hash 0xF0CA63AB8486FB84 at tick 100.
+
+**Evidence.**
+
+- Fast check `GREEN in 34.9s` (build 8.5s, fast tests 22.6s, guard scan 3.8s).
+- `BenchJson_TheSaveLoadScenario_ReportsEveryStageTheSaveAndAHashOfEveryLoad` (slow) — Passed, 2 s: the
+  report carries all five stage times, the write, the build, the bytes, the collections, 9 loads all matching,
+  and exit code 0.
+- `Scenarios_TheEnginesSuite_HoldSaveLoadAtAutosaveLoadsSaveAndTheLoadBudget`,
+  `SavedWorldLoadTests` (3 cases over `StateHashFaults`), `SavedModuleTests` (2) — Passed.
+- `ReadTheSave_IntoAWorldWhoseProfilerCaptures_RecordsEveryStageOfTheLoadAsAZoneOfItsOwn` — proven to bite:
+  removing the `save:restore` zone fails it, and the probe was reverted straight after.
+- Looked at through the CLI, not only the tests: six Release passes of `econ bench engine` on this PC, five of
+  them `--record`. The scenario's own report reads
+  `loaded 7461422 bytes 9 times, 9 of them to state hash 0xF0CA63AB8486FB84 at tick 100, saved at
+  0xF0CA63AB8486FB84`, and after the baseline landed its line reads `passes: true` with the median 13.6 %
+  under the baseline.
+
+**Acceptance 4: the nightly job.** No change to `.github/workflows/nightly.yml`: the job already runs
+`econ bench engine --against … --json`, the whole engine suite, so a scenario added to `EngineSuite.Scenarios()`
+runs there from the next night on.
+
+### Decision: how each stage of a load is timed (T10, 2026-12-16)
+**Options:** (1) Time the stages in the CLI around the public phases of a load. `SaveLoad` exposes only
+`ReadTheSave()` and `RestoreTheWorld()`, so this gives two numbers of the five the goal asks for, and reading,
+decompressing, checking and remapping all fall inside the first. Splitting them would mean new public methods
+on the load that exist only for the bench. (2) Open a profiler zone per stage on the real load path, inside
+`Economicon.Persistence`, and have the bench read the zones of the world it loaded. `Economicon.Persistence`
+is a simulation-tier assembly and may not read a clock (`quality/BannedSymbols.Sim.txt`), but `Profiler` is
+handed the host's `TimeProvider` by the world, and a zone opened while the profiler is off costs one bool
+check and reads no time (`src/Economicon.Core/Profiler.cs`).
+**Sources:** read this session — `src/Economicon.Core/Profiler.cs` (`Capturing`, `OpenZone`, `GetRecord`, the
+per-thread ring), `src/Economicon.Persistence/SaveLoad.cs` and `Save.cs` (the phases a load really has),
+`src/Economicon.Cli/ScenarioMeasurement.cs` (what the harness times and where `BeforeEachTick` falls),
+`src/Economicon.Cli/SnapshotQueryLoad.cs` (the suite's existing pass that reads a world's profiler zones),
+`quality/BannedSymbols.Sim.txt`. Measured: the five zones cost nothing a reader can see — the three judged
+passes sit between 95 ms and 121 ms with capture on, against the 2 s budget.
+**Chosen:** (2). It gives all five stages the goal names, it measures the path a game or a mod really runs
+rather than a bench-only copy, and any host that captures its profiler sees the same breakdown for its own
+loads. The cost is five public constants and one more parameter on an internal helper.
+
+**Reasons for the "Notes for review" lines this task adds.**
+
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt` — declares `SaveZones` and its five zone names, and
+  `SavedModule.AllOf(World)`; both are part of this task's work, not a way to get green.
+- `benchmarks/baselines.jsonl` — one new line, `engine:save-load`'s first baseline for this PC, the median of
+  five `--record` passes as `BaselineRecording` takes it. No stored baseline was touched.
+
+**Decisions, one line each.**
+
+- 2 warm-up and 9 measured loads over `autosave-load`'s 10-tick shape: a load takes a tenth of a second, so
+  nine of them read the budget's median and 99th percentile without adding a minute to the nightly job.
+- The scenario sets no `StateHashes` hook: that field belongs to the scenarios that tick a world, and a
+  restored world holds no hash trail until it ticks (`RestoredHashTrailTests`). The hash comparison the goal
+  asks for lives in `produced` (both hashes), in `counts` (`loadsWhoseStateHashMatched`) and in `Faults`,
+  which fails the scenario as a broken budget does. Chose that over adding `save-load` to the suite's list of
+  world scenarios, which would have made the existing guard test weaker for every scenario.
+- The world a tick loads into is built in `BeforeEachTick`, which the harness runs outside the timed span but
+  inside its byte readings, so the scenario allows allocation and counts the load's own bytes itself.
+
+**Follow-ups (not tasks).**
+
+- `econ bench` has no way to run one scenario: a baseline for a new scenario takes five passes of its whole
+  suite (76 s each here), and a reader who wants one scenario's numbers runs all 41. A `--scenario` filter
+  would pay for itself the next time a scenario is added.
+- On this PC, a handful of the engine suite's other scenarios blow their per-tick budgets while the machine is
+  busy, and a different handful each pass (4 to 17 of 41 over the six passes here, never `save-load`). The
+  suite's exit code is theirs, not this scenario's; nothing here changed them.
