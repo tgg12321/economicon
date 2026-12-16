@@ -39,6 +39,7 @@ public sealed class RunDivergence
         long? intervalTo,
         long firstTicks,
         long secondTicks,
+        int reSimulations,
         int checkpointsCompared)
     {
         Tick = tick;
@@ -48,6 +49,7 @@ public sealed class RunDivergence
         IntervalTo = intervalTo;
         FirstTicks = firstTicks;
         SecondTicks = secondTicks;
+        ReSimulations = reSimulations;
         CheckpointsCompared = checkpointsCompared;
     }
 
@@ -71,6 +73,12 @@ public sealed class RunDivergence
 
     /// <summary>How many ticks the second run was re-simulated.</summary>
     public long SecondTicks { get; }
+
+    /// <summary>
+    /// How many playbacks the bisect started: one of each run where the trails part ways, none where they
+    /// agree. This is the cost of a bisect, and the number a second pass over either run would change.
+    /// </summary>
+    public int ReSimulations { get; }
 
     /// <summary>How many ticks of the two trails were compared: where they agree, that is every shared one.</summary>
     public int CheckpointsCompared { get; }
@@ -111,11 +119,12 @@ public sealed class RunDivergence
         if (differsAt < 0)
         {
             return new RunDivergence(
-                null, [], StateDifferences.On(page), null, null, 0, 0, compared);
+                null, [], StateDifferences.On(page), null, null, 0, 0, 0, compared);
         }
 
-        var firstRun = ReplayedRun.Of(first, modules, firstHost);
-        var secondRun = ReplayedRun.Of(second, modules, secondHost);
+        var reSimulations = 0;
+        var firstRun = ReSimulated(first, modules, firstHost, ref reSimulations);
+        var secondRun = ReSimulated(second, modules, secondHost, ref reSimulations);
         var start = firstRun.World.Tick;
         RefuseUnlessTheSameStores(firstRun.World, secondRun.World);
 
@@ -140,7 +149,17 @@ public sealed class RunDivergence
             differsAt,
             firstRun.World.Tick - start,
             secondRun.World.Tick - start,
+            reSimulations,
             compared);
+    }
+
+    // Every playback a bisect builds goes through here, so the count the report carries is the count of the
+    // re-simulations it started and not a number written down beside them.
+    private static ReplayedRun ReSimulated(
+        Replay replay, Func<NamespacedId, IModule?> modules, ReplayWorldHost host, ref int started)
+    {
+        started++;
+        return ReplayedRun.Of(replay, modules, host);
     }
 
     // Two recordings whose trails are at different ticks, or that begin at different ticks, cannot be lined

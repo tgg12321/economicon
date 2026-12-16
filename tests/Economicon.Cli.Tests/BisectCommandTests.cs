@@ -79,7 +79,7 @@ internal sealed class BisectCommandTests
             Assert.That(output, Does.Contain("part ways at tick 537"));
             Assert.That(output, Does.Contain("engine:desync-ledger"));
             Assert.That(output, Does.Contain("row 2"));
-            Assert.That(output, Does.Contain("Re-simulated 538 ticks of the first"));
+            Assert.That(output, Does.Contain("Re-simulated 2 runs: 538 ticks of the first"));
         });
     }
 
@@ -102,6 +102,10 @@ internal sealed class BisectCommandTests
             Assert.That(
                 TheReport(output).GetProperty("checkpointInterval").GetInt32(),
                 Is.EqualTo(TheCheckpointInterval));
+            Assert.That(
+                TheReport(output).GetProperty("reSimulations").GetInt32(),
+                Is.EqualTo(2),
+                "one re-simulation of each run and no other");
         });
         Golden.Verify(output, "BisectJson");
     }

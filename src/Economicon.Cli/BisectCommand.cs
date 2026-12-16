@@ -202,8 +202,9 @@ internal static class BisectCommand
 
         var searched = FormattableString.Invariant(
             $"the interval from {divergence.IntervalFrom} to {divergence.IntervalTo}");
-        var walked = FormattableString.Invariant(
+        var ticks = FormattableString.Invariant(
             $"{divergence.FirstTicks} ticks of the first and {divergence.SecondTicks} of the second");
+        var walked = FormattableString.Invariant($"{divergence.ReSimulations} runs: {ticks}");
         output.WriteLine(FormattableString.Invariant(
             $"The two runs first part ways at tick {tick}, inside {searched} that {compared} pointed at."));
         output.WriteLine($"Re-simulated {walked}.");

@@ -337,6 +337,7 @@ Economicon.Persistence.RunDivergence.Differences.get -> Economicon.Sim.StateDiff
 Economicon.Persistence.RunDivergence.FirstTicks.get -> long
 Economicon.Persistence.RunDivergence.IntervalFrom.get -> long?
 Economicon.Persistence.RunDivergence.IntervalTo.get -> long?
+Economicon.Persistence.RunDivergence.ReSimulations.get -> int
 Economicon.Persistence.RunDivergence.SecondTicks.get -> long
 Economicon.Persistence.RunDivergence.Stores.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
 Economicon.Persistence.RunDivergence.Tick.get -> long?

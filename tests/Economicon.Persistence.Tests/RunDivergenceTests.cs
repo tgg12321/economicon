@@ -141,6 +141,35 @@ public class RunDivergenceTests
         });
     }
 
+    // The one re-simulation of each run is the whole cost of a bisect, so the report counts the playbacks it
+    // started: a second pass over either run would show up here and in no other number.
+    [Test]
+    public void Between_TwoRunsThatPartWays_ReportsOneReSimulationOfEachRun()
+    {
+        var first = RecordedRuns.ReplayOf(Ticks);
+        var second = RecordedRuns.ReplayOf(Ticks, postedDifferentlyFrom: TheDifferingTick);
+        using var firstHost = new SnapshotHost();
+        using var secondHost = new SnapshotHost();
+
+        var diverged = Bisected(first, second, firstHost, secondHost);
+
+        Assert.That(diverged.ReSimulations, Is.EqualTo(2));
+    }
+
+    // Trails that agree answer the question on their own, so neither run is built or played at all.
+    [Test]
+    public void Between_TwoRecordingsOfTheSameRun_ReSimulatesNeitherRun()
+    {
+        var first = RecordedRuns.ReplayOf(Ticks);
+        var second = RecordedRuns.ReplayOf(Ticks);
+        using var firstHost = new SnapshotHost();
+        using var secondHost = new SnapshotHost();
+
+        var diverged = Bisected(first, second, firstHost, secondHost);
+
+        Assert.That(diverged.ReSimulations, Is.Zero);
+    }
+
     [Test]
     public void Between_TwoRecordingsOfTheSameRun_ReportsNoDivergence()
     {

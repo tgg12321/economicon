@@ -8,7 +8,8 @@ namespace Economicon.Cli;
 /// <summary>
 /// Where two recorded runs first part ways, as JSON: the tick, the stores that differ at it, the checkpoint
 /// interval the trails were compared at and the stretch of ticks they pointed at, how far each run was
-/// re-simulated, and the page of differences at that tick in the shape <c>econ diff</c> prints.
+/// re-simulated and how many re-simulations it took, and the page of differences at that tick in the shape
+/// <c>econ diff</c> prints.
 /// </summary>
 internal static class BisectReportJson
 {
@@ -36,6 +37,7 @@ internal static class BisectReportJson
         WriteTick(writer, "intervalTo", divergence.IntervalTo);
         writer.WriteNumber("firstTicks", divergence.FirstTicks);
         writer.WriteNumber("secondTicks", divergence.SecondTicks);
+        writer.WriteNumber("reSimulations", divergence.ReSimulations);
         WriteSnapshots(writer, snapshots);
         writer.WritePropertyName("differences");
         DiffReportJson.WriteTo(writer, divergence.Differences);
