@@ -1,0 +1,137 @@
+{
+  "goal": "m2-diff-bisect",
+  "outcomes": [
+    "**`econ diff`.** `econ diff <snapshotA> <snapshotB>` and a public call behind it compare two worlds snapshotted from the same modules, matching stores by `pack:name` through each snapshot's ID table. **What it lists.** Each difference names the store by `pack:name`, the row or the entity, the field, and both values, printed the way the scenario report prints values. A store present in only one snapshot is listed as such. Equal snapshots list nothing and exit 0. **Bounded.** The listing has a default page size passed in, a limit, the total and a way to ask for the next page; a test pages through a diff larger than one page. **Exact.** Tests on small worlds change one table-store field, one entity component field, and add and remove an entity, and each diff lists exactly that change and nothing else. `--json`, its exit codes and a test for every code it can give; listed in `econ help --json`. An unreadable snapshot is refused with `m2-snapshots`' bounded reader's error, naming where.",
+    "**The desync demo.** A synthetic engine module in the binary's catalog, like `core-load`, with a table store and entities with a component, and one setting with three values: off; change one value in the table store at tick 537; change one entity component's value at tick 537. The repo ships three scenario files that differ only in that setting, with checkpoints every 100 ticks, so the change is not on a checkpoint. Each runs with `econ run` and exits 0. A test checks the three files differ only in that setting.",
+    "**[waits: `m2-replays`] `econ bisect`.** `econ bisect <runA> <runB>` and a public call behind it, given two run folders (or two replay files) and nothing else: **Compares the checkpoint trails** to find the first checkpoint that differs; **re-simulates each run once**, through `m2-replays`' public replay call, from its start to no later than the end of that checkpoint interval, with every store hashed every tick, to find the first differing tick and the stores that differ there; **diffs the two worlds at that tick** to name the entity and field; reports, with `--json`: the first differing tick, the stores by `pack:name`, the entity and field when a component differs, the checkpoint interval it searched, and the number of ticks each run was re-simulated. **The desync demo.** After `econ run` of the \"off\" file and of each other file, `econ bisect` of the two run folders reports tick 537 and the store, and for the component file the entity too. **No divergence.** Two runs that do not differ report no divergence and exit 0. A divergence found exits with one documented code, and every code the verb can give has a test. **Edges.** A divergence before the first checkpoint, one on a checkpoint tick, and one after the last checkpoint (seen only in the final hash) are each found, one test each. Two runs that cannot be compared (different checkpoint intervals, a replay refused by `m2-replays`' refusals) are refused naming why. **Snapshots at the split.** Bisect can write the two worlds' snapshots at the first differing tick (an option; its name is the agents'), so they can be diffed with `econ diff`.",
+    "**[waits: `m2-replays`] The whole demo through the binary's entry point.** One test runs, through the same entry point and module catalog as the `econ` binary: the three desync files; bisect of \"off\" against each other file (tick 537, the store, the entity for the component case); `econ diff` of the two snapshots at tick 537, listing exactly the changed field with the store named by `pack:name`; and bisect of two runs of the \"off\" file, reporting no divergence and exiting 0.",
+    "**[waits: `m2-replays`] The bisect count.** For two 10,000-tick `core-load` runs with checkpoints every 100 ticks that diverge at tick D, bisect re-simulates each run at most once and at most to D + 100 ticks, with no other re-simulation. The count is the same on every machine, so a test proves it from bisect's reported counts for D = 1, 99, 100, 101, 5,037 and 9,999 (slow tier), and a fast test proves it on a shorter run.",
+    "**The diff budget.** `econ bench` has the diff scenario in *Performance*. On the owner's PC in Release it exits 0 within budget, with a newly committed baseline for that PC; the numbers are in progress.md. The scenario joins the nightly CI benchmark job.",
+    "**A mod can use it.** Tests run in-process with TestMod in the module catalog, through the public API alone, and show: a diff of two TestMod worlds that differ in one field of a TestMod store names it by its `pack:name`, row or entity and field; [waits: `m2-replays`] bisect of two TestMod runs, one changed at a tick by a test-only module, reports that tick and the TestMod store. No engine file names TestMod (`git grep` in the summary).",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs, the NativeAOT job and the hash comparison job."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Compare two snapshots: the public diff call, exact on small worlds",
+      "acceptance": [
+        "progress.md holds the decision record for how two snapshots are compared: at least two real options (restoring both snapshots into worlds built from the same modules and walking the stores against comparing each store's bytes straight out of the snapshot chunks), what was read or measured, whether stores whose hashes match are skipped, and why the chosen one fits determinism, allocation and the 10 s budget.",
+        "A public call in Economicon.Persistence takes two snapshot streams with the bounded reader's limits and a page, matches stores by `pack:name` through each snapshot's ID table, and lists each difference naming the store, the row or the entity, the field and both values, printed through the same value printing the scenario report uses.",
+        "Tests on small worlds (built from one test module with a table store and a component) change one table-store field, change one entity component field, add an entity and remove an entity: each diff lists exactly that change and nothing else.",
+        "A store present in only one snapshot is listed as such, and two snapshots of the same world list nothing.",
+        "The new public surface is added to src/Economicon.Persistence/PublicAPI.Unshipped.txt."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Add the econ diff verb with paging, --json, exit codes and refusals",
+      "acceptance": [
+        "`econ diff <snapshotA> <snapshotB>` prints a bounded listing with a default page size, a limit, the total and a way to ask for the next page; a test pages through a diff larger than one page and sees every difference exactly once.",
+        "`--json` output is pinned by a golden `.verified.*` file, and `econ help --json` lists the verb with its options and exit codes (its golden updated).",
+        "Every exit code the verb can give has a test: equal snapshots exit 0, differences found exit the one documented code, a bad argument exits the usage code, and an engine failure exits the engine code.",
+        "An unreadable or truncated snapshot is refused with m2-snapshots' bounded reader's error naming where in the file, and exits with a documented code.",
+        "questions.md records the assumptions this task settles: the exit code for a diff that lists differences and the default page size."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Ship the desync demo module and its three scenario files",
+      "acceptance": [
+        "progress.md records how the demo's one setting with three values is carried (scenario settings against a scenario command against a tunable), what each costs, and why the chosen one fits a scenario file that differs from the others only in that setting.",
+        "A synthetic module in the engine's module catalog has a table store and entities with a component, and its setting's three values: off, change one table-store value at tick 537, change one entity component value at tick 537.",
+        "Three scenario files ship in scenarios/, with checkpoints every 100 ticks so tick 537 is not on a checkpoint; `econ run` of each exits 0, and each joins the pinned scenario list the engine suite reads.",
+        "A test reads the three shipped files and checks they differ only in that setting.",
+        "A test shows the change is actually in the state: the run hash trails of the off file and of each other file differ from tick 537 on, and not before."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Measure the diff budget in econ bench and prove a mod's stores diff",
+      "acceptance": [
+        "The engine bench suite has a diff scenario that compares two snapshots of the autosave-load-shaped world (about 36 MB each) with the goal's 10 s budget, and it is in the suite's pinned scenario list so the nightly benchmark job runs it.",
+        "On the owner's PC in Release the scenario exits 0 within budget; progress.md records the machine, the scenario, the median and the maximum, and the bytes compared.",
+        "A new baseline line for that PC is committed to benchmarks/baselines.jsonl (the only baseline this goal adds).",
+        "An in-process test with TestMod in the module catalog, through the public API alone, diffs two TestMod worlds that differ in one field of a TestMod store and sees it named by its `pack:name` with the row or entity and the field; no engine file names TestMod."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Bisect two runs: checkpoint trails, one re-simulation each, the report",
+      "acceptance": [
+        "progress.md holds the decision record for how the two re-simulations are stepped: the replay calls used, at least two real options for walking both playbacks to the first differing tick within the interval, and why the chosen one needs at most one re-simulation per run; any small public extension to the replay API is named with its reason.",
+        "A public call takes two run folders or two replay files and nothing else, compares the checkpoint trails to find the first checkpoint that differs, and re-simulates each run once from its start to no later than the end of that interval with every store hashed every tick, finding the first differing tick and the stores that differ there.",
+        "It diffs the two worlds at that tick with T1's call to name the entity and the field.",
+        "`econ bisect <runA> <runB> --json` reports the first differing tick, the stores by `pack:name`, the entity and field when a component differs, the checkpoint interval searched and the ticks each run was re-simulated; the report is pinned by a golden `.verified.*` file and the verb is listed in `econ help --json` (its golden updated).",
+        "Two runs that do not differ report no divergence and exit 0; a divergence exits with one documented code; the new public surface is in src/Economicon.Persistence/PublicAPI.Unshipped.txt."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Cover bisect's edges, refusals and snapshots at the split",
+      "acceptance": [
+        "A divergence before the first checkpoint, one on a checkpoint tick and one after the last checkpoint (seen only in the final hash) are each reported at the right tick, one test each.",
+        "Two runs that cannot be compared are refused naming why, with a test each: different checkpoint intervals, and a replay the replay reader itself refuses (another engine version or module list).",
+        "Every exit code `econ bisect` can give has a test, and the codes are the ones `econ help --json` documents.",
+        "An option writes both worlds' snapshots at the first differing tick; a test reads them back, diffs them with `econ diff` and sees the same difference bisect reported."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Run the whole desync demo through the binary's entry point in one test",
+      "acceptance": [
+        "One test runs, through the same entry point and module catalog as the `econ` binary, `econ run` of each of the three desync scenario files, each exiting 0.",
+        "Bisect of the off run against each other run reports tick 537 and the store, and the entity as well for the component file.",
+        "`econ diff` of the two snapshots bisect wrote at tick 537 lists exactly the changed field, with the store named by `pack:name`.",
+        "Bisect of two runs of the off file reports no divergence and exits 0."
+      ],
+      "depends": [
+        "T3",
+        "T5",
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Pin the bisect count and bisect two TestMod runs",
+      "acceptance": [
+        "A slow-tier test takes two 10,000-tick `core-load` runs with checkpoints every 100 ticks that diverge at tick D for D = 1, 99, 100, 101, 5,037 and 9,999, and asserts from bisect's reported counts that each run was re-simulated exactly once and to no more than D + 100 ticks, with no other re-simulation.",
+        "A fast test proves the same counts on a shorter run, so the fast check catches a regression in the count.",
+        "The counts are asserted exactly, not as a bound, so a machine that re-simulated differently fails the test.",
+        "An in-process test with TestMod in the module catalog, through the public API alone, bisects two TestMod runs that a test-only module changed at one tick and sees that tick and the TestMod store reported; no engine file names TestMod."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": null
+    }
+  ]
+}
