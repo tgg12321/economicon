@@ -44,6 +44,17 @@ public static class FloatMathRows
             (left, right, _) => Bits(FMath.Pow(
                 double.Abs(left * AStepOfTheInputs),
                 right * AStepOfTheExponentsInputs))),
+
+        // The angles are the plain reading of the input, which is what the reduction has to cover: from 2^-32,
+        // where the answer is the angle itself, through the sizes a game turns in, to 2^31, far past the point
+        // where only the wide table of 2/pi can say which quarter turn the angle is in.
+        new("sin", 1, (value, _, _) => Bits(FMath.Sin(value * AStepOfTheInputs))),
+        new("cos", 1, (value, _, _) => Bits(FMath.Cos(value * AStepOfTheInputs))),
+        new("tan", 1, (value, _, _) => Bits(FMath.Tan(value * AStepOfTheInputs))),
+        // The pair is two rows because a line carries one result: together they catch a machine that
+        // disagrees on either half of it.
+        new("sincos-sine", 1, (value, _, _) => Bits(FMath.SinCos(value * AStepOfTheInputs).Sine)),
+        new("sincos-cosine", 1, (value, _, _) => Bits(FMath.SinCos(value * AStepOfTheInputs).Cosine)),
     ];
 
     private static string Bits(double value) => TrailRow.Hex((ulong)BitConverter.DoubleToInt64Bits(value));
