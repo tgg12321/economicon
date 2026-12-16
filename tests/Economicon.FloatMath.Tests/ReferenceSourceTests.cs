@@ -15,6 +15,7 @@ public partial class ReferenceSourceTests
     private static readonly string[] TheFilesScanned =
     [
         "Arguments.cs",
+        "SingleArguments.cs",
         "Real.cs",
         "AccuracyReference.cs",
         "AccuracyReference.Series.cs",
