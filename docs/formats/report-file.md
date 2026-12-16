@@ -116,6 +116,7 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
     "total": 1,
     "registered": [{ "invariant": "testmod:within-capacity", "module": "testmod:mod" }]
   },
+  "storesOfDecimalNumbers": [],
   "brokenRules": [],
   "errors": [],
   "bundle": {
@@ -158,6 +159,7 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
 | `systems` | Every system the world ran, in the order it ran them, each with the module that brought it, the phase it runs in, and its own three times. The module is what says which module - the engine's or a mod's - spent the tick. |
 | `metrics` | Every metric series the run's modules registered, in ordinal order of their names: the value of its last sample, and the least and greatest value it was sampled at over the whole run. |
 | `invariants` | The rules the world is held to: `interval` is how many ticks apart it checked them (0 for a world that never did), `checks` is how many checks ran, the one that found a broken rule included, `total` is how many rules it has, and `registered` lists every one with its ID and the module that registered it, in the world's check order. `settings.checkInterval` says what the scenario asked for, which may be nothing; `interval` is what the world really did. |
+| `storesOfDecimalNumbers` | The stores of the world that hold decimal numbers, by `pack:name`, in the ordinal order of their names, and empty for a world whose state is whole numbers only. A world with one of them reaches the same state only on the machine and the build that ran it (design section 5), so two reports to be compared across machines are comparable only where this is empty. A table store of a `float` or `double` column and a component of such a field are both here; the entity IDs of a world never are. |
 | `brokenRules` | The rules the world broke, in the check order of the check that found them: `invariant` is the rule's ID, `source` the part of the world it came out of, `module` that part's module, `tick` the tick, and `message` what was said. A number a tick could not hold is here as the engine's own rule `engine:overflow` broken, with the system it came out of as its `source` and the operation's own message (design section 5); the original exception is the inner one of the failure the world threw. A run with any of these and no error exits 1. |
 | `errors` | The engine errors the run met, each with the tick, the system, that system's module and what the exception said. A bug inside an invariant is one of these, and then `system` is that invariant's ID. A run with any of these exits 3. |
 | `bundle` | The failure bundle the run left (`failure-bundle-file.md`): `file` is its name in the run's folder, or `null` for a run every tick of which held. `milliseconds` is what writing it cost, `reSimulations` how many worlds the run played again to make it (none for a run that held, exactly one for a run that failed) and `checkpointsCompared` how many of the run's own checkpoints that world reached and matched on the way. `difference` is the first checkpoint it did not match, as the `tick` and the two hashes `recorded` (the run's) and `played` (the world played again), and `null` where it matched every one; a difference means the run's world is not a function of its inputs, and it does not change the run's exit code, which stays what the failure itself earned. |
@@ -205,8 +207,10 @@ but for:
   computed.
 
 Everything else - the format, the engine, the scenario, `pass`, `assertions`, `commands`,
-`rejectedCommands`, `metrics`, `hashTrail`, `invariants`, `brokenRules` and `errors` - is the run's result
-and is the same on every run and every machine.
+`rejectedCommands`, `metrics`, `hashTrail`, `invariants`, `storesOfDecimalNumbers`, `brokenRules` and
+`errors` - is the run's result and is the same on every run and every machine. `storesOfDecimalNumbers` is
+the exception's own list: where it names a store, the run's state - and so `hashTrail`, and any claim about a
+hash - is the same only on the machine and build that ran it.
 
 ## What the verb prints
 
