@@ -42,10 +42,9 @@ public sealed partial class EngineSuite
             BeforeEachTick = tick => _saveLoad!.BuildTheWorldToLoadInto(tick),
             Produced = () => _saveLoad!.WhatItLoaded(),
             Counts = () => _saveLoad!.Counts(),
-            // The final state hash and no store hashes: a restored world holds no hash trail until it ticks
-            // (RestoredHashTrailTests), and this world never ticks, so the one number the save carries is
-            // what it can say. Produced names it beside the save's own.
-            StateHashes = () => new ScenarioStateHashes(_saveLoad!.LoadedStateHash, []),
+            // No StateHashes hook: that field belongs to the scenarios that tick a world, and a restored
+            // world holds no hash trail until it ticks (RestoredHashTrailTests). Produced names the hash the
+            // load left the world at beside the save's own, and Counts how many loads matched.
             Faults = () => _saveLoad!.Faults(),
 
             // A load allocates: the bytes it reads, the chunks it decompresses and the stores it grows to

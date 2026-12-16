@@ -974,7 +974,7 @@ public class EngineSuiteTests
                 CoreLoadReplay, WithNoDiagnostics, WithCaptureOff, WithCaptureOn, FourWorldsAlone, FourPeers,
                 SweepLoadSolo, SweepLoad, EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName,
                 AutosaveLoad, ArtLoad, EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName,
-                CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff];
+                CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff, SaveLoad];
 
         var thatCountNothing = scenarios.Where(
             scenario => !thatCount.Contains(scenario.Name, StringComparer.Ordinal));
@@ -1376,7 +1376,12 @@ public class EngineSuiteTests
         Assert.That(counts.GetProperty("saveBytes").GetInt64(), Is.GreaterThan(0));
         Assert.That(counts.GetProperty("loadAllocatedBytes").GetInt64(), Is.GreaterThan(0));
         Assert.That(counts.GetProperty("collectionsOfGeneration0").GetInt64(), Is.GreaterThanOrEqualTo(0));
-        Assert.That(scenario.GetProperty("finalStateHash").GetString(), Is.Not.Empty);
+
+        // The comparison itself: produced names the hash each load left the world at beside the save's own,
+        // and a load that left it elsewhere would have failed the pass through Faults.
+        Assert.That(
+            scenario.GetProperty("produced").GetString(),
+            Does.Contain("to state hash 0x").And.Contain("saved at 0x"));
 
         // The whole report as the message, as the pass of the whole suite gives it.
         Assert.That(exitCode, Is.Zero, output.ToString());
