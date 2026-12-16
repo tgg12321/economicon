@@ -71,6 +71,7 @@ public sealed partial class World
         var bytes = new SavedBytes(saved, migrated, savedOrder);
         RefuseStoresThatCannotBeRestoredFrom(bytes);
         RefuseEntitiesGroupedIntoOtherArchetypes(bytes);
+        RefuseEntitiesTheSavedAllocatorDoesNotHoldAlive(bytes);
 
         Tick = saved.Tick;
 
@@ -257,6 +258,47 @@ public sealed partial class World
             }
         }
     }
+
+    // A world's archetype rows are of entities its ID allocator handed out and has not taken back, and a saved
+    // state holds the two in stores of their own: the rows under their entity IDs, and the allocator's reuse
+    // counter for each slot, of which the even ones are the slots it holds free. Nothing in the format ties
+    // them together, so a crafted state can hold rows for an entity the allocator counts as gone, which would
+    // load into a world that hands the same ID out a second time and then holds two entities under it. Checked
+    // here, where the rows have been read out of the bytes and no store has taken them yet
+    // (work/m2-snapshots/progress.md, T6 follow-up).
+    private void RefuseEntitiesTheSavedAllocatorDoesNotHoldAlive(SavedBytes bytes)
+    {
+        var ids = bytes.Of(_stores.OrderOf(new NamespacedId(EntityIdStore.StoreId)));
+        var counters = EntityIdStore.ReuseCountersIn(ids);
+        foreach (var table in EntityTables.Tables)
+        {
+            RefuseARowOfAnEntityTheAllocatorHasNot(table, counters, bytes);
+        }
+    }
+
+    private void RefuseARowOfAnEntityTheAllocatorHasNot(
+        ArchetypeTable table, ReadOnlySpan<uint> counters, SavedBytes bytes)
+    {
+        var component = table.Components[0];
+        var rows = RestoredRowsOf(table, component, bytes);
+        foreach (var entity in rows)
+        {
+            if (entity.Slot < counters.Length && counters[entity.Slot] == entity.Reuse)
+            {
+                continue;
+            }
+
+            throw Refused("World.Entities", FormattableString.Invariant(
+                $"the saved world holds a row for entity {entity} in store '{component.Id}', and its store '{EntityIdStore.StoreId}' does not hold that entity alive: {WhatTheSavedAllocatorHolds(counters, entity)}. The rows of an archetype are of entities the world's ID allocator handed out and has not taken back, so these stores are not of one world"));
+        }
+    }
+
+    private static string WhatTheSavedAllocatorHolds(ReadOnlySpan<uint> counters, EntityId entity) =>
+        entity.Slot >= counters.Length
+            ? FormattableString.Invariant(
+                $"it had handed out {counters.Length} slots, which slot {entity.Slot} is past")
+            : FormattableString.Invariant(
+                $"its slot {entity.Slot} stands at reuse {counters[entity.Slot]}, and a slot at an even one is free");
 
     private ReadOnlySpan<EntityId> RestoredRowsOf(ArchetypeTable table, Component component, SavedBytes bytes) =>
         component.RestoredIdsIn(table, bytes.Of(_stores.OrderOf(component.Id)));
