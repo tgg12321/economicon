@@ -1063,3 +1063,52 @@ loads. The cost is five public constants and one more parameter on an internal h
 - On this PC, a handful of the engine suite's other scenarios blow their per-tick budgets while the machine is
   busy, and a different handful each pass (4 to 17 of 41 over the six passes here, never `save-load`). The
   suite's exit code is theirs, not this scenario's; nothing here changed them.
+
+## Adversary round 1 (2026-12-16, commit 5b005f23)
+
+**Verdict: FIX FIRST.** Two findings, both confirmed by an independent `check.ps1 -Full` run in this worktree
+(`RED in 1,135.4s`, `[FAIL] tests (all)`), so the *Done when* gate item "`pwsh scripts/check.ps1 -Full` is
+green here" is not met. Both become tasks.
+
+- **Finding 1 (bug, task T11).** `engine:save-load` was added to the engine suite but not to the zero-baseline
+  list in `tests/Economicon.Cli.Tests/EngineSuiteTests.cs` (lines 523-544), so the slow whole-suite test gets
+  `41 scenarios: 40 passed, 1 failed` with `FAILED engine:save-load: the baseline for this machine is missing`
+  and asserts at line 516. The adversary verified that recording a zero baseline for `SaveLoad` beside
+  `AutosaveLoad` makes the test pass in Release; it committed nothing. The follow-up it suggests - a guard that
+  the suite's scenario list and the test's baseline list cannot drift apart again - is worth the task too,
+  since the next scenario added repeats this failure.
+- **Finding 2 (bug, task T12).** The fuzz tests' per-case allocation measurement does not hold on a busy
+  machine, which the workflow doc forbids ("Never assume a quiet machine"). In the adversary's run
+  `SaveBytesFuzzTests.Load_RandomAndDamagedFiles_IsRefusedOrRestoredWithinItsTimeAndMemory` failed
+  (`Reading a save of 3 bytes allocated 133128 B, over its bound of 65536 B`, `Fuzzing.cs:99`); in this
+  worktree's run the pre-existing `FailureBundleFuzzTests.ReadingABundleWhoseHeadsNumbersDisagree_...` failed
+  with the same signature (`Expected: less than 8192 But was: 134016`). The same seed passes in isolation, so
+  the cause is systemic and shared: a Gen2 collection under load trims the `ArrayPool`, and the measured case
+  then pays for the 81,920-byte rent `src/Economicon.Persistence/WholeFile.cs` takes, which the warm-up had
+  already satisfied from the pool. The fix is to make the measurement robust (warm the pool and settle the
+  collector before the measured case, or hold the pooled rent outside the bound), **not** to raise either
+  bound: a budget is the owner's.
+
+**Findings recorded as follow-ups, not tasks** (true, but nothing the goal's own use reaches):
+
+- A load allocates about 152 MB for a 36 MB world (`loadAllocatedBytes` 1,367,050,176 over 9 loads) and causes
+  one Gen0 and one Gen1 collection a pass. goal.md sets only the 2 s time budget, which the load is well
+  inside (median 95-110 ms, p99 141 ms), so this is no breach; a load allocation budget is worth having before
+  saves run during play.
+- `MaxModules`, `MaxStores` and `MaxTurnBytes` have no dedicated "this exact number was passed in" test the way
+  `MaxFingerprintBytes` and `MaxPlayerSlots` do. They are passed in in the source and the fuzzer's prefix edges
+  reach them, and `ReadCount` bounds each by the bytes present, so the gap is narrow.
+- Unknown chunk kinds are skipped silently by design (`docs/formats/save-file.md`), which is right for forward
+  compatibility but means a save from a later build loses state without a word. A later goal may want the
+  reader to report what it stepped over.
+- The CI runners have no `engine:save-load` baseline yet, so the first nightly comparison on another OS is
+  unproven from here.
+
+**Probes that held** (recorded so round 2 need not repeat them): the migration chain reversed in
+`StoreVersions.Migrated` fails `Restore_OfAStoreTwoVersionsBehind_RunsBothStepsInOrder`; the saved written-mark
+condition inverted in `World.Restore.cs:147` fails the state-outside-stores test; `econ help --json` lists the
+save format and `econ bench --json` reports every stage time, the allocation counts and both hashes per load;
+no process file is touched between the merge base and HEAD; the four worker-count pairs (1/1, 8/8, 1/8, 8/1)
+are covered by committed tests; TestMod versions and migrates its store through `builder.VersionStore` and
+`builder.MigrateStore` alone; all five "Notes for review" lines have a reason in progress.md and the renamed
+progress test was strictly strengthened.

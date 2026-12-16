@@ -165,6 +165,32 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Give the new bench scenario its baseline in the whole-suite test, and stop the two lists drifting apart",
+      "acceptance": [
+        "`dotnet test tests/Economicon.Cli.Tests -c Release --filter \"FullyQualifiedName~Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad\"` passes: the whole-suite test records a zero baseline for `SaveLoad` as it does for every other scenario, so the suite reports `41 scenarios: 41 passed` instead of refusing `engine:save-load` for a missing baseline (adversary round 1, finding 1).",
+        "A test fails when a scenario the engine suite runs has no baseline recorded in that test's list, naming the scenario, so adding the next scenario cannot repeat this failure; it fails when `SaveLoad`'s new line is reverted.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` reaches the end of the engine-suite test with no failure from it."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Measure a fuzz case's allocation so a busy machine cannot charge it the array pool's rent",
+      "acceptance": [
+        "progress.md records what the measurement counted and why it moved: a Gen2 collection under load trims the `ArrayPool`, so the measured case pays `WholeFile`'s 81,920-byte rent that the warm-up had already satisfied from the pool (adversary round 1, finding 2, with the two failing runs' numbers).",
+        "`Fuzzing.AssertEveryCaseIsRefusedOrReadWithinItsBounds` settles the pool and the collector before each measured case, or holds the pooled rent outside the bound, so a 3-byte save can never be charged 133 KB; neither `SaveBytesFuzzTests.BytesACaseMayAllocate` (65,536) nor `FailureBundleFuzzTests.MostBytesAReadMayAllocate` (8,192) is raised, and no other bound is loosened.",
+        "A test shows the measurement holds with the pool freshly trimmed: it forces the trim that the loaded machine causes, runs a case, and asserts the case stays inside its bound - and it fails when the fix is reverted.",
+        "`FailureBundleFuzzTests.ReadingABundleWhoseHeadsNumbersDisagree_RefusesItWithoutReadingTheRunItCarries` and `SaveBytesFuzzTests.Load_RandomAndDamagedFiles_IsRefusedOrRestoredWithinItsTimeAndMemory` both pass inside the nested gate of `PublicApiGateTests`, which is where each failed, and in `scripts/check.ps1 -Full` run while the machine is busy.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on this branch."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
