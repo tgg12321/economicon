@@ -373,3 +373,107 @@ Those are accuracy-test cases, not clamps added to the simulation - that project
 - `PlateMath.cs:29` is the simulation's one `SinCos` call and its callers were not traced, so whether any
   accumulating angle grows past `2*pi` over a long run is unknown. It does not change this goal's work - the
   functions are correct over the whole range either way.
+
+## 2026-12-16 - T2: the accuracy reference
+
+Built the arbitrary-precision reference every later task measures against, as a new test project
+`tests/Economicon.FloatMath.Tests/`. Four reference source files: `Real.cs` (the number format), `AccuracyReference.cs`
+(the functions, the guards and the last-place error helpers), `AccuracyReference.Series.cs` (the constants,
+the series and the argument reduction) and `KnownValues.cs` (independently generated digits), with five test
+files beside them. 152 tests, all green.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `[ok  ] build 44.5s`, `[ok  ] tests (fast) 23.3s`,
+`[ok  ] guard scan 2.5s`, GREEN in 70.3s. `dotnet test tests/Economicon.FloatMath.Tests` - Failed: 0,
+Passed: 152, Duration: 29 ms. Acceptance criteria and the tests that prove them:
+
+| Criterion | Tests |
+|---|---|
+| 1. every function over every argument a `double` accepts, trigonometry to `double.MaxValue` | `AccuracyReferenceGrowthTests` (26 cases over exp, log, log10), `Sin_OfTheLargestDouble_MatchesTheValueReducedFromTheExactArgument`, `Log_AtTheEndsOfWhatADoubleHolds_ReturnsTheArgumentThroughTheExponential`, `Pow_OfABaseAtTheEndsOfWhatADoubleHolds_IsTheExponentialOfTheProduct`, `Sin_OfTheSmallestDoubles_IsTheArgumentItself` |
+| 2. checked against independent values and against identities | `Pi_IsPiToMoreDigitsThanTheReferenceCarries`, `Sin_OfOne_IsTheSineOfOneRadian`, `Asin_OfAHalf_IsASixthOfPi`, `Pow_OfTwoToTheHalf_IsTheSquareRootOfTwo`, `Sin_AndCos_SquareToOneAtEverySize` (9), `Sin_OfAsin_ReturnsTheArgument` (7), `Pow_IsTheExponentialOfTheExponentTimesTheLogarithm` (5), `Exp_OfLog_ReturnsTheArgument` |
+| 3. refuses out-of-range arguments, naming argument and bound; no `System.Math` in the reference | `Asin_OfAnArgumentOutsideTheUnitRange_RefusesAndNamesTheBound`, `Pow_OfANegativeBaseToAFractionalExponent_RefusesAndNamesTheArgument`, `Pow_OfZeroOrAResultBeyondWhatADoubleCanHold_RefusesAndNamesTheBound`, `Atan2_OfTheOriginOrANotANumberArgument_Refuses`, `Sin_OfANotANumberOrInfiniteArgument_Refuses`, `QuarterTurns_OfANotANumberOrInfiniteArgument_Refuses`, `Acos_OfANotANumberArgument_Refuses`, `ErrorInLastBits_AgainstZero_RefusesBecauseZeroHasNoLastBits`, and `ReferenceSourceTests` (the scan, plus `TheScan_CatchesACallAndLeavesTheProjectsOwnNamesAlone` and `ReferenceSources_AreEveryFileTheReferenceIsBuiltFrom`, which fails if a reference file is added and not scanned) |
+| 4. error in a `double`'s or `float`'s last places, exact at subnormals, exponent boundaries and zero | `ErrorInUlpsTests`: `..._OfTheStepAboveAValue_IsOneLastPlace` (4), `..._OfTheStepBelowAPowerOfTwo_IsHalfALastPlace` (4), `..._JustBelowAPowerOfTwo_CountsTheNarrowerLastPlacesOfThatSize`, `..._AmongTheSmallestDoubles_CountsTheFixedStepTheyShare`, `..._OfAResultBesideZero_CountsTheSmallestStepThereIs`, `..._AmongTheSmallestSingles_CountsTheFixedStepTheyShare`, `..._OfASingle_CountsTheLastPlacesOfASingleNotOfADouble` |
+
+**Where the reference lives, and the names T3 inherits.** The task left the project's identity to the agent.
+Chose library and namespace `Economicon.FloatMath` with static class `FMath`: it parallels `Economicon.Core`'s
+`DMath`, carries no "Decimal" in a code name (goal.md), and has no namespace/type clash - `Economicon.Math`
+with a type `Math` would shadow the runtime's in every file that uses it, and a namespace segment named `Math`
+is worse. The test project is therefore `tests/Economicon.FloatMath.Tests`, created now rather than in T3 so
+T2's code has a home; **T3 adds `src/Economicon.FloatMath/` and the project reference to it** (the test
+project has no `ProjectReference` yet).
+
+**Payne-Hanek reduction.** `AccuracyReference.QuarterTurns` multiplies the argument's whole significand by a
+two-over-pi held to `WideFractionBits = 2048` fraction bits (pi itself from Machin's formula at the same
+width), takes the quarter-turn count modulo four and keeps the remainder. The precision argument: two-over-pi
+is good to a relative 2^-2049, so for an argument as large as 2^1024 the quarter-turn count carries an
+absolute error under 2^-1025, while the worst-case distance from a multiple of a quarter turn for any
+`double` is about 2^-61 - leaving some 960 significant bits in the remainder, three times what `Real` holds.
+Arguments inside the first quarter turn pass through untouched, which is the whole range the planet
+simulation actually reaches (T1's finding), so the reduction never costs accuracy where it matters.
+`whole & 3` on a negative `BigInteger` uses two's-complement semantics, so negative arguments need no
+special case; `Sin_OfANegativeArgument_IsTheNegativeOfTheSine` proves it by exact equality.
+
+**One-line notes.**
+- `.github/macos-gate.slnf` changed (the "Notes for review" line the check reports): the new test project has
+  to be listed there because `GateSolutionTests` requires the macOS filter to hold every project of
+  `Economicon.slnx` but the six that need a GPU device.
+- The first `check.ps1` run of the session was red on
+  `MeasureEveryThread_OfAJobWhoseWorkersAllocate_AnswersTheirBytesAndNoneOfItsOwn: took 4.5s; fast tests must
+  take <= 3s`. Run alone it passed in 388 ms, and the final whole-gate run was green with the same test, so it
+  was machine contention (a CI run was in progress), not a regression. Nothing was changed for it.
+- Chose a single partial class split over two files (`AccuracyReference.cs`, `.Series.cs`) over two classes:
+  the series and the constants are implementation detail of the same reference, and one file would be 700
+  lines.
+
+### Decision: the reference's number format and precision (T2, 2026-12-16)
+**Options:**
+- *One uniform wide fixed point*, as the acceptance criterion's wording and `Economicon.Core`'s
+  `AccuracyReference` (`FractionBits = 128`, `Uncertainty = 2`) suggest. For `double` it has to cover the
+  whole exponent range at once: about 1200 fraction bits so that the smallest subnormal (2^-1074) still has
+  120 bits under it, plus about 1025 integer bits for `double.MaxValue`. Every `BigInteger` multiply in every
+  series term then runs at that width whatever the argument's size.
+- *A binary floating significand* - `BigInteger Significand` normalized to exactly `Bits` bits, times
+  2^`Exponent` - so precision is relative and the width is the same for a subnormal and for 1e308.
+**Sources:** an experiment, since the trade-off is arithmetic cost and nothing published measures this shape.
+Timed the exponential's Taylor series after range reduction (|r| <= ln2/2) in Python's arbitrary-precision
+integers, the same operation count the C# would run:
+```
+wide   F=1200: 163 terms, 107.0 us/value ->  10.7 s per 100,000
+narrow F= 320:  56 terms,   7.8 us/value ->   0.8 s per 100,000
+ratio 14x
+```
+Two effects compound: a wide fixed point needs more terms (the series must reach the absolute precision of
+the smallest value it can hold, not a relative one) and each term's multiply is over four times wider.
+**Chosen:** the floating significand, `internal readonly struct Real` with `Bits = 320` - about 96 decimal
+digits, 267 bits past a `double`'s 53. **This departs from the acceptance criterion's literal "fixed point
+with at least 120 fractional bits"**: it holds 320 *relative* bits instead, which is strictly stronger
+everywhere a fixed point of 120 fraction bits would be (and far stronger for small arguments, where a fixed
+point has no relative accuracy left at all). The 14x is what buys the departure: accuracy tests sweep tens of
+thousands of arguments per function and run in the fast tier, which fails any test over 3 s. The wide fixed
+point is not gone - the argument reduction's two-over-pi is exactly that, 2048 fraction bits, because
+reduction needs absolute, not relative, precision. Reversing this later means rewriting `Real`'s arithmetic
+and nothing else; the functions above it are written against its operators.
+
+### Decision: how much the reference may be off by (T2, 2026-12-16)
+**Options:** `Economicon.Core`'s reference states `Uncertainty = 2` last bits, which is honest for its three
+short operations but would be a guess here, where `Pow` runs a logarithm, a multiply and an exponential in
+series and the exponential's own error scales with its argument.
+**Sources:** measured it. Set `Uncertainty = 0` temporarily and read the actual errors the 152 tests report:
+41 failures with actual last-bit errors of 0.5, 1, 2, 4, 5, 69, 92, 135, 162, 179, 301, 446 and 854. The
+widest error over every comparison the suite makes is **854 last bits of 320** - a relative 2^-293, still 240
+bits finer than a `double`'s last place. The large ones are all `Pow` and huge-argument trigonometry, as
+expected: exp(y*ln x) with |y*ln x| up to about 710 multiplies its argument's relative error by up to 2^11.5.
+Reverted the experiment with `git checkout --`.
+**Chosen:** `Uncertainty = 1 << 16` last bits (a relative 2^-303, 250 bits finer than a `double`'s last
+place), lowered from the 1 << 24 the first draft carried. It is 77x the widest measured error, which leaves
+room for the `Pow` amplification at arguments the current tests do not hit, and still cannot mask an error a
+`double` could notice - a reference error would have to grow by 2^250 before it reached one last place of the
+type being measured. Tightening it further later is free; the measurement above is the baseline to re-run.
+
+**Follow-ups noticed (not tasks):**
+- `Tan` computes `QuarterTurns` twice (once through `Sin`, once through `Cos`). Test-only code and the
+  reduction is not the slow part, so it stays; if the accuracy sweeps ever get tight on time, that is the
+  first thing to fold.
+- `KnownValues` carries 115 decimal digits, generated from Python's `decimal`/`fractions` by implementations
+  unrelated to the reference's. Nothing checks those digits against a third source automatically; they were
+  compared by hand against published expansions (e, ln 2, log10 2, pi, sqrt 2, sqrt 3, sin 1, cos 1) and the
+  huge-argument values against the well-known glibc results for sin(1e22) and cos(1.5707963267948966).

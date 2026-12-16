@@ -1,3 +1,3 @@
-**Now:** Groundwork done, 1 of 10 steps; the rounding rule now checked on every machine
+**Now:** The yardstick every answer gets checked against is built; 2 of 10 steps
 **Health:** on-track
-**Updated:** 2026-12-16T01:52:00Z
+**Updated:** 2026-12-16T02:35:08Z

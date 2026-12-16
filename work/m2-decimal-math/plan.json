@@ -37,7 +37,7 @@
         "A helper turns a reference value and a `double` or a `float` into the error in that type's last places, exact at subnormals, at the boundaries between exponents and at zero, with tests at known distances (half a last place, one last place, the step above and below a power of two)."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 3; goal.md *Approach* step 3. It can start before anything else and every accuracy test from T3 on depends on it, which is why it is second. The precedent to read is `tests/Economicon.Core.Tests/AccuracyReference*.cs` (a BigInteger count of 2^-128 steps, summed at 256 fraction bits, with a stated uncertainty of 2 steps): the same shape, over `double` arguments rather than `Fixed64` ones. The reference is test-only code, so it may use whatever it likes except `System.Math` (goal.md *Done when*, 'Accurate': never against `System.Math`); where it lives (this project or a shared test helper) and which test project it is in is the agent's, recorded in progress.md. Trigonometry of huge arguments needs over a thousand bits of 2/pi in the reference too (goal.md *Risks*), so the reduction the reference uses is part of this task, not T5's."
     },

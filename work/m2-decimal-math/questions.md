@@ -117,3 +117,48 @@ same everywhere - and the cross-machine comparison would catch any line that eve
 through.
 
 **To change it later:** one constant in one place, and the tests that pin it. Trivially reversible.
+
+## A5 (T2, 2026-12-16): The new set of functions is called the float maths library, with a short name beside the engine's
+
+**Question:** what are the library, assembly, namespace and class called, given that goal.md rules out
+`Economicon.Core.DMath` and any code name containing "Decimal"?
+
+**Options:**
+- *`Economicon.FloatMath`, static class `FMath`.* Parallels `Economicon.Core`'s existing `DMath` (deterministic
+  maths over `long` and `Fixed64`): same shape of name, one letter saying which number type it serves. No
+  clash with anything in the runtime or the repo.
+- *`Economicon.Math`, static class `Math`.* Shortest, but `Math` shadows `System.Math` in every file that uses
+  it, which is exactly the type the whole goal exists to replace and which the banned-symbol list names. A
+  namespace segment called `Math` has the same problem one level up.
+- *`Economicon.RealMath` / `RealMath`.* No clash, but "real" is the name the test reference already uses for
+  its arbitrary-precision number, so the same word would mean two different things in the same goal.
+
+**Chosen:** `Economicon.FloatMath` with `FMath`. The test project `tests/Economicon.FloatMath.Tests` was
+created under that name in T2, so T3 adds `src/Economicon.FloatMath/` and the reference to it.
+
+**To change it later:** a rename of one project folder, one namespace and one class; the public API file and
+the solution entries follow. Cheap while the goal is open, awkward once a game repo has shipped against it.
+
+## A6 (T2, 2026-12-16): Owner review: the test reference holds its numbers as a wide floating point, not a wide fixed point
+
+**Question:** the task's acceptance criterion asks the reference to compute "as a `BigInteger` fixed point with
+at least 120 fractional bits", following `Economicon.Core`'s reference for `Fixed64`. Does that shape work for
+`double`, whose exponent range is 2000 times wider than `Fixed64`'s?
+
+**Options:**
+- *A uniform wide fixed point.* To cover `double` it needs about 1200 fraction bits (so the smallest subnormal
+  still has 120 bits under it) and about 1025 integer bits. Measured: the exponential's series then takes 163
+  terms at that width against 56 at 320 bits, 107 us per value against 7.8 us - **14x slower**, on every value
+  whatever its size. It also has no relative accuracy at all near the bottom of the range.
+- *A floating significand* - a `BigInteger` normalized to exactly 320 bits times a power of two - so the
+  precision is relative and the same for a subnormal as for 1e308.
+
+**Chosen:** the floating significand, 320 bits (96 decimal digits, 267 past a `double`'s 53), measured
+uncertainty 854 last bits and a stated bound of 65536. It is strictly more accurate than a 120-fraction-bit
+fixed point everywhere that fixed point would be, and far more accurate below 1. The wide fixed point is still
+used where absolute precision is what matters: the trigonometric argument reduction's two-over-pi carries 2048
+fraction bits. Flagged for review because it is a deliberate departure from the written acceptance wording,
+decided on the measurement rather than parked.
+
+**To change it later:** `Real`'s arithmetic would be rewritten; the functions above it are written against its
+operators and would not change. All of it is test-only code, so no shipped behaviour depends on the choice.
