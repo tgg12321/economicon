@@ -48,7 +48,7 @@
         "A component holding only today's field types keeps its byte form and hash, proved by a test, with no existing golden or recorded hash edited."
       ],
       "depends": ["T1", "T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

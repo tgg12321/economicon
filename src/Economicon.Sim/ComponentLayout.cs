@@ -115,9 +115,10 @@ internal static class ComponentLayout
     private static bool Signed(Type type) =>
         type == typeof(sbyte) || type == typeof(short) || type == typeof(int) || type == typeof(long);
 
-    // What a refusal names: every type a field may hold, in the order of their widths. The IEEE 754 types
-    // come by metadata name, because a tier L assembly may not name them (ECON0100); both are primitives of
-    // the core library, so no trimmer can take them away (work/m2-tier-a-stores/progress.md, T1).
+    // What a refusal names: every type a field may hold, in the order the summary above describes them. The
+    // IEEE 754 types come by metadata name, because a tier L assembly may not name them (ECON0100); both are
+    // primitives of the core library, so no trimmer can take them away
+    // (work/m2-tier-a-stores/progress.md, T1).
     private static string TheTypesAFieldHolds() =>
         $"whole numbers ({typeof(sbyte)} to {typeof(ulong)}), "
         + $"{Type.GetType("System.Double", throwOnError: true)}, "

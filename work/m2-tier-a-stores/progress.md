@@ -282,3 +282,61 @@ stores) and the printer calls a decimal column a whole number (T7's first accept
   banned type, exactly as `CodeOf` does. No public API changed in T2.
 - `StoredFields.KindOf` still falls through to `WholeNumber` for a binary64 column and `GridStoreImage.
   DrawableTypeOf` still refuses one; T7 and T6 own those.
+
+## 2026-12-16 — T3: decimal fields in a component
+
+An entity component now holds an IEEE 754 binary64 or binary32 value, alone or as a field of a sequential
+struct with no padding, under the layout rules it always had: declared order, no gap, every byte set by the
+value. `ComponentLayout.BytesOf` matches the two through `Type.GetTypeCode`, the way `TableStore.CodeOf` does
+(T2), because `Economicon.Sim` is tier L and may not name them (ECON0100). An enum is now refused inside
+`BytesOf` and the enum check moved above it in `WhyNotHeld`: `GetTypeCode` gives an enum the code of the whole
+number under it, so matching by code without that would have let an enum in as the number it is built on. A
+binary32 field widens by zero, not by sign (`Signed` is unchanged, which is what makes it so): the four bytes
+are the value's own, sign bit and all, and sign-widening would carry that bit into the bytes above and hand
+back another number.
+
+The field refusal now names every type a field may hold from one place (`TheTypesAFieldHolds`), so a caller
+whose struct holds the wrong thing reads what to write instead.
+
+Chose a plain list in `TheTypesAFieldHolds` over deriving it from `BytesOf`: a component has no type-code
+table of its own to derive from (unlike `TableStore`, where the codes are the byte form's), and a test pins
+the message against every type a field holds, so the two cannot drift unseen.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 63.5s (build, fast tests, guard scan). One run before it
+  went red on `NoTestFileButTheSampleDataPacksOwn_NamesOne` taking 3.4s of its 3s limit - a Cli test this task
+  does not touch, green on the two runs around it; the PC was building at the time.
+- `dotnet test tests/Economicon.Sim.Tests --filter "...ComponentRegistrationTests|...ComponentFieldTests"`:
+  39 passed, 0 failed (7 of them red before the change).
+- New: `ComponentRegistrationTests.Build_WithAComponentOfDecimalNumbers_Loads` (a lone binary64, a lone
+  binary32, and `Velocity`, a sequential struct of three binary32 fields),
+  `Build_WithAComponentFieldOfATypeStorageCannotHold_NamesEveryTypeAFieldHolds`,
+  `ComponentFieldTests.TryReadField_OfAFieldOfBinary64_GivesTheBitsItHolds` and
+  `TryReadField_OfEachFieldOfAVectorOfBinary32_GivesThatFieldsBitsWidenedByZero` (each field read at its own
+  offset and width, one of them negative, so a sign-widened read gives another number).
+- `ComponentStoreTests` keeps its hand-laid byte string and its recorded hash `0xD57DEB0FE5D626FA` for a
+  component of today's field types, unedited and passing: a component of whole numbers has the byte form and
+  hash it always had.
+
+### Notes for review
+
+- Two cases of `ComponentRegistrationTests.Build_WithAComponentTypeStorageCannotHold_...` changed because T3
+  changes the behavior they asserted: the case whose struct held a `double` is gone (it loads now), replaced
+  by one holding a `decimal`, which is still refused; a second padding case was added for a struct whose
+  binary32 field leaves a gap before a binary64 one, so padding is still caught over decimal fields.
+
+### Looked at
+
+`econ run scenarios/core-load.json --snapshot` then `econ inspect <snapshot> --json`: all six stores restore
+with the hashes T2 recorded (`engine:core-load-total` `0x67F53076C540C78A`), the two components among them
+(`engine:core-load-extent`, `engine:core-load-level`) included, so today's components are untouched by the
+layout change. `econ inspect <snapshot> engine:core-load-level/1#1/0 --json` prints
+`"type":"Fixed64","value":0.8425477617`, so a component field's type still reaches the CLI by the same path a
+decimal field will.
+
+### Follow-ups noticed
+
+- A component with a decimal field would print through `econ inspect` as a whole number (the field's bits),
+  because `StoredFields.KindOf` falls through to `WholeNumber` for one: T7's first acceptance item, for
+  components as much as for columns.
