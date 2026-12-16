@@ -22,7 +22,7 @@
         "The new public surface is added to src/Economicon.Persistence/PublicAPI.Unshipped.txt."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

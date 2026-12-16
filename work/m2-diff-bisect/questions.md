@@ -36,3 +36,21 @@ differ only in that setting and a setting is the one field a file can differ in 
 command log. T3 compares it against the command and tunable routes before the code is kept.
 
 **Cost to change.** Moderate: the setting record, its JSON and the three shipped files.
+
+## A4 (T1, 2026-12-16): An added or removed entity is named once per store that differs over it
+
+**Question.** When one saved world holds an entity the other does not, which stores list it? Only the entity
+registry, only the components that hold it, or every store?
+
+**Options.** (a) The registry alone: one line per entity, but a reader cannot see which parts of the entity
+the other world is missing. (b) The registry plus every component that holds it: one line per store that
+genuinely differs over that entity, so the registry says it exists and each component says what it carried.
+(c) Every store, including those that never held it: lines about stores that do not differ.
+
+**Chosen.** (b). The registry line comes from the two allocators' reuse counters, read by slot rather than by
+table row because two worlds that parted ways put the same entity in different rows; each component that
+holds the entity adds its own line. (c) was rejected because a store that never held the entity does not
+differ, and a diff that lists it would be wrong about where the change is. One added entity carrying one
+component therefore shows as two lines.
+
+**To change it later:** small — the entity branch of the walk and the per-entity tests.
