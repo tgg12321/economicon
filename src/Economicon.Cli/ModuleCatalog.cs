@@ -49,7 +49,8 @@ public sealed class ModuleCatalog
             () => new ScheduleLoadModule(),
             () => new CoreLoadModule(),
             () => new AutosaveLoadModule(),
-            () => new TurnOrderModule());
+            () => new TurnOrderModule(),
+            () => new DesyncDemoModule());
 
     /// <summary>Every module in the catalog as <c>pack:name version</c>, in the order it was handed in.</summary>
     internal string NamesWithVersions => string.Join(", ", _modules.Select(module => module.ToString()));
