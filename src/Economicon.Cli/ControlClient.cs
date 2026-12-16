@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers.Text;
 using System.Globalization;
 using System.IO.Pipes;
 using System.Net;
@@ -23,6 +24,10 @@ internal sealed class ControlClient : IDisposable
     public const int ConnectPatienceMilliseconds = 1_000;
 
     private const string PipeAddress = "pipe://";
+    private const string LoopbackAddress = "tcp://127.0.0.1:";
+
+    // The 32 random bytes ConnectionFile.NewToken writes as unpadded base64url.
+    private const int TokenCharacters = 43;
 
     // The response header is the one Content-Length line, as the request's is (ControlRequestReader).
     private const int HeaderByteLimit = 256;
@@ -49,8 +54,53 @@ internal sealed class ControlClient : IDisposable
     /// </summary>
     /// <exception cref="IOException">Nothing answered at the address, or the connection failed.</exception>
     public static ControlClient ConnectTo(
-        string endpoint, string token, int millisecondsToWait = ConnectPatienceMilliseconds) =>
-        new(Connect(endpoint, millisecondsToWait), token);
+        string endpoint, string token, int millisecondsToWait = ConnectPatienceMilliseconds)
+    {
+        if (token is null || token.Length != TokenCharacters || token.Any(char.IsWhiteSpace) || !Base64Url.IsValid(token))
+        {
+            throw new IOException($"Invalid connection file field 'token': expected {TokenCharacters} base64url characters.");
+        }
+
+        ValidateEndpoint(endpoint);
+        return new(Connect(endpoint, millisecondsToWait), token);
+    }
+
+    private static void ValidateEndpoint(string endpoint)
+    {
+        if (string.IsNullOrWhiteSpace(endpoint))
+        {
+            throw new IOException("Invalid connection file field 'endpoint': expected a pipe or loopback address.");
+        }
+
+        if (endpoint.StartsWith(PipeAddress, StringComparison.Ordinal))
+        {
+            var name = endpoint[PipeAddress.Length..];
+            if (string.IsNullOrWhiteSpace(name) || name.Equals("anonymous", StringComparison.OrdinalIgnoreCase)
+                || name.Any(character => char.IsControl(character) || character is '/' or '\\' or ':'))
+            {
+                throw new IOException("Invalid connection file field 'endpoint' pipe name: expected a nonempty pipe name without separators.");
+            }
+        }
+        else if (endpoint.StartsWith(LoopbackAddress, StringComparison.Ordinal))
+        {
+            _ = LoopbackPort(endpoint);
+        }
+        else
+        {
+            throw new IOException("Invalid connection file field 'endpoint': expected pipe:// or tcp://127.0.0.1:port.");
+        }
+    }
+
+    private static int LoopbackPort(string endpoint)
+    {
+        if (!int.TryParse(endpoint.AsSpan(LoopbackAddress.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var port)
+            || port < IPEndPoint.MinPort + 1 || port > IPEndPoint.MaxPort)
+        {
+            throw new IOException("Invalid connection file field 'endpoint' port: expected a whole number from 1 to 65535.");
+        }
+
+        return port;
+    }
 
     /// <summary>Sends this request and reads the response to it, as the text of its JSON.</summary>
     /// <param name="method">The method name the request carries.</param>
@@ -163,22 +213,49 @@ internal sealed class ControlClient : IDisposable
             endpoint[PipeAddress.Length..],
             PipeDirection.InOut,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-        client.Connect(millisecondsToWait);
-        return client;
+        return ConnectPipe(client, millisecondsToWait);
+    }
+
+    internal static NamedPipeClientStream ConnectPipe(NamedPipeClientStream client, int millisecondsToWait)
+    {
+        try
+        {
+            client.Connect(millisecondsToWait);
+            return client;
+        }
+        catch
+        {
+            client.Dispose();
+            throw;
+        }
     }
 
     // Internal, as ControlListener.StartOnLoopback is: on Windows the client takes the pipe, so this is the
     // only way a test here reaches the path Linux and macOS take.
     internal static NetworkStream TheLoopbackPortAt(string endpoint)
     {
-        var port = int.Parse(endpoint[(endpoint.LastIndexOf(':') + 1)..], CultureInfo.InvariantCulture);
+        ValidateEndpoint(endpoint);
+        var port = LoopbackPort(endpoint);
         var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-        socket.Connect(new IPEndPoint(IPAddress.Loopback, port));
+        return ConnectLoopback(socket, port);
+    }
 
-        // Send at once, as the host's end does (ControlListener.AcceptAsync, which says why): a request goes
-        // out as a header and then its content, and Nagle's algorithm would hold the content back until the
-        // header is acknowledged, which on Linux is up to 40 ms later.
-        socket.NoDelay = true;
-        return new NetworkStream(socket, ownsSocket: true);
+    internal static NetworkStream ConnectLoopback(Socket socket, int port)
+    {
+        try
+        {
+            socket.Connect(new IPEndPoint(IPAddress.Loopback, port));
+
+            // Send at once, as the host's end does (ControlListener.AcceptAsync, which says why): a request goes
+            // out as a header and then its content, and Nagle's algorithm would hold the content back until the
+            // header is acknowledged, which on Linux is up to 40 ms later.
+            socket.NoDelay = true;
+            return new NetworkStream(socket, ownsSocket: true);
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
     }
 }

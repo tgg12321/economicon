@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using System.IO.Pipes;
 using System.Net;
 using System.Net.Sockets;
 using NUnit.Framework;
@@ -16,6 +17,58 @@ namespace Economicon.Cli.Tests;
 /// </summary>
 public class ControlClientConnectionTests
 {
+    [Test]
+    [Category("Slow")]
+    public void Connect_ARefusedLoopbackConnection_DisposesTheSocket()
+    {
+        using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        using var listener = new TcpListener(IPAddress.Loopback, port: 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+
+        Assert.That(() => ControlClient.ConnectLoopback(socket, port), Throws.TypeOf<SocketException>());
+
+        Assert.That(socket.SafeHandle.IsClosed, Is.True);
+    }
+
+    [Test]
+    public void Connect_AnUnansweredPipe_DisposesThePipe()
+    {
+        using var pipe = new NamedPipeClientStream(".", "economicon-" + Guid.NewGuid().ToString("N"),
+            PipeDirection.InOut, PipeOptions.Asynchronous);
+
+        Assert.That(() => ControlClient.ConnectPipe(pipe, millisecondsToWait: 1), Throws.TypeOf<TimeoutException>());
+
+        Assert.That(() => pipe.Connect(1), Throws.TypeOf<ObjectDisposedException>());
+    }
+
+    [TestCase(null, "endpoint")]
+    [TestCase("", "endpoint")]
+    [TestCase("tcp://127.0.0.1:garbage", "port")]
+    [TestCase("tcp://127.0.0.1:0", "port")]
+    [TestCase("tcp://127.0.0.1:65536", "port")]
+    [TestCase("pipe://", "pipe name")]
+    [TestCase("pipe://bad/name", "pipe name")]
+    [TestCase("https://example.com:80", "endpoint")]
+    public void ConnectTo_AMalformedEndpoint_RefusesAndNamesTheField(string? endpoint, string field)
+    {
+        Assert.That(() => ControlClient.ConnectTo(endpoint!, ConnectionFile.NewToken()),
+            Throws.TypeOf<IOException>().With.Message.Contains(field));
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("YWJj")]
+    [TestCase("YWJj\r\n")]
+    [TestCase("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n")]
+    [TestCase("bad\r\nToken: injected")]
+    public void ConnectTo_AMalformedToken_RefusesBeforeConnectingAndNamesTheField(string? token)
+    {
+        Assert.That(() => ControlClient.ConnectTo("pipe://unused", token!),
+            Throws.TypeOf<IOException>().With.Message.Contains("token"));
+    }
+
     [Test]
     public void ConnectTo_ALoopbackAddress_GivesAConnectionThatSendsWithoutWaitingToBeAcknowledged()
     {

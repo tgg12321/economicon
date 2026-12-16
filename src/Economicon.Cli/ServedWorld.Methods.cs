@@ -38,6 +38,8 @@ internal sealed partial class ServedWorld
     // first grew, which is what WorldSnapshot.TakeAgain is for.
     private WorldSnapshot? _snapshot;
 
+    private string? _tickFailure;
+
     private (string Name, ControlMethod Method)[] TheMethodsOverTheRun() =>
     [
         (ServedMethods.Stop.Name, Stop),
@@ -71,6 +73,7 @@ internal sealed partial class ServedWorld
     // answered with a world that moved: the tick it is at is the tick it was asked for, or nothing changed.
     private void RunTo(in ControlRequest request, Utf8JsonWriter result)
     {
+        RefuseAfterAFailedTick();
         var tick = ControlArguments.WholeNumber(request, ServedMethods.TickToRunTo);
         if (tick < _run.TicksRun)
         {
@@ -291,14 +294,33 @@ internal sealed partial class ServedWorld
     // the world stays there (.claude/rules/visibility.md: an error says which world, tick, system and module).
     private void RunOneTick()
     {
+        RefuseAfterAFailedTick();
         if (_run.AdvanceTick())
         {
             return;
         }
 
-        var failed = _run.Errors[^1];
-        throw new InvalidOperationException(FormattableString.Invariant(
-            $"the world stopped at tick {failed.Tick}, in system '{failed.System}' of module '{failed.Module}': {failed.Message}"));
+        if (_run.BrokenRules.Count > 0)
+        {
+            _tickFailure = string.Join("; ", _run.BrokenRules.Select(failed => FormattableString.Invariant(
+                $"the world stopped at tick {failed.Tick}, breaking rule '{failed.Invariant}' in '{failed.Source}' of module '{failed.Module}': {failed.Message}")));
+        }
+        else
+        {
+            var failed = _run.Errors[^1];
+            _tickFailure = FormattableString.Invariant(
+                $"the world stopped at tick {failed.Tick}, in system '{failed.System}' of module '{failed.Module}': {failed.Message}");
+        }
+
+        RefuseAfterAFailedTick();
+    }
+
+    private void RefuseAfterAFailedTick()
+    {
+        if (_tickFailure is not null)
+        {
+            throw new InvalidOperationException(_tickFailure);
+        }
     }
 
     private void WriteWhereTheWorldIs(Utf8JsonWriter result)

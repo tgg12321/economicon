@@ -46,7 +46,7 @@ internal sealed partial class ServedWorld : IDisposable
     /// folder for clients to find.
     /// </summary>
     /// <exception cref="IOException">The listener cannot be opened.</exception>
-    public ServedWorld(ScenarioRun run, TextWriter error)
+    public ServedWorld(ScenarioRun run, TextWriter error, ControlListener? listener = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(error);
@@ -56,7 +56,7 @@ internal sealed partial class ServedWorld : IDisposable
         _methods = TheMethodsOverTheRun();
         _tokenText = ConnectionFile.NewToken();
         _token = Encoding.UTF8.GetBytes(_tokenText);
-        _listener = ControlListener.Start(PipeNamePrefix + run.Folder.RunId);
+        _listener = listener ?? ControlListener.Start(PipeNamePrefix + run.Folder.RunId);
     }
 
     /// <summary>Where clients reach this world, as the connection file says it.</summary>
@@ -236,6 +236,13 @@ internal sealed partial class ServedWorld : IDisposable
             if (!_stopping)
             {
                 _error.WriteLine($"Lost a control client: {lost.Message}");
+            }
+        }
+        finally
+        {
+            lock (_clients)
+            {
+                _connected.Remove((Thread.CurrentThread, client));
             }
         }
     }

@@ -6,6 +6,7 @@
     <!-- The loopback path is taken on Linux and macOS only, so a test on Windows reaches it through
          ControlListener.StartOnLoopback. -->
     <InternalsVisibleTo Include="Economicon.Net.Tests" />
+    <InternalsVisibleTo Include="Economicon.Cli.Tests" />
   </ItemGroup>
   <ItemGroup>
     <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt, which the package
