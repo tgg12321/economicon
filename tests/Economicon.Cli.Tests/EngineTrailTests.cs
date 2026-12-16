@@ -80,7 +80,8 @@ public class EngineTrailTests
     private static readonly string[] FloatMathFunctions =
     [
         "exp", "log", "log10", "pow", "sin", "cos", "tan", "sincos-sine", "sincos-cosine", "asin", "acos",
-        "atan2",
+        "atan2", "single-exp", "single-log", "single-log10", "single-pow", "single-sin", "single-cos",
+        "single-acos",
     ];
 
     // The IDs whose keys are a line of their own, the fixed list RandomFingerprintTests already folds with the

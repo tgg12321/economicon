@@ -27,6 +27,12 @@ public static class FloatMathRows
     // argument of one where the square root of the reduction takes everything away.
     private const double AStepOfTheUnitRangeInputs = AStepOfTheInputs / 2147483648.0;
 
+    // The float functions take the same readings narrowed to a float, which is an exact comparison of two
+    // machines' narrowing as well as of the function: the logarithms and the angles over 2^-32 to 2^31, the
+    // unit range filled, and the exponential's argument shifted three further places so the set runs from
+    // -128 to 128, past 88.7 where a float result overflows and past -104 where it underflows.
+    private const double AStepOfTheSingleExponentsInputs = AStepOfTheExponentsInputs / 8.0;
+
     /// <summary>
     /// Every function the float math library gives. FingerprintTests folds each over its own arguments; the
     /// trail folds them over the inputs every other number row is taken over, because what two machines must
@@ -71,7 +77,32 @@ public static class FloatMathRows
             "atan2",
             2,
             (left, right, _) => Bits(FMath.Atan2(left * AStepOfTheInputs, right * AStepOfTheInputs))),
+
+        .. SingleFunctions(),
+    ];
+
+    /// <summary>
+    /// The seven float functions, whose answers are the double ones narrowed once (progress.md, T7). They are
+    /// rows of their own because a machine that narrowed differently, or a call that resolved to the other
+    /// overload, would move these and leave the double rows where they are.
+    /// </summary>
+    private static TrailRow[] SingleFunctions() =>
+    [
+        new("single-exp", 1, (value, _, _) => Bits(FMath.Exp((float)(value * AStepOfTheSingleExponentsInputs)))),
+        new("single-log", 1, (value, _, _) => Bits(FMath.Log((float)(value * AStepOfTheInputs)))),
+        new("single-log10", 1, (value, _, _) => Bits(FMath.Log10((float)(value * AStepOfTheInputs)))),
+        new(
+            "single-pow",
+            2,
+            (left, right, _) => Bits(FMath.Pow(
+                (float)double.Abs(left * AStepOfTheInputs),
+                (float)(right * AStepOfTheSingleExponentsInputs)))),
+        new("single-sin", 1, (value, _, _) => Bits(FMath.Sin((float)(value * AStepOfTheInputs)))),
+        new("single-cos", 1, (value, _, _) => Bits(FMath.Cos((float)(value * AStepOfTheInputs)))),
+        new("single-acos", 1, (value, _, _) => Bits(FMath.Acos((float)(value * AStepOfTheUnitRangeInputs)))),
     ];
 
     private static string Bits(double value) => TrailRow.Hex((ulong)BitConverter.DoubleToInt64Bits(value));
+
+    private static string Bits(float value) => TrailRow.Hex((uint)BitConverter.SingleToInt32Bits(value));
 }
