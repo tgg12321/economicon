@@ -10,15 +10,18 @@ using Economicon.Core;
 namespace Economicon.Sim;
 
 /// <summary>
-/// Dense world data as struct-of-arrays: a fixed number of rows, and one plain array per column (design
-/// section 4.3). A column holds <see cref="long"/>, <see cref="Fixed64"/> or <see cref="ContentRef"/> values,
-/// the types whose bytes are eight wide and the same on every machine
-/// (work/m1-table-stores-hashing/progress.md, T1; work/m2-snapshots/progress.md, T2).
+/// Dense world data as struct-of-arrays: a fixed number of rows, and one block of values per column (design
+/// section 4.3). A column holds <see cref="long"/>, <see cref="Fixed64"/>, <see cref="ContentRef"/>, an
+/// IEEE 754 binary64 or binary32 value, or a narrow whole number (<c>int</c>, <c>uint</c>, <c>short</c>,
+/// <c>ushort</c>, <c>sbyte</c>, <c>byte</c>): the types whose bytes mean the same on every machine
+/// (work/m1-table-stores-hashing/progress.md, T1; work/m2-tier-a-stores/progress.md, T2).
 /// </summary>
 /// <remarks>
 /// Its byte form, version 1, every number little-endian: the version (4 bytes), the column count (4), the
 /// row count (8), one type code per column, zero bytes up to a multiple of 8, then each column's values in
-/// row order as they are in memory. The store's ID is not in it.
+/// row order as they are in memory, one block straight after the one before it. A value takes as many bytes
+/// as its type is wide, so the code in the header says both what a column holds and how long its block is.
+/// The store's ID is not in it.
 /// </remarks>
 public sealed partial class TableStore : IStateStore, IWorldStore
 {
@@ -27,18 +30,20 @@ public sealed partial class TableStore : IStateStore, IWorldStore
     private const int RowCountOffset = 8;
     private const int TypeCodesOffset = 16;
 
-    // Every column block starts at a multiple of this, so a reader can map a block straight into an array.
+    // The header is padded to a multiple of this, so the first column block starts where a value of the
+    // widest type would want to be.
     private const int BlockAlignment = 8;
 
-    // What one value of any column type takes: the types a column holds are the eight-byte ones.
-    private const int ValueBytes = 8;
-
-    private const byte LongCode = 1;
-    private const byte Fixed64Code = 2;
-    private const byte ContentRefCode = 3;
-
     private readonly Type[] _columnTypes;
-    private readonly Array[] _columns;
+    private readonly byte[] _columnCodes;
+
+    // A column is its values' bytes, reinterpreted at the column's own width wherever they are read: the
+    // engine never names the IEEE 754 types, and a new column type costs no new array type
+    // (work/m2-tier-a-stores/progress.md, T1).
+    private readonly byte[][] _columns;
+
+    // What one row of the table takes across its columns, which is what the form spends on every row.
+    private readonly long _rowBytes;
 
     // The form's header. The row count and the columns never change, so neither does it.
     private readonly byte[] _header;
@@ -120,13 +125,18 @@ public sealed partial class TableStore : IStateStore, IWorldStore
         RowCount = rowCount;
         Shape = shape;
         _columnTypes = columnTypes.ToArray();
-        _columns = new Array[_columnTypes.Length];
+        _columnCodes = new byte[_columnTypes.Length];
+        _columns = new byte[_columnTypes.Length][];
         for (var column = 0; column < _columns.Length; column++)
         {
-            _columns[column] = NewColumn(_columnTypes[column], rowCount) ?? throw new ArgumentException(
+            var code = CodeOf(_columnTypes[column]) ?? throw new ArgumentException(
                 FormattableString.Invariant(
-                    $"Table store '{id}' cannot have a column of {_columnTypes[column]} (column {column}): a column holds {typeof(long)}, {typeof(Fixed64)} or {typeof(ContentRef)}."),
+                    $"Table store '{id}' cannot have a column of {_columnTypes[column]} (column {column}): a column holds {TheTypesAColumnHolds()}."),
                 nameof(columnTypes));
+            var width = WidthOf(code);
+            _columnCodes[column] = code;
+            _columns[column] = NewColumn(id, rowCount, width);
+            _rowBytes += width;
         }
 
         _header = Header();
@@ -257,20 +267,21 @@ public sealed partial class TableStore : IStateStore, IWorldStore
         }
     }
 
-    // Null for a type that is not on the list. One array per column, exactly as long as the table has rows.
-    private static Array? NewColumn(Type type, int rowCount)
+    // One block of bytes per column, exactly the table's rows at the column's own width. A column is its
+    // bytes, so a table of more rows than one array holds bytes is refused here rather than handing out a
+    // column short of its rows.
+    private static byte[] NewColumn(NamespacedId id, int rowCount, int width)
     {
-        if (type == typeof(long))
+        var bytes = (long)rowCount * width;
+        if (bytes > Array.MaxLength)
         {
-            return new long[rowCount];
+            throw new ArgumentOutOfRangeException(
+                nameof(rowCount),
+                FormattableString.Invariant(
+                    $"Table store '{id}' cannot have {rowCount} rows of {width}-byte values: that column would be {bytes} bytes and no column holds more than {Array.MaxLength}."));
         }
 
-        if (type == typeof(Fixed64))
-        {
-            return new Fixed64[rowCount];
-        }
-
-        return type == typeof(ContentRef) ? new ContentRef[rowCount] : null;
+        return new byte[bytes];
     }
 
     // The header in front of the columns: the fixed fields, a type code per column, then zeros up to the
@@ -286,30 +297,17 @@ public sealed partial class TableStore : IStateStore, IWorldStore
         BinaryPrimitives.WriteUInt64LittleEndian(header.AsSpan(RowCountOffset), (ulong)RowCount);
         for (var column = 0; column < _columns.Length; column++)
         {
-            header[TypeCodesOffset + column] = CodeOf(_columnTypes[column]);
+            header[TypeCodesOffset + column] = _columnCodes[column];
         }
 
         return header;
     }
 
-    private static byte CodeOf(Type columnType) =>
-        columnType == typeof(long) ? LongCode : columnType == typeof(Fixed64) ? Fixed64Code : ContentRefCode;
-
     // A column's block of the form: its values' bytes as they are in memory.
     private ReadOnlySpan<byte> Block(int column) => MutableBlock(column);
 
     // The same block to write, which is where a column's values are read back into.
-    private Span<byte> MutableBlock(int column)
-    {
-        if (_columnTypes[column] == typeof(long))
-        {
-            return MemoryMarshal.AsBytes(((long[])_columns[column]).AsSpan());
-        }
-
-        return _columnTypes[column] == typeof(Fixed64)
-            ? MemoryMarshal.AsBytes(((Fixed64[])_columns[column]).AsSpan())
-            : MemoryMarshal.AsBytes(((ContentRef[])_columns[column]).AsSpan());
-    }
+    private Span<byte> MutableBlock(int column) => _columns[column];
 
     /// <summary>
     /// The type the values of a column are, for whatever has to pick which kind of read to make before it
@@ -328,11 +326,12 @@ public sealed partial class TableStore : IStateStore, IWorldStore
         return _columnTypes[column];
     }
 
-    private T[] Column<T>(int column)
+    private Span<T> Column<T>(int column)
         where T : unmanaged
     {
-        // Compared, not left to the cast: the runtime lets a long[] pass a cast to ulong[], which would hand a
-        // column out as a type that is not on the list (work/m1-table-stores-hashing/progress.md, T2).
+        // Compared, not left to the reinterpretation: a column's bytes read as any type of that width, which
+        // would hand a fractional column out as whole numbers or a signed one as unsigned
+        // (work/m1-table-stores-hashing/progress.md, T2).
         if (ColumnTypeAt(column) != typeof(T))
         {
             throw new ArgumentException(
@@ -341,6 +340,6 @@ public sealed partial class TableStore : IStateStore, IWorldStore
                 nameof(column));
         }
 
-        return (T[])_columns[column];
+        return MemoryMarshal.Cast<byte, T>(_columns[column].AsSpan());
     }
 }

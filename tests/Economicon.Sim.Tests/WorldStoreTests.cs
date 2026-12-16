@@ -95,11 +95,11 @@ public class WorldStoreTests
     public void Build_WithATableStoreOfAColumnTypeNotOnTheList_FailsNamingTheModuleTheStoreAndTheType()
     {
         using var host = new WorldHost();
-        var builder = host.Builder([new LedgerModule("a:bank", Ledger, Rows, [typeof(long), typeof(int)])]);
+        var builder = host.Builder([new LedgerModule("a:bank", Ledger, Rows, [typeof(long), typeof(ulong)])]);
 
         var failure = Assert.Throws<WorldLoadException>(() => builder.Build());
 
         Assert.That(failure.Message, Does.Contain("'a:bank'").And.Contain("'a:ledger'")
-            .And.Contain(typeof(int).ToString()));
+            .And.Contain(typeof(ulong).ToString()));
     }
 }

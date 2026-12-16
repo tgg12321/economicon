@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Content;
 using Economicon.Core;
 
 namespace Economicon.Sim;
@@ -62,11 +61,12 @@ public sealed partial class TableStore
         _check?.Restoring(Id);
         RefuseAFormOfAnotherLength(storeByteCount);
         ReadTheHeaderThrough(bytes);
+        var at = (long)_header.Length;
         for (var column = 0; column < _columns.Length; column++)
         {
-            bytes(
-                _header.Length + ((((long)column * RowCount) + from) * ValueBytes),
-                MutableBlock(column).Slice(from * ValueBytes, count * ValueBytes));
+            var width = WidthOf(_columnCodes[column]);
+            bytes(at + ((long)from * width), MutableBlock(column).Slice(from * width, count * width));
+            at += (long)RowCount * width;
         }
 
         _writtenSinceItsLastHash = true;
@@ -109,8 +109,8 @@ public sealed partial class TableStore
         ReadHeader(ref reader, header.Length);
     }
 
-    // How many bytes a table of this shape writes: the header, then every column's values.
-    private long FormBytes() => _header.Length + ((long)_columns.Length * RowCount * ValueBytes);
+    // How many bytes a table of this shape writes: the header, then every column's values at its own width.
+    private long FormBytes() => _header.Length + (RowCount * _rowBytes);
 
     private void ReadHeader(ref ByteReader reader, int length)
     {
@@ -193,15 +193,13 @@ public sealed partial class TableStore
         var types = ColumnTypesIn(id, ref reader, columns, bytes.Length);
 
         // The whole form's length before any column is allocated, for the reason the column count is
-        // bounded: a row count is only as good as the values that follow it. The first comparison is what
-        // keeps the second from overflowing on a row count these bytes could never hold.
+        // bounded: a row count is only as good as the values that follow it. A row is at most the widest
+        // value of every column the count allows, so the product is a long and cannot overflow.
         var header = HeaderBytes(types.Length);
-        var values = (long)rows * types.Length;
-        if (values > (bytes.Length - header) / ValueBytes
-            || header + (values * ValueBytes) != bytes.Length)
+        if (header + ((long)rows * RowBytesOf(types)) != bytes.Length)
         {
             throw ByteForm.Refused(id, RowCountOffset, "TableStore.RowCount", FormattableString.Invariant(
-                $"these bytes name {types.Length} columns of {rows} rows, and a table of those writes more bytes than these {bytes.Length}"));
+                $"these bytes name {types.Length} columns of {rows} rows, and a table of those writes a form of another length than these {bytes.Length} bytes"));
         }
 
         var table = new TableStore(id, (int)rows, types);
@@ -218,7 +216,7 @@ public sealed partial class TableStore
             var code = reader.ReadByte("TableStore.ColumnType");
             types[column] = TypeOf(code) ?? throw ByteForm.Refused(
                 id, TypeCodesOffset + column, "TableStore.ColumnType", FormattableString.Invariant(
-                    $"type code {code} is not one a column holds: {LongCode} is {typeof(long)}, {Fixed64Code} is {typeof(Fixed64)}, {ContentRefCode} is {typeof(ContentRef)}"));
+                    $"type code {code} is not one a column holds: codes {LongCode} to {LastCode} are {TheTypesAColumnHolds()}, in that order"));
         }
 
         ByteForm.ReadTheZerosAfter(
@@ -226,12 +224,15 @@ public sealed partial class TableStore
         return types;
     }
 
-    // The inverse of CodeOf: null for a code that is no column type's.
-    private static Type? TypeOf(byte code) => code switch
+    // What one row of a table of these columns takes, which is what every row of its form takes.
+    private static long RowBytesOf(Type[] types)
     {
-        LongCode => typeof(long),
-        Fixed64Code => typeof(Fixed64),
-        ContentRefCode => typeof(ContentRef),
-        _ => null,
-    };
+        long rowBytes = 0;
+        foreach (var type in types)
+        {
+            rowBytes += WidthOf(CodeOf(type)!.Value);
+        }
+
+        return rowBytes;
+    }
 }
