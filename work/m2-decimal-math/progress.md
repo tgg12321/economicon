@@ -1700,3 +1700,11 @@ request. If macOS keeps missing out, that becomes a finding at finish, with this
 
 **For the summary:** the owner should know that the last run's red mark is a cloud machine that never got a
 turn, not a failure of the work, and that three of the four machine kinds agreed exactly.
+
+## Accuracy reference fixes (orchestrator + Codex run 20261216-045735-dmath-testfix3, 2026-12-16)
+- Real division and square root mark inexactness by OR-ing a sticky bit below the guard and round bits instead of
+  adding one (adding could carry into the rounding bits). Regression tests in RealTests.
+- The Pow extreme-base reference checks now use square roots, not the same exp/log the reference Pow uses.
+- An infinite result counts as correct only at or past the overflow midpoint (2^1024 - 2^970 for double,
+  2^128 - 2^103 for float); FMath.Pow(0x4CBBDB8CDADBE120, 5) correctly returns MaxValue.
+- FloatMath tests 458/458, quick check green.

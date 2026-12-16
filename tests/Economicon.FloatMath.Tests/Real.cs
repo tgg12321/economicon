@@ -168,16 +168,18 @@ internal readonly struct Real : IEquatable<Real>, IComparable<Real>
             return Zero;
         }
 
-        // Shifting the numerator first leaves the quotient at least WidestAlignment bits wide, so rounding it
-        // to Bits sees a guard and a round bit; the remainder becomes the sticky bit.
-        var numerator = left.Significand << WidestAlignment;
+        // The ratio of normalized magnitudes is greater than one half, so Bits + 3 leaves at least
+        // three discarded bits: guard, round and sticky. The sticky bit must not carry into the others.
+        var widening = WidestAlignment + 1;
+        var numerator = left.Significand << widening;
         var quotient = BigInteger.DivRem(numerator, right.Significand, out var remainder);
         if (!remainder.IsZero)
         {
-            quotient += quotient.Sign;
+            var magnitude = BigInteger.Abs(quotient) | BigInteger.One;
+            quotient = quotient.Sign < 0 ? -magnitude : magnitude;
         }
 
-        return Normalized(quotient, left.Exponent - right.Exponent - WidestAlignment);
+        return Normalized(quotient, left.Exponent - right.Exponent - widening);
     }
 
     public static bool operator ==(Real left, Real right) => left.Equals(right);
@@ -210,9 +212,9 @@ internal readonly struct Real : IEquatable<Real>, IComparable<Real>
             return Zero;
         }
 
-        // Halving the exponent needs it even; widening the radicand by Bits + 4 bits leaves the root wide
-        // enough to round to Bits with a guard and a round bit.
-        var widening = Bits + 4;
+        // Halving the exponent needs it even; Bits + 6 leaves the root at least Bits + 3 bits wide,
+        // so the sticky bit sits below both the guard and the round bit.
+        var widening = Bits + 6;
         if (((value.Exponent - widening) & 1) != 0)
         {
             widening++;
@@ -222,7 +224,7 @@ internal readonly struct Real : IEquatable<Real>, IComparable<Real>
         var root = IntegerSquareRoot(radicand);
         if (root * root != radicand)
         {
-            root += BigInteger.One;
+            root |= BigInteger.One;
         }
 
         return Normalized(root, (value.Exponent - widening) / 2);

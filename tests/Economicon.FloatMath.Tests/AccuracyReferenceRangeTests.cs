@@ -37,10 +37,11 @@ public class AccuracyReferenceRangeTests
     [TestCase(5e-324, 0.5)]
     [TestCase(1.7976931348623157e308, 0.5)]
     [TestCase(5e-324, -0.25)]
-    public void Pow_OfABaseAtTheEndsOfWhatADoubleHolds_IsTheExponentialOfTheProduct(double x, double y)
+    public void Pow_OfABaseAtTheEndsOfWhatADoubleHolds_AgreesWithSquareRoots(double x, double y)
     {
-        var expected = AccuracyReference.Exponential(
-            Real.FromDouble(y) * AccuracyReference.Logarithm(Real.FromDouble(x)));
+        // Square roots give an independent answer without repeating Pow's logarithm and exponential.
+        var root = Real.Sqrt(Real.FromDouble(x));
+        var expected = y == 0.5 ? root : Real.One / Real.Sqrt(root);
 
         Assert.That(AccuracyReference.ErrorInLastBits(AccuracyReference.Pow(x, y), expected),
             Is.LessThanOrEqualTo(AccuracyReference.Uncertainty));

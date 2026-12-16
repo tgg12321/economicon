@@ -28,7 +28,37 @@ public class AccuracyTests
     /// <summary>An error no measurement gives, for an answer at the wrong end of the range altogether.</summary>
     private const double PastCounting = double.PositiveInfinity;
 
-    private static readonly Real LargestFinite = Real.FromDouble(double.MaxValue);
+    // At the midpoint above MaxValue, ties round to the next binade and overflow.
+    private static readonly Real OverflowThreshold =
+        Real.One.ScaleByPowerOfTwo(1024) - Real.One.ScaleByPowerOfTwo(970);
+
+    [TestCase(1)]
+    [TestCase(-1)]
+    public void ErrorOfAPower_OfInfinity_IsAcceptedOnlyAtTheOverflowThreshold(int sign)
+    {
+        var infinity = sign > 0 ? double.PositiveInfinity : double.NegativeInfinity;
+        var direction = Real.FromInteger(sign);
+        var below = OverflowThreshold - Real.One.ScaleByPowerOfTwo(969);
+        var above = OverflowThreshold + Real.One.ScaleByPowerOfTwo(969);
+
+        Assert.That(ErrorOfAPower(infinity, below * direction), Is.EqualTo(PastCounting));
+        Assert.That(ErrorOfAPower(infinity, OverflowThreshold * direction), Is.Zero);
+        Assert.That(ErrorOfAPower(infinity, above * direction), Is.Zero);
+        Assert.That(ErrorOfAPower(-infinity, OverflowThreshold * direction), Is.EqualTo(PastCounting));
+    }
+
+    [Test]
+    public void ErrorOfAPower_OfInfinityBelowTheOverflowThreshold_RejectsTheFifthPower()
+    {
+        var x = Real.FromDouble(BitConverter.Int64BitsToDouble(0x4CBBDB8CDADBE120));
+        // Five 53-bit factors fit exactly in Real, independently of the transcendental reference.
+        var reference = x * x * x * x * x;
+
+        Assert.That(reference > Real.FromDouble(double.MaxValue), Is.True);
+        Assert.That(reference < OverflowThreshold, Is.True);
+        Assert.That(reference.ToDouble(), Is.EqualTo(double.MaxValue));
+        Assert.That(ErrorOfAPower(double.PositiveInfinity, reference), Is.EqualTo(PastCounting));
+    }
 
     [Test]
     public void Exp_OverASampleOfArguments_IsWithinOneLastPlace() =>
@@ -271,8 +301,9 @@ public class AccuracyTests
 
         if (!double.IsFinite(result))
         {
-            // Just under two to the 1024 an infinite result is still the nearest answer there is.
-            return reference.Abs() >= LargestFinite && double.IsNegative(result) == negative ? 0.0 : PastCounting;
+            // Infinity is nearest only from the midpoint above MaxValue onwards.
+            return double.IsInfinity(result) && reference.Abs() >= OverflowThreshold
+                && double.IsNegative(result) == negative ? 0.0 : PastCounting;
         }
 
         return AccuracyReference.ErrorInUlps(result, reference).Abs().ToDouble();

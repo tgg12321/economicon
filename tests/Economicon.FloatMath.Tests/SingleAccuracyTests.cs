@@ -29,7 +29,24 @@ public class SingleAccuracyTests
     /// <summary>An error no measurement gives, for an answer at the wrong end of the range altogether.</summary>
     private const double PastCounting = double.PositiveInfinity;
 
-    private static readonly Real LargestFinite = Real.FromSingle(float.MaxValue);
+    // At the midpoint above MaxValue, ties round to the next binade and overflow.
+    private static readonly Real OverflowThreshold =
+        Real.One.ScaleByPowerOfTwo(128) - Real.One.ScaleByPowerOfTwo(103);
+
+    [TestCase(1)]
+    [TestCase(-1)]
+    public void ErrorOfAPower_OfInfinity_IsAcceptedOnlyAtTheOverflowThreshold(int sign)
+    {
+        var infinity = sign > 0 ? float.PositiveInfinity : float.NegativeInfinity;
+        var direction = Real.FromInteger(sign);
+        var below = OverflowThreshold - Real.One.ScaleByPowerOfTwo(102);
+        var above = OverflowThreshold + Real.One.ScaleByPowerOfTwo(102);
+
+        Assert.That(ErrorOfAPower(infinity, below * direction), Is.EqualTo(PastCounting));
+        Assert.That(ErrorOfAPower(infinity, OverflowThreshold * direction), Is.Zero);
+        Assert.That(ErrorOfAPower(infinity, above * direction), Is.Zero);
+        Assert.That(ErrorOfAPower(-infinity, OverflowThreshold * direction), Is.EqualTo(PastCounting));
+    }
 
     [Test]
     public void Exp_OverASampleOfArguments_IsWithinOneLastPlace() =>
@@ -175,8 +192,9 @@ public class SingleAccuracyTests
 
         if (!float.IsFinite(result))
         {
-            // A true value in range that came out infinite is only right where rounding up reaches the end.
-            return reference.Abs() >= LargestFinite && float.IsNegative(result) == negative
+            // Infinity is nearest only from the midpoint above MaxValue onwards.
+            return float.IsInfinity(result) && reference.Abs() >= OverflowThreshold
+                && float.IsNegative(result) == negative
                 ? 0.0
                 : PastCounting;
         }

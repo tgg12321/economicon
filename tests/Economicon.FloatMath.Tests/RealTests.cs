@@ -94,6 +94,21 @@ public class RealTests
             Is.LessThan(0));
     }
 
+    [TestCase(1, 1)]
+    [TestCase(-1, 1)]
+    [TestCase(1, -1)]
+    [TestCase(-1, -1)]
+    public void Division_WithAnOddTruncatedQuotient_DoesNotCarryTheStickyBit(int leftSign, int rightSign)
+    {
+        var numerator = BigInteger.One << (Real.Bits - 1);
+        var denominator = 9 * ((BigInteger.One << (Real.Bits - 4)) + 1);
+        // Exact rational rounding gives this significand; incrementing the sticky bit rounds one too high.
+        var expected = ((BigInteger.One << (Real.Bits + 3)) / 9) - 14;
+        var quotient = Real.FromScaled(leftSign * numerator, 0) / Real.FromScaled(rightSign * denominator, 0);
+
+        Assert.That(quotient, Is.EqualTo(Real.FromScaled(leftSign * rightSign * expected, -Real.Bits)));
+    }
+
     [Test]
     public void Division_ByZero_Refuses()
     {
@@ -116,6 +131,18 @@ public class RealTests
 
         Assert.That((square - Real.FromInteger(2)).Abs().CompareTo(Real.FromInteger(2).ScaleByPowerOfTwo(-Real.Bits + 2)),
             Is.LessThan(0));
+    }
+
+    [Test]
+    public void Sqrt_WithAnOddTruncatedRoot_DoesNotCarryTheStickyBit()
+    {
+        var radicand = (BigInteger.One << (Real.Bits - 1)) + 8;
+        // Comparing the squared rounding midpoints with the exact radicand gives this nearest root.
+        var expected = BigInteger.Parse(
+            "1510370917626229192656131765650051598258818640063025169853477724877920162725057355477940086285001",
+            System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.That(Real.Sqrt(Real.FromScaled(radicand, 0)), Is.EqualTo(Real.FromScaled(expected, -160)));
     }
 
     [Test]
