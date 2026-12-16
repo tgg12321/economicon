@@ -9,12 +9,15 @@ namespace Economicon.Quality.Tests;
 /// </summary>
 internal static class EngineSources
 {
-    public static IReadOnlyList<string> Declaring(string project, string[] declarations) =>
+    /// <summary>Every C# file of <paramref name="project"/>, in path order.</summary>
+    public static IReadOnlyList<string> Of(string project) =>
         [.. Directory
             .EnumerateFiles(Path.Combine(Worktree.Root, "src", project), "*.cs", SearchOption.AllDirectories)
-            .Where(path => Declares(File.ReadAllText(path), declarations))
             .Select(RepoPathOf)
             .Order(StringComparer.Ordinal)];
+
+    public static IReadOnlyList<string> Declaring(string project, string[] declarations) =>
+        [.. Of(project).Where(path => Declares(Text(path), declarations))];
 
     public static string Text(string repoPath) => File.ReadAllText(Path.Combine(Worktree.Root, repoPath));
 
