@@ -238,8 +238,9 @@ would be and the limit (`Construct_WithMoreRowsThanOneColumnsBytesFitIn_IsRefuse
 `OfTheFormIn` counts the rows these bytes hold by dividing, not by multiplying the row count by the row width:
 crafted bytes can name enough wide columns and enough rows for that product to overflow a `long` and land on
 the form's length by chance. (The old two-comparison guard did the same job for one fixed width; the first
-version of this change dropped it, and reading the diff found it.) No test: reaching the overflow needs a
-header naming over 500 million columns, so the input alone is over 500 MB — the check is structural.
+version of this change dropped it, and reading the diff found it.) The overflow half of the guard needs a
+header naming over 500 million columns, so an input that reaches it is over 500 MB; the ordinary quotient
+mismatch is reached by a 48-byte input and is tested by T11.
 
 ### Evidence
 
@@ -1043,3 +1044,59 @@ a baseline or loosening that budget is the owner's call, so nothing was changed;
   budgets (5,749,600 ns against 4,800,000 ns; 11,557,200 ns against 6,900,000 ns) while the suite still
   reported 0 failures. A paired run reports broken budgets without failing on them; whether a budget broken
   during an `--against` run should fail is worth deciding.
+
+## 2026-12-16 - Adversary round 1
+
+**Verdict:** FIX FIRST — one finding, everything else held.
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` on `76132a53`: GREEN in 1,072.4s (build 42.0s, tests 1,026.2s,
+guard scan 4.2s), 11 notes for review, each with a reason in an earlier entry. The adversary's own full check in
+a detached worktree agreed and traced every note to its reason.
+
+### The finding (becomes T11)
+
+**Untested:** the whole-form-length check in `TableStore.OfTheFormIn`
+(`src/Economicon.Sim/TableStore.ReadBack.cs:200-208`), which this goal rewrote, has no test. Mutating `||` to
+`&&` on line 204 leaves the fast check green. The reason this entry gave for having no test (below, *Boundary: a
+column's bytes, not its rows*) was wrong: the overflow half of the guard does need a header naming over 500
+million columns, but the ordinary quotient mismatch — bytes whose value block divides evenly by the row width
+while naming a different row count — is reached by a 48-byte input. With the mutation, such bytes fall through
+to `new TableStore(id, (int)rows, types)`, so a crafted 48-byte save naming 2,000,000,000 rows of one `long`
+column allocates about 16 GB before `ReadBytes` can refuse. `OfTheFormIn` is reached from the public store
+migration path (`src/Economicon.Sim/StoreVersions.cs:187`) on untrusted save bytes, which the *Saves* item uses,
+so this is a task, not a follow-up. The wrong sentence in the T2 entry is corrected in this session; the test
+itself is T11.
+
+### Follow-ups the adversary noticed (not tasks)
+
+- `world:watch` refuses any field holding decimal numbers ("a watch cannot print"), already a follow-up at the
+  T7 entry. A visible gap in the goal's own visibility story, but no *Done when* item asks for it.
+- `DecimalFieldImage` (114 lines) and `DecimalNumberPrinter` (21 lines) are `internal` to `Economicon.Cli`, so a
+  game repo on the public API alone reimplements both seams to picture or print its own decimal state (A2, A3).
+- Both tier A systems (`DecimalLoadModule`, `ErosionSystem`) do their decimal arithmetic in plain single-threaded
+  loops, so no committed test runs decimal arithmetic through chunked or parallel jobs. The *Done when* wording
+  is met by `AuthorityModDecimalTests` at 8 threads; decimal work inside a chunked job is worth its own test
+  when a real tier A system needs one.
+- The engine decimal-load module's grid size (32x32) and its five rate constants are `internal const` C#, not
+  data a pack can patch. Fine for a demonstration module — a mod adds its own module rather than retuning this
+  one — but it is not the moddability rule's "content lives in data".
+- `StoredValue.OfAWiderDecimalNumber`/`OfANarrowerDecimalNumber` emit the caller's text with
+  `WriteRawValue(..., skipInputValidation: true)`, so a host printer returning e.g. `ToString("N2")` would
+  silently produce malformed JSON. Nothing in the repo reaches it (the CLI printer is correct).
+- Tier A equality between JIT and the build games ship as is deliberately untested: the single-machine scenario
+  folder is excluded from the record-then-replay-under-AOT sweep (design-sanctioned), so an AOT-only divergence
+  in the new tier A code would not be caught here.
+
+### Probes that held
+
+Every `[waits: ...]` dependency is an ancestor of head on `origin/main` and each dependent item is really
+exercised. No existing golden, recorded hash or baseline changed (the two goldens are new files); no package
+version, process file, `quality/` list or `goal.md` touched. Twelve other targeted mutations were all caught
+(signed type codes, `MustPrintWhatItReads`, `Component.HoldsDecimalNumbers`, shortest round-trip text, per-column
+byte widths, NaN in the image range, the single-machine refusal, the `Array.MaxLength` column bound, quoting of
+NaN and the infinities, NaN against infinite cell counts). `econ bench engine --against 5e3982d7` on an idle
+machine: 42 passed, 0 failed, `engine:hash-load` medianRatio 0.970 and 0 bytes allocated. At four times the
+tested size (4 columns x 4,000,000 rows, Release, 60 passes) hashing stays linear in bytes with max/median 1.23
+and 0 bytes allocated, decimal about 3% faster than the same bytes of `long`. `econ run` at 1, 2, 8 and 15
+threads gave one identical hash trail, and replaying the 8-thread recording compared 5 checkpoints with no
+differing tick.

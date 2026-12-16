@@ -141,6 +141,19 @@
       "depends": ["T4", "T9"],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Test the whole-form-length refusal that guards a table read from untrusted bytes",
+      "acceptance": [
+        "A test reads bytes whose value block divides evenly by the row width but names a different row count (a 48-byte form of one `long` column written for 2 rows, its row count overwritten with 1) and asserts `TableStore.OfTheFormIn` refuses them with `What` of `TableStore.RowCount`, so the refusal happens before a table of that many rows is allocated for; the adversary's `OfTheFormIn_BytesNamingFewerRowsThanTheyHold_IsRefusedNamingTheRowCount` probe is the starting point.",
+        "A second case covers the other direction: a header naming a huge row count with few value bytes is refused from `TableStore.RowCount` rather than by an allocation.",
+        "Both tests fail when the guard's `||` on `src/Economicon.Sim/TableStore.ReadBack.cs:204` is mutated to `&&`, and the fast check is green with them in; the mutation and the failure are quoted in progress.md.",
+        "progress.md's T2 entry no longer claims the quotient mismatch is unreachable (corrected in the round 1 session) and the T11 entry records what the guard protects: `OfTheFormIn` is reached from the public store migration path on untrusted save bytes."
+      ],
+      "depends": ["T2", "T8"],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
