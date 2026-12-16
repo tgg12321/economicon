@@ -67,17 +67,25 @@ internal sealed class Save
     /// <exception cref="ByteFormatException">
     /// The bytes are not a save this build reads, or they are not a save of this world.
     /// </exception>
-    internal static Save ReadInto(ReadOnlySpan<byte> bytes, SaveReadLimits limits, World into)
+    internal static Save ReadInto(
+        ReadOnlySpan<byte> bytes,
+        SaveReadLimits limits,
+        World into,
+        SaveProgressCounter? progress = null)
     {
         var reader = new ByteReader(bytes);
         var metadata = SaveMetadata.ReadFrom(ref reader, limits);
         RefuseASaveOfOtherModules(metadata, into);
-        return TheRestOf(metadata, ref reader, limits);
+        return TheRestOf(metadata, ref reader, limits, progress);
     }
 
-    private static Save TheRestOf(SaveMetadata metadata, ref ByteReader reader, SaveReadLimits limits)
+    private static Save TheRestOf(
+        SaveMetadata metadata,
+        ref ByteReader reader,
+        SaveReadLimits limits,
+        SaveProgressCounter? progress = null)
     {
-        var chunks = ChunksIn(ref reader, limits);
+        var chunks = ChunksIn(ref reader, limits, progress);
         var world = SavedWorld.ReadFrom(
             new MemoryStream(chunks.Snapshot, writable: false),
             limits.MaxChunkBytes,
@@ -208,16 +216,22 @@ internal sealed class Save
 
     // Two passes over the chunks: the first adds up what the snapshot comes to, so the array it is copied
     // into is made at its exact size and nothing grows by doubling while a save of any size is read.
-    private static SaveChunks ChunksIn(ref ByteReader reader, SaveReadLimits limits)
+    private static SaveChunks ChunksIn(ref ByteReader reader, SaveReadLimits limits, SaveProgressCounter? progress)
     {
         var maxChunkBytes = limits.MaxChunkBytes;
-        var snapshot = new byte[SnapshotBytesIn(reader, maxChunkBytes)];
+        var counted = SnapshotBytesIn(reader, maxChunkBytes);
+        progress?.AlsoHolds(totalBytes: 0, counted.ChunkCount);
+        var snapshot = new byte[counted.SnapshotBytes];
         var written = 0;
         SaveSession? session = null;
         while (reader.Remaining > 0)
         {
             var kind = reader.ReadByte("chunk kind");
             var bytes = reader.ReadBlock("chunk", maxChunkBytes);
+
+            // The chunk's bytes were counted as the file was read in, so a chunk taken apart here adds a
+            // chunk and no bytes: counting them twice would put the bytes done past the save's own.
+            progress?.DidAChunk(bytes: 0);
             if (kind == SaveFormat.SnapshotChunk)
             {
                 bytes.CopyTo(snapshot.AsSpan(written));
@@ -232,20 +246,22 @@ internal sealed class Save
         return new SaveChunks(snapshot, session);
     }
 
-    private static int SnapshotBytesIn(ByteReader reader, int maxChunkBytes)
+    private static (int SnapshotBytes, int ChunkCount) SnapshotBytesIn(ByteReader reader, int maxChunkBytes)
     {
         var bytes = 0;
+        var chunks = 0;
         while (reader.Remaining > 0)
         {
             var kind = reader.ReadByte("chunk kind");
             var chunk = reader.ReadBlock("chunk", maxChunkBytes);
+            chunks++;
             if (kind == SaveFormat.SnapshotChunk)
             {
                 bytes += chunk.Length;
             }
         }
 
-        return bytes;
+        return (bytes, chunks);
     }
 
     private static SaveSession SessionIn(ReadOnlySpan<byte> bytes, SaveReadLimits limits)

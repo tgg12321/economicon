@@ -79,7 +79,7 @@ public class BackgroundSaveTests
     }
 
     [Test]
-    public void Progress_ReadWhileASaveIsWritten_RisesToTheSavesOwnByteCount()
+    public void Progress_ReadWhileASaveIsWritten_RisesToTheSavesOwnBytesAndChunks()
     {
         using var host = new SnapshotHost();
         var world = Advanced(host, FewTicks);
@@ -99,10 +99,15 @@ public class BackgroundSaveTests
             Assert.That(seen.Select(progress => progress.DoneBytes), Is.Ordered, "the bytes done only rise");
             Assert.That(seen[0].DoneBytes, Is.Zero, "nothing done at the first write");
             Assert.That(seen[^1].DoneBytes, Is.GreaterThan(0), "something done at the last write");
+            Assert.That(seen.Select(progress => progress.DoneChunks), Is.Ordered, "the chunks done only rise");
             Assert.That(
                 writer.Progress,
-                Is.EqualTo(new SaveProgress(read.Summary().UncompressedByteCount, read.Summary().UncompressedByteCount)),
-                "the finished save's progress is its own uncompressed byte count, done in full");
+                Is.EqualTo(new SaveProgress(
+                    read.Summary().UncompressedByteCount,
+                    read.Summary().UncompressedByteCount,
+                    read.Summary().ChunkCount,
+                    read.Summary().ChunkCount)),
+                "the finished save's progress is its own uncompressed bytes and chunks, done in full");
         });
     }
 

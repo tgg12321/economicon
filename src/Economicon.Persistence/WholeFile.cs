@@ -27,8 +27,12 @@ internal static class WholeFile
     /// <param name="input">Where the bytes are read from.</param>
     /// <param name="maxBytes">The most bytes the file may hold.</param>
     /// <param name="what">What the file is, for the refusal's message.</param>
+    /// <param name="progress">
+    /// What the bytes copied in are counted into as each read arrives, or null where nobody is watching the
+    /// read go by.
+    /// </param>
     /// <exception cref="ByteFormatException">The input holds more than <paramref name="maxBytes"/> bytes.</exception>
-    internal static MemoryStream Of(Stream input, int maxBytes, string what)
+    internal static MemoryStream Of(Stream input, int maxBytes, string what, SaveProgressCounter? progress = null)
     {
         var reported = input.CanSeek ? input.Length : 0;
         var whole = new MemoryStream(reported > 0 && reported <= maxBytes ? (int)reported : 0);
@@ -52,6 +56,7 @@ internal static class WholeFile
                 }
 
                 whole.Write(chunk, 0, read);
+                progress?.Did(read);
             }
         }
         finally

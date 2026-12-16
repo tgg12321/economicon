@@ -435,6 +435,7 @@ Economicon.Sim.WatchedChange.Watched.get -> Economicon.Core.StateQuery
 Economicon.Sim.WatchedChange.WatchedChange() -> void
 Economicon.Sim.World
 Economicon.Sim.World.Advance() -> void
+Economicon.Sim.World.CheckARestoreFrom(Economicon.Sim.ISavedWorldState! saved, System.ReadOnlySpan<int> savedStoreVersions) -> void
 Economicon.Sim.World.CheckInterval.get -> int
 Economicon.Sim.World.CheckpointInterval.get -> int
 Economicon.Sim.World.ChecksRun.get -> long
@@ -475,6 +476,7 @@ Economicon.Sim.World.QueuedCommandCount.get -> int
 Economicon.Sim.World.RejectedCommandCount.get -> int
 Economicon.Sim.World.Restore(Economicon.Sim.ISavedWorldState! saved) -> void
 Economicon.Sim.World.Restore(Economicon.Sim.ISavedWorldState! saved, System.ReadOnlySpan<int> savedStoreVersions) -> void
+Economicon.Sim.World.RestoreWhatWasChecked() -> void
 Economicon.Sim.World.RunningSystem.get -> Economicon.Core.NamespacedId
 Economicon.Sim.World.Seed.get -> Economicon.Core.WorldSeed
 Economicon.Sim.World.StateHashNow() -> ulong

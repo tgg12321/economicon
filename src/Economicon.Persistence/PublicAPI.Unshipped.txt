@@ -227,15 +227,24 @@ Economicon.Persistence.SaveMetadata.PackCount.get -> int
 Economicon.Persistence.SaveMetadata.SimulationVersion.get -> uint
 Economicon.Persistence.SaveMetadata.Stores.get -> System.Collections.Generic.IReadOnlyList<Economicon.Persistence.SavedStoreVersion>!
 Economicon.Persistence.SaveMetadata.Tick.get -> long
+Economicon.Persistence.SaveLoad
+Economicon.Persistence.SaveLoad.Progress.get -> Economicon.Persistence.SaveProgress
+Economicon.Persistence.SaveLoad.ReadTheSave() -> void
+Economicon.Persistence.SaveLoad.RestoreTheWorld() -> Economicon.Persistence.LoadedSave!
+Economicon.Persistence.SaveLoad.SaveLoad(System.IO.Stream! from, Economicon.Sim.World! into, Economicon.Persistence.SaveReadLimits! limits) -> void
 Economicon.Persistence.SaveProgress
-Economicon.Persistence.SaveProgress.Deconstruct(out long DoneBytes, out long TotalBytes) -> void
+Economicon.Persistence.SaveProgress.Deconstruct(out long DoneBytes, out long TotalBytes, out int DoneChunks, out int TotalChunks) -> void
 Economicon.Persistence.SaveProgress.DoneBytes.get -> long
 Economicon.Persistence.SaveProgress.DoneBytes.init -> void
+Economicon.Persistence.SaveProgress.DoneChunks.get -> int
+Economicon.Persistence.SaveProgress.DoneChunks.init -> void
 Economicon.Persistence.SaveProgress.Equals(Economicon.Persistence.SaveProgress other) -> bool
 Economicon.Persistence.SaveProgress.SaveProgress() -> void
-Economicon.Persistence.SaveProgress.SaveProgress(long DoneBytes, long TotalBytes) -> void
+Economicon.Persistence.SaveProgress.SaveProgress(long DoneBytes, long TotalBytes, int DoneChunks, int TotalChunks) -> void
 Economicon.Persistence.SaveProgress.TotalBytes.get -> long
 Economicon.Persistence.SaveProgress.TotalBytes.init -> void
+Economicon.Persistence.SaveProgress.TotalChunks.get -> int
+Economicon.Persistence.SaveProgress.TotalChunks.init -> void
 Economicon.Persistence.SaveReadLimits
 Economicon.Persistence.SaveReadLimits.<Clone>$() -> Economicon.Persistence.SaveReadLimits!
 Economicon.Persistence.SaveReadLimits.Equals(Economicon.Persistence.SaveReadLimits? other) -> bool

@@ -69,6 +69,9 @@ public static class SaveReader
         ArgumentNullException.ThrowIfNull(into);
         ArgumentNullException.ThrowIfNull(limits);
 
+        // The same three steps a SaveLoad takes, run here on the calling thread and counted into nothing: a
+        // host with nothing else to do while it loads gets a load that allocates the file and little else,
+        // which BadSaveTests holds to a budget. A host that draws while it loads uses SaveLoad instead.
         using var whole = WholeFile.Of(from, limits.MaxSaveBytes, "the save");
         var save = Save.ReadInto(whole.GetBuffer().AsSpan(0, (int)whole.Length), limits, into);
         into.Restore(save.World, save.StoreVersions);
