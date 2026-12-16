@@ -14,7 +14,12 @@ namespace Economicon.FloatMath.Tests;
 /// </summary>
 public partial class LibrarySourceTests
 {
-    private static readonly string[] TheLibrarysFiles = ["FMath.cs", "FMath.Logarithms.cs", "FMath.Power.cs"];
+    private static readonly string[] TheLibrarysFiles = [
+        "FMath.cs",
+        "FMath.Logarithms.cs",
+        "FMath.Power.cs",
+        "FMath.Trigonometry.cs",
+    ];
 
     /// <summary>
     /// Every <c>something.member</c> the sources name. Reinterpreting bits and asking what a double is are

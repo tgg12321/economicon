@@ -46,6 +46,22 @@ public class AccuracyTests
     public void Pow_OverASampleOfPairs_IsWithinOneLastPlace() => AssertPowersAreWithinOneLastPlace(Sample);
 
     [Test]
+    public void Sin_OverASampleOfAngles_IsWithinOneLastPlace() =>
+        AssertWithinOneLastPlace("Sin", Sample, Arguments.ForAngle, FMath.Sin, AccuracyReference.Sin);
+
+    [Test]
+    public void Cos_OverASampleOfAngles_IsWithinOneLastPlace() =>
+        AssertWithinOneLastPlace("Cos", Sample, Arguments.ForAngle, FMath.Cos, AccuracyReference.Cos);
+
+    [Test]
+    public void Tan_OverASampleOfAngles_IsWithinOneLastPlace() =>
+        AssertWithinOneLastPlace("Tan", Sample, Arguments.ForAngle, FMath.Tan, AccuracyReference.Tan);
+
+    [Test]
+    public void SinCos_OverASampleOfAngles_ReturnsTheSameBitsAsTheSingleCalls() =>
+        AssertSinCosAgrees(Sample);
+
+    [Test]
     [Category("Slow")]
     public void Exp_OverTheWholeRangeOfArguments_IsWithinOneLastPlace() =>
         AssertWithinOneLastPlace("Exp", Sweep, Arguments.ForExponential, FMath.Exp, AccuracyReference.Exp);
@@ -63,6 +79,60 @@ public class AccuracyTests
     [Test]
     [Category("Slow")]
     public void Pow_OverTheWholeRangeOfPairs_IsWithinOneLastPlace() => AssertPowersAreWithinOneLastPlace(Sweep);
+
+    [Test]
+    [Category("Slow")]
+    public void Sin_OverTheWholeRangeOfAngles_IsWithinOneLastPlace() =>
+        AssertWithinOneLastPlace("Sin", Sweep, Arguments.ForAngle, FMath.Sin, AccuracyReference.Sin);
+
+    [Test]
+    [Category("Slow")]
+    public void Cos_OverTheWholeRangeOfAngles_IsWithinOneLastPlace() =>
+        AssertWithinOneLastPlace("Cos", Sweep, Arguments.ForAngle, FMath.Cos, AccuracyReference.Cos);
+
+    [Test]
+    [Category("Slow")]
+    public void Tan_OverTheWholeRangeOfAngles_IsWithinOneLastPlace() =>
+        AssertWithinOneLastPlace("Tan", Sweep, Arguments.ForAngle, FMath.Tan, AccuracyReference.Tan);
+
+    [Test]
+    [Category("Slow")]
+    public void SinCos_OverTheWholeRangeOfAngles_ReturnsTheSameBitsAsTheSingleCalls() =>
+        AssertSinCosAgrees(Sweep);
+
+    /// <summary>
+    /// Checks the pair against the single calls over <paramref name="count"/> angles, bit for bit. The two
+    /// share one reduction, so a pair that drifted from the single calls would be a second answer for the
+    /// same angle: callers that mix them would see the sine jump between two values.
+    /// </summary>
+    private static void AssertSinCosAgrees(int count)
+    {
+        var disagreements = 0;
+        var firstDisagreement = 0.0;
+        for (var counter = 0L; counter < count; counter++)
+        {
+            var angle = Arguments.ForAngle(counter);
+            var (sine, cosine) = FMath.SinCos(angle);
+            if (BitConverter.DoubleToInt64Bits(sine) == BitConverter.DoubleToInt64Bits(FMath.Sin(angle))
+                && BitConverter.DoubleToInt64Bits(cosine) == BitConverter.DoubleToInt64Bits(FMath.Cos(angle)))
+            {
+                continue;
+            }
+
+            disagreements++;
+            if (disagreements == 1)
+            {
+                firstDisagreement = angle;
+            }
+        }
+
+        Assert.That(
+            disagreements,
+            Is.Zero,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"SinCos differs from the single calls at {disagreements} of {count} angles, first at {firstDisagreement:R}"));
+    }
 
     /// <summary>
     /// Puts <paramref name="count"/> arguments through <paramref name="computed"/> and

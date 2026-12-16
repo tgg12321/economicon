@@ -87,6 +87,51 @@ internal static class Arguments
     ];
 
     /// <summary>
+    /// Angles worth naming: the signed zeros, the double nearest a quarter turn and its neighbours, the
+    /// halves and whole turns either side of them, the smallest angle above zero, the largest finite angle,
+    /// and the argument Kahan's worst case names, whose reduced angle is the smallest any double has.
+    /// </summary>
+    private static readonly double[] TrigonometryEdges =
+    [
+        0.0,
+        -0.0,
+        1.5707963267948966,
+        1.5707963267948968,
+        1.5707963267948963,
+        0.7853981633974483,
+        3.141592653589793,
+        4.71238898038469,
+        6.283185307179586,
+        5e-324,
+        1e-300,
+        1.7976931348623157e308,
+        5.319372648326541e255,
+        -5.319372648326541e255,
+        1e22,
+        -1e22,
+    ];
+
+    /// <summary>
+    /// The doubles closest to a multiple of a quarter turn at ten sizes across the range, found by taking the
+    /// best rational approximation of two over pi scaled by each size (the convergents of its continued
+    /// fraction). Each lands within two to the minus 53 of a multiple of a quarter turn as a fraction of the
+    /// turn, which is as near as a double of that size gets, so reducing one leaves almost nothing behind.
+    /// </summary>
+    private static readonly double[] NearQuarterTurns =
+    [
+        5848238277.541742,
+        6134899525417045.0,
+        1.2094912707964283e+23,
+        7.152299459388533e+39,
+        4.770784740438838e+75,
+        1.2890478281807222e+136,
+        7.239880809428765e+195,
+        5.319372648326541e+255,
+        3.580703081615749e+286,
+        1.241672507613542e+308,
+    ];
+
+    /// <summary>
     /// The mixing constants of SplitMix64, which turns a counter into 64 bits that pass the usual statistical
     /// tests, so consecutive inputs are unrelated (Steele, Lea and Flood, "Fast splittable pseudorandom number
     /// generators", OOPSLA 2014).
@@ -187,6 +232,45 @@ internal static class Arguments
             default:
                 return PowerEdges[(int)(payload % (ulong)PowerEdges.Length)];
         }
+    }
+
+    /// <summary>
+    /// A trigonometric argument number <paramref name="counter"/>: any finite double, since every one of them
+    /// has a sine and a cosine. The sweep covers the sizes a game reaches and the ones that make the
+    /// reduction work for its answer: the first quarter turn, a few turns either side of zero, angles within
+    /// a few last places of a multiple of a quarter turn at every size, tiny and subnormal angles, and
+    /// angles up to the largest double.
+    /// </summary>
+    public static double ForAngle(long counter)
+    {
+        var word = Mixed((ulong)counter);
+        var shape = word & 0xF;
+        var payload = word >> 4;
+        var sign = ((payload >> 59) & 1UL) == 0UL ? 1.0 : -1.0;
+
+        return shape switch
+        {
+            <= 2 => sign * (Fraction(payload) * 25.132741228718345),
+            3 or 4 => sign * (Fraction(payload) * 1.5707963267948966),
+            5 or 6 => sign * AnAngleBesideAQuarterTurn(payload),
+            7 or 8 or 9 => sign * ((Fraction(payload >> 11) + 1.0) * PowerOfTwo((int)(payload % 2045) - 1021)),
+            10 or 11 => sign * (Fraction(payload >> 6) * PowerOfTwo(-(int)(payload & 0x3F))),
+            12 => sign * BitConverter.Int64BitsToDouble((long)((payload % LargestSubnormalBits) + 1)),
+            13 => sign * BitConverter.Int64BitsToDouble((long)((payload % LargestFiniteBits) + 1)),
+            _ => TrigonometryEdges[(int)(payload % (ulong)TrigonometryEdges.Length)],
+        };
+    }
+
+    /// <summary>
+    /// An angle within four last places of one of <see cref="NearQuarterTurns"/>, on either side of it, so
+    /// the sweep covers the hardest reductions there are and the tangents nearest a pole.
+    /// </summary>
+    private static double AnAngleBesideAQuarterTurn(ulong word)
+    {
+        var chosen = NearQuarterTurns[(int)(word % (ulong)NearQuarterTurns.Length)];
+        var places = (long)((word >> 6) % 9UL) - 4L;
+
+        return BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(chosen) + places);
     }
 
     /// <summary>

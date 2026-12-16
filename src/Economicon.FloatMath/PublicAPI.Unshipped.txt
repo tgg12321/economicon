@@ -1,6 +1,10 @@
 #nullable enable
 Economicon.FloatMath.FMath
+static Economicon.FloatMath.FMath.Cos(double x) -> double
 static Economicon.FloatMath.FMath.Exp(double x) -> double
 static Economicon.FloatMath.FMath.Log(double x) -> double
 static Economicon.FloatMath.FMath.Log10(double x) -> double
 static Economicon.FloatMath.FMath.Pow(double x, double y) -> double
+static Economicon.FloatMath.FMath.Sin(double x) -> double
+static Economicon.FloatMath.FMath.SinCos(double x) -> (double Sine, double Cosine)
+static Economicon.FloatMath.FMath.Tan(double x) -> double

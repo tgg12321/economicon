@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Numerics;
 
@@ -15,7 +15,7 @@ internal static partial class AccuracyReference
     /// <c>double.MaxValue</c> (two to the 1024) consumes 1024 of them and leaves over 1000 behind, far more
     /// than <see cref="Real.Bits"/> needs.
     /// </summary>
-    private const int WideFractionBits = 2048;
+    internal const int WideFractionBits = 2048;
 
     /// <summary>Guard bits carried through the wide series, where each term truncates by up to one bit.</summary>
     private const int WideGuardBits = 32;
@@ -33,7 +33,7 @@ internal static partial class AccuracyReference
     /// known to <see cref="WideFractionBits"/> bits, so this is too, and the largest argument a
     /// <c>double</c> holds spends only 1024 of them.
     /// </summary>
-    private static BigInteger TwoOverPi { get; } =
+    internal static BigInteger TwoOverPi { get; } =
         (BigInteger.One << ((2 * WideFractionBits) + 1)) / WidePi;
 
     public static Real HalfPi { get; } = Pi.ScaleByPowerOfTwo(-1);
