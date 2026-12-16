@@ -872,3 +872,38 @@ Evidence:
   the way. The dead-slot case itself cannot be driven from the CLI today, because no module in the binary's
   catalog removes an entity (`DesyncDemo` only spawns, in the world's first tick), so the fallback is proven
   by the Persistence test and its mutation check rather than by hand.
+
+## Adversary round 2 (2026-12-16, commit 71c59b18)
+
+**Verdict: SHIP.** No findings. The round only confirmed round 1's three fixes, each by reverting it in the
+adversary's own worktree and re-running the suite:
+
+- **F1 (T9) holds.** `RunDivergence.cs:122-128` computes `searchTo` as the disagreeing checkpoint tick, else
+  the last tick both runs hashed (`TheTrailsRunOutAt`, :238-255), and -1 only when every entry of both trails
+  was compared, so equal-length runs are untouched. Put back as it was, two Persistence tests and two CLI
+  tests fail. Round 1's own probe through the CLI now exits 1 at tick 150 naming `engine:desync-ledger`
+  (`intervalTo: 159`) where it used to exit 0 with `tick: null`, in both argument orders; the same pair at the
+  same length answers identically, and a different-length pair that agrees exits 0 saying how far it compared.
+- **F2 (T10) holds.** `milliseconds` comes from a host-clock span around the whole search
+  (`BisectReportJson.cs:45`, `BisectCommand.cs:23,46-48`); real CLI runs reported 56 to 61 ms. Dropping the
+  write fails two tests, one of them the golden.
+- **F3 (T11) holds.** Replacing the fallback's body with `_ = named;` fails exactly the new test and nothing
+  else in the Persistence suite (Failed: 1, Passed: 260).
+
+It also checked the whole diff since round 1 for a weakened check and found none: no test removed, skipped or
+loosened, no suppression, no budget change, no process file touched, and `FakeClock`'s new optional parameter
+defaults to the old behaviour.
+
+### Notes from round 2 (not findings, not tasks)
+- Fixed in this session: T9's title in plan.json still said "Refuse two runs whose checkpoint trails do not
+  line up"; the task's own decision record chose to bound instead of refuse, so the title now says so.
+- Follow-up: the time measurement itself is unguarded - hardcoding `var milliseconds = 0L;` leaves all 18
+  bisect tests green, because the new test asserts only "not negative" (as its acceptance asked) and the
+  golden pins 0 on a standing clock. A `FakeClock(Now, microsecondsPerReading: 2000)` test asserting a nonzero
+  count would close it. The live path is observably right (56 to 61 ms through the CLI), so this strengthens a
+  test rather than fixing a defect.
+- Follow-up: a one-tick run bisected against a 600-tick one reports `intervalFrom: 1, intervalTo: 0`, an empty
+  stretch read literally, though the walk did compare tick 0 and the answer is right. Cosmetic field pairing.
+- Noted risk, already a follow-up from T9: `TheTrailsRunOutAt` assumes a recording hashes its own last tick
+  (`econ run` always does). A recorder that stopped without one would bound the search at the last checkpoint
+  instead - a narrower search, safe, but it would miss a divergence after it.
