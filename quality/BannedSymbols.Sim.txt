@@ -498,3 +498,80 @@ M:System.Numerics.Vector4.Lerp(System.Numerics.Vector4,System.Numerics.Vector4,S
 M:System.Numerics.Vector4.Normalize(System.Numerics.Vector4);Divide by a length you took with float.Sqrt yourself
 M:System.Numerics.Vector4.Length;Take the square root of LengthSquared with float.Sqrt yourself
 M:System.Numerics.Vector4.Distance(System.Numerics.Vector4,System.Numerics.Vector4);Take the square root of DistanceSquared with float.Sqrt yourself
+// The same functions once more through generic math: a method constrained to one of these interfaces calls
+// the platform's function through the interface's static abstract member, which a ban on double and float
+// alone leaves open. The integer types share some of these members, so a ban here costs a generic method
+// over integers too; name the integer type instead (progress.md, T8).
+
+// System.Numerics.IBinaryNumber<TSelf>
+M:System.Numerics.IBinaryNumber`1.Log2(`0);Generic math reaches double.Log2 too; call an integer type's own Log2, or build one from the logarithm in FMath
+
+// System.Numerics.IFloatingPointIeee754<TSelf>
+M:System.Numerics.IFloatingPointIeee754`1.Atan2(`0,`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IFloatingPointIeee754`1.Atan2Pi(`0,`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IFloatingPointIeee754`1.FusedMultiplyAdd(`0,`0,`0);Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Numerics.IFloatingPointIeee754`1.Lerp(`0,`0,`0);Write a + ((b - a) * t) yourself; Lerp is free to use a fused multiply-add
+M:System.Numerics.IFloatingPointIeee754`1.ReciprocalEstimate(`0);An estimate may differ per platform; write the division or the square root yourself
+M:System.Numerics.IFloatingPointIeee754`1.ReciprocalSqrtEstimate(`0);An estimate may differ per platform; write the division or the square root yourself
+
+// System.Numerics.IExponentialFunctions<TSelf>
+M:System.Numerics.IExponentialFunctions`1.Exp(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IExponentialFunctions`1.ExpM1(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IExponentialFunctions`1.Exp2(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IExponentialFunctions`1.Exp2M1(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IExponentialFunctions`1.Exp10(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IExponentialFunctions`1.Exp10M1(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+
+// System.Numerics.IFloatingPoint<TSelf>
+M:System.Numerics.IFloatingPoint`1.ConvertToIntegerNative``1(`0);Use the plain ConvertTo..., whose answer out of range is the same everywhere
+
+// System.Numerics.INumber<TSelf>
+M:System.Numerics.INumber`1.ClampNative(`0,`0,`0);Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Numerics.INumber`1.MaxNative(`0,`0);Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Numerics.INumber`1.MinNative(`0,`0);Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+
+// System.Numerics.IHyperbolicFunctions<TSelf>
+M:System.Numerics.IHyperbolicFunctions`1.Acosh(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IHyperbolicFunctions`1.Asinh(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IHyperbolicFunctions`1.Atanh(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IHyperbolicFunctions`1.Cosh(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IHyperbolicFunctions`1.Sinh(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IHyperbolicFunctions`1.Tanh(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+
+// System.Numerics.ILogarithmicFunctions<TSelf>
+M:System.Numerics.ILogarithmicFunctions`1.Log(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ILogarithmicFunctions`1.Log(`0,`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ILogarithmicFunctions`1.LogP1(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ILogarithmicFunctions`1.Log2(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ILogarithmicFunctions`1.Log2P1(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ILogarithmicFunctions`1.Log10(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ILogarithmicFunctions`1.Log10P1(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+
+// System.Numerics.IPowerFunctions<TSelf>
+M:System.Numerics.IPowerFunctions`1.Pow(`0,`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+
+// System.Numerics.IRootFunctions<TSelf>
+M:System.Numerics.IRootFunctions`1.Cbrt(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IRootFunctions`1.Hypot(`0,`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IRootFunctions`1.RootN(`0,System.Int32);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+
+// System.Numerics.ITrigonometricFunctions<TSelf>
+M:System.Numerics.ITrigonometricFunctions`1.Acos(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.AcosPi(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.Asin(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.AsinPi(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.Atan(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.AtanPi(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.Cos(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.CosPi(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.DegreesToRadians(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.RadiansToDegrees(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.Sin(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.SinCos(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.SinCosPi(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.SinPi(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.Tan(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.TanPi(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+
+// System.Numerics.INumberBase<TSelf>
+M:System.Numerics.INumberBase`1.MultiplyAddEstimate(`0,`0,`0);Write (a * b) + c; a fused multiply-add rounds once and is a different function

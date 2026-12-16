@@ -56,6 +56,22 @@ public class SimBannedMathCallTests
 
         """;
 
+    private const string CallsTheSineThroughGenericMath = """
+        // SPDX-License-Identifier: AGPL-3.0-only
+
+        using System.Numerics;
+
+        namespace Scratch;
+
+        /// <summary>Calls the system sine through generic math, which a simulation assembly must not do.</summary>
+        public static class Fixture
+        {
+            public static T Sine<T>(T angle)
+                where T : ITrigonometricFunctions<T> => T.Sin(angle);
+        }
+
+        """;
+
     private const string CallsTheSystemRotation = """
         // SPDX-License-Identifier: AGPL-3.0-only
 
@@ -227,6 +243,15 @@ public class SimBannedMathCallTests
     }
 
     [Test]
+    public async Task Build_OfATierAProjectCallingTheSineThroughGenericMath_FailsNamingTheInterfaceAndFMath()
+    {
+        var build = await TierABuildOf(CallsTheSineThroughGenericMath);
+
+        AssertOnlyBannedSymbolErrors(
+            build, "ITrigonometricFunctions", "call FMath (Economicon.FloatMath) at the width you need");
+    }
+
+    [Test]
     public async Task Build_OfATierAProjectBuildingARotation_FailsNamingTheMemberAndFMath()
     {
         var build = await TierABuildOf(CallsTheSystemRotation);
@@ -297,6 +322,7 @@ public class SimBannedMathCallTests
         new TestCaseData(CallsTheFixedWidthVectorSine).SetArgDisplayNames("a fixed-width vector sine"),
         new TestCaseData(CallsTheCpuWidthVectorSine).SetArgDisplayNames("a CPU-width vector sine"),
         new TestCaseData(CallsTheSystemRotation).SetArgDisplayNames("a system rotation"),
+        new TestCaseData(CallsTheSineThroughGenericMath).SetArgDisplayNames("generic math"),
     ];
 
     private static async Task<BuildResult> TierABuildOf(string source)

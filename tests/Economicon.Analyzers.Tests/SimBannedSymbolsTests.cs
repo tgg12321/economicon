@@ -113,6 +113,14 @@ public class SimBannedSymbolsTests
     }
 
     [Test]
+    public void EveryBannedFunctionOfDouble_IsBannedOnTheGenericMathInterfaceDeclaringIt()
+    {
+        var reachable = GenericMathMembersMirroringABan().Where(id => !TheSymbols.Contains(id, StringComparer.Ordinal));
+
+        Assert.That(reachable, Is.Empty, "Generic math calls the same function through the interface.");
+    }
+
+    [Test]
     public void EveryOverloadOfABannedMathFunction_IsBannedToo()
     {
         var missed = TypesTheMathBansName().SelectMany(OverloadsLeftOutOf);
@@ -178,6 +186,26 @@ public class SimBannedSymbolsTests
             .Where(id => !TheSymbols.Contains(id, StringComparer.Ordinal));
     }
 
+    /// <summary>
+    /// The static members of the generic-math interfaces double implements that carry the name of a function
+    /// this list bans on double. A tier A method constrained to one of these interfaces reaches the platform
+    /// function through the interface, which a ban on double alone does not stop.
+    /// </summary>
+    private static IEnumerable<string> GenericMathMembersMirroringABan()
+    {
+        var banned = BannedMembersOf("System.Double");
+
+        return WhatTheCompilerSees.GetSpecialType(SpecialType.System_Double)
+            .AllInterfaces
+            .Select(contract => contract.OriginalDefinition)
+            .SelectMany(contract => contract.GetMembers().OfType<IMethodSymbol>())
+            .Where(member => member.IsStatic
+                && member.DeclaredAccessibility == Accessibility.Public
+                && member.MethodKind == MethodKind.Ordinary
+                && banned.Contains(member.Name))
+            .Select(member => member.GetDocumentationCommentId()!);
+    }
+
     /// <summary>The names, without parameters, of the members this list bans on a type.</summary>
     private static HashSet<string> BannedMembersOf(string typeName)
     {
@@ -198,9 +226,23 @@ public class SimBannedSymbolsTests
     private static IEnumerable<string> TypesTheMathBansName() =>
         TheSymbols.Except(TheBansFromBeforeFloatMath, StringComparer.Ordinal)
             .Where(symbol => symbol.StartsWith("M:", StringComparison.Ordinal))
-            .Select(symbol => NameWithoutParameters(symbol["M:".Length..]))
-            .Select(member => member[..member.LastIndexOf('.')])
+            .Select(TypeNameOf)
             .Distinct(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The type a banned member names. A documentation id carries the type's generic arity, which is part of
+    /// the name the compiler knows it by, and the method's own arity, which is not.
+    /// </summary>
+    private static string TypeNameOf(string symbol)
+    {
+        var member = symbol["M:".Length..];
+        var parameters = member.IndexOf('(', StringComparison.Ordinal);
+        var name = parameters < 0 ? member : member[..parameters];
+        var methodArity = name.IndexOf("``", StringComparison.Ordinal);
+        var withoutArity = methodArity < 0 ? name : name[..methodArity];
+
+        return withoutArity[..withoutArity.LastIndexOf('.')];
+    }
 
     /// <summary>
     /// A banned member stripped back to its name: a documentation id carries the parameters, and a generic
