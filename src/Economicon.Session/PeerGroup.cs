@@ -53,9 +53,18 @@ public sealed class PeerGroup
         _mismatches = new List<PeerHashMismatch>(worlds.Length - 1);
         SlotCount = setup.SlotCount;
         TurnDelay = setup.TurnDelay;
+        ArgumentOutOfRangeException.ThrowIfLessThan(setup.TurnDelay, 1, nameof(setup));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(
+            setup.TurnDelay, (int.MaxValue - PeerMessage.TurnHeaderBytes)
+                / (PlaySessionBuilder.DefaultMessageByteLimit - PeerMessage.TurnHeaderBytes), nameof(setup));
+        var commandCapacity = setup.TurnDelay * PlaySessionBuilder.DefaultGatheredCommandCapacity;
+        var payloadCapacity = setup.TurnDelay * PlaySessionBuilder.DefaultGatheredPayloadByteCapacity;
+        // All ticks in flight can be full. The transport must also carry the whole pending pile,
+        // as PlaySession validates, even though a valid batch targets just one of those ticks.
+        var messageByteLimit = (int)PeerMessage.LargestTurnBytesOfAPileOf(commandCapacity, payloadCapacity);
         var network = new LoopbackNetwork(
             worlds.Length,
-            PlaySessionBuilder.DefaultMessageByteLimit,
+            messageByteLimit,
             LoopbackNetwork.DefaultInboxByteCapacity);
         RefusePeersClaimingOtherModules(network, setup.Modules, worlds[OrderingPeer].Tick);
         _peers = new PlaySession[worlds.Length];
@@ -66,6 +75,8 @@ public sealed class PeerGroup
                 SlotCount = setup.SlotCount,
                 TurnDelay = setup.TurnDelay,
                 CommandTypes = setup.CommandTypes,
+                GatheredCommandCapacity = commandCapacity,
+                GatheredPayloadByteCapacity = payloadCapacity,
                 OrderingPeer = OrderingPeer,
                 CommandLog = setup.CommandLogs?[peer],
             }.Build();

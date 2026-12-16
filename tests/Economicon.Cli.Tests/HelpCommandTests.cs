@@ -17,12 +17,18 @@ public class HelpCommandTests
 {
     private const int Ok = 0;
     private const int UsageError = 2;
+    private const int EngineError = 3;
 
     // Every option econ run takes, in the order its usage line writes them.
     private static readonly string[] TheRunVerbsOptions = [
         "--from", "--hitches", "--json", "--no-hitches", "--peers", "--runs", "--snapshot", "--threads", "--trace",
         "--watch",
     ];
+
+    private static readonly string[] TheServeVerbsOptions =
+        ["--hitches", "--json", "--no-hitches", "--runs", "--threads", "--trace"];
+
+    private static readonly string[] TheCallVerbsOptions = ["--json", "--run", "--runs"];
 
     // What the binary answers a word that is no verb of its own with.
     private const string UnknownCommand = "Unknown command";
@@ -75,6 +81,17 @@ public class HelpCommandTests
         });
     }
 
+    // Ordinal order, not the running culture's: the list help prints and the one an unknown verb is answered
+    // with read the same on every machine, and a verb put in the table out of place is caught here rather
+    // than by a copy of the names written down in a test (progress.md, T10).
+    [Test]
+    public void Help_WithJson_ListsTheVerbsInOrdinalOrderOfTheirNames()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        Assert.That(VerbNamesOf(output), Is.Ordered.Using<string>(StringComparer.Ordinal));
+    }
+
     // Every verb is listed with what it does, the options it takes and the codes it can leave behind: an
     // agent reads this instead of the source to learn how to call one.
     [Test]
@@ -101,6 +118,21 @@ public class HelpCommandTests
         TheBinary(["help", "--json"], out var output, out _);
 
         Assert.That(OptionNamesOf(output, "run"), Is.EqualTo(TheRunVerbsOptions));
+    }
+
+    // The two verbs the control API adds, out of the one table the binary dispatches by: an agent that
+    // reads this knows how to host a world and how to call it without opening the source.
+    [Test]
+    public void Help_WithJson_GivesTheServeAndCallVerbsEveryOptionTheyTake()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(OptionNamesOf(output, "serve"), Is.EqualTo(TheServeVerbsOptions));
+            Assert.That(OptionNamesOf(output, "call"), Is.EqualTo(TheCallVerbsOptions));
+            Assert.That(ExitCodesOf(TheVerbNamed(output, "call")), Is.EqualTo(new[] { Ok, UsageError, EngineError }));
+        });
     }
 
     /// <summary>
@@ -145,6 +177,7 @@ public class HelpCommandTests
         Assert.That(formats, Is.EqualTo(new[]
         {
             ("commands.ecmd", CommandLogWriter.Format, "docs/formats/command-log-file.md"),
+            ("control.json", ConnectionFile.Format, "docs/formats/connection-file.md"),
             ("failure.ebun", FailureBundleWriter.Format, "docs/formats/failure-bundle-file.md"),
             ("replay.erpl", ReplayWriter.Format, "docs/formats/replay-file.md"),
             ("report.json", RunReport.Format, "docs/formats/report-file.md"),

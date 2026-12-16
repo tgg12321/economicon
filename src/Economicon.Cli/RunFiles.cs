@@ -1,5 +1,7 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
+
 namespace Economicon.Cli;
 
 /// <summary>
@@ -38,6 +40,33 @@ internal static class RunFiles
     public const string Replay = "replay.erpl";
 
     /// <summary>
+    /// What <c>econ serve</c> writes while it serves a world and deletes as it stops: the address clients
+    /// reach that world on and this run's token (docs/formats/connection-file.md). A run folder holding
+    /// this file is a world being served now; one left by a serve that ended holds everything but this.
+    /// </summary>
+    public const string Control = ConnectionFile.Name;
+
+    /// <summary>
+    /// A snapshot of the world as it stood at one tick, written when a control client asks for one and read
+    /// back the same way a replay's snapshots are (docs/formats/replay-file.md).
+    /// </summary>
+    /// <param name="tick">The tick the world was at.</param>
+    /// <param name="ordinal">Which file of the serve this is, from <see cref="ControlArguments"/>' caller.</param>
+    public static string SnapshotAt(long tick, int ordinal) =>
+        FormattableString.Invariant($"snapshot-{ordinal}-tick{tick}.esnap");
+
+    /// <summary>
+    /// A picture of one column of a grid store as it stood at one tick, written when a control client asks
+    /// for one; the scale its colours stand for is in the answer, not in the file.
+    /// </summary>
+    /// <param name="store">The <c>pack:name</c> of the store drawn.</param>
+    /// <param name="column">Which of its columns was drawn.</param>
+    /// <param name="tick">The tick the world was at.</param>
+    /// <param name="ordinal">Which file of the serve this is.</param>
+    public static string FieldImageOf(NamespacedId store, int column, long tick, int ordinal) =>
+        FormattableString.Invariant($"field-{ordinal}-{AsAFileName(store.ToString())}-{column}-tick{tick}.png");
+
+    /// <summary>
     /// The bundle of the run's first failure, written only by a run that failed (design section 9): the
     /// replay, the snapshot of the world as it stood before the failing tick, the last of the log and the
     /// hash trail, in one file a reader can hand back for a replay of the failure
@@ -51,4 +80,16 @@ internal static class RunFiles
     /// (progress.md, T5). A run folder a reader sees never holds this file.
     /// </summary>
     public const string Hitches = "hitches.jsonl";
+
+    // A pack:name is the one part of a written file's name that is not ours, and it holds characters a file
+    // name may not (':' between the pack and the name, '/' inside the name): every character that is not a
+    // letter, a digit or a dash becomes a dash, so any ID a module registers leaves a name Windows takes.
+    private static string AsAFileName(string id) =>
+        string.Create(id.Length, id, (name, from) =>
+        {
+            for (var at = 0; at < from.Length; at++)
+            {
+                name[at] = char.IsAsciiLetterOrDigit(from[at]) || from[at] == '-' ? from[at] : '-';
+            }
+        });
 }

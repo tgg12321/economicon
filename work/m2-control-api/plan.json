@@ -1,0 +1,239 @@
+{
+  "goal": "m2-control-api",
+  "outcomes": [
+    "Claude at the controls. A test (debug checks on) drives `econ serve` only through `econ call`, as the epic's item describes: start a sample scenario; step 1 tick; run to tick 100; query a table store and an entity as JSON (default page, total, next page); get a field image of a grid store as a PNG whose pixels match the store's values under the documented colour mapping; watch one entity's field and, in a later `econ call`, see its next change with tick and system; set a tunable and submit a command and see both take effect on the next tick; take a snapshot and query it with `econ inspect`, getting the same JSON as the live query at that tick.",
+    "Starts paused. After `econ serve` starts, the world stays at tick 0 until a step or run-to request (a test reads the tick after a wait). Two sessions sending the same request sequence end with the same state hash.",
+    "Several clients. Two clients connected at once send interleaved requests; each gets its own correct responses; requests execute one at a time in arrival order, and the final state hash equals the same requests sent in that order by one client.",
+    "Locked down. A request with a missing or wrong token is refused and changes nothing. The listener binds only to loopback, or to a named pipe limited to the current user (on an OS where that cannot be done, loopback only, with the reason recorded). Nothing listens unless a host starts it. An oversized or malformed request is refused without a crash, and a fuzz run of the request parser finds no crash.",
+    "Replays stay true. Tunable changes and commands sent over the API are in the run's command log, and `econ replay` of that run gives the same state hash.",
+    "Mods. `testmods/TestMod`'s tunable is set through `econ call` and takes effect on the next tick.",
+    "Speed. `core-load` under `econ serve` with no client connected stays within the M1 regression budget with zero allocations per tick; a `step` request's round trip, excluding the tick, has a median <= 5 ms over 1,000 requests (99th percentile and maximum reported).",
+    "Visible. `econ help --json` lists `serve` and `call`; `econ call` lists every method it supports."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Research how a local listener is limited to one user, then build it in Economicon.Net",
+      "acceptance": [
+        "progress.md holds a decision record for how a local listener is limited to the current user on Windows, Linux and macOS (loopback socket, named pipe, unix-domain socket permissions), with the sources opened in that session and, where a pipe cannot be limited on an OS, the loopback-only fallback and its reason",
+        "A started listener accepts a connection from this machine and its bound endpoint is a loopback address or a named pipe, never an address another machine can reach (a test reads the endpoint back)",
+        "A named-pipe listener's access rules name only the current user, read back by a test on the OS that supports them; on an OS that does not, the listener reports that it is loopback only",
+        "Nothing listens until a host starts the listener, and closing it releases its address so a second host can take the same one (a test starts, closes and starts again)",
+        "Economicon.Net's PublicAPI.Unshipped.txt declares the listener's public surface (an open file: give the one-line reason in progress.md)"
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Parse, token-check and dispatch requests in Economicon.Session, and fuzz the parser",
+      "acceptance": [
+        "A well-formed JSON-RPC request carrying the run's token is parsed into its method, arguments and id, and answered with a response carrying the same id",
+        "A request with a missing or wrong token is refused with an error response and runs no method: the world's tick and state hash are unchanged",
+        "The token is compared in constant time, and a request over the documented byte limit is refused without reading the rest of it",
+        "Malformed input (truncated, wrong types, deeply nested, invalid UTF-8) is refused with an error naming what was wrong, never an unhandled exception",
+        "A fuzz run over the parser from fixed seeds, in the style of the content parsers' fuzz tests, finds no crash, no hang and no unhandled exception",
+        "Economicon.Session's PublicAPI.Unshipped.txt declares the parser and dispatch surface, with the reason in progress.md"
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Host a paused world with econ serve, serving requests one at a time in arrival order",
+      "acceptance": [
+        "`econ serve <scenario>` starts a world that stays at tick 0 until a step or run-to request arrives (a test reads the tick after a wait)",
+        "The run folder holds a connection file with the address and the per-run token, readable only by the current user, and two serves of the same scenario get different tokens",
+        "Two clients connected at once send interleaved requests and each gets its own correct responses, run one at a time in arrival order",
+        "The final state hash after interleaved requests equals the hash of the same requests sent in that order by one client",
+        "A stop request ends the serve, closes the listener and leaves the run folder complete, with the documented exit code"
+      ],
+      "depends": [
+        "T1",
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Add econ call as the client, with discovery, a method list and help entries",
+      "acceptance": [
+        "`econ call <method>` finds the newest running world through its connection file, or the one named by `--run`, and prints the response as JSON",
+        "`econ call` with no method lists every method it supports and what each takes",
+        "`econ help --json` lists serve and call with their options and exit codes, out of the one verb table",
+        "No running world, an unknown method, or a bad argument each exit with the documented usage or engine code and say which"
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Step, run to a tick, snapshot and draw a grid store's field image over the API",
+      "acceptance": [
+        "A step request advances exactly one tick and answers with the new tick",
+        "A run-to request advances to the tick asked for and answers with it; a tick already past is refused without advancing",
+        "A snapshot request writes a snapshot into the run folder and answers with its path and summary",
+        "A field image request draws a grid store's column to a PNG whose pixels match the store's values under the documented colour mapping, and answers with the picture's scale beside it",
+        "Two serve sessions sent the same sequence of step, run-to and snapshot requests end at the same state hash"
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Set a tunable and submit a command over the API, through the one command path",
+      "acceptance": [
+        "A set-tunable request, by the tunable's pack:name ID, takes effect on the next tick; a value outside the range or of the wrong type is refused with the engine's own rejection reason",
+        "A submit-command request queues the command for the next tick and answers with where it landed; an unknown command type is refused",
+        "Both land in the run's command log, and `econ replay` of that run gives the same state hash as the serve session",
+        "`testmods/TestMod`'s tunable is set through `econ call` and takes effect on the next tick"
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Measure serve: the tick budget with no client and the step round trip",
+      "acceptance": [
+        "progress.md records how the round trip is measured (what the clock covers, how the tick is excluded) with this machine's numbers under the agent job",
+        "`core-load` under `econ serve` with no client connected is an econ bench scenario within the M1 regression budget, with its first baseline recorded",
+        "An allocation test proves the serve host allocates zero bytes per tick with no client connected",
+        "A step request's round trip excluding the tick has a median at or under 5 ms over 1,000 requests, with the 99th percentile and the maximum reported"
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Query a store and an entity over the API, and watch a field across calls",
+      "acceptance": [
+        "A query request answers a table store and an entity as bounded JSON: a compact default page, the total, and how to ask for the next page",
+        "A watch request set in one `econ call` is held by the world, so a later `econ call` reads the watched field's next change with its tick and system",
+        "A snapshot taken over the API and queried with `econ inspect` gives the same JSON as the live query at that tick"
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Drive a served world end to end through econ call only",
+      "acceptance": [
+        "A test with debug checks on starts a sample scenario under `econ serve` and drives it only through `econ call`: step 1 tick, run to tick 100, query a table store and an entity (default page, total, next page), get a field image of a grid store, watch an entity's field and read its next change in a later call, set a tunable and submit a command and see both take effect on the next tick, and take a snapshot and query it with `econ inspect` for the same JSON as the live query at that tick",
+        "Each step asserts its own answer, so the test fails if any one of them stops working, not only if the final state is wrong"
+      ],
+      "depends": [
+        "T6",
+        "T8"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Make the full gate green again: the served scenario's suite baseline and the call verb in the usage list",
+      "acceptance": [
+        "`Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated` passes: the suite reports every scenario passed, with `engine:core-load-served` given the same zero baseline for the fake machine as every other suite scenario",
+        "`EconProcessTests.UnknownVerb_ExitsTwo_WithTheUsageMessageOnStandardError_AndNothingOnStandardOutput` passes with `call` in the expected verb list, and the list comes from the one verb table rather than a second literal, so adding a verb cannot break it again (a test that adds no verb and still sees the table's own order)",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on this machine and CI on the branch head is green on all three platforms"
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Never lose a run to the connection file: withdraw it patiently and read it without crashing the client",
+      "acceptance": [
+        "`ConnectionFile.Remove` is as patient as `ReadFrom`: with the file held open by a reader it retries and then gives up quietly, never throwing out of the serve path (a test holds the file open across a removal)",
+        "A client's stop request while anything holds `control.json` open still reaches `run.Finish()`: the serve exits with the documented code, `report.json` holds the finished report, and the connection file is gone (an end-to-end test over the real CLI, two processes)",
+        "A failure to read the connection file — including `UnauthorizedAccessException`, not only `IOException` — makes `econ call` exit 3 with a message naming the run, never a stack trace (a test makes the file unreadable)",
+        "Each fix has a test that fails when the fix is reverted"
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Refuse a maximal request instead of throwing on it, and fuzz the two limits",
+      "acceptance": [
+        "A request with a header block of exactly the header byte limit and content of exactly the content byte limit is answered — refused or served — and `TryRead` never throws, keeping the class's stated contract (a test sends that exact request)",
+        "A header block over the limit is refused by name, with the buffer sized so no read can run past it",
+        "The CsCheck fuzz generator reaches both boundaries (header blocks around the header limit, content around the content limit) from fixed seeds, and finds no crash, hang or unhandled exception",
+        "Each fix has a test that fails when the fix is reverted"
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Deliver a refusal to a client in another process before the connection closes",
+      "acceptance": [
+        "A request with a missing or wrong token sent by `econ call` to a live serve is answered with the refusal, naming the token as what was wrong, not a broken pipe or a closed connection (a test over the real transport, not a MemoryStream)",
+        "Every other refusal the serve raises reaches a cross-process client the same way, including a query of a store that is no table of columns, which `ServedQueryTests` currently sees as a closed connection",
+        "The host drains what it wrote before it closes a client's connection, on both the named-pipe and the loopback transports",
+        "`ServedQueryTests` passes in the full gate, and each fix has a test that fails when the fix is reverted"
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T14",
+      "title": "Hold the step round-trip budget on Linux and macOS, or measure it right",
+      "acceptance": [
+        "progress.md holds a decision record for why the round trip costs 84 ms on ubuntu and 10.6 ms on macOS against 0.17 ms here: what the Unix transport does that the Windows named pipe does not, measured rather than guessed",
+        "A step request's round trip excluding the tick has a median at or under 5 ms on all three CI platforms, with the 99th percentile and maximum reported, and the branch's CI run shows it green",
+        "If the evidence says the budget itself is wrong for a hosted runner rather than the code, the budget is not loosened: the finding is parked as a question for the owner with the numbers, and the task reports that instead"
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T15",
+      "title": "Prove the pipe is limited to the current user where that user is an administrator",
+      "acceptance": [
+        "`Start_NamesTheCurrentUserAndNobodyElseInItsAccessRulesOrElseReportsItIsLoopbackOnly` passes on a Windows machine whose current user is an administrator, where the pipe's access rules read `BUILTIN\\Administrators` rather than the account name",
+        "What the test asserts still proves the goal's *Locked down* item — that nobody but the current user can reach the pipe — rather than being widened to accept whatever Windows wrote: progress.md records what Windows puts in the owner's place for an administrator and why that still limits the pipe to this user",
+        "Dropping `PipeOptions.CurrentUserOnly` still fails the test, on both an administrator and a standard account",
+        "CI on the branch head is green on windows-latest"
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T16",
+      "title": "Withdraw the connection file on a machine too busy to let go of it in a second",
+      "acceptance": [
+        "`Stop_WhileAClientHoldsTheConnectionFileOpen_FinishesTheRun_AndTakesTheFileWithIt` passes on a machine running the whole suite beside it, not only on an idle one: it failed on windows-latest under the full gate in CI run 49602057488 with `control.json` left behind",
+        "progress.md records why the one-second patience in `ConnectionFile.Remove` was not enough there, measured rather than guessed, and what the withdrawal waits for instead",
+        "A serve still finishes its run and leaves its report and a zero exit code when a reader never lets go of the file at all, with a test for that",
+        "CI on the branch head is green on windows-latest for this test"
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

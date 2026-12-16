@@ -624,6 +624,58 @@ public class WorldAllocationTests
         });
     }
 
+    /// <summary>
+    /// The bug this catches: the fault costing a world something for the rest of its life - a tick that from
+    /// then on checks, copies or rebuilds anything because the world has broken once, or a restore that
+    /// leaves a buffer the next ticks have to make again - so a game that recovered from one broken tick
+    /// collects garbage every tick afterwards and stutters where it never did before.
+    /// </summary>
+    [TestCase(1)]
+    [TestCase(8)]
+    public void Advance_OfAWorldFaultedOnceAndRestoredAfterWarmUp_AllocatesNothing(int threads)
+    {
+        using var host = new WorldHost(hashTicks: HashTicksKept, threads: threads, chunkSize: 16);
+        var world = host.Build([new FieldsModule(FieldRows), BreaksOnItsFirstAttempt()]);
+        var beforeTheThrow = SavedWorldState.Of(world);
+        Assert.Throws<InvalidOperationException>(world.Advance);
+        Assert.That(world.Fault, Is.Not.Null, "the failed tick faults the world");
+        world.Restore(beforeTheThrow);
+
+        var allocated = Allocation.Measure(WarmUpRuns, FieldTicks, _ => world.Advance());
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: the world really was restored off its fault and ran every tick, folding the
+        // levels into the trail at each of them.
+        Assert.Multiple(() =>
+        {
+            Assert.That(world.Fault, Is.Null);
+            Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + FieldTicks));
+            Assert.That(world.GetStore(FieldsModule.Total).HashCount, Is.EqualTo(WarmUpRuns + FieldTicks));
+        });
+    }
+
+    // A system that throws the first time it runs the world's first tick and never again: the tick the
+    // restore puts the world back on runs through, so the ticks measured above are ordinary ones.
+    private static SystemsModule BreaksOnItsFirstAttempt()
+    {
+        var threw = false;
+        return new SystemsModule(
+            "a:breaks",
+            [
+                new SystemDeclaration(new NamespacedId("a:breaks-once"), SystemPhase.Update,
+                    new ContextSystem((in SystemContext context) =>
+                    {
+                        if (context.Tick == 0 && !threw)
+                        {
+                            threw = true;
+                            throw new InvalidOperationException("This system cannot do its work.");
+                        }
+                    })),
+            ]);
+    }
+
+
     // The commands of one tick: the first cart is loaded and then replaced, and a cart that is gone is named
     // by a third, which the engine rejects. Submitted for the tick about to run, as a session's own commands
     // are once their target tick has come.
@@ -655,6 +707,10 @@ public class WorldAllocationTests
     // read on either side of the unwinding. The exception is the tick's own and says nothing about the reset.
     private sealed class FailedTicks(World world)
     {
+        // A failed tick faults the world and every later call is refused, so each run puts the world back
+        // where the tick began: the restore is outside the counted interval, which starts at the throw.
+        private readonly SavedWorldState _beforeTheThrow = SavedWorldState.Of(world);
+
         private long _atTheThrow;
 
         public long BytesAfterTheThrow { get; private set; }
@@ -677,6 +733,8 @@ public class WorldAllocationTests
                     ThrowsCounted++;
                 }
             }
+
+            world.Restore(_beforeTheThrow);
         }
 
         // The filter runs in the runtime's first pass, which has built the exception's stack trace and run no

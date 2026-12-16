@@ -19,6 +19,7 @@ namespace Economicon.Persistence.Tests;
 /// Any exception but <see cref="ByteFormatException"/> comes out of the sample as a failure, and the test
 /// returning at all is the proof that no bundle hung the reader.
 /// </remarks>
+[NonParallelizable]
 public class FailureBundleFuzzTests
 {
     // A few thousand bundles inside the gate's second for a fast test.

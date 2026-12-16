@@ -112,7 +112,7 @@ internal static partial class RunCommand
             return ExitCode.EngineError;
         }
 
-        return peers.Mismatches.Count > 0 || !EveryPeersClaimsHeld(peers)
+        return peers.BrokenRules.Count > 0 || peers.Mismatches.Count > 0 || !EveryPeersClaimsHeld(peers)
             ? ExitCode.ScenarioFailed
             : ExitCode.Ok;
     }
@@ -120,7 +120,8 @@ internal static partial class RunCommand
     // What a peered run's pass is: every peer played to the end, their state agreed at every checkpoint
     // compared, and every claim of the scenario held in every peer's world.
     private static bool ThePeersAgreedAndTheirClaimsHeld(ScenarioPeers peers) =>
-        peers.Errors.Count == 0 && peers.Mismatches.Count == 0 && EveryPeersClaimsHeld(peers);
+        peers.Errors.Count == 0 && peers.BrokenRules.Count == 0
+        && peers.Mismatches.Count == 0 && EveryPeersClaimsHeld(peers);
 
     private static bool EveryPeersClaimsHeld(ScenarioPeers peers)
     {
@@ -156,6 +157,13 @@ internal static partial class RunCommand
         for (var peer = 0; peer < peers.PeerCount; peer++)
         {
             SayWhatDidNotHold(peers.ClaimsOf(peer).All, peer, scenario.Settings.PageSize, output);
+        }
+
+        foreach (var broken in peers.BrokenRules.Take(scenario.Settings.PageSize))
+        {
+            var failure = broken.Failure;
+            output.WriteLine(FormattableString.Invariant(
+                $"Rule '{failure.Invariant}' on peer {broken.Peer} in '{failure.Source}' of module '{failure.Module}' broke on tick {failure.Tick}: {failure.Message}"));
         }
 
         foreach (var met in peers.Errors)

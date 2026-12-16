@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using NUnit.Framework;
+
+namespace Economicon.Cli.Tests;
+
+/// <summary>
+/// One <c>econ serve</c> running on a thread of its own, as it runs in a shell: a test drives it as a
+/// client and reads its exit code once a stop request has ended it.
+/// </summary>
+internal sealed class Serving : IDisposable
+{
+    /// <summary>
+    /// Long enough that a busy machine is not called a failure, short enough to stay a fast test: nothing
+    /// waits for it unless the serve is broken.
+    /// </summary>
+    public static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
+
+    private readonly Thread _thread;
+    private readonly StringWriter _written = new();
+    private readonly StringWriter _problems = new();
+    private int _exitCode = -1;
+
+    private Serving(string[] options, TimeProvider time, ModuleCatalog catalog) =>
+        _thread = new Thread(() =>
+            _exitCode = Program.Run(options, _written, _problems, time, catalog))
+        {
+            IsBackground = true,
+            Name = "econ serve under test",
+        };
+
+    /// <summary>The run folder this serve wrote its connection file into.</summary>
+    public string Folder { get; private set; } = string.Empty;
+
+    public string Problems => _problems.ToString();
+
+    public static Serving Start(string[] options, RunsFolder runs, TimeProvider time, ModuleCatalog catalog)
+    {
+        // The run folders that were there already: a second serve in the same runs folder has to find
+        // the run it started itself, not the one a serve before it left behind.
+        var before = runs.Runs().ToHashSet(StringComparer.Ordinal);
+        var serving = new Serving(options, time, catalog);
+        serving._thread.Start();
+        serving.Folder = serving.WaitForTheConnectionFile(runs, before);
+        return serving;
+    }
+
+    /// <summary>The exit code the serve left, once the stop request it was sent has ended it.</summary>
+    public int WaitForItToEnd()
+    {
+        if (!_thread.Join(Patience))
+        {
+            throw new TimeoutException($"econ serve did not end. It said: {_problems}");
+        }
+
+        return _exitCode;
+    }
+
+    public void Dispose()
+    {
+        if (_thread.IsAlive)
+        {
+            StopIt();
+        }
+
+        _written.Dispose();
+        _problems.Dispose();
+    }
+
+    // So a test that failed before it stopped the serve does not leave a world holding its run folder. A
+    // test that stopped it itself leaves a thread still winding down, and the connection file is already
+    // gone: nothing to reach there is a serve ending, not a failure of this clean-up.
+    private void StopIt()
+    {
+        try
+        {
+            using var client = ControlCaller.ConnectTo(Folder);
+            _ = client.Call("host:stop", id: int.MaxValue);
+        }
+        catch (Exception alreadyEnding) when (alreadyEnding is TimeoutException or IOException)
+        {
+            TestContext.Out.WriteLine($"Nothing left to stop in '{Folder}': {alreadyEnding.Message}");
+        }
+
+        _ = _thread.Join(Patience);
+    }
+
+    private string WaitForTheConnectionFile(RunsFolder runs, HashSet<string> before)
+    {
+        string? folder = null;
+        if (!SpinWait.SpinUntil(() => (folder = TheServedFolderIn(runs, before)) is not null, Patience))
+        {
+            throw new TimeoutException($"econ serve wrote no connection file. It said: {_problems}");
+        }
+
+        return folder!;
+    }
+
+    private static string? TheServedFolderIn(RunsFolder runs, HashSet<string> before) =>
+        runs.Runs().FirstOrDefault(run => !before.Contains(run) && TheConnectionFileOpensIn(run));
+
+    // A serve publishes its connection file by renaming it into place, and for the moment the rename takes,
+    // the name is there and opening it says the file is in use by another process (progress.md T3). A client
+    // waits that moment out (ConnectionFile.ReadFrom), so a test must too: taking File.Exists for "a client
+    // can read it" let a test read the file mid-rename and fail under the loaded gate.
+    private static bool TheConnectionFileOpensIn(string run)
+    {
+        try
+        {
+            using var file = File.OpenRead(Path.Combine(run, ConnectionFile.Name));
+            return true;
+        }
+        catch (Exception notYet) when (notYet is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+}
