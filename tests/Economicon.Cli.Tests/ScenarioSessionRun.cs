@@ -96,6 +96,20 @@ internal sealed class ScenarioSessionRun : IDisposable
     }
 
     /// <summary>
+    /// Submits the scenario's first order <paramref name="count"/> times over, so the next tick closes with
+    /// far more orders received than a scenario of its own scripts: what a session of a busy game holds for
+    /// the ticks to come, and what a save taken then carries.
+    /// </summary>
+    internal void SubmitTheFirstOrderOver(int count)
+    {
+        var command = _scenario.Commands[0];
+        for (var at = 0; at < count; at++)
+        {
+            Session.Submit(command.Slot, command.Type, command.Payload);
+        }
+    }
+
+    /// <summary>
     /// The state of this run as a save holds it, with the session's own state beside the world's.
     /// </summary>
     internal SaveContents StateToSave() => new()
