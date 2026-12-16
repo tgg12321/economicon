@@ -14,6 +14,11 @@
     <!-- The golden checker, linked for the same reason: the committed pictures stay in one folder beside it,
          whichever assembly drew one (DecimalFieldImageGoldenTests). -->
     <Compile Include="../Economicon.Core.Tests/PngGolden.cs" Link="PngGolden.cs" />
+    <!-- The decimal module the save tests drift, linked rather than copied: one fixture holds the values a
+         decimal store must keep as they lie, whichever tool reads them (DecimalQueryTests). -->
+    <Compile Include="../Economicon.Sim.Tests/SpecialDecimals.cs" Link="SpecialDecimals.cs" />
+    <Compile Include="../Economicon.Persistence.Tests/DriftModule.cs" Link="DriftModule.cs" />
+    <Compile Include="../Economicon.Persistence.Tests/DriftingSystem.cs" Link="DriftingSystem.cs" />
     <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
     <ProjectReference Include="../../testmods/TestMod/TestMod.csproj" />

@@ -78,7 +78,14 @@ internal sealed class SnapshotQueryLoad : IDisposable
         _answer.SetLength(0);
         using var from = File.OpenRead(_file);
         BytesRead = SavedWorldStateJson.WriteFrom(
-            from, _saving.MaxChunkBytes, _saving.MaxUncompressedBytes, _world, _query, _page, _answer);
+            from,
+            _saving.MaxChunkBytes,
+            _saving.MaxUncompressedBytes,
+            _world,
+            _query,
+            _page,
+            _answer,
+            DecimalNumberPrinter.Text);
     }
 
     /// <summary>

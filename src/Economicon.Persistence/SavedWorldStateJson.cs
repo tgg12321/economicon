@@ -31,6 +31,10 @@ public static class SavedWorldStateJson
     /// <param name="query">What to read: see <see cref="StateQuery.Forms"/>, less a metric series.</param>
     /// <param name="page">Where a listing starts and how many rows or components it may hold.</param>
     /// <param name="output">Where the JSON is written.</param>
+    /// <param name="asText">
+    /// How a decimal number prints, which is the reader's own: see
+    /// <see cref="WorldStateJson.Write(World, StateQuery, StatePage, Stream, DecimalNumberText?)"/>.
+    /// </param>
     /// <exception cref="ArgumentException">
     /// The query names a metric series, which a snapshot does not hold; the saved world has no such store or
     /// live entity; the store is of the other kind to what the query names; or the entity is in no such
@@ -43,13 +47,19 @@ public static class SavedWorldStateJson
     /// <exception cref="ByteFormatException">
     /// <paramref name="into"/> is not a world of the saved world's stores, naming the store and what differs.
     /// </exception>
-    public static void Write(SavedWorld saved, World into, StateQuery query, StatePage page, Stream output)
+    public static void Write(
+        SavedWorld saved,
+        World into,
+        StateQuery query,
+        StatePage page,
+        Stream output,
+        DecimalNumberText? asText = null)
     {
         ArgumentNullException.ThrowIfNull(saved);
         ArgumentNullException.ThrowIfNull(into);
         RefuseASeries(query);
         saved.RestoreInto(into);
-        WorldStateJson.Write(into, query, page, output);
+        WorldStateJson.Write(into, query, page, output, asText);
     }
 
     /// <summary>
@@ -70,6 +80,10 @@ public static class SavedWorldStateJson
     /// <param name="query">What to read: see <see cref="StateQuery.Forms"/>, less a metric series.</param>
     /// <param name="page">Where a listing starts and how many rows or components it may hold.</param>
     /// <param name="output">Where the JSON is written.</param>
+    /// <param name="asText">
+    /// How a decimal number prints, which is the reader's own: see
+    /// <see cref="WorldStateJson.Write(World, StateQuery, StatePage, Stream, DecimalNumberText?)"/>.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="snapshot"/> or <paramref name="into"/> is null.</exception>
     /// <exception cref="ArgumentException">
     /// The query names a metric series, which a snapshot does not hold; the saved world has no such store or
@@ -92,7 +106,8 @@ public static class SavedWorldStateJson
         World into,
         StateQuery query,
         StatePage page,
-        Stream output)
+        Stream output,
+        DecimalNumberText? asText = null)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(into);
@@ -107,12 +122,12 @@ public static class SavedWorldStateJson
         index.Read();
         if (ThePagesRowsAreIn(index, into, query, page))
         {
-            WorldStateJson.Write(into, query, page, output);
+            WorldStateJson.Write(into, query, page, output, asText);
             return index.BytesRead;
         }
 
         snapshot.Position = began;
-        Write(SavedWorld.ReadFrom(snapshot, maxChunkBytes, maxUncompressedBytes), into, query, page, output);
+        Write(SavedWorld.ReadFrom(snapshot, maxChunkBytes, maxUncompressedBytes), into, query, page, output, asText);
         return index.BytesRead + (snapshot.Position - began);
     }
 

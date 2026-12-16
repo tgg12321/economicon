@@ -96,7 +96,7 @@ public sealed partial class EngineSuite
         return _ =>
         {
             answer.SetLength(0);
-            WorldStateJson.Write(world, query, page, answer);
+            WorldStateJson.Write(world, query, page, answer, DecimalNumberPrinter.Text);
         };
     }
 

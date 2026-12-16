@@ -425,8 +425,8 @@ static Economicon.Persistence.SavedStoreVersion.AllOf(Economicon.Sim.World! worl
 static Economicon.Persistence.SavedStoreVersion.operator !=(Economicon.Persistence.SavedStoreVersion left, Economicon.Persistence.SavedStoreVersion right) -> bool
 static Economicon.Persistence.SavedStoreVersion.operator ==(Economicon.Persistence.SavedStoreVersion left, Economicon.Persistence.SavedStoreVersion right) -> bool
 static Economicon.Persistence.SavedWorld.ReadFrom(System.IO.Stream! from, int maxChunkBytes, int maxUncompressedBytes) -> Economicon.Persistence.SavedWorld!
-static Economicon.Persistence.SavedWorldStateJson.Write(Economicon.Persistence.SavedWorld! saved, Economicon.Sim.World! into, Economicon.Core.StateQuery query, Economicon.Core.StatePage page, System.IO.Stream! output) -> void
-static Economicon.Persistence.SavedWorldStateJson.WriteFrom(System.IO.Stream! snapshot, int maxChunkBytes, int maxUncompressedBytes, Economicon.Sim.World! into, Economicon.Core.StateQuery query, Economicon.Core.StatePage page, System.IO.Stream! output) -> long
+static Economicon.Persistence.SavedWorldStateJson.Write(Economicon.Persistence.SavedWorld! saved, Economicon.Sim.World! into, Economicon.Core.StateQuery query, Economicon.Core.StatePage page, System.IO.Stream! output, Economicon.Core.DecimalNumberText? asText = null) -> void
+static Economicon.Persistence.SavedWorldStateJson.WriteFrom(System.IO.Stream! snapshot, int maxChunkBytes, int maxUncompressedBytes, Economicon.Sim.World! into, Economicon.Core.StateQuery query, Economicon.Core.StatePage page, System.IO.Stream! output, Economicon.Core.DecimalNumberText? asText = null) -> long
 static Economicon.Persistence.WorldSnapshot.Of(Economicon.Sim.World! world) -> Economicon.Persistence.WorldSnapshot!
 ~override Economicon.Persistence.ReplayCheckpoint.Equals(object obj) -> bool
 ~override Economicon.Persistence.ReplayCheckpoint.ToString() -> string

@@ -184,7 +184,12 @@ internal static class InspectCommand
             }
 
             SavedWorldStateJson.Write(
-                saved, into, query, StatePage.Of(TheLimits, asked.From, asked.Limit), answer);
+                saved,
+                into,
+                query,
+                StatePage.Of(TheLimits, asked.From, asked.Limit),
+                answer,
+                DecimalNumberPrinter.Text);
         }
         catch (ByteFormatException refusal)
         {

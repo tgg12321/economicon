@@ -60,7 +60,7 @@ internal sealed partial class ServedWorld
         using var written = new MemoryStream();
         try
         {
-            WorldStateJson.Write(_run.World, query, page, written);
+            WorldStateJson.Write(_run.World, query, page, written, DecimalNumberPrinter.Text);
         }
         catch (ArgumentException notThere)
         {
