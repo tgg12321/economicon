@@ -10,7 +10,9 @@ namespace Economicon.Persistence.Tests;
 /// A module whose state is decimal: a table store of a wide and a narrow decimal column, and a component of
 /// each width on one archetype. A world of it holds the values nothing may normalise (both zeros, both
 /// infinities, a NaN with a payload, a subnormal), so a snapshot of it shows whether the save path keeps a
-/// decimal value's bits (work/m2-tier-a-stores/goal.md, "Saved and hashed as they lie").
+/// decimal value's bits (work/m2-tier-a-stores/goal.md, "Saved and hashed as they lie"). The store's version
+/// and the step that brings a store saved at version 1 up to it are the test's to choose, so a world of this
+/// module stands for the same module in a later build.
 /// </summary>
 internal sealed class DriftModule : IModule
 {
@@ -22,6 +24,19 @@ internal sealed class DriftModule : IModule
     internal static readonly NamespacedId RateId = new("a:rate");
     internal static readonly NamespacedId NarrowRateId = new("a:narrow-rate");
     internal static readonly NamespacedId DriftingId = new("a:drifting");
+
+    private readonly int _version;
+    private readonly StoreMigration? _broughtUpFromVersion1;
+
+    /// <summary>
+    /// The module with its table store at <paramref name="version"/>, bringing a store saved at version 1 up
+    /// through <paramref name="broughtUpFromVersion1"/> where one is given.
+    /// </summary>
+    internal DriftModule(int version = 1, StoreMigration? broughtUpFromVersion1 = null)
+    {
+        _version = version;
+        _broughtUpFromVersion1 = broughtUpFromVersion1;
+    }
 
     public NamespacedId Id { get; } = new("a:drift-module");
 
@@ -44,6 +59,12 @@ internal sealed class DriftModule : IModule
     public void Register(ModuleBuilder builder)
     {
         Drift = builder.AddTableStore(DriftId, SpecialDecimals.Count, typeof(double), typeof(float));
+        builder.VersionStore(Drift, _version);
+        if (_broughtUpFromVersion1 is not null)
+        {
+            builder.MigrateStore(Drift, fromVersion: 1, _broughtUpFromVersion1);
+        }
+
         Rate = builder.AddComponent<double>(RateId);
         NarrowRate = builder.AddComponent<float>(NarrowRateId);
         Drifting = builder.AddArchetype(Rate, NarrowRate);
