@@ -28,6 +28,11 @@ public static class EngineTrail
     public static HashTrailSection[] Sections(
         int inputsPerRow = InputsPerRow, int sampleLines = SampleLines, int coreLoadTicks = CoreLoadTrail.Ticks) =>
     [
+        // First: the one rounding per operation that every section below is computed with. A machine
+        // that disagreed here would disagree about everything after it, so it is named here rather
+        // than in a number whose formula it broke. Four lines, so the offsets it costs are few.
+        new(UnfusedArithmetic.SectionName, UnfusedArithmetic.WriteTo),
+
         SectionOf("fixed64", NumberRows.Fixed64Operations(), inputsPerRow, sampleLines),
         SectionOf("dmath", NumberRows.DMathFunctions(), inputsPerRow, sampleLines),
         SectionOf("rng-draws", RandomRows.Draws(), inputsPerRow, sampleLines),

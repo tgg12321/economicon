@@ -23,7 +23,7 @@
         "The record names the default NaN bit pattern x64 and ARM64 produce (observed on a CI run, or from the runtime's or the architectures' documentation), the one NaN pattern the functions will return, and the input range the planet simulation uses per function, read from its sources in `C:\\Users\\Trenton\\TradeGame` (`Assets/Scripts/WorldSim`, branch `feature/early-planet`), which the fingerprint, accuracy and bench inputs are drawn from."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 1, 3, 4, 5 and 6; goal.md *Approach* step 1, *Risks and unknowns* ('The JIT's behaviour is evidence', 'Floating-point mode changes', 'NaN bits from plain arithmetic'). A spike of its own because the whole goal rests on plain arithmetic being unfused and unwidened: if the JIT contracted, no function in this goal can keep its promise, so the risk is big enough to prove before any function is written (plan-goal step 3). The fused-arithmetic test ships with it so the record is backed by a test and not by reading alone. Prior art is evidence about trade-offs, never copied (CLAUDE.md, *Decisions already made*); porting an outside library's code is the owner's (goal.md *Owner decides*). The Unity project is read only: no file in it or in `tradegame-game` changes (goal.md *Scope*, Out). `.github/workflows/ci.yml` is marked open in `quality/protected-paths.txt`; no existing step is removed or allowed to fail."
     },

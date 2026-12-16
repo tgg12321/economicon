@@ -47,3 +47,73 @@ the scan goes green, with no history rewritten and the approval preserved. (b) T
 statement for the rest of the goal. (c) Run the goal with a red guard scan; the stop gate lets a repeatedly
 red state through, but a genuine guardrail failure would be indistinguishable from this one.
 **Answer:** (a), done by the orchestrator 2026-12-15: the owner approved this goal in session; the approval commit is now on main (2cd2d022) and merged here.
+
+## A2 (T1, 2026-12-15): Owner review: the number tables are worked out here, not taken from elsewhere
+
+**Question:** should the polynomial coefficients behind each function be fitted here, or taken from a
+published library whose licence allows reuse with its notice kept?
+
+**Options:**
+- *Fitted here.* A minimax (Remez) fit runs in the test project in exact fixed-point arithmetic and emits each
+  coefficient as a `double` bit pattern. A test re-runs the fit and compares bit for bit; a second test
+  measures the committed polynomial against the exact reference over the whole reduction interval and asserts
+  the error bound. Costs the Remez code and the fit time. Owes nobody a notice.
+- *Taken from fdlibm, CORE-MATH or ARM optimized-routines.* All three licences permit reuse with attribution
+  and are AGPL-compatible (fdlibm's "Permission to use, copy, modify, and distribute this software is freely
+  granted, provided that this notice is preserved."; CORE-MATH MIT; ARM "MIT OR Apache-2.0 WITH
+  LLVM-exception"). Cheapest path to a known bound. But a coefficient table is the part of a libm that *is*
+  the library, and goal.md's T1 notes say porting an outside library's code is the owner's decision.
+
+**Chosen:** fitted here. It is the option acceptance 1 names first, it keeps the owner out of a licence
+decision he was not asked for, and a published bound proves nothing about coefficients that are not the ones
+published - the bound has to be measured against our own table with our own reference either way. Prior art
+was read for the shape of each reduction and for what accuracy is achievable; no code and no number was
+copied from it.
+
+**To change it later:** the fitter and the coefficient tests would come out and the tables would be replaced
+with attributed ones, plus a notice file. The function bodies, reductions and special-value handling do not
+change - the coefficients are data. Reversible for one function at a time.
+
+## A3 (T1, 2026-12-15): One rounding per operation is checked on every machine through the engine trail
+
+**Question:** how is "this machine does not fuse a multiply and an add, and does not compute in a wider type"
+proved on both chip families and on the build games ship as?
+
+**Options:**
+- *A trail section.* Four cases, whose fused and unfused answers differ, written as lines of the engine hash
+  trail. The existing jobs already build that trail on Windows x64, Linux x64 and macOS ARM64 and on the
+  NativeAOT build, and already require all four to be byte-identical, so the cases are checked on every
+  platform with no change to the build pipeline. `EngineTrail.cs` was written expecting exactly this.
+- *A new build-pipeline step.* Would duplicate what the four existing trail jobs do, and T1's notes say to add
+  one only if the existing jobs do not already cover it.
+
+**Chosen:** the trail section, plus unit tests that run in both local build configurations. The section goes
+first in the trail rather than last, against that file's stated convention, because a machine that disagrees
+about plain multiply-and-add disagrees about every number computed below it, and naming it on the first line
+is worth more than keeping the later sections at their old byte offsets (nothing pins those offsets).
+
+**To change it later:** moving the cases out of the trail means adding a build-pipeline step that runs them on
+four platforms, which is strictly more work than what is there now. The section's position can be changed
+freely at any time.
+
+## A4 (T1, 2026-12-15): Every function returns one single not-a-number value, written as a constant
+
+**Question:** which not-a-number bit pattern do the functions return, given that the two chip families may
+produce different ones from the same division?
+
+**Options:**
+- *Return the language's own constant.* It is the same value in every build on every machine, because the
+  compiler writes it rather than the chip, and the functions detect the bad-input case and return it instead
+  of letting the chip's own answer out.
+- *Return whatever the arithmetic produced.* Every such value observed on this machine is the same one, and
+  the tests prove the shape of it is identical on both chip families, but the one bit they differ in could not
+  be confirmed from any manufacturer's documentation - every page tried either refused the fetch or did not
+  say.
+
+**Chosen:** the language constant, for both widths. It is safe whichever way that one bit falls on the other
+chip family, because no chip-produced value ever reaches an output. Tests pin the constant, pin that all four
+operations which produce such a value agree on this machine, and pin the parts of the pattern that are the
+same everywhere - and the cross-machine comparison would catch any line that ever let a chip-produced one
+through.
+
+**To change it later:** one constant in one place, and the tests that pin it. Trivially reversible.

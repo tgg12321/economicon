@@ -56,3 +56,320 @@ branch itself introduced, and `main` already has this file at the merge base, so
 counts as a change. No agent action fixes it (goal.md is the owner's, pushing to `main` is blocked), so it is
 parked as Q1 and T1 and T2 carry `blocked_by: "Q1"`; every later task depends on one of them, so the goal
 waits. The plan itself is unaffected - nothing in it touches goal.md.
+
+## 2026-12-15 - T1: the spike
+
+Q1 answered (the owner put the approval on `main`, merged here as `cad0f4e6`); T1 and T2 unblocked. T1 is the
+spike that fixes the ground every later task stands on: that one rounding per operation is what this machine
+actually does, which members tier A may not touch, which NaN the functions return, and which inputs the
+planet simulation reaches. The five acceptance items are answered in the five records below.
+
+Code: `src/Economicon.Cli/UnfusedArithmetic.cs` and `UnfusedCase.cs` (new), the new first section of
+`src/Economicon.Cli/EngineTrail.cs`, and the tests `UnfusedArithmeticTests.cs` (8) and `ArithmeticNaNTests.cs`
+(3). Placed in `Economicon.Cli` because it has no `<EconomiconSimTier>` (so `double` and `FusedMultiplyAdd`
+are legal; `Economicon.Core` is tier L where ECON0100 bans `double`), no PublicAPI analyzer to churn, and it
+is the assembly the NativeAOT CI job publishes as `econ`. No tier A assembly exists yet - T3 creates it, and
+the cases move there with the library.
+
+Evidence: `pwsh -NoProfile -File scripts/check.ps1` -> `GREEN in 35.1s` (build 11.6s, tests (fast) 21.5s,
+guard scan 2.1s), no "Notes for review" lines. Debug: `UnfusedArithmetic` 8/8, `ArithmeticNaN` 3/3,
+`EngineTrail|TestModTrail` 31/31. Release: `UnfusedArithmetic|ArithmeticNaN` 11/11 - that is acceptance 3's
+Debug-and-Release requirement.
+
+Looked at it through the CLI, not only the tests:
+`dotnet run -c Release --project src/Economicon.Cli -- hash-trail engine --out tmp/trail.txt --json` reports
+`engine:unfused` first with 4 lines and fingerprint `f110dd9843c25426`, and the four lines read
+
+```
+engine:unfused multiply-add-double 3ff0000000000001 3ff0000000000001 bff0000000000002 ok 0000000000000000
+engine:unfused multiply-add-double 3ff0000000000001 3ff0000000000001 3ca0000000000000 ok 3ff0000000000002
+engine:unfused multiply-add-single 000000003f800001 000000003f800001 00000000bf800002 ok 0000000000000000
+engine:unfused multiply-add-single 000000003f800001 000000003f800001 0000000033800000 ok 000000003f800002
+```
+
+A fused machine would print `3970000000000000`, `3ff0000000000003`, `0000000028800000`, `000000003f800003`
+instead. The two `float` cases catch excess intermediate precision as well as fusion: keeping `1 + 2^-23`
+squared as a `double` across the add leaves the same `2^-46` standing that the fused answer leaves.
+
+Reason for a change that needs one: `EngineTrail.cs` carried a convention that new sections go last "so that
+the sections above write the same bytes at the same offsets as before it existed". The unfused section is
+inserted **first** anyway, knowingly shifting every later section's byte offsets. Nothing committed pins those
+offsets (`compare-trails` only compares trails built from the same commit, and no `.verified.*` file records
+the engine trail), and a machine that disagrees about plain multiply-and-add disagrees about every number
+below it - naming that in the first line beats naming it as a broken fixed-point fingerprint 2000 lines down.
+
+### Decision: how each function is reduced, approximated and where its coefficients come from (T1, 2026-12-15)
+
+**Question:** for each of the 18 functions in scope, what argument reduction, what approximating form and
+degree, and where do the coefficients come from?
+
+**Options for the coefficients, which is the part with a real trade-off:**
+- *Take published coefficients from a library whose licence allows reuse with the notice kept.* fdlibm's
+  notice ("Permission to use, copy, modify, and distribute this software is freely granted, provided that this
+  notice is preserved.") and CORE-MATH's MIT and ARM optimized-routines' "MIT OR Apache-2.0 WITH
+  LLVM-exception" all permit it with attribution, and all three are AGPL-compatible. It is also the cheapest
+  path to a known error bound, because the bound was measured against those exact coefficients. But goal.md's
+  notes say porting an outside library's code is the owner's decision, and a coefficient table is the part of
+  a libm that is the library, so this is parked territory, not an agent's call.
+- *Fit our own minimax coefficients here, with the fit itself as a test.* A Remez implementation in the test
+  project (never in tier A), working in `BigInteger` fixed point, emits each coefficient as an exact `double`
+  bit pattern; the committed table is checked by a test that re-runs the fit and compares bit for bit, and a
+  second test evaluates the committed polynomial against the `BigInteger` reference over the whole reduction
+  interval and asserts the claimed polynomial error bound. Costs the Remez code and the fit time, but owes
+  nobody a notice, and the bound is then measured on our own coefficients rather than inherited.
+
+**Sources** (all opened this session; licence seen for each):
+- fdlibm 5.3 - `netlib.org/fdlibm/readme`, `e_exp.c`, `e_log.c`, `k_rem_pio2.c`. No SPDX; the per-file notice
+  above, copyright Sun Microsystems (2004 for `e_exp.c`, 1993 for `e_log.c` and `k_rem_pio2.c`). Readme claims
+  "reference quality (below one ulp for major functions like sin,cos,exp,log)" and records "5.3: Worst error
+  0.96 ulp" for tan. The readme also lists as "NOT FIXED YET" that its pointer-bashing idiom
+  (`*(1+(int*)&t1) = 0;`) is not standard C and can miscompile - a reason not to transliterate it even if the
+  owner allowed a port.
+- Java - `docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/StrictMath.html` and `Math.html`.
+  `StrictMath` "is defined with respect to fdlibm version 5.3" using the `e`-prefixed files. `Math` states, for
+  exp, log, log10, sin, cos, tan, asin, acos and atan: "The computed result must be within 1 ulp of the exact
+  result. Results must be semi-monotonic."
+- CORE-MATH - `core-math.gitlabpages.inria.fr`. "Available CORE-MATH functions (under MIT license)";
+  "correct rounding is claimed for all IEEE-754 rounding modes"; binary32 univariate functions proved by
+  exhaustive search, bivariate and binary64 only against known hard-to-round cases; and the warning that the
+  implementations "only care about correct rounding for regular numbers, they do not necessarily correctly
+  deal with NaN, infinities or zero", which is exactly the half this goal must get right itself. Tested
+  "with and without the use of fma".
+- LLVM libc - `libc.llvm.org/math/index.html`; licence Apache-2.0 with LLVM Exceptions, seen at
+  `raw.githubusercontent.com/llvm/llvm-project/main/libc/LICENSE.TXT`. "By default, we will aim to be
+  correctly rounded for all rounding modes." There is no per-function double ULP table for the CPU targets;
+  the only published table is GPU conformance measured against LLVM's correctly rounded host implementation
+  (double rows: exp, log, log10 at 1 ulp; sin 1-2; cos 1-2; tan up to 6 and FAILED in two configurations;
+  asin up to 6 and FAILED in two).
+- ARM optimized-routines - `github.com/ARM-software/optimized-routines`, `LICENSE` ("MIT OR Apache-2.0 WITH
+  LLVM-exception", "Copyright (c) 1999-2022, Arm Limited"), `math/README.md` and `math/scalar/ha/exp.c`.
+  README tiers accuracy as "<= 0.5 ULP for correctly rounded functions", "<= 1.0 ULP for high-accuracy
+  functions" (the `ha` directory) and "<= 3.5 ULP for low-accuracy functions". **The finding that matters most
+  to this goal:** `math/scalar/ha/exp.c` has no FMA-conditional path at all (no `fma(`, no `__builtin_fma`,
+  no `__FP_FAST_FMA`), and states "Without fma the worst case error is 0.25/N ulp larger" with
+  `N = 1 << EXP_TABLE_BITS`. So a table-and-polynomial exp within 1 ULP does not need fusion; giving it up
+  costs a fraction of a ULP, not a tier of accuracy.
+- musl - **not consulted in this session.** `git.musl-libc.org` timed out; the `bminor/musl` GitHub mirror,
+  Codeberg and Sourcegraph all returned 404 for the files wanted. Recorded as a gap, not as evidence.
+
+**Chosen:** our own minimax fit, option two. It keeps the owner out of a licence decision he was not asked to
+make, it is the option goal.md's acceptance 1 names first, and the bound it produces is measured against our
+own coefficients with the same `BigInteger` reference the accuracy tests use - a published bound for somebody
+else's table would prove nothing about ours. The Remez code lives in the test project, so it is not tier A
+code, is not shipped, and is not bound by the no-transcendentals rule while it runs.
+
+**Per function, the plan the later tasks implement** (prior art is the evidence for the shape; none of it is
+copied - every coefficient is our own fit, and the reductions below are the textbook identities those
+libraries also use):
+
+| Function | Argument reduction | Approximation and degree | Coefficients |
+|---|---|---|---|
+| `double Exp` | `x = k*ln2 + r`, `abs(r) <= 0.5*ln2`, `ln2` split hi/lo so `r` is exact to about 2^-77 | odd polynomial of degree 5 in `r^2` for fdlibm's `R(r^2) = r*(e^r+1)/(e^r-1)`, then `e^r = 1 + 2r/(R-r)`; no table | own fit, 6 terms |
+| `double Log` | `x = 2^k * (1+f)`, `sqrt(2)/2 < 1+f < sqrt(2)`, `s = f/(2+f)` | `log(1+f) = f - f*f/2 + s*(f*f/2 + R(s^2))`, `R` even of degree 14 (7 terms in `s^2`) | own fit, 7 terms |
+| `double Log10` | the same `k, f` decomposition | `log10 = k*log10(2) + log(1+f)*(1/ln10)`, both constants split hi/lo so the last bits survive | 2 split constants + Log's table |
+| `double Pow` | `y*log2(x)` in double-double, then `exp2` of it in double-double | log2 and exp2 kernels at about 2^-70 working accuracy, which is what buys 1 ULP after the two roundings | own fits |
+| `double Sin/Cos/Tan/SinCos` | by `pi/2` to `(n mod 4, r)`, `abs(r) <= pi/4`: three-part Cody-Waite `pi/2` for `abs(x) < 2^20 * pi/2`, Payne-Hanek against a stored `2/pi` of over 1000 bits above that | sin: odd degree 13 (6 terms in `r^2`); cos: even degree 14 (6 terms); tan: odd degree 27 (13 terms) plus the `1/tan` branch | own fits |
+| `double Asin/Acos` | `abs(x) <= 0.5` direct; `abs(x) > 0.5` via `t = (1-abs(x))/2` and `Sqrt(t)` | rational `P(x^2)/Q(x^2)`, P degree 5, Q degree 4, in `x^2` | own fit |
+| `double Atan2` | quadrant from the signs, then `atan` on `[0,1]` by `1/x` reflection, split at `tan(pi/8)` and `tan(3pi/8)` | odd polynomial of degree 19 (11 terms in `x^2`), plus the 4 stored `atan` endpoints hi/lo | own fit, 11 terms |
+| `float Sin/Cos/Acos/Exp/Log/Log10/Pow` | the same reductions at single width, the reduction arithmetic done in `double` | shorter polynomials (degree 7-9 typical) evaluated in `double`, rounded once to `float` at the end | own fits |
+
+The `float` row is a deliberate choice, and it is how musl and ARM both do single-precision kernels: a
+`double` has 29 more mantissa bits than it needs, so one final rounding to `float` of a `double` result that
+is good to about 2^-45 is correctly rounded for almost every input and within 1 ULP always, with a short
+polynomial. It is not a determinism risk - `double` arithmetic is exactly rounded by the same rule, and the
+unfused cases above cover the `float`-to-`double`-to-`float` path explicitly.
+
+### Decision: proving the JIT neither fuses nor widens, on both architectures and in NativeAOT (T1, 2026-12-15)
+
+**Question:** acceptance 2 wants this shown "from the runtime's own source or documentation with links". It
+cannot be. No Microsoft page, and no page in the runtime's documentation, states whether RyuJIT may contract
+`a * b + c`, on either architecture or in either compiler. What exists:
+
+- `learn.microsoft.com/en-us/dotnet/api/system.math.fusedmultiplyadd` documents
+  `Math.FusedMultiplyAdd` as returning "(x * y) + z, rounded as one ternary operation" - that is, fusion is an
+  API you ask for, not something the operators promise either way. The floating-point article adds that "a
+  type's format does not guarantee that every math API is IEEE 754-compliant or correctly rounded."
+- `github.com/dotnet/runtime/issues/8289` (opened 2017-06-05 by tannergooding, **closed as completed**
+  2020-10-12, the resolution being explicit FMA intrinsics) is the whole discussion of auto-contraction.
+  mellinoe: contraction "does not necessarily have the same behavior as a regular multiply-followed-by-add".
+  tannergooding's example: `(1e300*2)-1e300` gives Infinity while `fma(1e300, 2, -1e300)` gives 1e300.
+  CarolEidt, closing: the runtime "would require some kind of knob to enable the JIT to optimize these kinds
+  of sequences" - i.e. there is no such knob and no such optimization. RussKeldorph notes contraction is
+  "explicitly allowed by ECMA 335 (III.1.1.1)". That is an inference that the JIT did not contract as of that
+  date, not a statement about .NET 10, x64 versus ARM64, or ILCompiler.
+- ECMA-335 is permissive, not prescriptive. III.1.1.1: float32/float64 are nominal, but "its value might be
+  represented internally with additional range and/or precision", and that freedom "is not permitted,
+  however, following the execution of an explicit conversion" (`conv.r4`/`conv.r8`). The informative Note is
+  decisive about what the standard gives us: the specification "allows a compliant implementation to avoid
+  rounding to the precision of the target type on intermediate computations, and thus permits the use of wider
+  precision hardware registers, as well as the application of optimizing transformations (such as
+  contractions), which result in the same or greater precision"; I.12.1.3 adds that implementations with extra
+  precision "might round twice" and that "Reproducible precision does not guarantee reproducible behavior".
+  Quoted from the community Markdown transcription at `raw.githubusercontent.com/stakx/ecma-335/master/docs/`
+  (`iii.1.1.1-numeric-data-types.md`, `i.12.1.3-handling-of-floating-point-data-types.md`); the official PDF
+  fetches as compressed bytes, so the transcription is explicitly unofficial and is cited as such.
+
+**Options:**
+- *Rely on the documentation.* It does not exist, and what exists says the opposite of what this goal needs:
+  the standard permits exactly the two transformations that would break it.
+- *Assert the behaviour with a test on every platform the engine ships on.* Four operand triples whose fused
+  and unfused answers differ, computed behind `[MethodImpl(MethodImplOptions.NoInlining)]` so the three
+  operands arrive as values the compiler knows nothing about and it must emit the multiply and the add.
+  (Inlined, a compiler free to fold the call would fold it under its own correct two-rounding rules and the
+  case would pass without the machine ever running it.) Each case also asserts that the fused answer differs
+  from the unfused one, so a case that stops discriminating cannot pass vacuously.
+
+**Chosen:** the test, and to carry it on every platform through the engine hash trail rather than a new CI
+step. `.github/workflows/ci.yml` already runs the `check` matrix on windows-x64, linux-x64 and macos-arm64,
+each writing `trail-<name>`; the `native-aot` job writes a fourth, `trail-linux-x64-aot` (line 327); and
+`compare-trails` runs `compare-trails.ps1 -Expected 4 -Reference "trail-linux-x64.txt"` (line 362), which
+requires all four to be byte-identical. So adding `engine:unfused` as a trail section proves the same bits on
+x64 Windows, x64 Linux, **ARM64** macOS and the NativeAOT build games ship as, with **no change to
+`ci.yml`** - which is what T1's note asks for ("the step is added only if existing jobs do not already cover
+it, with the reason in progress.md"). `EngineTrail.cs` anticipated this in its own comment: "a later goal adds
+a section here and changes nothing in CI". The unit tests cover Debug and Release locally; the trail covers
+the four platforms. Observed on this machine (x64 Windows, `ProcessArchitecture = X64`): all four cases take
+the unfused value.
+
+**What can change FTZ, DAZ or the rounding mode inside a .NET process, and whether a world-start check is
+worth a follow-up:** nothing in the managed surface can. `System.Runtime.Intrinsics.X86.Sse` has no MXCSR,
+`GetCsr` or `SetCsr` member (checked against the .NET 10 reference assemblies, see the next record), and no
+documented .NET API reads or writes FP control state on either architecture.
+`github.com/dotnet/runtime/issues/88525` asked for one and was closed as not actionable on 2023-07-12;
+tannergooding called such APIs "incredibly dangerous if used incorrectly", and the thread indicates the flags
+are thread-local on x86/x64. No page found states whether the CLR itself touches MXCSR or FPCR at startup.
+What remains reachable: native code - a P/Invoke, a native library loaded into the process, a graphics or
+audio driver, or a Unity/host runtime that sets FTZ for its own code and does not restore it - can change
+MXCSR or FPCR for a thread, and the sim would then round differently with nothing in managed code to see it.
+**Follow-up, worth a task but not this goal's:** a cheap world-start probe that multiplies a subnormal by one
+and adds two values whose sum needs the current rounding mode, and refuses to start a deterministic session if
+either answer is not the IEEE one. It is about 20 lines and catches the one failure mode managed code cannot
+otherwise detect. Listed as a follow-up below; it is not a *Done when* item of this goal.
+
+### Decision: the members T8 bans and the members tier A keeps (T1, 2026-12-15)
+
+**How the list was produced** (acceptance 4 asks for this explicitly): a scratch `net10.0` console project
+under the gitignored `tmp/` reflected over the .NET 10 reference assemblies at
+`C:/Program Files/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.16/ref/net10.0` with
+`System.Reflection.MetadataLoadContext` 9.0.0 and a `PathAssemblyResolver`, and printed every public static
+method of the 24 types in question. Reference assemblies, not the runtime's, so the list is the contract the
+compiler sees. Exit 0, 3056 lines, all 24 types found, no misses. The scratch project is not committed; T8
+turns the list below into `quality/BannedSymbols.Sim.txt` entries with a test.
+
+**Banned - `System.Double`, `System.Single`, `System.Half` (the same set on all three):**
+`Acos AcosPi Acosh Asin AsinPi Asinh Atan Atan2 Atan2Pi AtanPi Atanh Cbrt Cos CosPi Cosh Exp Exp10 Exp10M1
+Exp2 Exp2M1 ExpM1 Hypot Log Log10 Log10P1 Log2 Log2P1 LogP1 Pow RootN Sin SinCos SinCosPi SinPi Sinh Tan TanPi
+Tanh` (plus the two-argument `Log(x, base)`), and `DegreesToRadians`, `RadiansToDegrees` (they multiply by a
+rounded constant, so they are a transcendental's last rounding in disguise).
+
+**Banned - fused and estimate members**, which are the ones a reader would not think to look for:
+`FusedMultiplyAdd`, `MultiplyAddEstimate`, `ReciprocalEstimate`, `ReciprocalSqrtEstimate`. The three
+`*Estimate` members are explicitly allowed to differ per platform; `FusedMultiplyAdd` is correct everywhere
+but is a different function from `(a*b)+c`, so a kernel that used it would compute something the reference
+does not. `UnfusedArithmetic` is the one place it is allowed, and only as the value a case must *not* equal.
+
+**Banned - the `*Native` suffix**, discovered by the scan and not anticipated by the goal: `MaxNative`,
+`MinNative`, `ClampNative`, `ConvertToIntegerNative` on `Single`/`Double`. The suffix means the platform's
+own instruction semantics for NaN, which differ between x64 and ARM64 by design. These must be on the list.
+
+**Banned - vectors:** `Vector64`, `Vector128`, `Vector256`, `Vector512` and `System.Numerics.Vector` all carry
+the identical set: `Cos Sin SinCos Exp Log Log2 Hypot DegreesToRadians RadiansToDegrees FusedMultiplyAdd
+MultiplyAddEstimate ClampNative MaxNative MinNative ConvertToInt32Native ConvertToInt64Native
+ConvertToUInt32Native ConvertToUInt64Native Lerp`, plus `ShuffleNative` on `Vector64` through `Vector512`.
+
+**Banned - `System.Numerics` types that use system trigonometry:** `Complex`
+(`Acos Asin Atan Cos Cosh Exp Log Log(x,b) Log10 Pow (2 overloads) Sin Sinh Sqrt Tan Tanh Abs Reciprocal`);
+`Quaternion` (`CreateFromAxisAngle CreateFromYawPitchRoll CreateFromRotationMatrix Slerp Normalize Length`);
+`Matrix4x4` (`CreateFromAxisAngle CreateFromYawPitchRoll CreateRotationX/Y/Z CreatePerspectiveFieldOfView
+CreatePerspectiveFieldOfViewLeftHanded Decompose Lerp`); `Matrix3x2` (`CreateRotation CreateSkew Lerp`);
+`BigInteger` (`Log Log(x,b) Log10`, all returning `double`); and `Vector2/3/4`
+(`Cos Sin SinCos Exp Log Log2 Normalize Length Distance Lerp`).
+
+**Kept by tier A, and why each is the same on every platform.** Every one of these is either a single IEEE
+754-2019 operation with a mandated correctly rounded result, a comparison, or a bit reinterpretation:
+- `Sqrt` - IEEE 754-2019 clause 5.4.1 requires it correctly rounded; it is one hardware instruction on both
+  architectures, with the same answer by the standard.
+- `Abs`, `CopySign`, `Sign`, `IsNegative`, `IsPositive` - sign-bit arithmetic, no rounding.
+- `Min`, `Max`, `MinNumber`, `MaxNumber`, `MinMagnitude`, `MaxMagnitude`, `MinMagnitudeNumber`,
+  `MaxMagnitudeNumber`, `Clamp` - comparisons with NaN behaviour defined by 754-2019 clause 9.6 (the
+  non-`Native` spellings are the standard's, which is why the `*Native` ones are banned above).
+- `Floor`, `Ceiling`, `Truncate`, `Round` (all four overloads) - exact integral-value rounding, clause 5.9.
+- `ScaleB`, `ILogB`, `BitIncrement`, `BitDecrement`, `Ieee754Remainder` - exact or exactly rounded by
+  clauses 5.3.3, 5.7.2 and 5.3.1; no approximation anywhere in them.
+- `IsFinite`, `IsNaN`, `IsInfinity`, `IsPositiveInfinity`, `IsNegativeInfinity`, `IsNormal`, `IsSubnormal`,
+  `IsInteger`, `IsEvenInteger`, `IsOddInteger`, `IsPow2`, `IsRealNumber` - predicates on the bit pattern.
+- `BitConverter.DoubleToInt64Bits` / `Int64BitsToDouble` / `DoubleToUInt64Bits` / `UInt64BitsToDouble` and
+  the `Single`/`UInt32` pair - reinterpretation, defined by the format itself.
+All confirmed present on both `Single` and `Double` in the scan, so nothing on the keep list is wishful.
+
+### Decision: which NaN the functions return (T1, 2026-12-15)
+
+**What was established, and by what:**
+- Every NaN this machine produces from arithmetic is the same one. `ArithmeticNaNTests` computes `0/0`,
+  `inf - inf`, `0 * inf` and `Sqrt(-1)` in both widths behind non-inlined helpers and asserts that all four
+  give identical bits, that the exponent is all ones, that the quiet bit is set, and that the payload is
+  zero. Those assertions are platform-independent, so the macOS ARM64 job proves them too - which narrows the
+  whole x64-versus-ARM64 question down to the single sign bit.
+- Observed here (x64 Windows, confirmed `ProcessArchitecture = X64`): `fff8000000000000` from all four
+  `double` operations and from `double.NaN`; `ffc00000` from `float` - the sign bit set.
+- `double.NaN` and `float.NaN` are IL constants, so `BitConverter.DoubleToUInt64Bits(double.NaN)` is
+  `0xFFF8000000000000` and `BitConverter.SingleToUInt32Bits(float.NaN)` is `0xFFC00000` on every machine and
+  in every build, JIT or AOT. `NaNConstant_IsTheOnePatternEveryMachineWrites` pins exactly that.
+
+**What was not established:** whether ARM64 hardware sets the sign bit on its default NaN. Sources tried and
+how each failed: `developer.arm.com/documentation/{ddi0487,102374,107656,dui0473,dui0801,den0024}` all
+redirect to `support.arm.com` and serve a 29-character JavaScript shell with no text;
+`scs.stanford.edu/~zyedidia/arm64/fpdefaultnan_2.html` is 404 and the 751,696-character `shared_pseudocode.html`
+did not contain `FPDefaultNaN` in the portion read; the Intel SDM Vol. 1 PDF fetches as unreadable binary;
+`felixcloutier.com/x86/divsd` and `/addsd` contain no QNaN-indefinite text; Wikipedia's NaN article says only
+"The sign bit does not matter" and that "ARM can enable a 'default NaN' mode for this behavior", naming no
+vendor's sign. `github.com/dotnet/runtime/issues/136647` happens to quote a linux-arm64 failure
+expecting `0x7FF8000000000000` and getting `0xFFF8000000000000`, which hints the sign bit is set there too,
+but the issue is about a Tensor reduction and asserts nothing about default NaN, so it is a hint and not
+evidence.
+
+**Chosen:** `0xFFF8000000000000` for `double` and `0xFFC00000` for `float` - that is, `double.NaN` and
+`float.NaN` - as the one pattern every function in this library returns for every NaN result, written as that
+constant and never as whatever an arithmetic operation happened to produce. This is safe whichever way the
+ARM64 sign bit falls: the functions never pass a hardware NaN through, they detect the NaN case and return
+the constant, so the hardware's own choice never reaches an output. The remaining risk is confined to the
+unfused cases and any later trail line that could produce a hardware NaN; none does today, and
+`compare-trails` would catch it on the macOS ARM64 job if one ever did. Recorded as assumption A3.
+
+### Finding: the input range the planet simulation reaches, per function (T1, 2026-12-15)
+
+Read from `C:/Users/Trenton/TradeGame`, `Assets/Scripts/WorldSim`, on branch `feature/early-planet`
+(confirmed). **Read only - nothing in that project or in `tradegame-game` was changed**, as T1's notes
+require. One ripgrep over the folder, 125 matching lines. Nearly every call is Unity.Mathematics `math.*`;
+there is no `Mathf.*` or `MathF.*`; a few `System.Math` calls sit in `ClimateStage.cs`, `ImpactStage.cs` and
+`KeyframeStream.cs`. These are the ranges the fingerprint, accuracy and bench inputs are drawn from.
+
+| Function | Calls | Range the simulation reaches |
+|---|---|---|
+| `Exp` | ~33 | widest explicit range is the carbon solver's `[-27.6, 6.9]` (`Climate/ClimateJobs.cs:271,272,313`, bounded by `log(1e-12)` to `log(1e3)`); clamps at `Hydroclimate.cs:29` `[-20, 5]`, `:187,188` `[-4, 0]`, `ImpactStage.cs:225` `[-30, 0]`, `ThermalEvolution.cs:63` capped at 60; unclamped positives at `ThermalEvolution.cs:45,58` and `ImpactStage.cs:135`; `float` sites at `Isostasy.cs:51` (<= 0) and `BoundaryJobs.cs:196` |
+| `Log` | 8 | constants `1e-12, 1e3, 1e-6, 10.0` (`ClimateJobs.cs:276,277`); a ratio in `[1e-7, 1e7]` (`ClimateStage.cs:807`); `[1e-12, 1)` (`ImpactStage.cs:222`); `KeyframeStream.cs:147`; `float` in `[1, 801]` (`Keyframe.cs:184,185`) |
+| `Log10` | 3 | `>= 1` and practically `<= 1e7` (`CarbonCycle.cs:57`); `float` guarded `m > 0f` (`EventLog.cs:127`), where a subnormal gives about -45 |
+| `Pow` | ~25 | exponents are constants or tunables (0.23, 0.3, 0.4, 2/3, 1/3, -3, `1 + ThermalBeta`, `-1/slope`); bases are clamped `>= 0`, structurally positive, or positive physical quantities; widest base `[0.0036, 36000]` (`CarbonCycle.cs:64`). **No negative base anywhere** |
+| `Sin`, `Cos`, `SinCos` | ~35 double + several float | **every traceable argument within about +-2*pi**: `[-1.2, 5.1]` (`Hydroclimate.cs:22`), `[0, 2*pi]` (`Insolation.cs:42`), `[0, 2*pi)` (`ImpactStage.cs:222`), `[-pi, 2*pi]` (`CrustBlocks.cs:750`). Nothing passes an angle above 10 |
+| `Tan` | 3 | `-tan(lat)*tan(dec)` where `lat` reaches exactly `+-pi/2` and `tan` is about 1.6e16 (`Insolation.cs:57`); `Hydroclimate.cs:35` |
+| `Asin` | ~8 | all `asin(clamp(x,-1,1))` or `asin(saturate(...))`, so `[-1, 1]` exactly |
+| `Acos` | ~15 double + ~8 float | nearly all clamped to `[-1, 1]`; two are not: `LithosphereJobs.cs:189` `acos(cap.w)` unclamped (`float`), and `KeyframeMotion.cs:53` which produces NaN when `length(d)` is 0 |
+| `Atan2` | 5 | unit-vector components, and `atan2(length(cross), dot)` giving `[0, pi]` |
+
+Two consequences for later tasks. **First, no huge-argument trigonometry exists in the real use** - the
+largest angle is under 10, so Payne-Hanek reduction is never exercised by the planet simulation and its tests
+must come from constructed inputs. It still gets built (goal.md requires correct results over the whole
+`double` range), but the fingerprint and bench inputs weight the +-2*pi band where the work actually happens.
+**Second, the two unclamped `Acos` sites and the `Tan` call at exactly `+-pi/2` are where the boundary
+behaviour matters**: `acos` of a value a hair outside `[-1, 1]` must return the NaN constant above rather than
+whatever the polynomial would do, and `tan` near the pole must stay finite and faithful rather than overflow.
+Those are accuracy-test cases, not clamps added to the simulation - that project is out of scope.
+
+**Follow-ups noticed (not tasks):**
+- A world-start probe for FTZ, DAZ and the rounding mode, as argued in the JIT record above. About 20 lines,
+  and the only way managed code can notice native code having changed the FPU for its thread.
+- musl was never reached; if a later task wants a second independent reduction for comparison, its `exp.c`
+  and `log.c` are the obvious gap to fill.
+- `PlateMath.cs:29` is the simulation's one `SinCos` call and its callers were not traced, so whether any
+  accumulating angle grows past `2*pi` over a long run is unknown. It does not change this goal's work - the
+  functions are correct over the whole range either way.

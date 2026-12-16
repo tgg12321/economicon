@@ -22,6 +22,8 @@ public class EngineTrailTests
 
     private const int SampleLines = 128;
 
+    private const string UnfusedSection = "engine:unfused";
+
     private const string Fixed64Section = "engine:fixed64";
 
     private const string DMathSection = "engine:dmath";
@@ -135,6 +137,7 @@ public class EngineTrailTests
 
     private static IEnumerable<string> SectionNames()
     {
+        yield return UnfusedSection;
         yield return Fixed64Section;
         yield return DMathSection;
         yield return DrawsSection;
@@ -215,7 +218,8 @@ public class EngineTrailTests
             written,
             Is.EqualTo(new[]
             {
-                Fixed64Section, DMathSection, DrawsSection, IdKeysSection, EntityIdsSection, CoreLoadSection,
+                UnfusedSection, Fixed64Section, DMathSection, DrawsSection, IdKeysSection,
+                EntityIdsSection, CoreLoadSection,
             }));
     }
 
