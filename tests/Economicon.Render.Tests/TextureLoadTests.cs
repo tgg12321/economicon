@@ -273,42 +273,50 @@ public class TextureLoadTests
         {
             if (id == Timber)
             {
-                opened.Wait(LongestBlockedRead);
+                opened.Wait();
             }
 
             return new ArtFile("base", "stone.png", new MemoryStream(file, writable: false));
         });
-        using var target = renderer.CreateOffscreenTarget(FileWidth, FileHeight);
-        var ready = renderer.LoadTexture(Stone);
-        renderer.WaitForEveryTexture();
-        Uploads.Finish(renderer, target, ready.Loaded!);
-        var loading = renderer.LoadTexture(Timber);
-
-        var allocated = Allocation.Measure(
-            WarmUpFrames,
-            MeasuredFrames,
-            _ =>
-            {
-                renderer.BeginFrame(target, ClearColour, clears: 1);
-                renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(target.Width, target.Height));
-                renderer.DrawSprite(RenderPass.Scene, ready, PointSampled, WholeOf(target));
-                renderer.DrawSprite(RenderPass.Scene, loading, PointSampled, WholeOf(target));
-                renderer.EndFrame();
-            });
-
-        opened.Set();
-        var drawn = new byte[target.Width * target.Height * OffscreenTarget.BytesPerPixel];
-        target.ReadPixels(drawn);
-
-        Assert.Multiple(() =>
+        try
         {
-            Assert.That(allocated, Is.Zero);
-            Assert.That(loading.IsReady, Is.False, "the second texture had arrived, so the frames measured nothing");
+            using var target = renderer.CreateOffscreenTarget(FileWidth, FileHeight);
+            var ready = renderer.LoadTexture(Stone);
+            renderer.WaitForEveryTexture();
+            Uploads.Finish(renderer, target, ready.Loaded!);
+            var loading = renderer.LoadTexture(Timber);
 
-            // The last measured frame really drew: the target holds the texture that was ready, and the
-            // sprite of the one still loading left nothing behind.
-            Assert.That(drawn, Is.EqualTo(pixels));
-        });
+            var allocated = Allocation.Measure(
+                WarmUpFrames,
+                MeasuredFrames,
+                _ =>
+                {
+                    renderer.BeginFrame(target, ClearColour, clears: 1);
+                    renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(target.Width, target.Height));
+                    renderer.DrawSprite(RenderPass.Scene, ready, PointSampled, WholeOf(target));
+                    renderer.DrawSprite(RenderPass.Scene, loading, PointSampled, WholeOf(target));
+                    renderer.EndFrame();
+                });
+
+            var drawn = new byte[target.Width * target.Height * OffscreenTarget.BytesPerPixel];
+            target.ReadPixels(drawn);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(allocated, Is.Zero);
+                Assert.That(loading.IsReady, Is.False, "the second texture had arrived, so the frames measured nothing");
+                Assert.That(loading.Loaded, Is.Null);
+
+                // The last measured frame really drew: the target holds the texture that was ready, and the
+                // sprite of the one still loading left nothing behind.
+                Assert.That(drawn, Is.EqualTo(pixels));
+            });
+        }
+        finally
+        {
+            opened.Set();
+            renderer.WaitForEveryTexture();
+        }
     }
 
     // The bench scene that loads while drawing reports what each texture cost (goal.md, "Load while
