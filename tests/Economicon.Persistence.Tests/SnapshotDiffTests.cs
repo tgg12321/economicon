@@ -27,6 +27,9 @@ public class SnapshotDiffTests
     /// <summary>Fewer rows than the trade module's ledger has, for a store of another form.</summary>
     private const int FewerRows = 2;
 
+    /// <summary>The cart the trade module's system spawns in the world's first tick.</summary>
+    private const string FirstCart = "0#1";
+
     private static readonly StateLimits Limits = StateLimits.Of(defaultPageSize: 20, largestPageSize: 100);
 
     [Test]
@@ -116,6 +119,23 @@ public class SnapshotDiffTests
         Assert.That(differences[0].ToString(), Is.EqualTo("a:ledger: held in another form"));
     }
 
+    [Test]
+    public void Between_ASnapshotWhoseComponentHoldsAnotherNumber_ListsThatEntityAndField()
+    {
+        using var savingPlain = new SnapshotHost();
+        using var savingRetonned = new SnapshotHost();
+        var plain = WrittenSnapshot.BytesOf(Advanced(savingPlain, new TradeModule()), ChunkBytes);
+        var retonned = WrittenSnapshot.BytesOf(Retonned(savingRetonned, ChangedTo), ChunkBytes);
+        using var firstHost = new SnapshotHost();
+        using var secondHost = new SnapshotHost();
+
+        var differences = Diff(
+            plain, retonned, firstHost.Build(new TradeModule()), secondHost.Build(new TradeModule()));
+
+        Assert.That(differences.Total, Is.EqualTo(1));
+        Assert.That(differences[0].ToString(), Is.EqualTo("a:tons entity 0#1 field 0: 10 and 99"));
+    }
+
     private static StateDifferences Diff(byte[] first, byte[] second, World firstWorld, World secondWorld) =>
         SavedWorldStateDiff.Between(
             new MemoryStream(first),
@@ -150,6 +170,26 @@ public class SnapshotDiffTests
 
     /// <summary>The trade module with a shorter ledger: a world whose store of that ID has another form.</summary>
     private static TradeModule Narrow() => new(ledgerRows: FewerRows);
+
+    /// <summary>
+    /// A trade world whose first cart carries another number of tons: a world one component field apart from
+    /// a plain trade world, which only a system may write.
+    /// </summary>
+    private static World Retonned(SnapshotHost host, long tons)
+    {
+        var trade = new TradeModule();
+        var acting = new ActingModule((in SystemContext _) => Reton(trade.Tons, tons), TradeModule.TonsId);
+        return Advanced(host.Build(trade, acting));
+    }
+
+    private static void Reton(Component<long> tons, long amount)
+    {
+        var cart = EntityId.Parse(FirstCart);
+        if (tons.TryReadField(cart, TradeModule.Column, out _))
+        {
+            tons.Write(cart) = amount;
+        }
+    }
 
     private static World Posted(SnapshotHost host, long amount, Type? rate = null)
     {
