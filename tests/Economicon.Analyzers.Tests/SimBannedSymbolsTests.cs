@@ -46,6 +46,14 @@ public class SimBannedSymbolsTests
         "T:System.Threading.ThreadLocal`1", "T:System.Console",
     ];
 
+    /// <summary>
+    /// The tier A fixture that calls the members this list keeps, which SimBannedMathCallTests builds. It is
+    /// read here because the list of kept members is here: a member added to the list and left out of the
+    /// fixture would be kept without anything proving a tier A project can still call it.
+    /// </summary>
+    private static readonly string TheFixtureCallingTheKeptMembers = File.ReadAllText(
+        Path.Combine(RepoRoot(), "tests", "Economicon.Quality.Tests", "SimBannedMathCallTests.cs"));
+
     private static readonly string[] TheLines =
         File.ReadAllLines(Path.Combine(RepoRoot(), "quality", "BannedSymbols.Sim.txt"));
 
@@ -54,6 +62,14 @@ public class SimBannedSymbolsTests
     private static readonly string[] TheSymbols = [.. TheBans.Select(SymbolOf)];
 
     private static readonly Compilation WhatTheCompilerSees = StampedCompilation.Of("", tier: null);
+
+    [Test]
+    public void EveryMemberTierAKeeps_IsOneTheFixtureCallsAtBothWidths()
+    {
+        var uncalled = MembersTierAKeeps.Where(member => !IsCalledAtBothWidths(member));
+
+        Assert.That(uncalled, Is.Empty);
+    }
 
     [Test]
     public void EveryLine_IsACommentOrABannedSymbolWithAMessage()
@@ -190,6 +206,10 @@ public class SimBannedSymbolsTests
     /// A banned member stripped back to its name: a documentation id carries the parameters, and a generic
     /// method's type-parameter count, neither of which is part of the name the compiler reports.
     /// </summary>
+    private static bool IsCalledAtBothWidths(string member) =>
+        TheFixtureCallingTheKeptMembers.Contains($"double.{member}", StringComparison.Ordinal)
+        && TheFixtureCallingTheKeptMembers.Contains($"float.{member}", StringComparison.Ordinal);
+
     private static string NameWithoutParameters(string member)
     {
         var parameters = member.AsSpan().IndexOfAny(ParameterMarks);
