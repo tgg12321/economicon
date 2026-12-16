@@ -36,6 +36,9 @@ internal sealed class DiffCommandTests
     /// <summary>What a bay of the lighter of the two docks holds, the heavier one holding one more.</summary>
     private const long CratesABay = 2;
 
+    /// <summary>What the emptier of two docks stands, the fuller one standing one pallet more.</summary>
+    private const int OnePallet = 1;
+
     [Test]
     public void Diff_OfTwoSnapshotsOfTheSameState_ListsNothingAndExitsZero()
     {
@@ -104,6 +107,33 @@ internal sealed class DiffCommandTests
         {
             Assert.That(code, Is.EqualTo(DifferencesFound), error);
             Assert.That(output, Does.Contain($"store dock:bays differs {heldBy}"));
+        });
+    }
+
+    /// <summary>
+    /// A difference at an entity rather than at a row of a table: what a state holds of an entity the other
+    /// has not is named by the entity, which is the only name an entity's place has.
+    /// </summary>
+    [Test]
+    public void Diff_OfTwoStatesWhereOneSpawnedAnotherEntity_NamesTheEntityRatherThanARow()
+    {
+        using var folder = SnapshotFolder.Create();
+        var (fewer, more) = TwoSnapshotsOfDocksStandingDifferentPallets(folder);
+
+        var code = TheBinary([fewer, more, "--json"], out var output, out var error);
+
+        using var page = JsonDocument.Parse(output);
+        var pallets = page.RootElement.GetProperty("differences").EnumerateArray()
+            .Where(difference => string.Equals(
+                difference.GetProperty("store").GetString(), "dock:pallet", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(DifferencesFound), error);
+            Assert.That(pallets, Has.Length.EqualTo(1));
+            Assert.That(pallets[0].GetProperty("entity").GetString(), Does.Contain("#"));
+            Assert.That(pallets[0].TryGetProperty("row", out _), Is.False, "an entity has no row");
+            Assert.That(pallets[0].GetProperty("differs").GetString(), Is.EqualTo("only in the second"));
         });
     }
 
@@ -188,6 +218,20 @@ internal sealed class DiffCommandTests
         return (
             folder.Write("lighter-dock.snapshot", lighter.World, ChunkSizeBytes),
             folder.Write("heavier-dock.snapshot", heavier.World, ChunkSizeBytes));
+    }
+
+    // Two snapshots of the mod's world with the dock pack loaded beside it, the second dock standing one
+    // pallet more: that pallet is an entity only the second state holds.
+    private static (string Fewer, string More) TwoSnapshotsOfDocksStandingDifferentPallets(
+        SnapshotFolder folder)
+    {
+        using var fewer = new ModWorld(alsoLoading: new LoadingDockModule(CratesABay, OnePallet));
+        fewer.Advance(FewTicks);
+        using var more = new ModWorld(alsoLoading: new LoadingDockModule(CratesABay, OnePallet + 1));
+        more.Advance(FewTicks);
+        return (
+            folder.Write("fewer-pallets.snapshot", fewer.World, ChunkSizeBytes),
+            folder.Write("more-pallets.snapshot", more.World, ChunkSizeBytes));
     }
 
     // Four ticks of the mod's world snapshotted twice, the second time with the dock pack loaded beside
