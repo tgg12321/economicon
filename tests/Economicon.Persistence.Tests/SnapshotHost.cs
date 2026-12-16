@@ -14,7 +14,7 @@ namespace Economicon.Persistence.Tests;
 /// </summary>
 internal sealed class SnapshotHost : IDisposable
 {
-    /// <summary>The entity-ID bound every world a snapshot test builds is given.</summary>
+    /// <summary>The entity-ID bound a world a snapshot test builds is given unless it asks for another.</summary>
     internal const int MaximumLiveEntityIds = 32;
 
     /// <summary>The most payload bytes a command of these worlds carries.</summary>
@@ -28,6 +28,7 @@ internal sealed class SnapshotHost : IDisposable
     private readonly ulong _seed;
     private readonly int _hashTickCapacity;
     private readonly int _eventCapacity;
+    private readonly int _maximumLiveEntityIds;
 
     internal SnapshotHost(
         int threads = 1,
@@ -36,7 +37,8 @@ internal sealed class SnapshotHost : IDisposable
         bool hashesEveryStoreEveryTick = true,
         ulong seed = 20_261_210,
         int hashTickCapacity = 64,
-        int eventCapacity = 64)
+        int eventCapacity = 64,
+        int maximumLiveEntityIds = MaximumLiveEntityIds)
     {
         _jobs = new JobScheduler(threads);
         Workers = new WorkerBytes(_jobs, threads);
@@ -46,6 +48,7 @@ internal sealed class SnapshotHost : IDisposable
         _seed = seed;
         _hashTickCapacity = hashTickCapacity;
         _eventCapacity = eventCapacity;
+        _maximumLiveEntityIds = maximumLiveEntityIds;
         Time = new StandingClock();
         Log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
         Metrics = new MetricSampler(capacity: 8);
@@ -81,7 +84,7 @@ internal sealed class SnapshotHost : IDisposable
             Profiler = Profiler,
             Jobs = _jobs,
             ChunkSize = 16,
-            MaximumLiveEntityIds = MaximumLiveEntityIds,
+            MaximumLiveEntityIds = _maximumLiveEntityIds,
             TimedTickCapacity = 8,
             CheckpointInterval = _checkpointInterval,
             StoreHashInterval = _storeHashInterval,
