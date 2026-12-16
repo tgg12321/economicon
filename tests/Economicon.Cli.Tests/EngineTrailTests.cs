@@ -30,6 +30,8 @@ public class EngineTrailTests
 
     private const string DrawsSection = "engine:rng-draws";
 
+    private const string FloatMathSection = "engine:float-math";
+
     private const string IdKeysSection = "engine:id-keys";
 
     private const string EntityIdsSection = "engine:entity-ids";
@@ -71,6 +73,11 @@ public class EngineTrailTests
         "entity-next-bits", "entity-next-long", "entity-next-fraction",
         "chunk-next-bits", "chunk-next-long", "chunk-next-fraction",
     ];
+
+    // Every function the float math library gives, which FingerprintTests folds over its own arguments: here
+    // they are taken over the trail's inputs instead, because what two machines have to agree on is the
+    // functions, not the input set (progress.md, T3).
+    private static readonly string[] FloatMathFunctions = ["exp", "log", "log10"];
 
     // The IDs whose keys are a line of their own, the fixed list RandomFingerprintTests already folds with the
     // trail's own ID where that list names a mod's system: the names the engine gives parts, two names a
@@ -119,6 +126,7 @@ public class EngineTrailTests
         yield return Case(Fixed64Section, Fixed64Operations);
         yield return Case(DMathSection, DMathFunctions);
         yield return Case(DrawsSection, DrawKinds);
+        yield return Case(FloatMathSection, FloatMathFunctions);
     }
 
     /// <summary>
@@ -141,6 +149,7 @@ public class EngineTrailTests
         yield return Fixed64Section;
         yield return DMathSection;
         yield return DrawsSection;
+        yield return FloatMathSection;
         yield return IdKeysSection;
         yield return EntityIdsSection;
         yield return CoreLoadSection;
@@ -218,8 +227,8 @@ public class EngineTrailTests
             written,
             Is.EqualTo(new[]
             {
-                UnfusedSection, Fixed64Section, DMathSection, DrawsSection, IdKeysSection,
-                EntityIdsSection, CoreLoadSection,
+                UnfusedSection, Fixed64Section, DMathSection, DrawsSection, FloatMathSection,
+                IdKeysSection, EntityIdsSection, CoreLoadSection,
             }));
     }
 

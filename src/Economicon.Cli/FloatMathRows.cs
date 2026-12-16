@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.FloatMath;
+
+namespace Economicon.Cli;
+
+/// <summary>
+/// The rows of the trail's float-math section: every function <see cref="FMath"/> gives, run over the trail's
+/// fixed inputs and written as the raw bits of its result, so the three OS jobs and the native build compare
+/// the three functions with no workflow change (goal.md, *Done when*, **Machines**).
+/// </summary>
+public static class FloatMathRows
+{
+    // The trail's inputs are raw Fixed64 values, spread over every magnitude the range holds. Read as the
+    // numbers they are (2^-32 a step, an exact conversion) they span 2^-32 to 2^31 in both signs, which is
+    // what the logarithms are given: positives over 63 binary exponents, the zero whose result is minus
+    // infinity, and the negatives whose result is the NaN.
+    private const double AStepOfTheInputs = 1.0 / 4294967296.0;
+
+    // The exponential's argument is the same reading shifted down 21 further binary places, so the set runs
+    // from -1024 to 1024: past 710, where the result overflows to infinity, and past -746, where it
+    // underflows to zero, with every magnitude between them reached.
+    private const double AStepOfTheExponentsInputs = AStepOfTheInputs / 2097152.0;
+
+    /// <summary>
+    /// Every function the float math library gives. FingerprintTests folds each over its own arguments; the
+    /// trail folds them over the inputs every other number row is taken over, because what two machines must
+    /// agree on is the functions, not the input set.
+    /// </summary>
+    public static TrailRow[] Functions() =>
+    [
+        new("exp", 1, (value, _, _) => Bits(FMath.Exp(value * AStepOfTheExponentsInputs))),
+        new("log", 1, (value, _, _) => Bits(FMath.Log(value * AStepOfTheInputs))),
+        new("log10", 1, (value, _, _) => Bits(FMath.Log10(value * AStepOfTheInputs))),
+    ];
+
+    private static string Bits(double value) => TrailRow.Hex((ulong)BitConverter.DoubleToInt64Bits(value));
+}

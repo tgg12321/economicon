@@ -27,6 +27,10 @@
     <!-- The engine suite's hash-load scenario takes the state hash, so the NativeAOT publish of econ holds
          the hashing code (work/m1-table-stores-hashing/goal.md, Done when, item 8). -->
     <ProjectReference Include="../Economicon.Sim/Economicon.Sim.csproj" />
+    <!-- The hash trail's float-math section runs the tier A library's functions, so the NativeAOT publish of
+         econ holds them and the comparing jobs cover them (work/m2-decimal-math/goal.md, Done when,
+         Machines). -->
+    <ProjectReference Include="../Economicon.FloatMath/Economicon.FloatMath.csproj" />
     <ProjectReference Include="../Economicon.Content/Economicon.Content.csproj" />
     <!-- The presentation bench suite econ bench runs (PresentationSuite) and the presentation assembly
          econ info names. No suite is made before the command line names one, so a verb that does not render

@@ -37,6 +37,11 @@ public static class EngineTrail
         SectionOf("dmath", NumberRows.DMathFunctions(), inputsPerRow, sampleLines),
         SectionOf("rng-draws", RandomRows.Draws(), inputsPerRow, sampleLines),
 
+        // The float math library, after the numbers it is built beside and before the sections that write
+        // their own lines: a tier A machine agrees here or it agrees about no world it generated
+        // (work/m2-decimal-math/progress.md, T3).
+        SectionOf("float-math", FloatMathRows.Functions(), inputsPerRow, sampleLines),
+
         // The two sections whose results are not one operation over the input set: a fixed list of IDs, and
         // one script the allocator is walked through. Each writes its own lines rather than a row's.
         new($"{Name}:id-keys", IdKeys.WriteTo),
