@@ -74,7 +74,7 @@
         "progress.md records the names chosen for the public read and the report field, and what else they were chosen over."
       ],
       "depends": ["T2", "T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -1,3 +1,3 @@
-**Now:** Fractional numbers survive saving and loading unchanged; 4 of 10 steps done
+**Now:** A world now says which of its state is fractional; 5 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-16T12:45:00Z
+**Updated:** 2026-12-16T13:11:05Z

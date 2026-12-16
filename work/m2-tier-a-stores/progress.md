@@ -410,3 +410,84 @@ the path is seen in the tests; a scenario that does is T9's.
   `NoTestFileButTheSampleDataPacksOwn_NamesOne` (a Cli test T4 does not touch) took 3.9s of its 3s limit on a
   run whose build took 57.3s; the run right after it was GREEN in 30.6s with an 8.2s build. Nothing changed
   for it.
+
+## 2026-12-16 - T5: A world says which stores hold decimal numbers
+
+### What changed
+
+- `IWorldStore.HoldsDecimalNumbers`: `TableStore` answers it from its column codes (`Binary64`, `Binary32`),
+  `Component<T>` from its field types through the new `DecimalNumber.Is`, and `EntityIdStore` is always false.
+  `Economicon.Sim` is tier L and may not name `double` or `float` in source, so the test is
+  `!type.IsEnum && Type.GetTypeCode(type) is TypeCode.Double or TypeCode.Single` (an enum reports its
+  underlying numeric code, hence the guard).
+- `WorldStores` collects the IDs of those stores once, at world build, into an array (empty when there are
+  none), and `World.StoresOfDecimalNumbers` hands it out as a `ReadOnlySpan<NamespacedId>`: the read allocates
+  nothing and cannot be written through. The order is the ordinal order of the stores' names, the order
+  `World.GetStore(int)` walks them.
+- The session start refuses a lockstep group over such a world the way it already refuses one running a tier A
+  system: `PeerGroup.RefuseWorldsHoldingDecimalNumbers` throws
+  `SessionStartRefusedException.OfAStoreOfDecimalNumbers`, which names the peer, the store and why, with its
+  peer, what and found fields reaching `econ`'s JSON unchanged through the refusal's existing fields.
+- `econ run`'s report carries `storesOfDecimalNumbers`, written after `invariants` by
+  `RunReport.StoresOfDecimalNumbers`, for every run: an empty array for a world of whole numbers, so a reader
+  never has to tell such a world from a report that predates the field. The report format doc gains the field
+  in its example, in the field table, and in the list of what two runs may not differ in - with the note that
+  where it names a store, the run's state and its hash trail hold on one machine and build alone.
+  `formatVersion` stays 1: the field is an addition, and nothing in the format is written differently.
+
+Chose `StoresOfDecimalNumbers` (and the report's `storesOfDecimalNumbers`) over `SingleMachineStores`,
+`TierAStores` and `DecimalStores`: the read says what it finds, not what a host should conclude from it, and
+"decimal numbers" cannot be read as C#'s `decimal` the way a bare `decimal` in a name can. `TierAStores` would
+have been wrong besides - a world holds such stores whatever tier its systems are stamped with, which is what
+the session test registers.
+
+Chose a `ReadOnlySpan<NamespacedId>` over an `IReadOnlyList<NamespacedId>`: the engine hands out spans for
+exactly this kind of fixed, built-once list (`WorldEntityIds.ReuseCounters`), and a span cannot be cast back
+to the array behind it. Callers that want a list call `ToArray`, which is a host-side cost, not a per-tick one.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 66.0s (build 37.0s, fast tests 26.3s, guard scan 2.6s).
+- New in `Economicon.Sim.Tests`: `WorldDecimalStoreTests` (2) - a world of decimal tables and components
+  lists exactly those three stores in the order its stores are held, and a world of `long`, `Fixed64` and
+  content references lists none.
+- New in `Economicon.Session.Tests`:
+  `SessionStartCheckTests.Build_AWorldWhoseStoreHoldsDecimalNumbers_RefusesTheGroupNamingTheStore` - seen red
+  first (the group built), green after the check, with the message naming the tide-heights store and the
+  refusal's fields readable as JSON. Its world is `TideModule`, in an assembly stamped with no tier, so it is
+  single-machine by what it holds and not by a system's tier.
+- `TryAdvance_PeersOfWholeNumberStoresAndNoAuthorityTierSystem_RunsEveryTickOnEveryPeer` (renamed) is the
+  evidence that a world with no decimal state still starts: its stores are `long`, and it goes red if the new
+  check over-refuses.
+- New in `Economicon.Cli.Tests`: `RunReportTests.Report_OfARunOfAWorldOfDecimalStores_...InTheWorldsOrder` and
+  `..._OfAWorldOfWholeNumbersOnly_NamesNoStoreOfDecimalNumbers`, both seen red first (the field was missing
+  altogether, then listed in the wrong order), over the new `WarmthModule` - a decimal table column and a
+  decimal component field, so both kinds of store are in the list.
+- There is no `report.json` golden in the repo (the goldens are the byte formats, the inspect and replay
+  summaries, the run-peers JSON and the pictures), so the task's "the report golden is re-recorded" has
+  nothing to re-record: the report is covered by the JSON assertions above instead.
+
+### Notes for review
+
+- The declared public API file changed by one line, `World.StoresOfDecimalNumbers.get`, the read this task's
+  first *Done when* item asks for.
+- `tests : test removed or renamed: TryAdvance_PeersOfOneModuleListAndNoAuthorityTierSystem_...`: renamed to
+  `TryAdvance_PeersOfWholeNumberStoresAndNoAuthorityTierSystem_...`, because the condition it stands for is
+  now both halves of the session-start check, not the tier half alone. Same world, same assertions.
+- The golden note on the every-column-type byte file is still T2's, with its reason in that entry.
+
+### Looked at
+
+`econ run scenarios/diag-load.json --threads 1 --json` into a scratch runs folder, then the report it left: it
+carries `"storesOfDecimalNumbers": []` between `invariants` and `brokenRules`, which is what a world of whole
+numbers should say, and the field is where the format doc now describes it. No committed scenario holds a
+decimal store (the first is T9's), so the non-empty case is seen in the Cli test over `WarmthModule`.
+
+### Follow-ups noticed
+
+- `--json` does not print the list: the summary is a bounded page of a run's claims and rules, and a host that
+  cares about single-machine state reads the report or asks the world. Worth a line in the summary if a later
+  goal has `econ` compare two machines' runs.
+- The loaded-PC timing flake logged at T3 and T4 tripped once more at the end of this task:
+  `Bench_AScenarioWhoseChunksAllocateOnItsWorkers_FailsOnThoseBytes_AndExitsOne` took 3.3s of its 3s limit on
+  a run whose build took 34.7s; the run right after it was GREEN in 31.4s. Nothing changed for it.
