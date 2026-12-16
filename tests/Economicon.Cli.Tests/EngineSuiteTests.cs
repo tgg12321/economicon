@@ -590,6 +590,8 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, DiagLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, FixedMath, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, DMath, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, DecimalMathDouble, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, DecimalMathFloat, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, RngDraws, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, EntityIds, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, ScheduleLoad, new ScenarioBaseline(0, 0, 0));
