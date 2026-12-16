@@ -581,3 +581,101 @@ per run *and* leaves the two worlds positioned for the diff.
 ### Follow-ups
 - None new. The two from T6 (an empty path argument, and an I/O failure part way through a snapshot write)
   still stand.
+
+## 2026-12-16 — T8: The bisect count, pinned exactly, and a bisect of two mod runs
+
+A bisect now reports how many re-simulations it started, and tests pin that count — and how far each run was
+played — exactly, on short runs in the fast tier and on 10,000-tick `core-load` runs in the slow tier. A
+fourth test bisects two runs of the stand-in mod's own world, in process and through the public API alone.
+
+### What changed
+- `src/Economicon.Persistence/RunDivergence.cs`: a public `ReSimulations` count. Every playback the
+  comparison builds goes through one private `ReSimulated` helper that increments it, so the number in the
+  report is the number of playbacks that happened: 0 where the trails agree and nothing is played, 2 where
+  they part ways. See A7 in questions.md.
+- `src/Economicon.Cli/`: `econ bisect` prints "Re-simulated 2 runs: 538 ticks of the first and 538 of the
+  second." and `--json` carries `"reSimulations"` beside `firstTicks` and `secondTicks`.
+- `tests/Economicon.Persistence.Tests/CoreLoadRuns.cs`: recordings of the `core-load` world with the desync
+  demo beside it, so one run can be made to part ways from the other at a chosen tick by the one command the
+  demo registers. `CoreLoadModule` registers no command type and identical inputs replay identically, so a
+  command is the only way to make two runs of it differ.
+- `tests/Economicon.Persistence.Tests/BisectCountTests.cs`: the counts asserted as numbers, not as a budget —
+  a fast test on a 300-tick pair, and a slow-tier `[TestCaseSource]` over the goal's parting ticks (1, 99,
+  100, 101, 5,037, 9,999) on 10,000-tick pairs.
+- `tests/Economicon.Persistence.Tests/SnapshotHost.cs`: the entity-ID bound is now a constructor argument
+  (default unchanged at 32); a 400-entity load needs more than 32 live IDs.
+- `tests/Economicon.Cli.Tests/LostOrderModule.cs`: a test-only pack outside the mod that takes the newest
+  order off the mod's bench at one tick and nothing else, ever. It registers no store, so a world built with
+  it holds exactly the stores the mod's own modules registered.
+- `tests/Economicon.Cli.Tests/ModRunBisectTests.cs` and `PlaybackHost.cs`: the bisect of two mod runs, and
+  the per-playback host it needs. `ModWorld` gained an `Inputs` property so a test can record a run of it.
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 46.4s` (build 23.4s, tests (fast) 20.3s, guard scan
+  2.7s), and `GREEN in 55.4s` and `GREEN in 34.8s` after the two earlier commits.
+- `BisectCountTests` in full (fast case plus all six slow cases): `Passed! - Failed: 0, Passed: 7` in 53 s
+  (Debug, the owner's PC while it was in use).
+- `Between_TwoShortRunsThatPartWays_PlaysEachRunOnceAndNoFurtherThanThatTick` and
+  `Between_TwoLongRunsThatPartWays_PlaysEachRunOnceAndNoFurtherThanThatTick(D)` assert
+  `ReSimulations == 2` and `FirstTicks == SecondTicks == D + 1` for every D, which is inside the goal's
+  D + 100 ceiling because the search starts at each run's first tick (A5), not at the checkpoint before it.
+- `RunDivergenceTests`: `Between_TwoRunsThatPartWays_ReportsOneReSimulationOfEachRun` (2) and
+  `Between_TwoRecordingsOfTheSameRun_ReSimulatesNeitherRun` (0). `Passed! 14 of 14`.
+- `ModRunBisectTests.Between_TwoModRunsOneOfWhichLostAnOrder_ReportsThatTickAndTheModsStore`: the runs part
+  ways at the tick the pack took the order (1), and the stores named are the mod's own `testmod:order` and
+  the engine's store of live entity IDs, which taking an entity out of the world necessarily changes too.
+- No engine file names the stand-in mod: `git grep -n -i testmod -- src/ quality/` finds nothing.
+- **Falsification, three experiments, each reverted straight after.** (1) A second `ReplayedRun.Of` inside
+  `ReSimulated` — the fast count test fails. (2) `started++` changed to `started += 2` — the fast count test
+  fails with `Expected: 2 / But was: 4`, so the assertion catches a wrong count and not just a throw.
+  (3) The mod bisect's lost tick moved past the end of the run so the pack never fires — all four of its
+  assertions fail (`Expected: 99 / But was: null`, no stores, 0 re-simulations).
+- Looked at it through the binary, not only the tests: two 600-tick recordings (`econ run
+  scenarios/desync-off.json` and `scenarios/desync-component.json`, `--threads 1`), then `econ bisect` over
+  the pair. It exits 1 and prints "The two runs first part ways at tick 537, inside the interval from 501 to
+  599 that 7 checkpoints every 100 ticks pointed at.", "Re-simulated 2 runs: 538 ticks of the first and 538
+  of the second.", "Stores that differ there: engine:desync-stock" and the one difference
+  (`entity 2#1 field 0 first 539 second 540`). `--json` gives `"firstTicks":538,"secondTicks":538,
+  "reSimulations":2`. The same file bisected against itself exits 0 with
+  `"firstTicks":0,"secondTicks":0,"reSimulations":0` — the count really is 0 where no run is played.
+
+### Decision: how large the `core-load` world in the count tests is (T8, 2026-12-16)
+**Options:** the scenario's own size (100,000 entities, 1,000 churn a tick, a 65,536-row field store) — the
+size the budget is measured at, but a 10,000-tick pair of recordings plus two playbacks of it comes to
+roughly 25 to 30 minutes per case, six cases in the slow tier; or the same module at a size a test can play
+(400 entities, 40 churn, 64 field rows), keeping the scenario's shape — its four archetypes, its ten visit
+passes, its churn and its folded field store — at a fraction of the rows.
+**Sources:** `CoreLoadModule(int entities, int churnPerTick, int fieldRows)`
+(`src/Economicon.Sim/CoreLoadModule.cs`) exists for exactly this and validates that both spread evenly over
+the four archetypes; `BenchWorldHashCadenceTests` already runs the module small for the same reason. Measured
+here: the six slow cases together run in 53 s at 400 entities, against the ~25 min a single 100,000-entity
+case extrapolates to from the scenario's measured tick cost.
+**Chosen:** the small size. What these tests pin is a count, and a count does not vary with the world's size:
+the comparison builds one playback per run whatever is in it. The budget in *ticks* at the scenario's own
+size is already measured by `econ bench` (T4), so nothing is left unproven by running the count small.
+
+### Decisions and notes
+- The mod bisect's divergence is made by a pack *outside* the mod, not by changing the mod: no engine or
+  module API lets one module write another's store, and the goal says the mod itself stays as it is. The
+  pack holds no store of its own and removes one entity at one tick, so the two runs hold the same stores
+  (which the comparison refuses two runs over otherwise) and differ in the mod's own rows from that tick.
+- The pack takes its order at tick 1, before the mod's bench holds any order old enough for the mod's own
+  system to take off (it removes orders two ticks after they are placed, so its first removal is at tick 2).
+  That way the only entity either run removes that tick is the one the pack took, with no reliance on how
+  entity IDs are recycled.
+- Each playback is given its own metric sampler (`PlaybackHost`). A world claims its metric series from the
+  sampler it is built on, so a second world built on the same sampler throws from `MetricSampler.CreateSeries`
+  — which is what a first attempt, reusing the recording world's host, did.
+
+### Notes for review, with reasons
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt`: declares the one new public member,
+  `RunDivergence.ReSimulations`, which the goal asks a bisect to report.
+- `tests/Economicon.Cli.Tests/BisectJson.verified.txt`: re-recorded for the new `reSimulations` field, which
+  the goal asks `econ bisect --json` to carry. The one-line change was checked by hand against the CLI output
+  quoted above.
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt` and `tests/Economicon.Cli.Tests/DiffJson.verified.txt`: no
+  change in this task; their reasons are in the T1 and T5 entries.
+
+### Follow-ups
+- None new. The two from T6 (an empty path argument, and an I/O failure part way through a snapshot write)
+  still stand.

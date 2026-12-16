@@ -99,3 +99,22 @@ read, so a path that cannot hold the worlds is answered as the usage error it is
 
 **To change it later.** The parameter is optional, so dropping or replacing it touches `RunDivergence`, the
 declared public API, the three snapshot tests and the `--snapshots` option; nothing else calls it.
+
+## A7 (T8, 2026-12-16): The bisect count is reported as a number the comparison counts, not a fixed 2
+
+**Question.** The goal asks a bisect to report "how many re-simulations it started". Should that be a
+constant the report states (a bisect always plays two runs), or a count the comparison keeps as it builds
+each playback?
+
+**Options.** A constant (nothing to keep, but the report would claim two even where the trails agree and no
+run is played at all, and a second pass added later would go unreported until someone remembered the
+constant); a count incremented where the playbacks are built (one small private helper, and the number is
+always the number of playbacks that really happened).
+
+**Chosen.** The count. `RunDivergence.Between` builds every playback through one private `ReSimulated`
+helper that increments it, so the reported figure cannot drift from what the code does: where the trails
+agree the report says 0 and where they part ways it says 2. The two falsification experiments below show a
+third playback and a mis-counted one both fail the tests.
+
+**To change it later.** It is one `int` property on `RunDivergence`, one line of `econ bisect` text, one JSON
+field and its golden; the count tests assert it exactly, so they would be rewritten too.

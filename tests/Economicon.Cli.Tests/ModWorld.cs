@@ -63,7 +63,6 @@ internal sealed class ModWorld : IDisposable
     /// <summary>What this world was built from, for a test that records a run of it as a replay.</summary>
     internal ReplayWorldInputs Inputs => ReplayWorldInputs.Of(_builder);
 
-
     /// <summary>
     /// The modules this world was built from, which are what a peer of it claims to the others at the start
     /// of a session: a claim is of the modules a world holds, not of the catalog a host picked them from.
