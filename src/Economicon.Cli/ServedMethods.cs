@@ -168,7 +168,7 @@ internal static class ServedMethods
     public static readonly ServedMethod Tick = new(
         "world:tick",
         [],
-        "Answers the tick the world is sitting at, without moving it.");
+        "Answers the tick the world is sitting at and, once a tick has failed, the fault, without moving it.");
 
     /// <summary>Every method, in the order a request name sorts in, as the host's own table is ordered.</summary>
     public static readonly IReadOnlyList<ServedMethod> All =

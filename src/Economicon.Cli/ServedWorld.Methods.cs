@@ -327,6 +327,11 @@ internal sealed partial class ServedWorld
     {
         result.WriteStartObject();
         result.WriteNumber("tick"u8, _run.TicksRun);
+        if (WorldFaultReport.Of(_run.World.Fault) is { } fault)
+        {
+            result.WritePropertyName("fault"u8);
+            JsonSerializer.Serialize(result, fault, EconJsonContext.Default.WorldFaultReport);
+        }
         result.WriteEndObject();
     }
 }

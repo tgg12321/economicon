@@ -65,6 +65,29 @@ public class ServedFailureTests
     }
 
     [Test]
+    public void Tick_BeforeAndAfterATickFails_ReportsTheWorldsFault()
+    {
+        StartServing("failmod:mod", new ModuleCatalog(() => new DiagModule(), () => new ThrowingModule(failsAt: 0)));
+        using var client = ControlCaller.ConnectTo(_run.Folder.Path);
+        using var healthy = JsonDocument.Parse(client.Call("world:tick"));
+        Assert.That(healthy.RootElement.GetProperty("result").TryGetProperty("fault", out _), Is.False);
+
+        _ = ErrorIn(client.Call("world:step"));
+        using var failed = JsonDocument.Parse(client.Call("world:tick"));
+        var status = failed.RootElement.GetProperty("result");
+        Assert.That(status.GetProperty("tick").GetInt64(), Is.EqualTo(_run.World.Tick));
+        var fault = status.GetProperty("fault");
+        Assert.Multiple(() =>
+        {
+            Assert.That(fault.GetProperty("tick").GetInt64(), Is.EqualTo(0));
+            Assert.That(fault.GetProperty("module").GetString(), Is.EqualTo("failmod:mod"));
+            Assert.That(fault.GetProperty("errorType").GetString(), Is.EqualTo("System.InvalidOperationException"));
+            Assert.That(fault.GetProperty("errorMessage").GetString(), Is.EqualTo("the workshop caught fire"));
+            Assert.That(fault.GetProperty("source").GetString(), Is.Not.Empty);
+        });
+    }
+
+    [Test]
     public void Step_WhenARuleBreaks_ReportsTheRuleModuleTickAndMessage()
     {
         StartServing("testmod:mod", new ModuleCatalog(() => new DiagModule(), () => new WorkshopModule { Capacity = 0 }), "2.1.0");
