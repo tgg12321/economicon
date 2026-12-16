@@ -216,12 +216,14 @@ internal static class InspectCommand
     /// <summary>
     /// Draws the column and writes it to <paramref name="file"/>, describing it into
     /// <paramref name="described"/>. Drawn before the file is opened, so a store or a column no picture can
-    /// be drawn from leaves nothing behind where the command line asked for one.
+    /// be drawn from leaves nothing behind where the command line asked for one. A column of decimal
+    /// numbers is coloured by this assembly's own drawing, which no tier bars from the arithmetic a scale
+    /// over them takes (<see cref="DecimalFieldImage"/>).
     /// </summary>
     private static void WriteThePicture(
         World into, NamespacedId store, int column, string file, Stream described)
     {
-        var image = GridStoreImage.Of(new FieldRasterizer(), into, store, column);
+        var image = GridStoreImage.Of(new FieldRasterizer(), into, store, column, DecimalFieldImage.Of);
         FieldImageJson.Write(image.Description, described);
         using var png = new FileStream(
             file, FileMode.Create, FileAccess.Write, FileShare.Read, PixelBufferBytes);

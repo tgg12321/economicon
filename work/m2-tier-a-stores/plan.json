@@ -88,7 +88,7 @@
         "The decimal grid is looked at through the CLI and what was seen is written in progress.md."
       ],
       "depends": ["T1", "T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -15,8 +15,8 @@ namespace Economicon.Core;
 /// <param name="ElementType">What kind of number the cells held.</param>
 /// <param name="Minimum">
 /// The lowest value in the grid, which took the first of <paramref name="Stops"/>; for a
-/// <see cref="Fixed64"/> field, its raw count of 2⁻³² steps; for a decimal field, the bits of the lowest
-/// finite cell, or zero where the grid holds no finite cell at all.
+/// <see cref="Fixed64"/> field, its raw count of 2⁻³² steps. Zero for a decimal field, whose range is in
+/// <see cref="MinimumText"/> and <see cref="MaximumText"/> instead.
 /// </param>
 /// <param name="Maximum">The highest value in the grid, which took the last of <paramref name="Stops"/>.</param>
 /// <param name="Mapping">The name of the colour ramp the image was drawn with, <see cref="FieldRamp.Name"/>.</param>

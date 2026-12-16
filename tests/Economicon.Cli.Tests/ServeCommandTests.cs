@@ -83,6 +83,18 @@ public class ServeCommandTests
         }
         """;
 
+    // A world whose grid store holds a column of decimal numbers, filled at registration through the public
+    // module API as a mod's would be (PriceMapModule).
+    private const string PriceMapWorld = """
+        {
+          "formatVersion": 2,
+          "name": "test:price-map",
+          "modules": [{ "id": "pricemap:prices", "version": "1.0.0" }],
+          "seed": 7,
+          "ticks": 3
+        }
+        """;
+
     private const string DiagLoad = """
         {
           "formatVersion": 2,
@@ -345,6 +357,38 @@ public class ServeCommandTests
             Assert.That(scale.GetProperty("column").GetInt32(), Is.EqualTo(FloorModule.WarmthColumn));
             Assert.That(scale.GetProperty("minimum").GetInt64(), Is.EqualTo(warmth.Min()));
             Assert.That(scale.GetProperty("maximum").GetInt64(), Is.EqualTo(warmth.Max()));
+            Assert.That(scale.GetProperty("mapping").GetString(), Is.EqualTo(FieldRamp.Name));
+        });
+    }
+
+    // A column of decimal numbers is drawn over the control API too, through the drawing the host hands the
+    // engine: a client reads the picture and the decimal range of the cells beside it, down to the half
+    // degree, which is a range no whole-number scale could have given it.
+    [Test]
+    public void FieldImage_OfAColumnOfDecimalNumbers_DrawsItsCells_AndAnswersTheirDecimalRange()
+    {
+        using var scenarios = ScenarioFolder.Create();
+        using var serving = StartServing(scenarios.Write(PriceMapWorld), ThePriceMap);
+        using var client = ControlCaller.ConnectTo(serving.Folder);
+
+        using var answered = JsonDocument.Parse(client.Call(
+            "world:field-image",
+            arguments: TheColumnOf(PriceMapModule.Cells.ToString(), PriceMapModule.WarmthColumn)));
+
+        var result = answered.RootElement.GetProperty("result");
+        var path = result.GetProperty("path").GetString()!;
+        var drawn = new PngDecoder().Read(File.ReadAllBytes(path), path);
+        var scale = result.GetProperty("image");
+        var cells = PriceMapModule.Width * PriceMapModule.Height;
+        Assert.Multiple(() =>
+        {
+            Assert.That(drawn.Width, Is.EqualTo(PriceMapModule.Width));
+            Assert.That(drawn.Height, Is.EqualTo(PriceMapModule.Height));
+            Assert.That(scale.GetProperty("elementType").GetString(), Is.EqualTo("double"));
+            Assert.That(scale.GetProperty("minimum").GetDouble(), Is.EqualTo(PriceMapModule.WarmthOf(0)));
+            Assert.That(scale.GetProperty("maximum").GetDouble(), Is.EqualTo(PriceMapModule.WarmthOf(cells - 1)));
+            Assert.That(scale.GetProperty("notANumberCells").GetInt32(), Is.Zero);
+            Assert.That(scale.GetProperty("infiniteCells").GetInt32(), Is.Zero);
             Assert.That(scale.GetProperty("mapping").GetString(), Is.EqualTo(FieldRamp.Name));
         });
     }
@@ -673,6 +717,8 @@ public class ServeCommandTests
             : [nameof(UnixFileMode.UserRead)];
 
     private static ModuleCatalog TheMod => new(() => new FloorModule());
+
+    private static ModuleCatalog ThePriceMap => new(() => new PriceMapModule());
 
     private Serving StartServing(string scenario) => StartServing(scenario, ModuleCatalog.OfTheEngine);
 

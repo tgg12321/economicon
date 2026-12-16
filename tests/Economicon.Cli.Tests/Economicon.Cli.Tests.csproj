@@ -11,6 +11,9 @@
     <!-- The PNG reader the Core tests check the encoder with, linked rather than copied: one reader says what
          a written picture holds, whoever wrote it (InspectImageTests). -->
     <Compile Include="../Economicon.Core.Tests/PngFile.cs" Link="PngFile.cs" />
+    <!-- The golden checker, linked for the same reason: the committed pictures stay in one folder beside it,
+         whichever assembly drew one (DecimalFieldImageGoldenTests). -->
+    <Compile Include="../Economicon.Core.Tests/PngGolden.cs" Link="PngGolden.cs" />
     <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
     <ProjectReference Include="../../testmods/TestMod/TestMod.csproj" />

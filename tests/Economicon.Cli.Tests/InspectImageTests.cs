@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Text;
 using Economicon.Core;
 using Economicon.Core.Jobs;
@@ -155,8 +156,50 @@ internal sealed class InspectImageTests
         });
     }
 
+    // A column of decimal numbers is drawn by the verb as well, through the drawing the binary hands the
+    // engine: the range beside the picture is the decimal range of the cells, not the whole numbers nearest
+    // it, so a grid whose cells are halves of a degree says so.
+    [Test]
+    public void Inspect_OfAColumnOfDecimalNumbers_DrawsThatColumnAndSaysItsDecimalRange()
+    {
+        using var folder = SnapshotFolder.Create();
+        var snapshot = ThePriceMapSnapshot(folder);
+        var picture = folder.PathOfOneToBeWritten("warmths.png");
+
+        var code = TheBinary(
+            ThePriceMapsCatalog(),
+            [
+                snapshot,
+                "pricemap:cells",
+                "--image",
+                picture,
+                "--column",
+                PriceMapModule.WarmthColumn.ToString(CultureInfo.InvariantCulture),
+                "--json",
+            ],
+            out var output,
+            out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(Ok), error);
+            Assert.That(output, Does.Contain("\"store\":\"pricemap:cells\""));
+            Assert.That(output, Does.Contain("\"elementType\":\"double\""));
+            Assert.That(output, Does.Contain("\"minimum\":0.5"));
+            Assert.That(output, Does.Contain("\"maximum\":3"));
+            Assert.That(output, Does.Contain("\"notANumberCells\":0"));
+            Assert.That(output, Does.Contain("\"infiniteCells\":0"));
+        });
+        var png = PngFile.Read(File.ReadAllBytes(picture));
+        Assert.Multiple(() =>
+        {
+            Assert.That(png.Width, Is.EqualTo(PriceMapModule.Width));
+            Assert.That(png.Height, Is.EqualTo(PriceMapModule.Height));
+        });
+    }
+
     [TestCase("2", TestName = "a column no picture can be drawn from")]
-    [TestCase("3", TestName = "a column the store has not")]
+    [TestCase("4", TestName = "a column the store has not")]
     public void Inspect_OfAnImageOfAColumnThatCannotBeDrawn_ExitsOne_SayingWhichColumn(string column)
     {
         using var folder = SnapshotFolder.Create();

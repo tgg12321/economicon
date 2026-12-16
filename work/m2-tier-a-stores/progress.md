@@ -491,3 +491,133 @@ decimal store (the first is T9's), so the non-empty case is seen in the Cli test
 - The loaded-PC timing flake logged at T3 and T4 tripped once more at the end of this task:
   `Bench_AScenarioWhoseChunksAllocateOnItsWorkers_FailsOnThoseBytes_AndExitsOne` took 3.3s of its 3s limit on
   a run whose build took 34.7s; the run right after it was GREEN in 31.4s. Nothing changed for it.
+
+## 2026-12-16 - T6: Draw a decimal grid column as a field image
+
+A `double` or `float` grid column now draws to a picture. The colour scale over its values is mixed in
+`Economicon.Cli`, which carries no tier, and reaches the engine's drawing through a one-method seam; cells
+that are no number or endless are painted white, outside the ramp, and counted apart in the description.
+
+### Decision: how a decimal grid column is coloured, and where that arithmetic runs (T6, 2026-12-16)
+
+**Options:**
+
+1. *Order the IEEE bits as integers and reuse today's integer ramp.* No float arithmetic at all, so it could
+   live in tier L beside the whole-number path. Measured on the range [0, 100]: the ordered bits of `1.0` are
+   99.36 % of the way to the bits of `100.0`, and those of `50.0` are 99.90 %. A grid of values from 1 to 100
+   would therefore spend about 0.64 % of the ramp on everything below 100 - the picture is a log-ish scale
+   whose shape changes with where the range sits, which is not a scale anybody can read off a legend.
+2. *Normalise exactly in tier L with `Int128` bit arithmetic.* Keeps the drawing in the engine and gives a
+   true linear scale, at the cost of roughly 80 to 100 lines of mantissa/exponent code to maintain, which
+   tier L bans floats precisely to avoid.
+3. *Mix in value space in an assembly with no tier (chosen).* `(value - lowest) / (highest - lowest)` in
+   `double`, scaled to a fixed 1,000,000 positions and handed to the existing `FieldRamp.ColourOf(position,
+   0, 1_000_000)`, so the ramp's integer mixing - and every colour it can produce - is unchanged. The grid's
+   range is taken over finite cells only; when `highest - lowest` would overflow to infinity, both ends and
+   each cell are halved first, which is exact in binary floating point.
+   `GridStoreImage.Of` takes an optional `DecimalFieldDrawing` and refuses a decimal column when none is
+   given, so the engine never does the arithmetic itself.
+
+**Sources:** matplotlib's colormap API
+(https://matplotlib.org/3.11.0/api/_as_gen/matplotlib.colors.Colormap.html): `bad` is "the color for invalid
+values (NaN or masked)", set through `with_extremes(*, bad=None, under=None, over=None)` - a dedicated
+off-ramp colour, separate from the scale, is the convention; its default is transparent, which an opaque
+three-byte PNG cannot use. A search for the QGIS NoData convention turned up only old bug reports, so it is
+not cited. The two percentages in option 1 are from an experiment run in this session over the IEEE bit
+patterns of the range. The off-ramp colour was chosen by a second experiment: every one of the 2,041 colours
+the ramp can produce was compared with each candidate, by RGB distance and by the gap in WCAG relative
+luminance (the ramp spans 0.019 to 0.782). Magenta is far in colour (230.5) but sits inside that lightness
+band (gap 0.0013), as do red (205.0 / 0.0002) and light grey (132.2 / 0.0022); mid grey and black are close
+on both. White is 217.6 away in colour and 0.2183 clear of the band at the same time, so it is the one
+candidate that cannot be mistaken for a ramp colour either in print or in greyscale.
+
+**Chosen:** option 3, with white (`FieldRamp.OffScale`) for cells that are no number and for both infinities,
+counted in the description as `notANumberCells` and `infiniteCells`. goal.md leaves the scale and the
+assembly to agents (`Agents decide`) and points at "an assembly with no tier"; option 1's picture is the one
+thing a colour scale must not be, and option 2 buys the same picture for bit code tier L exists to avoid.
+
+### What changed
+
+- `Economicon.Core`: `FieldElementType.Binary64` and `Binary32`; `FieldImageDescription` gained
+  `MinimumText`, `MaximumText`, `NotANumberCells` and `InfiniteCells`; `FieldRamp.OffScale` and
+  `FieldRamp.DescriptionOf`; `FieldRasterizer.Canvas`. `FieldImageJson` writes a decimal grid's range from
+  the text fields and its two counts.
+- `Economicon.Sim`: the public `DecimalFieldDrawing` delegate, and `GridStoreImage.Of` taking one; a decimal
+  column with no drawing is refused by name.
+- `Economicon.Cli`: `DecimalFieldImage`, the drawing itself, wired into both ways a picture is asked for -
+  `econ inspect --image` and the control API's `world:field-image`.
+
+### Why the range travels as text
+
+`FieldImageJson` is tier L, so it cannot hold a `double` to format one. The drawing formats both ends with
+`ToString(null, InvariantCulture)` - the shortest text that reads back as the same value, and a valid JSON
+number - and the description carries the two strings. `Minimum` and `Maximum` stay zero for a decimal grid
+(their doc says so now); they are not the bits. The cost is two short strings per decimal picture, on a tool
+path that already allocates a pixel buffer, and never per tick.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1` GREEN in 53.5s (build 28.2s, fast tests 22.1s, guard scan 3.2s).
+
+- `FieldImageJsonTests` 19/19, `FieldRampTests` + `FieldRasterizerTests` 56/56, `GridStoreImageTests` 17/17,
+  `DecimalFieldImageTests` 8/8 - each seen red first.
+- `InspectImageTests.Inspect_OfAColumnOfDecimalNumbers_DrawsThatColumnAndSaysItsDecimalRange` and
+  `ServeCommandTests.FieldImage_OfAColumnOfDecimalNumbers_DrawsItsCells_AndAnswersTheirDecimalRange`: both
+  seen red before the two call sites were wired (the first failed every range assertion, the second was
+  refused outright), green after. The fixture `PriceMapModule` grew a decimal column of half-degree warmths,
+  so no cell of it is a whole number a `long` column could have held.
+- `DecimalFieldImageGoldenTests.DecimalBowl_ReDrawn_IsTheCommittedPicture`: a 97x61 bowl of hundredths with a
+  five-by-five block of cells that are no number and one of endless cells in its top corners.
+- `GridStoreImageTests` covers the refusal of a decimal column with no drawing; `InspectImageTests` covers
+  the refusal of an undrawable type, naming the store, the column and the four types a picture is drawn from.
+
+### Notes for review
+
+- `src/Economicon.Core/PublicAPI.Unshipped.txt` changed: the four description fields, `FieldRamp.OffScale`,
+  `FieldRamp.DescriptionOf` and `FieldRasterizer.Canvas`, all of them this task's drawing surface.
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt` changed: the `DecimalFieldDrawing` delegate and the
+  `GridStoreImage.Of` overloads that take one.
+- `tests/Economicon.Core.Tests/goldens/decimal-bowl.verified.png` is **new**, not a re-recorded golden: no
+  committed picture held decimal cells, so nothing of the three existing ones changed. It lands in the Core
+  tests' goldens folder because `PngGolden` resolves that folder from its own source path, and the four
+  pictures are meant to be opened side by side; `PngGolden.cs` is linked into `Economicon.Cli.Tests` for the
+  same reason the PNG reader already was.
+- The earlier notes (the renamed session-start test, the Sim public API, the every-column-type byte golden)
+  are T2's and T5's, reasoned in those entries.
+- `InspectImageTests` has one changed `[TestCase]`: "a column the store has not" moved from column 3 to
+  column 4, because the fixture's store now has a column 3. Same behaviour, same assertions.
+
+### Looked at
+
+Through `econ inspect <snapshot> pricemap:cells --image <file> --column 3`, in a throwaway run over the test
+fixture (no committed scenario holds a decimal store yet; the first arrives with T9):
+
+```
+exit 0
+store pricemap:cells
+column 3
+width 3
+height 2
+elementType double
+minimum 0.5
+maximum 3
+notANumberCells 0
+infiniteCells 0
+mapping viridis-9
+stops #440154 #472D7B #3B528B #2C728E #21918C #28AE80 #5EC962 #ADDC30 #FDE725
+```
+
+`--json` says the same in one line, with `"minimum":0.5` and `"maximum":3` as JSON numbers rather than
+strings. Asking for column 2 of the same store exits 1 with "Table store 'pricemap:cells' holds
+Economicon.Content.ContentRef in column 2: a picture is drawn from a column of System.Int64,
+Economicon.Core.Fixed64, System.Double or System.Single." The committed bowl was opened as an image: the
+scale runs from dark purple in the middle out to yellow at the corners, with the two five-by-five blocks
+plainly white and clearly not part of the ramp. The control API's half is covered in-process over the same
+fixture.
+
+### Follow-ups noticed
+
+- Nothing the engine ships writes a decimal grid column yet, so neither the CLI nor the control API can be
+  pointed at one from a committed scenario. T9's tier A mod is the first; worth drawing its grid then.
+- `float` columns go through the same generic drawing but have no golden picture of their own; the JSON and
+  unit tests cover them.

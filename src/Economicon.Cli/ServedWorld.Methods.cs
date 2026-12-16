@@ -257,11 +257,13 @@ internal sealed partial class ServedWorld
     // The buffer is a tool path's allocation between two ticks, not a tick's.
     // What cannot be drawn is refused in the world's words, like a query the world cannot read: the name the
     // engine gave its own parameter is no part of what a client asked for (see TheRefusalIn).
+    // A column of decimal numbers is coloured by this assembly's own drawing, which no tier bars from the
+    // arithmetic a scale over them takes (DecimalFieldImage).
     private FieldImage TheImageOf(NamespacedId store, int column)
     {
         try
         {
-            return GridStoreImage.Of(_rasterizer, _run.World, store, column);
+            return GridStoreImage.Of(_rasterizer, _run.World, store, column, DecimalFieldImage.Of);
         }
         catch (ArgumentException cannot)
         {
