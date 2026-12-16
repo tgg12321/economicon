@@ -118,6 +118,9 @@ internal sealed class EntityIdStore : IWorldStore
 
     public bool WrittenSinceItsLastHash => _writtenSinceItsLastHash;
 
+    /// <summary>Entity IDs are whole numbers, so the world's own store never makes it single-machine.</summary>
+    public bool HoldsDecimalNumbers => false;
+
     public void CheckedBy(SystemStoreAccess check) => _check = check;
 
     public void DeclaredAs(DeclaredAccess access) => _declared = access;

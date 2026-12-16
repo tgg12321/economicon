@@ -157,6 +157,8 @@ public abstract partial class Component : IStateStore, IWorldStore
 
     public bool WrittenSinceItsLastHash => _writtenSinceItsLastHash;
 
+    bool IWorldStore.HoldsDecimalNumbers => HoldsDecimalNumbers();
+
     void IWorldStore.CheckedBy(SystemStoreAccess check) => _check = check;
 
     void IWorldStore.DeclaredAs(DeclaredAccess access) => _declared = access;
@@ -185,6 +187,20 @@ public abstract partial class Component : IStateStore, IWorldStore
     /// and when an entity comes to or leaves one of its tables, because the entity IDs are in its bytes.
     /// </summary>
     internal void MarkWritten() => _writtenSinceItsLastHash = true;
+
+    // A component holds decimal numbers when any field of its value type is one.
+    private bool HoldsDecimalNumbers()
+    {
+        foreach (var field in _fields)
+        {
+            if (DecimalNumber.Is(field.Type))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// A system is recording a spawn or a removal (<paramref name="act"/>: "spawns" or "removes") of an

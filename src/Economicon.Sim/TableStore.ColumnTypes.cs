@@ -64,6 +64,20 @@ public sealed partial class TableStore
         };
     }
 
+    // A table holds decimal numbers when any of its columns is of one of the two IEEE 754 codes.
+    private bool HoldsDecimalNumbers()
+    {
+        foreach (var code in _columnCodes)
+        {
+            if (code is Binary64Code or Binary32Code)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // How many bytes one value of a column of this code takes, in memory and in the form alike.
     private static int WidthOf(byte code) => code switch
     {

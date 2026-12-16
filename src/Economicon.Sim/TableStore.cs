@@ -225,6 +225,8 @@ public sealed partial class TableStore : IStateStore, IWorldStore
 
     public bool WrittenSinceItsLastHash => _writtenSinceItsLastHash;
 
+    bool IWorldStore.HoldsDecimalNumbers => HoldsDecimalNumbers();
+
     void IWorldStore.CheckedBy(SystemStoreAccess check) => _check = check;
 
     void IWorldStore.DeclaredAs(DeclaredAccess access) => _declared = access;

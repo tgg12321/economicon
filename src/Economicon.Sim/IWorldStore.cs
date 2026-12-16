@@ -10,6 +10,13 @@ namespace Economicon.Sim;
 /// </summary>
 internal interface IWorldStore : IStateStore
 {
+    /// <summary>
+    /// Whether any of the store's values is a decimal number, which makes the world that holds it a
+    /// single-machine one (<see cref="World.StoresOfDecimalNumbers"/>). Registration data: it is the same
+    /// for the store's whole life.
+    /// </summary>
+    public bool HoldsDecimalNumbers { get; }
+
     /// <summary>From here on the store asks <paramref name="check"/> before it is read or written.</summary>
     public void CheckedBy(SystemStoreAccess check);
 

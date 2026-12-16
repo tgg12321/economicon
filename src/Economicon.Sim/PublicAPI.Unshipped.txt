@@ -484,6 +484,7 @@ Economicon.Sim.World.StateHashNow() -> ulong
 Economicon.Sim.World.StoreCount.get -> int
 Economicon.Sim.World.StoreHashInterval.get -> int
 Economicon.Sim.World.StoreVersionAt(int order) -> int
+Economicon.Sim.World.StoresOfDecimalNumbers.get -> System.ReadOnlySpan<Economicon.Core.NamespacedId>
 Economicon.Sim.World.Submit(in Economicon.Sim.Command command) -> void
 Economicon.Sim.World.Submit<TInput>(Economicon.Core.NamespacedId type, int playerSlot, long targetTick, long sequence, in TInput input, Economicon.Sim.CommandPayloadWriter<TInput>! write) -> void
 Economicon.Sim.World.Subscribe(Economicon.Core.NamespacedId publication, Economicon.Sim.Publication! reader) -> void

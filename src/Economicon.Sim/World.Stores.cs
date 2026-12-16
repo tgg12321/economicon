@@ -19,6 +19,14 @@ public sealed partial class World
         _stores.Find(id) ?? throw new ArgumentException($"The world has no store '{id}'.", nameof(id));
 
     /// <summary>
+    /// The stores of the world that hold decimal numbers, by <c>pack:name</c>, in the ordinal ID order of
+    /// <see cref="GetStore(int)"/>; empty for a world whose state is whole numbers only. A world with one of
+    /// them gives the same results only on the machine and build that ran it (design section 5), so a host
+    /// that means to run a world in lockstep reads this before it starts the session.
+    /// </summary>
+    public ReadOnlySpan<NamespacedId> StoresOfDecimalNumbers => _stores.OfDecimalNumbers;
+
+    /// <summary>
     /// How many stores the world holds: every table and component its modules registered, and its own store
     /// of entity IDs. Whatever lists a world's state walks them by <see cref="GetStore(int)"/>.
     /// </summary>

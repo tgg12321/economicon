@@ -18,7 +18,14 @@ internal sealed class WorldStores
     {
         _ids = ids;
         _stores = stores;
+        OfDecimalNumbers = DecimalOnesOf(ids, stores);
     }
+
+    /// <summary>
+    /// The stores that hold decimal numbers, in the same ordinal ID order, collected once here so the world
+    /// answers for them without walking its stores again.
+    /// </summary>
+    internal NamespacedId[] OfDecimalNumbers { get; }
 
     /// <summary>Every store of the world, in ordinal ID order.</summary>
     internal ReadOnlySpan<IWorldStore> All => _stores;
@@ -89,6 +96,35 @@ internal sealed class WorldStores
 
         Array.Sort(ids, stores);
         return new WorldStores(ids, stores);
+    }
+
+    private static NamespacedId[] DecimalOnesOf(NamespacedId[] ids, IWorldStore[] stores)
+    {
+        var decimals = 0;
+        for (var i = 0; i < stores.Length; i++)
+        {
+            if (stores[i].HoldsDecimalNumbers)
+            {
+                decimals++;
+            }
+        }
+
+        if (decimals == 0)
+        {
+            return [];
+        }
+
+        var held = new NamespacedId[decimals];
+        var at = 0;
+        for (var i = 0; i < stores.Length; i++)
+        {
+            if (stores[i].HoldsDecimalNumbers)
+            {
+                held[at++] = ids[i];
+            }
+        }
+
+        return held;
     }
 
     private static void RefuseAnIdTwoStoresHave(
