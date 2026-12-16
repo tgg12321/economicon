@@ -961,3 +961,13 @@ green. `check (macos-latest)` was cancelled by the hosted queue, so only three o
 bytes (sha256 D7589B6F...), so nothing points at a real disagreement. `gh run rerun` is outside the set an
 agent may run, so this commit re-runs the whole workflow at the new branch head instead; its result is recorded
 below and in the summary.
+
+## 2026-12-16 - CI at the branch head (9c37e012)
+
+Run 49825480791 repeated run 49815270140 exactly: Linux check, Windows check, `native-aot` and all three
+`multi-peer` jobs green (macOS included), `check (macos-latest)` cancelled about fifteen minutes in with no
+step and no log, and `compare-trails` red only on "Expected 4 trail files, 3 arrived". The three trails that
+arrived agree to the byte. The same macOS job ran 35 minutes and passed on `main` at `5e3982d7` this morning,
+so this is the hosted macOS queue, not this work; macOS also built and ran the engine in `multi-peer
+(macos-latest)` on both runs. `gh run rerun` needs the owner, so the summary asks him to re-run that one job
+on the pull request, whose `pull_request` event is itself a fresh attempt at it.
