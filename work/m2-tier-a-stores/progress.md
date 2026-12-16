@@ -906,3 +906,140 @@ The other notes the check lists are earlier tasks' and have their reasons in tho
   as `DiagModule` is. If `Economicon.Authority` grows past this one demo module it should get its own test project.
 - No repo test pins the module list of `ModuleCatalog.OfTheEngine`, so a module can be added or dropped from the
   engine's catalog without a test noticing.
+
+## 2026-12-16 - T10: Hold decimal columns to the allocation and hashing-speed budget
+
+### What changed
+
+- `tests/Economicon.Sim.Tests/DecimalColumnAllocationTests.cs`: a `[NonParallelizable]` fixture over a 64-row
+  table with a `double` and a `float` column, measuring 10,000 runs after 100 warm-up runs with
+  `Allocation.Measure`. `Read_OfADecimalColumnAfterWarmUp_AllocatesNothing`,
+  `Write_OfADecimalColumnAfterWarmUp_AllocatesNothing` and
+  `Hash_OfADecimalColumnWrittenEveryRun_AllocatesNothing`. The hash test writes one cell per run and asserts
+  `HashCount == 10_100`, so no run was served the cached hash and every run really hashed the form.
+- `tests/Economicon.Sim.Tests/DecimalColumnHashPathTests.cs`:
+  `Hash_OfADecimalColumn_TakesTheSamePathAsAWholeNumberColumn`. It builds a 1,000-row, 4-column `double` table
+  and a `long` table holding the same bits, and asserts the two byte forms are the same length, differ at
+  exactly the four type-code bytes (form offsets 16 to 19) and nowhere else, and that each table's `Hash()`
+  equals `XxHash3.HashToUInt64` over its own form. That is the test acceptance item 3 asks for.
+- `tests/Economicon.Persistence.Tests/BackgroundSaveAllocationTests.cs`:
+  `TrySave_OfAWorldHoldingDecimalStores_AllocatesNothingOnTheSimThreadOrTheTickWorkers`, over the existing
+  `DriftModule` world (a `double` and a `float` column plus two decimal components, refreshed every tick, one
+  cell holding a value that is not a number). `Allocation.MeasureEveryThread` over 20 copies after 4 warm-up
+  copies, asserting zero bytes on the ticking thread and on the eight tick workers, no refused save, and that
+  the saving thread wrote all 24.
+
+### Decisions
+
+### Decision: does a decimal column need its own bench scenario? (T10, 2026-12-16)
+
+**Options:**
+- **No new scenario; `engine:hash-load` covers decimal columns.** Nothing in `TableStore.HashOfTheForm` looks
+  at what a column holds: the hasher is reset, the header is appended, then each column's block is appended as
+  raw bytes. A column's type reaches the form only as one byte in the header and as the block's width, so an
+  8-byte-wide `double` column and an 8-byte-wide `long` column of the same row count produce forms of
+  identical length that are hashed by the same call. ECON0100 makes the alternative impossible to write in the
+  first place: an attempt to normalise decimal values inside the hash path failed to compile on every mention
+  of `double` in a tier L assembly, which is itself evidence that no decimal-specific path can exist there.
+  Measured below: within 1% of a whole-number column of the same width.
+- **Add `engine:decimal-hash-load`, a 1,000,000-row `double` copy of `hash-load`.** It would measure the same
+  code over the same number of bytes, add about 25 seconds to every engine-suite run and a second baseline to
+  keep on every machine, and would go stale in exactly the ways `hash-load` already catches.
+
+**Sources:** the hash path itself (`src/Economicon.Sim/TableStore.cs`, `HashOfTheForm`); the compile failure of
+the decimal-aware variant (ECON0100 on every `double` mention in a tier L assembly); and the experiment below,
+run in this session.
+
+**Chosen:** no new scenario. `hash-load`'s per-byte time is the budget for a decimal column, and the new
+hash-path test is what keeps that true: it fails the moment the hash stops treating a decimal column as bytes.
+Acceptance item 3 asks for the answer and the test, and records a new scenario's baseline only if one is added,
+so no baseline was recorded. Written up as A6.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 62.7s` (build 38.1s, tests (fast) 21.1s, guard scan 3.5s).
+`DecimalColumnHashPath` 1/1, `DecimalColumnAllocation` 3/3, `BackgroundSaveAllocation` 3/3. CI's full check on
+the branch's last push: success, 45m26s.
+
+Each new test was seen failing before it passed (every bite reverted afterwards, `git status` clean each time):
+
+- hash path: appending every decimal column's block twice changed the decimal table's hash only
+  (`Expected: 6735300926091924782  But was: 3942915615027448004`).
+- the three allocation tests: `GC.KeepAlive(new object());` inserted into `Read`, `Write` and ahead of
+  `_hasher.Reset()` failed all three.
+- the save test: the same line after `_world.ThrowIfFaulted(TrySaveCall)` in `SnapshotWriter.TrySave` failed it.
+
+**Hashing a 1,000,000-row decimal column (acceptance item 2).** Owner's PC, `AMD Ryzen 9 9950X3D 16-Core
+Processor`, x64, Windows, 16 logical processors; Release; 4 columns of 1,000,000 rows = 32,000,024 bytes of
+form; 5 warm-up and 101 measured hashes, one cell written before each so no run is served the cached hash:
+
+| what | median | p99 | max | ns per byte |
+|------|--------|-----|-----|-------------|
+| 4 decimal columns, hash only | 613,000 ns | 871,200 ns | 881,200 ns | 0.019156 |
+| 4 whole-number columns, hash only | 628,100 ns | 707,700 ns | 769,500 ns | 0.019628 |
+| 4 decimal columns, hash only (repeat) | 614,900 ns | 670,300 ns | 676,500 ns | 0.019216 |
+| 4 whole-number columns, hash only (repeat) | 620,200 ns | 660,500 ns | 662,700 ns | 0.019381 |
+| 4 decimal columns, write then hash | 633,500 ns | 840,800 ns | 854,200 ns | 0.019797 |
+| 4 whole-number columns, write then hash | 629,600 ns | 812,100 ns | 835,900 ns | 0.019675 |
+
+The comparison: hashing the decimal table is 2.4% faster than the whole-number table on the first pair and
+0.9% faster on the repeat, well inside the 5% `econ bench` judges a pair of builds by, and the orderings across
+the three pairs show the difference is noise rather than a cost. `engine:hash-load`'s whole measured tick in
+the same session was 1,521,800 ns, 0.04756 ns per byte over the same 32,000,024 bytes, because it also writes
+every row through a system and carries the tick's own cost; the hash itself is the 0.0192 ns per byte above
+either way.
+
+`econ bench engine --json` (Release): 41 passed, 1 failed. `engine:hash-load` passed, median 1,521,800 ns
+(9.2% under its stored baseline), p99 1,798,900 ns, maximum 1,822,500 ns, 0 bytes allocated, hash
+`0xDB34E59C3CEE6BE5`. The failure was `engine:publish-load`, which is not this goal's (see below).
+
+`econ bench engine --json --against 5e3982d778a36db2cb09433c5e9323f29cce5862` (the merge base with
+`origin/main`), twice, about 25 and 35 minutes each. Run 2: 42 passed, 0 failed. `engine:hash-load` base
+1,504,700 ns against head 1,499,300 ns, ratio 0.9964, 0 bytes allocated; `engine:publish-load` ratio 1.0036;
+`engine:live-query` base 4,400 ns against head 4,800 ns, ratio 1.0909, inside its budget. Run 1 reported
+`engine:live-query` over the paired tolerance (base 2,100 ns, head 2,400 ns, ratio 1.1429) and run 2 did not;
+the scenario's own base median moved from 2,100 ns to 4,400 ns between the two runs, so at 100 ns timer
+granularity with two bench builds on the machine it is measuring noise, not the branch. Nothing this goal
+changed shows a regression against main.
+
+### Looked at
+
+```
+dotnet run --project src/Economicon.Cli -c Release -- run scenarios/single-machine/decimal-load.json --snapshot --json --runs tmp/t10/runs
+{"scenario":"engine:decimal-load","pass":true,"ticksRun":8,"assertions":{"total":0,"failed":0},"errors":{"total":0},"invariants":{"checks":8,"total":0},"brokenRules":{"total":0}}
+
+dotnet run --project src/Economicon.Cli -c Release -- inspect [that run]/world.snapshot --json --limit 4
+{"tick":8,"uncompressedBytes":8504,"stores":{"total":3,"listed":[
+  {"store":"engine:decimal-field","bytes":8216,"hash":"0x2C5BB805D44DDD76"},
+  {"store":"engine:decimal-rate","bytes":72,"hash":"0xADD8A0E1D4E8131F"},
+  {"store":"engine:entity-ids","bytes":32,"hash":"0x8977F2EFED501404"}]}}
+
+dotnet run --project src/Economicon.Cli -c Release -- inspect [that run]/world.snapshot engine:decimal-field --json --limit 6
+{"columns":["double"],"total":1024,"rows":[[4.0274396375],[7.614666387500003],[10.962744687500004]]}
+```
+
+The saved world really does hold the decimal stores, each with the hash this task measures the cost of, and the
+column reads back as decimal values, so what the allocation and hashing tests cover is what the CLI sees.
+(`econ inspect` wants a snapshot path, not a scenario; a decimal component is queried per entity, not per row.)
+
+### Notes for review
+
+This task added none: the 11 notes `check.ps1` lists are earlier tasks' and have their reasons in those entries.
+No test was removed, renamed or skipped, and no setting, golden file or baseline was touched.
+
+### For the owner
+
+`engine:publish-load` is over its stored baseline on this machine and over the extra cost it may add over
+`engine:publish-load-no-view` (median 1,032,100 ns against a 626,700 ns baseline; 773,700 ns added where
+500,000 ns is the limit). It is **not** this goal's: at the merge base with main the same scenario measures
+954,900 ns and adds 705,400 ns over its own no-view median, and head against base is ratio 1.0046. Re-recording
+a baseline or loosening that budget is the owner's call, so nothing was changed; it wants its own look.
+
+### Follow-ups noticed
+
+- `engine:live-query` measures 2 to 5 microseconds, a handful of 100 ns timer ticks, so its paired comparison
+  flags noise as a regression about as often as not. It wants more iterations per run or a larger world.
+- Under two concurrent bench builds, one of `engine:hash-load`'s 12 head runs broke its own p99 and maximum
+  budgets (5,749,600 ns against 4,800,000 ns; 11,557,200 ns against 6,900,000 ns) while the suite still
+  reported 0 failures. A paired run reports broken budgets without failing on them; whether a budget broken
+  during an `--against` run should fail is worth deciding.

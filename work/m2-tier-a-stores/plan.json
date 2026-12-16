@@ -139,7 +139,7 @@
         "progress.md records whether a decimal column needs its own bench scenario, with a test showing whether hashing it takes the same code path as a whole-number column; a new scenario's first baseline is recorded on the owner's PC, with its reason."
       ],
       "depends": ["T4", "T9"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

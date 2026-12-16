@@ -121,3 +121,27 @@ output with its own `Content` item so the tests and the owner can run it by path
 
 **To change it later:** moving the scenario up a folder would make all three sweeps pick it up and need the
 by-name exclusions above.
+
+## A6 (T10, 2026-12-16): Decimal columns are held to the existing hashing speed check, not a new one
+
+**Question:** Does hashing a column of decimal numbers need its own benchmark scenario, or does the existing
+whole-number one already measure it?
+
+**Options:**
+- **Keep the existing scenario only (chosen).** The hash resets the hasher, appends the header, then appends
+  each column's bytes; it never looks at what a column holds. A decimal column and a whole-number column of the
+  same width therefore produce byte forms of the same length, hashed by the same call, and the tier L
+  floating-point rule makes a decimal-aware branch impossible to compile in that assembly at all. Measured on
+  the owner's PC over 32,000,024 bytes, hashing decimal columns came out 0.9% to 2.4% faster than the same
+  whole-number columns, inside the 5% two builds are compared by.
+- **Add a decimal copy of the scenario.** It would measure the same code over the same number of bytes, add
+  about 25 seconds to every engine-suite run and a second stored baseline per machine, and go stale in the
+  same ways the existing one already catches.
+
+**Chosen:** no new scenario, plus a test that keeps the claim honest:
+`Hash_OfADecimalColumn_TakesTheSamePathAsAWholeNumberColumn` pins that the two forms differ at exactly the
+type-code bytes and that each hash is the hash of its own form, so it fails the moment the hash starts treating
+a decimal column differently. No baseline was recorded, since none was added.
+
+**To change it later:** adding the scenario is a new entry in the engine suite plus a first baseline recorded on
+each machine; nothing already built would have to change.

@@ -1,3 +1,3 @@
-**Now:** The engine can play a scenario with decimal numbers; one speed and memory check left
+**Now:** Decimal numbers cost nothing per tick, and hashing them is as fast as whole numbers
 **Health:** on-track
-**Updated:** 2026-12-16T16:47:00Z
+**Updated:** 2026-12-16T18:21:00Z
