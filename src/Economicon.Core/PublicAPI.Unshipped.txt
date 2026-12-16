@@ -104,6 +104,7 @@ Economicon.Core.ByteWriter.WriteUInt64(ulong value) -> void
 Economicon.Core.ByteWriter.Written.get -> System.ReadOnlySpan<byte>
 Economicon.Core.ChromeTrace
 Economicon.Core.DMath
+Economicon.Core.DecimalNumberText
 Economicon.Core.EngineInfo
 Economicon.Core.EntityId
 Economicon.Core.EntityId.CompareTo(Economicon.Core.EntityId other) -> int
@@ -134,6 +135,8 @@ Economicon.Core.FieldColour.Green.init -> void
 Economicon.Core.FieldColour.Red.get -> byte
 Economicon.Core.FieldColour.Red.init -> void
 Economicon.Core.FieldElementType
+Economicon.Core.FieldElementType.Binary32 = 3 -> Economicon.Core.FieldElementType
+Economicon.Core.FieldElementType.Binary64 = 2 -> Economicon.Core.FieldElementType
 Economicon.Core.FieldElementType.Fixed64 = 1 -> Economicon.Core.FieldElementType
 Economicon.Core.FieldElementType.Whole = 0 -> Economicon.Core.FieldElementType
 Economicon.Core.FieldImage
@@ -152,12 +155,20 @@ Economicon.Core.FieldImageDescription.FieldImageDescription() -> void
 Economicon.Core.FieldImageDescription.FieldImageDescription(int Width, int Height, Economicon.Core.FieldElementType ElementType, long Minimum, long Maximum, string! Mapping, System.ReadOnlyMemory<Economicon.Core.FieldColour> Stops) -> void
 Economicon.Core.FieldImageDescription.Height.get -> int
 Economicon.Core.FieldImageDescription.Height.init -> void
+Economicon.Core.FieldImageDescription.InfiniteCells.get -> int
+Economicon.Core.FieldImageDescription.InfiniteCells.init -> void
 Economicon.Core.FieldImageDescription.Mapping.get -> string!
 Economicon.Core.FieldImageDescription.Mapping.init -> void
 Economicon.Core.FieldImageDescription.Maximum.get -> long
 Economicon.Core.FieldImageDescription.Maximum.init -> void
+Economicon.Core.FieldImageDescription.MaximumText.get -> string?
+Economicon.Core.FieldImageDescription.MaximumText.init -> void
 Economicon.Core.FieldImageDescription.Minimum.get -> long
 Economicon.Core.FieldImageDescription.Minimum.init -> void
+Economicon.Core.FieldImageDescription.MinimumText.get -> string?
+Economicon.Core.FieldImageDescription.MinimumText.init -> void
+Economicon.Core.FieldImageDescription.NotANumberCells.get -> int
+Economicon.Core.FieldImageDescription.NotANumberCells.init -> void
 Economicon.Core.FieldImageDescription.Stops.get -> System.ReadOnlyMemory<Economicon.Core.FieldColour>
 Economicon.Core.FieldImageDescription.Stops.init -> void
 Economicon.Core.FieldImageDescription.Store.get -> Economicon.Core.NamespacedId
@@ -167,6 +178,7 @@ Economicon.Core.FieldImageDescription.Width.init -> void
 Economicon.Core.FieldImageJson
 Economicon.Core.FieldRamp
 Economicon.Core.FieldRasterizer
+Economicon.Core.FieldRasterizer.Canvas(int width, int height) -> System.Span<byte>
 Economicon.Core.FieldRasterizer.FieldRasterizer() -> void
 Economicon.Core.FieldRasterizer.Render(int width, int height, System.ReadOnlySpan<Economicon.Core.Fixed64> values) -> Economicon.Core.FieldImage
 Economicon.Core.FieldRasterizer.Render(int width, int height, System.ReadOnlySpan<long> values) -> Economicon.Core.FieldImage
@@ -426,6 +438,8 @@ Economicon.Core.StoredValue.StoredValue() -> void
 Economicon.Core.StoredValue.WriteTo(System.Text.Json.Utf8JsonWriter! writer) -> void
 Economicon.Core.StoredValue.WriteTo(System.Text.Json.Utf8JsonWriter! writer, string! name) -> void
 Economicon.Core.StoredValueKind
+Economicon.Core.StoredValueKind.Binary32 = 6 -> Economicon.Core.StoredValueKind
+Economicon.Core.StoredValueKind.Binary64 = 5 -> Economicon.Core.StoredValueKind
 Economicon.Core.StoredValueKind.ContentReference = 2 -> Economicon.Core.StoredValueKind
 Economicon.Core.StoredValueKind.EntityReference = 3 -> Economicon.Core.StoredValueKind
 Economicon.Core.StoredValueKind.ExactFraction = 1 -> Economicon.Core.StoredValueKind
@@ -577,6 +591,8 @@ static Economicon.Core.FieldImageDescription.operator !=(Economicon.Core.FieldIm
 static Economicon.Core.FieldImageDescription.operator ==(Economicon.Core.FieldImageDescription left, Economicon.Core.FieldImageDescription right) -> bool
 static Economicon.Core.FieldImageJson.Write(Economicon.Core.FieldImageDescription description, System.IO.Stream! output) -> void
 static Economicon.Core.FieldRamp.ColourOf(long value, long minimum, long maximum) -> Economicon.Core.FieldColour
+static Economicon.Core.FieldRamp.DescriptionOf(int width, int height, Economicon.Core.FieldElementType elementType) -> Economicon.Core.FieldImageDescription
+static Economicon.Core.FieldRamp.OffScale.get -> Economicon.Core.FieldColour
 static Economicon.Core.FieldRamp.Stops.get -> System.ReadOnlySpan<Economicon.Core.FieldColour>
 static Economicon.Core.Fixed64.Epsilon.get -> Economicon.Core.Fixed64
 static Economicon.Core.Fixed64.FromRaw(long raw) -> Economicon.Core.Fixed64
@@ -643,8 +659,10 @@ static Economicon.Core.StateQuery.OfAField(Economicon.Core.NamespacedId store, i
 static Economicon.Core.StateQuery.ReasonItIsNotAQuery(string? text, out Economicon.Core.StateQuery query) -> string?
 static Economicon.Core.StateQuery.operator !=(Economicon.Core.StateQuery left, Economicon.Core.StateQuery right) -> bool
 static Economicon.Core.StateQuery.operator ==(Economicon.Core.StateQuery left, Economicon.Core.StateQuery right) -> bool
+static Economicon.Core.StoredValue.OfANarrowerDecimalNumber(int bits, string! text) -> Economicon.Core.StoredValue
 static Economicon.Core.StoredValue.OfAContentReference(int denseId) -> Economicon.Core.StoredValue
 static Economicon.Core.StoredValue.OfAWholeNumber(long value) -> Economicon.Core.StoredValue
+static Economicon.Core.StoredValue.OfAWiderDecimalNumber(long bits, string! text) -> Economicon.Core.StoredValue
 static Economicon.Core.StoredValue.OfAnEntity(Economicon.Core.EntityId value) -> Economicon.Core.StoredValue
 static Economicon.Core.StoredValue.OfAnExactFraction(Economicon.Core.Fixed64 value) -> Economicon.Core.StoredValue
 static Economicon.Core.StoredValue.OfAnUnsignedWholeNumber(ulong value) -> Economicon.Core.StoredValue
@@ -677,3 +695,4 @@ static Economicon.Core.ZoneRecord.operator ==(Economicon.Core.ZoneRecord left, E
 ~override Economicon.Core.TickBudget.ToString() -> string
 ~override Economicon.Core.ZoneRecord.Equals(object obj) -> bool
 ~override Economicon.Core.ZoneRecord.ToString() -> string
+virtual Economicon.Core.DecimalNumberText.Invoke(Economicon.Core.StoredValueKind kind, long bits) -> string!

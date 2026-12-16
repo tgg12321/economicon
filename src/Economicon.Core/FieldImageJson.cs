@@ -7,7 +7,8 @@ namespace Economicon.Core;
 
 /// <summary>
 /// Writes the description of a field image as JSON, so whatever shows the picture can show its scale beside
-/// it. Seven fields, in this order, and two more before them for a picture of a store's column:
+/// it. Seven fields, in this order, two more before them for a picture of a store's column, and two more
+/// after the range for a picture of decimal numbers:
 /// <list type="bullet">
 /// <item><description>
 /// <c>store</c>, <c>column</c>: the <c>pack:name</c> of the store the grid was a column of, and which column
@@ -17,14 +18,24 @@ namespace Economicon.Core;
 /// <item><description><c>width</c>, <c>height</c>: the image's size in pixels, one pixel a grid cell.</description></item>
 /// <item><description>
 /// <c>elementType</c>: <c>"long"</c> for a grid of whole numbers, <c>"Fixed64"</c> for a grid of
-/// <see cref="Fixed64"/> values.
+/// <see cref="Fixed64"/> values, <c>"double"</c> or <c>"float"</c> for a grid of decimal numbers of 64 or
+/// 32 bits.
 /// </description></item>
 /// <item><description>
 /// <c>minimum</c>, <c>maximum</c>: the lowest and highest value in the grid, which took the first and the
 /// last of <c>stops</c>. Both are JSON numbers: for a grid of whole numbers the exact digits of the
 /// <see cref="long"/>, and for a <see cref="Fixed64"/> grid the ten decimal places of
 /// <see cref="Fixed64.ToString"/>, the fewest that tells two values apart. Neither goes through a
-/// <c>double</c>, and neither depends on the thread's culture.
+/// decimal number, and neither depends on the thread's culture. For a decimal grid they are the lowest and
+/// highest of its finite cells as whoever drew it wrote them out
+/// (<see cref="FieldImageDescription.MinimumText"/>), and both are <c>null</c> where no cell was finite and
+/// the grid therefore has no range.
+/// </description></item>
+/// <item><description>
+/// <c>notANumberCells</c>, <c>infiniteCells</c>: for a decimal grid alone, how many cells were no number at
+/// all and how many were endless. Those cells took <see cref="FieldRamp.OffScale"/> rather than a colour of
+/// the ramp and are not in the range above, so these counts say how much of the picture the scale does not
+/// speak for. Left out for a grid whose cells the ramp can all colour.
 /// </description></item>
 /// <item><description><c>mapping</c>: the colour ramp's name, <see cref="FieldRamp.Name"/>.</description></item>
 /// <item><description>
@@ -78,8 +89,15 @@ public static class FieldImageJson
         writer.WriteNumber("width", description.Width);
         writer.WriteNumber("height", description.Height);
         writer.WriteString("elementType", elementType);
-        WriteRangeEnd(writer, "minimum", description.Minimum, description.ElementType);
-        WriteRangeEnd(writer, "maximum", description.Maximum, description.ElementType);
+        WriteRangeEnd(writer, "minimum", description.Minimum, description.MinimumText, description.ElementType);
+        WriteRangeEnd(writer, "maximum", description.Maximum, description.MaximumText, description.ElementType);
+
+        if (HoldsDecimalNumbers(description.ElementType))
+        {
+            writer.WriteNumber("notANumberCells", description.NotANumberCells);
+            writer.WriteNumber("infiniteCells", description.InfiniteCells);
+        }
+
         writer.WriteString("mapping", description.Mapping);
         writer.WriteStartArray("stops");
         foreach (var stop in description.Stops.Span)
@@ -97,19 +115,45 @@ public static class FieldImageJson
     {
         FieldElementType.Whole => "long",
         FieldElementType.Fixed64 => "Fixed64",
+        FieldElementType.Binary64 => "double",
+        FieldElementType.Binary32 => "float",
         _ => throw new ArgumentOutOfRangeException(
             nameof(elementType),
             elementType,
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"A field image holds whole numbers or Fixed64 values, and {(int)elementType} is neither.")),
+                $"A field image holds whole numbers, Fixed64 values or decimal numbers, and {(int)elementType} is none of them.")),
     };
 
     // A Fixed64's raw count of 2⁻³² steps means nothing to a reader, so its decimal text is written instead.
     // Raw, not as a string: ten decimal places are valid JSON number text, so both element types give the
     // same two fields the same JSON type, and no reader has to parse a number out of a string.
-    private static void WriteRangeEnd(Utf8JsonWriter writer, string name, long raw, FieldElementType elementType)
+    private static void WriteRangeEnd(
+        Utf8JsonWriter writer,
+        string name,
+        long raw,
+        string? text,
+        FieldElementType elementType)
     {
+        if (HoldsDecimalNumbers(elementType))
+        {
+            // The bits of a decimal number say nothing to a reader, and a simulation assembly may neither do
+            // arithmetic on one nor write one out, so the drawer's own text goes through as the number it is
+            // (work/m2-tier-a-stores/progress.md, T6). Null where no cell was finite: the grid has a picture
+            // but no range, and the reader is told so rather than handed a zero that no cell held.
+            writer.WritePropertyName(name);
+            if (text is null)
+            {
+                writer.WriteNullValue();
+            }
+            else
+            {
+                writer.WriteRawValue(text);
+            }
+
+            return;
+        }
+
         if (elementType == FieldElementType.Fixed64)
         {
             writer.WritePropertyName(name);
@@ -120,6 +164,9 @@ public static class FieldImageJson
             writer.WriteNumber(name, raw);
         }
     }
+
+    private static bool HoldsDecimalNumbers(FieldElementType elementType) =>
+        elementType is FieldElementType.Binary64 or FieldElementType.Binary32;
 
     private static string HexOf(FieldColour stop) =>
         string.Create(CultureInfo.InvariantCulture, $"#{stop.Red:X2}{stop.Green:X2}{stop.Blue:X2}");

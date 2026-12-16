@@ -19,6 +19,9 @@ public class CommittedScenarioTests
     [
         "autosave-load.json",
         "core-load.json",
+        "desync-component.json",
+        "desync-off.json",
+        "desync-table.json",
         "diag-load.json",
         "dispatch.json",
         "stockroom.json",

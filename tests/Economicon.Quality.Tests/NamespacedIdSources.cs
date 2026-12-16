@@ -9,8 +9,8 @@ internal static class NamespacedIdSources
 {
     private static readonly string[] Declarations = ["struct NamespacedId"];
 
-    public static IReadOnlyList<string> Paths { get; } = CoreSources.Declaring(Declarations);
+    public static IReadOnlyList<string> Paths { get; } = EngineSources.Declaring("Economicon.Core", Declarations);
 
     public static IReadOnlyList<CultureSensitiveTextUse> CultureSensitiveTextUses() =>
-        [.. Paths.SelectMany(path => CultureSensitiveTextUse.In(path, CoreSources.Text(path)))];
+        [.. Paths.SelectMany(path => CultureSensitiveTextUse.In(path, EngineSources.Text(path)))];
 }

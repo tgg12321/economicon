@@ -67,6 +67,14 @@ public sealed partial class WorldBuilder
         return intervals;
     }
 
+    // Before any module runs: what the host itself or the machine got wrong is not worth running a mod's
+    // code for.
+    private void RefuseWhatNoWorldCanBeBuiltFrom()
+    {
+        RefuseABigEndianMachine();
+        RefuseSettingsNoWorldCanHave();
+    }
+
     // A store's byte form is its values as they are in memory, and that form is little-endian: a world that
     // cannot give those bytes is never built, and the tick pays nothing for the check.
     private static void RefuseABigEndianMachine()

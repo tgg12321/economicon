@@ -147,10 +147,17 @@ public sealed partial class EngineSuite : IDisposable
     [
         .. ScenariosOnTheTickThread(), .. JobsLoadOnOneThreadAndOnEight(), CoreLoadScenario(),
         CommandLoadScenarioOf(), CoreLoadInSessionScenario(), CoreLoadRunReportScenario(),
-        CoreLoadReplayScenario(),
+        CoreLoadServedScenario(), CoreLoadReplayScenario(),
         .. CoreLoadWorldsVariants(), .. PeersLoadPair(), .. SweepLoadPair(), .. PublishLoadPair(),
-        AutosaveLoadScenario(), .. QueryAndWatchScenarios(),
+        AutosaveLoadScenario(), .. QueryAndWatchScenarios(), SaveLoadScenario(),
         SpritesLoadScenario(), ArtLoadScenario(), .. CoreLoadInvariantsVariants(),
+
+        // Last of all: a comparison allocates about 269 MB of buffers and the pass holds the two worlds it
+        // restored into until the next pass replaces them, so the heap it leaves behind is paid for by
+        // whatever runs after it. Measured on the owner's busy PC: core-load-invariants, the scenario that
+        // followed it, had a median of 2.635 ms with the comparisons before it and 2.281 ms with them last
+        // (progress.md, T4).
+        SnapshotDiffScenario(),
     ];
 
     // The scenarios whose tick runs on the thread that calls it and no other. Apart from the two that hand
@@ -219,6 +226,7 @@ public sealed partial class EngineSuite : IDisposable
         _fieldImage?.Dispose();
         DisposeCoreLoadReplay();
         _runReport?.Dispose();
+        DisposeCoreLoadServed();
         DisposeSweepLoad();
         DisposeEveryRenderScene();
         DisposeTheGeneratedArt();
@@ -231,6 +239,8 @@ public sealed partial class EngineSuite : IDisposable
         this.DisposeLiveQuery();
         this.DisposeSnapshotQuery();
         this.DisposeWatchLoad();
+        this.DisposeSnapshotDiff();
+        this.DisposeSaveLoad();
         _worldJobs.Dispose();
 
         // Last: the run folders of every pass that wrote any are in it, and their files are closed above.

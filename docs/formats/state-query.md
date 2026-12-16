@@ -73,6 +73,23 @@ before that, read a run's recorded metrics, not a live query.
 A value is written by its type: a whole number as a JSON number, an exact fraction with all its decimal
 places, a content reference as the dense number content has in this run (`-1` for no content, and the string
 ID it stands for is in the run's content table), and an entity as the text an entity ID prints as, `slot#reuse`.
+A column of narrower whole numbers (8, 16 or 32 bits, signed or not) reports its type as `long` and its values
+as whole numbers, because that is what it is read as.
+
+A decimal value - a column or field of the authority tier, whose type reads `double` or `float` - is written as
+the shortest text that reads back to the same bits, so a reader that parses it gets the value the store holds
+and nothing rounded on the way: `5E-324`, not `0.000...005`. Both zeros keep their sign, `-0` among them. JSON
+has no number for the three values that are not numbers, so each is written as a string instead: `"Infinity"`,
+`"-Infinity"` and `"NaN"`. A NaN prints as `"NaN"` whatever payload its bits carry; a reader that needs the
+payload reads the bits, from a field image or a save, not from this answer.
+
+Printing a decimal value is the reader's to do: the engine holds the bits and classifies them, and whoever
+answers a query hands in the way one prints. `econ inspect` and the control API's query both do. A reader that
+does not - a watch, which reports a change as a number alone - is refused at the store, naming it and the
+field: `store 'a:drift' holds decimal numbers in field 0, which a watch cannot print`. A claim in a scenario
+file is refused the same way, naming what the field holds, because a claim compares one whole number or one
+exact fraction. A store of whole numbers beside decimal ones still answers for its whole numbers, whoever
+reads it.
 
 ## Refusals
 

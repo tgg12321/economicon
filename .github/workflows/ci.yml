@@ -98,6 +98,21 @@ jobs:
           $gate = @{ Full = $true }
           if ($env:ECONOMICON_GATE_SOLUTION) { $gate.Solution = Join-Path $env:GITHUB_WORKSPACE $env:ECONOMICON_GATE_SOLUTION }
           & "$env:RUNNER_TEMP/gate/scripts/check.ps1" @gate
+      # The control API's round-trip budget is the one budget only CI can report: the three platforms take
+      # three different transports, and the goal asks for the 99th percentile and the maximum beside the
+      # median it holds to 5 ms (work/m2-control-api/goal.md, Done when, "Speed"). The gate runs the test and
+      # judges it, but reports a passing test's numbers nowhere, so this step runs that one test again with
+      # the output turned on. It only prints; the gate above is what fails the job on the budget.
+      - name: Report the control API's step round trip
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        env:
+          VSTEST_CONNECTION_TIMEOUT: 300
+          ECONOMICON_CI_TIMEOUT_SCALE: 3
+        run: >
+          dotnet test tests/Economicon.Cli.Tests -c Release --nologo
+          --filter "FullyQualifiedName~ServedRoundTripTests"
+          --logger "console;verbosity=detailed"
       # Whether this system can render at all (work/m4-gpu-spike). It runs whatever the gate said: where the
       # gate is red for want of a GPU driver, the report holds the error SDL gave. The program owns its main
       # thread, which the gate's tests do not, and macOS creates a GPU device only there. Its exit code fails

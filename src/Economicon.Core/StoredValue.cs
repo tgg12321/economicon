@@ -19,10 +19,15 @@ public readonly record struct StoredValue
 {
     private readonly long _raw;
 
-    private StoredValue(StoredValueKind kind, long raw)
+    // Set only for a decimal number, whose shortest exact text is worked out by the reader and not here: no
+    // assembly of the lockstep tier may do decimal arithmetic (determinism rule, "Tier L").
+    private readonly string? _text;
+
+    private StoredValue(StoredValueKind kind, long raw, string? text = null)
     {
         Kind = kind;
         _raw = raw;
+        _text = text;
     }
 
     /// <summary>What the value's eight bytes mean, and so how it prints.</summary>
@@ -36,6 +41,21 @@ public readonly record struct StoredValue
 
     /// <summary>A value held as a <see cref="Fixed64"/>.</summary>
     public static StoredValue OfAnExactFraction(Fixed64 value) => new(StoredValueKind.ExactFraction, value.Raw);
+
+    /// <summary>
+    /// A value held in the IEEE 754 binary64 form, as its bits and the shortest text that reads back to
+    /// exactly those bits. The reader formats the text, which is the only way out of a lockstep tier
+    /// assembly: see <see cref="StoredValueKind.Binary64"/>.
+    /// </summary>
+    public static StoredValue OfAWiderDecimalNumber(long bits, string text) =>
+        new(StoredValueKind.Binary64, bits, text);
+
+    /// <summary>
+    /// A value held in the IEEE 754 binary32 form, as its four bytes widened into eight and the shortest text
+    /// that reads back to exactly those bits.
+    /// </summary>
+    public static StoredValue OfANarrowerDecimalNumber(int bits, string text) =>
+        new(StoredValueKind.Binary32, bits, text);
 
     /// <summary>
     /// A reference to the content of the dense ID <paramref name="denseId"/>, which is negative when the
@@ -61,10 +81,13 @@ public readonly record struct StoredValue
         StoredValueKind.ExactFraction => "Fixed64",
         StoredValueKind.ContentReference => "ContentRef",
         StoredValueKind.EntityReference => "EntityId",
+        StoredValueKind.Binary64 => "double",
+        StoredValueKind.Binary32 => "float",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "No value held in a world is of that kind."),
     };
 
-    public override string ToString() => Kind switch
+    // The text a decimal number was handed is what it prints as; every other kind prints from its bits.
+    public override string ToString() => _text ?? Kind switch
     {
         StoredValueKind.ExactFraction => Fixed64.FromRaw(_raw).ToString(),
         StoredValueKind.EntityReference => EntityId.FromBits((ulong)_raw).ToString(),
@@ -90,6 +113,10 @@ public readonly record struct StoredValue
                 // round-trip, and ten decimal places are valid JSON number text (FieldImageJson does the same).
                 writer.WriteRawValue(Fixed64.FromRaw(_raw).ToString(), skipInputValidation: true);
                 break;
+            case StoredValueKind.Binary64:
+            case StoredValueKind.Binary32:
+                WriteTheDecimalTo(writer, ToString());
+                break;
             case StoredValueKind.EntityReference:
                 // Two numbers in one, and the reuse counter is what tells the ID from the dead one before it:
                 // the slot#reuse text is what a reader can compare and look an entity up by.
@@ -110,5 +137,24 @@ public readonly record struct StoredValue
         ArgumentNullException.ThrowIfNull(writer);
         writer.WritePropertyName(name);
         WriteTo(writer);
+    }
+
+    // JSON has no not-a-number and no infinity, and every exponent bit set is what marks those two: the text
+    // goes out quoted so a reader can tell one from a number, and bare otherwise, because the shortest exact
+    // text of a decimal number is JSON number text already (FieldImageJson writes a field's range the same way).
+    // Reading the exponent is integer work, which is the only work on these bits the lockstep tier may do.
+    private void WriteTheDecimalTo(Utf8JsonWriter writer, string text)
+    {
+        var exponent = Kind == StoredValueKind.Binary64 ? (_raw >>> 52) & 0x7FF : (_raw >>> 23) & 0xFF;
+        var everyExponentBit = Kind == StoredValueKind.Binary64 ? 0x7FF : 0xFF;
+
+        if (exponent == everyExponentBit)
+        {
+            writer.WriteStringValue(text);
+        }
+        else
+        {
+            writer.WriteRawValue(text, skipInputValidation: true);
+        }
     }
 }

@@ -108,7 +108,7 @@ public sealed partial class WorldSnapshot : ISavedWorldState
     /// Restores <paramref name="world"/> from this snapshot: every store's byte form and written mark, the
     /// tick, and the commands queued for ticks the saved world had not run. The world must be built from the
     /// same modules and inputs and be between two ticks; everything it held is replaced, and it is refused
-    /// without changing anything when its stores are not this snapshot's (<see cref="World.Restore"/>).
+    /// without changing anything when its stores are not this snapshot's (<see cref="World.Restore(ISavedWorldState)"/>).
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="world"/> is null.</exception>
     /// <exception cref="Economicon.Core.ByteFormatException">

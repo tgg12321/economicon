@@ -172,6 +172,70 @@ public class ComponentFieldTests
         });
     }
 
+    // A binary64 field is read as the bits it holds, which is what a decimal value is stored, hashed and
+    // compared as (work/m2-tier-a-stores/goal.md, "Bits, not values"). Read as anything else, a value this
+    // close to zero would come back as another number.
+    [Test]
+    public void TryReadField_OfAFieldOfBinary64_GivesTheBitsItHolds()
+    {
+        const double drift = -2.5e-9;
+        using var host = new WorldHost();
+        Component<double> rate = null!;
+        Archetype drifting = null!;
+        var world = host.Build([new RegisteringModule("a:drift", builder =>
+        {
+            rate = builder.AddComponent<double>(new NamespacedId("a:rate"));
+            drifting = builder.AddArchetype(rate);
+        })]);
+        var staged = world.EntityTables.Stage(drifting);
+        rate.Stage(staged, drift);
+        var entity = StructuralChanges.Apply(world, [], staged)[0];
+
+        var read = rate.TryReadField(entity, field: 0, out var value);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rate.FieldTypeAt(0), Is.EqualTo(typeof(double)));
+            Assert.That((read, value), Is.EqualTo((true, BitConverter.DoubleToInt64Bits(drift))));
+        });
+    }
+
+    // Each binary32 field comes from its own four bytes, widened by zero and not by its sign: a negative
+    // field has its sign bit set, so were it widened by sign its bits would come back as a negative number
+    // with the top 32 bits all ones, and a field read at the wrong offset would give another field's bits.
+    [Test]
+    public void TryReadField_OfEachFieldOfAVectorOfBinary32_GivesThatFieldsBitsWidenedByZero()
+    {
+        var flight = new Velocity(East: 1.5f, North: -0.25f, Up: 3.0e-15f);
+        using var host = new WorldHost();
+        Component<Velocity> velocity = null!;
+        Archetype flying = null!;
+        var world = host.Build([new RegisteringModule("a:flight", builder =>
+        {
+            velocity = builder.AddComponent<Velocity>(new NamespacedId("a:velocity"));
+            flying = builder.AddArchetype(velocity);
+        })]);
+        var staged = world.EntityTables.Stage(flying);
+        velocity.Stage(staged, flight);
+        var entity = StructuralChanges.Apply(world, [], staged)[0];
+
+        var values = Enumerable.Range(0, velocity.FieldCount)
+            .Select(field => velocity.TryReadField(entity, field, out var value) ? value : long.MinValue);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                Enumerable.Range(0, velocity.FieldCount).Select(field => velocity.FieldTypeAt(field)),
+                Is.EqualTo(new[] { typeof(float), typeof(float), typeof(float) }));
+            Assert.That(values, Is.EqualTo(new long[]
+            {
+                BitConverter.SingleToUInt32Bits(flight.East),
+                BitConverter.SingleToUInt32Bits(flight.North),
+                BitConverter.SingleToUInt32Bits(flight.Up),
+            }));
+        });
+    }
+
     // Nothing throws for an entity that is not there: a caller naming state as text asks whether the value
     // is there and says so, rather than letting an exception out of a report.
     [Test]

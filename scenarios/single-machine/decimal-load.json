@@ -1,0 +1,15 @@
+{
+  "formatVersion": 2,
+  "name": "engine:decimal-load",
+  "modules": [{ "id": "engine:decimal-load", "version": "1.0.0" }],
+  "seed": 1,
+  "ticks": 8,
+  "settings": {
+    "checkpointInterval": 2,
+    "maximumEntities": 64,
+    "hitchBudgetMicroseconds": 13900,
+    "hitchLimit": 64,
+    "pageSize": 20
+  },
+  "assertions": []
+}

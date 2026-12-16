@@ -7,7 +7,7 @@ namespace Economicon.Sim.Tests;
 
 /// <summary>
 /// A saved world's state a test builds by hand: the state of a world as it stands, which the test then
-/// changes a piece of to see what <see cref="World.Restore"/> refuses. The snapshot in
+/// changes a piece of to see what <see cref="World.Restore(ISavedWorldState)"/> refuses. The snapshot in
 /// <c>Economicon.Persistence</c> is the real one; this one lets a test hand a world a queue, a tick or a seed
 /// no snapshot of a world would hold.
 /// </summary>
@@ -96,6 +96,44 @@ internal sealed class SavedWorldState : ISavedWorldState
         Seed = new WorldSeed(seed);
         return this;
     }
+
+    /// <summary>
+    /// The same state with its stores in the opposite order: a saved state whose writer numbered the stores
+    /// otherwise than this build does, which the format allows, since the ID table it carries says which
+    /// name each number is.
+    /// </summary>
+    internal SavedWorldState Reversed()
+    {
+        Array.Reverse(_ids);
+        Array.Reverse(_bytes);
+        Array.Reverse(_marks);
+        return this;
+    }
+
+    /// <summary>The same state with the store at <paramref name="index"/> named <paramref name="id"/>.</summary>
+    internal SavedWorldState WithStoreNamed(int index, string id)
+    {
+        _ids[index] = new NamespacedId(id);
+        return this;
+    }
+
+    /// <summary>
+    /// The same state with the bytes of the store named <paramref name="id"/> taken from
+    /// <paramref name="other"/>: a state whose stores disagree with each other, which no world writes, since
+    /// every store of a world is written at the same moment.
+    /// </summary>
+    internal SavedWorldState WithTheStoreOf(string id, SavedWorldState other)
+    {
+        var named = new NamespacedId(id);
+        _bytes[Array.IndexOf(_ids, named)] = other._bytes[Array.IndexOf(other._ids, named)];
+        return this;
+    }
+
+    /// <summary>The same state without the store at <paramref name="index"/>.</summary>
+    internal SavedWorldState Without(int index) =>
+        new(Dropped(_ids, index), Dropped(_bytes, index), Dropped(_marks, index), Tick, Seed);
+
+    private static T[] Dropped<T>(T[] from, int index) => [.. from[..index], .. from[(index + 1)..]];
 
     /// <summary>
     /// The same state with one more queued command, kept in the order the calls came in rather than in

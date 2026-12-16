@@ -49,6 +49,7 @@ public sealed class PeerGroup
         RefuseWorldsOfDifferentStores(worlds);
         RefuseWorldsOfDifferentCheckpointIntervals(worlds);
         RefuseWorldsRunningAnAuthorityTierSystem(worlds);
+        RefuseWorldsHoldingDecimalNumbers(worlds);
         _worlds = worlds;
         _mismatches = new List<PeerHashMismatch>(worlds.Length - 1);
         SlotCount = setup.SlotCount;
@@ -292,6 +293,21 @@ public sealed class PeerGroup
                     throw SessionStartRefusedException.OfASystemsTier(
                         peer, worlds[peer].GetSystem(system).ToString(), nameof(SimTier.A));
                 }
+            }
+        }
+    }
+
+    // A world whose stores hold decimal numbers is single-machine by what it holds rather than by the tier
+    // its systems come from, so it is refused even where every system is lockstep: its results hold on the
+    // machine and build that computed them alone (design section 5).
+    private static void RefuseWorldsHoldingDecimalNumbers(World[] worlds)
+    {
+        for (var peer = 0; peer < worlds.Length; peer++)
+        {
+            var held = worlds[peer].StoresOfDecimalNumbers;
+            if (held.Length > 0)
+            {
+                throw SessionStartRefusedException.OfAStoreOfDecimalNumbers(peer, held[0].ToString());
             }
         }
     }

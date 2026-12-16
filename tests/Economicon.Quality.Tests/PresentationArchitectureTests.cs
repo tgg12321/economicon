@@ -78,7 +78,8 @@ public class PresentationArchitectureTests
             ProjectsHeldApartFromPresentation().Select(project => Path.GetFileNameWithoutExtension(project)),
             Is.EquivalentTo(
             [
-                "Economicon.Content", "Economicon.Core", "Economicon.FloatMath", "Economicon.Persistence",
+                "Economicon.Authority", "Economicon.Content", "Economicon.Core",
+                "Economicon.FloatMath", "Economicon.Persistence",
                 "Economicon.Session", "Economicon.Sim", "Economicon.Testing", "SampleBasePack", "TestMod",
                 "TestMod.Authority",
             ]));

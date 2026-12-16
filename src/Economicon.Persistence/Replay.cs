@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Buffers;
 using System.Globalization;
 using Economicon.Core;
 using Economicon.Sim;
@@ -24,10 +23,6 @@ namespace Economicon.Persistence;
 /// </remarks>
 public sealed class Replay
 {
-    // The bytes one read of the input asks for while the replay is copied in, the size a stream copies in by
-    // default (System.IO.Stream.CopyTo).
-    private const int CopyChunkBytes = 81920;
-
     // What a world input a world cannot be built without is at least, and what one it can do without is:
     // the floors Economicon.Sim.WorldBuilder.Build refuses a world for.
     private const int OneAtLeast = 1;
@@ -100,45 +95,8 @@ public sealed class Replay
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(limits);
-        using var whole = WholeOf(input, limits.MaxReplayBytes);
+        using var whole = WholeFile.Of(input, limits.MaxReplayBytes, "the replay");
         return Read(whole.GetBuffer().AsSpan(0, (int)whole.Length), limits);
-    }
-
-    // The bytes that arrive say where the read stops, never a length the stream reports: a stream that
-    // reports none, or reports it wrongly, gets no byte past the limit (design section 8). The limit is
-    // weighed here rather than when a section is read, so a file far over it is never held whole in memory.
-    private static MemoryStream WholeOf(Stream input, int maxBytes)
-    {
-        var reported = input.CanSeek ? input.Length : 0;
-        var whole = new MemoryStream(reported > 0 && reported <= maxBytes ? (int)reported : 0);
-        var chunk = ArrayPool<byte>.Shared.Rent(CopyChunkBytes);
-        try
-        {
-            var total = 0L;
-            int read;
-            while ((read = input.Read(chunk, 0, chunk.Length)) > 0)
-            {
-                total += read;
-                if (total > maxBytes)
-                {
-                    throw new ByteFormatException(
-                        string.Create(
-                            CultureInfo.InvariantCulture,
-                            $"At byte {maxBytes}, reading the replay: it holds more bytes than this caller's "
-                            + $"limit of {maxBytes} bytes."),
-                        maxBytes,
-                        "the replay");
-                }
-
-                whole.Write(chunk, 0, read);
-            }
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(chunk);
-        }
-
-        return whole;
     }
 
     private static Replay Read(ReadOnlySpan<byte> replay, ReplayReadLimits limits)

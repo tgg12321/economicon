@@ -2,6 +2,7 @@
 
 using Economicon.Core;
 using Economicon.Core.Jobs;
+using Economicon.Persistence;
 using Economicon.Sim;
 using Microsoft.Extensions.Logging;
 using TestMod;
@@ -27,6 +28,7 @@ internal sealed class ModWorld : IDisposable
     private readonly MetricSampler _metrics = new(capacity: 4);
     private readonly JsonLinesLog _log;
     private readonly JobScheduler _jobs;
+    private readonly WorldBuilder _builder;
 
     internal ModWorld(
         int threads = 1, int hashTickCapacity = 64, bool withTheMod = true, IModule? alsoLoading = null)
@@ -35,7 +37,7 @@ internal sealed class ModWorld : IDisposable
         _jobs = new JobScheduler(threads);
         _log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
         Modules = withTheMod ? TheModsModules(alsoLoading) : [new GamePackModule()];
-        World = new WorldBuilder(Modules)
+        _builder = new WorldBuilder(Modules)
         {
             Seed = new WorldSeed(20_261_211),
             Time = time,
@@ -52,10 +54,14 @@ internal sealed class ModWorld : IDisposable
             CommandCapacity = 32,
             CommandPayloadByteCapacity = 1024,
             CommandPayloadByteLimit = 64,
-        }.Build();
+        };
+        World = _builder.Build();
     }
 
     internal World World { get; }
+
+    /// <summary>What this world was built from, for a test that records a run of it as a replay.</summary>
+    internal ReplayWorldInputs Inputs => ReplayWorldInputs.Of(_builder);
 
     /// <summary>
     /// The modules this world was built from, which are what a peer of it claims to the others at the start

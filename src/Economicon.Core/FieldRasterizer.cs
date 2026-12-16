@@ -52,6 +52,20 @@ public sealed class FieldRasterizer
         // A Fixed64 is one long and nothing else, so its raw counts are read in place rather than copied.
         Draw(width, height, MemoryMarshal.Cast<Fixed64, long>(values), FieldElementType.Fixed64);
 
+    /// <summary>
+    /// The pixels of a <paramref name="width"/> by <paramref name="height"/> image for a caller that colours
+    /// its own cells, three bytes a cell - red, green and blue - row by row from the top. For a grid this
+    /// rasterizer cannot colour itself: decimal numbers, whose scale is worked out where floating-point
+    /// arithmetic is allowed. The span is this rasterizer's own buffer and lasts only until it is next drawn
+    /// into, so a caller hands it straight to <see cref="FieldImage"/>.
+    /// </summary>
+    /// <param name="width">The image's width in cells, at least 1.</param>
+    /// <param name="height">The image's height in cells, at least 1.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A dimension is below 1, or the image holds more cells than <see cref="PngEncoder.MaxPixels"/>.
+    /// </exception>
+    public Span<byte> Canvas(int width, int height) => Pixels((int)CheckGrid(width, height) * BytesPerPixel);
+
     // The number of cells a grid of this size holds, refusing a size no field image can be drawn at.
     private static long CheckGrid(int width, int height)
     {

@@ -20,22 +20,29 @@ namespace Economicon.Sim;
 /// world, which holds its last samples and no more: sample 0 is the oldest it still has, and each sample
 /// carries the tick it is of.
 /// </remarks>
-public static class WorldStateJson
+public static partial class WorldStateJson
 {
     /// <summary>Writes the answer to <paramref name="query"/> as JSON.</summary>
     /// <param name="world">The world to read, between two of its ticks.</param>
     /// <param name="query">What to read: see <see cref="StateQuery.Forms"/>.</param>
     /// <param name="page">Where a listing starts and how many rows, components or samples it may hold.</param>
     /// <param name="output">Where the JSON is written.</param>
+    /// <param name="asText">
+    /// How a decimal number prints, which is the reader's own: working the digits out is arithmetic no
+    /// assembly of the lockstep tier may do. Leave it out to read state that holds none; an answer that would
+    /// print one is refused instead.
+    /// </param>
     /// <exception cref="ArgumentException">
     /// The world has no such store, series or live entity; the store is of the other kind to what the query
-    /// names; or the entity is in no such component.
+    /// names; the entity is in no such component; or the answer holds decimal numbers and
+    /// <paramref name="asText"/> was left out.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The store has no such row or column, the component no such field, or the listing nothing at the place
     /// the page starts at.
     /// </exception>
-    public static void Write(World world, StateQuery query, StatePage page, Stream output)
+    public static void Write(
+        World world, StateQuery query, StatePage page, Stream output, DecimalNumberText? asText = null)
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(output);
@@ -49,7 +56,7 @@ public static class WorldStateJson
 
         if (query.Shape == StateQueryShape.Entity)
         {
-            WriteTheComponentsOf(world, TheLiveEntityOf(world, query), query, page, output);
+            WriteTheComponentsOf(world, TheLiveEntityOf(world, query), query, page, output, asText);
 
             return;
         }
@@ -60,15 +67,16 @@ public static class WorldStateJson
             ?? throw Refused(query, whyNot!);
         if (store is Component component)
         {
-            WriteTheFieldsOf(component, TheLiveEntityOf(world, query), query, output);
+            WriteTheFieldsOf(component, TheLiveEntityOf(world, query), query, output, asText);
 
             return;
         }
 
-        WriteTheRowsOf((TableStore)store, query, page, output);
+        WriteTheRowsOf((TableStore)store, query, page, output, asText);
     }
 
-    private static void WriteTheRowsOf(TableStore table, StateQuery query, StatePage page, Stream output)
+    private static void WriteTheRowsOf(
+        TableStore table, StateQuery query, StatePage page, Stream output, DecimalNumberText? asText)
     {
         // Nothing is written until everything the answer needs is known, so a refusal leaves no half answer
         // behind (FieldImageJson writes the same way).
@@ -84,6 +92,7 @@ public static class WorldStateJson
             MustHoldWhatIsNamedIn(table, query);
         }
 
+        MustPrintWhatItReads(query, kinds, table.Id, asText);
         using var writer = new Utf8JsonWriter(output);
         writer.WriteStartObject();
         WriteTheQuery(writer, query);
@@ -91,23 +100,24 @@ public static class WorldStateJson
         if (query.Shape == StateQueryShape.Field)
         {
             writer.WriteNumber("row", query.Row);
-            WriteTheOneValue(writer, kinds[query.Field], query.Field, StoredFields.ValueAt(table, kinds, query.Field, query.Row));
+            WriteTheOneValue(writer, kinds[query.Field], query.Field, StoredFields.ValueAt(table, kinds, query.Field, query.Row, asText));
         }
         else if (query.Shape == StateQueryShape.Row)
         {
             WriteTheColumns(writer, kinds);
             writer.WriteNumber("row", query.Row);
-            WriteTheValues(writer, kinds, column => StoredFields.ValueAt(table, kinds, column, query.Row));
+            WriteTheValues(writer, kinds, column => StoredFields.ValueAt(table, kinds, column, query.Row, asText));
         }
         else
         {
-            WriteThePage(writer, table, kinds, page, pageEnd);
+            WriteThePage(writer, table, kinds, page, pageEnd, asText);
         }
 
         writer.WriteEndObject();
     }
 
-    private static void WriteTheFieldsOf(Component component, EntityId entity, StateQuery query, Stream output)
+    private static void WriteTheFieldsOf(
+        Component component, EntityId entity, StateQuery query, Stream output, DecimalNumberText? asText)
     {
         if (!component.Holds(entity))
         {
@@ -122,6 +132,7 @@ public static class WorldStateJson
             _ = component.FieldTypeAt(query.Field);
         }
 
+        MustPrintWhatItReads(query, kinds, component.Id, asText);
         using var writer = new Utf8JsonWriter(output);
         writer.WriteStartObject();
         WriteTheQuery(writer, query);
@@ -130,7 +141,7 @@ public static class WorldStateJson
         {
             writer.WriteString("entity", entity.ToString());
             WriteTheOneValue(
-                writer, kinds[query.Field], query.Field, StoredFields.ValueOf(component, kinds, query.Field, entity));
+                writer, kinds[query.Field], query.Field, StoredFields.ValueOf(component, kinds, query.Field, entity, asText));
 
             writer.WriteEndObject();
 
@@ -139,14 +150,19 @@ public static class WorldStateJson
 
         WriteTheColumns(writer, kinds);
         writer.WriteString("entity", entity.ToString());
-        WriteTheValues(writer, kinds, field => StoredFields.ValueOf(component, kinds, field, entity));
+        WriteTheValues(writer, kinds, field => StoredFields.ValueOf(component, kinds, field, entity, asText));
         writer.WriteEndObject();
     }
 
     // Every component the entity is in, in the world's own order of stores, so the same entity answers the
     // same way whatever page it is asked for.
     private static void WriteTheComponentsOf(
-        World world, EntityId entity, StateQuery query, StatePage page, Stream output)
+        World world,
+        EntityId entity,
+        StateQuery query,
+        StatePage page,
+        Stream output,
+        DecimalNumberText? asText)
     {
         var total = 0;
         for (var order = 0; order < world.StoreCount; order++)
@@ -154,6 +170,14 @@ public static class WorldStateJson
             if (HoldsIt(world, order, entity))
             {
                 total++;
+
+                // Every component the entity is in, not only the page's: which page an answer asks for must
+                // not decide whether a reader that can print no decimal number is refused.
+                if (asText is null)
+                {
+                    var one = (Component)world.GetStore(order);
+                    MustPrintWhatItReads(query, StoredFields.TheKindsIn(one), one.Id, asText);
+                }
             }
         }
 
@@ -171,7 +195,7 @@ public static class WorldStateJson
         {
             if (HoldsIt(world, order, entity) && held++ >= page.From)
             {
-                WriteOneComponentOf(writer, (Component)world.GetStore(order), entity);
+                WriteOneComponentOf(writer, (Component)world.GetStore(order), entity, asText);
             }
         }
 
@@ -180,47 +204,19 @@ public static class WorldStateJson
         writer.WriteEndObject();
     }
 
-    private static void WriteOneComponentOf(Utf8JsonWriter writer, Component component, EntityId entity)
+    private static void WriteOneComponentOf(
+        Utf8JsonWriter writer, Component component, EntityId entity, DecimalNumberText? asText)
     {
         var kinds = StoredFields.TheKindsIn(component);
         writer.WriteStartObject();
         writer.WriteString("store", component.Id.ToString());
         WriteTheColumns(writer, kinds);
-        WriteTheValues(writer, kinds, field => StoredFields.ValueOf(component, kinds, field, entity));
+        WriteTheValues(writer, kinds, field => StoredFields.ValueOf(component, kinds, field, entity, asText));
         writer.WriteEndObject();
     }
 
     private static bool HoldsIt(World world, int order, EntityId entity) =>
         world.GetStore(order) is Component component && component.Holds(entity);
-
-    // A series is live only: the running world's sampler keeps its last samples and nothing writes them down,
-    // so an answer says which ticks it still has rather than pretending to reach back to tick 0.
-    private static void WriteTheSamplesOf(World world, StateQuery query, StatePage page, Stream output)
-    {
-        var series = TheSeriesOf(world, query, page.Size);
-        var total = world.Metrics.SampleCount;
-        var pageEnd = ThePageEndAmong(
-            total, page, FormattableString.Invariant($"Metric series '{query.Id}'"), "sample");
-
-        using var writer = new Utf8JsonWriter(output);
-        writer.WriteStartObject();
-        WriteTheQuery(writer, query);
-        writer.WriteString("series", query.Id.ToString());
-        writer.WriteNumber("total", total);
-        writer.WriteNumber("from", page.From);
-        writer.WriteStartArray("samples");
-        for (var sample = page.From; sample < pageEnd; sample++)
-        {
-            writer.WriteStartObject();
-            writer.WriteNumber("tick", world.Metrics.GetTick(sample));
-            writer.WriteNumber("value", world.Metrics.GetValue(series, sample));
-            writer.WriteEndObject();
-        }
-
-        writer.WriteEndArray();
-        WriteTheNext(writer, pageEnd, total);
-        writer.WriteEndObject();
-    }
 
     private static void WriteTheQuery(Utf8JsonWriter writer, StateQuery query)
     {
@@ -236,7 +232,12 @@ public static class WorldStateJson
     }
 
     private static void WriteThePage(
-        Utf8JsonWriter writer, TableStore table, StoredValueKind[] kinds, StatePage page, int pageEnd)
+        Utf8JsonWriter writer,
+        TableStore table,
+        StoredValueKind[] kinds,
+        StatePage page,
+        int pageEnd,
+        DecimalNumberText? asText)
     {
         WriteTheColumns(writer, kinds);
         writer.WriteNumber("total", table.RowCount);
@@ -247,7 +248,7 @@ public static class WorldStateJson
             writer.WriteStartArray();
             for (var column = 0; column < kinds.Length; column++)
             {
-                StoredFields.ValueAt(table, kinds, column, row).WriteTo(writer);
+                StoredFields.ValueAt(table, kinds, column, row, asText).WriteTo(writer);
             }
 
             writer.WriteEndArray();
@@ -290,25 +291,6 @@ public static class WorldStateJson
         }
 
         writer.WriteNull("next");
-    }
-
-    private static int TheSeriesOf(World world, StateQuery query, int pageSize)
-    {
-        var sampler = world.Metrics;
-        var wanted = query.Id.ToString();
-        for (var series = 0; series < sampler.SeriesCount; series++)
-        {
-            if (string.Equals(sampler.GetSeriesName(series), wanted, StringComparison.Ordinal))
-            {
-                return series;
-            }
-        }
-
-        var held = WorldState.NamesOnAPage(sampler.SeriesCount, pageSize, sampler.GetSeriesName);
-
-        throw Refused(
-            query,
-            FormattableString.Invariant($"the world has no metric series '{query.Id}'. It has: {held}"));
     }
 
     private static EntityId TheLiveEntityOf(World world, StateQuery query)
@@ -355,6 +337,28 @@ public static class WorldStateJson
         if (query.Shape == StateQueryShape.Field)
         {
             _ = table.ColumnTypeAt(query.Field);
+        }
+    }
+
+    // A field query prints the one field it names, and every other shape prints them all: a store of whole
+    // numbers beside decimal ones answers for its whole numbers whoever reads it.
+    private static void MustPrintWhatItReads(
+        StateQuery query, StoredValueKind[] kinds, NamespacedId store, DecimalNumberText? asText)
+    {
+        if (asText is not null)
+        {
+            return;
+        }
+
+        var field = query.Shape == StateQueryShape.Field
+            ? (kinds[query.Field] is StoredValueKind.Binary64 or StoredValueKind.Binary32 ? query.Field : -1)
+            : StoredFields.TheFirstDecimalIn(kinds);
+        if (field >= 0)
+        {
+            throw Refused(
+                query,
+                FormattableString.Invariant(
+                    $"store '{store}' holds decimal numbers in field {field}, and whoever reads them says how a decimal number prints"));
         }
     }
 

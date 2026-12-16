@@ -40,6 +40,21 @@ public sealed class SessionStartRefusedException(string message) : InvalidOperat
         };
 
     /// <summary>
+    /// The store <paramref name="peer"/> holds decimal numbers in, which no lockstep session runs whatever
+    /// tier its systems come from.
+    /// </summary>
+    internal static SessionStartRefusedException OfAStoreOfDecimalNumbers(int peer, string store) =>
+        new(string.Create(
+            CultureInfo.InvariantCulture,
+            $"Peer {peer} holds '{store}', a store of decimal numbers, whose results hold on one machine "
+            + $"alone, so the peers of a lockstep game cannot run that world (design section 5)."))
+        {
+            Peer = peer,
+            What = "a store of decimal numbers",
+            Found = store,
+        };
+
+    /// <summary>
     /// The module <paramref name="peer"/> has where the peer that orders the turns has another, each named
     /// as "module 'pack:name' version 1.2.3" or as "no module 'pack:name'".
     /// </summary>

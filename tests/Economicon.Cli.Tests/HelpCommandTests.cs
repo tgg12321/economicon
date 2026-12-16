@@ -17,12 +17,18 @@ public class HelpCommandTests
 {
     private const int Ok = 0;
     private const int UsageError = 2;
+    private const int EngineError = 3;
 
     // Every option econ run takes, in the order its usage line writes them.
     private static readonly string[] TheRunVerbsOptions = [
         "--from", "--hitches", "--json", "--no-hitches", "--peers", "--runs", "--snapshot", "--threads", "--trace",
         "--watch",
     ];
+
+    private static readonly string[] TheServeVerbsOptions =
+        ["--hitches", "--json", "--no-hitches", "--runs", "--threads", "--trace"];
+
+    private static readonly string[] TheCallVerbsOptions = ["--json", "--run", "--runs"];
 
     // What the binary answers a word that is no verb of its own with.
     private const string UnknownCommand = "Unknown command";
@@ -75,6 +81,17 @@ public class HelpCommandTests
         });
     }
 
+    // Ordinal order, not the running culture's: the list help prints and the one an unknown verb is answered
+    // with read the same on every machine, and a verb put in the table out of place is caught here rather
+    // than by a copy of the names written down in a test (progress.md, T10).
+    [Test]
+    public void Help_WithJson_ListsTheVerbsInOrdinalOrderOfTheirNames()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        Assert.That(VerbNamesOf(output), Is.Ordered.Using<string>(StringComparer.Ordinal));
+    }
+
     // Every verb is listed with what it does, the options it takes and the codes it can leave behind: an
     // agent reads this instead of the source to learn how to call one.
     [Test]
@@ -103,6 +120,21 @@ public class HelpCommandTests
         Assert.That(OptionNamesOf(output, "run"), Is.EqualTo(TheRunVerbsOptions));
     }
 
+    // The two verbs the control API adds, out of the one table the binary dispatches by: an agent that
+    // reads this knows how to host a world and how to call it without opening the source.
+    [Test]
+    public void Help_WithJson_GivesTheServeAndCallVerbsEveryOptionTheyTake()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(OptionNamesOf(output, "serve"), Is.EqualTo(TheServeVerbsOptions));
+            Assert.That(OptionNamesOf(output, "call"), Is.EqualTo(TheCallVerbsOptions));
+            Assert.That(ExitCodesOf(TheVerbNamed(output, "call")), Is.EqualTo(new[] { Ok, UsageError, EngineError }));
+        });
+    }
+
     /// <summary>
     /// The options a picture of a store's column is asked for with, each with the argument it takes and the
     /// exit code a store or a column no picture can be drawn from leaves: what an agent reads before it
@@ -127,6 +159,72 @@ public class HelpCommandTests
         });
     }
 
+    /// <summary>The options econ diff takes, in the order help lists them.</summary>
+    private static readonly string[] TheDiffOptions =
+        ["--json", "--limit", "--from", "--max-bytes", "--entities"];
+
+    /// <summary>
+    /// How a tool learns to compare two snapshots: the options that bound the listing, and the exit code
+    /// that says the two states differ, which is what a script reads the answer off
+    /// (.claude/rules/visibility.md).
+    /// </summary>
+    [Test]
+    public void Help_WithJson_GivesTheDiffVerbItsPagingOptionsAndTheCodeDifferencesLeave()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        var diff = TheVerbNamed(output, "diff");
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                diff.GetProperty("usage").GetString(),
+                Does.StartWith("econ diff <snapshot> <snapshot>"));
+            Assert.That(
+                diff.GetProperty("options").EnumerateArray()
+                    .Select(option => option.GetProperty("name").GetString()),
+                Is.EqualTo(TheDiffOptions));
+            Assert.That(
+                ExitCodesOf(diff),
+                Is.EqualTo(new[] { Ok, ExitCode.DifferencesFound, UsageError, EngineError }));
+            Assert.That(MeaningOf(diff, ExitCode.DifferencesFound), Does.Contain("differ"));
+        });
+    }
+
+    /// <summary>The options econ bisect takes, in the order help lists them.</summary>
+    private static readonly string[] TheBisectOptions =
+        ["--json", "--limit", "--from", "--snapshots", "--threads"];
+
+    /// <summary>
+    /// How a tool learns to find where two runs part ways: the option that leaves it the two worlds at that
+    /// tick to diff, and every code the verb can leave, each with what it means - the codes a script reads
+    /// the answer off are the ones this list documents (.claude/rules/visibility.md).
+    /// </summary>
+    [Test]
+    public void Help_WithJson_GivesTheBisectVerbItsSnapshotOptionAndEveryCodeItCanLeave()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        var bisect = TheVerbNamed(output, "bisect");
+        Assert.Multiple(() =>
+        {
+            Assert.That(bisect.GetProperty("usage").GetString(), Does.StartWith("econ bisect <run> <run>"));
+            Assert.That(
+                bisect.GetProperty("options").EnumerateArray()
+                    .Select(option => option.GetProperty("name").GetString()),
+                Is.EqualTo(TheBisectOptions));
+            Assert.That(
+                bisect.GetProperty("options").EnumerateArray()
+                    .First(option => option.GetProperty("name").GetString() is "--snapshots")
+                    .GetProperty("argument").GetString(),
+                Is.EqualTo("folder"));
+            Assert.That(
+                ExitCodesOf(bisect),
+                Is.EqualTo(new[] { Ok, ExitCode.DifferencesFound, UsageError, EngineError }));
+            Assert.That(MeaningOf(bisect, ExitCode.DifferencesFound), Does.Contain("part ways"));
+            Assert.That(MeaningOf(bisect, EngineError), Does.Contain("re-simulated"));
+        });
+    }
+
     /// <summary>
     /// The file formats this goal defines, each with the version its files carry, so a tool that reads a run
     /// knows which format it is about to read before it opens one.
@@ -145,9 +243,11 @@ public class HelpCommandTests
         Assert.That(formats, Is.EqualTo(new[]
         {
             ("commands.ecmd", CommandLogWriter.Format, "docs/formats/command-log-file.md"),
+            ("control.json", ConnectionFile.Format, "docs/formats/connection-file.md"),
             ("failure.ebun", FailureBundleWriter.Format, "docs/formats/failure-bundle-file.md"),
             ("replay.erpl", ReplayWriter.Format, "docs/formats/replay-file.md"),
             ("report.json", RunReport.Format, "docs/formats/report-file.md"),
+            ("save.esav", SaveWriter.Format, "docs/formats/save-file.md"),
             ("scenario file", ScenarioFile.Format, "docs/formats/scenario-file.md"),
             ("sweep report.json", SweepReport.Format, "docs/formats/sweep-report-file.md"),
         }));

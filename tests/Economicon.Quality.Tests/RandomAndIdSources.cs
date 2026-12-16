@@ -17,7 +17,7 @@ internal static class RandomAndIdSources
         "class EntityIdAllocator",
     ];
 
-    public static IReadOnlyList<string> Paths { get; } = CoreSources.Declaring(Declarations);
+    public static IReadOnlyList<string> Paths { get; } = EngineSources.Declaring("Economicon.Core", Declarations);
 
     /// <summary>
     /// Every line of these sources that names a number the engine cannot repeat - floating point, which a
@@ -29,7 +29,7 @@ internal static class RandomAndIdSources
 
     private static IEnumerable<string> Uses(string path)
     {
-        var source = CoreSources.Text(path);
+        var source = EngineSources.Text(path);
 
         return FloatingPointUse.In(path, source)
             .Select(use => use.ToString())
