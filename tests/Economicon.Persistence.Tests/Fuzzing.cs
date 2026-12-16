@@ -141,6 +141,27 @@ internal static class Fuzzing
         }
     }
 
+    /// <summary>
+    /// The bytes <paramref name="measureOneRead"/> counted, counted a second time when the first reading came
+    /// out over <paramref name="bound"/>.
+    /// </summary>
+    /// <remarks>
+    /// A Gen2 collection trims the shared <see cref="System.Buffers.ArrayPool{T}"/> while the machine's
+    /// memory is under load, which is what a nested gate run and a game on the same PC do. A read whose copy
+    /// chunk is no longer in the pool is then charged the 131,096 bytes its rent costs, though the read before
+    /// it had taken the same chunk and given it back: 133,128 B measured against a bound of 65,536 on a save
+    /// of three bytes, and 134,016 B against one of 8,192 on a bundle (adversary round 1, finding 2). The pool
+    /// holds the chunk again by the second reading, because the first reading gave it back, so only a read
+    /// that is truly over its bound is over it on both. A forced collection does not settle this: the pool
+    /// trims by memory pressure and by how long a buffer has lain unused, so a collection on an idle machine
+    /// leaves the chunk where it is (measured in this worktree, work/m2-saves/progress.md, T12).
+    /// </remarks>
+    internal static long BytesOneReadAllocates(long bound, Func<long> measureOneRead)
+    {
+        var allocated = measureOneRead();
+        return allocated > bound ? measureOneRead() : allocated;
+    }
+
     // Whether the input was read whole rather than refused. A case fails the sample by throwing, which is
     // how the sample reports it beside the input and its seed: whatever the read threw that is not the
     // format exception leaves through here as it is, and a case over its memory says by how much.
@@ -150,22 +171,25 @@ internal static class Fuzzing
         var readWhole = false;
 
         // Once to warm up, so a first refusal's one-off work is not counted against its input, and once
-        // measured.
-        var allocated = Allocation.Measure(
-            warmUpRuns: 1,
-            measuredRuns: 1,
-            _ =>
-            {
-                try
+        // measured. A reading over the bound is taken again before it is believed, for the reason
+        // BytesOneReadAllocates gives.
+        var allocated = BytesOneReadAllocates(
+            bytesACaseMayAllocate,
+            () => Allocation.Measure(
+                warmUpRuns: 1,
+                measuredRuns: 1,
+                _ =>
                 {
-                    read(input);
-                    readWhole = true;
-                }
-                catch (ByteFormatException)
-                {
-                    readWhole = false;
-                }
-            });
+                    try
+                    {
+                        read(input);
+                        readWhole = true;
+                    }
+                    catch (ByteFormatException)
+                    {
+                        readWhole = false;
+                    }
+                }));
 
         if (allocated > worst.Bytes)
         {
@@ -176,7 +200,8 @@ internal static class Fuzzing
         {
             throw new AssertionException(string.Create(
                 CultureInfo.InvariantCulture,
-                $"Reading {reading} of {input.Length} bytes allocated {allocated} B, over its bound of {bytesACaseMayAllocate} B."));
+                $"Reading {reading} of {input.Length} bytes allocated {allocated} B on a second reading as "
+                + $"well as the first, over its bound of {bytesACaseMayAllocate} B."));
         }
 
         return readWhole;

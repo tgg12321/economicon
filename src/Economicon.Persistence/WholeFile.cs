@@ -13,8 +13,9 @@ namespace Economicon.Persistence;
 internal static class WholeFile
 {
     // The bytes one read of the input asks for while the file is copied in, the size a stream copies in by
-    // default (System.IO.Stream.CopyTo).
-    private const int CopyChunkBytes = 81920;
+    // default (System.IO.Stream.CopyTo). Internal for the fuzz test that takes this chunk out of the pool to
+    // show a read is still measured within its bound without it (SaveBytesFuzzTests).
+    internal const int CopyChunkBytes = 81920;
 
     /// <summary>
     /// Copies <paramref name="input"/> from where it stands to its end.

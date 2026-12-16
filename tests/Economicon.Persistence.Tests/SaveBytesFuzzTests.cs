@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers;
 using System.Buffers.Binary;
 using CsCheck;
 using Economicon.Core;
@@ -100,6 +101,35 @@ public class SaveBytesFuzzTests
     [Category("Slow")]
     public void Load_ManyRandomAndDamagedFiles_IsRefusedOrRestoredWithinItsTimeAndMemory() =>
         AssertEveryCaseIsRefusedOrReadWithinItsBounds(Files(), Fuzzing.SlowCases);
+
+    /// <summary>
+    /// The measurement itself, under what a loaded machine does to it. A Gen2 collection trims the shared
+    /// <see cref="ArrayPool{T}"/>, and a read whose copy chunk is no longer in the pool is charged the
+    /// 131,096 bytes its rent costs, though the read before it had taken the same chunk and given it back:
+    /// 133,128 B against a bound of 65,536 on a save of three bytes (adversary round 1, finding 2). The trim
+    /// is done here by taking that chunk out of the pool after the warm-up read, which is what a trim leaves
+    /// behind, and the case must still be measured within its bound.
+    /// </summary>
+    [Test]
+    public void Load_WithTheCopyChunkTakenOutOfThePoolAfterTheWarmUpRead_IsStillMeasuredWithinItsBound()
+    {
+        using var host = new SnapshotHost();
+        var into = host.Build(new TradeModule());
+        byte[]? taken = null;
+
+        Fuzzing.AssertEveryCaseIsRefusedOrReadWithinItsBounds(
+            Gen.Const(Parts.Whole),
+            cases: 1,
+            BytesACaseMayAllocate,
+            "a save",
+            save =>
+            {
+                Load(save, into);
+                taken ??= ArrayPool<byte>.Shared.Rent(WholeFile.CopyChunkBytes);
+            });
+
+        ArrayPool<byte>.Shared.Return(taken!);
+    }
 
     [Test]
     public void Load_AFileWhoseWorldsOwnBytesAreRandomOrDamaged_IsRefusedOrRestoredWithinItsTimeAndMemory() =>
