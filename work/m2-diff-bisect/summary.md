@@ -7,7 +7,6 @@
 - A demo with a planted difference you can run yourself, start to finish
 
 **Before you merge:**
-- The Mac check never ran: its machine dropped the job twice. Re-run it on the pull request.
 
 ## Details
 
@@ -150,14 +149,13 @@ None. Every `A` entry above was decided in-session; no `Q` entry is waiting.
 - `pwsh -NoProfile -File scripts/check.ps1 -Full` at the merge commit: GREEN in 794.2s (build 37.8s, tests
   (all) 753.3s, guard scan 3.1s). The fast gate at the same commit: GREEN in 45.5s.
 - The game repo's gate, built against this worktree with no file in that repo changed: GREEN in 10.6s.
-- CI on the branch head (run 49825480791 at `9c37e012`, and the same picture one commit earlier in run
-  49815270140): the Linux check, the Windows check, the NativeAOT job and all three multi-peer jobs green,
-  including multi-peer on macOS. The macOS **check** job was cancelled twice, about fifteen minutes in, with
-  no step and no log on either run, which is the hosted runner queue dropping it rather than a test failing;
-  the same job takes 35 minutes and passes on `main` this morning. Its hash trail therefore never reached
-  `compare-trails`, which failed only on "Expected 4 trail files, 3 arrived"; the three that arrived (Linux,
-  Linux NativeAOT, Windows) are byte for byte the same. `gh run rerun` is outside the set an agent may run, so
-  this needs one re-run by hand on the pull request, whose own run is a fresh attempt at the same job.
+- CI on the pull request at the branch head (run 49836793744): green, every job. All three check jobs
+  (Windows, Linux, macOS ARM64), the NativeAOT job, all three multi-peer jobs and the hash comparison, whose
+  four trails - Windows x64, Linux x64, Linux NativeAOT and macOS ARM64 - are byte for byte the same.
+- The two push runs before it (49815270140, 49825480791) were red on one job each time, both from the hosted
+  runner queue dropping a macOS job with no step and no log, never from a test: the first lost the macOS check
+  and so the fourth trail, the second the same, and the push run beside the pull request lost macOS multi-peer
+  while its checks and the comparison passed. The pull request run has the full set.
 
 Eleven tasks, all passing: `econ diff` and the call behind it, the desync demo module and its three scenario
 files, the bench scenario and its baseline, `econ bisect` with its edges and the worlds at the split, the whole

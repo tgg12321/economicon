@@ -971,3 +971,12 @@ arrived agree to the byte. The same macOS job ran 35 minutes and passed on `main
 so this is the hosted macOS queue, not this work; macOS also built and ran the engine in `multi-peer
 (macos-latest)` on both runs. `gh run rerun` needs the owner, so the summary asks him to re-run that one job
 on the pull request, whose `pull_request` event is itself a fresh attempt at it.
+
+## 2026-12-16 - CI green on the pull request
+
+Pull request 43's own run (49836793744, head `4ce28b04`) is green on every job: the Windows, Linux and macOS
+ARM64 checks, `native-aot`, all three `multi-peer` jobs and `compare-trails`, whose four trails agree to the
+byte. The macOS check ran its full 40 minutes there, which settles the two earlier cancellations as the hosted
+queue rather than anything in this work. The push run at the same commit (49836758941) passed every check and
+the comparison too, and is red only because `multi-peer (macos-latest)` was dropped the same way. The summary's
+*Before you merge* no longer asks for a re-run.
