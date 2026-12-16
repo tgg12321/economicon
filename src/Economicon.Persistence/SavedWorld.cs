@@ -202,8 +202,11 @@ public sealed class SavedWorld : ISavedWorldState
 
     private static SnapshotCommand[] ReadTheCommands(ref ByteReader reader, int byteCount)
     {
+        // What the bytes left of the state have room for, rather than a number of this build's own: the
+        // caller already said how large a snapshot it reads, and that is what bounds the queue.
+        var room = reader.Remaining / SmallestCommandBytes;
         var commands = new SnapshotCommand[reader.ReadCount(
-            "Snapshot.QueuedCommandCount", ByteLimits.DefaultCount, SmallestCommandBytes)];
+            "Snapshot.QueuedCommandCount", room, SmallestCommandBytes)];
         for (var at = 0; at < commands.Length; at++)
         {
             var type = reader.ReadNamespacedId("Snapshot.CommandType");

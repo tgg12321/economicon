@@ -76,7 +76,7 @@ public sealed class SaveMetadata
         RefuseAnotherVersion(formatVersion);
         var simulationVersion = reader.ReadUInt32("simulation version");
         var tick = reader.ReadInt64("tick");
-        var fingerprint = reader.ReadBlock("content fingerprint", ByteLimits.DefaultBlockBytes).ToArray();
+        var fingerprint = reader.ReadBlock("content fingerprint", limits.MaxFingerprintBytes).ToArray();
         var packCount = reader.ReadCount("pack count", limit: 0, smallestElementSize: 1);
         var modulesAt = bytesBeforeTheHead - reader.Remaining;
         var modules = ModulesIn(ref reader, limits.MaxModules);

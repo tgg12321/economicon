@@ -77,7 +77,7 @@ internal sealed class Save
 
     private static Save TheRestOf(SaveMetadata metadata, ref ByteReader reader, SaveReadLimits limits)
     {
-        var chunks = ChunksIn(ref reader, limits.MaxChunkBytes);
+        var chunks = ChunksIn(ref reader, limits);
         var world = SavedWorld.ReadFrom(
             new MemoryStream(chunks.Snapshot, writable: false),
             limits.MaxChunkBytes,
@@ -208,8 +208,9 @@ internal sealed class Save
 
     // Two passes over the chunks: the first adds up what the snapshot comes to, so the array it is copied
     // into is made at its exact size and nothing grows by doubling while a save of any size is read.
-    private static SaveChunks ChunksIn(ref ByteReader reader, int maxChunkBytes)
+    private static SaveChunks ChunksIn(ref ByteReader reader, SaveReadLimits limits)
     {
+        var maxChunkBytes = limits.MaxChunkBytes;
         var snapshot = new byte[SnapshotBytesIn(reader, maxChunkBytes)];
         var written = 0;
         SaveSession? session = null;
@@ -224,7 +225,7 @@ internal sealed class Save
             }
             else if (kind == SaveFormat.SessionChunk)
             {
-                session = SessionIn(bytes);
+                session = SessionIn(bytes, limits);
             }
         }
 
@@ -247,17 +248,17 @@ internal sealed class Save
         return bytes;
     }
 
-    private static SaveSession SessionIn(ReadOnlySpan<byte> bytes)
+    private static SaveSession SessionIn(ReadOnlySpan<byte> bytes, SaveReadLimits limits)
     {
         var reader = new ByteReader(bytes);
-        var slots = reader.ReadCount("slot count", ByteLimits.DefaultCount, sizeof(long));
+        var slots = reader.ReadCount("slot count", limits.MaxPlayerSlots, sizeof(long));
         var sequences = new long[slots];
         for (var slot = 0; slot < slots; slot++)
         {
             sequences[slot] = reader.ReadInt64("next sequence");
         }
 
-        var turn = reader.ReadBlock("turn", ByteLimits.DefaultBlockBytes);
+        var turn = reader.ReadBlock("turn", limits.MaxTurnBytes);
         var session = new SaveSession(sequences, turn);
         reader.ExpectEnd();
         return session;

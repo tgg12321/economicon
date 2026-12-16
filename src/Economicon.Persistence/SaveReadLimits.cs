@@ -54,6 +54,27 @@ public sealed record SaveReadLimits
     public int MaxChunkBytes { get; init; } = ByteLimits.DefaultBlockBytes;
 
     /// <summary>
+    /// The most bytes the content fingerprint may come to. It is the one block of a head whose length the
+    /// bytes themselves choose, and a fingerprint is one hash over the packs the world was built from: 256
+    /// bytes is room for a hash of any size a later build picks, several times over, and within the 64 KiB
+    /// the head itself is written in.
+    /// </summary>
+    public int MaxFingerprintBytes { get; init; } = 256;
+
+    /// <summary>
+    /// The most player slots the session a save carries may have named. A lockstep session orders a handful
+    /// of peers, so 256 is far past any game this engine plays and within the 64 KiB a session is written
+    /// in, which holds 8,191 slots at the eight bytes a slot's sequence number takes.
+    /// </summary>
+    public int MaxPlayerSlots { get; init; } = 256;
+
+    /// <summary>
+    /// The most bytes the turn a save carries may come to. The turn travels in the session, which the writer
+    /// writes within 64 KiB, so a turn can never come to more than that whatever the file says it does.
+    /// </summary>
+    public int MaxTurnBytes { get; init; } = 64 * 1024;
+
+    /// <summary>
     /// The most bytes the world may come to once uncompressed. It needs a number of its own because it is
     /// the one part of a save that can be larger than the bytes that carry it: a save within
     /// <see cref="MaxSaveBytes"/> could claim a world of many gigabytes. 150 MB, what the CLI reads an

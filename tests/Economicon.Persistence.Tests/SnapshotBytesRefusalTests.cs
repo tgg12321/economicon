@@ -33,6 +33,9 @@ public class SnapshotBytesRefusalTests
     /// </summary>
     private const int BytesARefusedReadMayAllocate = 4 * 1024;
 
+    /// <summary>A count past what any state of these tests could carry, and past the old constant 65,536.</summary>
+    private const uint CountPastAnyState = 70_000;
+
     [Test]
     public void ReadFrom_AChunkStatingMoreUncompressedBytesThanTheLimit_IsRefusedBeforeThatMemoryIsTaken()
     {
@@ -174,6 +177,73 @@ public class SnapshotBytesRefusalTests
             Assert.That(refusal.What, Is.EqualTo("Snapshot.StoreDirectory"));
         });
     }
+
+    /// <summary>
+    /// Every count inside a snapshot's state is held to what the state's own bytes allow, not to a number the
+    /// reader keeps for itself (work/m2-saves/goal.md, "Untrusted bytes"). The bug these three tests catch is
+    /// a count held to a constant 65,536: it lets a small state claim thousands of entries it cannot carry,
+    /// and it would refuse a large world that really has more.
+    /// </summary>
+    [Test]
+    public void ReadFrom_AStoreDirectoryCountPastTheStatesBytes_IsRefusedForWhatTheStateHasRoomFor()
+    {
+        var uncompressed = WrittenSnapshot.Uncompressed(BytesOfAWorld(SmallChunk));
+        var room = (uncompressed.Length - sizeof(uint)) / SnapshotChunks.StoreDirectoryEntryBytes;
+        var changed = WrittenSnapshot.WithTheNumberAt(uncompressed, 0, CountPastAnyState);
+
+        var refusal = Assert.Throws<ByteFormatException>(() => WrittenSnapshot.ReadBack(
+            WrittenSnapshot.ChunkedFrom(changed, SmallChunk), MaxChunkBytes, MaxUncompressedBytes));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal!.Message, Does.Contain($"count {CountPastAnyState} is over the limit of {room}"));
+            Assert.That(refusal.What, Is.EqualTo("Snapshot.StoreDirectoryCount (Count)"));
+        });
+    }
+
+    [Test]
+    public void ReadFrom_AnIdTableSectionCountPastTheStatesBytes_IsRefusedForWhatTheStateHasRoomFor()
+    {
+        var uncompressed = WrittenSnapshot.Uncompressed(BytesOfAWorld(SmallChunk));
+        var table = IdTableAt(uncompressed);
+        var changed = WrittenSnapshot.WithTheNumberAt(
+            uncompressed, table + sizeof(uint), CountPastAnyState);
+
+        var refusal = Assert.Throws<ByteFormatException>(() => WrittenSnapshot.ReadBack(
+            WrittenSnapshot.ChunkedFrom(changed, SmallChunk), MaxChunkBytes, MaxUncompressedBytes));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                refusal!.Message,
+                Does.Contain($"count {CountPastAnyState} is over the limit of {uncompressed.Length - table}"));
+            Assert.That(refusal.What, Is.EqualTo("IdTable.SectionCount (Count)"));
+        });
+    }
+
+    [Test]
+    public void ReadFrom_AQueuedCommandCountPastTheStatesBytes_IsRefusedForWhatTheStateHasRoomFor()
+    {
+        var uncompressed = WrittenSnapshot.Uncompressed(BytesOfAWorld(SmallChunk));
+        var count = uncompressed.Length - sizeof(uint);
+        var changed = WrittenSnapshot.WithTheNumberAt(uncompressed, count, CountPastAnyState);
+
+        var refusal = Assert.Throws<ByteFormatException>(() => WrittenSnapshot.ReadBack(
+            WrittenSnapshot.ChunkedFrom(changed, SmallChunk), MaxChunkBytes, MaxUncompressedBytes));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal!.Message, Does.Contain($"count {CountPastAnyState} is over the limit of 0"));
+            Assert.That(refusal.What, Is.EqualTo("Snapshot.QueuedCommandCount (Count)"));
+        });
+    }
+
+    // Where the ID table begins in a state: the store directory, the tick and the seed are in front of it.
+    private static int IdTableAt(byte[] uncompressed) =>
+        sizeof(uint)
+        + (WrittenSnapshot.StoreDirectoryIn(uncompressed).Length * SnapshotChunks.StoreDirectoryEntryBytes)
+        + sizeof(long)
+        + sizeof(ulong);
 
     // The read a measurement runs: it is the refusal that is being measured, so the exception is taken here.
     private static void Refusing(byte[] bytes, int maxChunkBytes, int maxUncompressedBytes)

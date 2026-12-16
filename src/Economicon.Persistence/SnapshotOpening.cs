@@ -56,7 +56,12 @@ internal sealed class SnapshotOpening
         }
 
         var seed = new WorldSeed(reader.ReadUInt64("Snapshot.Seed"));
-        var ids = IdTable.Read(ref reader, ByteLimits.DefaultCount, ByteLimits.DefaultCount);
+
+        // The bytes left of the state, which the caller bounded when it said how large a snapshot it reads:
+        // no section and no entry of the table can take fewer than a byte, so nothing past this fits, and a
+        // world with more sections than this build ever writes is still read.
+        var withinTheStatesBytes = reader.Remaining;
+        var ids = IdTable.Read(ref reader, withinTheStatesBytes, withinTheStatesBytes);
         return new SnapshotOpening(
             directory, tick, seed, ids, StoreSectionOf(ids, byteCount, reader.Remaining));
     }
@@ -93,8 +98,9 @@ internal sealed class SnapshotOpening
     // can go to the chunks that hold it without reading the stores before it (questions.md, Q26).
     private static StoreBytesAt[] ReadTheStoreDirectory(ref ByteReader reader)
     {
+        var room = reader.Remaining / SnapshotChunks.StoreDirectoryEntryBytes;
         var directory = new StoreBytesAt[reader.ReadCount(
-            "Snapshot.StoreDirectoryCount", ByteLimits.DefaultCount, SnapshotChunks.StoreDirectoryEntryBytes)];
+            "Snapshot.StoreDirectoryCount", room, SnapshotChunks.StoreDirectoryEntryBytes)];
         for (var at = 0; at < directory.Length; at++)
         {
             var offset = reader.ReadInt64("Snapshot.StoreDirectoryOffset");
@@ -135,10 +141,10 @@ internal sealed class SnapshotOpening
         index.CopyRange(0, number);
         var count = BinaryPrimitives.ReadUInt32LittleEndian(number);
         var room = (index.UncompressedByteCount - sizeof(uint)) / SnapshotChunks.StoreDirectoryEntryBytes;
-        if (count > ByteLimits.DefaultCount || count > room)
+        if (count > room)
         {
             throw Refused(0, 0, "Snapshot.StoreDirectoryCount", FormattableString.Invariant(
-                $"a snapshot of {index.UncompressedByteCount} bytes has room for {DMath.Min(room, ByteLimits.DefaultCount)} store directory entries, and this one states {count}"));
+                $"a snapshot of {index.UncompressedByteCount} bytes has room for {room} store directory entries, and this one states {count}"));
         }
 
         return (int)count;
