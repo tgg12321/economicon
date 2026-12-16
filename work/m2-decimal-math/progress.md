@@ -748,3 +748,150 @@ all faithful (0.83, 0.64, 0.60, 0.72 last places measured), none is correctly ro
   NaN, and a row of NaNs compares nothing across machines). The negative-base path is compared across machines
   only through the fingerprint tests, which do cover it (156,899 of the million pairs). If a machine ever
   disagreed on the sign rules alone, the trail would not show it.
+
+## 2026-12-16 - T5: `double` `Sin`, `Cos`, `Tan` and `SinCos`
+
+`FMath.Sin`, `Cos`, `Tan` and `SinCos` are in `src/Economicon.FloatMath/FMath.Trigonometry.cs` (a fourth file
+of the same partial class, 315 lines), built from the basic operations and from exact integer arithmetic; the
+source scan of T3 covers the new file (`LibrarySourceTests`). The trail's float-math section gained five rows
+(`sin`, `cos`, `tan`, `sincos-sine`, `sincos-cosine`). Nothing in the three earlier functions changed, which
+their committed fingerprints still passing proves.
+
+**The reduction, in one sentence.** Every finite angle is reduced by quarter turns in exact integer
+arithmetic: the angle's 53-bit significand is multiplied by a 192-bit window of the bits of 2/pi chosen by the
+angle's exponent, the top two bits of the product are the quadrant, and the rest is the fraction of a quarter
+turn left over, turned back into a radian remainder as a head-and-tail pair by multiplying by pi/2 held to
+about 106 bits. This is Payne-Hanek, the method fdlibm and everything descended from it uses.
+
+**The table and how its bits were derived.** `TwoOverPiBits` is 21 `ulong` limbs: two leading zero limbs, so
+the window of the smallest exponent the path takes needs no bounds check, then 19 limbs (1,216 bits) of the
+binary expansion of 2/pi starting at the first fraction bit. The bits were not copied from anywhere: they were
+derived in this session from the test reference's own pi (`AccuracyReference.TwoOverPi`, which Machin's
+formula produces at 2,048 fraction bits), and `ReductionTests.TheTableOfTwoOverPi_HoldsTheBitsDerivedFromPiItself`
+re-derives every limb from it at test time, so the table cannot drift from the pi the accuracy tests use. As a
+second, independent check the leading hex digits (`A2F9836E4E441529FC2757D1F534DDC0...`) were compared against
+the published `ipio2[]` of openlibm's `k_rem_pio2.c`, which is the same expansion in 24-bit pieces; they agree.
+**The width:** the largest exponent a finite double has is 971, so the window may start 971 bits into the
+table, and it is 192 bits wide, giving 1,163 bits needed against the 1,216 the table holds;
+`TheTableOfTwoOverPi_IsWideEnoughForTheLargestArgumentADoubleHolds` asserts exactly that sum. 192 bits is what
+the remainder needs: a head-and-tail pair is about 106 bits, cancellation at the worst angle in the whole
+double range eats 61 of them (Kahan's `5.319372648326541e255`, which lands 2^-61.5 of a turn from a multiple
+of a quarter turn), and the rest is margin.
+
+**Why the remainder has to be a pair.** With the head alone the prototype's worst reduced-angle relative error
+was 2^-53.1, which is a whole last place of the result before the series even runs; carrying the tail took it
+to 2^-78.0, measured over 3,947 doubles chosen to include every near-multiple of a quarter turn in the range
+(`tmp/t5`). The quadrant was right at all 3,947.
+
+**The series.** The reduced angle is always inside a quarter turn in size, so sine and cosine are their
+Taylor series in it: `SineSeries` carries the eight coefficients from r^3 to r^17, `CosineSeries` the eight
+from r^4 to r^18, each the exact rational coefficient rounded once to a double. Both are summed from the
+smallest term up with `Polynomial`, and both keep the remainder's tail where it matters (the sine adds
+`low - low*r^2/2`, the cosine subtracts `high*low`), which is what holds the error under a last place at the
+angles where the head almost cancels.
+
+**`Tan` is the quotient of the two pairs, not its own series.** `Quotient` divides the sine pair by the cosine
+pair (one division, one exact product, one correction, one more division), and for odd quadrants takes the
+negated reciprocal. Near a pole the cosine pair's tail is what keeps the quotient faithful: at the double
+nearest a pole it gives a large finite number, never infinity (`SpecialValueTests`). See A11.
+
+**Accuracy (criterion 2).** Over 100,000 angles per function in the slow tier, against T2's reference,
+printed by the test and read from the detailed log:
+
+| Function | Worst error | At |
+|----------|-------------|-----|
+| `Sin` | 0.7401 last places | `-5.47283382922639` |
+| `Cos` | 0.7418 last places | `1.1432380406575772E+161` |
+| `Tan` | 0.8572 last places | `-14.96340799765887` |
+
+All three are inside the one last place the goal asks for, with the worst case coming from the series rather
+than the reduction (`Tan` is the worst because it is a quotient of two already-rounded pairs). The input set
+(`Arguments.ForAngle`) is the thing those numbers rest on, so it is proved separately: two slow coverage tests
+assert that the million angles reach the sizes (over 10,000 inside a quarter turn, over 10,000 past a billion,
+over 1,000 past 1e300, over 10,000 under 1e-30, over 2,000 of the 2,047 exponents) and the hard cases (over
+1,000 angles within a billionth of a quarter turn, over 1,000 tangents over a billion, all four quadrants).
+The ten near-pole doubles it draws from were found this session by walking the continued-fraction convergents
+of 2/pi at each exponent, and run from 2^-53.1 to 2^-61.5 of a turn away from a multiple of a quarter turn.
+
+**`SinCos` (criterion 3).** It calls the same reduction once and the same two series helpers, so it returns
+the same bits the single calls do; `SinCos_OverASampleOfAngles_ReturnsTheSameBitsAsTheSingleCalls` and its
+slow sweep compare all three results bit for bit over the same angles, and the trail says the same thing a
+second way: `sincos-sine` folds to `7639aa01f952de5d`, exactly what the `sin` row folds to over the trail's
+250,000 inputs, and `sincos-cosine` to `d808b7541b674f8c`, exactly the `cos` row.
+
+**Fingerprints and allocation (criterion 4).** Eight committed constants, the same in Debug and Release
+(the fixture passed in both): over the 1,000-angle sample `Sin 0x4B87B87A2DB5E54C`, `Cos 0xFA98DFAF0C45D738`,
+`Tan 0xA23C730D3979D4D2`, `SinCos 0xFA225EB814941A21`; over the million-angle sweep `Sin 0xD9867E216E1B13A4`,
+`Cos 0xBBF34C3B33A61BF6`, `Tan 0xE406899FFF1564DB`, `SinCos 0x30D80FE68C5AACC7`. Four allocation tests
+(100,000 calls each after a 1,000-call warm-up) show 0 bytes for all four, the pair included.
+
+**Speed on the owner's PC (criterion 5).** Median of 21 batches of 100,000 calls, Release, after a warm-up
+batch, angles generated beforehand over the planet simulation's range (+-12.5 radians), the operation passed as
+a generic struct so no delegate call sits in the number, every result folded and printed so nothing is
+optimised away (`tmp/t5/timing`, same shape as T4's harness):
+
+| Function | Median | Best | Worst |
+|----------|--------|------|-------|
+| `Sin` | 30.7 ns | 27.4 ns | 530.4 ns |
+| `Cos` | 27.5 ns | 26.9 ns | 106.7 ns |
+| `Tan` | 47.5 ns | 47.2 ns | 52.3 ns |
+| `SinCos` | 46.1 ns | 45.3 ns | 52.2 ns |
+
+For context the same harness gave 7.9 ns for `Math.Sin` and 9.4 ns for `Math.Tan` (one hardware-assisted
+kernel each, no exact reduction, no pair arithmetic), and `Sin` over angles around 1e18 took 28.2 ns, which is
+the point of the uniform path: the wide reduction is not slower than the small-angle case. The PC was not idle
+(the 530 ns worst batch is the owner's game), so the median is the number. All four are under the 63 ns a call
+of goal.md *Performance*, which gives `Pow`'s 85 ns the room T4 said it needed.
+
+### Decision: how the argument is reduced by quarter turns (T5, 2026-12-16)
+**Options:**
+- *One uniform exact path (chosen).* Payne-Hanek against a bit table of 2/pi for every angle over a quarter
+  turn in size. openlibm's `e_rem_pio2.c` and `k_rem_pio2.c` do exactly this for large arguments ("(2/pi) is
+  represented by an array of 24-bit integers in ipio2[]", "396 Hex digits (476 decimal) of 2/pi"), with
+  `init_jk = {3,4,4,6}` choosing how much of the table a precision needs. Measured here: 27 to 48 ns a call,
+  the same at 1e18 as at 12.5, and 0.74 to 0.86 last places of error.
+- *Cody-Waite first, the table only past a threshold.* fdlibm's `e_rem_pio2.c` keeps a two- or three-part
+  pi/2 subtraction for `|x| < 2^20` and falls back to the table above it. It is a few operations instead of
+  three 64x64 integer products, so it would be faster for the angles a game actually turns through, at the
+  cost of two reduction paths, two sets of worst cases, and a threshold to get right.
+**Sources:** `https://raw.githubusercontent.com/JuliaMath/openlibm/master/src/e_rem_pio2.c` and
+`.../k_rem_pio2.c` (opened this session); the measurements above, from `tmp/t5/timing` on the owner's PC; the
+prototype's error figures over 3,947 doubles (`tmp/t5`).
+**Chosen:** the one uniform path. The goal's own risk ("Trigonometry at huge arguments") is the reduction, and
+one path means one thing to prove rather than two, with no threshold where a game's angles cross from one set
+of worst cases to another. It is affordable: at 27 to 48 ns every function is already inside the provisional
+budget, so the second path would buy speed the goal does not need. If T9's scenario ever misses, adding a
+Cody-Waite fast path under the existing path is a local change behind the same `QuarterTurns` boundary and
+cannot move the fingerprints of the angles it does not take.
+
+### Decision: how sine and cosine are approximated inside a quarter turn (T5, 2026-12-16)
+**Options:**
+- *The plain Taylor series, cut where the terms stop mattering (chosen).* Eight terms each; the first term
+  dropped is below 2^-60 of the result at a quarter turn. Measured 0.7401 and 0.7418 last places worst over
+  100,000 angles.
+- *A minimax (Remez) polynomial.* openlibm's `k_sin.c` and `k_cos.c` use fitted coefficients of degree 13 and
+  14 and claim 2^-58 and 2^-58 error, so a fit reaches the same accuracy in three fewer terms (roughly 3 ns a
+  call here). But the coefficients are a fit, not a formula: either they are copied, which this goal has
+  already refused (A2), or a Remez solver has to be built and trusted in this session.
+**Sources:** `https://raw.githubusercontent.com/JuliaMath/openlibm/master/src/k_sin.c` and `.../k_cos.c`
+(opened this session, read for degree and claimed error); the accuracy run above; A2 and A7 of questions.md.
+**Chosen:** the plain series, as T3 and T4 did. Every coefficient is an exact rational rounded once, so the
+table is derivable by anyone reading it, the accuracy it reaches is already inside the goal's one last place,
+and the speed it costs is inside the budget. A fitted polynomial is the lever if T9 ever misses.
+
+**Notes for review this change added.** `src/Economicon.FloatMath/PublicAPI.Unshipped.txt` gained four lines,
+one per new public method, because the public API analyzer fails the build until a new member is declared
+there. (The other two notes the check prints, the macOS gate filter and `PublicAPI.Shipped.txt`, are T3's and
+already have their reasons above.) Two members of the test reference were widened from `private` to
+`internal` (`AccuracyReference.WideFractionBits` and `AccuracyReference.TwoOverPi`) so the table test can
+re-derive the table from the reference's own pi instead of trusting a second copy of it.
+
+**Follow-ups noticed (not tasks):**
+- `Quotient` (the pair-by-pair division `Tan` uses) is a general helper living in the trigonometry file. If
+  `Atan2` in T6 wants the same thing, it moves to the power file beside `WideProduct` rather than being
+  written twice.
+- The two slow coverage tests walk the million angles twice (once per test) where one pass could count both
+  sets. They are slow-tier and take 5 seconds together, so splitting them is worth more than merging them:
+  each says one thing, and the complexity limit is what split them in the first place.
+- `tmp/t5/timing` is a throwaway harness, like T4's. When `econ bench` arrives in T9 these numbers should be
+  re-measured there, under the same job and priority the autopilot uses.

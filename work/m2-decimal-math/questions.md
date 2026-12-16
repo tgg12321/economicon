@@ -224,3 +224,44 @@ in this class - 0.83, 0.64, 0.60 and 0.72 last places - and none returns the nea
 
 **To change it later:** a second wide path for the hard cases, its own tests, and both of the power's
 fingerprints re-recorded.
+
+## A10 (T5, 2026-12-16): Angles are reduced with whole-number arithmetic, which is exact on every machine
+
+**Question:** May the trigonometry use 128-bit whole-number multiplication inside a part of the engine whose
+rule is "basic floating point operations in source order"?
+**Options:**
+- Use `UInt128` products of the angle's significand against the table of 2/pi. Whole-number arithmetic has no
+  rounding at all, so there is nothing for a machine to differ on; the ban list of tier A names the floating
+  point routes (`System.Math`, fused multiply-add, vector types, native calls), not integer arithmetic, and
+  the rest of the library already reads and writes the bits of a double as a `long`. The .NET runtime
+  implements `UInt128` multiplication in software on every platform it supports, so the result is the same
+  128 bits everywhere.
+- Carry the reduction in doubles instead, splitting the table into 24-bit pieces so each product is exact in
+  a double, as fdlibm does for C compilers of 1993 that had no 128-bit integer. Same answer, more steps, and
+  the exactness then depends on every product staying inside 53 bits, which is a property to prove rather
+  than one the type gives.
+**Chosen:** `UInt128`, with the three products and the shifts written out in `QuarterTurns`. The source scan
+of T3 passes unchanged because a cast and an indexer are not operations it bans, and the fingerprint tests
+pin the result in Debug and Release on this machine, with the engine trail comparing it across the three
+operating systems and the native build.
+**To change it later:** the reduction is behind one private function (`QuarterTurns`), so rewriting it in
+24-bit double pieces would touch nothing else, but it would have to reproduce the committed fingerprints of
+all four functions exactly, since the reduction decides every result.
+
+## A11 (T5, 2026-12-16): The tangent is the sine divided by the cosine, both carried wider than a result
+
+**Question:** Should `Tan` have its own series, or be computed from the sine and cosine of the reduced angle?
+**Options:**
+- Divide the sine pair by the cosine pair. Both are already there (one reduction, two series), the division
+  is done on head-and-tail pairs so the quotient keeps about 100 bits before it is rounded once, and the
+  measured worst error over 100,000 angles is 0.8572 last places, inside the goal's one last place. Near a
+  pole it is the cosine's tail that decides the answer, and because that tail is carried, the double nearest a
+  pole gives a large finite number rather than infinity.
+- Its own odd polynomial in the reduced angle, as openlibm's `k_tan.c` has (odd degree 27, claimed 2^-59.2),
+  with a reciprocal correction for the odd quadrants. It is one series instead of two plus a division, so it
+  would be faster, but it is a second fitted table to derive and a second set of worst cases to prove, and its
+  accuracy near the poles rests on the same kind of correction the division already does.
+**Chosen:** the quotient. It reuses what sine and cosine already compute, it is 47.5 ns a call against a 63 ns
+budget, and the accuracy is proved by the same run that proves the other two functions.
+**To change it later:** `Tan`'s body and the `Quotient` helper, plus its own fingerprint constants; `Sin`,
+`Cos` and `SinCos` would not move.

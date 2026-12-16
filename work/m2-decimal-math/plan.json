@@ -89,7 +89,7 @@
       "depends": [
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 1, 2, 3, 4 and 7; goal.md *Approach* step 6, *Risks and unknowns* ('Trigonometry at huge arguments'). The reduction is the risk and it is proved here, over the whole range, not only the planet simulation's. The four functions are one task because they are one reduction and one pair of polynomials; `SinCos` is the pair returned together and must agree bit for bit with the single calls, which is the bug its criterion catches."
     },
