@@ -35,7 +35,7 @@
         "The `TableStore` remarks document the byte form with the per-column type and width, and a new `.verified.*` golden freezes the bytes of a table with one column of each type (a new golden, with its reason in progress.md)."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

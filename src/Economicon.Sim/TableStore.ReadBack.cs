@@ -193,10 +193,15 @@ public sealed partial class TableStore
         var types = ColumnTypesIn(id, ref reader, columns, bytes.Length);
 
         // The whole form's length before any column is allocated, for the reason the column count is
-        // bounded: a row count is only as good as the values that follow it. A row is at most the widest
-        // value of every column the count allows, so the product is a long and cannot overflow.
-        var header = HeaderBytes(types.Length);
-        if (header + ((long)rows * RowBytesOf(types)) != bytes.Length)
+        // bounded: a row count is only as good as the values that follow it. Counted by division, not by
+        // multiplying the count by the row width: crafted bytes can name enough wide columns and enough rows
+        // for that product to overflow a long and land on this length by chance. A table of no columns
+        // writes no values, whatever its row count.
+        var valueBytes = bytes.Length - HeaderBytes(types.Length);
+        var rowBytes = RowBytesOf(types);
+        if (rowBytes == 0
+            ? valueBytes != 0
+            : valueBytes % rowBytes != 0 || (ulong)(valueBytes / rowBytes) != rows)
         {
             throw ByteForm.Refused(id, RowCountOffset, "TableStore.RowCount", FormattableString.Invariant(
                 $"these bytes name {types.Length} columns of {rows} rows, and a table of those writes a form of another length than these {bytes.Length} bytes"));

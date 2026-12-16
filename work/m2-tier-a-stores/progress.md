@@ -180,3 +180,105 @@ here.
 have to expose the column's identity as a code or kind alongside `ColumnTypeAt` rather than ask tier L callers
 to compare types. Not a new task: T2's own acceptance covers how the byte form and the API mark a column's
 type.
+
+## 2026-12-16 — T2: decimal and narrow whole-number columns
+
+A table store column now holds an IEEE 754 binary64 or binary32 value and `int`, `uint`, `short`, `ushort`,
+`sbyte` and `byte` beside `long`, `Fixed64` and `ContentRef`, plain and grid-shaped alike, through the same
+`Read<T>`/`Write<T>`. A column is a `byte[]` reinterpreted at its own width with `MemoryMarshal.Cast` (T1's
+option B), so a new column type costs no new array type and no reflection; the per-type `MemoryMarshal.AsBytes`
+casts in `MutableBlock` collapsed to returning the block itself. `Read<T>` still refuses a wrong `T`, now for a
+sharper reason: bytes read as any type of the same width, which would hand a fractional column out as whole
+numbers or a signed one as unsigned.
+
+The construction refusal names every type a column may hold, built from the code table itself
+(`TheTypesAColumnHolds`), so it can never drift from what `CodeOf` accepts. `TableStore.cs` passed the
+400-line guard limit, so the code table, `CodeOf`, `WidthOf`, `TypeOf` and `TheTypesAColumnHolds` moved to a
+third partial, `TableStore.ColumnTypes.cs` — one responsibility: what a column may hold and how wide it is.
+
+### Decision: how the byte form marks each column's type and width (T2, 2026-12-16)
+
+**Options:**
+- *A widened type code table, one byte per column (chosen).* The header already holds one type code per column
+  at offset 16; codes 1 to 3 are `long`, `Fixed64` and `ContentRef`. Adding codes 4 to 11 spends no new byte,
+  leaves codes 1 to 3 and therefore every existing table's bytes and hash untouched, and makes the code say
+  both what a column holds and how long its block is (width is a pure function of the code, `WidthOf`). Cost: a
+  code is the form's forever, so the order of codes 4 to 11 is fixed by this task.
+- *A parallel width table beside the codes.* A second byte (or two) per column holding the width. Spends one
+  more byte per column in every table, including the lockstep tables that need none, so a table of today's
+  three types would no longer write the bytes it used to — the goal forbids that. It also makes code and width
+  independently wrong: nothing stops a header naming binary64 with a width of 4, so reading would need a
+  consistency check the widened table cannot fail.
+- *A per-column flags byte (type in the low bits, width in the high bits).* Same byte cost as the chosen
+  option, but it splits one fact across two fields of one byte and leaves the same inconsistency to check.
+  Nothing today needs a width the type does not imply.
+
+**Blocks are packed, no padding between them.** The header is still padded to a multiple of 8 (`BlockAlignment`),
+so the first block starts where a widest-type value wants to be, but a 2-byte column's block is followed
+straight away by the next column's. Nothing maps a block in place out of the form: `WriteBytes` copies out and
+`ReadRowsOfBytes` copies in, and in memory each column is its own array, which the runtime aligns. Padding
+between blocks would buy no read and would put bytes in the hash that mean nothing.
+
+**Sources and evidence:** the repo's own form (`TableStore.cs` remarks, `tests/Economicon.Sim.Tests/
+TableStoreByteFormTests.cs`, whose hand-laid bytes and hash `0x9B5BFBB9D00BCE89` are the committed proof that
+today's tables are untouched — unedited and passing); T1's own spike for `MemoryMarshal.Cast` over a
+`byte[]`'s span, which measured identical hashes for binary64 and binary32 columns across runs, 1 and 8
+threads, JIT and NativeAOT (no source opened for it in this session; the numbers are T1's entry above). `Type.GetTypeCode` matches the IEEE 754 types without naming
+them, which is what lets this live in tier L (`TypeCode.Double` is an enum member, so ECON0100 is silent);
+enums are refused before it, because `GetTypeCode` gives an enum the code of the whole number under it.
+
+**Chosen:** the widened code table with packed blocks.
+
+### Boundary: a column's bytes, not its rows
+
+The per-column cap moved from `Array.MaxLength` rows to `Array.MaxLength` bytes, since a 4-byte column fits
+twice the rows an 8-byte one does. `NewColumn` refuses with the row count, the width, the bytes that column
+would be and the limit (`Construct_WithMoreRowsThanOneColumnsBytesFitIn_IsRefusedNamingTheRows`).
+
+`OfTheFormIn` counts the rows these bytes hold by dividing, not by multiplying the row count by the row width:
+crafted bytes can name enough wide columns and enough rows for that product to overflow a `long` and land on
+the form's length by chance. (The old two-comparison guard did the same job for one fixed width; the first
+version of this change dropped it, and reading the diff found it.) No test: reaching the overflow needs a
+header naming over 500 million columns, so the input alone is over 500 MB — the check is structural.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 49.4s (build, fast tests, guard scan).
+- `dotnet test tests/Economicon.Sim.Tests`: 1062 passed, 0 failed.
+- New: `tests/Economicon.Sim.Tests/TableStoreColumnTypeTests.cs`, 24 cases — every type read and written
+  (`ReadAndWrite_AColumnOfEveryTypeAColumnHolds_KeepEveryValueWritten`), a column read as another type of the
+  same width refused (`Read_AColumnAsAnotherTypeOfTheSameWidth_IsRefusedNamingBothTypes`), the refusal naming
+  all eleven types, an enum of a held type refused, the byte form of a narrow column beside a wide one
+  asserted byte for byte, the form read back and `OfTheFormIn` round-tripped, a bad type code refused, and
+  page reads asking for each column's row at its own width
+  (`ReadRowsOfBytes_OneRowOfATableOfEveryColumnType_AsksForEachColumnsRowAtItsOwnWidth`).
+- `TableStoreByteFormTests` (today's bytes and hash) and every snapshot, hash-trail and determinism test pass
+  unedited.
+
+### Notes for review
+
+- `tests/Economicon.Sim.Tests/TableStore.EveryColumnType.Bytes.verified.txt` (new golden): freezes the 132
+  bytes of a table of one column of each of the eleven types — the acceptance item asks for it, and it is the
+  only test that would catch a reordering of codes 4 to 11. Its bytes were checked by hand against the
+  layout before they were committed (header 32, then blocks of 16, 16, 16, 16, 8, 8, 8, 4, 4, 2, 2).
+- Two tests changed because T2 changes the behavior they asserted: `TableStoreTests.
+  Constructor_AColumnOfATypeOffTheList_ThrowsNamingTheTypeAndTheStore` and `WorldStoreTests.
+  Build_WithATableStoreOfAColumnTypeNotOnTheList_FailsNamingTheModuleTheStoreAndTheType` named `int` and
+  `double` as types off the list; they now name `ulong`, `decimal` and `string`, which still are.
+
+### Looked at
+
+`econ run scenarios/core-load.json --snapshot` then `econ inspect <snapshot> --json`: all six stores of the
+load scenario still restore and report (`engine:core-load-total` 32 bytes, `0x67F53076C540C78A`), and
+`econ inspect <snapshot> engine:core-load-field --json --limit 3` prints its `Fixed64` column as before — the
+whole snapshot path now runs through the per-column width code and today's worlds are unchanged by it. A
+decimal column cannot be looked at from the CLI yet: no engine module declares one (T5 registers tier A
+stores) and the printer calls a decimal column a whole number (T7's first acceptance item).
+
+### Follow-ups noticed
+
+- T1's follow-up (a code or kind beside `ColumnTypeAt` for tier L callers) turned out not to be needed: a
+  tier L caller asks `Type.GetTypeCode(store.ColumnTypeAt(c))` and compares `TypeCode.Double`, naming no
+  banned type, exactly as `CodeOf` does. No public API changed in T2.
+- `StoredFields.KindOf` still falls through to `WholeNumber` for a binary64 column and `GridStoreImage.
+  DrawableTypeOf` still refuses one; T7 and T6 own those.
