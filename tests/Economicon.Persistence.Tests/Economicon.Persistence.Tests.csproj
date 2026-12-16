@@ -18,6 +18,9 @@
     <!-- The damage a fuzz case does to bytes, shared with the other projects that fuzz them (see
          Economicon.Session.Tests). -->
     <Compile Include="../Economicon.Core.Tests/MessageDamage.cs" Link="MessageDamage.cs" />
+    <!-- The special decimal values and their bits, shared with the store tests that write them directly
+         (see Economicon.Sim.Tests). -->
+    <Compile Include="../Economicon.Sim.Tests/SpecialDecimals.cs" Link="SpecialDecimals.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Persistence/Economicon.Persistence.csproj" />
