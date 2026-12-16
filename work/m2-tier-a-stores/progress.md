@@ -811,3 +811,98 @@ only visible through the control API or a test; follow-up below.
   that prints a save's head as JSON belongs with whatever goal gives saves their own tooling.
 - The `engine:autosave-load` scenario's report holds no save or load figures, so a CLI run of it does not
   show a save round-trip; the save measurements live in the module's own code rather than the report.
+
+## 2026-12-16 - T9: the engine itself holds the tier A line
+
+Three commits: `734a9a2f` (tier L pinned on the engine's lockstep projects), `06c64d22` (an authority mod's
+decimal state through saves and replays), `d74c9efe` (a tier A scenario `econ run` can play), plus `b9b700c1`
+which raises the scenario's field into a hill so the field image shows a map rather than a gradient.
+
+### What changed
+
+- `tests/Economicon.Quality.Tests/TierLEngineKeepsTheFloatingPointRuleTests.cs` (6 tests) reads the engine's
+  lockstep project files and asserts each declares tier L, references Core, and neither silences ECON0100 with
+  `<NoWarn>` nor lowers its severity in `.editorconfig`. `EngineSources.Of(project)` was added beside it.
+- `testmods/TestMod.Authority/ThawModule.cs` and `MeltingSystem.cs`: a mod's tier A module with a decimal
+  grid column and a float component, used by `tests/Economicon.Persistence.Tests/AuthorityModDecimalTests.cs`
+  (7 tests) to carry decimal state through a save, a load and a replay and back to the same hashes.
+- `src/Economicon.Authority`: a new tier A engine assembly holding `DecimalLoadModule` (a 32x32 `double` grid
+  store, a `float` rate component and the `engine:decimal-step` erosion system). Wired into `Economicon.slnx`,
+  the macOS gate's project list, the presentation-architecture pin, the CLI's project references and
+  `ModuleCatalog.OfTheEngine`.
+- `scenarios/single-machine/decimal-load.json` with a README saying why the folder exists; the CLI copies it
+  to its output. `tests/Economicon.Cli.Tests/DecimalLoadTests.cs` (4 tests) runs it, compares one thread with
+  eight, replays its run, and asserts the peers refusal.
+
+### Decisions
+
+Both are recorded in questions.md as assumptions for the owner's review: **A4**, the engine gets its own tier A
+project rather than hosting the module in the untiered CLI (a module in an untiered assembly carries no tier
+stamp and no determinism analysis; ECON0100 forbids `double` in the tier L projects, so Core and Sim were out),
+and **A5**, the scenario ships under `scenarios/single-machine/` because the root folder is swept as peers and
+as a JIT-record/AOT-replay pair, neither of which a decimal tier A world can promise.
+
+Chose a paraboloid over a linear ramp for the field's starting shape: the ramp drew a legal but featureless
+vertical gradient, and the owner's check is that the image shows a map. Squared distance only, no square root.
+
+The peers test was written expecting the decimal-store refusal and got the tier refusal, because
+`PeerGroup.RefuseWorldsRunningAnAuthorityTierSystem` (src/Economicon.Session/PeerGroup.cs:285) runs before
+`RefuseWorldsHoldingDecimalNumbers`. The engine is right and the test now asserts the tier message; the world
+is single-machine twice over and the stricter reason wins.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1` - **GREEN in 47.5s** (build 22.7s, fast tests 21.3s, guard scan 3.4s).
+
+- `TierLEngineKeepsTheFloatingPointRuleTests` - Passed! 6 tests, 45 ms. Bite check: flipping a project to tier
+  A, adding `<NoWarn>ECON0100`, and setting the rule to `none` and to `Warning` each turned tests red (4 of 6
+  failed); all four edits reverted.
+- `AuthorityModDecimalTests` - Passed! 7 tests, 113 ms. Bite check: changing the mod's ice column to
+  `typeof(long)` failed the store-listing test; restored, Passed! 7 tests, 133 ms.
+- `DecimalLoadTests` - Passed! 4 tests, 151 ms:
+  `Run_OfTheShippedDecimalScenario_PassesAndNamesEveryStoreOfDecimalNumbers`,
+  `Run_OfTheShippedDecimalScenario_OnOneThreadAndOnEight_ReachesTheSameHashes`,
+  `Replay_OfTheShippedDecimalScenariosRun_ReachesEveryHashTheRunRecorded`,
+  `Run_OfTheShippedDecimalScenario_AsPeers_IsRefusedNamingItsAuthorityTierSystem`.
+
+### Looked at
+
+```
+dotnet run --project src/Economicon.Cli -- run scenarios/single-machine/decimal-load.json --threads 1 --snapshot --runs runs/decimal-final
+Ran 'engine:decimal-load': 8 of 8 ticks of 2 systems, seed 1. Pass.
+Run 20261216-164356-fd9c3d written to runs/decimal-final/20261216-164356-fd9c3d
+World kept as world.snapshot, which econ inspect answers queries on
+```
+
+Its `report.json`: `pass` true, `storesOfDecimalNumbers` `["engine:decimal-field", "engine:decimal-rate"]`,
+`hashTrail` ticks 0, 2, 4, 6, 7 = `a2b0ad535ac877cf`, `c0207f3a15288a04`, `930326c86feb5c7a`,
+`14f998f75859aae4`, `2ad92393972d8953`.
+
+```
+dotnet run --project src/Economicon.Cli -- inspect runs/decimal-final/20261216-164356-fd9c3d/world.snapshot engine:decimal-field --image runs/decimal-final/20261216-164356-fd9c3d/decimal-field.png
+notANumberCells 0, infiniteCells 0, mapping viridis-9
+```
+
+Opened the PNG: a 32x32 hill, bright at the middle and falling to dark corners, which is the eroded dome the
+scenario builds. (The query is the bare store ID; `store:engine:decimal-field` is refused for having two
+colons.) `runs/` is ignored, so the summary will give the owner the command and the path rather than a
+committed image.
+
+### Notes for review
+
+- `tests/Economicon.Quality.Tests/TierLEngineKeepsTheFloatingPointRuleTests.cs:21` (two lines, "suppresses a
+  warning" and "suppresses an analyzer rule"): the literal array of markers the test searches the engine's
+  project files for. Nothing is suppressed; the line exists to catch a suppression.
+- `.github/macos-gate.slnf : changed (CI)`: the new `Economicon.Authority` project added to the gate's project
+  list, so the macOS gate builds it like every other engine project.
+- `src/Economicon.Authority/PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt : changed`: the new project's
+  declared public API files, holding `DecimalLoadModule` and its members.
+
+The other notes the check lists are earlier tasks' and have their reasons in those entries.
+
+### Follow-ups noticed
+
+- There is no `tests/Economicon.Authority.Tests` project: the module is covered from `tests/Economicon.Cli.Tests`,
+  as `DiagModule` is. If `Economicon.Authority` grows past this one demo module it should get its own test project.
+- No repo test pins the module list of `ModuleCatalog.OfTheEngine`, so a module can be added or dropped from the
+  engine's catalog without a test noticing.
