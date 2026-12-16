@@ -531,3 +531,53 @@ per run *and* leaves the two worlds positioned for the diff.
 - An I/O failure part way through writing a snapshot (a directory standing where the file goes, a full disk)
   is answered by the engine-error catch, so the exit code is right but the message says "while re-simulating".
   The folder check up front covers the path a command line gets wrong.
+
+## 2026-12-16 — T7: The whole desync demo through the binary's entry point
+
+### What changed
+- `tests/Economicon.Cli.Tests/DesyncDemoTests.cs`: one test that walks the demo the way a player's desync
+  report arrives. It runs the three shipped scenario files through `Program.Run` with
+  `ModuleCatalog.OfTheEngine` (the binary's own entry point and catalog), bisects the unplanted run against
+  each planted one, diffs the two worlds bisect wrote at the tick they part ways in, and bisects two runs of
+  the unplanted file. No engine code changed: every verb the chain uses was built in T2, T3, T5 and T6, and
+  this is the seam between them that no per-verb test stands on both sides of.
+
+### Evidence
+- `scripts/check.ps1`: `GREEN in 35.1s` (build 11.6s, fast tests 20.8s, guard scan 2.7s). No new note; the
+  four listed are T5's and T6's, with reasons in their entries.
+- `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~DesyncDemoTests"`: 1 passed, 211 ms,
+  so the whole chain fits the fast tier.
+- The test is not vacuous: with the table file's plant moved from after tick 536 to after tick 436 (reverted),
+  it fails with `Expected: 537, But was: 437`. A second attempt at falsifying it by writing the first world
+  twice as both snapshots was refused by the build (IDE0060 on the then-unused parameter), so the planted
+  tick is the one the experiment used.
+- The acceptance item by item, all inside
+  `TheDesyncDemo_RunThenBisectedThenDiffed_NamesThePlantedTickTheStoreAndTheOneFieldThatMoved`: the three
+  files each exit 0 (asserted in `TheRunOf`, which also proves the four runs each recorded a folder of their
+  own under one fixed clock); the ledger plant reports tick 537, `engine:desync-ledger` and row 2, the stock
+  plant tick 537, `engine:desync-stock` and entity 2; `econ diff` of the two snapshots lists one difference,
+  naming the store by `pack:name`, the field and both values one apart, and its whole page is byte for byte
+  the page bisect itself reported; two runs of the unplanted file report no divergence, write no snapshot and
+  exit 0.
+- Looked at it through the binary, not only the tests (`econ.exe`, a scratch runs folder, `--threads 1`):
+  `econ run` of all three files exited 0 with `"pass":true`; `econ bisect` off against table exited 1 with
+  "The two runs first part ways at tick 537, inside the interval from 501 to 599 that 7 checkpoints every 100
+  ticks pointed at.", "Stores that differ there: engine:desync-ledger" and the snapshot paths; off against
+  component exited 1 with `"stores":["engine:desync-stock"]` and
+  `{"store":"engine:desync-stock","entity":"2#1","field":0,"first":539,"second":540}`; off against a second
+  off run printed "The two runs do not part ways" and exited 0; `econ diff` of the two snapshots exited 1 with
+  `{"total":1,"from":0,"differences":[{"store":"engine:desync-ledger","row":2,"field":0,"first":1614,
+  "second":1615}],"next":null}`.
+
+### Decisions
+- Chose one test over a fixture of four: the acceptance asks for one, and the four steps share the runs the
+  first step records, so splitting them would re-run the demo three more times for no new coverage.
+- Chose to assert the diff page against bisect's own `differences` object rather than a golden: the two are
+  already pinned by `BisectJson.verified.txt` and `DiffJson.verified.txt`, and the equality is the claim this
+  test adds - that the worlds bisect wrote stand at the tick it reported.
+- Chose `--threads 1` on `run` and `bisect` and nothing on `diff`: `diff` reads two files and takes no thread
+  count, so passing one would be a usage error rather than the answer.
+
+### Follow-ups
+- None new. The two from T6 (an empty path argument, and an I/O failure part way through a snapshot write)
+  still stand.
