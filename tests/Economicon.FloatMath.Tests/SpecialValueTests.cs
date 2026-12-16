@@ -132,4 +132,130 @@ public class SpecialValueTests
         Assert.That(FMath.Pow(10.0, 22.0), Is.EqualTo(1E+22));
         Assert.That(FMath.Pow(0.5, 1074.0), Is.EqualTo(double.Epsilon));
     }
+
+    [Test]
+    public void Pow_OfANegativeCubeRoot_IsTheOneNaNTheLibraryReturns()
+    {
+        // A third is not a double, so the exponent nearest it is not a whole number and the power of a
+        // negative base has no real value, however much it looks like a cube root.
+        Assert.That(BitConverter.DoubleToUInt64Bits(FMath.Pow(-8.0, 1.0 / 3.0)), Is.EqualTo(TheNaN));
+    }
+
+    [Test]
+    public void Pow_OfOneToANaN_IsOne() => Assert.That(FMath.Pow(1.0, double.NaN), Is.EqualTo(1.0));
+
+    [Test]
+    public void Pow_OfANaNToZero_IsOne()
+    {
+        Assert.That(FMath.Pow(double.NaN, 0.0), Is.EqualTo(1.0));
+        Assert.That(FMath.Pow(double.NaN, -0.0), Is.EqualTo(1.0));
+    }
+
+    [TestCase(2.0)]
+    [TestCase(-2.0)]
+    [TestCase(0.0)]
+    [TestCase(-0.0)]
+    [TestCase(double.PositiveInfinity)]
+    [TestCase(double.NegativeInfinity)]
+    public void Pow_ToAZeroExponent_IsOne(double x)
+    {
+        Assert.That(FMath.Pow(x, 0.0), Is.EqualTo(1.0));
+        Assert.That(FMath.Pow(x, -0.0), Is.EqualTo(1.0));
+    }
+
+    [TestCase(-2.0, 0.5)]
+    [TestCase(-2.0, -0.5)]
+    [TestCase(-1.5, 2.5)]
+    [TestCase(-5e-324, 1.0000000000000002)]
+    [TestCase(-1.7976931348623157E+308, 0.9999999999999999)]
+    public void Pow_OfANegativeBaseToAnExponentBetweenTheWholeOnes_IsTheOneNaNTheLibraryReturns(double x, double y) =>
+        Assert.That(BitConverter.DoubleToUInt64Bits(FMath.Pow(x, y)), Is.EqualTo(TheNaN));
+
+    [TestCase(double.NaN, 2.0)]
+    [TestCase(2.0, double.NaN)]
+    [TestCase(double.NaN, double.NaN)]
+    [TestCase(double.NaN, double.PositiveInfinity)]
+    public void Pow_OfANaN_IsTheOneNaNTheLibraryReturns(double x, double y) =>
+        Assert.That(BitConverter.DoubleToUInt64Bits(FMath.Pow(x, y)), Is.EqualTo(TheNaN));
+
+    /// <summary>
+    /// C Annex F.10.4.4: a zero base keeps its sign only where the exponent is an odd whole number, and a
+    /// negative exponent turns the zero into an infinity of that same sign.
+    /// </summary>
+    [TestCase(0.0, 3.0, 0x0000000000000000UL)]
+    [TestCase(-0.0, 3.0, 0x8000000000000000UL)]
+    [TestCase(0.0, 2.0, 0x0000000000000000UL)]
+    [TestCase(-0.0, 2.0, 0x0000000000000000UL)]
+    [TestCase(-0.0, 2.5, 0x0000000000000000UL)]
+    [TestCase(0.0, -3.0, 0x7FF0000000000000UL)]
+    [TestCase(-0.0, -3.0, 0xFFF0000000000000UL)]
+    [TestCase(-0.0, -2.0, 0x7FF0000000000000UL)]
+    [TestCase(-0.0, -2.5, 0x7FF0000000000000UL)]
+    [TestCase(-0.0, -9007199254740992.0, 0x7FF0000000000000UL)]
+    public void Pow_OfAZeroBase_KeepsTheSignTheStandardGivesIt(double x, double y, ulong expected) =>
+        Assert.That(BitConverter.DoubleToUInt64Bits(FMath.Pow(x, y)), Is.EqualTo(expected));
+
+    /// <summary>
+    /// C Annex F.10.4.4: an infinite base goes the same way a zero base does, with the two sides swapped.
+    /// </summary>
+    [TestCase(double.PositiveInfinity, 3.0, 0x7FF0000000000000UL)]
+    [TestCase(double.NegativeInfinity, 3.0, 0xFFF0000000000000UL)]
+    [TestCase(double.NegativeInfinity, 2.0, 0x7FF0000000000000UL)]
+    [TestCase(double.NegativeInfinity, 2.5, 0x7FF0000000000000UL)]
+    [TestCase(double.PositiveInfinity, -3.0, 0x0000000000000000UL)]
+    [TestCase(double.NegativeInfinity, -3.0, 0x8000000000000000UL)]
+    [TestCase(double.NegativeInfinity, -2.0, 0x0000000000000000UL)]
+    [TestCase(double.NegativeInfinity, -2.5, 0x0000000000000000UL)]
+    [TestCase(double.NegativeInfinity, -9007199254740993.0, 0x0000000000000000UL)]
+    public void Pow_OfAnInfiniteBase_KeepsTheSignTheStandardGivesIt(double x, double y, ulong expected) =>
+        Assert.That(BitConverter.DoubleToUInt64Bits(FMath.Pow(x, y)), Is.EqualTo(expected));
+
+    /// <summary>
+    /// C Annex F.10.4.4: an infinite exponent is decided by whether the base is inside or outside one, and a
+    /// base of minus one, whose powers neither grow nor shrink, gives one.
+    /// </summary>
+    [TestCase(2.0, double.PositiveInfinity, double.PositiveInfinity)]
+    [TestCase(-2.0, double.PositiveInfinity, double.PositiveInfinity)]
+    [TestCase(0.5, double.PositiveInfinity, 0.0)]
+    [TestCase(-0.5, double.PositiveInfinity, 0.0)]
+    [TestCase(2.0, double.NegativeInfinity, 0.0)]
+    [TestCase(0.5, double.NegativeInfinity, double.PositiveInfinity)]
+    [TestCase(0.0, double.PositiveInfinity, 0.0)]
+    [TestCase(-0.0, double.NegativeInfinity, double.PositiveInfinity)]
+    [TestCase(double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity)]
+    [TestCase(double.NegativeInfinity, double.NegativeInfinity, 0.0)]
+    [TestCase(-1.0, double.PositiveInfinity, 1.0)]
+    [TestCase(-1.0, double.NegativeInfinity, 1.0)]
+    public void Pow_ToAnInfiniteExponent_IsWhatTheMagnitudeOfTheBaseGives(double x, double y, double expected)
+    {
+        var answer = FMath.Pow(x, y);
+
+        Assert.That(answer, Is.EqualTo(expected));
+        Assert.That(double.IsNegative(answer), Is.False);
+    }
+
+    [TestCase(1.0, 2.0)]
+    [TestCase(1.0, double.PositiveInfinity)]
+    [TestCase(1.0, double.NegativeInfinity)]
+    [TestCase(1.0, -1.7976931348623157E+308)]
+    public void Pow_OfOne_IsOne(double x, double y) => Assert.That(FMath.Pow(x, y), Is.EqualTo(1.0));
+
+    [Test]
+    public void Pow_OfANegativeBaseToAWholeExponent_KeepsTheSignOfAnOddPower()
+    {
+        Assert.That(FMath.Pow(-2.0, 3.0), Is.EqualTo(-8.0));
+        Assert.That(FMath.Pow(-2.0, 2.0), Is.EqualTo(4.0));
+        Assert.That(FMath.Pow(-2.0, -3.0), Is.EqualTo(-0.125));
+        Assert.That(FMath.Pow(-10.0, 21.0), Is.EqualTo(-1E+21));
+    }
+
+    [Test]
+    public void Pow_PastTheRangeOfAFiniteResult_IsInfiniteOrZero()
+    {
+        Assert.That(FMath.Pow(10.0, 309.0), Is.EqualTo(double.PositiveInfinity));
+        Assert.That(FMath.Pow(10.0, -324.0), Is.EqualTo(0.0));
+        // A base one last place over one still overflows, given an exponent over 710 / 2^-52.
+        Assert.That(FMath.Pow(1.0000000000000002, 1E+19), Is.EqualTo(double.PositiveInfinity));
+        Assert.That(FMath.Pow(0.9999999999999999, 1E+19), Is.EqualTo(0.0));
+    }
 }
