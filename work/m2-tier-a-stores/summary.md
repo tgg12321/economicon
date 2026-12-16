@@ -8,6 +8,7 @@
 
 **Before you merge:**
 - Four of the choices listed below are marked for your review; reverse any you dislike
+- Re-run the checks on GitHub: its Apple machines never started, and I may not restart them
 
 ## Details
 
@@ -150,6 +151,29 @@ None. Every question raised was decided in session; the list above is assumption
 - The slow render test `EndFrame_OfAFrameWhoseGpuWorkIsHeavy_...` compares a frame against its own CPU submit
   time, so concurrent build load fails it too (see the check below). It wants either a warm-up that waits for a
   quiet CPU or a measure that does not divide by a CPU time this small.
+
+### CI
+
+**All eight jobs were green on `76132a53`** (run 49870112824: both other `check` jobs plus macOS, all three
+`multi-peer` jobs, `native-aot` and `compare-trails`). That commit holds **every source change this goal
+makes**; everything pushed after it is the T11 test file (+67 lines, additions only) and this goal folder's own
+documents. So CI has passed on the branch's code.
+
+The two runs since then are red for hosted-runner reasons, not for the code:
+
+- Both macOS jobs sat queued for exactly 15 minutes and were **cancelled with no step executed** - GitHub never
+  gave them a machine. `compare-trails` then failed on arithmetic alone ("Expected 4 trail files, 3 arrived");
+  the three trails that did arrive (linux-x64, linux-x64-aot, windows-x64) are byte-identical at 458,945 bytes,
+  sha256 `D7589B6F...F43E6EF4`.
+- On the second run `check (windows-latest)` also failed, on
+  `CallCommandTests.Call_OfAMethodItLists_IsAnsweredByAServedWorld("world:step")`: the served world's
+  subprocess wrote no connection file inside the helper's patience. That runner took 2,199.6s over the test
+  suite against 716.3s locally, and this goal changes neither `Serving.cs` nor `CallCommandTests.cs` (an empty
+  diff against main). The same job passed on `76132a53`.
+
+`gh run rerun` is outside the set of `gh` commands an agent may run, so the cancelled jobs could not be
+restarted from here; a push is the only re-run available to me, and the newest push's run is on the pull
+request.
 
 ### The check
 

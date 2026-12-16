@@ -1222,3 +1222,26 @@ agreed. Every other job succeeded: both other `check` jobs, all three `multi-pee
 `gh run rerun` is outside the set of `gh` commands an agent may run (workflow doc, *Stop for the owner*), so the
 cancelled job could not be re-run from here. Pushing this finish commit starts a fresh run on the new head
 instead, and that run is the authority for the pull request.
+
+## 2026-12-16 - Finish: CI, second run
+
+Run 49903495391 on `1b070470` (the finish commit) came back failure again, and again not for the code:
+
+- Both macOS jobs, `check (macos-latest)` and `multi-peer (macos-latest)`, started at 20:59:44 and were
+  cancelled at 21:14:44 having run **no step at all**: GitHub's 15-minute runner-pickup timeout, so no machine
+  was ever given to them. `compare-trails` failed on the missing trail count as before.
+- `check (windows-latest)` failed on `CallCommandTests.Call_OfAMethodItLists_IsAnsweredByAServedWorld
+  ("world:step")`: `econ serve` wrote no connection file inside `Serving.Patience`, followed by a TearDown
+  IOException on `commands.ecmd` still held by the subprocess. That job spent 2,199.6s on the test suite
+  against 716.3s locally, three times as long, and this branch's diff against main touches neither
+  `tests/Economicon.Cli.Tests/Serving.cs` nor `tests/Economicon.Cli.Tests/CallCommandTests.cs` (empty
+  `git diff --stat origin/main...HEAD` for both).
+
+**The evidence that the code is CI-green:** run 49870112824 on `76132a53` was green on all eight jobs, macOS and
+`compare-trails` included. `git diff --stat 76132a53..HEAD` is the T11 test file (+67 lines, additions only) and
+this goal folder. Nothing in `src/` has changed since the last fully green CI run.
+
+Nothing was changed for either flake, and neither becomes a task: a test this goal does not touch, failing on a
+hosted machine three times slower than the local one while the same test passes locally and on the other two
+`check` jobs, is not a defect this goal introduced. Both are in the summary for the owner, with the one thing
+he has to do: re-run the jobs, which `gh run rerun` will not let an agent do.
