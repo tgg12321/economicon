@@ -181,6 +181,16 @@ internal static partial class AccuracyReference
     /// </summary>
     private const double SmallestWholeEvenExponent = 9007199254740992.0;
 
+    /// <summary>Significand bits a <c>double</c> stores past its leading one, and its smallest step.</summary>
+    private const int DoubleStoredBits = 52;
+
+    private const int SmallestDoubleExponent = -1074;
+
+    /// <summary>The same two for a <c>float</c>.</summary>
+    private const int SingleStoredBits = 23;
+
+    private const int SmallestSingleExponent = -149;
+
     private static void GuardUnitRange(double value, string name, string function)
     {
         GuardFinite(value, name);
@@ -189,6 +199,28 @@ internal static partial class AccuracyReference
             throw new ArgumentOutOfRangeException(
                 name, value, $"An {function} takes an argument between minus one and one.");
         }
+    }
+
+    /// <summary>
+    /// How far <paramref name="result"/> is from <paramref name="reference"/>, counted in the last places
+    /// of a <c>double</c> at the reference's own size, signed so the direction shows. Exact everywhere a
+    /// last place changes width: at the smallest doubles, where the step stops shrinking, and just under a
+    /// power of two, where it is half what it is just over.
+    /// </summary>
+    public static Real ErrorInUlps(double result, Real reference) =>
+        ErrorInLastPlaces(Real.FromDouble(result), reference, DoubleStoredBits, SmallestDoubleExponent);
+
+    /// <inheritdoc cref="ErrorInUlps(double, Real)"/>
+    public static Real ErrorInUlps(float result, Real reference) =>
+        ErrorInLastPlaces(Real.FromSingle(result), reference, SingleStoredBits, SmallestSingleExponent);
+
+    private static Real ErrorInLastPlaces(Real result, Real reference, int storedBits, int smallestExponent)
+    {
+        // The reference carries Real.Bits of significand, so its leading bit stands this far up; a last
+        // place is that many bits below, until the smallest exponent, where every step is the same width.
+        var leadingBit = reference.Exponent + Real.Bits - 1;
+        var lastPlace = reference.IsZero ? smallestExponent : int.Max(leadingBit - storedBits, smallestExponent);
+        return (result - reference).ScaleByPowerOfTwo(-lastPlace);
     }
 
     private static void GuardFinite(double value, string name)
